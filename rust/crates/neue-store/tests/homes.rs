@@ -472,9 +472,17 @@ fn data_that_cannot_be_kept_is_left_as_it_was_and_why_is_said() {
 #[ignore = "the_disk_is_full runs it as a process of its own"]
 fn on_a_full_disk() {
     let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
-    let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
-    assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
-    assert!(!folder.join("backups").exists() || fs::read_dir(folder.join("backups")).expect("listed").next().is_none());
+    if cfg!(target_os = "macos") {
+        // A Mac's own disk keeps one file twice in the room of one, so a copy is made though there is no room for another: whole,
+        // and read back as any is.
+        let kept = adopt::keep(&folder, "1.3.0", NOW).expect("it needs no room");
+        assert_eq!(name_in(&kept.copy.held), "Made up");
+    } else {
+        let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
+        assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
+        let backups = folder.join("backups");
+        assert!(!backups.exists() || fs::read_dir(backups).expect("listed").next().is_none());
+    }
 
     // A save of the preview's own: the file that was there stays whole.
     let own = tempfile::tempdir().expect("a scratch folder");

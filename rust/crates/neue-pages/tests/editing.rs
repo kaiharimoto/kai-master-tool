@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::hands::by_words;
 use common::window::Window;
 use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
@@ -314,10 +315,10 @@ fn the_pool_s_search_is_written_in_wherever_its_caret_is() {
     // By the keys: along it, by words, and a letter put where the caret is.
     window.key("home");
     window.typed("a");
-    chord(&mut window, "right", true, false);
+    window.hands.dispatch(by_words("right", false));
     window.typed("s");
     assert_eq!(query(&window), "alanterns boat");
-    chord(&mut window, "backspace", true, false);
+    window.hands.dispatch(by_words("backspace", false));
     assert_eq!(query(&window), " boat");
     chord(&mut window, "z", true, false);
     assert_eq!((query(&window).as_str(), &window.hands.app.builder.deck), ("alanterns boat", &deck));

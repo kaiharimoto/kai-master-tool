@@ -56,6 +56,11 @@
 - **B549 to B551**: a phone lies down on Present; a library whose drive went and came back is opened again, and one changed elsewhere
   meanwhile is read and never written over; what came in a sync that is cut off is remembered. Tried by killing the app at random in
   80 syncs. The walk's take (`walk.sh` 20b) has not run yet: read it on the next base's CI.
+- **The tests on a Mac** (B552 to B555; run 51563847025 failed 22 there): four were the app's own faults, the others asked for Linux's keys,
+  its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
+  keys is left. A Mac has yet to answer.
+- **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
+  which calls `start::begin` before it opens a library no start has kept).
 
 ## R6.7a reviewed, for `docs/rust/R6.md`
 
