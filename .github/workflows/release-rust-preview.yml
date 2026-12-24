@@ -100,6 +100,8 @@ jobs:
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: Build the preview
+        env:
+          NEUE_VERSION: ${{ env.VERSION }}
         run: cargo build --locked --release --package neue-app
 
       # The program the installer carries runs §3's copy check (docs/rust/R2.md), so kai can check a copy of their data
