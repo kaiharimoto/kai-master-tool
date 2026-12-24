@@ -810,6 +810,32 @@ class CrewsTest {
         assertTrue("HELD-OUT-LINE" !in heard.single().single().text, heard.single().single().text)
     }
 
+    /** A helper's report is an agent's report: what the helper read from outside is the conversation's too. */
+    @Test
+    fun whatAHelperReadOutsideIsItsAskersToo() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-help", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val id = "s-help-" + UUID.randomUUID()
+        val read = "web_fetch https://example.com/list"
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow {
+                    // The helper's own read, as its run records one.
+                    val task = h.ai.crews.of(id).snapshot().tasks.single().id
+                    h.ai.crews.reviews.taint(id, task, listOf(read))
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("The page says three."), Usage(input = 50, output = 5)))
+                }
+            }
+        }
+        h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("What does the page say?")))
+        h.ai.crews.begin(id, RunProfile.preset(RunProfile.LOOK_ONLY))
+        val r = h.tool("delegate", "task" to "Read the page.")
+        assertTrue(!r.isError && "The page says three." in r.content, r.content)
+        assertEquals(listOf(read), h.ai.crews.reviews.outsideOf(id, CrewEntry.ROOT).toList())
+    }
+
     /**
      * O.3a: `consult` on the desk is an advisor task of the conversation's crew — its brief the question and the refs read
      * whole, never the conversation; its answer labelled an opinion; a few a task, the profile's cap held.
