@@ -67,7 +67,7 @@ public final class DeskFollow extends Service {
         } catch (RuntimeException e) {
             // Refused by the system (from the background, or past its day's hours): the line lasts as long as it is let.
             Log.w(LOG, "the desk is followed without a service: " + e);
-            stopSelf();
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
         running = true;
