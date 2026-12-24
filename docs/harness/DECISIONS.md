@@ -741,3 +741,8 @@ decisions are at the top of each section, each with its date (UTC).
   03:30 UTC (51500947783, 51500951335, 51500954387).
 - **A deck deleted on another device leaves its guide on the person's site**, and the app says so (B678). Sync never changes a public
   page by itself.
+- **A batch goes on the branch before its last run here ends, for others to build on** (04:10 UTC, 2026-12-24). R7.8a, R7.14, R6.7f,
+  R6.8b's first four pieces and the hunters' mends were gated whole at `9e5b2bf8e`: clippy, the dependencies and all of `:core` passed;
+  six Rust tests and one lane did not. Four tests were pins Kotlin's joined mends had moved, one asked for a setting that is now here,
+  and the lane was Anthropic's wire, whose newest port was taken from R6.7b's branch with its cases. Those are run again here, and the
+  branch's own checks are started when they have passed. Nothing goes from it to `main` before.
