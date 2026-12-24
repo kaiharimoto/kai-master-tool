@@ -23,8 +23,8 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     (`neue-ai/src/crews/`), and the person's taps.
   - `neue-android/src/remote.rs` is the phone's side: `PhoneRemote` over the app's files and `PhoneKeys.java`, its scan of a
     desk's code asked through `asks.rs` as a deck's is, and read for no deck.
-  - `neue-app/src/lounge.rs`: the Lounge's door carries a paired phone to the desk's own while the person has "Also through your
-    door" on and both doors are open. On top of `hunt/duel`, so it is joined after it; `lounge/phones.rs` holds the two together.
+  - On `rust-work/r67b-apps` alone, 39e4e8371, to be joined after `hunt/duel`: `neue-app/src/lounge.rs`, the Lounge's door
+    carrying a paired phone to the desk's own while the person has "Also through your door" on and both doors are open.
   - `neue-pages/src/remote/panel.rs` and `swarm.rs`: the phone's page (`RemotePanel`, `SwarmPanel`), opened from Settings. Every
     press is called by what it is on, and a print is worked out from the feed the page drew. R7.8c leaves both to this branch.
   - `DeskFollow.java`: with the page closed, a foreground service keeps the line while something goes on the desk, and a
