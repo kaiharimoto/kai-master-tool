@@ -1,0 +1,37 @@
+# hunt/duel: bugs in the duel engine and the table
+
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B217**.
+
+- **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
+  tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
+  FLEET asks of a fault one player could use on another; they are not in the list.
+- **Kotlin against Rust, no difference.** `ParityStir` now also makes long walks for `duel-rules`, `duel-log` and `duel-view`
+  (160 moves, undone and redone at random), forks along them, tables wandered to at random for the lanes of words and verbs,
+  each beside its twin, and strewn tables for the engine, the search, the mapper, the stress tests and the puzzles. CI makes
+  0 to 199 of each; tried by hand: 5000-5399 and 10000-10799 of the table's (8,432 cases), 3000-4199 of the rest (3,354).
+  One case differed, and it was the exporter: a search key written through a Double loses its bits when they are a NaN's.
+- **The real window** runs under Xvfb with `--scene fixtures/ui/builder`; it needs `libxkbcommon-x11-0`, and `xdotool` drives it.
+  A storm of keys and drags, the window made 60 by 40 mid-drag and put away with a key held: it goes on, at 0 % at rest.
+- **Looked at, nothing found.** Random hands on the table's page (mouse, fingers, keys, lines, verbs, replays, a window of any
+  size, 1 by 1 included): about 90 seeds of 350 steps. A guest's messages, made up or spoiled: 2,300. A host's, spoiled: 140
+  that read. A duel's file and a replay, spoiled: 160 that read. No panic, the kept file always level with the log, no name a
+  seat had not seen.
+- **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
+- **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
+  match's score, the records and the ledger, the simulated series and their reading.
+- **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200, B208, and the host's own Deck laid open at a table of two,
+  which the log now says and which is shuffled after. A table that was left, and lines of several moves, are with reviewer B.
+- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
+  `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
+  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 are Kotlin's.
+- **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,
+  `lounge-rules` and `duel-wire` here and with `ulp.sh`, the five pictures of the Lounge, and `tools/lounge/walk-rust.sh`. Every lane
+  answers as Kotlin does. The other crates' tests pass but for `webs_shots`, which was stopped after eight minutes: in a build
+  not optimised it fits Shootout's whole model for each picture, and it was as slow before this slice.
+  44 mistakes were planted over the slice: 28 were caught at first, 11 more after tests were added for them. Five change nothing
+  anybody sees: a held seat and an absence end together; only the host's saves name a library deck; a connection's number is
+  never used twice; a refused token is refused again; a seat said again is the same seat.
+  Not run: Android's clippy (no NDK on this machine), the browser's build in CI, the whole set of wrong ports.
+- **Stopped.** The last pass, over the twins' differences, brought nothing new.
+- **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs. A debug build of the
+  workspace's tests fills the container's disk: build with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.

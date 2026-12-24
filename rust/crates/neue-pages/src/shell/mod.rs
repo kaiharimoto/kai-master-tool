@@ -140,9 +140,14 @@ fn ai_over(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
 impl Shell {
     /// Every page, open on the builder.
     pub fn new() -> Self {
+        Shell::of(pages::all(), PageId::Builder)
+    }
+
+    /// A window of these pages, open on one of them.
+    pub(crate) fn of(pages: Vec<Box<dyn Page>>, on: PageId) -> Self {
         Shell {
-            pages: pages::all(),
-            on: PageId::Builder,
+            pages,
+            on,
             revealed: Revealed::NONE,
             held: false,
             folded: Cell::new(0),
@@ -230,13 +235,16 @@ impl Shell {
 
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
+        if app.guest {
+            return false;
+        }
         let folds = app.immersive() || !app.builder.form.phone();
         folds && !app.index_stands() && (self.revealed.left || self.held)
     }
 
     /// Whether the bar is out over the page, in immersive mode.
     fn bar_out(&self, app: &App) -> bool {
-        app.immersive() && self.revealed.top
+        app.immersive() && !app.guest && self.revealed.top
     }
 
     /// Immersive mode left, when it is on (`Main.kt`'s watch on the window's own placement).
@@ -281,7 +289,8 @@ impl Shell {
         app.builder.zen.window.set((width as f32, height as f32));
         // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
         // and every card would jump.
-        let immersive = app.immersive();
+        // A friend's page in a browser is a page and nothing else, too.
+        let immersive = app.immersive() || app.guest;
         if immersive {
             self.folded.set(tall);
         }
@@ -396,7 +405,10 @@ impl Shell {
         // drawn, found by the search before, and one still looked for changes nothing under it.
         let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
-        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
+        let quiet = matches!(
+            input,
+            Input::Moved(..) | Input::Left | Input::Lost | Input::Tick | Input::Wheel(_) | Input::Holding(_)
+        );
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
         let mut outcome = match self.rests(app, drawn, input, time) {
@@ -404,6 +416,7 @@ impl Shell {
             None => self.hears(app, drawn, input, time),
         };
         self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         // What stands over the page is between the pointer and its cards.
         let lit = match input {
             Input::Finger(finger) if finger.phase == FingerPhase::Moved => Some((finger.x, finger.y)),
@@ -434,6 +447,7 @@ impl Shell {
             Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
             Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
             Input::Left => self.left(app, drawn, time),
+            Input::Lost => self.lost(app, drawn, time),
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
@@ -456,6 +470,7 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::lounge::center::hear(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
                 outcome.redraw |= crate::tools::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);

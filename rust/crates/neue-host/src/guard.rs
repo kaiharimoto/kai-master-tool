@@ -23,6 +23,7 @@ use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::library::{civil, fixed};
+use neue_pages::lounge::center;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
 use neue_pages::shootout::Shootouts;
@@ -108,7 +109,7 @@ type Work = (&'static str, fn(&App) -> bool);
 
 /// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 14] = [
+const WORK: [Work; 15] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
     ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
@@ -118,6 +119,7 @@ const WORK: [Work; 14] = [
     ("an Ai vs Ai match", |app| app.held::<Duels>().is_some_and(|d| d.matches.running())),
     ("a review of a duel", |app| app.held::<Duels>().is_some_and(Duels::reviewing)),
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
+    ("the Lounge is open", center::is_open),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),
     ("your site being updated", site::busy),

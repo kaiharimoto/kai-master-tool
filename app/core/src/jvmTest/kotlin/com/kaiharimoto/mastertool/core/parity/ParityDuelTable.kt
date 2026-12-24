@@ -233,7 +233,7 @@ internal object ParityDuelTable {
     }
 
     /** A table like none written: one of the tables with moves nobody would make on it, the refused ones left out. */
-    private fun wandering(r: SplitMix, name: String): ParityTables.Table {
+    fun wandering(r: SplitMix, name: String): ParityTables.Table {
         fun <X> pick(list: List<X>) = list[r.below(list.size)]
         val from = pick(listOf(T.main, T.leak, T.crowd, T.worked, T.workedChain, T.hands, T.battle, T.leakTheirs, T.solo, T.full, T.bare))
         var s = from.state

@@ -89,6 +89,7 @@ pub mod legality;
 pub mod library;
 pub mod light;
 pub mod lists;
+pub mod lounge;
 pub mod markers;
 pub mod menus;
 pub mod motion;

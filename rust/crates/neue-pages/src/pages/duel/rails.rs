@@ -299,14 +299,18 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
 /// `DuelOverBar`: who won, and how, and what comes after.
 pub(super) fn over_bar(
     kit: &Kit,
-    networked: bool,
+    duels: &Duels,
     s: &DuelState,
     end: (Option<i32>, &str),
     (width, height): (i32, i32),
 ) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
-    words.extend((!networked).then(|| kit.words(AFTER, false, true)));
+    let after = match &duels.net.room {
+        Some(room) => room.after(),
+        None => (!duels.networked()).then_some(AFTER),
+    };
+    words.extend(after.map(|after| kit.words(after, false, true)));
     Node::row(kit.px(12.0), Bias::CENTER, words).outside(vec![
         Modifier::WidthIn(0, width),
         Modifier::HeightIn(0, height),

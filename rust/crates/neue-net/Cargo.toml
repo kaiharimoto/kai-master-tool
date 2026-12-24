@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 serde_json = { workspace = true }
+# The page is sent packed (the workspace's own deflate).
+miniz_oxide = { workspace = true }
 httparse = { workspace = true }
 # The remote's keys and signatures (`identity`), by the library rustls stands on here, and Java's base64 round them. Both are in
 # the graph already.
@@ -28,6 +30,10 @@ ureq = { version = "3.6", default-features = false, features = ["rustls-no-provi
 # the standard library lists none. A phone opens no door, so Android does without.
 if-addrs = "0.15"
 
+[target.'cfg(unix)'.dependencies]
+# How many files the system lets the app have open at once (`handles`), which the standard library does not say.
+rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 # Android's own trust, asked through the platform verifier's Java component, which needs the JVM and the app's context
 # once a process (`init_android`). The versions ureq's platform-verifier feature already resolves.
@@ -36,6 +42,9 @@ jni = "0.22"
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The tests' own callers from other addresses of this device, which only Linux has.
 rustix = { version = "1.1", default-features = false, features = ["net", "std"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

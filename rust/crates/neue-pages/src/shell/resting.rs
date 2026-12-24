@@ -64,6 +64,11 @@ impl Shell {
                 app.zen.reach(None, touch, 0.0);
                 Some(Outcome { redraw: self.hands.caption.take().is_some(), ..Outcome::taken() })
             }
+            // The button is let go of over another window, and never told to this one: a card in the air comes down here.
+            Input::Lost => {
+                let at = self.hands.pointer.filter(|_| !pressing && app.zen.held())?;
+                Some(app.zen.released(at, true))
+            }
             Input::Moved(x, y) => {
                 self.hands.pointer = Some((x, y));
                 if pressing {

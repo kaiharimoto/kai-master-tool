@@ -92,6 +92,9 @@ pub struct App {
     pub holding: Holding,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
+    /// Whether this is the Lounge's page in a friend's browser ([`crate::lounge::guest`]): one page, its bar its own, and no
+    /// keys but the duel's.
+    pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
@@ -225,6 +228,7 @@ impl App {
             shares: false,
             dropping: false,
             holding: Holding::default(),
+            guest: false,
             android: false,
             device: "This computer".into(),
             zone: |_| 0,

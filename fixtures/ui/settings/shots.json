@@ -33,6 +33,8 @@
   {"name": "immersive", "args": ["--page=builder", "--immersive=true"]},
   {"name": "immersive-bar", "args": ["--page=builder", "--immersive=true", "--reveal=top"]},
   {"name": "immersive-phone", "args": ["--page=builder", "--immersive=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "lounge", "args": ["--page=settings", "--mouse=left@0.081250,0.303704;left@0.084375,0.244444"]},
+  {"name": "lounge-dark", "args": ["--page=settings", "--theme=ink", "--mouse=left@0.081250,0.303704;left@0.084375,0.244444"]},
   {"name": "ai-connections", "args": ["--page=settings", "--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/connected.talk.json", "--mouse=left@0.081250,0.259259;left@0.084375,0.200000"]},
   {"name": "ai-permissions", "args": ["--page=settings", "--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/connected.talk.json", "--mouse=left@0.081250,0.259259;left@0.084375,0.222222"]},
   {"name": "ai-teaching", "args": ["--page=settings", "--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/connected.talk.json", "--mouse=left@0.081250,0.259259;left@0.084375,0.244444"]},

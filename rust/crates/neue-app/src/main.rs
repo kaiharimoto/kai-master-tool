@@ -12,6 +12,7 @@
 mod crashes;
 mod icon;
 mod keys;
+mod lounge;
 mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -418,6 +419,7 @@ impl App {
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
+        neue_pages::lounge::center::shut(&mut self.host.app);
         self.host.closing();
         if let Some(operator) = &self.operator {
             operator.close();
@@ -438,7 +440,13 @@ impl App {
                 self.host.invalidate();
                 self.ask_frame();
             }
-            WindowEvent::Focused(focused) => self.host.set_focused(focused),
+            WindowEvent::Focused(focused) => {
+                // A button let go of over another window is never told to this one.
+                if !focused {
+                    self.dispatch(Input::Lost);
+                }
+                self.host.set_focused(focused);
+            }
             WindowEvent::Occluded(hidden) => {
                 self.covered = hidden;
                 self.follow_hidden();
@@ -481,7 +489,13 @@ impl App {
                     MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
-                let Some((x, y)) = self.pointer() else { return };
+                let Some((x, y)) = self.pointer() else {
+                    // Let go of outside the window, with no move after it left: what the button held is put back.
+                    if state == ElementState::Released {
+                        self.dispatch(Input::Lost);
+                    }
+                    return;
+                };
                 let shift = self.modifiers.shift_key();
                 self.dispatch(match state {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),
@@ -728,6 +742,9 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     }
     // The door for the person's paired phones: it is here, and listens to nothing until they open it.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        // The Lounge's door, once the person sets a passcode and opens it.
+        let door = lounge::Desk::new(root.clone(), secrets.clone());
+        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
         let door = remote::Door::new(root, secrets.clone(), crashes::event);
         neue_pages::remote::desk_by(app, Arc::new(door));
     }
@@ -886,6 +903,7 @@ fn main() -> std::process::ExitCode {
     {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
+    neue_net::handles::ask_for_more();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
@@ -1022,7 +1040,7 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
@@ -1065,7 +1083,9 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
+        // The Lounge is closed first: a room's duel kept then is owed like anything else.
+        let first = "        neue_pages::lounge::center::shut(&mut self.host.app);\n        self.host.closing();";
+        assert!(closing.starts_with(first), "{closing}");
         assert!(closing.contains("operator.close();"));
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),

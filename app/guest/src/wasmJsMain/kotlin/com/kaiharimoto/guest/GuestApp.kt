@@ -32,7 +32,6 @@ import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.duel.ConcedeButton
-import com.kaiharimoto.neue.duel.DuelPlayArea
 import com.kaiharimoto.neue.duel.canConcede
 import com.kaiharimoto.neue.duel.OfflineNet
 import com.kaiharimoto.neue.kit.LocalPhone
@@ -44,6 +43,7 @@ import com.kaiharimoto.neue.lounge.LoungeClient
 import com.kaiharimoto.neue.lounge.LoungeAiHears
 import com.kaiharimoto.neue.lounge.LoungeLobby
 import com.kaiharimoto.neue.lounge.asksAi
+import com.kaiharimoto.neue.lounge.RoomTableArea
 import com.kaiharimoto.neue.lounge.TableKeys
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
@@ -229,7 +229,7 @@ private fun Lounge(host: GuestHost, client: LoungeClient) {
                                 Modifier.fillMaxSize().focusRequester(focus).focusable()
                                     .onPreviewKeyEvent { e -> keys.onKey(e, textFocused = host.duel.spotlightTyping || textFocus.any, overlayOpen = host.openMenu != null) },
                             ) {
-                                DuelPlayArea(host, host.duel, game, form, form.isPhone, Modifier.fillMaxSize())
+                                RoomTableArea(host, host.duel, game, form)
                             }
                         }
                     }

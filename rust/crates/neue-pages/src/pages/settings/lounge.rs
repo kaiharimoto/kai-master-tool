@@ -1,0 +1,412 @@
+//! Lounge hosting (`LoungeSettings.kt`): friends duel at this computer's tables from a browser. Opening it, the passcode they
+//! type, the address they open, Cloudflare's tunnel that carries that address here, and the local network.
+//!
+//! What Ai may spend at the rooms' tables is chosen here as Kotlin's app chooses it; Ai sits at none of them yet (R6.7), and the
+//! row says so.
+
+use neue_core::duel::lounge::lounge_auth;
+use neue_core::duel::lounge::lounge_probe::{self, Verdict};
+use neue_core::kotlin;
+use neue_core::update::release_track::DesktopOs;
+use neue_kit::kit::ActionStyle;
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+
+use super::rows::Sheet;
+use crate::desk::Input;
+use crate::lounge::center::Center;
+use crate::menus::Ask;
+use crate::parts::{Writing, Wrote, written};
+use crate::shell::{App, Held};
+
+const ALL: &str = "settings:lounge:";
+const OPEN: &str = "settings:lounge:open:";
+const PASSCODE: &str = "settings:lounge:passcode";
+const SAVE: &str = "settings:lounge:passcode:save";
+const ADDRESS: &str = "settings:lounge:address";
+const COPY: &str = "settings:lounge:address:copy";
+const TEST: &str = "settings:lounge:test";
+const INSTALL: &str = "settings:lounge:install";
+const TUNNEL: &str = "settings:lounge:tunnel:";
+const TOKEN: &str = "settings:lounge:token";
+const KEEP: &str = "settings:lounge:token:save";
+const REMOVE: &str = "settings:lounge:token:remove";
+const AGAIN: &str = "settings:lounge:again";
+const LAN: &str = "settings:lounge:lan:";
+const PORT: &str = "settings:lounge:port";
+const NICK: &str = "settings:lounge:nick";
+
+/// The fields as they are written: a passcode and a token are kept nowhere but here until they are saved.
+#[derive(Default)]
+pub(super) struct Fields {
+    writing: Option<Writing>,
+    passcode: String,
+    token: String,
+    address: String,
+    port: String,
+    nick: String,
+    /// What saving the passcode, and the token, came to.
+    said: Option<String>,
+    token_said: Option<String>,
+}
+
+impl Held for Fields {
+    fn make(app: &App) -> Self {
+        let mut fields = Fields::default();
+        fields.read(app);
+        fields
+    }
+}
+
+impl Fields {
+    /// What is kept, as the fields say it.
+    fn read(&mut self, app: &App) {
+        let prefs = &app.settings().lounge;
+        self.address.clone_from(&prefs.address);
+        self.nick.clone_from(&prefs.nick);
+        self.port = prefs.port.to_string();
+    }
+
+    fn kept(&mut self, name: &str) -> Option<(&mut String, usize)> {
+        Some(match name {
+            PASSCODE => (&mut self.passcode, 128),
+            TOKEN => (&mut self.token, 4000),
+            ADDRESS => (&mut self.address, 200),
+            PORT => (&mut self.port, 5),
+            NICK => (&mut self.nick, 20),
+            _ => return None,
+        })
+    }
+}
+
+/// The page opened, or left: nothing typed and not saved is there any more.
+pub(super) fn opened(app: &mut App) {
+    app.with(|fields: &mut Fields, app| {
+        *fields = Fields::default();
+        fields.read(app);
+    });
+}
+
+/// Whether a field has the keys, and what it says.
+pub(super) fn field(app: &App) -> Option<&str> {
+    app.held::<Fields>()?.writing.as_ref().map(|w| w.field.text())
+}
+
+/// The field with the keys lets go of them, and what is kept as it is typed is kept (`onFocusChange`).
+pub(super) fn lets_go(app: &mut App) -> bool {
+    let writes = app.held::<Fields>().and_then(|f| f.writing.as_ref()).map(|w| w.name.clone());
+    let Some(name) = writes else { return false };
+    app.with(|fields: &mut Fields, app| {
+        fields.writing = None;
+        keep(app, fields, &name);
+    });
+    true
+}
+
+/// The address, the port or the name kept as it was typed; a port that is none goes back to the one there was.
+fn keep(app: &mut App, fields: &mut Fields, name: &str) {
+    match name {
+        ADDRESS => {
+            let address = kotlin::trim(&fields.address).to_string();
+            app.update_settings(|s| s.lounge.address = address);
+        }
+        PORT => {
+            let port = fields.port.parse::<i32>().ok().filter(|n| (1024..=65_535).contains(n));
+            if let Some(port) = port {
+                app.update_settings(|s| s.lounge.port = port);
+            }
+        }
+        NICK => {
+            let nick = kotlin::trim(&fields.nick).to_string();
+            app.update_settings(|s| s.lounge.nick = if nick.is_empty() { "kai".into() } else { nick });
+        }
+        _ => return,
+    }
+    fields.read(app);
+}
+
+/// An input, while one of the fields has the keys. Whether it was the field's.
+pub(super) fn takes(app: &mut App, input: &Input<'_>) -> bool {
+    app.with(|fields: &mut Fields, app| {
+        let Some(mut writing) = fields.writing.take() else { return false };
+        let wrote = writing.takes(input);
+        let name = writing.name.clone();
+        match wrote {
+            Wrote::Nothing => {
+                fields.writing = Some(writing);
+                return false;
+            }
+            Wrote::Moved => fields.writing = Some(writing),
+            Wrote::Changed => {
+                let typed = writing.field.text().to_string();
+                if name == PASSCODE {
+                    fields.said = None;
+                }
+                if let Some((kept, most)) = fields.kept(&name) {
+                    *kept = typed.chars().filter(|c| name != PORT || c.is_ascii_digit()).take(most).collect();
+                    writing.kept(kept.clone());
+                }
+                fields.writing = Some(writing);
+            }
+            Wrote::Done => match name.as_str() {
+                PASSCODE => save(app, fields),
+                TOKEN => keep_token(app, fields),
+                name => keep(app, fields, name),
+            },
+        }
+        true
+    })
+}
+
+fn save(app: &mut App, fields: &mut Fields) {
+    let typed = fields.passcode.clone();
+    let kept = app.with(|center: &mut Center, app| center.set_passcode(app, &typed));
+    fields.said = Some(match kept {
+        Ok(()) => {
+            fields.passcode = String::new();
+            "Saved. It works the next time someone comes in.".into()
+        }
+        Err(why) => why,
+    });
+}
+
+fn keep_token(app: &mut App, fields: &mut Fields) {
+    let pasted = std::mem::take(&mut fields.token);
+    fields.token_said = app.with(|center: &mut Center, _| center.set_token(&pasted)).err();
+}
+
+/// What pressing `name` does; whether it was one of these.
+pub(super) fn chose(app: &mut App, name: &str) -> bool {
+    if !name.starts_with(ALL) {
+        return false;
+    }
+    let on = |prefix: &str| name.strip_prefix(prefix).map(|way| way == "0");
+    let prefs = app.settings().lounge.clone();
+    if [PASSCODE, TOKEN, ADDRESS, PORT, NICK].contains(&name) {
+        app.with(|fields: &mut Fields, _| {
+            let said = fields.kept(name).map(|(kept, _)| kept.clone()).unwrap_or_default();
+            let mut writing = Writing::new(name, &said, false);
+            if [PASSCODE, TOKEN].contains(&name) {
+                // Drawn as dots, and never copied out.
+                writing.field = writing.field.hidden();
+            }
+            fields.writing = Some(writing);
+        });
+    } else if let Some(on) = on(OPEN) {
+        app.with(|center: &mut Center, app| if on { center.open(app) } else { center.close(app) });
+    } else if let Some(on) = on(TUNNEL) {
+        app.update_settings(|s| s.lounge.tunnel = on);
+    } else if let Some(on) = on(LAN) {
+        app.update_settings(|s| s.lounge.lan = on);
+    } else {
+        match name {
+            SAVE => app.with(|fields: &mut Fields, app| save(app, fields)),
+            KEEP => app.with(|fields: &mut Fields, app| keep_token(app, fields)),
+            REMOVE => app.with(|fields: &mut Fields, app| {
+                fields.token_said = app.with(|center: &mut Center, _| center.forget_token()).err();
+            }),
+            COPY => app.asked.push(Ask::Copy { text: prefs.address, said: "The address is copied".into() }),
+            INSTALL => {
+                if let Some(line) = install_line(app) {
+                    app.asked.push(Ask::Copy { text: line.into(), said: "The line is copied".into() });
+                }
+            }
+            TEST => app.with(|center: &mut Center, app| center.test_address(app)),
+            AGAIN => app.with(|center: &mut Center, app| center.start_tunnel(app)),
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn install_line(app: &App) -> Option<&'static str> {
+    let os = if app.android { DesktopOs::Android } else { DesktopOs::of(std::env::consts::OS) };
+    lounge_probe::install_line(os)
+}
+
+/// Every secret's letter is said so.
+fn hidden(text: &str) -> String {
+    "\u{2022}".repeat(text.chars().count())
+}
+
+impl Sheet<'_> {
+    /// On and Off, each called `name` and its place.
+    fn ways(&self, name: &str, called: &str, on: bool) -> Node {
+        let one = |(i, word): (usize, &str)| {
+            let chosen = (i == 0) == on;
+            self.kit.chosen_word(word, chosen, chosen).pressing(Press::new(format!("{name}{i}")))
+        };
+        let ways = Node::row(0, Bias::CENTER, ["On", "Off"].into_iter().enumerate().map(one).collect());
+        ways.outside(vec![Modifier::Describes(called.into())])
+    }
+
+    /// A field between two widths, in dp; a secret's words are never drawn.
+    fn dense(&self, name: &str, kept: &str, empty: &str, (least, most): (f32, f32), secret: bool) -> Node {
+        let writing = self.app.held::<Fields>().and_then(|fields| fields.writing.as_ref());
+        let (said, caret) = written(writing, name, kept);
+        let field = if secret {
+            let before = caret.map(|caret| caret.over(|at| hidden(said.get(..at).unwrap_or_default()).len()));
+            self.kit.dense_typed(&hidden(said), empty, before)
+        } else {
+            self.kit.dense_typed(said, empty, caret)
+        };
+        let room = Modifier::WidthIn(self.kit.px(least), self.kit.px(most));
+        field.pressing(Press::field(name)).outside(vec![room]).named(name)
+    }
+
+    fn does(&self, name: &str, words: &str, off: Option<&str>) -> Node {
+        let style = ActionStyle { disabled: off.is_some(), ..ActionStyle::default() };
+        self.kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
+    }
+
+    /// A row's controls and what is said beside them, on as many lines as they need.
+    fn in_lines(&self, parts: Vec<Node>) -> Node {
+        Node::flow(self.kit.px(12.0), Along::Start, 0, parts)
+    }
+
+    /// `LoungeSection`.
+    pub(super) fn lounge(&mut self) {
+        let (kit, app) = (self.kit, self.app);
+        let prefs = &app.settings().lounge;
+        let center = app.held::<Center>();
+        let none = Fields::default();
+        let fields = app.held::<Fields>().unwrap_or(&none);
+        let quiet = |words: &str| kit.words(words, false, true);
+        let open = center.is_some_and(Center::is_open);
+
+        let problem = center.and_then(|c| c.problem.as_deref());
+        let state = match problem {
+            Some(why) => kit.words(why, true, false),
+            None if open => quiet(&format!("Open on this computer at http://localhost:{}", prefs.port)),
+            None => quiet("Closed"),
+        };
+        let ways = self.in_lines(vec![self.ways(OPEN, "The Lounge", open), state]);
+        self.row(
+            "The Lounge",
+            "Friends duel at your tables from a browser: rooms to sit or watch in, their decks kept here, the table drawn as \
+             Neue draws it. Everything runs on this computer, so it is open only while Neue is.",
+            None,
+            ways,
+        );
+
+        let empty = if center.is_some_and(|c| c.has_passcode) { "Set \u{b7} type to change" } else { "None yet" };
+        let mut parts = vec![
+            self.dense(PASSCODE, &fields.passcode, empty, (160.0, 240.0), true),
+            self.does(SAVE, "Save", fields.passcode.is_empty().then_some("Type a passcode first")),
+        ];
+        parts.extend(fields.said.as_deref().map(quiet));
+        let parts = self.in_lines(parts);
+        let help = format!(
+            "What friends type to come in: at least {} characters, shared only with them. Only a hash of it is kept, with the \
+             app's secrets. A wrong guess waits longer each time.",
+            lounge_auth::MIN_LENGTH
+        );
+        self.row("Passcode", &help, None, parts);
+
+        let set = !kotlin::is_blank(&prefs.address);
+        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.labrynth.info", (200.0, 320.0), false)];
+        parts.extend(set.then(|| self.does(COPY, "Copy", None)));
+        let parts = self.in_lines(parts);
+        self.row(
+            "Address",
+            "What friends open, such as https://duel.labrynth.info: a name on your domain that Cloudflare's tunnel carries to \
+             this computer. docs/LOUNGE.md walks through setting it up.",
+            None,
+            parts,
+        );
+
+        let (checking, check) = (center.is_some_and(Center::is_checking), center.and_then(|c| c.check.as_ref()));
+        let help = match check {
+            _ if checking => format!("Knocking on {} from outside\u{2026}", kotlin::trim(&prefs.address)),
+            Some(check) => check.words.clone(),
+            None => "Asks the address from this computer, out through the internet and back in through the tunnel, and says \
+                     what is wrong if it does not come back here. Open the Lounge first."
+                .to_string(),
+        };
+        let mut parts = vec![if checking {
+            kit.working("Testing", None)
+        } else {
+            self.does(TEST, "Test the address", (!set).then_some("Write the address first"))
+        }];
+        parts.extend(check.filter(|_| !checking).map(|check| match check.verdict {
+            Verdict::Ok => kit.words("Reached", false, false),
+            Verdict::Warn => kit.words("Unsure", false, false),
+            Verdict::Fail => kit.words("Not reached", true, false),
+        }));
+        let parts = self.in_lines(parts);
+        self.row("Can friends reach it?", &help, None, parts);
+
+        if let Some(line) = install_line(app).filter(|_| center.is_none_or(|c| !c.installed())) {
+            let copy = self.does(INSTALL, "Copy", None);
+            let help = format!(
+                "The tunnel runs Cloudflare's cloudflared, which is not on this computer yet. Paste this in a terminal, then \
+                 open the Lounge again: {line}"
+            );
+            self.row("Install cloudflared", &help, None, copy);
+        }
+
+        self.tunnel(fields, center, open);
+        self.the_rest(fields, center, open);
+    }
+
+    fn tunnel(&mut self, fields: &Fields, center: Option<&Center>, open: bool) {
+        let prefs = &self.app.settings().lounge;
+        let kept = center.is_some_and(|c| c.has_token);
+        let stands = center.and_then(|c| c.tunnel.as_deref());
+        let stands = stands.unwrap_or(if kept { "A token is kept." } else { "No token yet." });
+        let empty = if kept { "Kept \u{b7} paste to replace" } else { "Tunnel token" };
+        let none = kotlin::is_blank(&fields.token).then_some("Paste a token first");
+        let mut parts = vec![
+            self.ways(TUNNEL, "Cloudflare tunnel", prefs.tunnel),
+            self.dense(TOKEN, &fields.token, empty, (160.0, 240.0), true),
+            self.does(KEEP, "Save", none),
+        ];
+        // As Your site's token goes: by a press of its own, and never by a field left empty.
+        parts.extend((kept && none.is_some()).then(|| self.does(REMOVE, "Remove", None)));
+        parts.extend((open && prefs.tunnel).then(|| self.does(AGAIN, "Start again", None)));
+        parts.extend(fields.token_said.as_deref().map(|why| self.kit.words(why, true, false)));
+        let parts = self.in_lines(parts);
+        let help = format!(
+            "Started with the Lounge, so the address reaches this computer without opening your router. In Cloudflare, \
+             Networking \u{203a} Tunnels \u{203a} Create a tunnel, then copy the install command it shows and paste it here: \
+             only the token is kept. Do not run that command: Neue runs cloudflared itself, and the command would install a \
+             Windows service. cloudflared must be installed. {stands}"
+        );
+        self.row("Cloudflare tunnel", &help, None, parts);
+    }
+
+    fn the_rest(&mut self, fields: &Fields, center: Option<&Center>, open: bool) {
+        let prefs = &self.app.settings().lounge;
+        let at = center.and_then(Center::lan);
+        let at = at.map_or("this computer's address".to_string(), |ip| format!("http://{ip}:{}", prefs.port));
+        let ways = self.ways(LAN, "Local network", prefs.lan);
+        let help = format!(
+            "Friends in the same house come in at {at} without the tunnel. Off, the door answers this computer alone and the \
+             tunnel. Takes effect when the Lounge next opens."
+        );
+        self.row("Local network", &help, None, ways);
+
+        self.not_here(
+            "Ai at the tables",
+            "Friends can sit Ai across from them, or at both seats to watch, in rooms where you allow it, on your Ai \
+             connection.",
+        );
+
+        let mut parts = vec![
+            self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false),
+            self.dense(NICK, &fields.nick, "kai", (120.0, 180.0), false),
+        ];
+        if open {
+            let client = self.app.held::<crate::lounge::client::Client>();
+            let here = client.map_or(0, |c| c.lounge.members.iter().filter(|m| m.online).count());
+            parts.push(self.kit.label(&format!("{here} here"), true));
+        }
+        let parts = self.in_lines(parts);
+        let help = format!(
+            "The port the tunnel points at (http://localhost:{}), and what friends see you called. Both take effect when the \
+             Lounge next opens.",
+            prefs.port
+        );
+        self.row("Port and name", &help, None, parts);
+    }
+}

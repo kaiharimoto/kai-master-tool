@@ -182,7 +182,7 @@ internal object ParityDuelNet {
             for ((k, text) in written.withIndex()) add(ParityCase("a message $k: ${messages[k]::class.simpleName}", buildJsonObject { put("op", "message"); put("text", text) }, buildJsonObject { put("again", decoded(text)); put("same", WireCodec.decode(text) == messages[k]) }))
             for (text in odd + ParityStir.documents("duel-wire", written) + ParityStir.texts("duel-wire torn", written, listOf("{", "}", ",", "\"t\"", "null", ":", "[")))
                 add(ParityCase("a message read: ${sha(text).take(10)}", buildJsonObject { put("op", "message"); put("text", text) }, buildJsonObject { put("again", decoded(text)); put("same", WireCodec.decode(text)?.let { runCatching { WireCodec.decode(WireCodec.encode(it)) == it }.getOrDefault(false) } ?: false) }))
-            add(ParityCase("the version, and the settings offered", buildJsonObject { put("op", "numbers") }, T.words(listOf("${Wire.PROTO}", "${HelloGate.FREE}", "${HelloGate.FIRST_WAIT_MS}", NetReplay.REFUSED) + Windows.ALL)))
+            add(ParityCase("the version, and the settings offered", buildJsonObject { put("op", "numbers") }, T.words(listOf("${Wire.PROTO}", "${HelloGate.FREE}", "${HelloGate.FIRST_WAIT_MS}", NetReplay.REFUSED, DuelHost.LOOKS) + Windows.ALL)))
             // Codes guessed: four free, then a wait that doubles; an app of another version is told so and guesses nothing.
             val r = SplitMix(5L)
             val tries = listOf(
