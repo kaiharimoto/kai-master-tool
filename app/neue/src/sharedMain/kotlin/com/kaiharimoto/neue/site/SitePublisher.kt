@@ -139,6 +139,7 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** Reads the repository's copies of the files Publish writes, and names those this app did not write. */
     suspend fun checkForeign() {
+        known()
         foreign = null
         foreignProblem = null
         if (problem != null) {
@@ -212,7 +213,10 @@ class SitePublisher(private val h: NeueHolders) {
     /** The person's yes: [deckId]'s guide goes up as it is now, in place of whatever was there. */
     fun publish(deckId: String) {
         if (working != null) return
-        known()
+        if (!known()) {
+            h.neue.note = Note(UNREAD, lastsMs = 10_000)
+            return
+        }
         // A deck that came back (from a backup, or another device) goes up as any other: this click is the later word.
         gone -= deckId
         goneElsewhere -= deckId

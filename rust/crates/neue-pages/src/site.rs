@@ -157,7 +157,13 @@ fn book(app: &App, deck: &str) -> Option<GuideBook> {
 }
 
 fn stored(app: &App, deck: &str) -> Option<neue_store::decks::StoredDeck> {
-    neue_store::decks::by_id(app.library.as_ref()?, deck).ok().flatten()
+    found(app, deck).ok().flatten()
+}
+
+/// The deck as it is in the library, none where it is not in it; an error where the library could not be asked, which says
+/// nothing of the deck.
+fn found(app: &App, deck: &str) -> Result<Option<neue_store::decks::StoredDeck>, ()> {
+    neue_store::decks::by_id(app.library.as_ref().ok_or(())?, deck).map_err(|_| ())
 }
 
 impl Site {
@@ -192,7 +198,7 @@ impl Site {
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
         self.stands = match () {
             () if kotlin::is_blank(deck) => Stands::Same,
-            () if app.library.is_some() && stored(app, deck).is_none() => Stands::Orphan,
+            () if matches!(found(app, deck), Ok(None)) => Stands::Orphan,
             () if changed() => Stands::Behind,
             () => Stands::Same,
         };
@@ -206,7 +212,7 @@ impl Site {
         // Said where the thread ends without a word.
         let last = Told::Ended("The guide could not be made.".into());
         let Some(mut errand) = self.errand(app, last) else {
-            self.said = Some(NO_TOKEN.to_string());
+            self.said = Some(self.problem().unwrap_or(NO_TOKEN).to_string());
             return;
         };
         self.working = Some(what);
@@ -233,8 +239,13 @@ impl Site {
     }
 
     fn publish(&mut self, app: &App, deck: &str) {
-        self.known(app);
-        let known = stored(app, deck).ok_or("That deck is gone.");
+        if !self.known(app) {
+            self.said = Some(UNREAD.to_string());
+            return;
+        }
+        let known = found(app, deck)
+            .map_err(|()| "The library could not be read just now. Try again in a moment.")
+            .and_then(|stored| stored.ok_or("That deck is gone."));
         let known = known.and_then(|stored| Ok((stored, book(app, deck).ok_or("That deck has no guide yet.")?)));
         let (stored, book) = match known {
             Ok(known) => known,
@@ -281,8 +292,12 @@ impl Site {
         if kotlin::is_blank(&self.state.deck) || !self.gone.contains(&self.state.deck) {
             return;
         }
-        // One that came back since, from a backup or another device, keeps its guide.
-        if stored(app, &self.state.deck).is_some() {
+        // One that came back since, from a backup or another device, keeps its guide; one that cannot be looked for waits.
+        let there = found(app, &self.state.deck);
+        if there.is_err() {
+            return;
+        }
+        if there.is_ok_and(|deck| deck.is_some()) {
             self.gone.retain(|gone| *gone != self.state.deck);
             return;
         }
@@ -625,6 +640,7 @@ pub fn ask(app: &mut App, deck: &str) {
     let held = stored(app, deck).map(|stored| stored.entry.deck);
     let review = guide.as_ref().and_then(|book| review(app, deck, book, held.as_ref()));
     app.with(|site: &mut Site, app| {
+        site.known(app);
         site.turns += 1;
         let turn = site.turns;
         site.asking = Some(Asking {
