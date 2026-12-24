@@ -37,14 +37,6 @@ const NOT_YET: &[&str] = &[
     "field_profile",
     "field_compare",
     "past_format",
-    "calculate",
-    "hand_odds",
-    "todo_write",
-    "web_search",
-    "web_fetch",
-    "rulings",
-    "banlist",
-    "archetype_guide",
     "delegate",
     "consult",
     "prep_state",
@@ -54,7 +46,6 @@ const NOT_YET: &[&str] = &[
     "expected_winrate",
     "drill",
     "predict",
-    "express",
     "watch_video",
     "present_state",
     "present_edit",
@@ -418,13 +409,13 @@ fn a_run_says_what_it_leaves() {
     // A study's words go to the study, not to the conversation on the panel.
     host(&mut w, |h, _| h.talk.guide_filled = None);
     let study = Study { deck: "deck-far".into(), room: Some((0, 3, "Study".into())), ..Study::default() };
-    let filled = study.filled.clone();
+    let its = study.filled.clone();
     let calls = host(&mut w, |h, _| h.calls());
     let one = tool("memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     let waiting = calls.ask(one, move || Caller { study: Some(study), ..Caller::default() });
     w.settled();
     assert!(waiting.now().expect("answered").is_error);
-    assert!(filled.lock().expect("whole").as_deref().is_some_and(|t| t.contains("at Study")));
+    assert!(its.lock().expect("whole").as_deref().is_some_and(|t| t.contains("at Study")));
     assert!(host(&mut w, |h, _| h.talk.guide_filled.is_none()));
 }
 

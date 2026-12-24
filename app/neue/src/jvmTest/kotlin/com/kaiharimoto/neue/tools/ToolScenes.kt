@@ -2,12 +2,14 @@ package com.kaiharimoto.neue.tools
 
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiSettings
+import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -16,6 +18,7 @@ import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
@@ -24,10 +27,15 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.platform.Platform
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
 import java.io.File
 import java.security.MessageDigest
+import java.net.URLDecoder
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Collections
 import java.util.TreeMap
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -100,11 +108,21 @@ class Scene(
     val guideStart: Triple<Int, Int, String>? = null,
     /** The connection that answered last, by its id, and the model it said it was. */
     val served: Pair<String, String>? = null,
+    /** The web, a page an address: its status and what it says; any other is not found. With none, nothing answers. */
+    val web: Map<String, Pair<Int, String>>? = null,
     val calls: List<Call>,
 )
 
 /** A call's input, written plainly. */
 fun input(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject { pairs.forEach { (k, v) -> put(k, element(v)) } }
+
+/** Each of these tools asked with a list for every word it cannot do without. */
+internal fun misshapen(vararg tools: String): List<Call> = tools.map { tool ->
+    val schema = AiTools.named(tool)!!.schema
+    val kinds = schema["properties"] as JsonObject
+    val needs = (schema["required"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
+    Call(tool, input(*needs.map { it to if (((kinds[it] as JsonObject)["type"] as? JsonPrimitive)?.content == "string") listOf(1) else 1 }.toTypedArray()))
+}
 
 private fun element(v: Any?): JsonElement = when (v) {
     null -> JsonNull
@@ -123,7 +141,7 @@ private class Said(private val whole: File?) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(named, "<ms>").replace(today, "<today>")
+        return MOMENT.replace(named, "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>")
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -156,7 +174,17 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     WATCHED.forEach { File(data, it).deleteRecursively() }
     scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
     var at: Long? = null
-    val h = TestHolders.make(scope, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
+    val asked = Collections.synchronizedList(ArrayList<String>())
+    val pages = scene.web?.mapKeys { plainly(it.key) }
+    val web = pages?.let {
+        HttpClientFactory.create(MockEngine { request ->
+            val url = plainly(request.url.toString())
+            asked += url
+            val (status, body) = it[url] ?: (404 to "no such page")
+            respond(body, HttpStatusCode.fromValue(status))
+        })
+    }
+    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
         scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
         at = null
         preferences.saveWebs(scene.webs)
@@ -167,6 +195,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     try {
         return runBlocking {
             withContext(Dispatchers.Main) {
+                // No region's lists are asked for from here: one that a scene was not given is held with nothing in it.
+                Format.entries.forEach { h.banlists.use(it, BanlistDoc(region = it, checked = 4_000_000_000_000L)) }
                 h.neue.update { scene.settings }
                 h.builder.onFormatChange(scene.format)
                 h.prep.load()
@@ -184,8 +214,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
             val calls = scene.calls.map { call ->
-                val asked = ArrayList<JsonElement>()
-                val result = answered(h, call, asked)
+                val questions = ArrayList<JsonElement>()
+                asked.clear()
+                val result = answered(h, call, questions)
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
@@ -195,7 +226,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                     put("content", said.element(result.content))
                     put("summary", said.element(result.summary))
                     if (result.isError) put("error", true)
-                    if (asked.isNotEmpty()) put("asked", JsonArray(asked.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
+                    if (asked.isNotEmpty()) put("web", element(asked.toList()))
+                    if (questions.isNotEmpty()) put("asked", JsonArray(questions.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
                     val changed = TreeMap<String, JsonElement>()
                     (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
                         changed[said.text(k)] = after[k]?.let(said::element) ?: JsonNull
@@ -211,6 +243,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         scope.cancel()
     }
 }
+
+/** An address without its escapes, which each side's library writes in its own way. */
+private fun plainly(url: String) = URLDecoder.decode(url, Charsets.UTF_8)
 
 private fun plain(said: Said, v: JsonElement): JsonElement = when {
     v is JsonPrimitive && v.isString -> said.element(v.content)
@@ -360,6 +395,7 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     if (s.banlists.isNotEmpty()) put("banlists", JsonArray(s.banlists.map { JsonPrimitive(json.encodeToString(BanlistDoc.serializer(), it)) }))
     s.profile?.let { put("profile", RunProfile.encode(it)) }
     s.guideStart?.let { put("guideStart", element(it.toList())) }
+    s.web?.let { put("web", JsonObject(it.entries.associate { (url, page) -> plainly(url) to element(page.toList()) })) }
     s.served?.let { put("served", element(it.toList())) }
 }
 

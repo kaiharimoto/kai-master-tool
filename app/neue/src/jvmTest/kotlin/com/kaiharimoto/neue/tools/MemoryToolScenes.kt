@@ -354,7 +354,9 @@ object MemoryToolScenes {
     )
     private val gone = Scene("a book whose deck is gone", decks, "deck-tide", session = chat(AiSession.MODE_WRITE, deck = "deck-gone"), calls = listOf(call("reader_guide", "action" to "facts"), call("memory", "action" to "add", "scope" to "guide", "text" to "Still here.")))
 
-    val scenes = listOf(
+    private val odd = Scene("words that are none", decks, "deck-lanterns", session = chat(), calls = misshapen("memory", "memory_read", "skill_view", "skill_manage", "session_search", "session_report", "reader_guide", "recall"))
+
+    val scenes = listOf(odd, 
         writing, byCode("numbers proved otherwise", true), byCode("Ai's code no proof", false), nowhere, inAWeb, reading, past, skills, asked, seen, tuning, untuned, refactoring, studying,
         full("counted by its provider", mine, counted), full("a computer's own model", AiConnection("one", "ollama", "Here", "small", window = 9_000), chat(turns = worked)), full("a plan's own app", AiConnection("one", "claude-code", "Plan", ""), chat()),
         booking, answered("suggestions answered", By.Panel, mine, "one" to "the-one-that-answered"), answered("suggestions answered, another having answered last", By.Panel, mine, "two" to "another"),

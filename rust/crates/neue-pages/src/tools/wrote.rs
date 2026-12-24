@@ -1,11 +1,11 @@
 //! What a study changed in the deck's guide, written down as it was made (`CourseStudies.wrote`): its review lists it, and
 //! undoing the study takes back that and nothing else.
 
-use super::course;
-use crate::ai::memory::memory_review::MemoryChange;
-use crate::kotlin;
-use crate::kotlinx::{self, Config, Failure};
-use crate::kotlinx_class;
+use neue_core::ai::course::course;
+use neue_core::ai::memory::memory_review::MemoryChange;
+use neue_core::kotlin;
+use neue_core::kotlinx::{self, Config, Failure};
+use neue_core::kotlinx_class;
 
 kotlinx_class! {
     /// `CourseStudies.Written`.
@@ -18,14 +18,12 @@ kotlinx_class! {
 }
 
 /// `writesPath(courseId)`.
-#[must_use]
 pub fn path(course: &str) -> String {
     let of = course::course_path(course);
     format!("{}/wrote.json", of.rsplit_once('/').map_or(of.as_str(), |(dir, _)| dir))
 }
 
 /// `readWrites(text)`: nothing where it does not read.
-#[must_use]
 pub fn read(text: Option<&str>) -> Vec<MemoryChange> {
     let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Vec::new() };
     let json = Config { ignore_unknown_keys: true, ..Config::DEFAULT };

@@ -528,7 +528,7 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
 fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String, String), String> {
     let string = |key: &str| tool_spec::string(input, key);
     let deck = |app: &App| -> Result<String, String> {
-        let id = string("deck_id").ok_or("null")?;
+        let id = string("deck_id").ok_or("NullPointerException")?;
         let stored = app.library.as_ref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
         Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.name))
     };

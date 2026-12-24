@@ -3,9 +3,9 @@
 
 mod common;
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
@@ -15,22 +15,25 @@ use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolUse};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::wire::unreachable::Fault;
 use neue_core::cards::banlist_store;
 use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::deck::legality;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Attribute, BanStatus, Card, CardId, Format};
 use neue_core::model::deck::{Deck, DeckEntry, DeckSection};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, NeuePreferences, PrepDoc, WebLibrary};
-use neue_pages::banlists::Banlists;
+use neue_pages::banlists::{Banlists, Fetch};
 use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
-use neue_pages::tools::{Caller, Host, Law, Operator, Study};
+use neue_pages::tools::{Caller, Host, Law, Operator, Study, read_by};
 use neue_pages::webs::Webs;
+use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use serde_json::Value;
@@ -39,7 +42,7 @@ use serde_json::Value;
 const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
 /// Tools whose group is not here yet: each says so, and is held to Kotlin's answer from the day it is.
-const NOT_YET: &[&str] = &["web_fetch"];
+const NOT_YET: &[&str] = &[];
 
 /// The folders a tool may write in, as the exporter watches them.
 const WATCHED: [&str; 7] = ["ai", "duel", "effects", "shootout", "seminar-audio", "world", "present"];
@@ -100,12 +103,16 @@ fn card(of: &Value) -> Card {
     }
 }
 
-/// A crew's profile, and what the policy asked of the crews.
-struct OneProfile(String, RunProfile, Rc<RefCell<Vec<String>>>);
+/// A crew's profile, and what its conversation read from outside the app, kept where Kotlin's reviews keep it.
+struct Reviewed {
+    profile: Option<(String, RunProfile)>,
+    folder: DataRoot,
+    outside: BTreeMap<String, Vec<String>>,
+}
 
-impl Crews for OneProfile {
+impl Crews for Reviewed {
     fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
-        (conversation == self.0).then(|| self.1.clone())
+        self.profile.as_ref().filter(|(of, _)| of == conversation).map(|(_, profile)| profile.clone())
     }
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
         NoCrews.before_root_tool(conversation)
@@ -116,16 +123,22 @@ impl Crews for OneProfile {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
-    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Before {
-        self.2.borrow_mut().push(format!("{tool} looks at {needs:?}"));
-        needs.iter().map(|n| (n.clone(), None)).collect()
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+        NoCrews.snapshot(app, tool, needs)
     }
     fn read(&mut self, crew: &str, task: &str, read: &Read) {
-        self.2.borrow_mut().push(format!("{crew}/{task} {read:?}"));
+        let Read::Outside(what) = read else { return };
+        let kept = self.outside.entry(task.to_string()).or_default();
+        if kept.contains(what) {
+            return;
+        }
+        kept.push(what.clone());
+        let dir = format!("ai/crews/{crew}");
+        self.folder.create_dir(&dir).expect("made");
+        let said = serde_json::to_string(&self.outside).expect("JSON");
+        self.folder.write(&format!("{dir}/outside.json"), said.as_bytes()).expect("written");
     }
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, tool: &str, _: &str, before: &Before) {
-        self.2.borrow_mut().push(format!("{tool} wrote {}", before.len()));
-    }
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
 }
 
 /// Nothing is the person's alone.
@@ -179,7 +192,7 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        out.replace(&self.today, "<today>")
+        out.replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>")
     }
 }
 
@@ -265,7 +278,7 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
 }
 
 /// The scene's app.
-fn window(all: &CardIndex, given: &Value) -> Window {
+fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Window {
     let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let app = &mut w.hands.app;
     app.builder.cards = CardIndex::build(all.cards().to_vec());
@@ -303,6 +316,10 @@ fn window(all: &CardIndex, given: &Value) -> Window {
         assert!(library::load(app, id));
     }
     app.with(|lists: &mut Banlists, _| {
+        for region in Format::ENTRIES {
+            let none = format!(r#"{{"region":"{}","checked":4000000000000}}"#, region.name());
+            lists.hold(*region, banlist_store::decode(&none).expect("a list"));
+        }
         for doc in given["banlists"].as_array().into_iter().flatten() {
             let doc = banlist_store::decode(doc.as_str().expect("text")).expect("a list");
             lists.hold(doc.region, doc);
@@ -311,20 +328,65 @@ fn window(all: &CardIndex, given: &Value) -> Window {
     let session = given["session"].as_str().map(|s| kotlinx::decode::<AiSession>(s, &SESSION_JSON).expect("one"));
     let connection = given["connection"].as_str().map(stored::<AiConnection>);
     let served = given["served"].as_array().map(|s| (s[0].as_str().unwrap().into(), s[1].as_str().unwrap().into()));
-    let room = given["guideStart"].as_array().map(|r| room(r));
+    let start = given["guideStart"].as_array().map(|r| room(r));
     let profile = given["profile"].as_str().map(|p| run_profile::decode(Some(p)));
     app.with(|host: &mut Host, _| {
-        if let Some(profile) = profile {
-            let id = session.as_ref().expect("a conversation").id.clone();
-            host.crews = Box::new(OneProfile(id, profile, Rc::default()));
-        }
+        let profile = profile.map(|p| (session.as_ref().expect("a conversation").id.clone(), p));
+        host.crews = Box::new(Reviewed { profile, folder: root, outside: BTreeMap::new() });
         host.talk.session = session;
         host.talk.run_connection = connection;
-        host.talk.guide_start = room;
+        host.talk.guide_start = start;
         host.talk.served = served;
     });
+    let busy = |url: &str| {
+        let host = url.split('/').nth(2).expect("a host");
+        Err(answered(&format!("{host} answered 503 Service Unavailable")))
+    };
+    let web = given["web"].as_object().map(|pages| web(pages.clone(), asked.clone()));
+    read_by(&mut w.hands.app, web.unwrap_or_else(|| Arc::new(busy)));
     w.go(page_of(text(given, "page")));
     w
+}
+
+/// An address without its escapes, as the exporter writes it.
+fn plainly(url: &str) -> String {
+    let mut out = Vec::new();
+    let mut rest = url.as_bytes();
+    while let Some((first, more)) = rest.split_first() {
+        let hex = more.get(..2).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (first, hex) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                rest = &more[2..];
+                continue;
+            }
+            (b'+', _) => out.push(b' '),
+            _ => out.push(*first),
+        }
+        rest = more;
+    }
+    String::from_utf8(out).expect("text")
+}
+
+/// The scene's web, which writes down what it is asked for, and says of a page it has not what `neue-ai` would.
+fn web(pages: serde_json::Map<String, Value>, asked: Arc<Mutex<Vec<String>>>) -> Fetch {
+    Arc::new(move |url| {
+        let url = plainly(url);
+        asked.lock().expect("whole").push(url.clone());
+        let status = pages.get(&url).map_or(404, |p| p[0].as_i64().expect("a status"));
+        if status == 200 {
+            return Ok(pages[&url][1].as_str().expect("a page").to_string());
+        }
+        let host = url.split('/').nth(2).expect("a host");
+        let said = if status == 404 { "Not Found" } else { "Internal Server Error" };
+        Err(answered(&format!("{host} answered {status} {said}")))
+    })
+}
+
+/// A page that did not come.
+fn answered(why: &str) -> Fault {
+    let kind = Some("IllegalStateException".into());
+    Fault { kind, message: Some(why.into()), illegal_state: true, cause: None }
 }
 
 /// Whose call it is, by what the fixture says.
@@ -493,11 +555,17 @@ fn held(name: &str) {
     let mut asked = 0;
     let mut waiting = std::collections::BTreeSet::new();
     for scene in fixture["scenes"].as_array().expect("scenes") {
-        let mut w = window(&index, &scene["given"]);
+        let web = Arc::<Mutex<Vec<String>>>::default();
+        let mut w = window(&index, &scene["given"], &web);
         let mut same = Same { ids: Vec::new(), today: day(library::now()) };
         let mut before = state(&mut w);
         for (n, call) in scene["calls"].as_array().expect("calls").iter().enumerate() {
-            let ours = called(&mut w, call, &inputs.next().expect("a line a call"), &mut same, &mut before);
+            web.lock().expect("whole").clear();
+            let mut ours = called(&mut w, call, &inputs.next().expect("a line a call"), &mut same, &mut before);
+            let asked_for: Vec<String> = web.lock().expect("whole").clone();
+            if !asked_for.is_empty() {
+                ours["web"] = asked_for.into();
+            }
             let tool = text(call, "tool");
             let waits = text(&ours, "content") == format!("{tool} is not in this version of the app yet.");
             if waits && NOT_YET.contains(&tool) {
@@ -556,4 +624,10 @@ fn the_webs_and_siding_answer_as_kotlins_do() {
 #[test]
 fn memory_and_the_guide() {
     held("memory");
+}
+
+/// Exact numbers, plans and faces, the web, rulings and banlists.
+#[test]
+fn numbers_the_web_and_the_rules() {
+    held("harness");
 }

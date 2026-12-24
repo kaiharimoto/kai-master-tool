@@ -38,6 +38,9 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiContext.kt",
         "59d38bef980259f7d60dbda902353c924726af5c6d18ed688fe4bd539edd5ebb",
     ),
+    ("tools::numbers, tools::rulings, tools::outside", "AiHarness.kt", "89cfd32602fa005641d33e1b846e0c94080c39102b215134c5976a9acc7d6192"),
+    ("tools::banlist, tools::decks (list_on)", "AiBanlist.kt", "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56"),
+    ("tools::odds", "core/hand/CardSetOdds.kt", "125cf5deecae332d8f777361c86806d66ea5ff0e331274a363b04c6d41fd6c9d"),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),
     (
         "tools::edits (steps_refused) and tools::Law",
@@ -46,8 +49,12 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// `:core`'s, where a tool reads one that no lane asks.
+const CORE: &str = "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core";
+
 fn sum(file: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(AI).join(file);
+    let (folder, file) = file.strip_prefix("core/").map_or((AI, file), |file| (CORE, file));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(folder).join(file);
     let source = fs::read_to_string(&path).unwrap_or_else(|why| panic!("{file} cannot be read ({why})"));
     let code = |line: &&str| {
         !(line.is_empty()

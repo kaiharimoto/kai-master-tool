@@ -9,19 +9,26 @@
 //!   whatever it began is let go of.
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
 
+mod banlist;
 pub mod crews;
 mod decks;
 mod edits;
 mod files;
 mod guide;
 mod memory;
+mod numbers;
+mod odds;
+mod outside;
 mod policy;
+mod rulings;
 mod settings;
 mod webs;
+mod wrote;
 
 pub(crate) use decks::within;
 pub use edits::apply_proposal;
 pub(crate) use files::{carry_learning, delete, forget_deck};
+pub use outside::read_by;
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -208,6 +215,10 @@ pub struct Talk {
     pub guide_filled: Option<String>,
     /// `lastReport`: the report the session filed, for its PDF.
     pub report: Option<neue_core::ai::report::session_report::SessionReport>,
+    /// `todos`: the plan the person watches.
+    pub todos: Vec<String>,
+    /// `express`: a face Ai chose to show, by its name, and for how many seconds.
+    pub face: Option<(String, i32)>,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
@@ -440,6 +451,9 @@ impl Held for Host {
             Box::new(webs::WebTools),
             Box::new(memory::Memory),
             Box::new(guide::Guide),
+            Box::new(numbers::Numbers),
+            Box::<rulings::Outside>::default(),
+            Box::new(banlist::Banlist),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();
@@ -461,9 +475,10 @@ impl Host {
         }
     }
 
-    /// One more group, tried after the others: what needs the network is given by whoever has it.
+    /// One more group, tried before the others, so that it may stand in for one of theirs: what runs a model is given by
+    /// whoever has it.
     pub fn join(&mut self, group: Box<dyn Group>) {
-        self.groups.push(group);
+        self.groups.insert(0, group);
     }
 
     /// Whether a group answers the tool called `name`: asked with nothing in it, on an app nobody uses.
@@ -691,6 +706,12 @@ pub(crate) fn hear(app: &mut App) -> bool {
         return false;
     }
     app.with(|host: &mut Host, app| host.hear(app))
+}
+
+/// `ToolArgs.string(i, key)!!`: a field the call cannot do without. That it is there was asked before; one of another shape is
+/// what Kotlin breaks down on, in its words.
+pub(crate) fn must<'a>(i: &'a Object, key: &str) -> Result<&'a str, String> {
+    neue_core::ai::tool_spec::string(i, key).ok_or_else(|| "NullPointerException".to_string())
 }
 
 /// `String.take(n)`: the first `n` UTF-16 units.

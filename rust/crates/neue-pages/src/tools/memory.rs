@@ -6,7 +6,6 @@ use neue_core::ai::brain::brain_checks;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Role, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
-use neue_core::ai::course::wrote;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
 use neue_core::ai::evidence::ledger::{self, Proven};
@@ -27,7 +26,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 
 use super::decks::{print, stored};
-use super::{Answer, Desk, Group, PHASE, Reply, files, policy, units};
+use super::{Answer, Desk, Group, PHASE, Reply, files, policy, units, wrote};
 use crate::library::{day, fixed, now};
 use crate::prep;
 use crate::shell::App;
@@ -43,7 +42,7 @@ impl Group for Memory {
         let string = |key: &str| tool_spec::string(i, key);
         let int = |key: &str| tool_spec::int(i, key);
         // Every field a tool must have was asked for before it came here (`ToolArgs.problem`).
-        let must = |key: &str| string(key).ok_or_else(|| "null".to_string());
+        let must = |key: &str| super::must(i, key);
         let said: Told = match name {
             "memory" => must("action").and_then(|action| {
                 let scope = must("scope")?;
@@ -468,7 +467,10 @@ fn skill_view(app: &App, name: &str) -> Answer {
 }
 
 fn skill_manage(desk: &mut Desk<'_>, i: &Object) -> Reply {
-    let name = skills::slug(tool_spec::string(i, "name").unwrap_or_default());
+    let name = match super::must(i, "name") {
+        Ok(name) => skills::slug(name),
+        Err(why) => return Reply::Threw(why),
+    };
     if name.is_empty() {
         return Answer::fail("A skill needs a name.").into();
     }

@@ -16,7 +16,7 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::YdkDocument;
 
 use super::decks::{follow, open, stored};
-use super::{Answer, Desk, Group, Reply, files};
+use super::{Answer, Desk, Group, Reply, files, must};
 use crate::library;
 use crate::pages;
 use crate::prep;
@@ -32,7 +32,7 @@ impl Group for WebTools {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
         let app = &mut *desk.app;
         // Every field a tool must have was asked for before it came here.
-        let must = |key: &str| tool_spec::string(i, key).unwrap_or_default();
+        let need = |key: &str| must(i, key);
         let whose =
             |app: &App| tool_spec::string(i, "deck_id").map(String::from).or_else(|| app.builder.deck_id.clone());
         let known = matches!(
@@ -57,16 +57,16 @@ impl Group for WebTools {
         follow(app);
         let said = match name {
             "list_webs" => Ok(list_webs(app)),
-            "get_web" => Ok(get_web(app, must("web_id"))),
-            "get_siding" => get_siding(app, must("deck_id"), tool_spec::string(i, "against")),
+            "get_web" => need("web_id").map(|id| get_web(app, id)),
+            "get_siding" => need("deck_id").and_then(|id| get_siding(app, id, tool_spec::string(i, "against"))),
             "side_coverage" => side_coverage(app, whose(app).as_deref()),
             "side_choose" => side_choose(app, whose(app).as_deref()),
-            "create_web" => Ok(create_web(app, must("name"), tool_spec::string(i, "notes"))),
+            "create_web" => need("name").map(|name| create_web(app, name, tool_spec::string(i, "notes"))),
             "add_deck_to_web" => add_deck(app, i),
-            "set_web_entry" => Ok(set_entry(app, i)),
-            "set_web_notes" => Ok(set_notes(app, i)),
-            "remove_from_web" => remove(app, must("web_id"), must("deck_id")),
-            "delete_web" => delete(app, must("web_id")),
+            "set_web_entry" => set_entry(app, i),
+            "set_web_notes" => set_notes(app, i),
+            "remove_from_web" => need("web_id").and_then(|web| remove(app, web, need("deck_id")?)),
+            "delete_web" => need("web_id").and_then(|id| delete(app, id)),
             _ => set_plan(app, i),
         };
         Some(said.into())
@@ -255,7 +255,7 @@ fn share_source(i: &Object) -> Option<&'static str> {
 
 fn add_deck(app: &mut App, i: &Object) -> Said {
     let string = |key: &str| tool_spec::string(i, key);
-    let web_id = string("web_id").unwrap_or_default();
+    let web_id = must(i, "web_id")?;
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
     let mut notes = Vec::new();
     let from = string("deck_id");
@@ -312,12 +312,11 @@ fn fold_into_web(app: &App, deck: &str, name: &str, of: &neue_core::stored::gene
     files::write(app, &path, &ai_memory::fold(&held, &notes, name).render())
 }
 
-fn set_entry(app: &mut App, i: &Object) -> Answer {
-    let must = |key: &str| tool_spec::string(i, key).unwrap_or_default();
-    let (web_id, deck) = (must("web_id"), must("deck_id"));
-    let Some(of) = web(app, web_id) else { return Answer::fail(format!("No web {web_id}.")) };
+fn set_entry(app: &mut App, i: &Object) -> Said {
+    let (web_id, deck) = (must(i, "web_id")?, must(i, "deck_id")?);
+    let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
     if !of.has(deck) {
-        return Answer::fail(format!("Deck {deck} is not in \u{201c}{}\u{201d}.", of.name));
+        return Ok(Answer::fail(format!("Deck {deck} is not in \u{201c}{}\u{201d}.", of.name)));
     }
     webs(app, |w, app| {
         if let Some(share) = tool_spec::int(i, "share") {
@@ -330,12 +329,12 @@ fn set_entry(app: &mut App, i: &Object) -> Answer {
             w.move_to(app, web_id, deck, position);
         }
     });
-    Answer::ok("Updated.", format!("Updated a deck in \u{201c}{}\u{201d}", of.name))
+    Ok(Answer::ok("Updated.", format!("Updated a deck in \u{201c}{}\u{201d}", of.name)))
 }
 
-fn set_notes(app: &mut App, i: &Object) -> Answer {
-    let web_id = tool_spec::string(i, "web_id").unwrap_or_default();
-    let Some(of) = web(app, web_id) else { return Answer::fail(format!("No web {web_id}.")) };
+fn set_notes(app: &mut App, i: &Object) -> Said {
+    let web_id = must(i, "web_id")?;
+    let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
     let name = tool_spec::string(i, "name");
     webs(app, |w, app| {
         if let Some(name) = name {
@@ -345,10 +344,10 @@ fn set_notes(app: &mut App, i: &Object) -> Answer {
             w.set_notes(app, web_id, notes);
         }
     });
-    Answer::ok(
+    Ok(Answer::ok(
         format!("Updated \u{201c}{}\u{201d}.", of.name),
         format!("Updated the web \u{201c}{}\u{201d}", name.unwrap_or(&of.name)),
-    )
+    ))
 }
 
 fn remove(app: &mut App, web_id: &str, deck: &str) -> Said {
@@ -376,10 +375,9 @@ fn delete(app: &mut App, web_id: &str) -> Said {
 // ---- a plan --------------------------------------------------------------------------------------------------------
 
 fn set_plan(app: &mut App, i: &Object) -> Said {
-    let must = |key: &str| tool_spec::string(i, key).unwrap_or_default();
-    let id = must("deck_id");
+    let id = must(i, "deck_id")?;
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
-    let against = must("against");
+    let against = must(i, "against")?;
     let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
     let opponent =
         webs(app, |w, _| w.library().web_of(Some(id)).filter(|of| of.has(against)).map(|_| against.to_string()));

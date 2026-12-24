@@ -104,6 +104,19 @@ object DeckToolScenes {
     internal fun badly(tool: String, wrong: Pair<String, Any?>? = null) =
         listOf(call(tool), call(tool, "nonsense" to 1)) + listOfNotNull(wrong?.let { call(tool, it) })
 
+    internal val banlists = listOf(
+        BanlistDoc(
+            region = Format.TCG,
+            lists = listOf(
+                LimitationList(Format.TCG, "January 2025 Lists (TCG)", "2025-01-01", "2025-03-31", mapOf("Snare of Echoes" to BanStatus.LIMITED)),
+                LimitationList(Format.TCG, "April 2025 Lists (TCG)", "2025-04-01", null, mapOf("Lantern Warden" to BanStatus.LIMITED, "Not a Card" to BanStatus.FORBIDDEN)),
+            ),
+            // Newer than any day this runs on, so that nothing is asked for again.
+            checked = 4_000_000_000_000L,
+        ),
+        BanlistDoc(region = Format.OCG, lists = listOf(LimitationList(Format.OCG, "January 2025 Lists (OCG)", "2025-01-01", null, mapOf("Far Lantern" to BanStatus.SEMI_LIMITED))), checked = 4_000_000_000_000L),
+    )
+
     private val looking = Scene(
         "looking", decks, "deck-lanterns", webs, session = chat(),
         calls = badly("app_state") + badly("list_decks", "query" to 7) + badly("get_deck", "deck_id" to listOf(1)) + badly("validate_deck", "as_of" to 3) +
@@ -148,17 +161,7 @@ object DeckToolScenes {
                 call("compare_versions", "from" to "v1", "to" to "now"),
                 call("compare_versions", "to" to "previous"),
             ),
-        banlists = listOf(
-            BanlistDoc(
-                region = Format.TCG,
-                lists = listOf(
-                    LimitationList(Format.TCG, "January 2025 Lists (TCG)", "2025-01-01", "2025-03-31", mapOf("Snare of Echoes" to BanStatus.LIMITED)),
-                    LimitationList(Format.TCG, "April 2025 Lists (TCG)", "2025-04-01", null, mapOf("Lantern Warden" to BanStatus.LIMITED, "Not a Card" to BanStatus.FORBIDDEN)),
-                ),
-                // Newer than any day this runs on, so that nothing is asked for again.
-                checked = 4_000_000_000_000L,
-            ),
-        ),
+        banlists = banlists,
     )
 
     /** Genesys, on the OCG's side of the pool, with a card pointed at nothing. */
@@ -431,7 +434,9 @@ object DeckToolScenes {
         ),
     )
 
+    private val odd = Scene("words that are none", decks, "deck-lanterns", session = chat(), calls = misshapen("open_deck", "new_deck", "rename_deck", "import_deck", "export_deck", "navigate", "run_action", "set_setting", "ask_user", "delete_deck"))
+
     val scenes: List<Scene> =
-        listOf(looking, genesys, building, proposing, deleting, app, duel, asking, off, ceilings) + modes + listOf(agents) + profiled + studying +
+        listOf(odd, looking, genesys, building, proposing, deleting, app, duel, asking, off, ceilings) + modes + listOf(agents) + profiled + studying +
             Scene("nothing yet", calls = listOf(call("app_state"), call("list_decks"), call("compare_versions"), call("deck_propose", *add), call("no_such_tool"), call("goldfish")))
 }
