@@ -867,7 +867,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (stopFile != null) runCatching { stopFile.parentFile?.mkdirs(); stopFile.writeText(\"stop\") } else why = \"Stopped.\"",
             "if (asked > 0L && stopFile != null && now - asked > STOP_GRACE_MS) why = \"It did not stop within ${STOP_GRACE_MS / 60_000} minutes of being asked.\"",
             "if (now > deadline) why = \"Stopped: past ${seconds / 60} minutes.\"",
-            "return if (why.isNotEmpty()) Ended(null, why, errors.toList()) else Ended(p.exitValue(), \"\", errors.toList())",
+            "return if (why.isNotEmpty()) Ended(null, why, ArrayList(errors)) else Ended(p.exitValue(), \"\", ArrayList(errors))",
         ],
     ),
     (
