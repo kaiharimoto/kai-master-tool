@@ -115,3 +115,7 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
    drawn go, and Skia's caches (`Faces::let_go`); and what the GPU holds goes whenever the app leaves the screen, which costs the first
    frame back their loading. The boxes cards are drawn in were a list looked through from its beginning for each card, and grew with
    every card ever scrolled past: a map now. A phone of 2 GB is the workflow's to choose, and the walk's pool has 60 cards.
+3. *The window changed under it.* Every page is laid out in thirteen windows one after another, a dialog open and not, down to 220 dp each
+   way, and a card in the hand as the window changes is never lost (`neue-host/tests/reshaped.rs`). The activity is made again for
+   nothing Kotlin's is not (`tests/wiring.rs`). The system's dark look changes nothing in either app: the look is the person's. A keyboard or
+   a mouse put in and out, and Android's own split screen, the walk cannot do; it changes the screen's size instead.

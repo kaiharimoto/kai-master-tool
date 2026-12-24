@@ -87,3 +87,48 @@ cexpect "$n" NeueFrame 'frame 1 drawn: .*paper read back right' 15 "drawn again 
 cexpect "$n" NeueFrame 'picture read back right' 15 "and its pictures with it"
 if [ "$(total)" = "$cards" ]; then pass "the deck is as it was: $cards cards"; else fail "the deck holds $(total) cards, $cards before the memory was asked for"; fi
 shot 52-memory
+
+# 20g. The window changed under it: its size changed with a card in the hand, as a turn or a fold changes it, then a small one, the
+# largest text and the system's dark look. The activity is the same one throughout, and the deck too.
+same_activity() { if cafter "$1" NeueStart | grep -q 'android_main'; then fail "$2: the activity was made anew"; else pass "$2: the same activity went on"; fi; }
+read -r wide tall_ <<< "$(adb shell wm size | tr -d '\r' | sed -n 's/^Physical size: \([0-9]*\)x\([0-9]*\)$/\1 \2/p')"
+cards=$(total)
+start=$(count NeueStart)
+read -r x y <<< "$(centre card:main:0)"
+if [ -n "${x:-}" ] && [ -n "${wide:-}" ]; then
+  n=$(count NeueTouch)
+  adb shell "input motionevent DOWN $x $y; sleep 0.7; input motionevent MOVE $((x + 60)) $((y + 40)); input motionevent MOVE $((x + 140)) $((y + 60))"
+  adb shell wm size "${wide}x$((tall_ * 3 / 4))"
+  sleep 3
+  adb shell "input motionevent MOVE $((x + 150)) $((y + 60)); input motionevent UP $((x + 150)) $((y + 60))"
+  sleep 2
+  note "- the card in the hand: $(cafter "$n" NeueTouch | tail -1 | cut -c1-220)"
+  now=$(total)
+  if [ "$now" = "$cards" ] || [ "$now" = "$((cards - 1))" ]; then pass "the window made shorter under a card in the hand: $now cards, $cards before"; else fail "the window made shorter under a card in the hand: ${now:-no} cards, $cards before"; fi
+  shot 53-shorter
+  # The narrowest a tablet gives an app beside another, and a small window of its own.
+  n=$(count NeueFrame)
+  dpi_now=$(adb shell wm density | tr -d '\r' | sed -n 's/^Physical density: //p')
+  adb shell wm size "$((dpi_now * 2))x$((dpi_now * 2))"
+  cexpect "$n" NeueFrame 'drawn: ' 15 "drawn in a window of 320 dp each way"
+  sleep 2
+  shot 54-small
+  adb shell wm size reset
+  sleep 3
+else
+  fail "no card to hold while the window changes (layout: $(layout | cut -c1-200))"
+fi
+n=$(count NeueFrame)
+adb shell settings put system font_scale 2.0
+cexpect "$n" NeueFrame 'drawn: ' 15 "drawn anew with the largest text"
+sleep 2
+shot 55-largest-text
+adb shell settings put system font_scale 1.0
+sleep 2
+adb shell cmd uimode night yes > /dev/null 2>&1
+sleep 3
+shot 56-system-dark
+adb shell cmd uimode night no > /dev/null 2>&1
+sleep 2
+same_activity "$start" "the window, the text and the look changed"
+if alive; then pass "still running after it"; else fail "the app is gone after the window changed"; fi
