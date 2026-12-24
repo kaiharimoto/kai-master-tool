@@ -6,11 +6,11 @@ mod common;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::place::{meets, synced};
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, ToolRunner, TurnRequest};
@@ -25,8 +25,6 @@ use neue_core::ai::exam::author_exam::{self, ExamRun};
 use neue_core::ai::queued::Queued;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
-use neue_core::sync::http::Http;
-use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::ai::crews::learns::{Body, Holding, Learns, Studied, Works};
 use neue_pages::ai::crews::{self, Made as Crews};
 use neue_pages::ai::hands;
@@ -34,7 +32,6 @@ use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::shell::App;
 use neue_pages::study::halt::Halt;
 use neue_pages::study::shelf::ReplayShelf;
 use neue_pages::study::ways::{Model, Wanted, Ways};
@@ -43,8 +40,6 @@ use neue_pages::sync;
 use neue_pages::tools::{Ends, Host, Until};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
-use neue_store::folder_place::FolderPlace;
-use neue_store::secrets::Secrets;
 use serde_json::{Value, json};
 
 /// A course's id, which holds when it was begun, said the same whenever that was.
@@ -1178,50 +1173,6 @@ fn a_finished_course_is_done_yet_when_its_deck_goes_and_its_review_is_not() {
     w.settled();
     assert_eq!((course(&mut w).state, course(&mut w).reviewed), (CourseState::Done, true));
     assert_eq!(of_the_deck(&w), Vec::<String>::new());
-}
-
-/// A sync's one place, a folder.
-struct AFolder;
-
-impl sync::Ways for AFolder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(Path::new(folder))))
-    }
-    fn folder_label(&self, folder: &str) -> String {
-        folder.to_string()
-    }
-    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
-        Err("Not here.".into())
-    }
-    fn drive(&self) -> Option<sync::Drive> {
-        None
-    }
-    fn way_back(&self) -> Option<&'static str> {
-        None
-    }
-    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
-        Err(SyncError::said("Nobody came back."))
-    }
-    fn random(&self, length: usize) -> Result<String, SyncError> {
-        Ok("r".repeat(length))
-    }
-}
-
-fn synced(app: &mut App) {
-    let begun = Instant::now();
-    while sync::running(app) {
-        assert!(begun.elapsed() < Duration::from_mins(1), "the sync never ends");
-        sync::follow(app);
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
-
-fn meets(app: &mut App, name: &str, place: &Path) {
-    app.device = name.into();
-    let secrets = Secrets::new(app.folder.clone().expect("a folder"), None);
-    sync::reached_by(app, Arc::new(AFolder), secrets);
-    sync::folder_chosen(app, place.to_str().expect("its name"));
-    synced(app);
 }
 
 /// Another device deletes the deck, and a sync brings that here: the study ends as it does for the person's own press (B342).
