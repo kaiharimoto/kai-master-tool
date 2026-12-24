@@ -172,12 +172,12 @@ pub struct Host {
     window: Option<Window>,
     /// The page as last laid out; none once something changed.
     laid: Option<Laid>,
-    /// What the window stands on.
     /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
     heard_whole: bool,
     /// Whether nothing is to move ([`Host::keep_still`]).
     still: bool,
+    /// What the window stands on.
     ground: WindowGround,
     /// When a changed deck is next saved.
     save_at: Option<Instant>,

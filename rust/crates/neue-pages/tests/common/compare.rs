@@ -59,6 +59,10 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         all
     };
     let (mut kotlin, mut rust) = (read(from(semantics)), read(from(ours(&scene.framed.lay_out()))));
+    if shot.page == "world" {
+        // A name for the ground a menu is asked of: a screen reader needs one, and Kotlin's has none.
+        rust.retain(|r| (r.0.as_str(), r.1.as_str()) != ("ContentDescription", "The desktop"));
+    }
     let had = rust.len();
     rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));
     assert!(rust.len() < had || alone.is_empty(), "{}: nothing is ours alone", shot.name);

@@ -76,9 +76,8 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **Every screen is drawn and pressed**, over made-up data, and each start says it is not here yet. `neue-pages/src/ai/`:
   `tune` (Fine Tuning's and Learn About You's launchers, the courses of a deleted deck), `demo`, `eval_pictures`, `ablation`,
   `course/` (`studies`, `strip`, `monitor`, `replays`), `crew/` (`start`, `route`), `swarm/` (`start`, `journal`,
-  `campaigns`), `feedback`, `lab/` (`pick`), `seminar/` (`list`, `start`) and `remote/` (`panel`, `swarm`, which session
-  `rust-work/r67b-apps` has from here on). In Settings: `pages/settings/{swarm,lab,seminar}.rs`.
-- **Held by**: `tests/ai_{tune,demo,course,crew,swarm,ablation,lab,seminar,remote}.rs`, `eval_pictures`, and Kotlin's studio
+  `campaigns`), `feedback`, `lab/` (`pick`), and `seminar/` (`list`, `start`). In Settings: `pages/settings/{swarm,lab,seminar}.rs`.
+- **Held by**: `tests/ai_{tune,demo,course,crew,swarm,ablation,lab,seminar}.rs`, `eval_pictures`, and Kotlin's studio
   pictures in `fixtures/ui/ai/` (`ai_shots`; `StudioTalk.kt`'s `open` and `files`, `tools/rust/ai_talks.py`).
   `SwarmDialogTest` and `StudyMonitorTest` are held in `ai_swarm` and `ai_course`; `EvalPicturesTest` ran in Kotlin and
   the pictures of both were compared by the pixel. `SwarmOnPathTest` and `SwarmOffTest` are of the campaigns that run: R6.7d's.
@@ -101,5 +100,10 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   an import go through `unsaved`; a card of an answer is `Slot::Answered`; the window's own caret writes in Ai's fields and
   dialogs too (`hands::edits`, each dialog's `edits`); the desktop of the World has a name a reader says. Android's half
   (`asks.rs`, `NeueActivity.java`: the clipboard's words are number 17) was joined by hand and is not built here.
+- **The lead's `bab2efbeb` is taken in.** The phone's view of the desk is the base's (`neue-pages/src/remote/`), whose
+  controls are named by the print of what they act on; this branch's own is out, and was last at `43788d7cc`
+  (`neue-pages/src/ai/remote/`, `tests/ai_remote.rs`). Its Kotlin pictures stay (`fixtures/ui/ai/desk*`), held by nothing yet:
+  they are for `rust-work/r67b-apps` to hold its page to. `Fonts::reaching` is `widened`. Android's folder chooser is ask 18,
+  joined by hand and not built here.
 - **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
   Kotlin's studio and Android's clippy are asked of CI.
