@@ -517,6 +517,49 @@ fn a_new_folder_is_made_marked_and_opened_again() {
 }
 
 #[test]
+fn a_home_with_none_of_the_folders_on_the_way_gets_them() {
+    let (_keep, base) = scratch();
+    // Where the folder is by default, below a home that has never had an app keep anything in it.
+    let mut env = here(&base, &base.join("unused"));
+    env.chosen = Var::Unset;
+    let home = base.join("home");
+    fs::remove_dir_all(&home).expect("cleared");
+    fs::create_dir(&home).expect("a new home");
+    let root = DataRoot::open_in(&env).expect("a new home is no reason to refuse");
+    assert!(root.path().starts_with(&home) && root.path().join(MARKER).is_file(), "{}", root.path().display());
+    // A folder that holds the Kotlin app's is still never the preview's own.
+    let holds = PathBuf::from(production_roots(&env).expect("known")[0].parent().expect("a folder above").text());
+    fs::remove_dir_all(&home).expect("cleared");
+    fs::create_dir(&home).expect("a new home");
+    env.chosen = text(holds.to_str().expect("text"));
+    let refusal = DataRoot::open_in(&env).expect_err("it would hold the Kotlin app's folder");
+    assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Holds, .. }), "{refusal}");
+    assert!(listing(&home).is_empty(), "nothing was made");
+}
+
+#[cfg(unix)]
+#[test]
+fn other_people_of_the_computer_cannot_open_the_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let rights = |path: &Path| fs::metadata(path).expect("there").permissions().mode() & 0o777;
+    let (_keep, base) = scratch();
+    let chosen = base.join("preview").join("data");
+    let env = here(&base, &chosen);
+    let root = DataRoot::open_in(&env).expect("opened");
+    root.create_dir("ai/sessions").expect("made");
+    for folder in [base.join("preview"), chosen.clone(), chosen.join("ai"), chosen.join("ai/sessions")] {
+        assert_eq!(rights(&folder), 0o700, "{}", folder.display());
+    }
+    // One an earlier build made for everyone is closed as it is opened again.
+    fs::set_permissions(&chosen, fs::Permissions::from_mode(0o755)).expect("opened to all");
+    DataRoot::open_in(&env).expect("opened again");
+    assert_eq!(rights(&chosen), 0o700);
+    // And the working copy a backup is read into, which lies in the folder everyone shares.
+    let copy = DataRoot::scratch().expect("a scratch folder");
+    assert_eq!(rights(copy.root().path()), 0o700);
+}
+
+#[test]
 fn an_empty_folder_is_taken() {
     let (_keep, base) = scratch();
     let chosen = base.join("empty");
