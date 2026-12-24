@@ -172,3 +172,16 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   playbook's series and agents together.
   Reviewer B's one must on the words picked out by dragging is mended after it: what a field is told by the keys lets go of what is
   picked out beside it, and so does shutting its dialog or turning its page. The crash window's own Ctrl C has no test.
+
+**The odds and ends nobody owned** (24 December, evening; a commit each, reviewer B reads)
+
+- Found done, by reading the code: a lost session's queue in `cli_backend.rs`, which has tests; *Play them out* in Siding; a guide's
+  files made from the originals; a deck kept before another takes its place (`library::keep_standing`, whose answer must be used);
+  the builder's two fields, now `effect` and `typing`; B438 and B441 in Rust; Shootout's Undo, which reads both files before it writes.
+- Mended, with a test: the diagnostics file's keys; what a guide says again, in `reader_guide`'s outline (`tests/guide_outline.rs`);
+  the training's settings that cannot be kept; the Lounge's guests written at every hello; B840.
+- Mended, and not held by a test of its own: a message of the network read off the window's thread; the round that would train on a
+  held-out hand; Heavy Swarm's Keep that waits for the Mapper (only `mapper::runs_now` is tested, not the campaign's question).
+- Read and left as they are, for B430: the Mapper, the goldfish, the Lounge and the ladder.
+- Kotlin writes a World's late answer into the world opened after it: B841, open.
+- Ai's duel tools while a match is watched: a test holds `duel_act` alone.
