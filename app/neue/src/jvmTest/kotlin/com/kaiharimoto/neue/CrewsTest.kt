@@ -953,6 +953,35 @@ class CrewsTest {
         assertTrue(!asked.serverWeb, "and the provider's own")
     }
 
+    /** Waiting for an agent hands over what it wrote meanwhile: a note is read once, and never lost. */
+    @Test
+    fun aNoteWrittenWhileItsReaderWaitsIsHandedOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-note-" + UUID.randomUUID()
+        val conn = AiConnection("c-note", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow {
+                    if (request.history.none { it.toolResults.isNotEmpty() }) {
+                        val note = Part.ToolUse("n1", "agent_send", JsonObject(mapOf("to" to JsonPrimitive("root"), "text" to JsonPrimitive("Which of the two lists?"))))
+                        emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(note)), Usage(input = 10, output = 10)))
+                    } else {
+                        emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Read the first."), Usage(input = 10, output = 10)))
+                    }
+                }
+            }
+        }
+        h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("Read the lists")))
+        h.ai.crews.begin(id, RunProfile.preset(RunProfile.LOOK_ONLY))
+        assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read").isError)
+        val waited = h.tool("agent_wait", "seconds" to 60).content
+        assertTrue("Read the first." in waited, waited)
+        val inbox = h.tool("agent_inbox").content
+        assertTrue("Which of the two lists?" in waited + inbox, "$waited\n---\n$inbox")
+    }
+
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */
     @Test
     fun aPhoneConfirmsOnlyTheScheduleItWasShown() = runBlocking {
