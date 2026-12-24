@@ -4,7 +4,7 @@
 //! desk, or brought back from a backup, waits for the person's Go on. What a loop does at each step is [`super::tick`]'s.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -74,6 +74,8 @@ pub(super) type Loop = (Stop, Arc<()>);
 #[derive(Default)]
 pub(crate) struct Campaigns {
     pub loops: Mutex<BTreeMap<String, Loop>>,
+    /// The loops that have not ended yet, one told to stop among them.
+    at_work: AtomicUsize,
     /// Connections out, to when they may be tried again.
     pub out_until: Mutex<BTreeMap<String, i64>>,
     /// When each connection began to stay busy, until a unit on it ends otherwise.
@@ -411,7 +413,9 @@ impl Swarms {
         let (stop, its) = (Stop::new(), Arc::new(()));
         held(&self.0.campaigns.loops).insert(id.to_string(), (stop.clone(), its.clone()));
         let (own, id) = (self.clone(), id.to_string());
+        let at_work = AtWork::new(self);
         self.off_the_window("a campaign", move || {
+            let _at_work = at_work;
             // The app's end is the loop's.
             let also = stop.clone();
             let _ends = own.0.closing.also(move || also.stop());
@@ -464,6 +468,12 @@ impl Swarms {
         self.0.closing.stop();
     }
 
+    /// Whether every loop and unit it began has ended: what a close waits for, so that nothing is written after it.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.0.campaigns.at_work.load(Ordering::SeqCst) == 0 && held(&self.0.units).is_empty()
+    }
+
     // ---- what it costs ----
 
     /// `spentOn(campaign, connection, used, unpriced, who)`: what a model's rounds cost, a unit's, the advisor's or the
@@ -510,5 +520,21 @@ impl Swarms {
         let read = held(&self.0.campaigns.cycle).get(&c.id).map(|(parts, _)| parts.clone());
         let parts = read.unwrap_or_else(|| self.parts(c));
         parts.into_iter().map(|p| Target { id: p.id, words: p.words }).collect()
+    }
+}
+
+/// A loop's thread, counted from before it begins until it has ended.
+struct AtWork(Swarms);
+
+impl AtWork {
+    fn new(of: &Swarms) -> Self {
+        of.0.campaigns.at_work.fetch_add(1, Ordering::SeqCst);
+        Self(of.clone())
+    }
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        self.0.0.campaigns.at_work.fetch_sub(1, Ordering::SeqCst);
     }
 }

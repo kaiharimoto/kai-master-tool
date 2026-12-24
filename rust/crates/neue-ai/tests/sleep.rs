@@ -537,3 +537,58 @@ fn batches_are_anthropics_and_need_a_key() {
     assert!(of("anthropic", Some(KEY)));
     assert!(!of("anthropic", None) && !of("openai", Some(KEY)) && !of("claude-code", Some(KEY)));
 }
+
+/// A batch is half price, and what is asked again of it is not.
+#[test]
+fn a_batch_costs_half_and_an_ask_again_does_not() {
+    let spent = |batched: bool| {
+        let bed = deep_bed();
+        bed.on("c-priced", "anthropic", "claude-opus-5-5");
+        let made = Arc::new(Made::default());
+        *held(&made.ended) = true;
+        *held(&bed.brains.batches) = batched.then_some(made);
+        bed.sleep.deep(DECK, 5, &profile(), &Stop::new()).expect("a sleep");
+        bed.sleep.resume(DECK, &Stop::new()).expect("looked at").expect("a sleep").spent
+    };
+    // Of 96 asks two came to nothing in the batch, and were asked once more at the whole price.
+    let (inline, batched) = (spent(false), spent(true));
+    assert!(inline > 0.0 && (batched / inline - 49.0 / 96.0).abs() < 1e-9, "{batched} of {inline}");
+}
+
+/// What a sleep sets aside is marked when the person keeps it, and unmarked when they undo it; and its cools give way when they
+/// clash with Ai's merge. Nothing stays claimed after.
+#[test]
+fn a_cooled_entry_is_marked_only_by_the_persons_keep() {
+    let (bed, deck) = (bed(), "sleep-cool");
+    // Long after the entries were written.
+    *held(&bed.room.time.0) = Some(1_764_547_200_000);
+    bed.book(deck, alike());
+    let r = bed.sleep.light(deck).expect("a sleep");
+    let cool = r.ops.iter().find(|o| o.kind == COOL && o.status == PROPOSED).expect("a cool").clone();
+    let cold = || {
+        let text = bed.brains.files.read(&sleep::marks_path(deck));
+        sleep::read_marks(text.as_deref()).expect("marks").cold.0
+    };
+    assert!(cold().is_empty(), "nothing until it is kept");
+    bed.sleep.decide(deck, r.n, cool.n, true).expect("kept");
+    assert_eq!(cold(), cool.ids);
+    bed.sleep.decide(deck, r.n, cool.n, false).expect("undone");
+    assert!(cold().is_empty());
+    assert!(bed.room.crews.board().lock().expect("the board").holders().is_empty());
+
+    bed.room.mind(|_, request, _| {
+        if !answered(request).is_empty() {
+            return vec![answers("Done.")];
+        }
+        let with = [
+            ("action", "merge"),
+            ("why", "they say the same"),
+            ("title", "Save Made Fusion for going second"),
+            ("body", "Best answer to a board."),
+        ];
+        vec![round(vec![call("s1", sleep_brief::TOOL, &with)], used(1, 1, None))]
+    });
+    let r = bed.sleep.with_ai(deck, 5, &profile(), &Stop::new()).expect("a sleep");
+    let of = |kind: &str| r.ops.iter().filter(|o| o.kind == kind).map(|o| o.status.as_str()).collect::<Vec<_>>();
+    assert_eq!((of(MERGE), of(COOL)), (vec![PROPOSED], vec![REFUSED]));
+}

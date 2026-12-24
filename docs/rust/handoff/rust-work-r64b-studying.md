@@ -161,5 +161,9 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
 - Done: **the phone's side.** `remote/on_desk.rs` answers `remote::standing::Runs` (crews, questions, Heavy Swarm), and
   `Standing::over(crews)` makes the desk's reviews and schedules the crews' own. `neue-app/src/remote.rs` still hands over
   `NoneRuns`: it takes `OnDesk::new(crews, swarms, window)` once the window makes the crews; `Begins` is what the window does.
-- Left of this slice: `CrewHistoryLawTest`, `CrewTrialRunTest`,
-  `StudyCrewProofTest`, `WorkerPinnedTest`, whose hosts are `rust-work/r67c`'s and `r72a-decks`'; small mistakes planted.
+- **Small mistakes** over Sleep and Heavy Swarm: 94 planted, 21 got through; most have a test now. What is left is the same
+  answer another way (a unit's own check of a settled draft beside its campaign's, a claim the board lets go of by itself, a
+  writer named twice), or needs what no test has: a unit past its 75 minutes, a machine that loses power after a line.
+- Left of this slice: `CrewTrialRunTest` (its asking is the Test scores', R6.7e), `StudyCrewProofTest` and
+  `WorkerPinnedTest`, whose hosts are `rust-work/r67c`'s; whole crews played by both languages with equal logs, which needs
+  `:neue`'s tests and so an Android SDK; mistakes planted over `crews/`; what `r78c-wiring.md` (critic A) asks beyond Kotlin.
