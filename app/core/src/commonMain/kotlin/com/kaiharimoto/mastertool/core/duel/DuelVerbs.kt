@@ -212,11 +212,12 @@ object DuelVerbs {
 
     /**
      * [offered] for whoever is shown the card's face ([shown]); else the verbs that need not know what it is, by where it lies
-     * alone ([DuelSelection.blindVerbs]): the same list for a monster, a Spell and a Trap.
+     * alone ([DuelSelection.blindVerbs]): the same list for a monster, a Spell and a Trap. One of their own Deck ([ownDeck],
+     * [DuelSeats.ownDeck]) is revealed and attached too, by effects that never look at it first.
      */
-    fun offeredTo(s: DuelState, seat: Int, uid: Int, catalog: DuelCatalog, shortcuts: Shortcuts?, shown: Boolean): List<DuelVerb> {
+    fun offeredTo(s: DuelState, seat: Int, uid: Int, catalog: DuelCatalog, shortcuts: Shortcuts?, shown: Boolean, ownDeck: Boolean = false): List<DuelVerb> {
         if (shown) return offered(s, seat, uid, catalog, shortcuts)
-        val blind = DuelSelection.blindVerbs(s, uid)
+        val blind = DuelSelection.blindVerbs(s, uid) + if (ownDeck) setOf(DuelVerb.REVEAL, DuelVerb.ATTACH) else emptySet()
         return (listOf(DuelVerb.TARGET) + DuelVerb.entries).distinct().filter { it in blind }
     }
 

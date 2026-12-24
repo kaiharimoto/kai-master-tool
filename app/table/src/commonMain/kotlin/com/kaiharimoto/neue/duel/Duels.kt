@@ -166,7 +166,7 @@ class Duels(val store: DuelStore) {
     fun shows(uid: Int): Boolean = shown?.state?.let { DuelSeats.shown(it, uid, eyes.viewers, strip) } ?: true
     /** Whether [uid]'s default is read as it is: a card shown, or one of their own Deck ([DuelSeats.ownDeck]), whose default is by its place. */
     fun reads(uid: Int): Boolean = shows(uid) || ownDeck(uid)
-    private fun ownDeck(uid: Int): Boolean = shown?.state?.let { DuelSeats.ownDeck(it, uid, eyes.viewers) } == true
+    fun ownDeck(uid: Int): Boolean = shown?.state?.let { DuelSeats.ownDeck(it, uid, eyes.viewers) } == true
     var verbCursor by focusPart::verbCursor
     var tableLayout by focusPart::tableLayout
     var eyes by focusPart::eyes

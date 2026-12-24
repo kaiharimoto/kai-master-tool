@@ -96,7 +96,7 @@ fn verb_asked(ask: &Value, s: &Rc<DuelState>, eyes: Eyes<'_>, line: &Value) -> R
                 .collect::<Vec<_>>();
             let to = [true, false].map(|shown| {
                 let default = verbs::default_to(s, seat, u, catalog, shown).serial_name();
-                format!("{default}: {}", names(verbs::offered_to(s, seat, u, catalog, None, shown)))
+                format!("{default}: {}", names(verbs::offered_to(s, seat, u, catalog, None, shown, false)))
             });
             json!([
                 verbs::default_verb(s, seat, u, catalog).serial_name(),
@@ -106,6 +106,7 @@ fn verb_asked(ask: &Value, s: &Rc<DuelState>, eyes: Eyes<'_>, line: &Value) -> R
                 s.card(u).map_or_else(|| "none".to_string(), |c| screaming(&verbs::kind_of(c, catalog))),
                 verbs::field_zone(s.card(u).map(Rc::as_ref), catalog).unwrap_or("-"),
                 to.join(" | "),
+                names(verbs::offered_to(s, seat, u, catalog, None, false, true)),
             ])
         }
         "every" => {

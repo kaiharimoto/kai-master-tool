@@ -589,7 +589,8 @@ pub fn default_to(s: &DuelState, seat: i32, uid: i32, catalog: &dyn DuelCatalog,
 }
 
 /// `DuelVerbs.offeredTo(s, seat, uid, catalog, shortcuts, shown)`: [`offered`] for whoever is shown the card's face; else the
-/// verbs that need not know what it is, by where it lies alone: the same list for a monster, a Spell and a Trap.
+/// verbs that need not know what it is, by where it lies alone: the same list for a monster, a Spell and a Trap. One of
+/// their own Deck (`own_deck`) is revealed and attached too, by effects that never look at it first.
 #[must_use]
 pub fn offered_to(
     s: &DuelState,
@@ -598,11 +599,15 @@ pub fn offered_to(
     catalog: &dyn DuelCatalog,
     shortcuts: Option<&Shortcuts>,
     shown: bool,
+    own_deck: bool,
 ) -> Vec<DuelVerb> {
     if shown {
         return offered(s, seat, uid, catalog, shortcuts);
     }
-    let blind = super::selection::blind_verbs(s, uid);
+    let mut blind = super::selection::blind_verbs(s, uid);
+    if own_deck {
+        blind.extend([DuelVerb::Reveal, DuelVerb::Attach]);
+    }
     let all = DuelVerb::ENTRIES.iter().filter(|v| **v != DuelVerb::Target);
     std::iter::once(&DuelVerb::Target).chain(all).filter(|v| blind.contains(v)).copied().collect()
 }

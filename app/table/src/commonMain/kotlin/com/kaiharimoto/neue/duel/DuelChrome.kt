@@ -428,7 +428,7 @@ fun verbMenu(duels: Duels, s: DuelState, uid: Int, playsBoth: Boolean): VerbMenu
     // Another seat's open pile is for pointing at, unless the person plays both seats (1.0.86).
     val mine = s.solo || actor == duels.bottom || (inStrip && DuelSeats.stripPlays(s, actor, duels.bottom, playsBoth))
     // Shortcut (Phase D §5½) is offered on a card with a written effect, after its default, from the one list.
-    val offered = DuelVerbs.offeredTo(s, actor, uid, duels.catalog, duels.shortcuts(), duels.shows(uid))
+    val offered = DuelVerbs.offeredTo(s, actor, uid, duels.catalog, duels.shortcuts(), duels.shows(uid), duels.ownDeck(uid))
     val verbs = if (mine) offered else listOf(DuelVerb.TARGET) + offered.filter { it != DuelVerb.TARGET }
     return if (verbs.isEmpty()) null else VerbMenu(uid, verbs, mine)
 }

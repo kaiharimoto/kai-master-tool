@@ -115,7 +115,10 @@ class DuelPlacedTest {
         assertFalse(DuelSeats.ownDeck(s, top, setOf(1)) || DuelSeats.ownDeck(s, monster, setOf(0)))
         s.seats[0].deck.forEach { u ->
             assertEquals(DuelVerb.HAND, DuelVerbs.default(s, 0, u, catalog))
-            assertTrue(DuelSelection.blindVerbs(s, u).containsAll(listOf(DuelVerb.REVEAL, DuelVerb.ATTACH, DuelVerb.HAND)))
+            val mine = DuelVerbs.offeredTo(s, 0, u, catalog, null, shown = false, ownDeck = true)
+            assertTrue(mine.containsAll(listOf(DuelVerb.REVEAL, DuelVerb.ATTACH, DuelVerb.HAND)))
+            // Not the other's, whose card nobody at this seat turns up.
+            assertTrue(DuelVerbs.offeredTo(s, 0, u, catalog, null, shown = false).none { it == DuelVerb.REVEAL || it == DuelVerb.ATTACH })
         }
     }
 

@@ -113,6 +113,7 @@ internal object ParityDuelVerbs {
                     listOf(true, false).joinToString(" | ") { shown ->
                         "${DuelVerbs.defaultTo(s, seat, u, T.catalog, shown).name}: " + DuelVerbs.offeredTo(s, seat, u, T.catalog, null, shown).joinToString(" ") { it.name }
                     },
+                    DuelVerbs.offeredTo(s, seat, u, T.catalog, null, shown = false, ownDeck = true).joinToString(" ") { it.name },
                 ),
             )
         }

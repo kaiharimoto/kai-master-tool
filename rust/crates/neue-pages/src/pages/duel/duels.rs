@@ -1387,7 +1387,8 @@ impl Duels {
         self.shows(app, uid) || self.own_deck(app, uid)
     }
 
-    fn own_deck(&self, app: &App, uid: i32) -> bool {
+    /// Whether the card lies in their own Deck ([`DuelSeats::own_deck`]).
+    pub fn own_deck(&self, app: &App, uid: i32) -> bool {
         self.state().is_some_and(|s| DuelSeats::own_deck(s, uid, &self.viewers(app)))
     }
 }

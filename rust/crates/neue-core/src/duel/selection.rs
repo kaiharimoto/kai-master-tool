@@ -67,10 +67,6 @@ pub fn blind_verbs(s: &DuelState, uid: i32) -> Vec<DuelVerb> {
                 PileKind::Deck | PileKind::Extra => DuelVerb::Target,
             };
             away.retain(|v| *v != not);
-            // A Deck's card is revealed or attached by effects that never look at it first.
-            if p.kind == PileKind::Deck {
-                away.extend([DuelVerb::Reveal, DuelVerb::Attach]);
-            }
             away
         }
         Some(Place::Under(_)) => vec![DuelVerb::Detach, DuelVerb::Hand, DuelVerb::Banish, DuelVerb::DeckTop],

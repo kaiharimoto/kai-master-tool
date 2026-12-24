@@ -45,6 +45,12 @@ class DuelDeckTopTest {
             assertFalse(d.shows(card))
             assertFalse(d.verb(card, DuelVerb.ATTACH))
             assertEquals(card, d.attaching, "it asks what to go under")
+            // What cannot be done to it is refused in the same words whatever it is.
+            for (v in listOf(DuelVerb.FLIP, DuelVerb.POSITION)) {
+                d.problem = null
+                assertFalse(d.verb(card, v))
+                assertEquals(DuelVerbs.UNSEEN, d.problem, "$v")
+            }
             assertTrue(d.verb(card, DuelVerb.DEFAULT))
             assertEquals(PileKind.HAND, (d.game!!.state.placeOf(card) as Place.Pile).kind)
         }
@@ -55,7 +61,7 @@ class DuelDeckTopTest {
         withContext(Dispatchers.Main) {
             val d = table()
             val card = top(d, 1)
-            for (v in listOf(DuelVerb.SPECIAL, DuelVerb.ACTIVATE, DuelVerb.SET)) {
+            for (v in listOf(DuelVerb.REVEAL, DuelVerb.ATTACH, DuelVerb.SPECIAL, DuelVerb.ACTIVATE, DuelVerb.SET)) {
                 assertFalse(d.verb(card, v))
                 assertEquals(DuelVerbs.UNSEEN, d.problem)
             }
