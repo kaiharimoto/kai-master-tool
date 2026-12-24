@@ -194,7 +194,6 @@ fn a_stopped_scout_goes_on_from_its_transcript_and_never_repeats_a_call() {
     room.crews.restore("s-res");
     let crew = room.crews.of("s-res");
     assert_eq!(crew.snapshot().task("t1").expect("it").state, TaskState::Stopped);
-    assert_eq!(*held(&room.desk.roots), ["s-res"], "its root is cued too");
     assert_eq!(room.crews.resume("s-res", "t1"), None);
     let view = crew.wait(&["t1".into()], true, 30_000, None, &Stop::new()).expect("over").remove(0);
     assert_eq!((view.state, view.report.as_str()), (TaskState::Done, "Report: three reads"), "{}", view.why);
@@ -866,9 +865,10 @@ fn a_crew_cut_off_in_the_night_is_taken_up_at_launch() {
     let view = crew.wait(&["t1".into()], true, 30_000, None, &Stop::new()).expect("over").remove(0);
     assert_eq!(view.state, TaskState::Done, "{}", view.why);
     assert!(!room.crews.has("s-old"));
-    assert_eq!(*held(&room.desk.roots), ["s-night"]);
+    let taken = || held(&room.desk.events).iter().filter(|e| e.contains("taken up again at launch")).count();
+    assert_eq!(taken(), 1);
     room.crews.reopen();
-    assert_eq!(held(&room.desk.roots).len(), 1, "once a run of the app");
+    assert_eq!(taken(), 1, "once a run of the app");
 }
 
 /// `forget`: nothing a crew writes after it is kept, and one begun after it writes again.

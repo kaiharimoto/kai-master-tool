@@ -420,6 +420,86 @@ const PINS: &[(&str, &[&str])] = &[
             "TraceBook.stale(d.list().orEmpty().toList(), day).forEach { File(d, it).delete() }",
         ],
     ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/Crews.kt",
+        &[
+            "return if (file == null || history.isEmpty() || was.over) engine(conversation, null) else engine(conversation, was.profile, history, file)",
+            "const val REOPEN_WINDOW_MS = 24 * 3_600_000L",
+            "const val TRAY_DEADLINE_MS = 30 * 60_000L",
+            "const val DELEGATE_WAIT = 30 * 60_000L",
+            "const val TRANSCRIPT_CAP = 2_000_000",
+            "const val TRANSCRIPT = \"session.json\"",
+            "val JOB_HOLDERS = listOf(\"sleep/\", \"study/\", \"exam/\")",
+            "atOnce = { lane -> if (lane == CHECKS || lane == SLEEPS || lane == STUDIES) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },",
+            "budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },",
+            "withContext(Dispatchers.Main) { ai.ask(Confirm(\"Go on with the swarm?\", q + \"\\n\\nWhat a run used is never refunded.\", action = BUDGET_ACTION)) }",
+            "ClaimScope.spawnRefusal(claims, profileOf(conversation))?.let { return CrewEngine.Spawned(refused = it) }",
+            "withContext(Dispatchers.IO) { reviews.inherit(conversation, w.task, listOf(parent)) }",
+            "judgedOn = on.copy(ceiling = on.ceiling.with(panel.ceiling)))",
+            "val began = if (v.model.isBlank() || v.model == connection.model) connection else connection.copy(model = v.model)",
+            ".filter { spec -> profile == null || ToolTiers.tiersOf(spec, null).none { t -> profile.policy(t, ai.prefs, judgedOn) == TierPrefs.OFF } }",
+            ".filter { spec -> profile?.barsOutside(spec.name) != true }",
+            "if (serverWeb) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))",
+            "if (drivesBrowser(name)) claims.take(Claims.BROWSER, claimant(conversation, w.task))",
+            "listOf(ChatTurn.user(w.brief).copy(by = \"agent:${w.parent}\"))",
+            "keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())",
+            "together = { call -> AiTools.named(call.name)?.let { ToolTiers.tiersOf(it, call.input) == setOf(ToolTier.READ) } == true },",
+            "TurnRequest(system, start, offered, connection.model, effort ?: w.role.effort, serverWeb = serverWeb, maxTurns = w.steps),",
+            "circled -> CrewEngine.Outcome(report, \"Went round in circles: the same tool with the same input three times running.\")",
+            "report.isBlank() -> CrewEngine.Outcome(Assumptions.appended(\"\", turns).trim(), \"It ended without a report.\")",
+            "const val CIRCLING = \"You have called this tool with this input three times running: your run ends here. Write your report now, with what you found.\"",
+            "const val INTERRUPTED = \"This call was interrupted when the app closed; whether it took effect is unknown. Check before repeating it.\"",
+            "when (profileOf(agent.crew)?.asks ?: RunProfile.ASSUME) {",
+            "if (u.costUsd != null) u else Prices.of(connection)?.let { u.copy(costUsd = Prices.cost(it, u)) } ?: u",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/AiCrewTools.kt",
+        &[
+            "val allowed = to == now.task(self)?.parent || now.task(to)?.parent == self",
+            "ai.crews.reviews.inherit(conversation, to, listOf(self))",
+            "val seconds = (ToolArgs.int(i, \"seconds\") ?: 600).coerceIn(5, 1800)",
+            "crew.inbox(self) // what the reports say is in this answer: read",
+            "if (claims.any { it.write } && role?.looksOnly == true) return fail(\"A ${role.name} only reads: start a worker to write.\")",
+            "if (me != null) return fail(\"Only the conversation the person is in proposes a swarm: say it in your report.\")",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewSeat.kt",
+        &[
+            "val ran = crews.codeTask(crew, null, \"Seat ${seat + 1}: its move\", Roles.SEAT) {",
+            "return result ?: CueResult(failed = ran.exceptionOrNull()?.message ?: \"the seat's task did not run\")",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewReviews.kt",
+        &[
+            "val all = read(conversation) ?: return listOf(Taint.UNREADABLE)",
+            "if (!begun) add(Unwatched.NOT_BEGUN_HERE)",
+            "taint(to, CrewEntry.ROOT, outsideOf(from, CrewEntry.ROOT))",
+            "unknown(to, unknownOf(from))",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiCarryOn.kt",
+        &[
+            "private const val CUE_DELAY_MS = 1_500L",
+            "budgetLeft = !engine.ended && engine.limited == null,",
+            "memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),",
+            "if (last.role == Role.ASSISTANT && last.toolUses.isEmpty()) return",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiRun.kt",
+        &[
+            "else -> crews.profileOf(start.id)?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS",
+            ").filter { spec -> profile == null || profile.offersOutward(spec, prefs, connection) }",
+            "serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),",
+            "crews.rootSpent(start.id, event.usage, connection)",
+            "carryOn(runSession)?.let { why -> crews.rootDone(runSession, why) }",
+            "if (crews.profileOf(start.id) == null) crews.begin(start.id, StudyClaims.tuneProfile(deck))",
+        ],
+    ),
 ];
 
 #[test]
@@ -438,5 +518,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 255, "pinned lines were lost: {held}");
+    assert!(held >= 309, "pinned lines were lost: {held}");
 }

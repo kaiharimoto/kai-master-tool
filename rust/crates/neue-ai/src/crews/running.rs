@@ -12,10 +12,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
-use neue_core::ai::chat::{ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{AiSession, ToolResult, ToolUse, Usage};
 use neue_core::ai::crew::claim_board::ClaimBoard;
 use neue_core::ai::crew::claims::Claims;
 use neue_core::ai::crew::crew_budget::CrewBudget;
+use neue_core::ai::crew::crew_carry_on::Memo;
 use neue_core::ai::crew::crew_ends;
 use neue_core::ai::crew::crew_engine::{Board, Made, Outcome, Seams};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
@@ -93,8 +94,15 @@ pub trait App: Send + Sync {
     fn panel(&self) -> Option<AiConnection>;
     /// `ai.session?.mode`: the panel's conversation's.
     fn panel_mode(&self) -> Option<String>;
-    /// The mode of `conversation`, the panel's or a kept one; none when it is neither.
-    fn mode_of(&self, conversation: &str) -> Option<String>;
+    /// `conversation` as it stands, the panel's or a kept one (`ai.session`, `ai.stored`); none when it is neither.
+    fn session(&self, conversation: &str) -> Option<AiSession>;
+    /// Whether `conversation` is the panel's, and whether it answers now.
+    fn panel_is(&self, conversation: &str) -> Panel;
+    /// `ai.todos`: the plan `conversation` keeps, each item with its mark.
+    fn plan(&self, conversation: &str) -> Vec<String>;
+    /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by
+    /// [`neue_core::ai::crew::crew_carry_on::BY`] and never as the person's words. Whether it was.
+    fn cue(&self, conversation: &str, words: &str) -> bool;
     /// `ai.listModelsOf(c)`: its models as its provider lists them; none when they cannot be read.
     fn models(&self, connection: &AiConnection) -> Option<Vec<String>>;
     /// `newBackend(connection, served)`: a model of its own, its requests ended by `stop`, what it says of a failure less
@@ -126,8 +134,17 @@ pub trait App: Send + Sync {
     fn tell(&self, kind: &str, words: &str, about: &[String]);
     /// A crew's shown state, or the tray, is another.
     fn changed(&self);
-    /// `ai.resumeRoot(conversation)`: its root was cut off with it.
-    fn resume_root(&self, conversation: &str);
+}
+
+/// Where a conversation stands to the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// It is the one there, and nothing answers.
+    Idle,
+    /// It is the one there, and Ai answers in it.
+    Working,
+    /// Another is there, or none.
+    Elsewhere,
 }
 
 /// A crew open in the app.
@@ -195,6 +212,8 @@ pub(super) struct Shared {
     pub reopened: AtomicBool,
     /// Transcripts past their cap: written no more.
     pub full: Mutex<BTreeSet<String>>,
+    /// `carryMemos`: what the supervisor remembers of each run's cues.
+    pub memos: Mutex<BTreeMap<String, Memo>>,
 }
 
 impl std::fmt::Debug for Crews {
@@ -441,6 +460,7 @@ impl Crews {
             live: Mutex::default(),
             reopened: AtomicBool::new(false),
             full: Mutex::default(),
+            memos: Mutex::default(),
         }))
     }
 
@@ -469,6 +489,12 @@ impl Crews {
     #[must_use]
     pub fn board(&self) -> &Board {
         &self.0.board
+    }
+
+    /// `board.release(holder)`: what it held is let go of, and whoever waits for it looks again.
+    pub fn release(&self, holder: &str) {
+        held(&self.0.board).release(holder);
+        self.ring();
     }
 
     /// A learning job is on the board (`jobsAlive`), until [`Self::job_ended`].
@@ -549,6 +575,15 @@ impl Crews {
         Ok(made.crew)
     }
 
+    /// Every crew looks again at what it waits for.
+    fn ring(&self) {
+        let crews = self.clone();
+        self.0.keeper.put(move || {
+            let all: Vec<Crew> = held(&crews.0.open).values().map(|open| open.crew.clone()).collect();
+            all.iter().for_each(Crew::poke);
+        });
+    }
+
     fn engine(
         &self,
         conversation: &str,
@@ -602,12 +637,9 @@ impl Crews {
         // in the middle of anything.
         let shared = Arc::downgrade(&self.0);
         let ring: Ring = Arc::new(move || {
-            let Some(shared) = shared.upgrade() else { return };
-            let crews = Self(shared.clone());
-            shared.keeper.put(move || {
-                let all: Vec<Crew> = held(&crews.0.open).values().map(|open| open.crew.clone()).collect();
-                all.iter().for_each(Crew::poke);
-            });
+            if let Some(shared) = shared.upgrade() {
+                Self(shared).ring();
+            }
         });
         let crew = Crew::new(made, Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
         Ok(Open { crew, profile, hosting })

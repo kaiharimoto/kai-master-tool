@@ -292,7 +292,7 @@ impl Crews {
         let agent = Agent {
             judged_on: connection.clone(),
             connection,
-            mode: self.0.app.mode_of(conversation).unwrap_or_else(chat_mode),
+            mode: self.0.app.session(conversation).map_or_else(chat_mode, |s| s.mode),
             effort: None,
             resumed: true,
             inherits: None,
@@ -316,7 +316,7 @@ impl Crews {
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
         if !crew.is_over() {
-            self.0.app.resume_root(conversation);
+            self.resume_root(conversation);
         }
     }
 

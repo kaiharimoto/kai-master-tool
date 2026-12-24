@@ -9,14 +9,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_ai::crews::agent::CrewRun;
-use neue_ai::crews::running::{App, Crews};
+use neue_ai::crews::running::{App, Crews, Panel};
 use neue_ai::crews::tools::{Answer, Asks, Call, Proposal};
 use neue_ai::mcp_desk::McpHandle;
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Thrown, TurnRequest};
 use neue_core::ai::ai_tools;
-use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -91,7 +91,12 @@ pub struct Desk {
     pub events: Mutex<Vec<String>>,
     pub notes: Mutex<Vec<String>>,
     pub told: Mutex<Vec<(String, String, Vec<String>)>>,
-    pub roots: Mutex<Vec<String>>,
+    /// The conversations kept.
+    pub sessions: Mutex<Vec<AiSession>>,
+    /// The one in the panel, and whether it answers.
+    pub panel_shows: Mutex<Option<(String, bool)>>,
+    pub plan: Mutex<Vec<String>>,
+    pub cues: Mutex<Vec<(String, String)>>,
     pub mode: Mutex<Option<String>>,
     pub proposed: Mutex<Vec<Proposal>>,
     crews: OnceLock<Weak<Crews>>,
@@ -123,8 +128,29 @@ impl App for Desk {
         held(&self.mode).clone()
     }
 
-    fn mode_of(&self, _: &str) -> Option<String> {
-        held(&self.mode).clone()
+    fn session(&self, conversation: &str) -> Option<AiSession> {
+        let kept = held(&self.sessions).iter().find(|s| s.id == conversation).cloned();
+        kept.or_else(|| {
+            let mode = held(&self.mode).clone()?;
+            Some(AiSession { mode, ..AiSession::new(conversation) })
+        })
+    }
+
+    fn panel_is(&self, conversation: &str) -> Panel {
+        match &*held(&self.panel_shows) {
+            Some((there, answers)) if there == conversation && *answers => Panel::Working,
+            Some((there, _)) if there == conversation => Panel::Idle,
+            _ => Panel::Elsewhere,
+        }
+    }
+
+    fn plan(&self, _: &str) -> Vec<String> {
+        held(&self.plan).clone()
+    }
+
+    fn cue(&self, conversation: &str, words: &str) -> bool {
+        held(&self.cues).push((conversation.to_string(), words.to_string()));
+        true
     }
 
     fn models(&self, _: &AiConnection) -> Option<Vec<String>> {
@@ -187,10 +213,6 @@ impl App for Desk {
     }
 
     fn changed(&self) {}
-
-    fn resume_root(&self, conversation: &str) {
-        held(&self.roots).push(conversation.to_string());
-    }
 }
 
 impl Asks for Desk {
@@ -244,7 +266,10 @@ impl Room {
             events: Mutex::default(),
             notes: Mutex::default(),
             told: Mutex::default(),
-            roots: Mutex::default(),
+            sessions: Mutex::default(),
+            panel_shows: Mutex::default(),
+            plan: Mutex::default(),
+            cues: Mutex::default(),
             mode: Mutex::default(),
             proposed: Mutex::default(),
             crews: OnceLock::new(),
@@ -316,7 +341,10 @@ impl Desk {
             events: Mutex::default(),
             notes: Mutex::default(),
             told: Mutex::default(),
-            roots: Mutex::default(),
+            sessions: Mutex::new(held(&other.sessions).clone()),
+            panel_shows: Mutex::new(held(&other.panel_shows).clone()),
+            plan: Mutex::new(held(&other.plan).clone()),
+            cues: Mutex::default(),
             mode: Mutex::new(held(&other.mode).clone()),
             proposed: Mutex::default(),
             crews: OnceLock::new(),
