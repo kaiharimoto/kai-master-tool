@@ -87,3 +87,5 @@
   down, a small desk and a tablet: B341, open in both. `settings_remote` wavered under load and waits for the phone's answer itself now.
 - **The twenty rounds are done**: 96 test files twenty times eight at once; `ai_more`, `world_app_window`, `present_takes` and `settings_remote`
   were what wavered, and are mended.
+- **The Lounge's page**, a friend's browser against the host: 175 random runs of 90 steps at seven sizes, its connection cut at any moment.
+  Nothing stopped it, a player at a seat was told no card of the other's hand or Deck, and it always came back. One matter is with the lead.
