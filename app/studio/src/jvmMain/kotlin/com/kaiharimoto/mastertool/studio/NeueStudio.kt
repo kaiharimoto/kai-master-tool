@@ -2635,7 +2635,7 @@ private fun studioCombos(h: NeueHolders) {
             Combo("c2", "Going second, into a full board", "studio", listOf(away), listOf("summon $away to m3"), created = 2),
         ),
     )
-    runBlocking { h.duel.saveCombos("studio", lines) }
+    runBlocking { h.duel.changeCombos("studio") { lines } }
 }
 
 /** `--duel-dice-frames=N`: how many frames into the near seat's throw a flying shot is taken. */
