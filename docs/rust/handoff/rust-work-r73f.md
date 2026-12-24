@@ -12,9 +12,8 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   `neue-ai`, which `neue-pages` may not depend on (`xtask deps`). Until then the dialog says so.
 - **Proof so far:** `tests/duel_match.rs`: `AiVsAiTest`'s three by what they hold, and Stop, a model that hangs, says nothing or
   plays what is not allowed, another page on show, the pairs, a phone, and every key and press of a player refused.
-- **The series between two versions of a deck** is `neue-pages/src/series.rs` (its threads, its files) and `compare.rs` ("Compare
-  with…" measured by simulated matches). The Mapper's page (R7.5) is not here yet, so its palette row opens the dialog; that
-  page's builder adds "Same hands" to it. `tests/series.rs` holds it.
+- **The series between two versions of a deck is R7.5's**: `rust-work/r62-book` has it whole (`mapper/series.rs` and "Compare
+  with…"), so the one written here went out again (54993ca6f).
 - **Pictures:** seven of the studio's (`--duel-match=dialog|live|over`, `StudioMatch.kt` naming no real model over the made-up
   scene), drawn by `tools/rust/page_shots.py duel`, each looked at. The same match is played by both, so the logs, the dice and
   the spending are Kotlin's; `tests/common/matched.rs` is the studio's script. All seven are within the bounds of every shot.
