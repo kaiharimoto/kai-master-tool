@@ -1211,3 +1211,19 @@ fn an_inbox_that_is_there_and_does_not_read_holds_what_acts_and_is_left_as_it_is
         assert_eq!(h.center.inbox().expect("one").last(), 9, "{name}");
     }
 }
+
+#[test]
+fn what_is_kept_as_a_numbers_proof_has_no_key_in_it() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    // A key that a sum may be written with: digits alone.
+    let key = "9176543210";
+    h.secrets.put("ai:made-up", key).expect("kept");
+    let sum = format!(r#"{{"tool":"calculate","input":{{"expression":"12.5 + 0 * {key}"}}}}"#);
+    h.ok(names::AI_TOOL, &sum);
+    let write =
+        r#"{"tool":"memory","input":{"action":"add","scope":"guide","text":"Lines: it opens 12.5% of the time"}}"#;
+    h.ok(names::AI_TOOL, write);
+    let proof = h.read(&format!("ai/evidence/{DECK}.json")).expect("its proof is kept");
+    assert!(proof.contains("calculate") && !proof.contains(key), "{proof}");
+}

@@ -301,11 +301,19 @@ impl Center {
         held(&self.operating.waits).push((id.clone(), waiting.ends()));
         let came = waiting.wait();
         held(&self.operating.waits).retain(|(of, _)| *of != id);
-        let result = came.ok_or("This server closed before the app answered: whether it was done is not known.")?;
-        held(&self.operating.evidence).keep(&scope, call, result.clone(), self.at());
-        // Before it is cut into pages, or a key across an edge would be told in two halves.
-        let text = Keys::new(&self.keys()).withhold(&result.content);
-        let said = |text: String| if result.is_error { Err(text) } else { Ok(text) };
+        let mut result = came.ok_or("This server closed before the app answered: whether it was done is not known.")?;
+        // Once, before anything of it is kept, cut into pages or written: what proves a number is copied into the deck's own
+        // files, and a key across a page's edge would be told in two halves.
+        let keys = Keys::new(&self.keys());
+        result.content = keys.withhold(&result.content);
+        let asked = match json::parse_strict(&keys.withhold(&json::to_text(&Element::Object(call.input)))) {
+            Ok(Element::Object(asked)) => asked,
+            _ => Object::default(),
+        };
+        let text = result.content.clone();
+        let is_error = result.is_error;
+        held(&self.operating.evidence).keep(&scope, ToolUse { input: asked, ..call }, result, self.at());
+        let said = |text: String| if is_error { Err(text) } else { Ok(text) };
         if kotlin::length(&text) <= PAGE {
             return said(text);
         }
