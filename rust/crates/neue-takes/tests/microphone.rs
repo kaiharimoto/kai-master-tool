@@ -177,6 +177,21 @@ fn a_full_disk_ends_the_sound_and_not_the_meter() {
     until("the meter", || microphone.level() > 0.9);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_disk_that_fills_at_the_sound_s_end_is_said() {
+    let (hand, ear) = hand();
+    let microphone = Microphone::new(ear, Arc::new(|| {})).expect("begun");
+    hand.send(Heard::Open(48_000)).expect("sent");
+    until("open", || microphone.open());
+    microphone.record(std::path::Path::new("/dev/full"), Box::new(|| Some(0))).expect("begun");
+    hand.send(Heard::Samples(vec![20_000; 10])).expect("sent");
+    until("heard", || microphone.level() > 0.9);
+    assert!(microphone.error().is_none());
+    microphone.stop_recording();
+    assert!(microphone.error().expect("said").starts_with("The sound's file: "));
+}
+
 #[test]
 fn silence_comes_at_the_clocks_pace() {
     let mut ear = silent();

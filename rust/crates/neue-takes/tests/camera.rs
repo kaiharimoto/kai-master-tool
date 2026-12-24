@@ -89,6 +89,32 @@ fn one_that_stalls_is_said_until_it_sends_again() {
 }
 
 #[test]
+fn one_that_goes_on_sending_never_stalls() {
+    let (hand, source) = hand();
+    let camera = Camera::stalling("Eye", source, quiet(), Duration::from_millis(400)).expect("open");
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(1) {
+        hand.send(Next::Picture(vec![1])).expect("sent");
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(camera.error(), None, "after {:?}", began.elapsed());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_disk_that_fills_at_the_file_s_end_is_said() {
+    let (hand, source) = hand();
+    let camera = Camera::new("Eye", source, quiet()).expect("open");
+    camera.record(std::path::Path::new("/dev/full"), clock().1).expect("begun");
+    // Little enough to be kept in memory until the file is closed.
+    hand.send(Next::Picture(vec![1; 10])).expect("sent");
+    until("the picture", || camera.picture().is_some());
+    assert!(camera.error().is_none());
+    camera.stop_recording();
+    assert!(camera.error().expect("said").starts_with("The camera's file: "));
+}
+
+#[test]
 fn one_pulled_out_is_said_and_what_was_recorded_is_whole() {
     let dir = tempfile::tempdir().expect("a folder");
     let path = dir.path().join("camera.frames");
@@ -220,6 +246,21 @@ mod made_up {
         let began = Instant::now();
         drop(source);
         assert!(began.elapsed() < Duration::from_secs(5), "it is ended, not waited for");
+    }
+
+    /// A camera takes a second or so to give its first picture, and is asked once.
+    #[test]
+    fn one_that_is_slow_to_open_is_waited_for() {
+        let (dir, program) = program(&format!("sleep 0.6\n{PICTURE}\nexec sleep 30"));
+        let mut source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
+        assert_eq!((source(), asked(&dir).len()), (Next::Picture(b"abc".to_vec()), 1));
+    }
+
+    #[test]
+    fn linux_is_asked_for_its_cameras_itself() {
+        let (dir, program) = program("exit 0");
+        assert!(program.cameras(encoder_pick::LINUX, &|| true).is_ok());
+        assert!(!dir.path().join("asked").exists(), "the program knows none there");
     }
 
     #[test]
