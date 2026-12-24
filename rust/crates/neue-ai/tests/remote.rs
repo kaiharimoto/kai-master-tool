@@ -475,7 +475,19 @@ fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
     assert!(!sending.join().expect("answered") && one.applied() == 0);
     assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
     assert_eq!(held(&one.told.applied).drain(..).len(), 1);
+    // And their no, when it was let go of before they said it.
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&one.keys.0.waits) = Some(waits);
+    let sends = one.phone.clone();
+    let asked = one.shown().len();
+    let sending = thread::spawn(move || sends.send(&start(), now(), ""));
+    eventually("the prompt", || one.shown().len() > asked);
     one.phone.disconnect();
+    one.keys.0.yes.store(false, Ordering::SeqCst);
+    go.send(()).expect("a no, too late");
+    assert!(!sending.join().expect("answered"));
+    one.keys.0.yes.store(true, Ordering::SeqCst);
+    assert!(!one.phone.send(&stop(), now(), "") && one.note() == "Not connected to the desk.", "it is not taken back");
     one.phone.connect().expect("a line again");
     assert!(one.phone.send(&stop(), now(), ""));
 }
@@ -616,6 +628,21 @@ fn a_letter_goes_through_sync_and_its_answer_comes_back() {
     assert_eq!(mail.take(&mut desk, now()), Ok(true));
     let last = phone.synced_replies().pop().expect("a reply");
     assert_eq!((last.seq, last.done, last.said.as_str()), (3, false, "Not done: That question is no longer waiting."));
+
+    // Busy while the owner thinks, as on a line.
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&mail.one.keys.0.waits) = Some(waits);
+    let (sends, asked) = (phone.clone(), mail.one.shown().len());
+    let sending = thread::spawn(move || sends.send_by_sync(&stop(), now(), ""));
+    eventually("the prompt", || mail.one.shown().len() > asked);
+    assert!(phone.seen().busy);
+    go.send(()).expect("a yes");
+    assert!(sending.join().expect("sent") && !phone.seen().busy);
+
+    // A phone with no desk writes none.
+    let (.., nobody) = a_phone(&Kept::default());
+    assert!(!nobody.send_by_sync(&stop(), now(), ""));
+    assert_eq!(nobody.seen().note.as_deref(), Some("This phone is not paired with a desk."));
 
     // A no at the prompt writes nothing.
     mail.one.keys.0.yes.store(false, Ordering::SeqCst);
