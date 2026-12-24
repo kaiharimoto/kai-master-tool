@@ -167,8 +167,8 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     (
         "send_event(",
         "neue-app/src/main.rs",
-        8,
-        "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu",
+        9,
+        "the pool, a picture, a dialog, a minute, a stop, a wake, a crash that repeats, the match's own, the Mac's menu",
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),

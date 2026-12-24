@@ -20,9 +20,9 @@ use crate::builder::CARD_RATIO;
 use crate::desk::Outcome;
 use crate::faces::{self, Shown, Slot};
 use crate::inspector::percent;
-use crate::pages::board;
+use crate::pages::{board, duel};
 use crate::prep::{Mistakes, Prep as Kept};
-use crate::shell::App;
+use crate::shell::{App, PageId};
 use crate::webs::{self, Webs};
 
 const WHICH: &str = "prep:drills:";
@@ -200,7 +200,7 @@ impl Drills {
                     let among = std::mem::take(&mut self.among);
                     *self = Drills { among, ..Drills::default() };
                 }
-                SHOW => app.missing("Showing a position on the Duel page"),
+                SHOW => self.show(app),
                 _ => return board::chose(app, name),
             }
         }
@@ -227,6 +227,16 @@ impl Drills {
         let (key, right) = (item.key.clone(), way.right());
         self.chosen = Some(way.clone());
         app.with(|prep: &mut Kept, app| prep.answered(app, &key, right));
+    }
+
+    /// The position it was, on the Duel page: its replay opened at the step. One that cannot be read is said, and Prep stays.
+    fn show(&self, app: &mut App) {
+        let found = app.held::<Kept>().and_then(|prep| mistakes(prep, app));
+        let item = found.as_ref().and_then(|found| self.mistake(found));
+        let Some((replay, at)) = item.map(|item| (item.replay.clone(), usize::try_from(item.at).ok())) else { return };
+        if duel::shows(app, &replay, at) {
+            app.go(PageId::Duel, None);
+        }
     }
 
     fn mistake<'m>(&self, found: &'m Mistakes) -> Option<&'m misplay_drills::Item> {

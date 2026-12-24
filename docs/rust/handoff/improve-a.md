@@ -50,12 +50,11 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.7b, Present's page (`rust-work/r712`): **yes**, at `e7d7cd706`. Clippy passes and so do the workspace's tests, 1,705 of them, without the three slow parity tests. Not read: `paint/`,
   the small dialogs (cards, colour, picture, reasons) and the rest of the props panel. `e55e68c4d` after it fails `coverage`; `738893d85` mends that, and its Undo in the words is read and right.
   The rest of that commit is R7.7d's recording, not read here. Of 29 planted mistakes 26 were caught. Three got through, none a fault by itself: a finished job's change over a newer talk (`mod.rs`), going back builds again (`show.rs`), the picked range past the words' end.
-- R7.12, R7.7b and R7.7d as one hash, `bd45e267a` on `rust-work/r712`: read, **no musts left**; the yes waits for clippy and the workspace's tests, queued here. At `d74352e9e` 3,303 passed and one
-  failed, the base's `key_scrub`. Nobody has run it on Android.
+- R7.12, R7.7b and R7.7d: **yes**, at `72f6ce462`, in the lead's base `39a44602d`; the record is in `R7.md`.
 - R7.3f, Ai against Ai (`rust-work/r78a`): **yes**, at `365228975`. The whole workspace's tests last ran at `784629d20`; after it, the tests of what changed, and clippy.
-- `hunt/ai`'s site mends (B426, B430): read up to `99949e40a`, right; its run is queued.
-- `hunt/platform`'s list of what the memory guard waits for: read at `e94f53243`, right; its run is queued. A slice that brings long work now fails `neue-host/tests/waits.rs` until it adds its line.
-- For the lead: `a_very_long_line_is_gone_over_once` in `key_scrub.rs` fails here even when run alone. `flag` tries five names at up to 41 places of a line of dashes, which an unoptimised build is slow at.
+- `hunt/ai`'s site mends: **yes**, at `99949e40a`. `hunt/platform`'s list of what the memory guard waits for: **yes**, at `e94f53243`.
+- The panel's run with its tools (`rust-work/r78a`, `e1e57594d`): read, no musts; its tests and 22 planted mistakes are next. After it `rust-work/r710a-sync`'s mend of B703, drawing slow since the foil.
+- This session's own after those: the time `key_scrub` takes on a line of dashes and on one of backslashes (`flag` tries five names at up to 41 places).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
 **Owed:**
@@ -65,3 +64,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - 5's patch goes in after `hunt/ai` is merged.
 
 **Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes. `:neue`'s desktop build needs no Android SDK: `./gradlew -Pmastertool.android=true -Pmastertool.web=false :neue:jvmTest`.
+
+**R7.8g, in hand** (every button that begins a conversation of its own kind; the list is its row in `REMAINING.md`). Done, needing no run: a proposal's Apply (`ai/proposed.rs`), a
+drill's position on the Duel page (`pages/prep/drills.rs`), "What can you do?" in the palette. The rest waits for r78a's run. Two differences: a proposal decided elsewhere
+since its card was drawn is not applied again, and what the games since say of it is read as its conversation comes on screen, not at each game.
