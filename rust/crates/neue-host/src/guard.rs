@@ -106,7 +106,7 @@ impl Guard {
 /// One thing a restart would cut short, in words, and whether it goes on.
 type Work = (&'static str, fn(&App) -> bool);
 
-/// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/guard.rs` holds it to that list, with
+/// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
 const WORK: [Work; 12] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),

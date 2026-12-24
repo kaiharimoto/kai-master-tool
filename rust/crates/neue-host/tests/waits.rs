@@ -326,6 +326,18 @@ enum Not {
     Said(&'static str, &'static str),
     /// Nothing that a window is made of names the Kotlin file it is ported from.
     Named(&'static str),
+    /// This Kotlin file shows these words, and nothing that a window is made of does.
+    Shown(&'static str, &'static str),
+}
+
+/// Whether `text` names the file `name`, and not one whose name ends as it does.
+fn names(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(at, _)| !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()))
+}
+
+/// Kotlin's sources of the app's own pages, by their paths.
+fn kotlin_sources() -> BTreeMap<PathBuf, String> {
+    read(vec![crates().join("../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue")], "kt")
 }
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
@@ -336,7 +348,7 @@ const NOT_HERE: [(&str, Not); 21] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
-    ("the speech model is downloading", Not::Named("VoiceModel.kt")),
+    ("the speech model is downloading", Not::Shown("ai/VoiceDialog.kt", "Voice on this computer")),
     ("Ai's test scores", Not::Said("shell/commands.rs", r#""Ai's test scores""#)),
     ("a trial of the lab", Not::Named("Labs.kt")),
     ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
@@ -351,7 +363,7 @@ const NOT_HERE: [(&str, Not); 21] = [
         Not::Said("ai/ablation.rs", r#"app.missing("Judging your Shootout hands again")"#),
     ),
     ("an Ai vs Ai match", Not::Named("DuelMatches.kt")),
-    ("simulated matches", Not::Named("duel/Series.kt")),
+    ("simulated matches", Not::Named("Series.kt")),
     ("the playbook's series", Not::Named("PlaybookSeries.kt")),
     ("a series with the brain and without", Not::Named("BrainPairsRunner.kt")),
     ("the ladder", Not::Said("shell/commands.rs", r#""Ai's test scores""#)),
@@ -366,15 +378,18 @@ fn crates() -> PathBuf {
 
 /// Every source file of the crates a window is made of, by its path.
 fn sources() -> BTreeMap<PathBuf, String> {
+    read(["neue-pages/src", "neue-host/src", "neue-app/src"].iter().map(|f| crates().join(f)).collect(), "rs")
+}
+
+/// Every file of a kind under `folders`.
+fn read(mut folders: Vec<PathBuf>, kind: &str) -> BTreeMap<PathBuf, String> {
     let mut all = BTreeMap::new();
-    let mut folders: Vec<PathBuf> =
-        ["neue-pages/src", "neue-host/src", "neue-app/src"].iter().map(|f| crates().join(f)).collect();
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).expect("a folder of sources") {
             let path = entry.expect("a file").path();
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else if path.extension().is_some_and(|e| e == kind) {
                 let text = std::fs::read_to_string(&path).expect("words");
                 all.insert(path, text);
             }
@@ -406,7 +421,7 @@ fn the_list_is_kotlins_but_for_what_is_not_here_yet() {
 
 #[test]
 fn what_is_excepted_is_still_not_here() {
-    let sources = sources();
+    let (sources, kotlin) = (sources(), kotlin_sources());
     for (name, not) in NOT_HERE {
         let came = match not {
             Not::Said(file, words) => {
@@ -414,8 +429,16 @@ fn what_is_excepted_is_still_not_here() {
                 sources.get(&path).is_none_or(|text| !text.contains(words)).then(|| format!("{file} no longer says it"))
             }
             Not::Named(file) => {
-                let ported = sources.iter().find(|(_, text)| text.contains(file));
+                // A sign that names nothing would never show anything.
+                assert!(kotlin.keys().any(|path| path.ends_with(file)), "{name}: Kotlin has no {file}");
+                let ported = sources.iter().find(|(_, text)| names(text, file));
                 ported.map(|(path, _)| format!("{} is ported from {file}", path.display()))
+            }
+            Not::Shown(file, words) => {
+                let theirs = kotlin.iter().any(|(path, text)| path.ends_with(file) && text.contains(words));
+                assert!(theirs, "{name}: Kotlin's {file} does not show \u{201c}{words}\u{201d}");
+                let shown = sources.iter().find(|(_, text)| text.contains(words));
+                shown.map(|(path, _)| format!("{} shows \u{201c}{words}\u{201d}", path.display()))
             }
         };
         assert_eq!(
@@ -423,4 +446,14 @@ fn what_is_excepted_is_still_not_here() {
             "\u{201c}{name}\u{201d} is here: give it its line in guard.rs and its beginning in BEGUN"
         );
     }
+}
+
+#[test]
+fn a_file_is_named_by_its_own_name_alone() {
+    assert!(
+        names("(`Series.kt`)", "Series.kt")
+            && names("`duel/Series.kt`", "Series.kt")
+            && names("Series.kt", "Series.kt")
+    );
+    assert!(!names("(`ai/PlaybookSeries.kt`)", "Series.kt") && !names("MatchSeries.kt", "Series.kt"));
 }
