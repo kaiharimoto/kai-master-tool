@@ -298,9 +298,9 @@ impl Crews {
         let held = session.as_ref().and_then(|s| s.connection.clone());
         let limit =
             self.0.app.prefs().connections.into_iter().find(|c| Some(&c.id) == held.as_ref()).map(|c| c.ceiling);
-        let ceiling = limit.map_or_else(|| connection.ceiling.clone(), |limit| tighter(&connection.ceiling, &limit));
+        let no_more = limit.map_or_else(|| connection.ceiling.clone(), |limit| tighter(&connection.ceiling, &limit));
         let agent = Agent {
-            judged_on: AiConnection { ceiling, ..connection.clone() },
+            judged_on: AiConnection { ceiling: no_more, ..connection.clone() },
             connection,
             mode: session.map_or_else(chat_mode, |s| s.mode),
             effort: None,
