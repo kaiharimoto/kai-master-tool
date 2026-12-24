@@ -139,7 +139,7 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | A course studied, its exam and its copy; a replay added; seminars recorded and written out | R6.7e; recording with `rust-work/r712` |
 | The lab: two books side by side, a trial's chapter kept | R6.7e, `rust-work/r62-book` |
 | Studies as swarms (the switch is there, no study runs yet), and "Start when you log in" | R6.7e, and R6.8b with `rust-work/r68a` |
-| Test scores begun; the ladder's own section | `rust-work/r713` |
+| The ladder's own section, and agents together against one | `rust-work/r713` |
 | Boards of words, cards and lines on the World | `rust-work/r76b` |
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |

@@ -7,7 +7,7 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | The Lounge (R7.10c) at `49a11f0f1`, its page built and walked there; then Shootout's Test scores | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer A | The Lounge (R7.10c) at `49a11f0f1`, its page built and walked there; then R7.8g if critic A has not begun it | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
 | Reviewer C | R7.5 with the Mapper's tools, the workers and R7.10d joined on one tree, its whole tests running: one hash about 12:30 UTC | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Reviewer B | Passed the World's words. R6.8b's operating half at `7ed3de376`, then R6.7g with the World's conversation | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
 | Reads for others | Gave the second yes to the study's browser. Builds R7.2c, the library of every card's picture; reads R6.7e when it is up again | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
@@ -19,7 +19,7 @@
 | Builder | R6.8b's operating half is with reviewer B. `tell_claude`, one tunnel for two doors, start when you log in | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
 | Builder | Ai's own seat, its cues and watches on the newest base; then the fact-check | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
 | Builder | R6.7g and the World's conversation; then delegate, consult and judging on Shootout | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | Shootout's Test scores with reviewer A. The ladder, then its tools and agents together against one | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | Test scores' questions are read by the lead and joined. The ladder's section, its tools, then agents together against one | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | The rest of hearing: the microphone at the box, talk mode, reading aloud; then a seminar recorded | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder | The Lounge by itself (`49a11f0f1`) with reviewer A; then R6.7e and the duel's mends | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | B334, B339 and B707 joined. B710, B712 and B714 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |

@@ -845,3 +845,7 @@ decisions are at the top of each section, each with its date (UTC).
 - **The Rust release's workflow stands in `.github/workflows/`**, started by hand alone. Without `publish` it releases nothing, and it
   reaches `main`, from where it can be started, with the next Kotlin release.
 - **Every deletion of a deck goes through `deckGone`**, in CLAUDE.md now that it ships.
+- **A small slice is read by the lead when the reviewers have a queue** (24 December): Test scores' questions, B446's mend. Whoever
+  reads it says so to the reviewer who had it next.
+- **B447, B448 and B449 go into the Kotlin release after 1.3.4**, once critic A has read them: Ai's late answer on a new duel, its first
+  turn in one, and the open deck its cues name.
