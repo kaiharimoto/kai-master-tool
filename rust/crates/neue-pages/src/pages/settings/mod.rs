@@ -372,10 +372,6 @@ impl Page for Settings {
         crate::remote::next(app)
     }
 
-    fn close(&mut self, app: &mut App) {
-        crate::remote::left(app);
-    }
-
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.forms.field())
     }
@@ -393,6 +389,7 @@ impl Page for Settings {
     }
 
     fn close(&mut self, app: &mut App) {
+        crate::remote::left(app);
         self.forms.let_go(app);
         self.forms = Forms::default();
     }
