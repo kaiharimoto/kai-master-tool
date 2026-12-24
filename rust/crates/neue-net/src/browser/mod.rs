@@ -36,7 +36,7 @@ use crate::live::{Also, Stop};
 /// How long the browser has to answer one thing asked of it.
 const ANSWER: Duration = Duration::from_secs(30);
 /// What a press comes to whose page was another as the button went down.
-const MOVED: &str = "The page changed as it was pressed: read it again.";
+const MOVED: &str = "The page went on to another as it was pressed: read its elements again.";
 /// How often a browser told to close is looked at.
 const LOOK: Duration = Duration::from_millis(50);
 /// How long a page is given to settle.

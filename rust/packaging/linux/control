@@ -4,7 +4,7 @@ Section: games
 Priority: optional
 Architecture: amd64
 Maintainer: kai <noreply@users.noreply.github.com>
-Depends: libc6, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon-x11-0, libfreetype6, libfontconfig1, libstdc++6, libasound2t64 | libasound2
+Depends: libc6, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon-x11-0, libfreetype6, libfontconfig1, libstdc++6, libasound2t64 | libasound2, libpulse0, libudev1, libxcb-shm0
 Description: Neue (Rust preview)
  The Rust rewrite of Neue Master Tool, a deck builder, as a preview beside the app.
  It keeps its own data and never reads or writes the app's.

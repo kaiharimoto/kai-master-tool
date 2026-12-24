@@ -1,4 +1,3 @@
-// What a press of the numbered element would reach, now: where to press, and everything that would hear it, the element first.
 (() => {
   const e = document.querySelector('[data-nmt-ref="%ref%"]');
   if (!e) return 'null';

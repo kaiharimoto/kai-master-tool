@@ -177,7 +177,7 @@ fn the_studys_browser_is_reached_on_this_computer_alone() {
         .filter(|name| name != "scripts")
         .collect();
     files.sort();
-    assert_eq!(files, ["finder.rs", "mod.rs", "press.js", "scripts.rs", "socket.rs"]);
+    assert_eq!(files, ["finder.rs", "mod.rs", "scripts.rs", "socket.rs"]);
     let socket = code("socket.rs");
     assert_eq!(socket.matches("TcpStream::connect").count(), 1);
     assert!(socket.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port))"));

@@ -223,7 +223,7 @@ fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
     assert_eq!(b.press(named("These words"), &yes), Ok(None));
     assert!(b.html().expect("its page").contains("Still here."));
     let why = b.press(named("Next words"), &yes).expect_err("it moved");
-    assert!(why.starts_with("The page changed as it was pressed"), "{why}");
+    assert!(why.starts_with("The page went on to another as it was pressed"), "{why}");
     assert!(b.here().expect("here").url.ends_with("/moves?lesson=2"));
     // On the page it moved to, the same button is that page's own.
     assert!(

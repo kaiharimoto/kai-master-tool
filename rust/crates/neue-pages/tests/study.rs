@@ -1624,7 +1624,7 @@ fn a_page_that_leaves_as_it_is_read_is_not_read() {
         let (said, ..) = read_two(&with, &[call(tool, &json!({}))]);
         assert!(said[1].contains("The page changed while it was read"), "{tool}: {said:?}");
         // Nor is one that differs in no more than what follows the `?`; where its player stands is no other page.
-        for (after, another) in [("?lesson=2", true), ("?t=30", false), ("#words", false)] {
+        for (after, another) in [("?lesson=2", true), ("?t=30", false), ("?Time=9", false), ("#words", false)] {
             let with = json!({ "elements": link, "flees": { what: format!("{TWO}{after}") } });
             let (said, ..) = read_two(&with, &[call(tool, &json!({}))]);
             assert_eq!(said[1].contains("The page changed while it was read"), another, "{tool} {after}: {said:?}");

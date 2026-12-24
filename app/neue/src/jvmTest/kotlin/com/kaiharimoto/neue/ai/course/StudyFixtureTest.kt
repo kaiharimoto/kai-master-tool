@@ -396,7 +396,7 @@ class StudyFixtureTest {
 
             override suspend fun asksLogin(): Boolean = opened.getOrDefault(at, 0) <= (page["login"]?.jsonPrimitive?.intOrNull ?: 0) && page["login"] != null
 
-            override suspend fun openReceiving(url: String, part: String, timeoutMs: Long): WebSurface.Received {
+            override suspend fun openReceiving(url: String, wanted: (String) -> Boolean, timeoutMs: Long): WebSurface.Received {
                 visit("received", url)
                 val sent = opened.getValue(url) > (site[url]?.jsonObject?.get("unsent")?.jsonPrimitive?.int ?: 0)
                 return WebSurface.Received(show(url), page["sent"]?.jsonPrimitive?.content?.takeIf { sent })
@@ -408,11 +408,13 @@ class StudyFixtureTest {
             override suspend fun elements() = page["elements"]?.jsonArray.orEmpty().map { Json.decodeFromJsonElement(PageElement.serializer(), it) }
             override suspend fun elementAt(x: Int, y: Int) = elements().firstOrNull { it.ref == x }
 
-            override suspend fun click(ref: Int) {
+            override suspend fun press(ref: Int, judge: suspend (List<PageElement>) -> String?): String? {
+                judge(elements().filter { it.ref == ref })?.let { return it }
                 note("pressed", "ref" to JsonPrimitive(ref))
-                val to = page["press"]?.jsonObject?.get("$ref")?.jsonObject ?: return
+                val to = page["press"]?.jsonObject?.get("$ref")?.jsonObject ?: return null
                 to["goes"]?.let { show(it.jsonPrimitive.content) }
                 to["shows"]?.let { page = site.getValue(it.jsonPrimitive.content).jsonObject }
+                return null
             }
 
             override suspend fun scroll(down: Boolean) = note("scrolled", "down" to JsonPrimitive(down))

@@ -18,6 +18,7 @@ mod lounge;
 mod operator;
 mod remote;
 mod rows;
+mod running;
 mod seminar;
 mod site;
 mod swarm;
@@ -227,7 +228,7 @@ impl Settings {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = *input else {
             return self.typed(app, input);
         };
-        if lab::typing(app) {
+        if lab::typing(app) || running::typing(app) {
             return self.typed(app, input);
         }
         let typing = self.writing.is_some();
@@ -277,6 +278,9 @@ impl Settings {
         if lab::typing(app) {
             return lab::takes(app, input);
         }
+        if running::typing(app) {
+            return running::takes(app, input);
+        }
         let Some(writing) = &mut self.writing else {
             return self.forms.takes(app, input, &lines(app, self.topic, &self.forms));
         };
@@ -325,6 +329,7 @@ impl Page for Settings {
         }
         lab::lets_go(app);
         lounge::lets_go(app);
+        running::lets_go(app);
         if let Some(line) = lines(app, self.topic, &self.forms).into_iter().find(|line| line.name == name) {
             self.at = None;
             self.forms.write(app, line);
@@ -361,8 +366,11 @@ impl Page for Settings {
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
-                let was =
-                    self.writing.take().is_some() | self.forms.let_go(app) | lab::lets_go(app) | lounge::lets_go(app);
+                let was = self.writing.take().is_some()
+                    | self.forms.let_go(app)
+                    | lab::lets_go(app)
+                    | lounge::lets_go(app)
+                    | running::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),
@@ -378,7 +386,8 @@ impl Page for Settings {
         }
         // What the runs used is read once it is on show, and only then.
         let used = !self.searching() && self.topic(app) == SettingsTopic::Runs && usage::settle(app);
-        let answered = sync::settle(app, &mut self.forms) | used;
+        let runs = !self.searching() && running::settle(app, self.topic(app));
+        let answered = sync::settle(app, &mut self.forms) | used | runs;
         let Some(name) = self.bring.take() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
         bring(app, drawn, list, &name) | answered
@@ -393,7 +402,10 @@ impl Page for Settings {
     }
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
-        lab::edits(app, change) || parts::edits(&mut self.writing, change) || self.forms.edits(change)
+        lab::edits(app, change)
+            || running::edits(app, change)
+            || parts::edits(&mut self.writing, change)
+            || self.forms.edits(change)
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
@@ -402,7 +414,7 @@ impl Page for Settings {
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let written = || self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.forms.field());
-        lab::field(app).or_else(|| lounge::field(app)).or_else(written)
+        lab::field(app).or_else(|| lounge::field(app)).or_else(|| running::field(app)).or_else(written)
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
@@ -423,6 +435,7 @@ impl Page for Settings {
     fn close(&mut self, app: &mut App) {
         crate::remote::left(app);
         lab::lets_go(app);
+        running::lets_go(app);
         self.forms.let_go(app);
         self.forms = Forms::default();
     }

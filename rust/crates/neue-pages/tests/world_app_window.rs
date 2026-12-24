@@ -668,8 +668,42 @@ fn an_app_s_lines_are_worked_as_every_field_is_and_one_that_is_live_tells_its_ap
         let name = of(&w, "field", id);
         w.works_as_a_field(&name);
     }
-    // At most eight times a second: of letters typed one upon another the first is told (the rest: B339).
+    // At most eight times a second: of letters typed one upon another the first is told at once.
     assert!(heard(&mut w).contains(&"told change \"r\"".to_string()));
+}
+
+/// `words` typed in a live field a letter every 40 ms, the app taking 60 to draw: what the field says once all is heard, and
+/// what the app was told last. `makes` is what the app has there of what it is told.
+fn typed_quickly(words: &str, makes: &str) -> (String, String) {
+    let mut w = window(&format!(
+        "function init() {{ return {{ heard: [], told: '' }}; }} function view(s) {{ var t = Date.now(); \
+         while (Date.now() - t < 60) {{}} return ui.col([ui.input({{ id: 'told', label: 'Told', value: {makes}, live: true }})]); }}"
+    ));
+    let name = of(&w, "field", "told");
+    w.click(&name);
+    for letter in words.chars() {
+        w.typed(letter.encode_utf8(&mut [0; 4]));
+        let end = Instant::now() + Duration::from_millis(40);
+        while Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(3));
+            w.hands.dispatch(Input::Tick);
+            w.hands.lay_out();
+        }
+    }
+    let all = heard(&mut w);
+    (w.hands.shell.field(&w.hands.app).expect("the field").to_string(), all.last().expect("told").clone())
+}
+
+#[test]
+fn a_live_field_keeps_what_is_typed_quickly_and_its_app_hears_the_last_of_it() {
+    let whole = ("reed pond".to_string(), "told change \"reed pond\"".to_string());
+    assert_eq!(typed_quickly("reed pond", "s.told"), whole);
+    HEARD.with(|h| h.set(0));
+    // What the app makes of it is the field's, once it has heard it all.
+    assert_eq!(typed_quickly("reed", "s.told.toUpperCase()").0, "REED");
+    HEARD.with(|h| h.set(0));
+    // One whose app has nothing to say of it is left as it is written.
+    assert_eq!(typed_quickly("reed", "''").0, "reed");
 }
 
 #[test]

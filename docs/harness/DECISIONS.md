@@ -834,3 +834,14 @@ decisions are at the top of each section, each with its date (UTC).
 - **No strangers are asked to walk the app until Ai's tools, sound and recording have joined.** The usability session's own walk of
   `fe9810249` is not a stranger's evidence and says so.
 - **The old data's kept copy is deleted only by the person's own click.** It is put to kai with R8's other decisions.
+- **The next Kotlin release goes out as soon as the study's browser is mended** (24 December): critic A and the second reader have both
+  said yes to `78501eae6`, each from a page of their own that moves under the press. What the security session mends after it goes
+  into the release after.
+- **B703 was split between the two sessions that had both begun it**: keeping a foiled card's picture through a scroll is the installs'
+  and is joined; what shading one card costs is `rust-work/r710a-sync`'s. The pixels stay the same in both.
+- **Windows is linted by a job of its own**, which does not wait for Kotlin's answers: twice a base passed here and did not compile there,
+  and the word came three quarters of an hour late. The job that tests goes on linting too.
+- **CI holds the notices to what is carried** (`cargo xtask notices --check`), since they had fallen a hundred crates behind.
+- **The Rust release's workflow stands in `.github/workflows/`**, started by hand alone. Without `publish` it releases nothing, and it
+  reaches `main`, from where it can be started, with the next Kotlin release.
+- **Every deletion of a deck goes through `deckGone`**, in CLAUDE.md now that it ships.

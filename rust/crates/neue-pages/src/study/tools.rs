@@ -98,8 +98,8 @@ pub(super) fn page_at(url: &str) -> String {
     const PLAYS: [&str; 4] = ["t", "time", "position", "progress"];
     let url = url.split('#').next().unwrap_or_default();
     let asks = url.split_once('?').map_or("", |(_, asks)| asks);
-    let kept =
-        asks.split('&').filter(|one| !one.is_empty() && !PLAYS.contains(&one.split('=').next().unwrap_or_default()));
+    let plays = |one: &str| PLAYS.contains(&&*kotlin::lowercase(one.split('=').next().unwrap_or_default()));
+    let kept = asks.split('&').filter(|one| !one.is_empty() && !plays(one));
     kept.fold(place(url), |at, one| format!("{at}?{one}"))
 }
 
