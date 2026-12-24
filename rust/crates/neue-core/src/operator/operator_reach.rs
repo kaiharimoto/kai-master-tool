@@ -11,6 +11,7 @@ use crate::json::{Element, Object};
 use crate::kotlin;
 use crate::kotlinx::Config;
 use crate::stored::generated::AiPrefs;
+use crate::world::world_codec;
 
 fn widens(what: &str) -> String {
     format!("{what} lets Ai do more: only the person widens what Ai may do, in Settings.")
@@ -113,9 +114,10 @@ pub fn tool_refusal(tool: &str, input: &Object) -> Option<String> {
             Some(format!("{tool} is Ai's word to you: Claude never writes it for Ai."))
         }
         "world_run" => {
-            let lower = |key: &str| kotlin::lowercase(tool_spec::string(input, key).unwrap_or_default());
+            let lang = kotlin::lowercase(kotlin::trim(tool_spec::string(input, "lang").unwrap_or_default()));
+            let path = tool_spec::string(input, "path").unwrap_or_default();
             let python =
-                matches!(lower("lang").as_str(), "py" | "python") || lower("path").strip_suffix(".py").is_some();
+                matches!(lang.as_str(), "py" | "python") || tool_tiers::runs_in(path) == Some(world_codec::LANG_PY);
             python.then(|| PYTHON.to_string())
         }
         _ => None,

@@ -698,7 +698,7 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
         let mut one = zip.by_index(at).expect("an entry");
         let mut text = String::new();
         std::io::Read::read_to_string(&mut one, &mut text).expect("words");
-        texts.push((one.name().to_string(), text));
+        texts.push((one.name().expect("a name").into_owned(), text));
     }
     let names: Vec<&str> = texts.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["about.txt", "logs/neue.log", "traces/2026-12-21.jsonl"]);

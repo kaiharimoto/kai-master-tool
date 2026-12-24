@@ -89,6 +89,18 @@ impl Window {
         press.off.then(|| press.reason.clone().unwrap_or_default())
     }
 
+    /// Everything to press whose name begins with `of`: the rest of its name, then what it does, is called, says of itself and
+    /// why it is off.
+    pub fn does(&self, of: &str) -> Vec<String> {
+        let one = |p: &neue_kit::press::Press| {
+            let name = p.name.strip_prefix(of)?;
+            let said = [("", &p.caption), ("called ", &p.label), ("tip ", &p.tip), ("why ", &p.reason)];
+            let said = said.iter().filter_map(|(is, words)| Some(format!(" | {is}{}", words.as_ref()?)));
+            Some(format!("{name}{}", said.collect::<Vec<_>>().concat()))
+        };
+        self.hands.page.presses().into_iter().filter_map(|(p, _)| one(p)).collect()
+    }
+
     pub fn point(&mut self, at: (f32, f32)) {
         self.hands.dispatch(Input::Moved(at.0, at.1));
     }
@@ -115,18 +127,9 @@ impl Window {
         self.hands.clock += 1_000;
     }
 
-    /// Words typed a letter at a time as the window hands them over: each its key first, and the letter only where nothing took
-    /// the key.
+    /// Words typed a letter at a time, each its key first ([`Hands::typed`]).
     pub fn typed(&mut self, words: &str) {
-        for letter in words.chars() {
-            let mut own = [0; 4];
-            let own = &*letter.encode_utf8(&mut own);
-            let (key, shift) = key_of(letter);
-            let taken = key.is_some_and(|key| self.hands.dispatch(Input::Key(&key, false, shift, false)).handled);
-            if !taken {
-                self.hands.dispatch(Input::Typed(own));
-            }
-        }
+        self.hands.typed(words);
     }
 
     pub fn key(&mut self, key: &str) {
@@ -135,6 +138,17 @@ impl Window {
 
     pub fn alt(&mut self, key: &str) {
         self.hands.dispatch(Input::Key(key, false, false, true));
+    }
+
+    /// The field called `name` worked as every field is: all of it chosen and typed over, taken back and done again, a click
+    /// in it that keeps what may be taken back, a word cut, and one brought in. What it said before is said again after.
+    pub fn works_as_a_field(&mut self, name: &str) {
+        self.works_with(name, "reed pond");
+    }
+
+    /// The same with `words` typed: what a field for a number or a day takes.
+    pub fn works_with(&mut self, name: &str, words: &str) {
+        self.hands.works_with(name, words);
     }
 
     /// Every word in sight.
@@ -335,27 +349,5 @@ impl Window {
             }
         }
         out
-    }
-}
-
-/// The key a letter is typed with on a US board, by the name the window gives it, and whether Shift is held; none for a letter
-/// that has no key there.
-fn key_of(letter: char) -> (Option<String>, bool) {
-    let named = |key: &str, shift| (Some(key.to_string()), shift);
-    match letter {
-        'a'..='z' | '0'..='9' => named(&letter.to_string(), false),
-        'A'..='Z' => named(&letter.to_ascii_lowercase().to_string(), true),
-        ' ' => named("space", false),
-        '/' | '?' => named("slash", letter == '?'),
-        ',' | '<' => named("comma", letter == '<'),
-        '.' | '>' => named("period", letter == '>'),
-        '-' | '_' => named("minus", letter == '_'),
-        '=' | '+' => named("equals", letter == '+'),
-        '!' => named("1", true),
-        ')' => named("0", true),
-        '(' => named("9", true),
-        '*' => named("8", true),
-        '&' => named("7", true),
-        _ => (None, false),
     }
 }

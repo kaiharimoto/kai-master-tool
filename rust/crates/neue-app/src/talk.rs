@@ -116,6 +116,8 @@ impl Run for Desktop {
         Some(match self.talk.as_ref()?.next()? {
             talk::Told::Event(event) => Told::Event(event),
             talk::Told::Session(session) => Told::Session(session),
+            // Told of a conversation begun afresh alone, and an answer is all that is asked for here.
+            talk::Told::Summed(_) => return self.next(),
             talk::Told::Over { problem, out_of_steps } => {
                 self.talk = None;
                 let problem = problem.map(|why| Problem { message: why.message, auth: why.auth });

@@ -109,12 +109,6 @@ impl BanlistCenter {
     }
 
     fn get(&self, url: &str) -> Result<String, String> {
-        let offline = || Fault {
-            kind: Some("IOException".to_string()),
-            message: Some("network is unreachable".to_string()),
-            illegal_state: false,
-            cause: None,
-        };
         let got = self.fetch.as_ref().map_or_else(|| Err(offline()), |fetch| fetch(url));
         got.map_err(|fault| unreachable::of(url, &fault))
     }
@@ -255,6 +249,16 @@ pub fn with_regions(root: &DataRoot, cards: &CardIndex) -> Option<CardIndex> {
 enum Found {
     Lists(Format, Option<BanlistDoc>, Option<String>),
     Regions(RegionDoc),
+}
+
+/// Why nothing is read where there is no way out.
+pub(crate) fn offline() -> Fault {
+    Fault {
+        kind: Some("IOException".to_string()),
+        message: Some("network is unreachable".to_string()),
+        illegal_state: false,
+        cause: None,
+    }
 }
 
 /// The lists as the pages read them, and what is being fetched.

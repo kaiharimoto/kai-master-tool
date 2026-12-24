@@ -8,21 +8,17 @@ import java.io.InputStream;
 final class Whole {
     private Whole() {}
 
-    /** All that {@code in} holds; null where that is more than {@code most} bytes, or than this device can hold. */
+    /** All that {@code in} holds; null where that is more than {@code most} bytes. One this device cannot hold is thrown. */
     static byte[] read(InputStream in, long most) throws IOException {
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[65536];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                if (out.size() + (long) n > most) {
-                    return null;
-                }
-                out.write(buffer, 0, n);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[65536];
+        int n;
+        while ((n = in.read(buffer)) > 0) {
+            if (out.size() + (long) n > most) {
+                return null;
             }
-            return out.toByteArray();
-        } catch (OutOfMemoryError e) {
-            return null;
+            out.write(buffer, 0, n);
         }
+        return out.toByteArray();
     }
 }

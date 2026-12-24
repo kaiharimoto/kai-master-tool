@@ -54,6 +54,26 @@ fn end_and_look(t: &mut Table) {
     until(t, "its thinking", |t| t.duel().search.thinking);
 }
 
+/// The same once it is turned on again. On a busy machine it may have made a move before it was turned off, which waits on the
+/// person's pass, or have ended its turn, which the person hands it again.
+fn look_again(t: &mut Table) {
+    for _ in 0..40 {
+        until(t, "its thinking, or what the person owes", |t| {
+            t.duel().search.thinking || (idle(t) && (!t.state().chain.is_empty() || t.state().active == 0))
+        });
+        let waits = !t.state().chain.is_empty();
+        t.window.hands.app.with(|d: &mut Duels, app| match () {
+            () if d.search.thinking => (),
+            () if waits => assert!(d.pass(app)),
+            () => assert!(d.act(app, &[DuelAction::EndTurn], Some(0))),
+        });
+        if t.duel().search.thinking {
+            return;
+        }
+    }
+    panic!("it never thinks");
+}
+
 /// Its turn played out, the person passing on each of its links.
 fn played_out(t: &mut Table, turn: i32) {
     for _ in 0..40 {
@@ -222,7 +242,7 @@ fn turned_off_or_another_table_shown_it_makes_nothing_more() {
     // Turned on again it is cued again; and a new duel is not played into by what thought of the last.
     settled(&mut t, true);
     slowly(&mut t);
-    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    look_again(&mut t);
     let header = common::table::header(&t.window);
     t.duels(|d, app| d.start(app, &header));
     let was = t.log();
