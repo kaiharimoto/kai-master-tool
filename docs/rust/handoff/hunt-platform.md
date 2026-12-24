@@ -19,13 +19,11 @@
   Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
   measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
   plan's own menus, and dialogs that need a kept deck on Decks.
-- **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B527, B81, B531, B528. Kotlin alone: B523, B621.
-  The whole of `:neue:jvmTest` passes with them (713), and the studio's pictures match.
-- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `7a283b76f` and agrees with Kotlin on 19,207
-  shaken lines. Its fixture is to be written again (`NEUE_PARITY_WRITE=1`), then `cargo xtask mutants --lane key-scrub`, clippy and
-  Android's clippy, once the release's security session says its Kotlin is settled. Until then the committed fixture is of the older one.
-- **Next**: B530, B529, B533 (the tabs as large as fit), B532 (a menu's hint gives way to its name), then B534 (Android's own curve for
-  letters, held by its numbers).
+- **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B533 and B81. Kotlin alone: B523, B621. Rust alone: B534.
+- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `836f583c3` and agrees with Kotlin on some 19,500
+  shaken lines; 74 of 74 wrong ports are caught. Kotlin's four commits for it go together (`c128d6912`, `7a283b76f`, `686e7075c`, `836f583c3`).
+- **When a Kotlin page is mended**, run `cargo test -p neue-lanes` too: its lists of pinned lines (`tests/*_pins.rs`) fail until they are put right.
+- **Next**: a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest letters.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool
