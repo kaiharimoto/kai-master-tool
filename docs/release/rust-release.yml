@@ -96,11 +96,11 @@ jobs:
       matrix:
         include:
           # The oldest there is: a program asks for the C library of the system it was built on, or a newer one.
-          - { name: linux, os: ubuntu-22.04, ends: .deb, ffmpeg: linux-x86_64, sum: 6d0f000c4ddede3b669aa7c5c585e9b71f69b7f621fed7ab28ec01045dc336d0 }
+          - { name: linux, os: ubuntu-22.04, ends: .deb, ffmpeg: linux-x86_64 }
           # WiX v3 is on the 2022 image.
-          - { name: windows, os: windows-2022, ends: .msi, ffmpeg: windows-x86_64, sum: 67ebc3e6940add83b1b8a9dfd337a5c67556f2b72cb3225efe91a26874445c8e }
-          - { name: macos-arm64, os: macos-15, ends: -arm64.dmg, cpu: arm64, ffmpeg: macosx-arm64, sum: af57468c0bb7b2e9c8c93547e6d599e2b4faa4117118555be92675850972420c }
-          - { name: macos-x64, os: macos-15-intel, ends: -x64.dmg, cpu: x86_64, ffmpeg: macosx-x86_64, sum: b5a8f5124fb2d04412bd01eb5ca469d153d1c396fd0c67a33d3f9a1501c94c0c }
+          - { name: windows, os: windows-2022, ends: .msi, ffmpeg: windows-x86_64 }
+          - { name: macos-arm64, os: macos-15, ends: -arm64.dmg, cpu: arm64, ffmpeg: macosx-arm64 }
+          - { name: macos-x64, os: macos-15-intel, ends: -x64.dmg, cpu: x86_64, ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -120,7 +120,7 @@ jobs:
 
       - name: What it is built with on Linux
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
@@ -159,30 +159,9 @@ jobs:
           if [ "${{ matrix.name }}" = windows ]; then page=$(cygpath -w "$page"); fi
           NEUE_LOUNGE_PAGE="$page" cargo build --locked --release --package neue-app
 
-      # The program and its libraries, without the bridges to Java. A jar does not say what may be run.
       - name: FFmpeg, as Kotlin ships it
-        run: |
-          set -euo pipefail
-          jar="$RUNNER_TEMP/ffmpeg.jar" into="$RUNNER_TEMP/ffmpeg" system=${{ matrix.ffmpeg }}
-          curl -sSfL --retry 4 --retry-delay 20 -o "$jar" "https://repo1.maven.org/maven2/org/bytedeco/ffmpeg/8.1.2-1.5.14/ffmpeg-8.1.2-1.5.14-$system.jar"
-          python3 - "$jar" "$into" "$system" "${{ matrix.sum }}" <<'PY'
-          import hashlib, os, sys, zipfile
-          jar, into, system, expected = sys.argv[1:]
-          assert hashlib.sha256(open(jar, 'rb').read()).hexdigest() == expected, 'not the FFmpeg that was looked at'
-          os.makedirs(into)
-          folder = f'org/bytedeco/ffmpeg/{system}/'
-          with zipfile.ZipFile(jar) as held:
-              for name in held.namelist():
-                  own = name.removeprefix(folder)
-                  if name.startswith(folder) and own and '/' not in own and 'jni' not in own:
-                      with open(os.path.join(into, own), 'wb') as out:
-                          out.write(held.read(name))
-                      os.chmod(os.path.join(into, own), 0o755)
-          PY
-          "$into/ffmpeg" -hide_banner -L | tee "$RUNNER_TEMP/said.txt"
-          grep -q 'GNU Lesser General Public' "$RUNNER_TEMP/said.txt"
+        run: rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
 
-      # JOIN: the three scripts take FFmpeg's folder as their last argument once R7.7d is joined.
       - name: Package it
         run: |
           set -euo pipefail
