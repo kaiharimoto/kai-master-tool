@@ -1069,6 +1069,7 @@ private fun CrewReviewRows(ai: AiState, conversation: String) {
                     val what = when (w.kind) {
                         CrewWrite.MEMORY -> "${w.added.size} added, ${w.removed.size} removed"
                         CrewWrite.PLAYBOOK -> "${w.entries.size} entr${if (w.entries.size == 1) "y" else "ies"}: " + w.entries.joinToString { it.id }
+                        CrewWrite.BOOK -> CrewReview.chapters(w).joinToString().ifEmpty { "the guide's front" }
                         else -> "changed"
                     }
                     val mark = if (w.tainted) " " + Taint.words(w.outside).replaceFirstChar(Char::titlecase) + " — it waits for your Keep." else ""

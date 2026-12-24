@@ -87,8 +87,11 @@ object SyncedPrefs {
         return bytes(JsonObject(out))
     }
 
-    fun apply(prefs: NeuePreferences, synced: ByteArray): NeuePreferences {
-        val incoming = runCatching { Sync.json.parseToJsonElement(synced.decodeToString()).jsonObject }.getOrNull() ?: return prefs
+    fun apply(prefs: NeuePreferences, synced: ByteArray): NeuePreferences = applied(prefs, synced) ?: prefs
+
+    /** [prefs] with [synced]'s settings, or null when this build cannot read them. */
+    fun applied(prefs: NeuePreferences, synced: ByteArray): NeuePreferences? {
+        val incoming = runCatching { Sync.json.parseToJsonElement(synced.decodeToString()).jsonObject }.getOrNull() ?: return null
         val all = encode(NeuePreferences.serializer(), prefs).toMutableMap()
         incoming.forEach { (k, v) ->
             when {
@@ -100,16 +103,19 @@ object SyncedPrefs {
                 k in SYNCED -> all[k] = v
             }
         }
-        return runCatching { Sync.json.decodeFromJsonElement(NeuePreferences.serializer(), JsonObject(all)).sanitised() }.getOrElse { prefs }
+        return runCatching { Sync.json.decodeFromJsonElement(NeuePreferences.serializer(), JsonObject(all)).sanitised() }.getOrNull()
     }
 
     fun extractFormat(ui: UiPreferences): ByteArray = bytes(JsonObject(encode(UiPreferences.serializer(), ui).filterKeys { it in FORMAT_SYNCED }))
 
-    fun applyFormat(ui: UiPreferences, synced: ByteArray): UiPreferences {
-        val incoming = runCatching { Sync.json.parseToJsonElement(synced.decodeToString()).jsonObject }.getOrNull() ?: return ui
+    fun applyFormat(ui: UiPreferences, synced: ByteArray): UiPreferences = appliedFormat(ui, synced) ?: ui
+
+    /** [ui] with [synced]'s format, or null when this build cannot read it. */
+    fun appliedFormat(ui: UiPreferences, synced: ByteArray): UiPreferences? {
+        val incoming = runCatching { Sync.json.parseToJsonElement(synced.decodeToString()).jsonObject }.getOrNull() ?: return null
         val all = encode(UiPreferences.serializer(), ui).toMutableMap()
         incoming.forEach { (k, v) -> if (k in FORMAT_SYNCED) all[k] = v }
-        return runCatching { Sync.json.decodeFromJsonElement(UiPreferences.serializer(), JsonObject(all)) }.getOrElse { ui }
+        return runCatching { Sync.json.decodeFromJsonElement(UiPreferences.serializer(), JsonObject(all)) }.getOrNull()
     }
 
     private fun <T> encode(serializer: KSerializer<T>, value: T): JsonObject = Sync.json.encodeToJsonElement(serializer, value).jsonObject

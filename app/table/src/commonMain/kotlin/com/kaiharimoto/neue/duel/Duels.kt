@@ -436,6 +436,7 @@ class Duels(val store: DuelStore) {
                 game = runCatching { DuelGame.of(record) }.getOrNull()
                 // A what-if keeps where it branched from across a restart (1.0.85).
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
+                network.readBack()
             }
         }
     }
@@ -445,6 +446,7 @@ class Duels(val store: DuelStore) {
         aiWatch.forgetTriggers(clearWatches = true)
         loaded = false
         game = null
+        network.dealt()
         load()
     }
 
@@ -452,9 +454,10 @@ class Duels(val store: DuelStore) {
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()
         game = DuelGame.start(header, now())
+        replayer.origin = null
+        network.dealt()
         shortcutPart.close()
         shortcutPart.resolveStrip = false
-        replayer.origin = null
         spot.closeSpotlight()
         replayer.closeReplay()
         bottom = 0
@@ -807,7 +810,7 @@ class Duels(val store: DuelStore) {
     var aiEngaged = false
 
     fun swap() {
-        if (network.role != null || match.live != null) return
+        if (networked || match.live != null) return
         val g = game ?: return
         if (g.state.solo) return
         if (aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
@@ -881,6 +884,8 @@ class Duels(val store: DuelStore) {
     enum class NetRole { HOST, GUEST }
 
     // Read through [network] each time, never bound once: the network is set after the table is made, and changes.
+    /** What is shown is two people's: a replay read while a table that was left lies under it is this screen's own. */
+    val networked: Boolean get() = network.role != null && !(network.left && replayer.replay != null)
     var role: NetRole? get() = network.role; set(v) { network.role = v }
     var netStatus: String? get() = network.netStatus; set(v) { network.netStatus = v }
     var netCode: String? get() = network.netCode; set(v) { network.netCode = v }
@@ -1011,7 +1016,7 @@ class Duels(val store: DuelStore) {
         // A Lounge room watched (docs/LOUNGE.md): what the watcher chose to see of a table they were sent whole.
         network.watching -> network.watchSight
         // At a networked table each player sees through their own seat's eyes, whatever the hot-seat setting.
-        network.role != null -> setOf(network.mySeat)
+        networked -> setOf(network.mySeat)
         shown?.state?.solo == true -> setOf(0)
         prefs.knowledge == DuelPrefs.KNOW_SEAT -> setOf(bottom)
         else -> setOf(0, 1)

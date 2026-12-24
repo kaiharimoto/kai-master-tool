@@ -31,20 +31,21 @@ class DeckRepository(
     private val clock: () -> Long,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val patience = Patience()
 
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun all(): List<StoredDeck> = withContext(ioDispatcher) {
-        database.deckQueries.selectAll().executeAsList().map(::toStored)
+        patience.read { database.deckQueries.selectAll().executeAsList() }.map(::toStored)
     }
 
     /** Whether the library holds any deck, without reading one: what opening asks of someone new. */
     suspend fun hasAny(): Boolean = withContext(ioDispatcher) {
-        database.deckQueries.countAll().executeAsOne() > 0
+        patience.read { database.deckQueries.countAll().executeAsOne() } > 0
     }
 
     suspend fun byId(id: String): StoredDeck? = withContext(ioDispatcher) {
-        database.deckQueries.selectById(id).executeAsOneOrNull()?.let(::toStored)
+        patience.read { database.deckQueries.selectById(id).executeAsOneOrNull() }?.let(::toStored)
     }
 
     suspend fun save(
@@ -55,20 +56,22 @@ class DeckRepository(
         notes: String = "",
     ): StoredDeck = withContext(ioDispatcher) {
         val now = clock()
-        val existing = database.deckQueries.selectById(id).executeAsOneOrNull()
+        val existing = patience.read { database.deckQueries.selectById(id).executeAsOneOrNull() }
         val createdAt = existing?.createdAtEpochMs ?: now
 
-        database.deckQueries.upsert(
-            id = id,
-            name = name,
-            main = CardMapper.joinIds(deck.main),
-            extra = CardMapper.joinIds(deck.extra),
-            side = CardMapper.joinIds(deck.side),
-            notes = notes,
-            extendedJson = extended?.let { json.encodeToString(JsonObject.serializer(), it) },
-            createdAtEpochMs = createdAt,
-            updatedAtEpochMs = now,
-        )
+        patience.write {
+            database.deckQueries.upsert(
+                id = id,
+                name = name,
+                main = CardMapper.joinIds(deck.main),
+                extra = CardMapper.joinIds(deck.extra),
+                side = CardMapper.joinIds(deck.side),
+                notes = notes,
+                extendedJson = extended?.let { json.encodeToString(JsonObject.serializer(), it) },
+                createdAtEpochMs = createdAt,
+                updatedAtEpochMs = now,
+            )
+        }
 
         StoredDeck(
             DeckEntry(id, name, deck, createdAt, now, notes),
@@ -81,11 +84,11 @@ class DeckRepository(
         save(id, name, document.deck, document.extended)
 
     suspend fun delete(id: String) = withContext(ioDispatcher) {
-        database.deckQueries.deleteById(id)
+        patience.write { database.deckQueries.deleteById(id) }
     }
 
     suspend fun rename(id: String, name: String) = withContext(ioDispatcher) {
-        database.deckQueries.rename(name, clock(), id)
+        patience.write { database.deckQueries.rename(name, clock(), id) }
     }
 
     /** Serialises a saved deck back out to file text for export or sharing. */
