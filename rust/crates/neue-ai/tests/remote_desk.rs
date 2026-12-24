@@ -18,7 +18,7 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange, KEPT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
-use neue_core::ai::remote::remote_devices::RemoteDevice;
+use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
@@ -35,11 +35,11 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 #[derive(Default)]
-struct Kept(Mutex<BTreeMap<String, String>>, AtomicBool);
+struct Kept(Mutex<BTreeMap<String, String>>, AtomicBool, Mutex<&'static str>);
 
 impl Files for Kept {
     fn read(&self, path: &str) -> Option<String> {
-        held(&self.0).get(path).cloned()
+        if *held(&self.2) == path { None } else { held(&self.0).get(path).cloned() }
     }
 
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
@@ -755,6 +755,14 @@ fn a_switch_that_cannot_be_kept_says_so() {
     door.set_through_door(true).expect("kept");
     door.open().expect("open");
     assert!(door.door_end().is_some());
+    // Phones that are there and are not read are not written over with fewer.
+    let list = kotlinx::encode(&vec![phone()], &Config::DEFAULT).expect("written");
+    files.write(remote_devices::PATH, Some(&list)).expect("written");
+    *held(&files.2) = remote_devices::PATH;
+    let print = phone().fingerprint;
+    assert_eq!(door.revoke(&print), Err("What this app kept could not be read. Try again.".into()));
+    *held(&files.2) = "";
+    assert_eq!(door.devices(), [phone()]);
     files.1.store(true, Ordering::SeqCst);
     assert_eq!((door.choose("127.0.0.1"), door.revoke("ab")), (full(), full()));
     assert_eq!(door.set_through_door(true), full());

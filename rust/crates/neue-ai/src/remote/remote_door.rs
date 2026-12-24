@@ -61,6 +61,7 @@ impl remote_server::Desk for Its {
 
     fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
         let text = remote_devices::write(devices).map_err(|why| why.what)?;
+        super::kept(&*self.files, remote_devices::PATH)?;
         self.files.write(remote_devices::PATH, Some(&text))
     }
 

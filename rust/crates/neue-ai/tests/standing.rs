@@ -119,6 +119,46 @@ fn a_schedule_runs_here_only_as_this_desk_said_yes_to_it() {
     assert_eq!(room.get(schedules::PATH).as_deref(), Some("{"));
 }
 
+/// Files of which one is held by another program: there, and not read.
+struct Held(Arc<AiFiles>, &'static str);
+
+impl Files for Held {
+    fn read(&self, path: &str) -> Option<String> {
+        if path == self.1 { None } else { self.0.read(path) }
+    }
+
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+        self.0.write(path, text)
+    }
+
+    fn size(&self, path: &str) -> Option<u64> {
+        self.0.size(path)
+    }
+
+    fn list(&self, folder: &str) -> Vec<String> {
+        self.0.list(folder)
+    }
+}
+
+#[test]
+fn what_is_there_and_is_not_read_is_not_written_over() {
+    let room = Room::new();
+    let kept = Schedules::new(room.files.clone());
+    let desk = kept.desk().expect("made");
+    let ours = schedule("n1", &desk);
+    room.put(schedules::PATH, &schedules::write(std::slice::from_ref(&ours)).expect("written"));
+    room.put(schedules::CONFIRMED_PATH, r#"{"n0":"a yes before"}"#);
+    let unread = "What this app kept could not be read. Try again.";
+    assert_eq!(Schedules::new(Arc::new(Held(room.files.clone(), DESK_FILE))).desk(), no(unread));
+    assert_eq!(kept.desk(), Ok(desk));
+    let held = Schedules::new(Arc::new(Held(room.files.clone(), schedules::CONFIRMED_PATH)));
+    assert_eq!(held.confirm_from_remote("n1", &schedules::print(&ours)), no(unread));
+    assert_eq!(room.get(schedules::CONFIRMED_PATH).as_deref(), Some(r#"{"n0":"a yes before"}"#));
+    // A byte that is no letter spoils that letter, as Kotlin reads it.
+    room.folder.root().write("ai/odd.md", b"a\xffb").expect("written");
+    assert_eq!(room.get("odd.md").as_deref(), Some("a\u{fffd}b"));
+}
+
 #[derive(Default)]
 struct After(Mutex<Vec<String>>, bool);
 
@@ -173,6 +213,9 @@ fn a_write_is_kept_or_taken_back_as_it_was_made() {
     let states = || reviews.of("s1").into_iter().map(|w| w.state).collect::<Vec<_>>().join(" ");
 
     // What was written after it stays.
+    let held = Reviews::new(Arc::new(Held(room.files.clone(), "guides/d1.md")));
+    assert_eq!(held.undo("s1", 1, &after, 9), no("What this app kept could not be read. Try again."));
+    assert_eq!((room.get("guides/d1.md").as_deref(), told().len()), (Some("- one\n- two\n- three"), 0));
     assert_eq!(undo(1), Ok(()));
     let left = room.get("guides/d1.md").expect("there");
     assert!(left.contains("one") && !left.contains("two") && left.contains("three"), "{left}");

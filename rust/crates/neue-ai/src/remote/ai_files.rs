@@ -35,7 +35,8 @@ impl AiFiles {
 
 impl Files for AiFiles {
     fn read(&self, path: &str) -> Option<String> {
-        String::from_utf8(self.0.read(&Self::at(path)).ok()?).ok()
+        // As Kotlin's `readText` reads: a byte that is no letter spoils that letter, and not the file.
+        self.0.read(&Self::at(path)).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
 
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {

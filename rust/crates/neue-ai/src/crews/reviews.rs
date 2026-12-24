@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PLAYBOOK, UNDONE};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 
 const DECIDED: &str = "That write is decided already.";
 
@@ -87,7 +87,7 @@ impl Reviews {
         if all.iter().any(|other| core::after(w, other)) {
             return Err("A later write to the same place waits: decide it first.".to_string());
         }
-        let stands = self.files.read(&w.path);
+        let stands = kept(&*self.files, &w.path)?;
         match w.kind.as_str() {
             MEMORY => self.files.write(&w.path, core::undo_memory(w, stands.as_deref()).as_deref())?,
             PLAYBOOK => {

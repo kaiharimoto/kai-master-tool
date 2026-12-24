@@ -3,7 +3,7 @@
 //! the window opens; nothing listens until the person opens it.
 
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk::OpenDeck;
@@ -33,17 +33,8 @@ impl Around for Here {
 
     /// `RemoteServer.identity(…)`. One that could not be kept is none: its phones would not know this desk the next time.
     fn identity(&self) -> Result<Arc<dyn Signs>, String> {
-        let unkept = Mutex::new(None);
-        let put = |key: &str, value: String| {
-            if let Err(why) = self.secrets.put(key, &value) {
-                *unkept.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);
-            }
-        };
-        let own = Identity::kept(|key| self.secrets.get(key), put, NAME, now())?;
-        match unkept.into_inner().unwrap_or_else(PoisonError::into_inner) {
-            Some(why) => Err(why),
-            None => Ok(Arc::new(own)),
-        }
+        let put = |key: &str, value: String| self.secrets.put(key, &value);
+        Ok(Arc::new(Identity::kept(|key| self.secrets.look(key), put, NAME, now())?))
     }
 
     fn log(&self, line: &str) {
