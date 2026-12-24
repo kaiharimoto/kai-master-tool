@@ -1152,6 +1152,20 @@ impl Host {
     /// A settings document this
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        self.keep_owed(true);
+    }
+
+    /// The library opened anew where its drive went away and is back ([`neue_store::again`]). Whether it was.
+    fn library_again(&mut self) -> bool {
+        let (Some(root), Some(library)) = (&self.app.folder, &self.app.library) else { return false };
+        let Some(now) = neue_store::again(root, library) else { return false };
+        self.app.library = Some(now);
+        (self.say)("the library was opened again: the file that was open had gone away");
+        true
+    }
+
+    /// `again`: whether a library that went away may be looked for once more.
+    fn keep_owed(&mut self, again: bool) {
         self.keep_at = None;
         webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
@@ -1178,6 +1192,9 @@ impl Host {
         // it is tried.
         if self.owed != (false, false) {
             self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        if again && self.keep_at.is_some() && self.library_again() {
+            return self.keep_owed(false);
         }
         let told = self.told.1;
         if settings || classic {
@@ -1315,7 +1332,11 @@ impl Host {
         if self.app.library.is_none() {
             return false;
         }
-        match neue_pages::library::save_builder(&mut self.app) {
+        let mut saved = neue_pages::library::save_builder(&mut self.app);
+        if saved.is_err() && self.library_again() {
+            saved = neue_pages::library::save_builder(&mut self.app);
+        }
+        match saved {
             Ok(()) => {
                 self.told.0 = false;
                 self.invalidate();
