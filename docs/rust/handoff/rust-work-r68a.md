@@ -58,6 +58,8 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `covered`), and tests of that and of a reader far up the duel's log. It goes on the base as it is, and passed there.
   - The quit file, `<data>/operator/quit` (`neue-app/src/crashes.rs`): let go of as the app opens, written as the person quits, and
     not when the system stops the app or it starts itself again. Nothing reads it before Keep Neue running, which is this slice's too.
+    Critic A said yes at `7f987c712`. To settle with the keeper, in both apps: on a Mac a logout or a shutdown ends the app as Quit
+    does, so it would be written as the person's, and the keeper would not bring the app back after that login. Read, not tried.
     `VERSION` is the installs session's to set from `NEUE_VERSION`: until then `alive.json` says 0.0.0.
   - An open Lounge holds a restart up: `guard.rs` and its test here (`6927921a4`), to go in with R6.7b's Lounge.
 - **Next**: R6.7c's tools are on `rust-work/r67c`. `neue-net`'s `Tunnel`, the Lounge's, is to take the place of
