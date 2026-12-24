@@ -10,6 +10,7 @@ use common::mapper::{asked, asking, came, until};
 use common::table::{Table, header};
 use common::window::Window;
 use neue_core::ai::asked::Said;
+use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
@@ -60,6 +61,29 @@ fn ai_runs_and_records_combos_with_its_own_seat_and_its_own_eyes() {
     let (refused, said) = asked(&mut t.window, "duel_combo", r#"{"action":"record","name":"All of it"}"#);
     assert!(!refused && said.contains(&own), "{said}");
     assert!(name == own || !said.contains(&name), "{said}");
+}
+
+/// Whose each move was is kept with it: Ai's are Ai's, and the person's next one is the person's again.
+#[test]
+fn the_persons_next_move_is_their_own_and_ai_reaches_for_no_card_it_cannot_see() {
+    let mut t = table();
+    let who = |t: &Table| {
+        let game = t.duel().game.as_ref().expect("a duel");
+        game.entries.last().and_then(|e| e.by.as_ref()).expect("whose it is").by.clone()
+    };
+    let (refused, said) = asked(&mut t.window, "duel_act", r#"{"ops":["d"],"pace_ms":0}"#);
+    assert!(!refused, "{said}");
+    assert_eq!(who(&t), Provenance::AI);
+    let theirs = t.held(0, true, 0);
+    t.put(theirs, common::table::zone(0, ZoneKind::Monster, 0));
+    assert_eq!(who(&t), Provenance::PERSON);
+    // The person's hand is not Ai's to show or to point into, though it can say which place in it.
+    let (hand, entries) = (t.hand(0), t.entries());
+    for op in ["r oh1", "t oh1"] {
+        let (refused, said) = asked(&mut t.window, "duel_act", &format!(r#"{{"ops":["{op}"],"pace_ms":0}}"#));
+        assert!(refused && said.contains("a player does not do that to a card they cannot see"), "{op}: {said}");
+    }
+    assert_eq!((t.hand(0), t.entries()), (hand, entries));
 }
 
 #[test]

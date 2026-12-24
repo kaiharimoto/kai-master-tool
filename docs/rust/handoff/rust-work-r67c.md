@@ -185,3 +185,16 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
 - Read and left as they are, for B430: the Mapper, the goldfish, the Lounge and the ladder.
 - Kotlin writes a World's late answer into the world opened after it: B841, open.
 - Ai's duel tools while a match is watched: a test holds `duel_act` alone.
+
+**The 865 mistakes planted in Ai's tools that got through** (24 December, late)
+
+- Planted again in the tools as they are now, by file and by what was changed (`tools/mistakes/pages.py`, all the pages' tests but the
+  pictures'): 716 of the 768 different ones still have a line. They stand in 1,174 places that build: 430 are noticed by now, 730 get
+  through and 14 are never reached.
+- All that got through were read. Most are a limit one off, a thread's name, a space between words, or a default that nothing shows.
+- What guards something has a test now: Ai at a table of two, a combo recorded past its own seat, a change proposed on no number, a
+  guide or its suggestions that do not read, a deck deleted, groups sorted anew, and a playbook's check of a deck that changed
+  meanwhile (`tests/tools_guards.rs`, `duel_net.rs`, `mapper_runs.rs`). So has whose a move is after one of Ai's, and
+  Ai's reach for a card it cannot see. Thirteen were planted by hand against these: eight are noticed, and five change nothing, since a second place does the same (`library::gone`, `Duels::line`).
+- Not held by a test here: that a search stops when it is told to or its time is up (`learn.rs`, `measure.rs`), and what a tool is
+  told of a player's page that does not read (`meta.rs`). The operator's own proofs are held in `neue-operator`'s tests.

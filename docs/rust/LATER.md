@@ -30,7 +30,7 @@ On 24 December the lead gave 7 and 8 to `hunt/duel`, 13 to `hunt/platform` and 1
   place and a closed server, in the phone's remote (R6.7f).
 - The logic of the builder that R3 lists without a lane. It is pinned (`neue-lanes/tests/builder_pins.rs`, `decks_pins.rs`) and
   held by pictures, not asked case by case. The same for `neue_pages::phone` (R5).
-- Mistakes planted in review that nobody has read again: 865 in Ai's tools (R6.7c), some 816 in the Mapper's pages (R7.5) and those of
+- Mistakes planted in review that nobody has read again: some 816 in the Mapper's pages (R7.5) and those of
   R7.8c, where none was planted at all in the pages themselves.
 
 ## Being built
