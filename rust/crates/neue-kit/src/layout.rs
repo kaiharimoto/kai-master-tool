@@ -518,7 +518,7 @@ pub enum Kind {
         align: (Bias, Bias),
     },
     /// Words.
-    Text(Words),
+    Text(Box<Words>),
     /// Nothing but its modifiers' size.
     Space,
     /// Children each at its own place from the box's top left, as a `Layout` that places them by offset; the box is
@@ -602,7 +602,7 @@ impl Node {
 
     /// Words.
     pub fn text(words: Words) -> Self {
-        Node::of(Kind::Text(words))
+        Node::of(Kind::Text(Box::new(words)))
     }
 
     /// Room and nothing else.
@@ -1646,10 +1646,10 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     let size_h = constraints.constrain_height(tall);
     let children = words.links(&paragraph).into_iter().map(|(press, [left, top, right, bottom])| {
         let (x, y) = (left.floor() as i32, top.floor() as i32);
-        let mut link = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
-        link.press = Some(press.clone());
-        link.moved(x, y);
-        link
+        let mut pressed = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
+        pressed.press = Some(press.clone());
+        pressed.moved(x, y);
+        pressed
     });
     let caret = crate::text::caret(words, &paragraph);
     let past = caret

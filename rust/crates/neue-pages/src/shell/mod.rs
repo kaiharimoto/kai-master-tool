@@ -298,19 +298,9 @@ impl Shell {
         let middle = if beside + panel > 0 {
             // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
             let tall = height - top - tabs;
-            let (mut places, mut row) = (Vec::new(), Vec::new());
-            if beside > 0 {
-                places.push((0, 0));
-                row.push(index(tall).outside(vec![Modifier::Height(tall)]));
-            }
-            places.push((beside, 0));
-            row.push(body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]));
-            if panel > 0 {
-                places.push((width - panel, 0));
-                let ai = panel::draw(kit, app, (panel, room.height), panel::Place::Beside);
-                row.push(ai.outside(vec![Modifier::Width(panel), Modifier::Height(room.height)]));
-            }
-            Node::place(places, row).with(Modifier::FillMaxWidth)
+            let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
+            let ai = (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
+            side_by_side(room, index, body, (panel, ai))
         } else {
             body
         };
@@ -336,11 +326,7 @@ impl Shell {
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), own));
         }
-        if let Some(bar) = over {
-            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let held = vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper];
-            layers.push(over_all((0, 0), bar.outside(held)));
-        }
+        layers.extend(over.map(|bar| held_over(kit, bar, width)));
         if self.index_out(app) {
             let tall = height - top;
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
@@ -557,6 +543,28 @@ impl Shell {
         .flatten()
         .min()
     }
+}
+
+/// The bar out over the page in immersive mode, on the window's paper.
+fn held_over(kit: &Kit, bar: Node, width: i32) -> Node {
+    let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+    over_all((0, 0), bar.outside(vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper]))
+}
+
+/// A page in its `room` between the index and Ai's panel, `wide` pixels of it, where either stands beside it.
+fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
+    let (mut places, mut row) = (Vec::new(), Vec::new());
+    if let Some(index) = index {
+        places.push((0, 0));
+        row.push(index);
+    }
+    places.push((room.left, 0));
+    row.push(body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]));
+    if let Some(ai) = ai {
+        places.push((room.left + room.width, 0));
+        row.push(ai.outside(vec![Modifier::Width(wide), Modifier::Height(room.height)]));
+    }
+    Node::place(places, row).with(Modifier::FillMaxWidth)
 }
 
 /// How wide Ai's panel is beside a page, in pixels: as it was dragged, whatever size the window is drawn at.
