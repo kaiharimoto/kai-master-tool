@@ -39,6 +39,8 @@
   - What the person changes above the first entry of a memory is kept though the file was written meanwhile (`memory.rs`, `merged`): on purpose,
     where Kotlin's `MemoryReview.merge` lets it go. The core's port and its lane stay as Kotlin's.
   - Letters typed in Ai's panel are its own on every page, whatever the page's keys do. Ctrl V pastes into every field for a key, as dots.
+  - The tests' `Window::typed` presses each letter's key before the letter, as a window does. It found that a slash typed in a field of Settings
+    (a repository, a server's address) opened the page's search instead: mended.
   - The brain's words are as tall as what is left of a phone lying down, where Kotlin's are never under 140 dp and the caret goes out of sight.
 - **From the lead's newer Kotlin**: words in the brain that cannot be saved stop whoever leaves them once, and the second time they are let go.
 - **One store of keys for the whole desktop app**: the setup, sync and the site had two on one file.

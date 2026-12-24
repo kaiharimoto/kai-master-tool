@@ -232,7 +232,9 @@ impl Settings {
         let typing = self.writing.is_some();
         // Down goes to what was found from the search alone.
         let searching = self.writing.as_ref().is_some_and(|writing| writing.name == FIND);
-        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
+        // A slash is a letter of whatever is being written: a repository, a server's address.
+        let written = typing || self.forms.field().is_some();
+        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !written));
         if find {
             if !typing {
                 self.write(app);
