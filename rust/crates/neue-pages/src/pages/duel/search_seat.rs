@@ -156,8 +156,7 @@ fn written(game: &DuelGame) -> String {
 /// The cue answered, on its thread.
 fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Answer>) {
     let game = read(&input.record).unwrap_or_else(|| panic!("the duel does not read"));
-    let pool = input.cards;
-    let kit = effects::kit(input.root.as_ref(), &pool);
+    let (kit, pool) = (effects::kit(input.root.as_ref(), &input.cards), input.cards);
     let Some(kind) = table_cue::of(&table(&game, &kit), input.seat) else { return };
     tell.say(Told::Thinking);
     let (list, field) = (input.list, input.field);

@@ -199,8 +199,7 @@ fn hints(input: &Input, kit: &GoldfishKit, pool: &CardIndex) -> Vec<LineHint> {
 
 /// What a run of `input` would play, on its thread.
 fn planned(input: &Input, attempt: i32) -> Result<Plan, String> {
-    let pool = &input.cards;
-    let kit = effects::kit(input.root.as_ref(), pool);
+    let (kit, pool) = (effects::kit(input.root.as_ref(), &input.cards), &input.cards);
     let lines = hints(input, &kit, pool).len();
     if lines == 0 {
         return Err("No line of this deck's playbook is checked yet: there is nothing to order the search by.".into());
@@ -216,8 +215,7 @@ fn plays(
     stopped: &Rc<dyn Fn() -> bool>,
     dealt: &dyn Fn(),
 ) -> Result<Option<Verdict>, String> {
-    let pool = &input.cards;
-    let kit = effects::kit(input.root.as_ref(), pool);
+    let (kit, pool) = (effects::kit(input.root.as_ref(), &input.cards), &input.cards);
     let lines = hints(input, &kit, pool);
     let seat = |reads: bool| {
         move |against: &Deck| -> Box<dyn DoorPlayer> {

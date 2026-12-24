@@ -40,7 +40,7 @@ pub fn object(value: &str) -> Object {
 }
 
 /// The words of a list, none where there is no list.
-fn strings(of: &Value, key: &str) -> Vec<String> {
+pub fn strings(of: &Value, key: &str) -> Vec<String> {
     of[key].as_array().into_iter().flatten().filter_map(|w| Some(w.as_str()?.to_string())).collect()
 }
 

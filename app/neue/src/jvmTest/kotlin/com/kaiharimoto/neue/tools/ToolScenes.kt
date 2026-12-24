@@ -166,14 +166,15 @@ private fun element(v: Any?): JsonElement = when (v) {
     else -> error("no element for $v")
 }
 
-/** The texts of one scene made the same on every run and every machine. */
-internal class Said(private val whole: File?, private val near: Boolean) {
+/** The texts of one scene made the same on every run and every machine; [timed] leaves out how long a run in it took. */
+internal class Said(private val whole: File?, private val near: Boolean, private val timed: Boolean = true) {
     private val ids = LinkedHashMap<String, String>()
     private val today = LocalDate.now(ZoneOffset.UTC).toString()
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(MAPPED.replace(TOOK.replace(HASHED.replace(named, "\"<hash>\""), "$1<n>"), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        val hashless = HASHED.replace(named, "\"<hash>\"")
+        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */

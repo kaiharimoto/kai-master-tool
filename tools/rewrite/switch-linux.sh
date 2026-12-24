@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The switch on Linux, there and back, with the real packages (docs/release/INSTALLERS.md):
-#   switch-linux.sh <the Kotlin .deb> <the Rust .deb> [<a report to write>]
+#   switch-linux.sh <the Kotlin .deb> <the Rust .deb> <what the Rust app wrote (switch-read.py)> [<a report to write>]
 # It installs and removes packages, so it runs only as root on a machine made to be thrown away (CI's, or a container),
 # and asks for that to be said: NEUE_THROWAWAY=1. The data is made up, in a home of its own.
 set -euo pipefail
 [ "${NEUE_THROWAWAY:-}" = 1 ] || { echo "NEUE_THROWAWAY=1 says this machine may be changed"; exit 2; }
-kotlin=$(realpath "$1") rust=$(realpath "$2") report=${3:-/dev/null}
+kotlin=$(realpath "$1") rust=$(realpath "$2") wrote=$(realpath "$3") report=${4:-/dev/null}
+here=$(cd "$(dirname "$0")" && pwd)
 exe=/opt/neue-master-tool/bin/NeueMasterTool
 home=$(mktemp -d)
 data=$home/.local/share/neue-master-tool
@@ -70,6 +71,19 @@ apt-get install -y -q --allow-downgrades "$kotlin" > /dev/null
 [ "$(entries)" = 1 ] || fail "$(entries) menu entries after going back"
 [ "$(sums)" = "$before" ] || fail "the data changed on the way back"
 say "Kotlin $old back over it: one menu entry, the data as it was"
+
+# And it opens what the Rust app wrote. No graphics card here, so Skia draws by itself.
+apt-get install -y -q --no-install-recommends python3 libpulse0 > /dev/null
+kept=$(mktemp -d) && cp -a "$data" "$kept/data"
+python3 "$here/switch-read.py" put "$data" "$wrote" "$new"
+env XDG_DATA_HOME="$home/.local/share" HOME="$home" SKIKO_RENDER_API=SOFTWARE timeout -k 5 240 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
+read=0
+python3 "$here/switch-read.py" read "$data" "$wrote" "$old" > "$home/read.txt" 2>&1 || read=$?
+pkill -f "^$exe" || true
+wait || true
+[ "$read" = 0 ] || { cat "$home/read.txt" "$home/said.txt"; fail "the Kotlin app did not read what the Rust app wrote"; }
+say "$(cat "$home/read.txt")"
+rm -r "$data" && cp -a "$kept/data" "$data" && rm -r "$kept"
 
 apt-get install -y -q "$rust" > /dev/null
 apt-get remove -y -q neue-master-tool > /dev/null

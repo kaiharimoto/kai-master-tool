@@ -60,6 +60,10 @@ was kept in 2.5 seconds on a fast disk here; a slow one has not been tried. The 
 **When it is made.** `backups/taken-by.txt` lists the versions of this app that opened the folder. When `last-version.txt` names one that is
 not there, the Kotlin app was the last to use it, and everything is kept again.
 
+**When the library was away.** A start that finds the folder used and no library in it writes which version that was in
+`backups/gone.txt`. The app makes an empty library in the place, marked as its own (`application_id`), so the one that comes back is known
+for Kotlin's, however often the app was used in between: it is kept, under the version that made it.
+
 **Sync goes back with it.** `sync/state.json` is put back with the decks it speaks of. Left at the newer one, the older decks would count as
 changes made here and be sent over the newer ones elsewhere.
 

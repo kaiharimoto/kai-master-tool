@@ -1,6 +1,5 @@
 //! The guide's reader against the studio's (`fixtures/ui/reader/`), on a made-up guide: each shot's whole window and every
-//! word of it, within the bounds the frame's are held to. A shot the studio has yet to draw is named in [`NOT_DRAWN`]. Linux
-//! only: the references are Linux's text.
+//! word of it, within the bounds the frame's are held to. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
 mod common;
@@ -10,15 +9,11 @@ use std::collections::BTreeSet;
 use common::compare;
 use common::decks::shots_of;
 
-/// The shots with no picture of Kotlin's, which stay so: a refusal in Kotlin's lookup names a printed card there, and no
-/// picture in this repository may. Their words are not compared either. Another drawn since fails until it is taken off.
-const NOT_DRAWN: &[&str] = &["at-checklist", "at-term", "at-lookup"];
-
 #[test]
 fn the_studio_has_drawn_every_shot() {
     let shots = shots_of("reader").into_iter();
     let undrawn: Vec<String> = shots.filter(|s| s.studio(&s.name).is_none()).map(|s| s.name).collect();
-    assert_eq!(undrawn, NOT_DRAWN);
+    assert!(undrawn.is_empty(), "{undrawn:?}");
 }
 
 #[test]

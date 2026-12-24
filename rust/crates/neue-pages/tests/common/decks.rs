@@ -564,13 +564,13 @@ impl Shot {
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        if self.name.starts_with("lounge") {
+            super::lounge::studio(&mut framed.app, self.arg("lounge"));
+        }
         if self.says("mapper", "demo") {
             super::mapper::demo(&mut framed.app, self);
         }
         super::effects::demo(&mut framed.app, self);
-        if self.name.starts_with("lounge") {
-            super::lounge::studio(&mut framed.app, self.arg("lounge"));
-        }
         self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
@@ -1071,19 +1071,6 @@ pub fn settle(framed: &mut Framed) {
     }
 }
 
-/// Test scores, once its sets and what is measured beside them have been read on their own thread.
-fn scored(framed: &mut Framed) {
-    for _ in 0..4_000 {
-        let said = super::ours(&framed.lay_out());
-        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        framed.dispatch(Input::Tick);
-    }
-    panic!("the questions were never read");
-}
-
 /// The way to a folder and to nothing else.
 struct ToFolder;
 
@@ -1100,7 +1087,7 @@ impl Ways for ToFolder {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody comes back."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {
@@ -1130,4 +1117,17 @@ fn recovered(app: &mut App, deck: &str, from: &Path) {
         sync::follow(app);
     }
     sync::book_changed(app);
+}
+
+/// Test scores, once its sets and what is measured beside them have been read on their own thread.
+fn scored(framed: &mut Framed) {
+    for _ in 0..4_000 {
+        let said = super::ours(&framed.lay_out());
+        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        framed.dispatch(Input::Tick);
+    }
+    panic!("the questions were never read");
 }

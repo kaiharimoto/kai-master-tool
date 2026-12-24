@@ -126,6 +126,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
+    ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
     (
         "neue-pages/src/lounge/center.rs",
         2,
@@ -323,10 +324,19 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    let of_tests: Vec<PathBuf> = files
+        .iter()
+        .flat_map(|path| {
+            let text = fs::read_to_string(path).expect("a source");
+            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            names.map(|(name, _)| path.with_extension("").join(format!("{name}.rs"))).collect::<Vec<_>>()
+        })
+        .collect();
     files
         .into_iter()
-        // Tests that stand in a file of their own.
-        .filter(|path| !path.ends_with("tests.rs"))
+        .filter(|path| !of_tests.contains(path))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

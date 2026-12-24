@@ -29,12 +29,17 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     press is called by what it is on, and a print is worked out from the feed the page drew. R7.8c leaves both to this branch.
   - `DeskFollow.java`: with the page closed, a foreground service keeps the line while something goes on the desk, and a
     notification says when it asks or a run ends, naming nothing (`AiWorkService.kt`'s part for the remote; Ai's own answers
-    out of sight are not in it). It brings four permissions, which the Android check now counts. Written by reading: no
-    compiler here has seen the Java, nor `remote_keys.rs` and `shell.rs`.
+    out of sight are not in it). It brings four permissions, which the Android check now counts.
+  - Held once by hand to Kotlin's picture `desk-tall` of `rust-work/r713` (bd74601cc): every row of words on the same pixel. As
+    those pictures reach this branch: a test over all of them, then `neue-pages/src/ai/remote/`, a second drawing of the same
+    page made there meanwhile, is taken out, and what its tests ask more is kept.
 - **Waits for others.**
-  - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
-    Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
-    person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
+  - The window's own crews. R6.7d (`rust-work/r64b-studying`, which owns `neue-ai/src/crews/`) has answered `standing::Runs`:
+    `remote::on_desk::OnDesk`, to stand in place of `NoneRuns` in `neue-app/src/remote.rs`, with `Standing::over(crews)` so that
+    one hand holds the reviews and the schedules. It wants a `Begins` of the window's (a new conversation with the brief, its
+    crew begun) and its `Follows`, which come when the window makes the crews. Until then a phone that starts one is told that
+    it does not run in this version yet. `desk::remember` is called as the person starts a crew. Undoing a book's write takes
+    the book's lock in Kotlin; whether it does there is to be looked at as the two are joined.
   - R7.10b (`release-prep/installs`), two calls from its sync centre: `neue_pages::remote::synced(app)` as a sync ends (a desk
     takes in its phones' letters on a thread; a phone's open page reads what came), and, as the window ticks,
     `neue_pages::remote::owes_a_sync(app)`: true once after a letter or an answer was written, to be synced quietly where the
@@ -64,9 +69,9 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     nothing.
 - **Taken from other branches, as they stand**: `lock.rs` of neue-profile, and `secrets.rs` of neue-store with its test and its
   place in the coverage law (r68a); `qr.rs` and its fixture (r712).
-- **Not tried**: Android's Keystore and its prompt on a device (the Java compiled against Android 36 and the Rust with the NDK,
-  before what came after c6d1d0b3e); Windows and the Macs, which CI has yet to run.
-- **Waits for kai**: Android's SDK licence was accepted on this session's machine by `tools/rewrite/studio-setup.sh`, and an NDK
-  was fetched, before the lead said that it is kai's to accept. What was checked with them until then stands. Neither is used
-  again here until kai answers. Kotlin's own tests of the remote, and `remote-talk.sh`, need neither since
-  `tools/rewrite/neue-tests.sh`: they were run again without them, and pass.
+- **Checked for Android here** (24 December, after kai accepted the SDK's licence at 04:22 UTC): clippy for `aarch64-linux-android`
+  over neue-android; `DeskFollow.java`, `PhoneKeys.java`, `Rust.java` and `Say.java` against Android 36; the manifest and the
+  resources linked, with seven permissions; the signatures Rust calls by are those Java has. The whole APK is CI's: its
+  build fetches the platform verifier's Java half from another project on GitHub, which this session may not reach.
+- **Not tried**: anything on a device or an emulator: the Keystore, its prompt, the service, a refused `startForeground`, and a
+  run followed for over half an hour (B540, on `hunt/platform`, comes first). Windows and the Macs, which CI has yet to run.

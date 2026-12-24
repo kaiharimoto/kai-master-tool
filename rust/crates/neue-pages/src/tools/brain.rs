@@ -61,15 +61,11 @@ pub(crate) fn prints_now(app: &App, deck: &str) -> Vec<String> {
 impl BrainRead {
     /// `items()`: the playbook's entries, then the guide's.
     pub fn items(&self, app: &App) -> Vec<BrainItem> {
-        self.items_on(app.folder.as_ref(), &app.builder.cards)
+        self.items_of(app.folder.as_ref(), &app.builder.cards)
     }
 
     /// [`BrainRead::items`] away from the window, over the pool's `cards`.
     pub fn items_of(&self, root: Option<&DataRoot>, cards: &Arc<CardIndex>) -> Vec<BrainItem> {
-        self.items_on(root, cards)
-    }
-
-    fn items_on(&self, root: Option<&DataRoot>, cards: &Arc<CardIndex>) -> Vec<BrainItem> {
         // The library of effects is read only when an entry turns on it.
         let kit: OnceCell<GoldfishKit> = OnceCell::new();
         let kit = || kit.get_or_init(|| effects::kit(root, cards));

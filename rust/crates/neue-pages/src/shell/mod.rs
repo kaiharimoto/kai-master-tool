@@ -533,9 +533,9 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::lounge::center::hear(app);
                 // A line made again turns to the duel's page, whichever is on show.
                 outcome.redraw |= crate::mapper::follow(app);
-                outcome.redraw |= crate::lounge::center::hear(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);

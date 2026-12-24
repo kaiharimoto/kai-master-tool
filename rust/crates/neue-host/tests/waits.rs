@@ -221,7 +221,7 @@ impl Ways for Gate {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {
@@ -659,6 +659,7 @@ const BEGUN: [(&str, Begins); 29] = [
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
     ("Ai's test scores", asks_the_questions),
+    ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
     ("a Gameplay Mapper run", maps),
     // A round itself needs the person's Python: this is one made up for a picture, and it goes on as a real one does.
     ("the Mapper's training", |desk| {
@@ -668,7 +669,6 @@ const BEGUN: [(&str, Begins); 29] = [
         });
     }),
     ("a goldfish run", deals),
-    ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -690,8 +690,8 @@ const BEGUN: [(&str, Begins); 29] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
-    ("simulated matches", plays_versions),
     ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
+    ("simulated matches", plays_versions),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);

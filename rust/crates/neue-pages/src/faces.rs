@@ -18,12 +18,12 @@ use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
     AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, Pixmap,
-    SamplingOptions, images, surfaces,
+    RoundOut, SamplingOptions, images, surfaces,
 };
 
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
-use crate::light::{Foil, Key, Lights};
+use crate::light::{Foil, Key, Lies, Lights};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -637,6 +637,28 @@ pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: 
     }))
 }
 
+/// What is on `canvas` in a box `size` pixels from the corner `at`: out of the layer that is drawn in, which is a faded card's
+/// own, since the page beneath does not have it yet.
+fn read(canvas: &skia_safe::Canvas, at: (i32, i32), size: (i32, i32)) -> Option<Image> {
+    let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
+    let row = info.min_row_bytes();
+    let mut pixels = vec![0; info.compute_byte_size(row)];
+    let top = canvas.access_top_layer_pixels()?;
+    let from = (at.0 - top.origin.x, at.1 - top.origin.y);
+    let layer = Pixmap::new(&top.info, top.pixels, top.row_bytes)?;
+    let there = layer.read_pixels(&info, &mut pixels, row, from);
+    there.then(|| images::raster_from_data(&info, Data::new_copy(&pixels), row)).flatten()
+}
+
+/// What of a card `size` pixels standing at `at` on the screen an edge leaves, in its own pixels: left, top, right and bottom. A
+/// duel's hands hang over the window's. None where nothing shows, and where the edge is not a straight one between two pixels.
+fn left_of(canvas: &skia_safe::Canvas, at: (i32, i32), size: (i32, i32)) -> Option<[i32; 4]> {
+    let clip = canvas.device_clip_bounds().filter(|_| canvas.is_clip_rect())?;
+    let (across, down) = (|x: i32| (x - at.0).clamp(0, size.0), |y: i32| (y - at.1).clamp(0, size.1));
+    let part = [across(clip.left), down(clip.top), across(clip.right), down(clip.bottom)];
+    (part[0] < part[2] && part[1] < part[3]).then_some(part)
+}
+
 /// Whether what is drawn on `canvas` goes to a layer of its own first, as a faded card does.
 fn in_a_layer(canvas: &skia_safe::Canvas) -> bool {
     let page = canvas.peek_pixels().map(|page| page.addr());
@@ -659,8 +681,10 @@ struct Foiled {
 }
 
 impl Foiled {
-    /// The card over `bounds`: `print` and the foil on it, under the light on it now. One whose light stands still is kept as
-    /// it came out, pixel for pixel, and is only put down again; on a screen's own processor there is nothing to save by it.
+    /// The card over `bounds`: `print` and the foil on it, under the light on it now. The processor keeps one whose light stands
+    /// still as it came out, and only puts it down again. One upright is drawn where it is and read back, since Skia
+    /// rounds a scaled picture's pixels by where on the page it stands; one turned or scaled is drawn on a sheet of its own
+    /// first. A graphics chip has nothing to save by either.
     fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, print: impl Fn(&skia_safe::Canvas, Rect)) {
         let place = skia_rect(bounds);
         let mut seen = canvas.local_clip_bounds().unwrap_or_default();
@@ -669,59 +693,98 @@ impl Foiled {
         }
         let matrix = canvas.local_to_device_as_3x3();
         self.lights.painted(self.slot, place, seen, &matrix);
-        let ground = || self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
-        let Some(picture) = self.picture else { return ground() };
-        let (light, still) = self.lights.on(self.slot, self.eased);
-        let size = (bounds.width, bounds.height);
-        // Where it stands in the screen's pixels, and how much of it an edge leaves: a duel's hands hang over the window's. An edge
-        // between two pixels is not one to keep a card by.
-        let at = matrix.map_origin();
-        let (left, top) = (bounds.x + at.x as i32, bounds.y + at.y as i32);
-        let part = if seen == place {
-            Some([0, 0, size.0, size.1])
-        } else {
-            canvas.device_clip_bounds().filter(|_| canvas.is_clip_rect()).map(|clip| {
-                [
-                    (clip.left - left).clamp(0, size.0),
-                    (clip.top - top).clamp(0, size.1),
-                    (clip.right - left).clamp(0, size.0),
-                    (clip.bottom - top).clamp(0, size.1),
-                ]
-            })
+        let Some(picture) = self.picture else {
+            self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
+            return;
         };
-        let part = part.filter(|[l, t, r, b]| l < r && t < b);
+        let (light, still) = self.lights.on(self.slot, self.eased);
+        let raster = canvas.peek_pixels().is_some();
+        let (lies, corner) = Lies::of(&matrix, (place.left, place.top));
         let key = Key {
             picture,
             ground: self.ground,
-            size,
-            part: part.unwrap_or_default(),
+            size: (bounds.width, bounds.height),
+            part: [0, 0, bounds.width, bounds.height],
             faded: false,
             light: light.map(|(x, y)| (x.to_bits(), y.to_bits())),
             shine: self.shine,
+            lies,
         };
-        // One in a layer that scales or turns it is drawn in that layer.
-        let square = still && matrix.is_translate() && canvas.peek_pixels().is_some();
-        let part = part.filter(|_| square);
-        let key = Key { faded: part.is_some() && in_a_layer(canvas), ..key };
-        if let Some([l, t, ..]) = part
-            && let Some(image) = self.lights.kept(self.slot, &key)
-        {
-            canvas.draw_image(&image, (place.left + l as f32, place.top + t as f32), None);
+        if !raster || matrix.has_perspective() || seen.is_empty() {
+            self.stamped(canvas, bounds, (light, &key, raster), print);
             return;
         }
+        if lies.upright() {
+            let part = if seen == place { Some(key.part) } else { left_of(canvas, corner, key.size) };
+            self.upright(canvas, bounds, (light, key, still.then_some(part).flatten()), corner, print);
+            return;
+        }
+        let drawn = still.then(|| self.lights.kept(self.slot, &key)).flatten().or_else(|| {
+            let mut on = matrix;
+            on.post_translate((-corner.0 as f32, -corner.1 as f32));
+            let within: skia_safe::IRect = on.map_rect(place).0.round_out();
+            let mut surface = surfaces::raster_n32_premul(within.size())?;
+            surface.canvas().translate((-within.left, -within.top)).concat(&on);
+            self.stamped(surface.canvas(), bounds, (light, &key, raster), &print);
+            let drawn = (surface.image_snapshot(), (within.left, within.top));
+            if still {
+                self.lights.keep(self.slot, key, drawn.clone());
+            }
+            Some(drawn)
+        });
+        let Some((image, at)) = drawn else { return };
+        canvas.save();
+        canvas.reset_matrix();
+        canvas.draw_image(&image, (corner.0 + at.0, corner.1 + at.1), None);
+        canvas.restore();
+    }
+
+    /// The card on whole pixels, neither turned nor scaled, its corner at `corner` on the screen: `part` of it put down from what
+    /// is kept, or drawn and then kept. None is of one that is not to be kept.
+    fn upright(
+        &self,
+        canvas: &skia_safe::Canvas,
+        bounds: Rect,
+        (light, key, part): (Option<(f32, f32)>, Key, Option<[i32; 4]>),
+        corner: (i32, i32),
+        print: impl Fn(&skia_safe::Canvas, Rect),
+    ) {
+        let key = Key { part: part.unwrap_or_default(), faded: part.is_some() && in_a_layer(canvas), ..key };
+        if part.is_some()
+            && let Some((image, at)) = self.lights.kept(self.slot, &key)
+        {
+            canvas.draw_image(&image, (bounds.x + at.0, bounds.y + at.1), None);
+            return;
+        }
+        self.stamped(canvas, bounds, (light, &key, true), print);
+        if let Some([left, top, right, bottom]) = part
+            && let Some(image) = read(canvas, (corner.0 + left, corner.1 + top), (right - left, bottom - top))
+        {
+            self.lights.keep(self.slot, key, (image, (left, top)));
+        }
+    }
+
+    /// The card drawn where the canvas is: the faint ink, `print` and the foil over it.
+    fn stamped(
+        &self,
+        canvas: &skia_safe::Canvas,
+        bounds: Rect,
+        (light, key, raster): (Option<(f32, f32)>, &Key, bool),
+        print: impl Fn(&skia_safe::Canvas, Rect),
+    ) {
         self.lights.shades();
-        ground();
+        self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
         within(canvas, bounds, || {
             print(canvas, bounds);
-            canvas.translate((place.left, place.top));
+            canvas.translate((bounds.x as f32, bounds.y as f32));
+            let size = key.size;
             let named = (self.shine, self.name.as_deref());
             let stamp = |canvas: &skia_safe::Canvas| {
                 foil::stamp(canvas, (size.0 as f32, size.1 as f32), light, self.frame.as_ref(), named);
             };
             // A graphics processor shades a deck of them in no time.
             let deck = matches!(self.slot, Slot::Deck(..));
-            let turn =
-                if deck && canvas.peek_pixels().is_some() { self.lights.afloat(self.slot, &key) } else { Foil::Here };
+            let turn = if deck && raster { self.lights.afloat(self.slot, key) } else { Foil::Here };
             let sheet = match turn {
                 Foil::Here => None,
                 Foil::Kept(sheet) => Some(sheet),
@@ -734,26 +797,11 @@ impl Foiled {
             };
             match sheet {
                 Some(sheet) => {
-                    let smooth = SamplingOptions::from(FilterMode::Linear);
-                    canvas.draw_image_with_sampling_options(&sheet, (0.0, 0.0), smooth, None);
+                    foil::put_down(canvas, &sheet, (size.0 as f32, size.1 as f32), self.frame.as_ref());
                 }
                 None => stamp(canvas),
             }
         });
-        if let Some([l, t, r, b]) = part {
-            let info = ImageInfo::new((r - l, b - t), ColorType::N32, AlphaType::Premul, None);
-            let row = info.min_row_bytes();
-            let mut pixels = vec![0; info.compute_byte_size(row)];
-            // Out of the layer it was drawn in, which is a faded card's own: the page beneath does not have it yet.
-            let read = canvas.access_top_layer_pixels().is_some_and(|top_layer| {
-                let from = (left + l - top_layer.origin.x, top + t - top_layer.origin.y);
-                Pixmap::new(&top_layer.info, top_layer.pixels, top_layer.row_bytes)
-                    .is_some_and(|layer| layer.read_pixels(&info, &mut pixels, row, from))
-            });
-            if read && let Some(image) = images::raster_from_data(&info, Data::new_copy(&pixels), row) {
-                self.lights.keep(self.slot, key, image);
-            }
-        }
     }
 }
 

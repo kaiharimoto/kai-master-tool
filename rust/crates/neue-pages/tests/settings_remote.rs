@@ -957,7 +957,7 @@ impl sync::Ways for Folder {
     fn drive(&self) -> Option<sync::Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody came back."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {

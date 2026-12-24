@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::waits::Once;
 
@@ -71,9 +71,10 @@ impl Turn {
     /// for. Let go of meanwhile, it waits no more.
     pub fn wait(&mut self) {
         let before = std::mem::take(&mut self.before);
-        let steps = WAIT.as_millis() / crate::waits::LOOK_UP.as_millis();
+        // By the clock and not by its looks: on a busy computer each takes longer than it was asked to.
+        let begun = Instant::now();
         let mut left = before.iter().peekable();
-        for _ in 0..steps {
+        while begun.elapsed() < WAIT {
             while left.next_if(|one| one.shut.is_done()).is_some() {}
             let Some(one) = left.peek().filter(|_| !self.asked.gone()) else { return };
             one.shut.wait(crate::waits::LOOK_UP);

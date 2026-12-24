@@ -337,6 +337,8 @@ class OperatorOperate(
     private suspend fun crew(input: JsonObject): Operated {
         val op = ToolArgs.string(input, "op") ?: return Operated("op is required.", true)
         val ai = h.ai
+        // What begins a run waits for kai to turn Ai on, as aiSay and aiTool do; a stop, an answer and a review never do.
+        if (op in RUNS && !h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
         return when (op) {
             "start" -> {
                 val brief = ToolArgs.string(input, "brief") ?: return Operated("start needs a brief.", true)
@@ -385,7 +387,7 @@ class OperatorOperate(
             }
             "open" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("open needs a conversation.", true)
-                OperatorReach.shellRefusal(providersInPlay(), "Taking a crew up again")?.let { return Operated(it, true) }
+                OperatorReach.shellRefusal(providersInPlay() + withContext(Dispatchers.IO) { ai.crews.providersBegunOn(c) }, "Taking a crew up again")?.let { return Operated(it, true) }
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
                     if (ai.crews.has(c)) return@onMain Operated("Crew $c is already open in the app.")
@@ -397,7 +399,7 @@ class OperatorOperate(
             "resume" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("resume needs a conversation.", true)
                 val t = ToolArgs.string(input, "task") ?: return Operated("resume needs a task.", true)
-                OperatorReach.shellRefusal(providersInPlay(), "Resuming a task")?.let { return Operated(it, true) }
+                OperatorReach.shellRefusal(providersInPlay() + withContext(Dispatchers.IO) { ai.crews.providersBegunOn(c, t) }, "Resuming a task")?.let { return Operated(it, true) }
                 val why = ai.crews.resume(c, t)
                 if (why != null) Operated(why, true) else Operated("Resumed $t in $c.")
             }
@@ -552,6 +554,8 @@ class OperatorOperate(
         /** Who asked, where the app keeps an asker (law 7). */
         const val ASKER = "operator:claude"
         const val NOTE_CAP = 600
+        /** The crews' calls that begin a run of Ai's. */
+        private val RUNS = setOf("start", "open", "resume")
         /** The most Claude says to Ai in one turn (S6). */
         const val SAY_CAP = 4_000
         const val MAIN_MS = 20_000L

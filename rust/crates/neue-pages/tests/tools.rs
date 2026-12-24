@@ -742,7 +742,7 @@ fn the_world() {
     held("world");
 }
 
-/// `AiCodeTools.kt`: Ai's own packages, let in, run and put where they belong.
+/// `AiCodeTools.kt`: Ai's own packages, let in and run.
 #[test]
 fn ais_own_code() {
     held("code");

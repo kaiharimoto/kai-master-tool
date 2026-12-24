@@ -30,6 +30,7 @@ use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, 
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
+    "watch_video",
     "present_state",
     "present_edit",
     "present_view",
