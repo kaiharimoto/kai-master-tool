@@ -99,6 +99,13 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
         }
         let present = said(&window, "Present");
         assert!(!present.is_empty(), "x{letters}: {:?}", window.said());
+        // A hint with room for it is there, and none is a sliver of itself.
+        let hints = ["The end boards a deck can make", "Hands judged, cards rated", "The duel simulator", "Search"];
+        for hint in hints.iter().flat_map(|hint| said(&window, hint)) {
+            let own = window.hands.kit.width_of(&hint.value, Role::Label) as f32;
+            assert!(hint.exact[2] - hint.exact[0] >= own.min(40.0 * 3.0) - 1.0, "x{letters}: {hint:?}");
+        }
+        assert!(letters > 1.0 || !said(&window, "The duel simulator").is_empty(), "x{letters}: {:?}", window.said());
     }
 }
 
@@ -115,6 +122,18 @@ fn a_phone_s_tabs_say_their_pages_whole_and_inside_the_bar() {
     }
 }
 
+/// On a phone wide enough for its names at any size, it is the bar's height that stops them.
+#[test]
+fn a_wide_phone_s_tabs_keep_both_their_lines_in_the_bar() {
+    let window = over((Form::Phone { tall: true }, (2_700, 2_700), 3.0), 2.0, PageId::Decks);
+    let bar = 2_700.0 - 56.0 * 3.0;
+    let inside: Vec<Reading> = window.hands.page.readings().into_iter().filter(|r| r.exact[3] > bar + 1.0).collect();
+    let name = inside.iter().find(|r| r.value == "Decks").expect("the tab");
+    let numeral = inside.iter().find(|r| r.value == "02").expect("its numeral");
+    assert!(name.exact[3] <= 2_700.0 && numeral.exact[1] >= bar, "{:?} {:?}", numeral.exact, name.exact);
+    assert!(name.exact[3] - name.exact[1] > 16.0 * 3.0 * 1.3, "and are larger there: {:?}", name.exact);
+}
+
 #[test]
 fn a_strip_s_words_are_whole() {
     let tablet = (Form::Tablet, (1_600, 2_560), 2.0);
@@ -126,6 +145,24 @@ fn a_strip_s_words_are_whole() {
             let search = search.unwrap_or_else(|| panic!("no Search in the strip at x{letters}, {:?}", place.1));
             assert!(whole(&window, &search, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, search.exact);
         }
+    }
+}
+
+/// Two columns of the help with letters twice their size would be as narrow as four: there is one.
+#[test]
+fn the_help_s_columns_are_counted_by_its_letters() {
+    let tablet = (Form::Tablet, (2_560, 1_600), 2.0);
+    for (letters, columns) in [(1.0, 3), (2.0, 1)] {
+        let mut window = helped(tablet, letters);
+        let mut lefts = std::collections::BTreeSet::new();
+        for down in (0..4_000).step_by(200) {
+            window.hands.app.scrolls.insert("scroll:dialog:help".to_string(), down as f32);
+            window.hands.lay_out();
+            for words in desk_touch::ALL.iter().map(|b| b.description).chain(["Undo"]) {
+                lefts.extend(said(&window, words).iter().map(|r| r.exact[0] as i32));
+            }
+        }
+        assert_eq!(lefts.len(), columns, "x{letters}: {lefts:?}");
     }
 }
 
