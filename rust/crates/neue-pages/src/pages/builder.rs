@@ -18,7 +18,7 @@ use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
-use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
+use crate::shell::{App, Bar, Drawn, Field, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
 use crate::{library, lists, own_art, panel, reader, rules, shot, slides, studio, viewer};
 
@@ -131,6 +131,10 @@ impl Page for Builder {
             return Outcome::done();
         }
         match name {
+            builder::SEARCH => {
+                let state = &mut app.builder;
+                (state.search_focused, state.prefs.pool_visible, state.composing) = (true, true, None);
+            }
             questions::NEW => questions::write(app, None),
             inspector::HIDE => app.builder.prefs.inspector_visible = false,
             STANDING => app.run(DeskAction::Issues),
@@ -205,6 +209,15 @@ impl Page for Builder {
 
     fn wakes(&self, app: &App) -> Option<i64> {
         app.desk.wakes()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        let state = &mut app.builder;
+        state.filling.edits(change)
+            || state.search_focused && {
+                change(state.search());
+                true
+            }
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

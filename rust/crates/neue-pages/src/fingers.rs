@@ -30,7 +30,7 @@ use neue_core::layout::deck_zoom;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 
-use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, SEARCH, section_word};
+use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, section_word};
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
 use crate::phone;
@@ -165,7 +165,7 @@ struct Pinch {
     kind: TwoFingerKind,
 }
 
-/// A finger pressed on chrome a tap answers: the search field, or an upright phone's dock's stops.
+/// A finger pressed on chrome a tap answers: an upright phone's dock's stops.
 #[derive(Debug, Clone)]
 struct Chrome {
     id: i32,
@@ -308,10 +308,8 @@ impl Fingers {
         // A finger on the deck or the side column lets go of the search (`releasesTypingOnFinger`).
         let over_pool = named(view, crate::builder::POOL).is_some_and(|pool| inside(pool, at));
         let mut outcome = Outcome::default();
-        // The search field and an upright phone's dock's stops: answered as the finger lifts where it went down.
-        let chrome = [SEARCH, DOCK].into_iter().find_map(|prefix| {
-            view.page.targets(prefix).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name)
-        });
+        // An upright phone's dock's stops: answered as the finger lifts where it went down.
+        let chrome = view.page.targets(DOCK).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name);
         if let Some(name) = chrome {
             self.chrome = Some(Chrome { id: finger.id, name, at });
             return Outcome { handled: true, ..outcome };
@@ -473,11 +471,7 @@ impl Fingers {
             if fingers > 1 || distance(chrome.at, at) > SLOP_DP * view.frame.density {
                 return Outcome::default();
             }
-            if chrome.name == SEARCH {
-                // The field takes the keys; the window shows the keyboard for it.
-                state.search_focused = true;
-                state.prefs.pool_visible = true;
-            } else if let Some(stop) = chrome.name.strip_prefix(DOCK) {
+            if let Some(stop) = chrome.name.strip_prefix(DOCK) {
                 // A deliberate stop wins over the usual return from a search.
                 state.let_go_of_search();
                 state.prefs.dock = phone::stop_of(stop);

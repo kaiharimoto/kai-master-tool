@@ -26,12 +26,13 @@ use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Placed;
 
 use crate::builder::{
-    Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, SEARCH, Selection, TARGET, WHEEL, section_word,
+    Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL, section_word,
 };
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
 use crate::fingers::{Finger, FingerPhase, Fingers};
 use crate::lean::Motion;
+use crate::shell::Field;
 
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -502,16 +503,6 @@ impl Desk {
         time: i64,
     ) -> Outcome {
         self.pointer = Some(at);
-        let search = view
-            .page
-            .targets(SEARCH)
-            .into_iter()
-            .any(|(_, r)| at.0 >= r[0] && at.0 < r[2] && at.1 >= r[1] && at.1 < r[3]);
-        if search && button == Button::Primary {
-            // The field takes the keys, as any does that is pressed.
-            state.search_focused = true;
-            return Outcome { redraw: true, handled: true, ..Outcome::default() };
-        }
         let Some((target, rect)) = under_with_box(view, at) else { return Outcome::default() };
         let Some(card) = target.card(state) else { return Outcome::default() };
         let size = ((rect[2] - rect[0]).round() as i32, (rect[3] - rect[1]).round() as i32);
@@ -641,12 +632,10 @@ impl Desk {
         };
         let Some(action) = desk_shortcuts::resolve(&chord, &context) else {
             // A key nothing binds, in the search: a field's own editing.
-            if state.search_focused && chord.key == "backspace" && !chord.ctrl && !chord.alt {
-                let mut query = state.query.clone();
-                query.pop();
-                return set_query(state, view, query);
+            if chord.ctrl || chord.alt {
+                return Outcome::default();
             }
-            return Outcome::default();
+            return write(state, view, |field| field.key(chord.key));
         };
         let mut outcome = Outcome { redraw: true, handled: true, ..Outcome::default() };
         self.run(state, view, action, &mut outcome);
@@ -936,11 +925,24 @@ fn pool_columns(state: &BuilderState, view: &View<'_>) -> i32 {
 fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
     // Pasted, its lines are one.
     let words = if words == "\n" { words.to_string() } else { words.replace('\n', " ") };
-    if !state.search_focused || words.chars().any(char::is_control) {
+    write(state, view, |field| field.typed(&words))
+}
+
+/// What the hands do in the search's field, when it has the keys: the caret moved alone searches for nothing again.
+fn write(state: &mut BuilderState, view: &View<'_>, does: impl FnOnce(&mut Field) -> bool) -> Outcome {
+    if !state.search_focused {
         return Outcome::default();
     }
-    let mut query = state.query.clone();
-    query.push_str(&words);
+    let field = state.search();
+    if !does(field) {
+        return Outcome::default();
+    }
+    let query = field.text().to_string();
+    if query == state.query {
+        return Outcome::done();
+    }
+    // An input method says anew what it is composing.
+    state.composing = None;
     set_query(state, view, query)
 }
 

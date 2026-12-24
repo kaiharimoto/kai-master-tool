@@ -785,7 +785,9 @@ impl Shell {
         if let Some(down) = self.hands.down.take_if(mine) {
             outcome = Outcome::taken();
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
-                app.builder.let_go_of_search();
+                if down.name != crate::builder::SEARCH {
+                    app.builder.let_go_of_search();
+                }
                 outcome.with(self.choose(app, drawn, &down.name, finger.time));
                 // In a field the caret goes where the finger was.
                 let at = (finger.x, finger.y);

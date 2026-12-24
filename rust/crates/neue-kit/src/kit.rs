@@ -421,17 +421,6 @@ impl Kit {
         if self.touch { TOUCH_LINE } else { FIELD_LINE }
     }
 
-    /// A field with no label whose value an input method is still composing in part (`composing`, byte offsets into
-    /// `value`): that part underlined, as Compose's text field decorates its composition. With nothing composing it is
-    /// [`Kit::field`] exactly.
-    pub fn field_composing(&self, value: &str, placeholder: &str, composing: Option<(usize, usize)>) -> Node {
-        let mut field = self.field_on(value, None, placeholder, self.field_line());
-        if composing.is_some() {
-            set_typing(&mut field, value, composing, None);
-        }
-        field
-    }
-
     /// A field with the keys, or without: with them its caret stands at `caret`, and what an input method is composing is
     /// underlined; without them (`caret` none) it is [`Kit::field`] exactly.
     pub fn field_typed(
@@ -694,14 +683,13 @@ mod tests {
     fn a_composing_span_is_underlined_and_nothing_else_changes() {
         let fonts = crate::fonts::Fonts::new().expect("the fonts");
         let kit = Kit::new(fonts, *crate::tokens::tokens().colors(crate::tokens::Look::Light, false), 1.0);
-        let plain = drawn(&kit.field("neue", None, "Search"));
-        assert_eq!(drawn(&kit.field_composing("neue", "Search", None)), plain);
-        assert_ne!(drawn(&kit.field_composing("neue", "Search", Some((1, 4)))), plain);
+        let field = |said: &str, span| {
+            let end = Caret { at: said.len(), from: said.len() };
+            drawn(&kit.field_typed(said, None, "Search", Some(end), span))
+        };
+        assert_ne!(field("neue", Some((1, 4))), field("neue", None));
         // A span that is not on the text's boundaries is drawn as no span.
-        assert_eq!(
-            drawn(&kit.field_composing("ne\u{fc}", "Search", Some((3, 4)))),
-            drawn(&kit.field("ne\u{fc}", None, "Search"))
-        );
+        assert_eq!(field("ne\u{fc}", Some((3, 4))), field("ne\u{fc}", None));
     }
 
     /// A field in a line that moves sideways: the caret stands in the boxes that scroll down, and in no other.

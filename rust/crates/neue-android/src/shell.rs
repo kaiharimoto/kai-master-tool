@@ -760,7 +760,6 @@ impl Shell {
             () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
             () => Keys::Search,
         };
-        // The search's caret is always at its end.
         let caret = caret.map_or((text.len(), text.len()), |c| (c.at.min(c.from), c.at.max(c.from)));
         Some((keys, text, caret))
     }

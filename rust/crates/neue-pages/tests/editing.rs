@@ -280,8 +280,7 @@ fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
     assert_eq!(said(&window), "Marsh newer choir twice");
 }
 
-/// `B327`: a page or a dialog that says what its field says hands the field over too, or nothing can be chosen in it. The
-/// Builder's own search waits for its page.
+/// `B327`: a page or a dialog that says what its field says hands the field over too, or nothing can be chosen in it.
 #[test]
 fn whatever_says_a_field_s_words_hands_it_over() {
     let mut folders = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
@@ -307,7 +306,7 @@ fn whatever_says_a_field_s_words_hands_it_over() {
             }
         }
     }
-    assert_eq!(kept, ["builder.rs: Page for Builder {"]);
+    assert!(kept.is_empty(), "{kept:?}");
     assert!(held > 20, "{held} looked at");
 }
 
@@ -320,5 +319,98 @@ fn a_question_s_fields_are_chosen_in() {
     for name in ["goal:name", "goal:condition"] {
         window.click(name);
         window.hands.chooses(name);
+    }
+}
+
+/// `B699`: the pool's search is a field like any other, the most used of them.
+#[test]
+fn the_pool_s_search_is_written_in_wherever_its_caret_is() {
+    const POOL: &str = "field:search";
+    let mut window = Window::desk(PageId::Builder);
+    let deck = window.hands.app.builder.deck.clone();
+    let query = |w: &Window| w.hands.app.builder.query.clone();
+    assert!(window.hands.page.caret_place().is_none(), "no caret stands in it before it has the keys");
+    window.click(POOL);
+    window.hands.chooses("the pool's search");
+    chord(&mut window, "a", true, false);
+    window.typed("lantern boat");
+    assert_eq!(query(&window), "lantern boat");
+    // By the keys: along it, by words, and a letter put where the caret is.
+    window.key("home");
+    window.typed("a");
+    chord(&mut window, "right", true, false);
+    window.typed("s");
+    assert_eq!(query(&window), "alanterns boat");
+    chord(&mut window, "backspace", true, false);
+    assert_eq!(query(&window), " boat");
+    chord(&mut window, "z", true, false);
+    assert_eq!((query(&window).as_str(), &window.hands.app.builder.deck), ("alanterns boat", &deck));
+    window.key("home");
+    window.key("delete");
+    window.key("right");
+    chord(&mut window, "right", false, true);
+    chord(&mut window, "c", true, false);
+    assert_eq!((query(&window).as_str(), copied(&mut window).as_deref()), ("lanterns boat", Some("a")));
+    // By the pointer: a press, a drag, a double-click.
+    let (first, last) = (place(&window, POOL, 0), place(&window, POOL, 8));
+    press(&mut window, first, false);
+    window.hands.dispatch(Input::Moved(last.0, last.1));
+    release(&mut window, last);
+    window.typed("reed");
+    assert_eq!(query(&window), "reed boat");
+    window.hands.wait(1_000);
+    let word = place(&window, POOL, 7);
+    for _ in 0..2 {
+        press(&mut window, word, false);
+        release(&mut window, word);
+    }
+    window.typed("x");
+    assert_eq!(query(&window), "reed x");
+    // Up and down go through what is found, and the caret moved alone leaves them where they are.
+    chord(&mut window, "a", true, false);
+    window.key("delete");
+    window.key("down");
+    window.key("down");
+    window.typed("a");
+    window.key("down");
+    let at = window.hands.app.builder.pool_cursor;
+    assert!(at > 0);
+    window.key("left");
+    assert_eq!(window.hands.app.builder.pool_cursor, at);
+    // What is searched for from elsewhere has its caret at the end.
+    window.hands.app.builder.query = "reed".into();
+    window.settled();
+    window.typed("s");
+    assert_eq!(query(&window), "reeds");
+    // Let go of, it has no caret; its words and its place in them stay.
+    window.key("home");
+    window.key("escape");
+    assert!(window.hands.shell.field(&window.hands.app).is_none() && window.hands.page.caret_place().is_none());
+    window.key("slash");
+    window.typed("o");
+    assert_eq!(query(&window), "oreeds");
+}
+
+#[test]
+fn a_finger_puts_the_caret_in_the_pool_s_search_and_leaves_the_dock_where_it_was() {
+    const POOL: &str = "field:search";
+    for (form, size, density) in [(Form::Tablet, (2560, 1600), 2.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)]
+    {
+        let mut window = Window::over(form, size, density, PageId::Builder);
+        let dock = window.hands.app.builder.prefs.dock;
+        window.tap(POOL);
+        window.typed("reed boat");
+        window.hands.wait(1_000);
+        let at = place(&window, POOL, 4);
+        window.hands.tap(at);
+        assert_eq!(window.hands.app.builder.prefs.dock, dock, "{form:?}");
+        window.typed("s");
+        assert_eq!(window.hands.app.builder.query, "reeds boat", "{form:?}");
+        // An input method says the whole of it, and then where its caret is.
+        window.hands.dispatch(Input::Query("reeds boats"));
+        let (shell, app) = (&mut window.hands.shell, &mut window.hands.app);
+        assert!(shell.put_caret(app, neue_kit::text::Caret { at: 5, from: 5 }));
+        window.key("backspace");
+        assert_eq!(window.hands.app.builder.query, "reed boats", "{form:?}");
     }
 }

@@ -39,6 +39,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Over, kotlin_round, measure};
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -56,7 +57,7 @@ use crate::own_art::Artwork;
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::questions::Counted;
 use crate::rules::Checks;
-use crate::shell::{Waker, keys};
+use crate::shell::{Field, Waker, keys};
 use crate::{inspector, lists, panel, questions, sets};
 
 /// How the groups stand when they are out (`GroupArrangement`).
@@ -345,6 +346,9 @@ pub struct BuilderState {
     pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
+    /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
+    /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
+    writing: Field,
     /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
     pub pool_cursor: usize,
     /// How far down the pool's results are scrolled (`rememberLazyGridState`).
@@ -395,6 +399,7 @@ pub(crate) struct Own {
     hovered: Option<CardId>,
     pointed: Option<String>,
     search_focused: bool,
+    writing: Field,
     composing: Option<(usize, usize)>,
     filling: Filling,
     pool_cursor: usize,
@@ -416,6 +421,7 @@ impl BuilderState {
         swap(&mut self.hovered, &mut other.hovered);
         swap(&mut self.pointed, &mut other.pointed);
         swap(&mut self.search_focused, &mut other.search_focused);
+        swap(&mut self.writing, &mut other.writing);
         swap(&mut self.composing, &mut other.composing);
         swap(&mut self.filling, &mut other.filling);
         swap(&mut self.pool_cursor, &mut other.pool_cursor);
@@ -459,6 +465,7 @@ impl BuilderState {
             hovered: None,
             pointed: None,
             search_focused: false,
+            writing: Field::default(),
             pool_cursor: 0,
             pool_scroll: PoolScroll::default(),
             carry: None,
@@ -481,6 +488,21 @@ impl BuilderState {
     /// Where the page's panes and the deck's cards stood when it was last drawn; none before it is.
     pub fn frame(&self) -> Option<Rc<Frame>> {
         self.frame.borrow().clone()
+    }
+
+    /// The search's field, saying what is searched for.
+    pub(crate) fn search(&mut self) -> &mut Field {
+        if self.writing.text() != self.query {
+            self.writing = Field::new(self.query.clone());
+        }
+        &mut self.writing
+    }
+
+    /// Where the search's caret stands, while it has the keys.
+    fn search_caret(&self) -> Option<Caret> {
+        let end = Caret { at: self.query.len(), from: self.query.len() };
+        let caret = if self.writing.text() == self.query { self.writing.caret() } else { end };
+        self.search_focused.then_some(caret)
     }
 
     /// The search lets go of the keys (`clearFocus`), and an upright phone's dock comes down from the whole screen, never
@@ -1458,8 +1480,9 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         }
         flow(gap, width, said)
     };
-    // Named so a finger's tap gives it the keys; an input method's composing span is drawn underlined.
-    let field = kit.field_composing(&state.query, placeholder, state.composing).named(SEARCH);
+    // An input method's composing span is drawn underlined.
+    let field = kit.field_typed(&state.query, None, placeholder, state.search_caret(), state.composing);
+    let field = field.outside(vec![Modifier::Press(Press::field(SEARCH))]).named(SEARCH);
     // The words are measured first, as `SearchLine` measures them before it gives the field its room.
     let words_width = measure(&words(), Constraints::up_to(width, INFINITY)).bounds.width;
     let room = width - words_width - gap;
@@ -1951,7 +1974,7 @@ pub const TO_SIDE: &str = "pool:side";
 /// What each value of the pool's filters begins with.
 pub const FILTER: &str = "pool:filter:";
 
-/// The pool's search field (`field:search`): a finger's tap gives it the keys.
+/// The pool's search field.
 pub const SEARCH: &str = "field:search";
 
 /// An upright phone's dock's stops (`dock:PEEK`, `dock:HALF`, `dock:FULL`): a finger's tap moves the dock there.
