@@ -37,20 +37,3 @@ fn an_ask_has_the_number_java_knows_it_by() {
     }
     assert!(held > 25, "{held}");
 }
-
-/// An installer is one of the preview's own releases, fetched and held to GitHub's own sum of it, and only then handed on.
-#[test]
-fn a_newer_version_is_fetched_by_the_one_way_that_checks_it() {
-    let shell = shell();
-    for line in [
-        "updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest()",
-        "updates::installers_by( &mut host.app, Arc::new(|url, from, on_piece| { neue_net::releases::installer(url, from, on_piece)",
-    ] {
-        assert_eq!(shell.matches(line).count(), 1, "{line}");
-    }
-    // Its folder, and no other of the preview's, is what Android's installer may be lent a file of.
-    let lent = include_str!("../apk/src/main/res/xml/file_paths.xml");
-    assert_eq!(lent.matches("<files-path").count(), 1);
-    assert!(lent.contains("path=\"neue-rs-preview/updates/\""));
-    assert_eq!(neue_pages::installers::FOLDER, "updates");
-}

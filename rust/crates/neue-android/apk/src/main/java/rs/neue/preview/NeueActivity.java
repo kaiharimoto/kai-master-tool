@@ -117,8 +117,6 @@ public final class NeueActivity extends GameActivity {
     static final int TAKES = 25;
     /** A video to the share sheet: its name, and where it is. */
     static final int SHARE_VIDEO = 26;
-    /** An installer the app fetched and checked, to Android's own: where it is. */
-    static final int INSTALL = 27;
     /** A presentation's file, artwork for a guide's home and what a review of a guide found, each chosen as a backup is. */
     static final int TALK = 28;
     static final int ART = 29;
@@ -574,9 +572,6 @@ public final class NeueActivity extends GameActivity {
                     case SHARE_VIDEO:
                         off(() -> shareVideo(first, new File(second)));
                         break;
-                    case INSTALL:
-                        install(new File(first));
-                        break;
                     case GUIDE:
                         startActivity(new Intent(this, GuideActivity.class).putExtra(GuideActivity.PAGE, first));
                         Rust.answered(GUIDE, DONE, "", "");
@@ -629,31 +624,6 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
-    }
-
-    /**
-     * The installer at {@code file} to Android's own ({@code handOffInstaller}). Only an app the person allowed may hand one
-     * over; until then the page where they allow it is opened, and they come back to press again. Asked to install and not to
-     * view: only an installer answers this, where any app that opens files answers the other.
-     */
-    @SuppressWarnings("deprecation")
-    private void install(File file) {
-        if (!getPackageManager().canRequestPackageInstalls()) {
-            Intent allow = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
-            try {
-                startActivity(new Intent(allow).setData(Uri.parse("package:" + getPackageName())));
-            } catch (ActivityNotFoundException e) {
-                // A device without a page for one app has the list of them.
-                startActivity(allow);
-            }
-            Rust.answered(INSTALL, CANCELLED, "", "");
-            return;
-        }
-        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
-        startActivity(new Intent(Intent.ACTION_INSTALL_PACKAGE)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
-        Rust.answered(INSTALL, DONE, "", "");
     }
 
     /**

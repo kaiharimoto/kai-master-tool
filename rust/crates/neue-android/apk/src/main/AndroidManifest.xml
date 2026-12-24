@@ -18,8 +18,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Whether the network costs by how much is fetched, which full-size artwork waits on. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- A newer version of the preview handed to Android's own installer, which asks the person each time. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Speaking to the app, through the phone's own recogniser (Hearing), asked for the first time somebody speaks. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -112,7 +110,7 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- A deck handed to the share sheet as a file, from the cache's shared/ folder; and an installer, to Android's own. -->
+        <!-- A deck handed to the share sheet as a file, from the cache's shared/ folder alone. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -17,7 +17,7 @@ use neue_host::Host;
 use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{installers, sync, webs};
+use neue_pages::{sync, webs};
 use neue_profile::DataRoot;
 
 use crate::limits;
@@ -70,8 +70,6 @@ pub mod what {
     pub const TAKES: i32 = 25;
     /// A video to the share sheet: its name, and where it is.
     pub const SHARE_VIDEO: i32 = 26;
-    /// An installer the app fetched and checked, to Android's own: where it is.
-    pub const INSTALL: i32 = 27;
     /// A presentation's outline or its travel copy, from the system's document picker.
     pub const TALK: i32 = 28;
     /// Artwork for a guide's home, from the system's document picker.
@@ -255,16 +253,20 @@ impl Asks {
                 Ask::ChooseArt => ask(app, what::ART, "", ""),
                 Ask::ChooseFindings => ask(app, what::FINDINGS, "", ""),
                 Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
-                Ask::OpenInstaller(name) => install(app, host, &name),
                 Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android.
+                // Settings has no such row on Android. Nor does the app fetch an installer here.
                 // The soft keyboard pastes by itself.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::Show(_) => {}
+                Ask::Companion
+                | Ask::Rotate
+                | Ask::Web { .. }
+                | Ask::DataFolder
+                | Ask::Show(_)
+                | Ask::OpenInstaller(_) => {}
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -413,7 +415,7 @@ impl Asks {
                     host.app.note(said);
                 }
             }
-            Answer::Ended { ask: from @ (what::INSTALL | what::GUIDE | what::DAY), outcome: ended, name, text } => {
+            Answer::Ended { ask: from @ (what::GUIDE | what::DAY), outcome: ended, name, text } => {
                 shown(host, from, ended, &name, &text);
             }
             // A chooser put away is no news.
@@ -465,37 +467,13 @@ fn guide(app: &AndroidApp, host: &mut Host, html: &str, finish: Option<&str>, tu
     }
 }
 
-/// The installer `name`, which `neue_pages::installers` fetched and held to what GitHub says of it, handed to Android's own
-/// (`handOffInstaller`).
-fn install(app: &AndroidApp, host: &Host, name: &str) {
-    let file = host.app.folder.as_ref().map(|root| root.file_path(&installers::file(name)));
-    let file = file.and_then(Result::ok).and_then(|file| file.to_str().map(str::to_string));
-    match file {
-        Some(file) => ask(app, what::INSTALL, &file, ""),
-        None => answered(what::INSTALL, outcome::FAILED, String::new(), "it is not in the app's folder".to_string()),
-    }
-}
-
-/// How the system's installer, a guide's page or the calendar was shown, and the day chosen in it.
+/// How a guide's page or the calendar was shown, and the day chosen in it.
 fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
     say(ASK, &format!("{}: {ended} {name}{why}", source(from)));
     match (from, ended) {
-        (what::INSTALL, _) => installing(host, ended, why),
         (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
         (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
         _ => {}
-    }
-}
-
-/// How handing an installer over ended. Android's own screen says the rest.
-fn installing(host: &mut Host, ended: i32, why: &str) {
-    match ended {
-        outcome::DONE => {}
-        // The page where the person allows it is open; the file is here and is not fetched again.
-        outcome::CANCELLED => {
-            host.app.note("Allow installing updates for Neue (Rust preview), then press Download again.");
-        }
-        _ => host.app.note(format!("Could not start the installer: {why}")),
     }
 }
 
@@ -577,7 +555,6 @@ fn source(what: i32) -> &'static str {
         what::WORDS => "clipboard",
         what::TAKES => "a take's",
         what::SHARE_VIDEO => "video",
-        what::INSTALL => "installer",
         what::TALK => "a presentation's file",
         what::ART => "artwork",
         what::FINDINGS => "findings",

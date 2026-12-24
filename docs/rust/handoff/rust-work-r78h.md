@@ -33,20 +33,20 @@ merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and t
 
 | What | Where | Held by |
 | --- | --- | --- |
-| A newer version installed | `updates::installers_by` in `shell.rs`; `asks.rs` (`install`), `NeueActivity.install` | the desk's own tests of the fetch and the check (`installers.rs`, `keeping.rs`), and `tests/wiring.rs` |
 | A presentation, artwork and findings chosen | `Ask::ChooseTalk`, `ChooseArt`, `ChooseFindings`; `limits.rs` has the most each may hold | `neue-host/tests/system.rs` |
 | The guide's page opened | `GuideActivity.java`, over the two files `Host::keep_guide` writes | `neue-host/tests/system.rs` |
 | Android's calendar | `Ask::PickDay`, `legality::day_picked` | `neue-pages/tests/rules.rs` |
 | Full-size artwork on a network that costs | `App::unmetered`: the card shown alone waits. The library of them is R7.2c's, and is to ask the same | `neue-host/tests/companion.rs` |
 | A damaged library (B519) | nothing to build: `neue-host/src/builder.rs` sets it aside and says so on both, and the first list was wrong | its own tests |
 
-- An installer is one of the preview's own releases, held to GitHub's size and SHA-256 as on the desk, before Android is asked. Asked
-  for again it is not fetched again, but held to them again. Android refuses one signed with another key, so **the preview's APKs must
-  all be signed with one key** before this can work: a debug build's is each machine's own.
-- Kotlin says "press Install again" over a button that says Download. Here the words name the button.
+- An update of its own is `release-prep/installs`' (2dd0a7ba5), which only the switch's build does. One written here was taken out again.
+  `NeueActivity.ask`'s number 27 is left for it.
+- **Owed**: in the switch's build, data that cannot be opened is to stop the app with the reason (their 9da6d8b8f does it on a desk).
+  Android opens an empty builder and says that nothing is kept, which looks like every deck lost. It needs their `edition`, which is not
+  on this branch, so it waits for the base that has both.
 - A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
-- The manifest has two more permissions, `ACCESS_NETWORK_STATE` and `REQUEST_INSTALL_PACKAGES`: `rust-android.yml`'s list of eight
-  is to be ten, and is not changed here.
+- The manifest has one more permission, `ACCESS_NETWORK_STATE`: `rust-android.yml`'s list of eight is to be nine, and is not changed
+  here.
 
 The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the
 crews are the desk's alone in Kotlin too.
