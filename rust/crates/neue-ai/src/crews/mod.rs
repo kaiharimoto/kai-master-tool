@@ -12,10 +12,17 @@ pub mod keeper;
 pub mod outside;
 pub mod reviews;
 pub mod running;
+pub mod schedule_runs;
 pub mod schedules;
 pub mod seat;
 pub mod tools;
 pub mod tray;
+
+/// `take(n)`: its first `n` UTF-16 units.
+fn take(text: &str, n: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().take(n).collect();
+    String::from_utf16_lossy(&units)
+}
 
 /// A random UUID's shape (`UUID.randomUUID()`), of the system's own random numbers.
 ///

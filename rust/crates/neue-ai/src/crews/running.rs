@@ -37,6 +37,7 @@ use super::agent::CrewRun;
 use super::hosted::{Crew, Ring, Task, Works};
 use super::keeper::Keeper;
 use super::reviews::Reviews;
+use super::schedules::Schedules;
 use super::tray::Tray;
 use crate::mcp_desk::McpHandle;
 use crate::remote::Files;
@@ -92,10 +93,17 @@ pub trait App: Send + Sync {
     fn tools(&self) -> Vec<ToolSpec>;
     /// `ai.runConnection ?: ai.prefs.connection`.
     fn panel(&self) -> Option<AiConnection>;
+    /// `ai.prefs.connection`: the one the person chose, whatever answers now.
+    fn chosen(&self) -> Option<AiConnection> {
+        let prefs = self.prefs();
+        prefs.connections.iter().find(|c| Some(&c.id) == prefs.active.as_ref()).or(prefs.connections.first()).cloned()
+    }
     /// `ai.session?.mode`: the panel's conversation's.
     fn panel_mode(&self) -> Option<String>;
     /// `conversation` as it stands, the panel's or a kept one (`ai.session`, `ai.stored`); none when it is neither.
     fn session(&self, conversation: &str) -> Option<AiSession>;
+    /// `ai.files.saveSession(s)`: a conversation kept that is not the panel's.
+    fn keep(&self, session: &AiSession);
     /// Whether `conversation` is the panel's, and whether it answers now.
     fn panel_is(&self, conversation: &str) -> Panel;
     /// `ai.todos`: the plan `conversation` keeps, each item with its mark.
@@ -189,6 +197,9 @@ pub(super) struct Shared {
     /// The app's version, which a command-line app's tool server says.
     pub version: String,
     pub reviews: Reviews,
+    pub schedules: Schedules,
+    /// The schedules' clock ticks.
+    pub ticking: AtomicBool,
     pub keeper: Keeper,
     /// Raised by [`Crews::forget`]: a crew or a task begun before it writes nothing after it.
     pub era: AtomicU64,
@@ -442,6 +453,8 @@ impl Crews {
         Self(Arc::new(Shared {
             app,
             reviews: Reviews::new(files.clone()),
+            schedules: Schedules::new(files.clone()),
+            ticking: AtomicBool::new(false),
             files,
             traces,
             version: version.to_string(),
@@ -477,6 +490,12 @@ impl Crews {
     #[must_use]
     pub fn reviews(&self) -> &Reviews {
         &self.0.reviews
+    }
+
+    /// Standing schedules on this desk.
+    #[must_use]
+    pub fn schedules(&self) -> &Schedules {
+        &self.0.schedules
     }
 
     /// The questions that wait for the person.

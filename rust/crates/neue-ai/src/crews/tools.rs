@@ -52,15 +52,21 @@ pub trait Asks {
     /// Why it is not to be had, as the tool says it.
     fn recipe(&self, asked: &str) -> Result<AgentRole, String>;
 
+    /// The deck open in the builder and the web it belongs to, by their ids.
+    fn deck(&self) -> (Option<String>, Option<String>);
+
+    /// `SyncPlatform.deviceName`: what this computer is called.
+    fn device(&self) -> String;
+
     /// `ai.crewProposal = …; ai.crewStartOpen = true`: the person is shown the start dialog.
     fn propose(&self, proposal: Proposal);
 }
 
-fn ok(content: impl Into<String>, summary: impl Into<String>) -> Answer {
+pub(super) fn ok(content: impl Into<String>, summary: impl Into<String>) -> Answer {
     Answer { content: content.into(), summary: summary.into(), is_error: false }
 }
 
-fn fail(why: impl Into<String>) -> Answer {
+pub(super) fn fail(why: impl Into<String>) -> Answer {
     let why = why.into();
     Answer { content: why.clone(), summary: why, is_error: true }
 }

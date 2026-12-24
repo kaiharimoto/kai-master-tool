@@ -1,10 +1,11 @@
-//! `CrewReviews.kt`'s reading and deciding: each write an agent made to what it claimed, kept for the person's Keep or Undo
-//! (`crews/<conversation>/wrote.json`, this device's). Recording them, and what a task read from outside, come with the crews'
-//! runs (R6.7d).
+//! `CrewReviews.kt`: each write an agent made to what it claimed, recorded with its undo as it was made
+//! (`crews/<conversation>/wrote.json`, this device's), offered for the person's Keep or Undo by task, and kept as it stands when
+//! the conversation's next crew begins, unless it rests on something from outside. What a task read there is [`Outside`]'s.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PLAYBOOK, UNDONE};
+use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
+use neue_core::ai::crew::review_targets;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 use super::outside::Outside;
@@ -23,6 +24,29 @@ pub trait Follows: Send + Sync {
 
     /// A write was taken back: the reader's book is another, or a package's numbers are stale.
     fn undone(&self, write: &CrewWrite);
+}
+
+/// What a write may change, as it was before: a resource and its file's text.
+pub type Before = Vec<(String, Option<String>)>;
+
+/// Who wrote: an agent of a crew's, or its root ([`neue_core::ai::crew::crew_log::ROOT`], as its task and its role).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Writer<'a> {
+    /// The conversation whose crew it is.
+    pub crew: &'a str,
+    /// The task.
+    pub task: &'a str,
+    /// Its role.
+    pub role: &'a str,
+}
+
+/// `BookWrite`: what one call of `reader_guide` wrote: the book as it read it and as it left it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BookWrite {
+    /// As it was read.
+    pub before: Option<String>,
+    /// As it was left; none while nothing is written.
+    pub after: Option<String>,
 }
 
 /// The reviews, for every thread that asks.
@@ -70,6 +94,88 @@ impl Reviews {
     #[must_use]
     pub fn of(&self, conversation: &str) -> Vec<CrewWrite> {
         core::read(self.files.read(&core::path(conversation)).as_deref())
+    }
+
+    /// `waiting(conversation)`: how many of its writes wait for the person.
+    #[must_use]
+    pub fn waiting(&self, conversation: &str) -> usize {
+        self.of(conversation).iter().filter(|w| w.pending()).count()
+    }
+
+    /// `snapshot(tool, resources)`: the texts of what a write by `tool` changes, taken before it, to compare after.
+    #[must_use]
+    pub fn snapshot(&self, tool: &str, resources: &[String]) -> Before {
+        let file = |r: &String| Some((r.clone(), self.files.read(&review_targets::target(tool, r)?.0)));
+        resources.iter().filter_map(file).collect()
+    }
+
+    /// `wrote(agent, …)` and `wroteRoot(crew, …)`: after `tool` wrote, each of `before`'s files is compared and what changed is
+    /// kept for the review, as an agent's or as the root's. `book` is what `reader_guide` itself read and wrote, under the
+    /// book's lock: another's chapter written beside it is never put down to it.
+    ///
+    /// # Errors
+    ///
+    /// It was not written down.
+    pub fn wrote(
+        &self,
+        by: Writer<'_>,
+        (tool, words): (&str, &str),
+        before: &Before,
+        book: Option<&BookWrite>,
+        now: i64,
+    ) -> Result<(), String> {
+        let _turn = self.turn();
+        let mut all = self.of(by.crew);
+        let outside = self.outside.of(by.crew, by.task);
+        for (resource, was) in before {
+            let Some((file, kind)) = review_targets::target(tool, resource) else { continue };
+            let base = CrewWrite {
+                n: all.iter().map(|w| w.n).max().unwrap_or(0).wrapping_add(1),
+                task: by.task.to_string(),
+                role: by.role.to_string(),
+                tool: tool.to_string(),
+                resource: resource.clone(),
+                words: super::take(words, 300),
+                at: now,
+                path: file.clone(),
+                kind: kind.to_string(),
+                outside: outside.clone(),
+                added: Vec::new(),
+                removed: Vec::new(),
+                entries: Vec::new(),
+                before: None,
+                after: None,
+                state: PENDING.to_string(),
+                why: String::new(),
+            };
+            let is = self.files.read(&file);
+            let (was, is) = (was.as_deref(), is.as_deref());
+            let written = match kind {
+                MEMORY => core::memory(&base, was, is),
+                BOOK => {
+                    let Some(after) = book.and_then(|book| book.after.as_deref()) else { continue };
+                    let before = book.and_then(|book| book.before.as_deref());
+                    core::book(&base, before, Some(after)).map_err(|why| why.what)?
+                }
+                PLAYBOOK => {
+                    let deck = resource.split_once(':').map_or(resource.as_str(), |(_, deck)| deck);
+                    let (was, is) = (playbook::read(was, deck), playbook::read(is, deck));
+                    core::playbook(&base, was.as_ref(), is.as_ref()).map_err(|why| why.what)?
+                }
+                _ => core::file(&base, was, is),
+            };
+            all.extend(written);
+        }
+        let text = core::write(&all).map_err(|why| why.what)?;
+        self.files.write(&core::path(by.crew), Some(&text))
+    }
+
+    /// `launder(conversation, task)`: it read a deck's knowledge: the sources of every tainted write still waiting there are
+    /// its too.
+    pub fn launder(&self, conversation: &str, task: &str) {
+        let waiting = self.of(conversation).into_iter().filter(|w| w.pending() && w.tainted() && w.task != task);
+        let sources: Vec<String> = waiting.flat_map(|w| w.outside).collect();
+        self.outside.taint(conversation, task, &sources);
     }
 
     /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand.

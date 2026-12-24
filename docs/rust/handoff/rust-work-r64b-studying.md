@@ -137,5 +137,9 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   offered what its profile lets it reach, its model calls the crew's budget's, tainted by a provider's own web, and once
   it has answered cued on or its crew's run over (`crews/carry_on.rs`). Whoever stops a conversation also calls
   `Crews::stop`; the host asks `Crews::before_root_tool` before each of its tools. `carry_on::opening` is what `startCrew` says.
+- Done: **the reviews and the schedules.** `reviews.rs` records each write with its undo (`snapshot` before, `wrote` after),
+  `schedule_runs.rs` runs what is due and is the tool that makes one. The clock ticks only while a schedule of this desk's
+  may run, so call `Crews::start_schedules` at launch and whenever the list changes. Tests: `crew_reviews.rs`,
+  `crew_schedules.rs`. `remote::standing::Standing` still makes `Reviews` and `Schedules` of its own: they are to be the crews'.
 - As in Kotlin: a log cut off in the middle of a line gets its next entry on that half line, and loses it.
-- Left of this slice: the reviews' recording, schedules, Sleep, Heavy Swarm; `remote::standing::Runs` answered in place of `NoneRuns`; `ProviderMixTest`.
+- Left of this slice: Sleep, Heavy Swarm; `remote::standing::Runs` answered in place of `NoneRuns`; `ProviderMixTest`.

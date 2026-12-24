@@ -1,5 +1,5 @@
 //! `CrewSchedules.kt`'s keeping: the synced list of schedules, this desk's own id, and what this desk said yes to, which is
-//! kept here and never synced. Its clock and its runs come with the crews (R6.7d).
+//! kept here and never synced. Its clock and its runs are [`super::schedule_runs`]'s.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -100,12 +100,111 @@ impl Schedules {
                     .to_string(),
             );
         }
-        let mut next = self.confirmed();
+        self.keep_yes(&s)
+    }
+
+    /// `keepYes(s)`: this desk's yes to `s` as it is now.
+    fn keep_yes(&self, s: &Schedule) -> Result<(), String> {
+        let (mut next, print) = (self.confirmed(), core::print(s));
         match next.0.iter_mut().find(|(of, _)| *of == s.id) {
-            Some((_, kept)) => *kept = print.to_string(),
-            None => next.0.push((s.id, print.to_string())),
+            Some((_, kept)) => *kept = print,
+            None => next.0.push((s.id.clone(), print)),
         }
         self.files.write(CONFIRMED_PATH, Some(&core::write_confirmed(&next).map_err(|why| why.what)?))
+    }
+
+    /// `add(s)`: one the person said yes to, on its card: this desk's, and its yes kept here.
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    pub fn add(&self, s: &Schedule) -> Result<(), String> {
+        let _turn = self.turn();
+        let mut all = self.read();
+        all.retain(|other| other.id != s.id);
+        all.push(s.clone());
+        self.write(&all)?;
+        self.keep_yes(s)
+    }
+
+    /// `confirmAgain(id)`: one that changed on another device, or was never confirmed here: its whole card shown again by `ask`,
+    /// and only on the person's yes does it run here. Whether they said so.
+    ///
+    /// # Errors
+    ///
+    /// Their yes was not kept.
+    pub fn confirm_again(&self, id: &str, ask: &dyn Fn(&str) -> bool) -> Result<bool, String> {
+        let desk = self.desk()?;
+        let Some(s) = self.read().into_iter().find(|s| s.id == id && s.desk == desk) else { return Ok(false) };
+        if !ask(&core::card(&s)) {
+            return Ok(false);
+        }
+        let _turn = self.turn();
+        self.keep_yes(&s).map(|()| true)
+    }
+
+    /// `delete(id)`: the person's; Settings' Delete is its only caller.
+    ///
+    /// # Errors
+    ///
+    /// It is still there.
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        let _turn = self.turn();
+        let mut all = self.read();
+        let had = all.len();
+        all.retain(|s| s.id != id);
+        if all.len() == had { Ok(()) } else { self.write(&all) }
+    }
+
+    /// `forgetHere()`: this desk's out of the synced list and every other desk's kept, since a list merges a deletion as gone
+    /// everywhere; and this desk's id and its yeses with them, so that it is a new desk after.
+    ///
+    /// # Errors
+    ///
+    /// One of them is still there.
+    pub fn forget_here(&self) -> Result<(), String> {
+        let _turn = self.turn();
+        let all = self.read();
+        let kept = core::forget(&all, &self.id().unwrap_or_default());
+        if kept != all {
+            self.write(&kept)?;
+        }
+        self.files.write(CONFIRMED_PATH, None)?;
+        self.files.write(DESK_FILE, None)
+    }
+
+    /// Whether this desk has one that may run by itself: its clock ticks for nothing else.
+    #[must_use]
+    pub fn any_here(&self) -> bool {
+        self.standing().iter().any(|(s, here)| *here && !s.paused)
+    }
+
+    /// `tick(now)`: what is due here at `now`, each handed to `run` with the conversation it begins; one whose last crew still
+    /// works, as `live` says, is skipped. Kept as run once each was handed on.
+    ///
+    /// # Errors
+    ///
+    /// They were run and could not be kept as run.
+    pub fn tick(
+        &self,
+        now: i64,
+        live: &dyn Fn(&Schedule) -> bool,
+        run: &mut dyn FnMut(&Schedule, &str),
+    ) -> Result<Vec<Schedule>, String> {
+        let _turn = self.turn();
+        let mut all = self.read();
+        let due = core::due(&all, now, &self.id().unwrap_or_default(), &self.confirmed(), live);
+        if due.run.is_empty() {
+            return Ok(due.skipped);
+        }
+        for s in &due.run {
+            let conversation = format!("sched-{}-{now}", s.id);
+            for one in all.iter_mut().filter(|one| one.id == s.id) {
+                *one = core::ran(one, now, &conversation);
+            }
+            run(s, &conversation);
+        }
+        self.write(&all).map(|()| due.skipped)
     }
 
     /// `pause(id, paused)`.

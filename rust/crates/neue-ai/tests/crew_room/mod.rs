@@ -136,6 +136,12 @@ impl App for Desk {
         })
     }
 
+    fn keep(&self, session: &AiSession) {
+        let mut all = held(&self.sessions);
+        all.retain(|s| s.id != session.id);
+        all.push(session.clone());
+    }
+
     fn panel_is(&self, conversation: &str) -> Panel {
         match &*held(&self.panel_shows) {
             Some((there, answers)) if there == conversation && *answers => Panel::Working,
@@ -218,6 +224,14 @@ impl App for Desk {
 impl Asks for Desk {
     fn recipe(&self, asked: &str) -> Result<AgentRole, String> {
         Err(format!("Not started: there is no {asked}."))
+    }
+
+    fn deck(&self) -> (Option<String>, Option<String>) {
+        (Some("d-1".to_string()), None)
+    }
+
+    fn device(&self) -> String {
+        "A made-up desk".to_string()
     }
 
     fn propose(&self, proposal: Proposal) {
@@ -309,8 +323,10 @@ impl Room {
         self.crews.tool(call, &*self.desk, name, &input).expect("a crew's tool")
     }
 
+    /// A crew's file, or one beside the crews' folder.
     pub fn path(&self, of: &str) -> PathBuf {
-        self.root.file_path(&format!("ai/crews/{of}")).expect("a path")
+        let of = of.strip_prefix("../").map_or_else(|| format!("ai/crews/{of}"), |of| format!("ai/{of}"));
+        self.root.file_path(&of).expect("a path")
     }
 
     pub fn read(&self, of: &str) -> Option<String> {

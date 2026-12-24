@@ -605,6 +605,10 @@ impl Crews {
             open.crew.cancel_all();
         }
         held(&self.0.full).clear();
+        // This desk's out of the synced list; the other desks' stay, or a sync would delete them everywhere.
+        if let Err(why) = self.0.schedules.forget_here() {
+            self.0.app.event(&format!("schedules: {why}"));
+        }
         // Behind any write already under way.
         let files = self.0.files.clone();
         self.0.keeper.put(move || files.remove_folder(crew_log::FOLDER));
