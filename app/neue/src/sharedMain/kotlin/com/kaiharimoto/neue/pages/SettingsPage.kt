@@ -82,6 +82,7 @@ import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.holdsKey
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
@@ -589,7 +590,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                 }
                 problem?.let { Words(it, medium = true) }
                 code?.let { c ->
-                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }
+                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp).holdsKey(c)) }
                     Words("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.")
                 }
                 if (devices.isEmpty()) Words("No phone is paired.")
