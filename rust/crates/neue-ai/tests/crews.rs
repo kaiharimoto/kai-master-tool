@@ -315,6 +315,24 @@ fn a_task_whose_connection_is_gone_stays_stopped() {
     assert!(held(&room.desk.made).is_empty());
 }
 
+/// `aTaskWhoseConversationsConnectionIsGoneStaysStopped`: nobody can tell what limit it began under.
+#[test]
+fn a_task_whose_conversations_connection_is_gone_stays_stopped() {
+    let room = Room::new();
+    held(&room.desk.prefs).connections = vec![connection("c-r")];
+    held(&room.desk.sessions).push(AiSession { connection: Some("c-p".into()), ..AiSession::new("s-left") });
+    killed_on(&room, "c-r", "s-left", &write(&[ChatTurn::user("read three", None, 0, Vec::new())]));
+    room.crews.restore("s-left");
+    let why = room.crews.resume("s-left", "t1").expect("refused");
+    assert_eq!(
+        why,
+        "t1: it cannot go on, because the connection this conversation was on has been removed. Start a new swarm to do the \
+         work again."
+    );
+    assert_eq!(room.crews.of("s-left").snapshot().task("t1").expect("it").state, TaskState::Stopped);
+    assert!(held(&room.desk.made).is_empty(), "no model is asked");
+}
+
 /// Reaches outside twice and reports.
 fn outward(_: &AiConnection, request: &TurnRequest, _: &Stop) -> Vec<BackendEvent> {
     let got = answered(request).len();
