@@ -2,7 +2,7 @@
 //! what it was asked and is answered by hand.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
@@ -44,6 +44,12 @@ impl System for Toy {
         let mut asked = self.0.borrow_mut();
         asked.said.push(format!("browse {url}"));
         if asked.refuses { Err("there is no browser".into()) } else { Ok(()) }
+    }
+    fn install(&mut self, file: &Path) -> Result<(), String> {
+        let mut asked = self.0.borrow_mut();
+        let name = file.file_name().expect("a file").to_string_lossy().into_owned();
+        asked.said.push(format!("install {name}"));
+        if asked.refuses { Err("there is no installer".into()) } else { Ok(()) }
     }
     fn reveal(&mut self, _folder: &DataRoot) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();

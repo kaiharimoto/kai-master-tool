@@ -186,8 +186,8 @@ impl Asks {
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder => {}
+                // Settings has no such row on Android. Nor does the app fetch an installer here yet.
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));

@@ -174,7 +174,7 @@ fn answer(
         }
     };
     let limits = world_api::Limits { shows: SHOWS, ..world_api::Limits::default() };
-    let door = Door::new(host, limits, &REFUSED, keep(printed));
+    let door = Door::new(host, limits, &REFUSED, budget, keep(printed));
     let sources = [(CODE_NAME, app.source.as_str())];
     let came = shut_in(budget, &sources, |ctx| {
         open(ctx, &door, keep(printed))?;

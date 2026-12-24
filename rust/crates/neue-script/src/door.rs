@@ -13,6 +13,8 @@ use rquickjs::prelude::Opt;
 use rquickjs::{Ctx, Error, Exception, Function, Value};
 use self_cell::self_cell;
 
+use crate::engine::Budget;
+
 /// The app a script asks, as it stood when the run began: a script's own thread reads it.
 pub type Host = Arc<dyn WorldHost + Send + Sync>;
 
@@ -38,18 +40,21 @@ self_cell!(
 pub(crate) struct Door {
     asked: Rc<RefCell<Asked>>,
     refused: &'static [&'static str],
+    budget: Budget,
 }
 
 impl Door {
-    /// A door on `host`; `print` hears an instrument's lines, and a name in `refused` is no app's to call.
+    /// A door on `host` for a run with `budget`; `print` hears an instrument's lines, and a name in `refused` is no app's to
+    /// call.
     pub(crate) fn new(
         host: Host,
         limits: Limits,
         refused: &'static [&'static str],
+        budget: &Budget,
         print: impl Fn(&str) + 'static,
     ) -> Self {
         let asked = Asked::new(host, |h| WorldApi::new(h.as_ref(), limits, move |line: &str| print(line), fresh_seed));
-        Self { asked: Rc::new(RefCell::new(asked)), refused }
+        Self { asked: Rc::new(RefCell::new(asked)), refused, budget: budget.clone() }
     }
 
     /// The boards the run asked for.
@@ -90,6 +95,10 @@ impl Door {
     pub(crate) fn function<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
         let door = self.clone();
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: Opt<Value<'js>>, raw: Opt<Value<'js>>| {
+            // The engine looks at the clock once in many steps, and a call may be a long one: a run that is over asks nothing more.
+            if door.budget.over(0) {
+                return Err(said(&ctx, "Stopped."));
+            }
             let name = name.0.map_or(Ok(String::new()), |v| start(&v, NAME))?;
             let Some(raw) = raw.0 else { return door.ask(&name, "{}").map_err(|words| said(&ctx, &words)) };
             let raw = raw.get::<Coerced<rquickjs::String>>()?.0.to_cstring()?;

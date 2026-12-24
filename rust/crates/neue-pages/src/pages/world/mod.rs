@@ -1318,7 +1318,7 @@ impl World {
             RUN => w.run_editor(app),
             SAVE => w.save_editor(app),
             TAKE_OVER => w.take_over(app),
-            CLEAR_LINES => w.terminal = Vec::new(),
+            CLEAR_LINES => w.clear_terminal(),
             AS_PAGE => {
                 if let Some(path) = w.editor_path.clone() {
                     w.open_address(&WorldAddress::File(path));

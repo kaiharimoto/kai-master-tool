@@ -11,9 +11,15 @@ use std::thread;
 
 use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_profile::DataRoot;
-use rfd::{AsyncFileDialog, FileHandle};
+use rfd::{AsyncFileDialog, FileHandle, MessageDialog};
 
 type Tell = Arc<dyn Fn(Answer) + Send + Sync>;
+
+/// `words` in the system's own box, before the app has a window: Windows and the Mac draw it themselves, and on Linux it needs
+/// zenity, without which only the terminal says it.
+pub fn say(title: &str, words: &str) {
+    let _ = MessageDialog::new().set_title(title).set_description(words).show();
+}
 
 /// The desk's.
 pub struct Desk {
@@ -157,6 +163,13 @@ impl System for Desk {
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String> {
         let folder = folder.describe();
         let (program, arguments) = opener(&folder);
+        start(program, &arguments)
+    }
+
+    fn install(&mut self, file: &Path) -> Result<(), String> {
+        let file = file.to_str().ok_or("its place is not text")?;
+        // Windows' own installer takes the file by name; the rest open it as they open anything.
+        let (program, arguments) = if cfg!(windows) { ("msiexec", vec!["/i", file]) } else { opener(file) };
         start(program, &arguments)
     }
 }

@@ -2217,6 +2217,92 @@ fn the_desktop_s_link_ai_s_cell_and_the_strip_open_what_they_name() {
     assert!(world(&mut w, |x, _| x.desk.switching.is_none()));
 }
 
+/// The lines after a Clear are others: none of them is as tall as the one that stood in its place.
+#[test]
+fn the_terminal_s_lines_after_a_clear_are_as_tall_as_they_are() {
+    let end = |before: usize, typed: bool| {
+        let mut w = desk();
+        open(&mut w, &[BuiltInApp::Terminal]);
+        world(&mut w, |x, _| x.clear_terminal());
+        world(&mut w, |x, _| (0..before).for_each(|i| x.line(LineKind::Out, format!("{i}"))));
+        world(&mut w, |x, app| {
+            if typed {
+                x.type_line(app, "clear");
+            } else {
+                x.clear_terminal();
+            }
+            (0..60).for_each(|i| x.line(LineKind::Out, format!("{i} {}", "many words ".repeat(60))));
+        });
+        w.hands.page.scroll("scroll:world:terminal").expect("its lines").1
+    };
+    assert_eq!(end(50, false), end(0, false));
+    assert_eq!(end(50, true), end(0, true));
+}
+
+/// The terminal keeps two thousand lines: as the first go, each of the rest keeps its own height.
+#[test]
+fn the_terminal_s_lines_keep_their_height_as_the_first_ones_go() {
+    let tall = |i: usize| if i.is_multiple_of(7) { "many words ".repeat(60) } else { format!("{i}") };
+    let end = |at_once: bool| {
+        let mut w = desk();
+        open(&mut w, &[BuiltInApp::Terminal]);
+        world(&mut w, |x, _| x.clear_terminal());
+        for part in 0..if at_once { 1 } else { 3 } {
+            let many = if at_once { 0..2_400 } else { part * 800..(part + 1) * 800 };
+            world(&mut w, |x, _| many.for_each(|i| x.line(LineKind::Out, tall(i))));
+        }
+        w.hands.page.scroll("scroll:world:terminal").expect("its lines").1
+    };
+    assert_eq!(end(false), end(true));
+}
+
+/// A row swiped to the right stays, and a finger drags no icon from its place.
+#[test]
+fn a_finger_closes_by_the_left_alone_and_moves_no_icon() {
+    let mut w = phone();
+    open(&mut w, &[BuiltInApp::Files]);
+    world(&mut w, |x, _| x.desk.phone_switcher = true);
+    let row = w.at("world:row:files");
+    w.hands.drag((row.0 - 200.0, row.1), (row.0 + 200.0, row.1), 8);
+    assert!(world(&mut w, |x, _| x.desk.desk.window("files").is_some()), "swiped to the right");
+    let mut w = over(Form::Tablet, (2560, 1600), 2.0);
+    let files = w.at("world:icon:files");
+    w.hands.drag(files, (files.0 + 400.0, files.1 + 300.0), 8);
+    assert!(world(&mut w, |x, _| x.desk.desk.icons.is_empty()), "an icon is the mouse's to move");
+}
+
+/// What Ai is still typing is nobody's to save, and nobody's to write on.
+#[test]
+fn nothing_is_typed_or_saved_while_ai_types() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Editor]);
+    w.click("world:field:code");
+    world(&mut w, |x, app| x.write(app, "openings.js", &"let a = 1;\n".repeat(400), AI).expect("begun"));
+    assert!(world(&mut w, |x, _| x.is_typing()));
+    let before = world(&mut w, |x, _| x.editor_text.clone());
+    w.typed("mine");
+    assert_eq!(world(&mut w, |x, _| x.editor_text.clone()), before);
+    assert_ne!(w.hands.shell.field(&w.hands.app).map(|f| f.contains("mine")), Some(true));
+}
+
+/// Two quick clicks on two icons are no double-click on the second.
+#[test]
+fn a_click_on_one_icon_and_then_another_opens_neither() {
+    let mut w = desk();
+    let (files, editor) = (w.at("world:icon:files"), w.at("world:icon:editor"));
+    // Side by side, close enough for one hand's double-click: a click each at the edge between them.
+    let edge = (files.0, f32::midpoint(files.1, editor.1));
+    for at in [(edge.0, edge.1 - 2.0), (edge.0, edge.1 + 2.0)] {
+        w.point(at);
+        w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        w.hands.clock += 60;
+        w.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        w.hands.clock += 60;
+    }
+    assert_eq!(front(&mut w), None);
+    assert_eq!(world(&mut w, |x, _| x.desk.selected_icon.clone()).as_deref(), Some("editor"));
+}
+
 // ---- `WorldReadabilityTest`: its rules over the files the World is drawn by ----
 
 /// Every file the World's page is drawn by, a line at a time without what is said beside it.

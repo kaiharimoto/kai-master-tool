@@ -23,6 +23,7 @@
 pub mod builder;
 pub mod companion;
 pub mod crash;
+pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
 pub mod fullscreen;

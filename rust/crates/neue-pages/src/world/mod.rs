@@ -362,7 +362,7 @@ impl Worlds {
         let id = w.id.clone();
         self.open = Some(w.clone());
         self.refresh(app);
-        self.terminal = Vec::new();
+        self.clear_terminal();
         self.selected_board = None;
         self.picked = None;
         self.activity = self.disk.log(&id);
@@ -814,6 +814,12 @@ impl Worlds {
     }
 
     // ---- Keeping it ----
+
+    /// The terminal's lines let go of: what comes after them are others, wherever they stand.
+    pub fn clear_terminal(&mut self) {
+        self.forgotten += self.terminal.len() as u64;
+        self.terminal = Vec::new();
+    }
 
     /// A line in the terminal.
     pub fn line(&mut self, kind: LineKind, text: impl Into<String>) {

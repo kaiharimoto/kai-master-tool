@@ -75,7 +75,9 @@ impl Worlds {
             TerminalCommand::Wrong(why) => Err(why),
             TerminalCommand::Clear => {
                 // What was typed comes after, there as here.
-                self.terminal.drain(..self.terminal.len() - 1);
+                let gone = self.terminal.len() - 1;
+                self.terminal.drain(..gone);
+                self.forgotten += gone as u64;
                 Ok(())
             }
             TerminalCommand::Help => {
