@@ -7,7 +7,7 @@ use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::cards::banlist_store::page_url;
 use neue_core::cards::banlist_words;
-use neue_core::cards::banlists::{BanlistHistory, LimitationList};
+use neue_core::cards::banlists::{BanlistHistory, LimitationList, Reached};
 use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::legality;
 use neue_core::json::Object;
@@ -125,7 +125,7 @@ fn card(history: &BanlistHistory, cards: &CardIndex, asked: &str, date: &str, no
         None => list.status_of(asked),
     });
     let spells = match found {
-        Some(card) => history.history_of_card(card, Some(&lookup)),
+        Some(card) => history.history_of_card(card, Some((&lookup, &Reached::default()))),
         None => history.history_of(asked),
     };
     let mut head = String::new();

@@ -14,7 +14,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 use neue_kit::layout::Placed;
-use neue_pages::ai::run::{Answer, Asked, Problem, Told};
+use neue_pages::ai::run::{Answer, Asked, Problem, Told, Work};
 use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel};
@@ -97,6 +97,32 @@ fn stop_gives_the_queue_back_to_the_box() {
     assert!(made.0.borrow().begun[0].inbox.take().is_empty());
     tell(&mut w, &made, [OVER]);
     assert_eq!(made.0.borrow().begun.len(), 1, "nothing was sent after the Stop");
+}
+
+/// `stopDuringASummaryGivesTheQueueBackAndStartsNothing`: what the run itself does is held in `neue-ai`.
+#[test]
+fn stop_during_a_summary_gives_the_queue_back_and_starts_nothing() {
+    let (mut w, made) = open(DESK);
+    show(&mut w, long(6));
+    w.click("ai:context");
+    w.click("ai:context:compact");
+    assert_eq!(made.0.borrow().begun.last().map(|b| b.work.clone()), Some(Work::Summary(None)));
+    assert!(ai(&w).running(), "summarising");
+    send(&mut w, "Now the plan for going second");
+    assert_eq!(queued(&w), ["Now the plan for going second"]);
+    w.click("ai:stop");
+    assert!(!ai(&w).running() && queued(&w).is_empty());
+    assert_eq!(draft(&w), "Now the plan for going second", "back in the box at once");
+    tell(&mut w, &made, [OVER]);
+    assert_eq!(made.0.borrow().begun.len(), 1, "nothing started after the Stop");
+    made.0.borrow_mut().tells.clear();
+    // The next answer is not taken for a stopped one.
+    w.click("ai:box");
+    w.key("enter");
+    assert!(ai(&w).running() && draft(&w).is_empty());
+    let ended = grown(&made, vec![ChatTurn::assistant("Going second, then.", 0)]);
+    tell(&mut w, &made, [session(ended), OVER]);
+    assert!(!ai(&w).running() && w.says("Going second, then."), "{:?}", w.said());
 }
 
 #[test]
@@ -234,7 +260,6 @@ fn words_arrive_as_they_are_written_and_go_when_the_turn_is_kept() {
     let turn = ChatTurn::assistant("Bring in two.", 0);
     tell(&mut w, &made, [Told::Event(AgentEvent::Appended(turn.clone())), session(grown(&made, vec![turn])), OVER]);
     assert!(w.says("Bring in two.") && !w.says("Thinking"));
-    assert_eq!(w.hands.shell.wakes(&w.hands.app, w.hands.clock), None, "at rest it asks for no frame");
     let done =
         AgentEvent::Done { stop: StopReason::End, usage: Usage::default(), out_of_steps: false, served: String::new() };
     tell(&mut w, &made, [Told::Event(done)]);

@@ -287,7 +287,7 @@ impl Sheet<'_> {
         }
         let mut page = vec![self.line(0.0, head), self.presets()];
         if q.by == AI && !kotlin::is_blank(&q.why) {
-            page.push(self.words(&format!("{}: {}", self.app.settings().ai.name, q.why)));
+            page.push(self.words(&format!("{}: {}", self.app.assistant(), q.why)));
         }
         let mut weights = vec![
             self.label("Weights"),
@@ -347,7 +347,7 @@ impl Sheet<'_> {
 
     /// A preset's name, Ai's said as Ai's.
     pub fn preset_words(&self, p: &BoardPreset) -> String {
-        preset_words(p, &self.app.settings().ai.name)
+        preset_words(p, self.app.assistant())
     }
 
     /// `CardRules`: the cards boards must use, or must not.

@@ -10,47 +10,25 @@ use neue_core::kotlin::trim;
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/ai/hands.rs", "Writing a card's effect"),
-    ("neue-pages/src/ai/hands.rs", "what"),
-    ("neue-pages/src/ai/lab/pick.rs", "A trial's chapter in your guide"),
-    ("neue-pages/src/ai/lab/pick.rs", "Reading two books side by side"),
-    ("neue-pages/src/ai/seminar/list.rs", "Learning from a seminar"),
-    ("neue-pages/src/ai/seminar/list.rs", "Writing a seminar out"),
-    ("neue-pages/src/ai/seminar/start.rs", "Recording a seminar"),
-    ("neue-pages/src/ai/tune.rs", "Learning from a seminar"),
-    ("neue-pages/src/ai/voice.rs", "Not in this version yet"),
-    ("neue-pages/src/ai/voice.rs", "Speaking is not in this version yet"),
     ("neue-pages/src/effects/coverage.rs", "Having an effect written"),
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
     ("neue-pages/src/lounge/lobby.rs", "Ai at a room's table is not in this version yet"),
-    ("neue-pages/src/pages/duel/bar.rs", "what"),
     ("neue-pages/src/pages/duel/combos.rs", "Writing a card's effect"),
     ("neue-pages/src/pages/duel/match_bar.rs", "Reading a player's conversation"),
-    ("neue-pages/src/pages/duel/mod.rs", "what"),
     ("neue-pages/src/pages/effects/mod.rs", "Asking Ai about an effect"),
     ("neue-pages/src/pages/present/bar.rs", "&what"),
     ("neue-pages/src/pages/present/menus.rs", "&what"),
     ("neue-pages/src/pages/present/new.rs", "Building a presentation with {ai}"),
     ("neue-pages/src/pages/present/props/theme.rs", "&what"),
     ("neue-pages/src/pages/settings/lounge.rs", "Ai at the tables"),
-    ("neue-pages/src/pages/settings/operator.rs", "Keep Neue running"),
-    ("neue-pages/src/pages/settings/operator.rs", "label, help"),
-    ("neue-pages/src/pages/settings/rows.rs", "Data folder"),
     ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
-    ("neue-pages/src/pages/settings/rows/assistant.rs", "Cat mode"),
-    ("neue-pages/src/pages/settings/rows/assistant.rs", "Petting sounds"),
-    ("neue-pages/src/pages/settings/rows/assistant.rs", "Seminar language"),
-    ("neue-pages/src/pages/settings/rows/assistant.rs", "Seminar speech model"),
-    ("neue-pages/src/pages/settings/rows/assistant.rs", "Takeover"),
-    ("neue-pages/src/pages/settings/rows/assistant.rs", "Who answers"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
     ("neue-pages/src/reader/pass.rs", "A writing pass"),
     ("neue-pages/src/shell/app.rs", "what"),
     ("neue-pages/src/shell/app.rs", "{what} is not in this version yet"),
     ("neue-pages/src/shootout/teach.rs", "A supervised session with Ai"),
     ("neue-pages/src/shootout/teach.rs", "An apprentice session with Ai"),
-    ("neue-pages/src/shell/keys.rs", "Speaking to Ai"),
     ("neue-pages/src/start.rs", "Not in this version yet"),
-    ("neue-pages/src/study/ways.rs", "An exam on a phone"),
 ];
 
 const CRATES: [&str; 6] = ["neue-ai", "neue-android", "neue-app", "neue-host", "neue-pages", "neue-runs"];
@@ -74,7 +52,9 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 
 /// `text` without its comments and without the tests at its end, each run of blanks one.
 fn code(text: &str) -> String {
-    let own = text.split("#[cfg(test)]\nmod ").next().unwrap_or(text);
+    // A module of tests in a file of its own ends nothing.
+    let tests = |at: &usize| text[*at..].lines().nth(1).is_some_and(|line| line.ends_with('{'));
+    let own = text.match_indices("#[cfg(test)]\nmod ").map(|(at, _)| at).find(tests).map_or(text, |at| &text[..at]);
     let lines = own.lines().map(trim).filter(|line| !line.starts_with("//"));
     lines.collect::<Vec<_>>().join(" ")
 }

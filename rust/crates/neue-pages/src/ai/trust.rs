@@ -34,6 +34,7 @@ use super::exams::{self, Exams, Progress, Trial};
 use super::memory::on_disk;
 use super::{ablation, hands, ladder, playbook_series, scores};
 use crate::library;
+use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Drawn, Held, Menu, Row};
 use crate::work::{Came, Work};
@@ -305,7 +306,7 @@ impl Trust {
         head.extend(beside.into_iter().flatten());
         let mut parts = vec![Node::row(kit.px(12.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         if set.checker {
-            let name = &app.settings().ai.name;
+            let name = app.assistant();
             let about = format!(
                 "The pass that checks {name}'s answers after it replies (Settings \u{203a} Ai \u{203a} Fact-check)."
             );
@@ -476,7 +477,7 @@ impl Trust {
 
     /// What is measured with no connection, the `n`th part from one.
     fn sections(&self, kit: &Kit, app: &App, n: usize) -> Vec<Node> {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let reading = |words: &str| vec![kit.words(words, false, true)];
         let plain = |words: &[String]| words.iter().map(|words| kit.words(words, false, false)).collect::<Vec<_>>();
         let quiet = |words: &str| kit.words(words, false, true);
@@ -514,6 +515,11 @@ impl Trust {
             None => reading("Reading the measures\u{2026}"),
             Some(of) => plain(of.brain.as_deref().unwrap_or_default()),
         };
+        // The series begun from the Ai vs Ai dialog's More options, where it stands.
+        if let Some(pairs) = app.held::<Duels>().map(|duels| &duels.pairs) {
+            let plays = pairs.running().then(|| format!("Pairs playing: {} of {} matches.", pairs.played, pairs.total));
+            brain.extend(plays.or_else(|| pairs.said.clone()).map(|words| kit.words(&words, false, false)));
+        }
         let on_ladder = ladder::draw(kit, app, puzzles::ALL.len(), self.bounds[1], self.searched);
         let on_ladder = Node::column(kit.px(8.0), Bias::START, on_ladder);
         brain.push(quiet(&format!(
@@ -613,7 +619,7 @@ fn cost_words(app: &App, set: &EvalSet, run: &EvalRun, provider: &str) -> String
 
 impl Dialog for Trust {
     fn title(&self, app: &App) -> String {
-        format!("How {} scores on questions with known answers", app.settings().ai.name)
+        format!("How {} scores on questions with known answers", app.assistant())
     }
 
     fn describes(&self, _: &App) -> Option<String> {

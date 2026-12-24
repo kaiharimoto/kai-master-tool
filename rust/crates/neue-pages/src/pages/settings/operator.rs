@@ -1,8 +1,8 @@
 //! Settings › Claude at your desk (`OperatorSettings.kt`): the switch, this computer's address, the token, the line Claude Code
 //! adds it with, and what Claude did. These rows are the only way the operator is turned on.
 //!
-//! Where the window has no tunnel to run, the door through it and what goes with it keep their places and say that they are not
-//! here; and so does Keep Neue running, which an installed app alone can have, on Windows or a Mac.
+//! Keep Neue running stands here where the app can be kept running: an installed one, on Windows or a Mac. The door through the
+//! tunnel, its hostname, Test and claude.ai's address stand here where the window has a tunnel, as every desk's has.
 
 use super::forms::{Forms, LINE, Line};
 use super::rows::{Sheet, Switch};
@@ -109,18 +109,13 @@ impl Sheet<'_> {
         let control = self.line(vec![toggle, state.weighted(1.0, false)]);
         self.row(
             "Let Claude work in this app",
-            "Claude Code on this computer reads this app as you see it: its files, its log, its runs, its window. Everything \
-             you can do, except reading keys or running code with the disk in reach. Every call is written down below.",
+            "Claude, from claude.ai or Claude Code, reads this app as you see it: its files, its log, its runs, its window. \
+             Everything you can do, except reading keys or running code with the disk in reach. Every call is written down below.",
             Some(&ON),
             control,
         );
         if desk.keeps_running() {
             self.kept_running(view);
-        } else {
-            self.not_here(
-                "Keep Neue running",
-                "Starts the app when you sign in, and again within ten minutes if it closed without you quitting it.",
-            );
         }
         let control = vec![
             kit.words(&address, false, false),
@@ -159,8 +154,6 @@ impl Sheet<'_> {
         );
         if desk.tunnels() {
             self.through_door(view, &port_of(&address));
-        } else {
-            self.no_door();
         }
         let mut help = "The last fifty calls, newest first. The whole record is operator/log.jsonl in the data folder."
             .to_string();
@@ -259,25 +252,6 @@ impl Sheet<'_> {
         );
         let copy = connector.map(|_| self.action(COPY_CONNECTOR, "Copy the address", ActionStyle::default(), None));
         self.row("On claude.ai", &help, None, copy.unwrap_or_else(Node::space));
-    }
-
-    /// The same places where the window runs no tunnel.
-    fn no_door(&mut self) {
-        for (label, help) in [
-            (
-                "Through your door",
-                "Claude on claude.ai reaches this app through the Cloudflare tunnel the Lounge uses.",
-            ),
-            ("Hostname", "The name Cloudflare carries to this computer."),
-            ("Only Claude's servers", "Through the door, only calls from Anthropic's range for connectors are let in."),
-            (
-                "Can Claude reach it?",
-                "Knocks from this computer, out through the internet and back in through the tunnel.",
-            ),
-            ("On claude.ai", "The address to add as a custom connector."),
-        ] {
-            self.not_here(label, help);
-        }
     }
 
     fn line(&self, of: Vec<Node>) -> Node {

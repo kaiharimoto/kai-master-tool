@@ -365,7 +365,7 @@ impl Shootouts {
             // The bench is built again from it, but never under a session's feet, or an exam's.
             self.came = Reread::Files;
         }
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         app.note(format!(
             "{name} read the deck: {} roles leaned, {} pairs named. Change any line, or turn it off.",
             read.leans.len(),
@@ -416,7 +416,7 @@ impl Shootouts {
     /// Why Ai cannot sit its exam now (`examProblem`): as for any hand, and never on a connection that could read the person's
     /// answers on the disk.
     pub fn exam_problem(&self, app: &App) -> Option<String> {
-        let what = format!("{}'s exam", app.settings().ai.name);
+        let what = format!("{}'s exam", app.assistant());
         self.held_out_problem(app, &what).or_else(|| app.models.is_none().then(|| no_model(&what)))
     }
 

@@ -31,7 +31,6 @@ const SERVERS: &str = "scroll:settings:sync:servers";
 /// Where a sync can be, and what each is called.
 const WAYS: [(&str, &str); 4] = [(OFF, "Off"), (FOLDER, "Folder"), (WEB_DAV, "WebDAV"), (GOOGLE_DRIVE, "Google Drive")];
 
-/// Said where Google's sign-in would be.
 /// Said of Google Drive in a build that has no registration to sign in with (`CloudClients`).
 const NO_DRIVE: &str = "This build cannot sign in to Google Drive. A folder or WebDAV syncs.";
 

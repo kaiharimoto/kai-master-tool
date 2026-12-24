@@ -265,8 +265,6 @@ pub struct Duels {
     pub effects: Effects,
     /// The Shortcut window and what it asks.
     pub choice: Part,
-    /// Something asked for that is not in this version yet: the page says so.
-    pub later: Option<&'static str>,
     /// The opening's group in the log: its steps are one gesture.
     pub(super) auto_group: Option<i32>,
     /// A step of a turn's opening is being made.
@@ -423,7 +421,6 @@ impl Duels {
             effects: Effects::default(),
             voice: Voice::default(),
             choice: Part::default(),
-            later: None,
             auto_group: None,
             auto_acting: false,
             auto_turn: None,

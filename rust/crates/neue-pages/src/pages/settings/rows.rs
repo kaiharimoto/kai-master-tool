@@ -187,6 +187,14 @@ const WHEN: &[When] = &[
     (SettingsTopic::Diagnostics, &["Phone preview"], |app| desk(app) && !app.previewing()),
     // Kotlin's own machinery: what draws its window, and the memory of the Java it runs on. Nothing here to choose.
     (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], |_| false),
+    (SettingsTopic::Operator, &["Keep Neue running"], |app| {
+        crate::operator::desk(app).is_some_and(|d| d.keeps_running())
+    }),
+    (
+        SettingsTopic::Operator,
+        &["Through your door", "Hostname", "Only Claude's servers", "Can Claude reach it?", "On claude.ai"],
+        |app| crate::operator::desk(app).is_none_or(|desk| desk.tunnels()),
+    ),
 ];
 
 fn desk(app: &App) -> bool {
@@ -658,12 +666,15 @@ impl Sheet<'_> {
                     Node::row(0, Bias::START, does),
                 );
             }
-            let folder = self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe);
-            let open = self.action(DATA, "Open", ActionStyle::default(), None);
-            self.row("Data folder", &folder, None, open);
-        } else {
-            self.not_here("Data folder", "In the Files app as Neue Master Tool, read only. Your keys are never in it.");
         }
+        // On a tablet or phone the folder is lent to the Files app, read only, without its keys.
+        let folder = if desk(self.app) {
+            self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe)
+        } else {
+            "In the Files app as Neue Master Tool, read only. Your keys are never in it.".to_string()
+        };
+        let open = self.action(DATA, "Open", ActionStyle::default(), None);
+        self.row("Data folder", &folder, None, open);
     }
 
     fn licences(&mut self) {

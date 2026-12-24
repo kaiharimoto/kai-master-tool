@@ -1510,7 +1510,7 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
 }
 
 #[test]
-fn google_drive_says_that_it_comes_and_is_signed_in_to_where_it_is_here() {
+fn google_drive_says_that_this_build_has_none_and_is_signed_in_to_where_it_is_here() {
     let made = Made::default();
     let mut desk = Device::new("Desk", &made);
     desk.settings();
@@ -1520,7 +1520,7 @@ fn google_drive_says_that_it_comes_and_is_signed_in_to_where_it_is_here() {
     );
     desk.app().update_settings(|settings| settings.sync.service = "gdrive".into());
     desk.window.settled();
-    assert!(desk.window.says("It comes with the finished app. A folder or WebDAV syncs now."));
+    assert!(desk.window.says("This build cannot sign in to Google Drive. A folder or WebDAV syncs."));
     assert!(!desk.window.has("settings:sync:in"));
     desk.app().update_settings(|settings| settings.sync.service = "off".into());
 

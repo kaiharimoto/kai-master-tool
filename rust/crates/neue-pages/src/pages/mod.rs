@@ -12,6 +12,7 @@ mod prep;
 pub(crate) mod present;
 pub(crate) mod rows;
 mod settings;
+pub(crate) use present::devices;
 mod sheet;
 pub(crate) use settings::SyncStep;
 mod shootout;

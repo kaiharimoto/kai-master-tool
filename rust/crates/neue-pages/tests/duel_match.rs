@@ -622,7 +622,7 @@ fn what_cannot_play_a_seat_says_why() {
     assert_eq!(matches::start(app, &gone).as_deref(), Some("Could not connect to My server: it is not there"));
     assert!(!app.held::<Duels>().expect("the page").spectating());
     app.with(|c: &mut Connections, _| c.0 = None);
-    assert!(says(app, &good)[0].contains("in this version yet"));
+    assert!(says(app, &good)[0].contains("cannot be asked from this window"));
     app.update_settings(|s| s.ai.enabled = false);
     assert!(says(app, &good)[0].starts_with("Ai is off"));
 }
@@ -784,6 +784,10 @@ fn a_series_stopped_by_the_person_plays_no_more_of_it() {
     assert!(!pairs.running() && !p.t.duel().matches.running());
     let said = "Stopped after 0 of 4 matches: what was played is read as it stands.";
     assert_eq!((pairs.played, pairs.said.as_deref()), (0, Some(said)));
+    // Test scores says where it came to.
+    neue_pages::ai::hands::open_scores(&mut p.t.window.hands.app);
+    p.t.window.settled();
+    assert!(p.t.window.says(said), "{:?}", p.t.window.said());
 }
 
 #[test]

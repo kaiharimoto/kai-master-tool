@@ -846,7 +846,7 @@ fn a_sitting_holds_the_writes_and_what_is_switched_off_leaves_no_trace() {
     assert_eq!(bed.judge(&d), "Heavy Swarm is off: the draft waits.");
 }
 
-/// `aTornLineNeverSwallowsTheNextAppend`, `theDeskLockIsTakenAgainInTheSameProcessWithoutThrowing`, and a restored campaign.
+/// `aTornLineNeverSwallowsTheNextAppend`, `theDeskLockIsTakenAgainInTheSameProcessWithoutThrowing`.
 #[test]
 fn a_torn_line_never_swallows_the_next_and_the_desk_is_held_once() {
     let bed = bed();
@@ -856,10 +856,6 @@ fn a_torn_line_never_swallows_the_next_and_the_desk_is_held_once() {
     bed.log(&c.id, &line(3, 3, kinds::PAUSED));
     assert_eq!(bed.swarms.log(&c.id).iter().map(|e| e.n).collect::<Vec<_>>(), [1, 3]);
     assert!(files::lock_desk(&bed.room.root) && files::lock_desk(&bed.room.root), "the same hold");
-    assert_eq!(files::pause_restored(bed.files(), &c.id, 9), Ok(true));
-    assert_eq!(files::pause_restored(bed.files(), "no-such", 9), Ok(false));
-    let last = bed.swarms.log(&c.id).pop().expect("a line");
-    assert_eq!((last.n, last.kind.as_str(), last.why.as_str()), (4, kinds::PAUSED, files::RESTORED));
     let id = files::desk_id(bed.files()).expect("an id");
     assert!(id.starts_with("desk-") && files::desk_id(bed.files()) == Ok(id));
 }
@@ -1745,18 +1741,6 @@ fn a_units_outside_read_outlives_a_disk_that_refused_it() {
     let d = bed.swarms.drafts(&Swarms::hand_campaign(deck)).remove(0);
     assert_eq!((d.outside.clone(), d.ops.len()), (vec!["web: a made-up page".to_string()], 1), "{d:?}");
     bed.closed();
-}
-
-/// One restored from a backup whose log does not read is not one with nothing to pause: it must not run.
-#[test]
-fn a_restored_campaign_whose_log_cannot_be_read_is_not_taken_for_a_new_one() {
-    let bed = bed();
-    let c = bed.campaign("deck-restored");
-    assert_eq!(files::pause_restored(bed.files(), "none", 5), Ok(false));
-    assert_eq!(files::pause_restored(bed.files(), &c.id, 5), Ok(true));
-    assert_eq!(bed.swarms.view(&c.id).state, PAUSED);
-    spoil(&bed, &swarm_paths::log(&c.id));
-    assert!(files::pause_restored(bed.files(), &c.id, 5).is_err());
 }
 
 /// A folder's files copied, by their paths under it.

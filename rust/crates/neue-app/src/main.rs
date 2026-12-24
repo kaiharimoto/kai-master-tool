@@ -25,7 +25,6 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -56,6 +55,7 @@ use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
@@ -572,6 +572,9 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
+            // Files alone: a picture dragged in from a web browser as its address (Kotlin's `droppedLink`) never comes here.
+            // winit 0.30 takes a drop only as file paths: `CF_HDROP` on Windows, `NSFilenamesPboardType` on the Mac, and
+            // `file://` addresses under X11. Such a picture is copied and pasted, or saved and dropped, until it hands links on.
             WindowEvent::HoveredFile(_) => self.dropping(true),
             WindowEvent::HoveredFileCancelled => self.dropping(false),
             WindowEvent::DroppedFile(path) => self.dropped(&path),
@@ -738,6 +741,11 @@ fn hosted(
         eprintln!("{said}");
         crashes::event(said);
     }
+    // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
+    if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
+        system::say(TITLE, &why);
+        return Err(why);
+    }
     // A scene is drawn from its own files: the network is not asked.
     let own = matches!(source, builder::Source::Own);
     let pictures = own.then(|| {
@@ -884,12 +892,8 @@ fn reaching_out(
         neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
         neue_pages::lab::opened_by(app, desk);
-        // A seminar the app closed on is kept now.
-        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
         (runs, phones as Arc<dyn CrewWrites>)
     });
-    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
-    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -907,9 +911,14 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
-    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    // A seminar the app closed on is kept now.
+    let here = Here::new(app, crashes::event);
+    neue_pages::seminars::opened_by(app, Arc::new(here));
+    // Sync: the app itself where the Kotlin app synced, and the preview with a place that one never used (`own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone()) {
+            crashes::event(&said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
@@ -1065,6 +1074,26 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 }
 
+/// Why the app itself (`switched`) does not start on `root`: its library is in another program's hands, a newer app's, or does not
+/// read. The preview starts all the same, and says that it keeps nothing.
+fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
+    if !switched {
+        return None;
+    }
+    let why = match neue_store::start::opens(root).err()? {
+        why if neue_store::start::busy(&why) => {
+            "Another program has it open. Close that program, then open Neue again.".to_string()
+        }
+        why => format!("It says: {why}."),
+    };
+    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
+}
+
+/// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
+fn unkept(switched: bool, loaded: &builder::Loaded) -> Option<String> {
+    loaded.unkept.as_ref().filter(|_| switched).map(|why| format!("Your library could not be opened. It says: {why}."))
+}
+
 /// A start that ends before a window: why, in a window of the system's too, since nobody who came from a menu reads the terminal.
 fn stopped(why: &str) -> std::process::ExitCode {
     eprintln!("{TITLE}: {why}");
@@ -1111,6 +1140,9 @@ fn main() -> std::process::ExitCode {
     };
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
+    }
+    if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
+        return stopped(&why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
@@ -1242,6 +1274,9 @@ fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
 
 #[cfg(test)]
 mod tests {
+    use neue_host::builder;
+    use neue_profile::DataRoot;
+
     /// This file's own words but for this. What it does wants a window, so what the host's tests stand on is held here by its
     /// lines.
     fn own() -> &'static str {
@@ -1257,6 +1292,8 @@ mod tests {
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // What hears and speaks, for the pages.
+            "\n    sounding(app);\n",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
             "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.
@@ -1265,6 +1302,82 @@ mod tests {
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }
+    }
+
+    /// What stands in `folder`, and how large each is.
+    fn stands(folder: &std::path::Path) -> Vec<(std::ffi::OsString, u64)> {
+        let all = std::fs::read_dir(folder).expect("a folder").map(|one| one.expect("one"));
+        let mut all: Vec<_> = all.map(|one| (one.file_name(), one.metadata().expect("its size").len())).collect();
+        all.sort();
+        all
+    }
+
+    /// The app itself does not start over a library that is in another program's hands, a newer app's, or does not read; it says
+    /// why, and leaves the folder as it was. The preview starts, on an empty builder that says it keeps nothing.
+    #[test]
+    fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
+        for (what, says) in
+            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
+        {
+            let dir = tempfile::tempdir().expect("a folder");
+            let folder = dir.path().join("data");
+            let root = DataRoot::open_at(&folder).expect("a data folder");
+            assert_eq!(super::refused(true, &root), None, "somebody new");
+            let library = neue_store::open(&root).expect("made");
+            assert_eq!(super::refused(true, &root), None, "one that opens");
+            let holds = match what {
+                "busy" => {
+                    library.execute_batch("BEGIN EXCLUSIVE").expect("held");
+                    Some(library)
+                }
+                "newer" => {
+                    library.pragma_update(None, "user_version", 99).expect("a later app's");
+                    None
+                }
+                _ => {
+                    drop(library);
+                    let file = root.file_path(neue_store::FILE).expect("its place");
+                    std::fs::remove_file(&file).expect("gone");
+                    std::fs::create_dir(&file).expect("what is no file");
+                    None
+                }
+            };
+            let before = stands(&folder);
+            let why = super::refused(true, &root).expect("stopped");
+            assert!(why.starts_with("Your library could not be opened, and nothing was changed. "), "{why}");
+            assert!(why.contains(says), "{what}: {why}");
+            assert_eq!(stands(&folder), before, "{what}: nothing was written");
+            // The preview.
+            assert_eq!(super::refused(false, &root), None);
+            let loaded = builder::own(Ok(&root));
+            assert!(loaded.app.library.is_none(), "{what}: nothing is kept");
+            assert_eq!(super::unkept(false, &loaded), None, "{what}: and it opens");
+            assert!(
+                super::unkept(true, &loaded).is_some_and(|why| why.starts_with("Your library could not be opened. "))
+            );
+            drop(holds);
+        }
+        // Damaged, it is set aside and a new one opened, in the app as in the preview (B519).
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.write(neue_store::FILE, &[0xA5; 8192]).expect("not a database");
+        assert_eq!(super::refused(true, &root), None);
+        assert_eq!(super::unkept(true, &builder::own(Ok(&root))), None);
+    }
+
+    /// Before the folder is held, the first start's copy, the log and the window.
+    #[test]
+    fn the_library_is_asked_before_anything_is_written() {
+        let main = own().split("\nfn main() ").nth(1).expect("it starts");
+        let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
+        let asked = at("refused(neue_core::edition::SWITCHED, root)");
+        for later in
+            ["root.hold(OTHER_WAIT)", "neue_store::start::begin(root, VERSION)", "crashes::begun(root", "run_app("]
+        {
+            assert!(asked < at(later), "{later}");
+        }
+        let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");
+        assert!(hosted.find("unkept(neue_core::edition::SWITCHED, &loaded)") < hosted.find("Host::new("));
     }
 
     #[test]

@@ -9,8 +9,7 @@
 //! have been brought from a backup of it. So its port is never taken ([`port_here`]), and the name a client keeps for this
 //! server is another ([`command`]).
 //!
-//! The part that is for a later version stands where it will join: Ai's word to Claude with the lock it holds, whose store is
-//! read with the inbox already.
+//! What Ai and Claude say to each other is [`crate::channel`]'s.
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc::channel;
@@ -34,9 +33,9 @@ use neue_core::operator::operator_log::{self, FILE, FOLDER, LIMIT, OperatorAlive
 use neue_core::operator::operator_probe;
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::stored::generated::OperatorPrefs;
-use neue_net::tunnel::{Ended, Line, OPERATOR, Tunnel};
+use neue_net::tunnel::{self, Line, OPERATOR, Tunnel};
 use neue_pages::lounge::center::TUNNEL;
-use neue_pages::operator::{AtDesk, View};
+use neue_pages::operator::{AtDesk, Ended, Said, View, Word};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -165,6 +164,8 @@ pub struct Center {
     knocked: AtomicI64,
     /// Which watch over the tunnel is the current one, and whether it runs.
     tunnel_watch: Mutex<(u64, bool)>,
+    /// The turns of Claude's that wait for Ai's answer, by their conversations.
+    pub(crate) turns: Mutex<Vec<(String, i64)>>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
     /// Whether the app is kept running, as it was last asked for and as it was last made; none before this run did either.
@@ -198,7 +199,7 @@ fn path(name: &str) -> String {
 }
 
 /// What the tunnel said to this door.
-enum Said {
+enum Told {
     Line(String),
     Ended(i32),
 }
@@ -222,22 +223,22 @@ impl Around for Standing {
         let tunnel = center.outside.tunnel.as_ref().ok_or("this window was given no tunnel")?;
         // The holder tells a door that joins what is up before it returns, and the life is held here until it has: what is
         // said waits its turn on a thread of its own, which ends with the claim it was begun for.
-        let (says, told) = channel::<Said>();
+        let (says, told) = channel::<Told>();
         let me = self.0.clone();
         let hears = move || {
             for said in told {
                 let Some(center) = me.upgrade() else { return };
                 match said {
-                    Said::Line(line) => held(&center.life).heard(era, &line),
-                    Said::Ended(code) => held(&center.life).ended(era, code),
+                    Told::Line(line) => held(&center.life).heard(era, &line),
+                    Told::Ended(code) => held(&center.life).ended(era, code),
                 }
                 center.shown();
             }
         };
         thread::Builder::new().name("Claude's tunnel".to_string()).spawn(hears).map_err(|why| why.to_string())?;
         let ends = says.clone();
-        let line: Line = Arc::new(move |line| _ = says.send(Said::Line(line.to_string())));
-        let ended: Ended = Arc::new(move |code| _ = ends.send(Said::Ended(code)));
+        let line: Line = Arc::new(move |line| _ = says.send(Told::Line(line.to_string())));
+        let ended: tunnel::Ended = Arc::new(move |code| _ = ends.send(Told::Ended(code)));
         tunnel.want(OPERATOR, &line, &ended)
     }
 
@@ -296,6 +297,7 @@ impl Center {
             nonce: Mutex::default(),
             knocked: AtomicI64::new(0),
             tunnel_watch: Mutex::default(),
+            turns: Mutex::default(),
             operating: Kept::default(),
             keeping: Mutex::default(),
             registering: Mutex::default(),
@@ -825,19 +827,19 @@ impl Center {
 
     // ---- the inbox ---------------------------------------------------------------------------------------------------
 
-    fn letters(&self) -> &Inbox {
+    pub(crate) fn letters(&self) -> &Inbox {
         self.inbox.get_or_init(|| {
             let says = Arc::clone(&self.outside.says);
             Inbox::new(&self.outside.root, self.outside.now, Box::new(move |words| says(words)))
         })
     }
 
-    /// `tellLaunch()`: a crash of the last week that this inbox has not told of yet. How the last update ended is told once
-    /// updating is here, and the turns that were left open once Ai's are.
+    /// `tellLaunch()`: the turns that the app closed on, and a crash of the last week that this inbox has not told of yet.
     fn tell_launch(&self) {
         let center = self.me.clone();
         let tells = move || {
             let Some(center) = center.upgrade() else { return };
+            center.end_left_turns();
             let now = (center.outside.now)();
             let told: Vec<String> = center.letters().everything(now).into_iter().flat_map(|m| m.about).collect();
             let mut crashes = neue_host::crash::crashes(&center.outside.root);
@@ -848,6 +850,7 @@ impl Center {
                 let words = format!("{} on {}: {headline}. desk_crashes has it.", c.kind, c.version);
                 center.tell(operator_inbox::CRASH, &words, &[format!("crash:{}", c.at)]);
             }
+            center.tells_update(&told);
         };
         let _ = thread::Builder::new().name("Claude's inbox at launch".to_string()).spawn(tells);
     }
@@ -899,6 +902,18 @@ impl AtDesk for Center {
 
     fn test(&self) {
         Center::test(self);
+    }
+
+    fn ai_says(&self, word: Word) -> Said {
+        Center::ai_says(self, word)
+    }
+
+    fn ran(&self, conversation: &str, how: Ended) {
+        Center::ran(self, conversation, how);
+    }
+
+    fn person_spoke(&self, conversation: &str) {
+        Center::person_spoke(self, conversation);
     }
 }
 
@@ -1019,8 +1034,10 @@ impl Desk for Center {
         }
         let kept = self.letters().from_ai(now);
         let known = deliveries.get_or_insert_with(|| {
-            let text = self.read_file(operator_lock::DELIVERED);
-            let there = text.is_some();
+            let (text, there) = match self.to_change(operator_lock::DELIVERED) {
+                Ok(text) => (text.clone(), text.is_some()),
+                Err(_) => (None, true),
+            };
             let read = OperatorDeliveries::decode(text.as_deref(), &kept).unwrap_or_else(|| {
                 if there {
                     self.says("Claude at your desk: delivered.json could not be read; Ai's messages count as unread");
