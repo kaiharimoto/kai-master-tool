@@ -20,10 +20,14 @@
   measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
   plan's own menus, and dialogs that need a kept deck on Decks.
 - **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B533 and B81. Kotlin alone: B523, B621. Rust alone: B534.
-- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `836f583c3` and agrees with Kotlin on some 19,500
-  shaken lines; 74 of 74 wrong ports are caught. Kotlin's four commits for it go together (`c128d6912`, `7a283b76f`, `686e7075c`, `836f583c3`).
+- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `e858d328a`, Kotlin's form after the release,
+  and agrees with it on 984 cases of shaken lines. The release has the form before it (`114c9a20b`), ported in `af85ed9d0`.
 - **When a Kotlin page is mended**, run `cargo test -p neue-lanes` too: its lists of pinned lines (`tests/*_pins.rs`) fail until they are put right.
-- **Next**: a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest letters.
+- **Joined**: the lead took this branch whole at `8de056f3e`. What is after it is for the next batch.
+- **No Android SDK or NDK here** until kai has answered for their licence: `:neue`'s tests run with `tools/rewrite/neue-tests.sh`, Android's builds in CI.
+- **Next**: `cargo xtask mutants --lane key-scrub` (93 wrong ports) if it is not said here that it passed; then read R7.14 (memory, rest, health) and
+  R6.7f's Android half (`neue-android/src/remote*.rs`) once the batch is pushed; then a siding plan's own menus and the dialogs that need a kept
+  deck on Decks, with the largest letters.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool

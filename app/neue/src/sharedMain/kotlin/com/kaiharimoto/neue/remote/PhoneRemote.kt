@@ -66,7 +66,7 @@ class PhoneRemote(
     var busy by mutableStateOf(false)
         private set
 
-    private var link: PhoneLink? = null
+    @Volatile private var link: PhoneLink? = null
 
     /**
      * The remote is on screen (2026-12): its feed is read there, so nothing is notified. Closed while the desk has a run going
@@ -144,13 +144,27 @@ class PhoneRemote(
         val home = runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> heard(f) } }
         // Not on the home network: through kai's door, when the desk allows it — the same pins, the same rules.
         val got = if (home.isSuccess || d.door.isBlank()) home else runCatching { PhoneLink.openThroughDoor(d.door, keys.tls(d.fingerprint)) { f -> heard(f) } }
-        got.onSuccess { link = it; connected = true; note = null }
+        got.onSuccess { l ->
+            link = l
+            connected = true
+            note = null
+            l.whenOver { ended(l) }
+        }
             .exceptionOrNull()?.let { unreachable(home.exceptionOrNull() ?: it).also { w -> note = w } }
     }
 
+    /** [l] ended by itself: nothing is followed on it any more, and the service that said so lets go (B538). */
+    private fun ended(l: PhoneLink) {
+        if (link !== l) return
+        disconnect()
+        note = ENDED
+    }
+
     fun disconnect() {
-        link?.close()
+        // Let go of first: a line closed here did not end by itself.
+        val l = link
         link = null
+        l?.close()
         connected = false
         following = false
         Platform.keepAwake(KEEP, false, "", "")
@@ -261,6 +275,7 @@ class PhoneRemote(
 
         /** The foreground service's key while a closed remote follows a run. */
         private const val KEEP = "remote"
+        private const val ENDED = "The line to your desk ended. Try again to reach it."
 
         const val PATH = "remote/desk.json"
         private val JSON = Json { ignoreUnknownKeys = true }
