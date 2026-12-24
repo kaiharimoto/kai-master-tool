@@ -37,6 +37,8 @@ enum Holds {
     Any,
     /// Words.
     Words,
+    /// Words the library has names of its own for.
+    Named,
     /// A whole number.
     Whole,
     /// Yes or no.
@@ -73,7 +75,7 @@ enum By {
     List(&'static Shape, &'static Shape),
 }
 
-use Holds::{Any, Kind, Many, ManyOf, Of, One, Whole, Words, Yes};
+use Holds::{Any, Kind, Many, ManyOf, Named, Of, One, Whole, Words, Yes};
 
 const fn shape(keys: &'static [(&'static str, Holds)]) -> Shape {
     Shape { keys, whole: false }
@@ -150,7 +152,7 @@ static WEB_RESULT: Shape = shape(&[
     ("url", Words),
     ("page_age", Words),
 ]);
-static WEB_ERROR: Shape = shape(&[("error_code", Words), ("type", Kind("web_search_tool_result_error"))]);
+static WEB_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("web_search_tool_result_error"))]);
 static WEB_FOUND: Union =
     Union { class: "WebSearchToolResultBlockContent", top: true, by: By::List(&WEB_RESULT, &WEB_ERROR) };
 
@@ -161,7 +163,7 @@ static DOCUMENT: Shape =
     shape(&[("source", Of(&SOURCE)), ("type", Kind("document")), ("citations", One(&CITES)), ("title", Words)]);
 static PAGE: Shape =
     shape(&[("content", One(&DOCUMENT)), ("type", Kind("web_fetch_result")), ("url", Words), ("retrieved_at", Words)]);
-static PAGE_ERROR: Shape = shape(&[("error_code", Words), ("type", Kind("web_fetch_tool_result_error"))]);
+static PAGE_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("web_fetch_tool_result_error"))]);
 static FETCHED: Union = part("Content", By::Fit(&[&PAGE_ERROR, &PAGE]));
 
 static CODE_FILE: Shape = shape(&[("file_id", Words), ("type", Kind("code_execution_output"))]);
@@ -179,7 +181,7 @@ static CODE_SEALED: Shape = shape(&[
     ("stderr", Words),
     ("type", Kind("encrypted_code_execution_result")),
 ]);
-static CODE_ERROR: Shape = shape(&[("error_code", Words), ("type", Kind("code_execution_tool_result_error"))]);
+static CODE_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("code_execution_tool_result_error"))]);
 static CODE: Union = Union {
     class: "CodeExecutionToolResultBlockContent",
     top: true,
@@ -194,17 +196,17 @@ static BASH_RAN: Shape = shape(&[
     ("stdout", Words),
     ("type", Kind("bash_code_execution_result")),
 ]);
-static BASH_ERROR: Shape = shape(&[("error_code", Words), ("type", Kind("bash_code_execution_tool_result_error"))]);
+static BASH_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("bash_code_execution_tool_result_error"))]);
 static BASH: Union = part("Content", By::Fit(&[&BASH_ERROR, &BASH_RAN]));
 
 static EDIT_ERROR: Shape = shape(&[
-    ("error_code", Words),
+    ("error_code", Named),
     ("type", Kind("text_editor_code_execution_tool_result_error")),
     ("error_message", Words),
 ]);
 static EDIT_VIEW: Shape = shape(&[
     ("content", Words),
-    ("file_type", Words),
+    ("file_type", Named),
     ("type", Kind("text_editor_code_execution_view_result")),
     ("num_lines", Whole),
     ("start_line", Whole),
@@ -225,15 +227,15 @@ static TOOL_NAMED: Shape = shape(&[("tool_name", Words), ("type", Kind("tool_ref
 static TOOLS_FOUND: Shape =
     shape(&[("tool_references", Many(&TOOL_NAMED)), ("type", Kind("tool_search_tool_search_result"))]);
 static TOOLS_ERROR: Shape =
-    shape(&[("error_code", Words), ("type", Kind("tool_search_tool_result_error")), ("error_message", Words)]);
+    shape(&[("error_code", Named), ("type", Kind("tool_search_tool_result_error")), ("error_message", Words)]);
 static TOOLS: Union = part("Content", By::Fit(&[&TOOLS_ERROR, &TOOLS_FOUND]));
 
 static ADVICE: Shape = shape(&[("text", Words), ("type", Kind("advisor_result")), ("stop_reason", Words)]);
 static ADVICE_SEALED: Shape =
     shape(&[("encrypted_content", Words), ("type", Kind("advisor_redacted_result")), ("stop_reason", Words)]);
-static ADVICE_ERROR: Shape = shape(&[("error_code", Words), ("type", Kind("advisor_tool_result_error"))]);
+static ADVICE_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("advisor_tool_result_error"))]);
 static ADVISED: Union = part("Content", By::Fit(&[&ADVICE_ERROR, &ADVICE, &ADVICE_SEALED]));
-static MODEL: Shape = shape(&[("model", Words)]);
+static MODEL: Shape = shape(&[("model", Named)]);
 
 static TEXT: Shape = shape(&[("text", Words), ("type", Kind("text")), ("citations", ManyOf(&CITATION))]);
 static THINKING: Shape = shape(&[("signature", Words), ("thinking", Words), ("type", Kind("thinking"))]);
@@ -249,7 +251,7 @@ static TOOL_USE: Shape = shape(&[
 static SERVER_USE: Shape = shape(&[
     ("id", Words),
     ("input", Any),
-    ("name", Words),
+    ("name", Named),
     ("type", Kind("server_tool_use")),
     ("caller", Of(&CALLER)),
 ]);
@@ -336,6 +338,44 @@ pub(crate) fn to_param(which: Which, value: &Element) -> Result<Element, String>
     }
 }
 
+/// A block that was kept, as the library sends it again: as it came, but that a word it has names of its own for is nothing
+/// where an object that holds nothing stands for it.
+pub(crate) fn sent_again(which: Which, value: &mut Element) {
+    if let (Some(shape), Element::Object(object)) = (block(which, kind(value)), value) {
+        unnamed(object, shape);
+    }
+}
+
+fn unnamed(object: &mut Object, shape: &Shape) {
+    for (key, holds) in shape.keys {
+        let Some(value) = object.get(key) else { continue };
+        let mut value = value.clone();
+        match (holds, &mut value) {
+            (Named, Element::Object(nothing)) if nothing.entries().next().is_none() => value = Element::Null,
+            (One(shape), Element::Object(object)) => unnamed(object, shape),
+            (Of(union), Element::Object(object)) => {
+                let kind = kind(&Element::Object(object.clone())).to_string();
+                let shape = match union.by {
+                    By::List(_, alone) => Some(alone),
+                    By::Kind(all) => found(all, &kind),
+                    By::Fit(all) => fitting(object, all),
+                };
+                if let Some(shape) = shape {
+                    unnamed(object, shape);
+                }
+            }
+            _ => continue,
+        }
+        object.put(*key, value);
+    }
+}
+
+/// The shape most of whose keys hold what they should, the first of them.
+fn fitting(object: &Object, all: &'static [&'static Shape]) -> Option<&'static Shape> {
+    let best = all.iter().map(|s| fit(object, s)).max().unwrap_or(0);
+    all.iter().find(|s| fit(object, s) == best).copied()
+}
+
 /// Whether the library knows a citation that comes on its own.
 ///
 /// # Errors
@@ -398,11 +438,7 @@ fn one_of(which: Which, value: &Element, union: &Union) -> Result<Element, Strin
             None => Err(refused()),
         },
         (By::Fit(all), Element::Object(object)) => {
-            let best = all.iter().map(|s| fit(object, s)).max().unwrap_or(0);
-            match all.iter().find(|s| fit(object, s) == best) {
-                Some(shape) => made(which, object, shape),
-                None => Err(refused()),
-            }
+            fitting(object, all).map_or_else(|| Err(refused()), |shape| made(which, object, shape))
         }
         _ => Err(refused()),
     }
@@ -413,7 +449,7 @@ fn fit(object: &Object, shape: &Shape) -> usize {
     let one = |(key, holds): &(&'static str, Holds)| -> usize {
         let Some(value) = object.get(key) else { return 0 };
         match (holds, value) {
-            (Words, Element::Primitive { is_string: true, .. }) => 1,
+            (Words | Named, Element::Primitive { is_string: true, .. }) => 1,
             (Kind(kind), Element::Primitive { content, is_string: true }) => usize::from(content == kind),
             (Whole, Element::Primitive { is_string: false, .. }) => usize::from(value.long_or_null().is_some()),
             (Yes, Element::Primitive { content, is_string: false }) => {

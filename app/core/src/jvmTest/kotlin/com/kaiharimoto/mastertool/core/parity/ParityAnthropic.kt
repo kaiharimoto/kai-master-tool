@@ -33,6 +33,13 @@ internal object ParityAnthropic {
         ParityLane("anthropic-stream", "com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models", streams()),
     )
 
+    /** [e] once for each word in it but a kind's, that word [odd] instead. */
+    private fun swapped(e: JsonElement, odd: JsonElement): List<JsonElement> = when (e) {
+        is JsonObject -> e.entries.filter { it.key != "type" }.flatMap { (k, v) -> swapped(v, odd).map { JsonObject(e + (k to it)) } }
+        is JsonArray -> e.indices.flatMap { i -> swapped(e[i], odd).map { JsonArray(e.take(i) + it + e.drop(i + 1)) } }
+        is JsonPrimitive -> if (e.isString) listOf(odd) else emptyList()
+    }
+
     private fun parsed(t: String) = Json.parseToJsonElement(t)
 
     /** Keys in order, so that two texts are one when they are equal JSON. */
@@ -146,6 +153,14 @@ internal object ParityAnthropic {
         ParityStir.documents("anthropic's kept blocks", listOf(THOUGHT, WEB, ADVISED)).forEachIndexed { i, j ->
             one(Asked("kept blocks shaken $i", "[${turn("ASSISTANT", words("Said."), opaque(if (i % 2 == 0) "anthropic" else "anthropic-beta", j))}]", advisor = if (i % 3 == 0) "claude-opus-5-5" else null))
         }
+        // Every word of every kind of block, an object in its place: the library reads some of its words as names of its own.
+        for ((i, k) in kinds.withIndex()) {
+            val block = runCatching { Json.parseToJsonElement(k) }.getOrNull() as? JsonObject ?: continue
+            for ((n, odd) in swapped(block, JsonObject(emptyMap())).withIndex()) for (beta in listOf(false, true))
+                one(Asked("an object for word $n of block $i, beta $beta", "[${turn("ASSISTANT", words("Said."), opaque(if (beta) "anthropic-beta" else "anthropic", "[$odd]"))}]", advisor = if (beta) "claude-opus-5-5" else null))
+        }
+        for ((n, odd) in listOf("{\"a\":1}", "[]", "[1]", "7", "true", "null", "\"\"", "\"odd\"", "{\"value\":\"web_search\"}", "[\"web_search\"]", "7.50").withIndex()) for (beta in listOf(false, true))
+            one(Asked("a search named another way $n, beta $beta", "[${turn("ASSISTANT", words("Said."), opaque(if (beta) "anthropic-beta" else "anthropic", "[{\"type\":\"server_tool_use\",\"id\":\"st_1\",\"name\":$odd,\"input\":{}},{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"st_1\",\"content\":{\"type\":\"web_search_tool_result_error\",\"error_code\":$odd}}]"))}]", advisor = if (beta) "claude-opus-5-5" else null))
     }
 
     // ---- What is answered --------------------------------------------------------------------------------------------
@@ -214,6 +229,7 @@ internal object ParityAnthropic {
         for ((i, k) in kinds.withIndex()) one("a block $i", whole(block(0, k), block(1, EMPTY, said(1, "After."))))
         for ((i, k) in kinds.take(12).withIndex()) one("words for a block $i", whole(block(0, k, said(0, "added"))))
         for ((i, k) in kinds.take(12).withIndex()) one("a thought for a block $i", whole(block(0, k, thought(0, "added"), sealed(0, "S"))))
+        for ((i, k) in kinds.withIndex()) (runCatching { parsed(k) }.getOrNull() as? JsonObject)?.let { swapped(it, JsonObject(emptyMap())) }?.forEachIndexed { n, odd -> one("an object for word $n of block $i", whole(block(0, "$odd"), block(1, EMPTY, said(1, "After.")))) }
         for ((i, k) in kinds.take(12).withIndex()) one("a citation for a block $i", whole(block(0, k, delta(0, cited))))
         for ((i, d) in listOf("""{"type":"made_up_delta","x":1}""", """{"type":"text_delta"}""", """{"type":"text_delta","text":null}""", """{"type":"text_delta","text":{"a":1}}""", """{"type":"citations_delta"}""", """{"type":"citations_delta","citation":{"type":"made_up"}}""", """{"type":"citations_delta","citation":7}""", """{"type":"signature_delta","signature":"S"}""", """{"type":"input_json_delta","partial_json":"{}"}""", """{"type":"input_json_delta"}""", "7", "null").withIndex()) one("a change $i", whole(block(0, EMPTY, delta(0, d), said(0, "x"))))
         for ((i, r) in listOf(null, "end_turn", "stop_sequence", "max_tokens", "tool_use", "pause_turn", "refusal", "model_context_window_exceeded", "made_up", "").withIndex()) { one("stopped $i, with words", whole(block(0, EMPTY, said(0, "x")), reason = r)); one("stopped $i, with none", whole(reason = r)); one("stopped $i, with a thought", whole(block(0, THINKS, thought(0, "x")), reason = r)) }

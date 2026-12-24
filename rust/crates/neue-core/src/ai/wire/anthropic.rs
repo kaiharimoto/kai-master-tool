@@ -6,7 +6,7 @@
 //!
 //! Parity lane: `anthropic-request`.
 
-use super::anthropic_blocks;
+use super::anthropic_blocks::{self, Which};
 use super::anthropic_models::{self, TooLarge};
 use super::{jackson, open_ai_chat};
 use crate::ai::advisor;
@@ -176,10 +176,17 @@ fn kept<'a>(turn: &'a ChatTurn, provider: &str) -> Option<&'a str> {
     })
 }
 
+fn again(which: Which, mut blocks: Vec<Element>) -> Vec<Element> {
+    for block in &mut blocks {
+        anthropic_blocks::sent_again(which, block);
+    }
+    blocks
+}
+
 fn advised_blocks(turn: &ChatTurn) -> Vec<Element> {
     let whole = kept(turn, advisor::PROVIDER).or_else(|| kept(turn, PROVIDER));
     match whole.map(jackson::read) {
-        Some(Ok(Some((Element::Array(blocks), _)))) => blocks,
+        Some(Ok(Some((Element::Array(blocks), _)))) => again(Which::Beta, blocks),
         _ => blocks(turn),
     }
 }
@@ -196,7 +203,7 @@ pub fn blocks(turn: &ChatTurn) -> Vec<Element> {
             Err(_) => None,
         };
         if let Some(whole) = whole.filter(|w| !w.contains(&Element::Null)) {
-            return whole;
+            return again(Which::Plain, whole);
         }
     }
     let text = |words: &str| obj([("text", s(words)), ("type", s("text"))]);

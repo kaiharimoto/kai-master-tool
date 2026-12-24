@@ -329,9 +329,12 @@ impl AnthropicStream {
             && self.takeover(begun)
         {
             // It names the model that served what follows.
-            let to = required(begun.as_object(), ("to", Element::as_object))?;
-            let model = required(Some(to), ("model", words))?.to_string();
-            self.message.begun()?.put("model", Element::string(model));
+            let to = required(begun.as_object(), ("to", Element::as_object));
+            let model = to.and_then(|to| required(Some(to), ("model", Some)));
+            // On the plain wire, which Kotlin's library knows no such block on, one that does not say so says nothing.
+            if self.which == Which::Beta || model.is_ok() {
+                self.message.begun()?.put("model", model?.clone());
+            }
         }
         if anthropic_blocks::kind(&value) != "content_block_delta" {
             return Ok(Vec::new());

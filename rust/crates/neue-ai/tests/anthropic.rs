@@ -328,6 +328,18 @@ fn an_answer_another_model_took_over_is_read() {
     }
 }
 
+/// A takeover that does not say who took over: the answer stands, by the model it began with.
+#[test]
+fn a_takeover_that_names_nobody_is_read() {
+    let begins = r#"{"type":"content_block_start","index":1,"content_block":{"type":"fallback"}}"#;
+    let ends = r#"{"type":"content_block_stop","index":1}"#;
+    let body = said(&[START, BLOCK, WORDS, CLOSE, begins, ends, WHY, STOP]);
+    let (at, _asked) = server(vec![answer("200 OK", &body)]);
+    let (all, _) = events_of(&at, &hi());
+    let Some(BackendEvent::Finished { turn: Some(turn), served, .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!((turn.text().as_str(), served.as_str()), ("Hello", "m-served"));
+}
+
 #[test]
 fn nobody_there_and_nowhere_to_ask() {
     let (said, _, again) = failure("http://127.0.0.1:1");
