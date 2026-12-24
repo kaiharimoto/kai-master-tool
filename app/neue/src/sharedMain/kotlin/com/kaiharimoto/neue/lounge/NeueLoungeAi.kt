@@ -56,9 +56,19 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
     private var kept: AiSpend? = readSpend()
 
     private fun readSpend(): AiSpend? = try {
-        FileToChange.read(spendFile, spendFile.name) { runCatching { json.decodeFromString(AiSpend.serializer(), it) }.getOrNull() ?: AiSpend() } ?: AiSpend()
+        FileToChange.read(spendFile, spendFile.name, { runCatching { json.decodeFromString(AiSpend.serializer(), it) }.getOrNull() ?: allSpent() }, tries = 1) ?: AiSpend()
     } catch (e: UnreadableFile) {
         null
+    }
+
+    /** For a file that says nothing this version knows: as if today's were spent, kept so, and tomorrow starts at nothing. */
+    private fun allSpent() = AiSpend(today(), Long.MAX_VALUE / 2).also(::keep)
+
+    private fun keep(spend: AiSpend) {
+        runCatching {
+            dir.mkdirs()
+            spendFile.writeText(json.encodeToString(AiSpend.serializer(), spend))
+        }
     }
 
     private fun spend(): AiSpend? = kept ?: readSpend()?.also { kept = it }
@@ -156,10 +166,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         // Spent under a cap that was read, so it is there: [unavailable] lets nobody ask otherwise.
         val spend = (spend() ?: return).add(today(), tokens)
         kept = spend
-        runCatching {
-            dir.mkdirs()
-            spendFile.writeText(json.encodeToString(AiSpend.serializer(), spend))
-        }
+        keep(spend)
     }
 
     override fun release(player: MatchPlayer) {

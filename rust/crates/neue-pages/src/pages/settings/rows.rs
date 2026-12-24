@@ -3,6 +3,10 @@
 //!
 //! A setting stands in the page's order with Kotlin's own words. One whose part has not been brought over keeps its place
 //! and its words, and says in its control's place that it is not here, with nothing to press.
+//!
+//! - [`assistant`]: Ai's own.
+
+pub(super) mod assistant;
 
 use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -142,7 +146,8 @@ const WHEN: &[When] = &[
     (SettingsTopic::CardTreatment, &["Foil follows the tilt"], touch),
     (SettingsTopic::Navigation, &["Index"], |app| !touch(app)),
     (SettingsTopic::Connections, &["Assistant"], |_| true),
-    (SettingsTopic::Connections, &["Thinking", "Advisor on connection"], connected),
+    (SettingsTopic::Connections, &["Thinking"], assistant::thinks),
+    (SettingsTopic::Connections, &["Advisor on connection"], assistant::advises),
     (SettingsTopic::Connections, &[], ai_on),
     (SettingsTopic::Permissions, &["Limit on connection"], connected),
     (SettingsTopic::Teaching, &["Cat mode", "Petting sounds"], |app| app.settings().ai.persona == "chessy"),
@@ -233,6 +238,11 @@ pub(super) fn listed(
         SettingsTopic::Navigation => sheet.navigation(),
         SettingsTopic::Pool => sheet.pool(),
         SettingsTopic::Pictures => sheet.pictures(),
+        SettingsTopic::Connections => sheet.connections(),
+        SettingsTopic::Permissions => sheet.permissions(),
+        SettingsTopic::Teaching => sheet.teaching(),
+        SettingsTopic::Memory => sheet.memory(),
+        SettingsTopic::Runs => sheet.runs(),
         SettingsTopic::Backups => sheet.backups(),
         SettingsTopic::Sync => sheet.sync(),
         SettingsTopic::Site => sheet.site(),
@@ -276,20 +286,35 @@ impl Sheet<'_> {
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
     pub(super) fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
+        self.noted(label, (help, None), whole, control);
+    }
+
+    /// Whether a setting's control stands under its words.
+    fn stacked(&self) -> bool {
+        (self.width as f32 / self.kit.density) < BESIDE
+    }
+
+    /// One setting, with a line of its own under its help (`detail`).
+    fn noted(&mut self, label: &str, (help, note): (&str, Option<&str>), whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         if self.setup {
             let label = kit.nu_text(label, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
-            let node = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
+            let row = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
             let pad = self.px(8.0);
-            self.rows.push(node.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
+            self.rows.push(row.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
             return;
         }
-        let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        let mut said = vec![kit.words(label, false, false), kit.words(help, false, true)];
+        if let Some(note) = note {
+            let note = kit.nu_text(note, Role::Label, kit.colors.ink, None, TextAlign::Left);
+            said.push(note.with(Modifier::Padding(0, self.px(8.0), 0, 0)));
+        }
+        let said = Node::column(0, Bias::START, said);
         // Its words are of this setting: a reader hears which before what each says.
         let control = control.is(Is::a(What::List).called(label));
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
-        let node = if (self.width as f32 / kit.density) < BESIDE {
+        let row = if self.stacked() {
             Node::column(self.px(8.0), Bias::START, vec![said, control]).with(padded)
         } else {
             let three = self.px((3 * grid.module + 2 * grid.gutter) as f32);
@@ -307,7 +332,7 @@ impl Sheet<'_> {
             outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
         self.labels.push(label.to_string());
-        self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
+        self.rows.push(row.outside(outside).named(format!("{ROW}{label}")));
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
@@ -621,15 +646,9 @@ impl Sheet<'_> {
     /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            let here = |sheet: &mut Self| {
-                sheet.swarm(label) || sheet.lab(label) || sheet.seminar(label) || (label == "Remote" && sheet.remote())
-            };
-            if shows(self.app, topic, label) && !here(self) {
+            if shows(self.app, topic, label) {
                 self.not_here(label, "");
             }
-        }
-        if topic == SettingsTopic::Runs {
-            self.trials();
         }
     }
 }
@@ -674,7 +693,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
     if let Some(took) = sync::chose(app, forms, name).or_else(|| site::chose(app, forms, name)) {
         return took;
     }
-    for switch in &SWITCHES {
+    for switch in SWITCHES.iter().chain(&assistant::SWITCHES) {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
             Some("on") => true,
@@ -687,7 +706,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         }
         return Outcome::done();
     }
-    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) {
+    if assistant::chose(app, forms, drawn, name) || operator::chose(app, drawn, name) || remote::chose(app, drawn, name)
+    {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
@@ -777,6 +797,7 @@ pub(super) fn opened(app: &mut App) {
 
 /// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
 pub(super) fn turned(app: &mut App) {
+    crate::ai::usage::forget(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }
