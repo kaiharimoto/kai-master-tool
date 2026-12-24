@@ -24,19 +24,19 @@ fn a_package_counts_where_its_exact_file_was_let_in_and_its_numbers_with_it() {
         let proven = proven.clone();
         move |path: &str| {
             let is = |of: String| path == of;
-            match () {
+            Ok(match () {
                 () if is(code_package::manifest("d")) => Some(format!(r#"{{"inUse":{in_use}}}"#)),
                 () if is(code_package::version("d", "odds", 1)) => Some(package.to_string()),
                 () if is(code_tools::admitted_path("d")) => Some(records.clone()),
                 () if is(ledger::path("d")) => Some(proven.clone()),
                 () => None,
-            }
+            })
         }
     };
     let own = code_tools::hash(PACKAGE);
     let here = deck(r#"{"odds":1}"#, PACKAGE, admitted(&own, true));
-    assert_eq!(code_mounts::mounted("d", &here), [code]);
-    assert_eq!(code_mounts::restaled("d", &here), None, "it stands as it was");
+    assert_eq!(code_mounts::mounted("d", &here), Ok(vec![code]));
+    assert_eq!(code_mounts::restaled("d", &here), Ok(None), "it stands as it was");
     for (why, gone) in [
         ("out of use", deck("{}", PACKAGE, admitted(&own, true))),
         ("a letter of its file changed", deck(r#"{"odds":1}"#, CHANGED, admitted(&own, true))),
@@ -47,10 +47,19 @@ fn a_package_counts_where_its_exact_file_was_let_in_and_its_numbers_with_it() {
         ),
         ("let in elsewhere", deck(r#"{"odds":1}"#, PACKAGE, "{}".to_string())),
     ] {
-        assert!(code_mounts::mounted("d", &gone).is_empty(), "{why}");
-        let next = code_mounts::restaled("d", &gone).unwrap_or_else(|| panic!("{why}: nothing went stale"));
+        assert!(code_mounts::mounted("d", &gone).is_ok_and(|all| all.is_empty()), "{why}");
+        let next =
+            code_mounts::restaled("d", &gone).expect("read").unwrap_or_else(|| panic!("{why}: nothing went stale"));
         assert_eq!(ledger::read(Some(&next))[0].status, Status::Stale, "{why}");
     }
-    assert!(code_mounts::mounted("d", &|_| None).is_empty());
-    assert_eq!(code_mounts::restaled("d", &|_| None), None, "a deck with no ledger has none written");
+    assert!(code_mounts::mounted("d", &|_| Ok(None)).is_ok_and(|all| all.is_empty()));
+    assert_eq!(code_mounts::restaled("d", &|_| Ok(None)), Ok(None), "a deck with no ledger has none written");
+    // Files that are there and do not read say nothing of what is in use: the numbers stand as they are.
+    let half =
+        |of: String| move |path: &str| here(path).map(|t| if path == of { t.map(|_| "{\"od".to_string()) } else { t });
+    assert!(code_mounts::restaled("d", &half(code_package::manifest("d"))).is_err());
+    let here = deck(r#"{"odds":1}"#, PACKAGE, admitted(&own, true));
+    let shut = |path: &str| if path == code_package::version("d", "odds", 1) { Err("held".into()) } else { here(path) };
+    assert_eq!(code_mounts::restaled("d", &shut), Err("held".to_string()));
+    assert!(code_mounts::restaled("d", &deck(r#"{"odds":1}"#, PACKAGE, "{\"od".to_string())).is_err());
 }

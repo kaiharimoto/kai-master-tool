@@ -54,6 +54,7 @@ pub struct Store {
     folder: &'static str,
 }
 
+/// Nothing is kept.
 impl Default for Store {
     fn default() -> Self {
         Store::new(None)
@@ -66,7 +67,7 @@ impl Store {
         Store::under(root, FOLDER)
     }
 
-    /// The same of another folder of the app's.
+    /// The files in another folder of the app's.
     pub fn under(root: Option<DataRoot>, folder: &'static str) -> Self {
         Store { root, folder }
     }

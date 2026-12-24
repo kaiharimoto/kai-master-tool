@@ -1237,6 +1237,13 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// A file inside the folder put in another's place in one step, the other gone: what [`DataRoot::write`] ends with, for a
+    /// file too long to be held whole, which was gathered beside it with [`DataRoot::append`].
+    pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        fs::rename(&from, &to).map_err(|error| io(&to, &error))
+    }
+
     /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
     /// is added is on the disk before this returns.
     pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {

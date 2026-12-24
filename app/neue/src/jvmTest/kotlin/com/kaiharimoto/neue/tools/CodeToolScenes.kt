@@ -74,7 +74,10 @@ object CodeToolScenes {
     private fun file(p: CodePackage) = "ai/${CodePaths.version(DECK, p.name, p.version)}" to CodeCodec.write(p)
     private val HELD = Admission.Gate("checked a second way", true, "its number is held to the app's own")
     private fun passed(critic: String, held: Boolean) = Admission(gates = listOfNotNull(HELD.takeIf { held }, Admission.Gate("decodes", true, "")), author = "example-large", critic = critic, at = BEGAN)
+    /** Kept as it is after a first conversation, which writes it. */
+    private val soul = "ai/SOUL.md" to "You are Ai. You like Fridays."
     private val library = (here + away).associate(::file) + mapOf(
+        soul,
         "ai/${CodePaths.manifest(DECK)}" to CodeCodec.write(CodeManifest(inUse = (here + away).associate { it.name to 1 } + mapOf("missing" to 2, "torn" to 1))),
         "ai/${CodePaths.version(DECK, "torn", 1)}" to "{\"name\":",
         "ai/${CodeTools.admittedPath(DECK)}" to CodeTools.writeAdmitted(here.associate { CodeTools.hash(CodeCodec.write(it)) to passed(if (it.name == "odds") "example-large" else "another", held = it.name == "odds") }),
@@ -115,6 +118,7 @@ object CodeToolScenes {
     private val proposing = Scene(
         "packages written from a world", decks, DECK, session = chat(), banlists = DeckToolScenes.banlists,
         files = mapOf(
+            soul,
             "ai/${Ledger.path(DECK)}" to Ledger.write(listOf(Proven("One in three.", listOf(Proof("code_run", "{}", "33%", BEGAN, deck = "x", code = "odds@1#0123456789ab"))))),
         ),
         calls = badly("code_propose", "name" to 4) + listOf(

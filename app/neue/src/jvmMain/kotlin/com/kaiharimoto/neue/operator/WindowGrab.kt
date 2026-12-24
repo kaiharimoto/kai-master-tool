@@ -1,9 +1,12 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.neue.kit.KeysShown
+import com.kaiharimoto.neue.kit.LocalKeysShown
 import com.kaiharimoto.neue.platform.MinimisedStop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,6 +45,11 @@ open class WindowCapture {
     /** Asked for: read in the draw, so a request makes the window draw again through the layer. */
     private var asked by mutableIntStateOf(0)
     @Volatile private var surfaces = 0
+
+    /** What on this window holds a key: covered in every picture of it, and withheld from its tree. */
+    internal val keys = KeysShown()
+    /** Where they stood in the frame recorded last. */
+    private var covered = emptyList<androidx.compose.ui.geometry.Rect>()
 
     /** The window drawn now, as a JPEG at most [maxWidth] wide. */
     suspend fun grab(maxWidth: Int): Result<ByteArray> = frame().mapCatching { JpegFit.fit(it, maxWidth) }
@@ -84,7 +92,7 @@ open class WindowCapture {
             if (asked == 0) return@LaunchedEffect
             withFrameNanos { }
             withFrameNanos { }
-            val picture = runCatching { Image.makeFromBitmap(layer.toImageBitmap().asSkiaBitmap()) }.getOrNull()
+            val picture = runCatching { JpegFit.covered(Image.makeFromBitmap(layer.toImageBitmap().asSkiaBitmap()), covered) }.getOrNull()
             // Let the window's layers go (docs/PERFORMANCE.md §1): recording the whole tree made this layer the parent of
             // every layer in it, and Compose never closes a released layer while a parent still holds it. Recorded empty,
             // it holds none, and a layer released since the grab is closed now instead of never.
@@ -96,12 +104,14 @@ open class WindowCapture {
             Modifier.fillMaxSize().drawWithContent {
                 if (asked > 0 && synchronized(waiting) { waiting.isNotEmpty() }) {
                     layer.record { this@drawWithContent.drawContent() }
+                    // Of this very frame, laid out before it was drawn.
+                    covered = keys.spots().map { it.at }
                     drawLayer(layer)
                 } else {
                     drawContent()
                 }
             },
-        ) { content() }
+        ) { CompositionLocalProvider(LocalKeysShown provides keys) { content() } }
     }
 
     private val WAIT_MS = 4_000L
@@ -109,6 +119,24 @@ open class WindowCapture {
 
 /** A picture as a JPEG at most so wide (`K.md` §3: 1280), its shape kept. */
 object JpegFit {
+    /** How far past its edge a key is covered: what is drawn there is smoothed into its neighbours. */
+    private const val EDGE = 4f
+
+    /** [image] with one flat grey box over each of [spots], before anything is cut from it, made smaller or compared. */
+    fun covered(image: Image, spots: List<androidx.compose.ui.geometry.Rect>): Image {
+        if (spots.isEmpty()) return image
+        val surface = Surface.makeRasterN32Premul(image.width, image.height)
+        surface.canvas.drawImage(image, 0f, 0f)
+        // In the picture handed on alone, never on the screen: cleared there, so that nothing under it is left at all.
+        spots.forEach {
+            surface.canvas.save()
+            surface.canvas.clipRect(Rect.makeLTRB(it.left - EDGE, it.top - EDGE, it.right + EDGE, it.bottom + EDGE))
+            surface.canvas.clear(org.jetbrains.skia.Color.makeRGB(128, 128, 128))
+            surface.canvas.restore()
+        }
+        return surface.makeImageSnapshot()
+    }
+
     fun fit(image: Image, maxWidth: Int, quality: Int = 85): ByteArray {
         val scale = if (image.width > maxWidth) maxWidth.toFloat() / image.width else 1f
         val w = (image.width * scale).toInt().coerceAtLeast(1)

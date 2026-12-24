@@ -461,7 +461,7 @@ fn own_skills(app: &App) -> Vec<Skill> {
 }
 
 /// `ai.skills()`: the app's own, each in Ai's version where it wrote one, and Ai's others.
-pub(super) fn all_skills(app: &App) -> Vec<Skill> {
+pub(crate) fn all_skills(app: &App) -> Vec<Skill> {
     skills::merge(&built_in_skills::up_to(PHASE), &own_skills(app))
 }
 
@@ -629,7 +629,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
 // ---- how full it is ------------------------------------------------------------------------------------------------
 
 /// `windowOf(connection)`: how much its model can read, in tokens, as the person said or by its name.
-pub(super) fn window_of(connection: &AiConnection) -> i32 {
+pub(crate) fn window_of(connection: &AiConnection) -> i32 {
     connection.window.filter(|w| *w > 0).unwrap_or_else(|| {
         let local = providers::by_id(Some(&connection.provider)).is_some_and(|p| p.kind == ConnectKind::Local);
         context_windows::of(&connection.provider, &connection.model, local)

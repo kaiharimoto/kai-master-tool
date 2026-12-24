@@ -12,7 +12,7 @@ publish.workspace = true
 testing = []
 
 # The record lock Java takes on Linux, the Mac and Android (`src/lock.rs`): the standard library has only `flock`.
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(all(unix, not(target_os = "emscripten")))'.dependencies]
 rustix = { workspace = true }
 
 [dev-dependencies]

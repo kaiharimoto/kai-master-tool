@@ -56,12 +56,15 @@ use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::effects::{Effects, goldfish_deck};
+use neue_pages::lab::Labs;
+use neue_pages::lounge::center::{self, Center};
 use neue_pages::mapper::Mappers;
 use neue_pages::mapper::series::{Field, Series};
 use neue_pages::mapper::training::Training;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
+use neue_pages::playbook_series::PlaybookSeries;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::render::Progress;
 use neue_pages::present::takes::{self, Rendering, Takes};
@@ -355,6 +358,38 @@ fn syncs(desk: &mut Desk) {
     sync::follow(desk.app());
 }
 
+/// A door that opens and nobody comes to.
+struct Door;
+
+impl center::Ways for Door {
+    fn open(&self, _: Arc<center::House>, _: u16, _: bool) -> Result<center::Opened, String> {
+        Ok(center::Opened { holds: Box::new(()), id: "a-door".into() })
+    }
+    fn tunnel(&self, _: center::Line, _: center::Ended) -> Result<(), String> {
+        Ok(())
+    }
+    fn release(&self) {}
+    fn installed(&self) -> bool {
+        false
+    }
+    fn lan(&self) -> Option<String> {
+        None
+    }
+    fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
+        |_| Err("nobody is outside".into())
+    }
+    fn chance(&self) -> fn() -> u64 {
+        || 7
+    }
+}
+
+fn opens_the_lounge(desk: &mut Desk) {
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    secrets.put(center::PASSCODE, "a hash").expect("kept");
+    center::opened_by(desk.app(), Box::new(Door), secrets);
+    desk.app().with(|center: &mut Center, app| center.open(app));
+}
+
 fn takes_the_site_down(desk: &mut Desk) {
     let state = r#"{"repo":"rowan/reeds","deck":"d1","title":"Rowing"}"#;
     desk.root.create_dir("site").expect("a folder");
@@ -471,7 +506,7 @@ struct Busy(usize, usize);
 fn works(desk: &mut Desk, tasks: usize, units: usize) {
     crews::runs(desk.app(), |_, _| {
         let busy = Arc::new(Busy(tasks, units));
-        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy) }
+        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy), learns: None }
     });
     let words = [(0, 2, "Heavy Swarm: 2 units at work"), (1, 0, "swarm c-1: 1 task at work")];
     let is = words.iter().find(|(t, u, _)| (*t, *u) == (tasks, units)).expect("one of them").2;
@@ -616,7 +651,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 26] = [
+const BEGUN: [(&str, Begins); 29] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -633,6 +668,7 @@ const BEGUN: [(&str, Begins); 26] = [
         });
     }),
     ("a goldfish run", deals),
+    ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -655,11 +691,13 @@ const BEGUN: [(&str, Begins); 26] = [
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
     ("simulated matches", plays_versions),
+    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
     }),
+    ("the Lounge is open", opens_the_lounge),
     ("a take recording or rendering", records),
     ("a take recording or rendering", renders),
     ("a backup", |desk| backups::back_up(desk.app())),
@@ -712,15 +750,12 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 9] = [
+const NOT_HERE: [(&str, Not); 6] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
     ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("a trial of the lab", Not::Named("Labs.kt")),
-    ("the playbook's series", Not::Named("PlaybookSeries.kt")),
     ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
-    ("the Lounge is open", Not::Named("LoungeCenter.kt")),
     ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
 ];
 

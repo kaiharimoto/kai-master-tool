@@ -29,6 +29,7 @@ internal class VideoPlay(
         var still = System.currentTimeMillis()
         var reached = 0.0
         var ended = false
+        var unanswered = false
         // not ambient: a chapter's video watched in the study's browser, bounded by its length and a stall
         while (System.currentTimeMillis() < limit) {
             // Taken first and looked after: whatever is of the next page is let go of.
@@ -38,7 +39,14 @@ internal class VideoPlay(
                 Turn(now, if (shoot) s.videoFrame(scale) else null, s.takeSound())
             }
             if (!here()) return Played(reached, ended = false, left = true)
+            // One turn a page does not answer, loading something, is asked again: an hour heard is not lost to it. Two are a fault.
+            if (turn.isFailure && !unanswered) {
+                unanswered = true
+                delay(turnMs)
+                continue
+            }
             val (now, shot, sound) = turn.getOrThrow()
+            unanswered = false
             sound.forEach(heard)
             if (now == null) break
             if (now.ended) { ended = true; break }

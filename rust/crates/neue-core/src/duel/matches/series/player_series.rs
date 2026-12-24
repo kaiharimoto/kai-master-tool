@@ -190,7 +190,7 @@ pub fn run(
     let own: Rc<[LineHint]> = lines.into();
     let handed: Lines = Rc::new(move |seat| if seat == 0 { own.to_vec() } else { Vec::new() });
     for deal in &plan.deals {
-        // Asked before each deal, told of each after.
+        // Asked before each deal and as it ends, told of each after.
         if watch(None) {
             return Ok((out, None));
         }
@@ -202,6 +202,10 @@ pub fn run(
         };
         let base = one(seats.base, None)?;
         let candidate = one(seats.candidate, Some(&handed))?;
+        // Stopped while it played, its searches were cut short: that deal is no deal, the last one's least of all.
+        if watch(None) {
+            return Ok((out, None));
+        }
         let paired = Paired { deal: *deal, base, candidate };
         out.push(paired);
         watch(Some(&paired));

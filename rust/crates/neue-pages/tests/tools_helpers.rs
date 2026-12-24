@@ -10,11 +10,12 @@ use std::time::Duration;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::chat::{ToolResult, ToolUse};
-use neue_core::ai::code::admission::{Admission, Gate};
+use neue_core::ai::code::admission::{self, Admission, Gate};
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::{code_reading, code_tools};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::evidence::evidence;
 use neue_core::ai::evidence::ledger::{self, Proven, Status};
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::json::{Element, Object, parse};
@@ -447,7 +448,24 @@ fn the_numbers_of_a_package_taken_back_are_stale() {
         ledger::read(Some(&room.kept(&ledger::path("made-up"))))[0].status
     };
     assert_eq!(undone(&mut room), Status::Checked, "it is in use still");
-    std::fs::remove_file(room.at(&code_package::manifest("made-up"))).expect("taken back");
+    // Files that are there and do not read just now say nothing of what is in use: not one opened, and not one half written.
+    let manifest = room.at(&code_package::manifest("made-up"));
+    let admitted = room.at(&code_tools::admitted_path("made-up"));
+    for file in [&manifest, &admitted, &room.at(&code_package::version("made-up", "odds", 1))] {
+        let stood = std::fs::read(file).expect("there");
+        std::fs::remove_file(file).expect("moved away");
+        std::fs::create_dir(file).expect("nothing that opens");
+        assert_eq!(undone(&mut room), Status::Checked, "{}", file.display());
+        std::fs::remove_dir(file).expect("gone again");
+        std::fs::write(file, stood).expect("put back");
+    }
+    for file in [&manifest, &admitted] {
+        let stood = std::fs::read(file).expect("there");
+        std::fs::write(file, &stood[..stood.len() / 2]).expect("half written");
+        assert_eq!(undone(&mut room), Status::Checked, "{}", file.display());
+        std::fs::write(file, stood).expect("put back");
+    }
+    std::fs::remove_file(manifest).expect("taken back");
     assert_eq!(undone(&mut room), Status::Stale);
 }
 
@@ -522,6 +540,42 @@ fn a_classifier_is_kept_as_a_reading_and_a_target_has_nowhere_to_go_yet() {
         room.said("code_propose", r#"{"path":"lab/board.js","name":"board","kind":"target","summary":"A board"}"#);
     assert!(!said.is_error, "{}", said.content);
     fails(&room.said("code_apply", r#"{"name":"board"}"#), "are not in this version of the app yet");
+}
+
+/// It answers its example with no number, and one for other arguments: every gate passes, and none saw it.
+#[test]
+fn a_number_nothing_checked_is_said_to_be_and_proves_nothing() {
+    let mut room = Room::with_code();
+    let shy = MAIN.replacen(
+        "var none =",
+        "if (args.as) return { lines: ['code ' + args.as], answer: null }; if (args.shy) return { lines: ['Give draws.'], answer: null }; var none =",
+        1,
+    );
+    assert_ne!(shy, MAIN);
+    room.package("odds", (&shy, TESTS));
+    let said = room.said(
+        "code_propose",
+        r#"{"path":"lab/odds.js","name":"odds","kind":"instrument","summary":"The chance of a card","example":"{\"shy\":1}"}"#,
+    );
+    assert!(!said.is_error && said.content.contains("Its numbers prove nothing yet"), "{}", said.content);
+    let ran = room.said("code_run", r#"{"name":"odds"}"#);
+    assert!(!ran.is_error && ran.content.starts_with(admission::ALONE), "{}", ran.content);
+    assert!(ran.content.contains("Answer: 0.33"), "{}", ran.content);
+    assert_eq!(evidence::code_of(&ran.content), "");
+    // What it proved before this rule is proved no longer once it is asked after.
+    let file = room.kept(&code_package::version("made-up", "odds", 1));
+    let code = format!("odds@1#{}", &code_tools::hash(&file)[..12]);
+    let proven = format!(
+        r#"[{{"entry":"33% in five.","proofs":[{{"tool":"code_run","input":"{{}}","code":"{code}"}}],"status":"CHECKED"}}]"#
+    );
+    let at = room.at(&ledger::path("made-up"));
+    std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
+    std::fs::write(at, proven).expect("written");
+    assert!(room.said("code_admit", r#"{"name":"odds"}"#).content.contains("already admitted"));
+    assert_eq!(ledger::read(Some(&room.kept(&ledger::path("made-up"))))[0].status, Status::Stale);
+    // One that prints another package's proof line is not heard at all.
+    let forged = room.said("code_run", r#"{"name":"odds","args":"{\"as\":\"other@1 #0123456789ab\"}"}"#);
+    fails(&forged, "printed a line only the app writes");
 }
 
 #[test]

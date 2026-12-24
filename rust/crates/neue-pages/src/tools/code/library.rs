@@ -60,6 +60,12 @@ impl Shelf {
         text
     }
 
+    /// The same, and why where it is there and could not be read.
+    pub fn known(&self, path: &str) -> Result<Option<String>, String> {
+        let text = self.read(path);
+        if self.unread.borrow().contains(path) { Err(files::unread(path)) } else { Ok(text) }
+    }
+
     /// The files of a folder of the app's, by their names.
     pub fn names(&self, folder: &str) -> Vec<String> {
         self.root.list(folder).unwrap_or_default()
@@ -406,7 +412,7 @@ pub(crate) type Classes = Vec<(String, String)>;
 
 /// The numbers of packages no longer in use made stale in the deck's ledger.
 pub(super) fn restale(files: &Shelf, deck: &str) -> Result<(), String> {
-    let next = code_mounts::restaled(deck, &|path| files.read(path));
+    let next = code_mounts::restaled(deck, &|path| files.known(path))?;
     next.map_or(Ok(()), |next| files.write(&ledger::path(deck), &next))
 }
 

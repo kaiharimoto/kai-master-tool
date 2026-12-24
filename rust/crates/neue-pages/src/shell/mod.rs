@@ -122,12 +122,18 @@ impl Default for Shell {
 
 /// Ai's first setup, which has the whole window while Ai is asked for and has no connection.
 fn first_setup(kit: &Kit, app: &App, window: (i32, i32)) -> Option<Node> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     crate::ai::hands::setting_up(app).then(|| crate::ai::setup::whole(kit, app, window))
 }
 
 /// What stands over the page `on`: a phone's whole panel while Ai is open, and a card opened large over whatever page is on
 /// show, whoever named it (the builder opens its own, but under that panel).
 fn over_page(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     let (phone, builder) = (crate::ai::hands::open(app) && app.builder.form.phone(), on == PageId::Builder);
     let panel = phone.then(|| panel::draw(kit, app, size, panel::Place::Phone { builder }));
     let viewer = (phone || !builder).then(|| crate::viewer::draw(kit, app, size));
@@ -137,9 +143,14 @@ fn over_page(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
 impl Shell {
     /// Every page, open on the builder.
     pub fn new() -> Self {
+        Shell::of(pages::all(), PageId::Builder)
+    }
+
+    /// A window of these pages, open on one of them.
+    pub(crate) fn of(pages: Vec<Box<dyn Page>>, on: PageId) -> Self {
         Shell {
-            pages: pages::all(),
-            on: PageId::Builder,
+            pages,
+            on,
             revealed: Revealed::NONE,
             held: false,
             folded: Cell::new(0),
@@ -227,13 +238,16 @@ impl Shell {
 
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
+        if app.guest {
+            return false;
+        }
         let folds = app.immersive() || !app.builder.form.phone();
         folds && !app.index_stands() && (self.revealed.left || self.held)
     }
 
     /// Whether the bar is out over the page, in immersive mode.
     fn bar_out(&self, app: &App) -> bool {
-        app.immersive() && self.revealed.top
+        app.immersive() && !app.guest && self.revealed.top
     }
 
     /// Immersive mode left, when it is on (`Main.kt`'s watch on the window's own placement).
@@ -313,7 +327,7 @@ impl Shell {
         let grid = tokens().grid;
         let page = self.shown();
         // A phone's bar is as tall as its two lines of words.
-        let phone = form.phone().then(|| bar::phone_bar(kit, app, page, width));
+        let phone = (form.phone() && !crate::GUESTS_ALONE).then(|| bar::phone_bar(kit, app, page, width));
         let tall = match &phone {
             Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
             None => kit.px(grid.bar as f32),
@@ -321,7 +335,8 @@ impl Shell {
         app.builder.zen.window.set((width as f32, height as f32));
         // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
         // and every card would jump.
-        let immersive = app.immersive();
+        // A friend's page in a browser is a page and nothing else, too.
+        let immersive = app.immersive() || app.guest;
         if immersive {
             self.folded.set(tall);
         }
@@ -347,6 +362,7 @@ impl Shell {
         let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
         let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
         let index = |tall: i32| match form {
+            _ if crate::GUESTS_ALONE => Node::space(),
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
             // Out over the page, a phone's index is a finger's strip.
             Form::Phone { .. } | Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
@@ -354,7 +370,11 @@ impl Shell {
         };
         let body = page.body(kit, app, room);
         let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
-        let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
+        let bar = match phone {
+            Some(bar) => bar,
+            None if crate::GUESTS_ALONE => Node::space(),
+            None => bar::title_bar(kit, app, page, room, width, stands),
+        };
         let middle = if beside + panel > 0 {
             // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
             let tall = height - top - tabs;
@@ -373,7 +393,7 @@ impl Shell {
         }
         if ime > 0 {
             column.push(Node::space().with(Modifier::Height(ime)));
-        } else if below > 0 {
+        } else if below > 0 && !crate::GUESTS_ALONE {
             column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
@@ -447,7 +467,10 @@ impl Shell {
         // drawn, found by the search before, and one still looked for changes nothing under it.
         let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
-        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
+        let quiet = matches!(
+            input,
+            Input::Moved(..) | Input::Left | Input::Lost | Input::Tick | Input::Wheel(_) | Input::Holding(_)
+        );
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
         let mut outcome = match self.rests(app, drawn, input, time) {
@@ -455,6 +478,8 @@ impl Shell {
             None => self.hears(app, drawn, input, time),
         };
         self.follow(app, drawn, time, &mut outcome);
+        crate::seminars::follow(app);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         // What stands over the page is between the pointer and its cards.
         let lit = match input {
             Input::Finger(finger) if finger.phase == FingerPhase::Moved => Some((finger.x, finger.y)),
@@ -485,6 +510,7 @@ impl Shell {
             Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
             Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
             Input::Left => self.left(app, drawn, time),
+            Input::Lost => self.lost(app, drawn, time),
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
@@ -509,10 +535,15 @@ impl Shell {
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 // A line made again turns to the duel's page, whichever is on show.
                 outcome.redraw |= crate::mapper::follow(app);
+                outcome.redraw |= crate::lounge::center::hear(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
+                outcome.redraw |= crate::study::hear(app);
+                outcome.redraw |= crate::lab::hear(app);
+                outcome.redraw |= crate::playbook_series::hear(app);
+                outcome.redraw |= crate::seminars::hear(app);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
                 // And so does an answer arrive.

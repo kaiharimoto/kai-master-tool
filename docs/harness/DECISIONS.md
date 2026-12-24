@@ -865,3 +865,15 @@ decisions are at the top of each section, each with its date (UTC).
   deleted on it since would return.
 - **Every Rust build is held to what the newest Kotlin releases store** (`cargo xtask stored --against`), in `rust.yml` and in the
   release's own workflow.
+- **`watch_video` is answered once**, by the World's builder's way (`tools/helpers.rs`), which a stop can end. The study's session had
+  written its own; it is not in the tree.
+- **The host's look through their own Deck in the Lounge goes in switched on**, as a commit of its own, and the log tells the other
+  player. Reviewer A holds it to be right.
+- **A number vouches only where the package's own example answered a number** that a test holds to the app's own maths. Else the guide
+  says it was not checked a second way.
+- **No tag of somebody else's is trusted in what builds a release**: the outside actions and Emscripten's tools stand by their commit,
+  each compared with the commit CI's logs name for the tag, and every installer is held to the sum its own job handed on.
+- **Nothing answered Ai's panel on a phone in Rust**, and no session had it. It is R7.8h now. The windows of the study and of the lab
+  stood apart from what they begin: R7.8i and R7.8j.
+- **Zen on a very large screen without a graphics card stays slow for now** (B703, 5 to 6 frames a second at 3840 by 2160). Buttons
+  with nothing behind them come first.

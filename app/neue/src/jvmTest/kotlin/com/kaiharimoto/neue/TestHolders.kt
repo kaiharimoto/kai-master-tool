@@ -128,14 +128,14 @@ internal object TestHolders {
         /** The pool, when it is another than the seeded one (the tools' fixture: made-up cards alone). */
         cards: List<Card>? = null,
         clock: () -> Long = System::currentTimeMillis,
-        /** What is stored before the app opens on it. */
-        fill: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
         picked: ImportedFile? = null,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
         unread: Unread = Unread.NOWHERE,
         under: (MasterToolDatabase) -> Unit = {},
+        /** What is stored before the app opens on it: last, for the tests that hand it as they call. */
+        fill: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
     ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         opened(driver)

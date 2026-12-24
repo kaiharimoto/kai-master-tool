@@ -178,6 +178,16 @@ object DecisionLaw {
     }
 
     /**
+     * The law's answer when [source], a record it judges by, is there and does not read: what kai decided is not known, so
+     * [doing] is kai's until it reads. Never taken for a record that holds nothing.
+     */
+    fun unread(source: String, doing: String): OperatorLock.Refusal = OperatorLock.Refusal(
+        OperatorCodes.LAW,
+        "Whether $doing would reverse a decision of kai's is not known: ${OneLine.of(source)} is there and could not be read. " +
+            "Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note).",
+    )
+
+    /**
      * Heavy Swarm: deciding [draft] to [to] (a journal outcome's word) when its standing decision is kai's, recent and
      * different. [decisions] are the campaign's ([DecisionLog.swarm]), in journal order.
      */
@@ -307,7 +317,10 @@ object ClaudeSettings {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     fun read(text: String?): List<SettingChange> =
-        text?.let { runCatching { json.decodeFromString(Doc.serializer(), it).changes }.getOrNull() }.orEmpty()
+        text?.let(::known).orEmpty()
+
+    /** The changes [text] holds; null where it says nothing this version can read. */
+    fun known(text: String): List<SettingChange>? = runCatching { json.decodeFromString(Doc.serializer(), text).changes }.getOrNull()
 
     /** [kept] with [added], each older than the window let go. */
     fun write(kept: List<SettingChange>, added: List<SettingChange>, now: Long): String =

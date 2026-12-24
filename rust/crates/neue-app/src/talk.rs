@@ -65,15 +65,6 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     let runs = crews::runs(app, &root, (&talks, &traces), &models);
     app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
     scores::asked(app, models.clone(), traces.clone());
-    let makes = models.clone();
-    judged_by(
-        app,
-        Arc::new(Judge(Critic {
-            models: Box::new(move |connection, served, stop| makes.backend(connection, served, stop)),
-            traces: traces.clone(),
-            version: VERSION.to_string(),
-        })),
-    );
     let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
     app.with(|ai: &mut AiState, _| {
         ai.reaches(Arc::new(machine::Here), Some(secrets));

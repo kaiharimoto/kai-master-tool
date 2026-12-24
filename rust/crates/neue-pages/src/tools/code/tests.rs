@@ -271,7 +271,7 @@ fn a_number_nothing_checked_is_said_to_be_and_proves_nothing() {
         ran.summary
     );
     assert_eq!(evidence::code_of(&ran.content), "");
-    assert!(code_mounts::mounted(DECK, &|path| b.shelf.read(path)).is_empty());
+    assert!(code_mounts::mounted(DECK, &|path| b.shelf.known(path)).expect("read").is_empty());
     // What it proved before this rule is proved no longer once it is asked after.
     let text = b.shelf.read(&code_package::version(DECK, "odds", 1)).expect("written");
     let code = format!("odds@1#{}", code_mounts::short(&text));
@@ -358,7 +358,7 @@ fn who_wrote_it_and_who_judged_it_are_kept_and_the_same_model_is_said() {
 fn a_new_version_makes_the_old_ones_numbers_stale() {
     let b = Bench::new();
     b.propose("odds", "instrument", MAIN, TESTS, "");
-    let code = code_mounts::mounted(DECK, &|path| b.shelf.read(path)).remove(0);
+    let code = code_mounts::mounted(DECK, &|path| b.shelf.known(path)).expect("read").remove(0);
     let proven = format!(
         r#"[{{"entry":"One in three.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"33%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
     );

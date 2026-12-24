@@ -296,6 +296,9 @@ struct Combos {
 
 /// Opens it, once, over the duel whose holder is `duels`.
 pub(super) fn open(app: &mut App, duels: &Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }

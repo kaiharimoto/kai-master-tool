@@ -1061,6 +1061,10 @@ impl Page for World {
                         page.scrubs(app, w, drawn);
                     }
                 }
+                Input::Lost => {
+                    page.hands.cancel(w);
+                    outcome.redraw = true;
+                }
                 Input::Pressed(x, y, _, _) => {
                     page.hands.down(w, drawn, ((x, y), None, time));
                     outcome = Outcome::done();
