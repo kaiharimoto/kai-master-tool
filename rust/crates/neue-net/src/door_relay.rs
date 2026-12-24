@@ -72,6 +72,14 @@ struct Secure {
     tls: Mutex<ClientConnection>,
 }
 
+impl Secure {
+    fn over(under: TcpStream, config: ClientConfig, name: ServerName<'static>, until: Instant) -> io::Result<Self> {
+        let mut tls = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
+        shake(&mut tls, &under, until)?;
+        Ok(Self { under, tls: Mutex::new(tls) })
+    }
+}
+
 impl Carries for Secure {
     fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
         let until = Instant::now() + within;
@@ -204,8 +212,9 @@ impl Frames {
                 PING => self.put(PONG, &body, within)?,
                 PONG => {}
                 CLOSE => {
+                    // Whatever is said after a goodbye is not looked at.
+                    came.raw.clear();
                     came.over = true;
-                    return Ok(());
                 }
                 // Words are no part of a handshake.
                 _ => return Err(io::ErrorKind::InvalidData.into()),
@@ -290,9 +299,7 @@ fn secured(at: &Address, under: TcpStream, until: Instant) -> io::Result<Box<dyn
         .map_err(io::Error::other)?
         .with_no_client_auth();
     let name = ServerName::try_from(at.host.clone()).map_err(io::Error::other)?;
-    let mut tls = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
-    shake(&mut tls, &under, until)?;
-    Ok(Box::new(Secure { under, tls: Mutex::new(tls) }))
+    Ok(Box::new(Secure::over(under, config, name, until)?))
 }
 
 /// How long neither end may say anything before what carries them ends: longer than the desk lets a phone be silent.
@@ -442,5 +449,146 @@ mod tests {
         let theirs = frame(true, BINARY, b"abc").expect("made");
         assert_eq!(first(true, &theirs).expect("one"), Some((BINARY, 6, 9)));
         assert!(first(false, &theirs).is_err() && first(true, &frame(false, BINARY, b"abc").expect("made")).is_err());
+    }
+
+    /// What is under the frames: what comes, a piece at a time, and what was written.
+    #[derive(Default)]
+    struct Wire(Mutex<Vec<Vec<u8>>>, Arc<Mutex<Vec<u8>>>);
+
+    impl Carries for Wire {
+        fn read(&self, into: &mut [u8], _: Duration) -> io::Result<usize> {
+            let mut pieces = held(&self.0);
+            if pieces.is_empty() {
+                return Ok(0);
+            }
+            let piece = pieces.remove(0);
+            into[..piece.len()].copy_from_slice(&piece);
+            Ok(piece.len())
+        }
+
+        fn write(&self, from: &[u8], _: Duration) -> io::Result<usize> {
+            held(&self.1).extend_from_slice(from);
+            Ok(from.len())
+        }
+
+        fn shut(&self) {}
+    }
+
+    fn frames(phone: bool, pieces: &[&[u8]]) -> (Frames, Arc<Mutex<Vec<u8>>>) {
+        let wire = Wire(Mutex::new(pieces.iter().map(|p| p.to_vec()).collect()), Arc::default());
+        let wrote = Arc::clone(&wire.1);
+        (Frames { phone, under: Box::new(wire), came: Mutex::default(), writes: Mutex::new(()) }, wrote)
+    }
+
+    fn all(frames: &Frames) -> io::Result<Vec<u8>> {
+        let (mut out, mut two) = (Vec::new(), [0; 2]);
+        loop {
+            match Carries::read(frames, &mut two, Duration::from_secs(1))? {
+                0 => return Ok(out),
+                n => out.extend_from_slice(&two[..n]),
+            }
+        }
+    }
+
+    /// The standard's own bytes, as a door or a proxy before it writes them.
+    #[test]
+    fn a_ping_is_answered_and_a_message_in_pieces_is_one() {
+        // A ping, a pong, a message in two frames cut across the reads, and a close with a frame after it.
+        let pieces: [&[u8]; 3] =
+            [&[0x89, 2, b'h', b'i', 0x8a, 0, 0x02, 3, 1, 2], &[3, 0x80, 1], &[4, 0x88, 2, 0x03, 0xe8, 0x82, 1, 9]];
+        let (phone, wrote) = frames(true, &pieces);
+        assert_eq!(all(&phone).expect("read"), [1, 2, 3, 4]);
+        let pong = std::mem::take(&mut *held(&wrote));
+        assert_eq!((&pong[..2], pong.len()), (&[0x8a, 0x82][..], 8));
+        assert_eq!([pong[6] ^ pong[2], pong[7] ^ pong[3]], *b"hi");
+        phone.shut();
+        let close = held(&wrote).clone();
+        assert_eq!((&close[..2], [close[6] ^ close[2], close[7] ^ close[3]]), (&[0x88, 0x82][..], [0x03, 0xe8]));
+        // The door's own end says the same unmasked.
+        let (door, wrote) = frames(false, &[&[0x82, 0x81, 1, 1, 1, 1, 8]]);
+        assert_eq!(all(&door).expect("read"), [9]);
+        door.shut();
+        assert_eq!(*held(&wrote), [0x88, 2, 0x03, 0xe8]);
+    }
+
+    #[test]
+    fn what_is_no_part_of_a_handshake_ends_it() {
+        for not in [&[0x81, 1, b'x'][..], &[0x83, 0], &[0xc2, 0], &[0x82, 0x80, 0, 0, 0, 0], &[0x89, 126, 0, 126]] {
+            assert!(all(&frames(true, &[not]).0).is_err(), "{not:?}");
+        }
+        assert!(all(&frames(false, &[&[0x82, 1, 9]]).0).is_err(), "a phone's is masked");
+        let long = [0x82, 127, 0, 0, 0, 0, 0, 0x10, 0, 1];
+        assert!(all(&frames(true, &[&long]).0).is_err(), "never a frame of any length");
+    }
+
+    /// A door over TLS, as every one on the internet is: `does` is the door, once it has shaken hands.
+    fn secure(
+        does: impl FnOnce(rustls::StreamOwned<rustls::ServerConnection, TcpStream>) + Send + 'static,
+    ) -> (Secure, std::thread::JoinHandle<()>) {
+        let who = |name| Arc::new(identity::Identity::make(name, 0).expect("made"));
+        let (door, phone) = (who("A door"), who("A phone"));
+        let print = identity::fingerprint(identity::Signs::certificate(&*door));
+        let theirs = identity::desk_end(door, Box::new(|_| true), Box::new(|| false)).expect("a door");
+        let ours = identity::phone_end(phone, &print).expect("a phone");
+        let listens = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let at = listens.local_addr().expect("its address");
+        let runs = std::thread::spawn(move || {
+            let (socket, _) = listens.accept().expect("a phone");
+            let tls = rustls::ServerConnection::new(Arc::new(theirs)).expect("an end");
+            let mut both = rustls::StreamOwned::new(tls, socket);
+            while both.conn.is_handshaking() {
+                both.conn.complete_io(&mut both.sock).expect("shaken");
+            }
+            does(both);
+        });
+        let under = TcpStream::connect(at).expect("there");
+        let until = Instant::now() + Duration::from_secs(10);
+        (Secure::over(under, ours, ServerName::from(at.ip()), until).expect("shaken"), runs)
+    }
+
+    const SOON: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn what_the_door_carries_goes_over_its_own_tls_both_ways() {
+        let long: Vec<u8> = (0..200_000_u32).map(|n| n as u8).collect();
+        let sent = long.clone();
+        let (phone, door) = secure(move |mut both| {
+            let mut came = vec![0; sent.len()];
+            both.read_exact(&mut came).expect("all of it");
+            assert!(came == sent);
+            both.write_all(&came).and_then(|()| both.flush()).expect("said");
+            both.conn.send_close_notify();
+            both.flush().expect("goodbye");
+        });
+        Until(&phone, Instant::now() + SOON).write_all(&long).expect("written");
+        let mut back = Vec::new();
+        let mut chunk = [0; 5000];
+        loop {
+            match Carries::read(&phone, &mut chunk, SOON).expect("read") {
+                0 => break,
+                n => back.extend_from_slice(&chunk[..n]),
+            }
+        }
+        assert!(back == long);
+        door.join().expect("no complaint");
+    }
+
+    #[test]
+    fn a_door_that_goes_or_says_nothing_or_nonsense_is_known_for_it() {
+        let (go, waits) = std::sync::mpsc::channel::<()>();
+        let (phone, door) = secure(move |both| {
+            waits.recv().expect("told");
+            drop(both);
+        });
+        let began = Instant::now();
+        let late = Carries::read(&phone, &mut [0; 8], Duration::from_millis(100)).expect_err("nothing yet");
+        assert!(crate::line::late(&late) && began.elapsed() < Duration::from_secs(1));
+        go.send(()).expect("told");
+        assert_eq!(Carries::read(&phone, &mut [0; 8], SOON).expect("only gone"), 0);
+        door.join().expect("no complaint");
+
+        let (phone, door) = secure(|mut both| both.sock.write_all(b"HTTP/1.1 502 Oh\r\n\r\n").expect("said"));
+        assert!(Carries::read(&phone, &mut [0; 8], SOON).is_err());
+        door.join().expect("no complaint");
     }
 }

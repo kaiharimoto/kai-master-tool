@@ -411,6 +411,31 @@ fn a_closed_remote_follows_a_run_and_says_its_question_and_its_end() {
     assert!(!one.pocket.awake.load(Ordering::SeqCst) && noticed("run:c1") == 1);
 }
 
+/// Opened again while a run goes, it is on the screen: nothing more is notified, and the line stays when the run is over.
+#[test]
+fn a_remote_opened_again_is_watched_and_not_notified() {
+    let one = One::paired();
+    let crew = |over: bool| Crew {
+        conversation: "c1".into(),
+        title: "Study the deck".into(),
+        tasks: Vec::new(),
+        over,
+        limit: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew(false)];
+    one.phone.watched();
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    one.phone.closed();
+    assert!(one.pocket.awake.load(Ordering::SeqCst) && !one.phone.seen().watching);
+    one.phone.watched();
+    assert!(!one.pocket.awake.load(Ordering::SeqCst) && one.phone.seen().watching);
+    held(&one.told.feed).crews = vec![crew(true)];
+    eventually("its end on the screen", || one.phone.seen().feed.is_some_and(|f| f.crews[0].over));
+    thread::sleep(Duration::from_millis(100));
+    assert!(one.phone.seen().connected && held(&one.pocket.noticed).is_empty());
+}
+
 /// Closed while nothing goes, the line is let go of; and while the owner thinks, at once, with nothing sent.
 #[test]
 fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
