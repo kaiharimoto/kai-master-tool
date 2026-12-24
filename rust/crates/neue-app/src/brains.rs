@@ -1,0 +1,312 @@
+//! Sleep and Heavy Swarm over this window: what they ask of the app ([`sleep::Home`], [`swarm::Home`]), and what the page asks
+//! of them ([`Sleeps`], [`Campaigns`]).
+
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use neue_ai::sleep::batches::{self, Batches};
+use neue_ai::sleep::{self, Learning, Sleep};
+use neue_ai::swarm::review::Said;
+use neue_ai::swarm::{self, Checked, Local, Swarms};
+use neue_core::ai::brain::brain_checks::BrainCheck;
+use neue_core::ai::brain::sleep::sleep::SleepRecord;
+use neue_core::ai::playbook::playbook::{Play, Playbook};
+use neue_core::ai::playbook::playbook_edits;
+use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+use neue_core::ai::swarm::rate::parts::WebDeck;
+use neue_core::kotlin;
+use neue_core::stored::generated::AiConnection;
+use neue_host::awake::KeepAwake;
+use neue_net::live::Stop;
+use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
+use neue_pages::ai::setup::secret_name;
+use neue_pages::brain_work;
+use neue_pages::reader::shelf;
+use neue_pages::shell::BookLock;
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+use super::crashes;
+
+/// What a campaign holds this computer awake for, as the system shows it.
+const AWAKE: &str = "A Heavy Swarm campaign is running";
+
+/// What Sleep and Heavy Swarm ask of the app, from threads of their own.
+pub struct Brains {
+    pub wishes: Wishes,
+    pub beat: Beat,
+    pub root: DataRoot,
+    pub secrets: Secrets,
+    pub books: BookLock,
+    pub zone: fn(i64) -> i64,
+    awake: Mutex<KeepAwake>,
+}
+
+impl Brains {
+    pub fn new(
+        (wishes, beat): (Wishes, Beat),
+        root: DataRoot,
+        secrets: Secrets,
+        books: BookLock,
+        zone: fn(i64) -> i64,
+    ) -> Self {
+        Self { wishes, beat, root, secrets, books, zone, awake: Mutex::default() }
+    }
+
+    fn awake(&self) -> std::sync::MutexGuard<'_, KeepAwake> {
+        self.awake.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl sleep::Home for Brains {
+    fn brain(&self, deck: &str) -> Option<sleep::Brain> {
+        let brain_work::Brain { book, guide, ledger, checks, items } = brain_work::read(&self.wishes, deck)?;
+        Some(sleep::Brain { book, guide, ledger, checks, items })
+    }
+
+    fn open_print(&self, deck: &str) -> String {
+        brain_work::open_print(&self.wishes, deck)
+    }
+
+    fn measure(&self, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
+        brain_work::measure(&self.wishes, deck, stale)
+    }
+
+    /// No course is studied in this version yet.
+    fn learning(&self, deck: &str) -> Option<Learning> {
+        brain_work::tuning(&self.wishes, deck).then_some(Learning::Tuning)
+    }
+
+    fn save(&self, book: &Playbook) -> Result<(), String> {
+        brain_work::save(&self.wishes, &self.root, book)
+    }
+
+    fn batches(&self, connection: &AiConnection, stop: &Stop) -> Option<Box<dyn Batches>> {
+        let key = self.secrets.look(&secret_name(&connection.id)).ok()?.filter(|key| !kotlin::is_blank(key));
+        batches::of(connection, key.as_deref(), stop)
+    }
+
+    /// Only a phone's screen is kept on for a sleep.
+    fn awake(&self, _: Option<(&str, &str)>) {}
+}
+
+impl swarm::Home for Brains {
+    fn check(&self, deck: &str, lines: &[String]) -> Checked {
+        Checked { refused: brain_work::check(&self.wishes, deck, lines) }
+    }
+
+    /// Nothing else runs the engine for long in this version yet.
+    fn engine_busy(&self) -> bool {
+        false
+    }
+
+    /// No exam is sat in this version yet.
+    fn sitting(&self, _: &str) -> bool {
+        false
+    }
+
+    fn held_out(&self, _: &str, reference: &str) -> bool {
+        brain_work::held_out(&self.wishes, reference)
+    }
+
+    fn web(&self, deck: &str) -> Vec<WebDeck> {
+        brain_work::web(&self.wishes, deck)
+    }
+
+    fn deck_name(&self, deck: &str) -> Option<String> {
+        brain_work::deck_name(&self.wishes, deck)
+    }
+
+    fn card(&self, name: &str) -> Option<(String, String)> {
+        brain_work::card(&self.wishes, name)
+    }
+
+    fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String {
+        brain_work::correct(&self.wishes, deck, draft)
+    }
+
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        self.books.with(step);
+    }
+
+    fn book_changed(&self) {
+        self.wishes.make(Wish::Does(Box::new(shelf::changed)));
+    }
+
+    fn local(&self, at: i64) -> Local {
+        Local::of(at, (self.zone)(at))
+    }
+
+    /// The paired series come with the ladder.
+    fn series(&self) -> Option<Arc<dyn swarm::Series>> {
+        None
+    }
+
+    fn hold_awake(&self) -> Option<String> {
+        self.awake().hold(AWAKE).err()
+    }
+
+    fn release_awake(&self) {
+        self.awake().release();
+    }
+
+    /// The preview never starts itself: the app the person has does.
+    fn login_start(&self, on: bool) -> Option<String> {
+        on.then(|| "Starting at login is not in this version yet.".to_string())
+    }
+
+    fn login_start_is(&self, on: bool) {
+        self.wishes.make(Wish::Does(Box::new(move |app| app.update_settings(|s| s.ai.swarm_login_start = on))));
+    }
+
+    fn note(&self, words: &str) {
+        crashes::event(&format!("heavy-swarm: {words}"));
+    }
+
+    fn changed(&self) {
+        self.beat.changed();
+        self.wishes.make(Wish::Does(Box::new(neue_pages::ai::swarm::campaigns::reread)));
+    }
+}
+
+/// Sleep, as a deck's brain asks it.
+pub struct Asleep {
+    pub sleep: Sleep,
+    pub wishes: Wishes,
+    /// What ends the ones that ask a model, by their decks.
+    pub going: Mutex<Vec<(String, Stop)>>,
+}
+
+impl Asleep {
+    fn going(&self) -> std::sync::MutexGuard<'_, Vec<(String, Stop)>> {
+        self.going.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `does`, ended by [`Sleeps::stop`] on its deck.
+    fn until_stopped<T>(&self, deck: &str, does: impl FnOnce(&Stop) -> T) -> T {
+        let stop = Stop::new();
+        self.going().push((deck.to_string(), stop.clone()));
+        let done = does(&stop);
+        self.going().retain(|(of, own)| of != deck || !own.stopped());
+        done
+    }
+
+    fn profile(&self) -> neue_core::stored::generated::SleepProfile {
+        self.wishes.seen().prefs.map_or_else(|| neue_core::kotlinx::constant("{}"), |prefs| prefs.sleep.clone())
+    }
+}
+
+impl Sleeps for Asleep {
+    fn connected(&self) -> bool {
+        self.sleep.connection(&self.profile()).is_some()
+    }
+
+    fn stop(&self, deck: &str) {
+        for (_, stop) in self.going().iter().filter(|(of, _)| of == deck) {
+            stop.stop();
+        }
+    }
+
+    fn sleeps(&self, deck: &str) -> Vec<SleepRecord> {
+        self.sleep.sleeps(deck)
+    }
+
+    fn resume(&self, deck: &str) -> Result<Option<SleepRecord>, String> {
+        self.sleep.resume(deck, &Stop::new())
+    }
+
+    fn suggestion(&self, deck: &str) -> Option<String> {
+        self.sleep.suggestion(deck)
+    }
+
+    fn light(&self, deck: &str) -> Result<SleepRecord, String> {
+        self.sleep.light(deck)
+    }
+
+    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
+        self.until_stopped(deck, |stop| self.sleep.with_ai(deck, minutes, &self.profile(), stop))
+    }
+
+    fn estimate(&self, deck: &str) -> String {
+        self.sleep.deep_estimate(deck)
+    }
+
+    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
+        self.until_stopped(deck, |stop| self.sleep.deep(deck, minutes, &self.profile(), stop))
+    }
+
+    fn decide(&self, deck: &str, n: i32, op: i32, keep: bool) -> Result<SleepRecord, String> {
+        self.sleep.decide(deck, n, op, keep)
+    }
+}
+
+/// Heavy Swarm, made when it is first wanted: with its switch off nothing of it is built.
+pub struct Standing {
+    pub made: Arc<OnceLock<Swarms>>,
+    pub makes: Box<dyn Fn() -> Swarms + Send + Sync>,
+}
+
+impl Standing {
+    fn swarms(&self) -> &Swarms {
+        self.made.get_or_init(|| (self.makes)())
+    }
+}
+
+impl Campaigns for Standing {
+    fn last_unit(&self) -> String {
+        self.made.get().map(Swarms::last_unit).unwrap_or_default()
+    }
+
+    fn at_work(&self) -> usize {
+        self.made.get().map_or(0, Swarms::at_work)
+    }
+
+    fn awake_why(&self) -> Option<String> {
+        self.made.get().and_then(Swarms::awake_why)
+    }
+
+    fn study_line(&self, deck: &str) {
+        self.swarms().study_line(deck, "");
+    }
+
+    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
+        self.swarms().start((deck, "", name), Some(decides), Some(writes)).map(|_| ())
+    }
+
+    fn pause(&self, campaign: &str) -> Result<(), String> {
+        self.swarms().pause(campaign)
+    }
+
+    fn go_on(&self, campaign: &str) -> Result<(), String> {
+        self.swarms().go_on(campaign)
+    }
+
+    fn stop(&self, campaign: &str) -> Result<(), String> {
+        self.swarms().stop(campaign)
+    }
+
+    fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String {
+        let to = if keep { JournalOutcome::Kept } else { JournalOutcome::Undone };
+        let by = Said { device: neue_core::ai::swarm::keep::keep_journal::DESK, why: "", sampled: false };
+        let said = self.swarms().reverse((campaign, n), to, by, None, &Stop::new());
+        said.unwrap_or_else(|_| "Stopped.".to_string())
+    }
+
+    fn agree(&self, campaign: &str, n: i32) -> Result<(), String> {
+        self.swarms().agree(campaign, n, "", false)
+    }
+
+    fn switched(&self, on: bool) {
+        if on {
+            self.swarms().restore();
+        } else if let Some(swarms) = self.made.get() {
+            swarms.switched_off();
+        }
+    }
+
+    fn keep_awake(&self, on: bool) {
+        if let Some(swarms) = self.made.get() {
+            swarms.keep_awake_changed(on);
+        }
+    }
+}

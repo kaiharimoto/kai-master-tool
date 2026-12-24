@@ -1,0 +1,294 @@
+//! The crew's block in the conversation (`AiChat.kt`: `CrewBlock`, `CrewReviewRows`, `CrewElsewhere`): each agent's role, how it
+//! stands and its latest line, the questions that wait, and what the agents wrote, each with Keep and Undo. Words, never colour.
+
+use neue_core::ai::crew::crew_budget::ASK_AT;
+use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
+use neue_core::ai::crew::crew_history::CrewHistory;
+use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
+use neue_core::ai::crew::run_profile::{NONE, RunBudget};
+use neue_core::ai::crew::{routes, taint};
+use neue_core::ai::feedback::{self as taps, GOOD, NOT_GOOD};
+use neue_core::ai::providers::{model_names, providers};
+use neue_core::kotlin;
+use neue_core::stored::generated::AiConnection;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use super::{Crews, does};
+use crate::ai::feedback;
+use crate::shell::App;
+
+/// What everything of the block's to press begins with.
+pub const OWN: &str = "ai:crew:";
+const STOP_ALL: &str = "ai:crew:stop";
+/// What an action on a task begins with, then its id.
+const STOP: &str = "ai:crew:stop:";
+const GO_ON: &str = "ai:crew:on:";
+/// What an answer to a question begins with, then the question's id.
+const YES: &str = "ai:crew:yes:";
+const NO: &str = "ai:crew:no:";
+/// What an action on a write begins with, then its number.
+const KEEP: &str = "ai:crew:keep:";
+const UNDO: &str = "ai:crew:undo:";
+const TAP: &str = "ai:crew:good:";
+const NOT: &str = "ai:crew:bad:";
+
+/// `"%,d".format(n)`.
+fn grouped(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// `budgetLine`: the words of a budget, and how much of it is used.
+fn budget(budget: &RunBudget, used: Option<f64>) -> String {
+    let words = budget.words();
+    match used {
+        _ if budget.sanitised().kind == NONE => "No budget set.".to_string(),
+        None => format!("Budget {words}: cannot be measured."),
+        Some(used) => {
+            let near = if used >= ASK_AT { " \u{2014} near its end." } else { "." };
+            format!("Budget {words}: {:.0} % used{near}", (used * 100.0).trunc().min(999.0))
+        }
+    }
+}
+
+/// `taskOn`: the connection a task runs on, by its lane, and the model that answered; none for a lane of the app's own.
+fn on(connections: &[AiConnection], t: &TaskView) -> Option<String> {
+    let id = t.lane.split_once(':').map(|(_, id)| id).filter(|id| !id.is_empty())?;
+    let c = connections.iter().find(|c| c.id == id)?;
+    let own = || providers::by_id(Some(&c.provider)).map_or(c.provider.as_str(), |p| p.label);
+    let named = if kotlin::is_blank(&c.label) { own() } else { &c.label };
+    let model = [&t.served, &t.model, &c.model].into_iter().find(|m| !kotlin::is_blank(m));
+    let model = model.map(|model| format!(" \u{b7} {}", model_names::short_label(model, &c.provider)));
+    Some(format!("on {named}{}", model.unwrap_or_default()))
+}
+
+/// A task's line: what it is, how it stands, where it runs, and its latest words.
+fn line(connections: &[AiConnection], t: &TaskView) -> String {
+    let mut line = format!("{} \u{b7} {}", t.role, t.state.word());
+    let latest = if t.state.ended() { &t.why } else { &t.progress };
+    for more in on(connections, t).iter().chain((!kotlin::is_blank(latest)).then_some(latest)) {
+        line.push_str(" \u{b7} ");
+        line.push_str(more);
+    }
+    line
+}
+
+/// What a write changed, in words.
+fn changed(w: &CrewWrite) -> String {
+    match w.kind.as_str() {
+        MEMORY => format!("{} added, {} removed", w.added.len(), w.removed.len()),
+        PLAYBOOK => {
+            let ids: Vec<&str> = w.entries.iter().map(|e| e.id.as_str()).collect();
+            let many = if ids.len() == 1 { "entry" } else { "entries" };
+            format!("{} {many}: {}", ids.len(), ids.join(", "))
+        }
+        BOOK => {
+            let chapters = crew_review::chapters(w).join(", ");
+            if chapters.is_empty() { "the guide's front".to_string() } else { chapters }
+        }
+        _ => "changed".to_string(),
+    }
+}
+
+/// The block, for the conversation on screen.
+pub struct Block<'a> {
+    kit: &'a Kit,
+    app: &'a App,
+    crews: &'a Crews,
+    conversation: &'a str,
+}
+
+impl<'a> Block<'a> {
+    /// The crew of `conversation`, when it has started agents.
+    pub(in crate::ai) fn of(kit: &'a Kit, app: &'a App, conversation: &'a str) -> Option<Self> {
+        let crews = app.held::<Crews>().filter(|crews| crews.engine.is_some())?;
+        Some(Block { kit, app, crews, conversation })
+    }
+
+    /// Whether its agents are to be shown.
+    pub(in crate::ai) fn stands(&self) -> bool {
+        self.crews.shown.is_some()
+    }
+
+    fn space(&self, units: i32) -> i32 {
+        self.kit.px((tokens().grid.unit * units) as f32)
+    }
+
+    fn apart(&self, between: f32, parts: Vec<Node>) -> Node {
+        let around = self.space(2);
+        Node::column(self.kit.px(between), Bias::START, parts)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, around, 0, around)])
+    }
+
+    fn does(&self, words: &str, press: String) -> Node {
+        self.kit.action(words, ActionStyle::default()).pressing(Press::new(press))
+    }
+
+    /// `words` on `most` lines at the most.
+    fn cut(&self, words: &str, quiet: bool, most: usize) -> Node {
+        let colour = if quiet { self.kit.colors.quiet } else { self.kit.colors.ink };
+        self.kit.nu_text(words, Role::Text, colour, Some(most), TextAlign::Left)
+    }
+
+    /// `CrewBlock`.
+    pub(in crate::ai) fn draw(&self) -> Node {
+        let Some(crew) = &self.crews.shown else { return Node::space() };
+        let kit = self.kit;
+        let working = crew.active().count();
+        let head = kit.label(&format!("Agents \u{b7} {working} working of {}", crew.tasks.len()), false);
+        let mut head = vec![head.weighted(1.0, true)];
+        if working > 0 {
+            head.push(self.does("Stop all", STOP_ALL.to_string()));
+        }
+        let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+        parts.extend(crew.tasks.iter().map(|t| self.task(t)));
+        let used = crew.spent.read() + crew.spent.output;
+        if used > 0 {
+            parts.push(kit.words(&format!("{} tokens", grouped(used)), false, true));
+        }
+        if let Some(p) = &crew.profile {
+            let words = format!("'{}' \u{b7} {}", p.name, budget(&p.budget, self.crews.used));
+            parts.push(kit.words(&words, false, false));
+        }
+        parts.extend(crew.asking.as_ref().map(|asks| kit.words(asks, true, false)));
+        let asks = self.crews.tray.iter().filter(|row| row.conversation == self.conversation);
+        parts.extend(asks.map(|row| {
+            let mut own = vec![kit.words(&format!("{} asks: {}", row.who, row.title), true, false)];
+            if !kotlin::is_blank(&row.detail) {
+                own.push(self.cut(&row.detail, false, 4));
+            }
+            let yes = self.does("Yes", format!("{YES}{}", row.id)).outside(vec![kit.flush_start()]);
+            own.push(Node::row(0, Bias::CENTER, vec![yes, self.does("No", format!("{NO}{}", row.id))]));
+            self.apart(2.0, own)
+        }));
+        parts.extend(self.review());
+        if let Some(limit) = &crew.limit {
+            let after = crew.overrun.read() + crew.overrun.output;
+            let more =
+                if after > 0 { format!(" The reports took {} tokens more.", grouped(after)) } else { String::new() };
+            parts.push(kit.words(&format!("{limit}{more}"), false, false));
+        }
+        self.apart(4.0, parts)
+    }
+
+    fn task(&self, t: &TaskView) -> Node {
+        let connections = &self.app.settings().ai.connections;
+        let words = self.cut(&line(connections, t), t.state.ended(), 2);
+        let mut row = vec![self.kit.label(&t.id, true), words.weighted(1.0, true)];
+        if !t.state.ended() {
+            row.push(self.does("Stop", format!("{STOP}{}", t.id)));
+        }
+        if t.state == TaskState::Stopped && t.resumable {
+            row.push(self.does("Go on", format!("{GO_ON}{}", t.id)));
+        }
+        Node::row(self.kit.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)
+    }
+
+    /// `CrewReviewRows`: what waits for the person, by task, each write with its own Keep and Undo.
+    fn review(&self) -> Option<Node> {
+        let all = &self.crews.read.writes;
+        let waiting: Vec<CrewWrite> = all.iter().filter(|w| w.pending()).cloned().collect();
+        let rates = crew_review::keep_rate(all);
+        if waiting.is_empty() && rates.is_empty() {
+            return None;
+        }
+        let kit = self.kit;
+        let mut parts = vec![kit.label(&format!("What the agents wrote \u{b7} {} to review", waiting.len()), false)];
+        for (task, writes) in crew_review::by_task(&waiting) {
+            let role = writes.first().map_or("", |w| w.role.as_str());
+            parts.push(kit.label(&format!("{task} \u{b7} {role}"), true));
+            parts.extend(writes.into_iter().map(|w| self.write(w)));
+        }
+        if !rates.is_empty() {
+            let of = |(role, (kept, all)): &(String, (usize, usize))| format!("{role}s {kept} of {all}");
+            let words = rates.iter().map(of).collect::<Vec<_>>().join(", ");
+            parts.push(kit.words(&format!("Kept: {words}"), false, true));
+        }
+        Some(self.apart(4.0, parts))
+    }
+
+    fn write(&self, w: &CrewWrite) -> Node {
+        let mark = if w.tainted() {
+            format!(" {} \u{2014} it waits for your Keep.", routes::capital(&taint::words(&w.outside)))
+        } else {
+            String::new()
+        };
+        // Whole, where Kotlin cuts it at four lines: what is kept or taken back is read first.
+        let words = format!("{} \u{2014} {}. {}{mark}", w.resource, changed(w), w.words);
+        let words = self.kit.words(&words, false, false);
+        let ways = [("Keep", KEEP), ("Undo", UNDO), ("Good", TAP), ("Not good", NOT)];
+        let ways = ways.map(|(says, of)| self.does(says, format!("{of}{}", w.n)));
+        let ways = Node::row(0, Bias::CENTER, ways.into()).outside(vec![self.kit.flush_start()]);
+        Node::column(0, Bias::START, vec![words, ways]).with(Modifier::FillMaxWidth)
+    }
+
+    /// `CrewElsewhere`: its finished crews from another device, as history: nothing of them is resumed, reviewed or read by Ai.
+    pub(in crate::ai) fn elsewhere(&self) -> Node {
+        let all = &self.crews.read.elsewhere;
+        if all.is_empty() {
+            return Node::space();
+        }
+        let mut parts = vec![self.kit.label("Agents on another device \u{b7} history, read-only", false)];
+        for t in all.iter().flat_map(|history: &CrewHistory| &history.tasks) {
+            let mut words = format!("{} \u{b7} {} \u{b7} {}", t.id, t.role, t.state);
+            if !kotlin::is_blank(&t.why) {
+                words.push_str(&format!(" \u{b7} {}", t.why));
+            }
+            parts.push(self.kit.words(&words, false, false));
+            if !kotlin::is_blank(&t.report) {
+                parts.push(self.cut(&t.report, false, 4));
+            }
+        }
+        self.apart(4.0, parts)
+    }
+}
+
+/// A press on something of the block's, by its name. Whether it was one.
+pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
+    if !name.starts_with(OWN) {
+        return false;
+    }
+    let Some(conversation) = app.held::<crate::ai::AiState>().and_then(|ai| Some(ai.session()?.id.clone())) else {
+        return true;
+    };
+    let Some(engine) = super::engine(app) else { return true };
+    let number = |of: &str| name.strip_prefix(of).and_then(|n| n.parse::<i32>().ok());
+    if name == STOP_ALL {
+        engine.stop(&conversation);
+    } else if let Some(task) = name.strip_prefix(STOP) {
+        engine.cancel(&conversation, task);
+    } else if let Some(task) = name.strip_prefix(GO_ON) {
+        let task = task.to_string();
+        does(app, "ai-crew-on", move |engine| engine.resume(&conversation, &task));
+    } else if let Some(question) = name.strip_prefix(YES) {
+        engine.reply(question, true);
+    } else if let Some(question) = name.strip_prefix(NO) {
+        engine.reply(question, false);
+    } else if let Some(n) = number(KEEP) {
+        does(app, "ai-crew-review", move |engine| engine.keep(&conversation, n).err());
+    } else if let Some(n) = number(UNDO) {
+        does(app, "ai-crew-review", move |engine| engine.undo(&conversation, n).err());
+    } else if let Some((n, kind, says)) = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")]
+        .into_iter()
+        .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))
+    {
+        let kept = app.folder.as_ref().is_some_and(|root| feedback::tap(root, taps::crew(&conversation, n), kind));
+        app.note(if kept {
+            format!("Marked {says}: the loop is graded by it.")
+        } else {
+            "That could not be marked.".to_string()
+        });
+    }
+    true
+}

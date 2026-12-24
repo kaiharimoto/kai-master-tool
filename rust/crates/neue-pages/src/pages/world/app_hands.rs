@@ -21,7 +21,7 @@ use crate::menus::Ask;
 use crate::parts::Writing;
 use crate::shell::{App, Drawn, Field, Menu, Note, Row};
 use crate::webs::Webs;
-use crate::world::{Worlds, on_worlds};
+use crate::world::{AppHost, Worlds, on_worlds};
 
 /// What everything to press in an app's window is called: this, the app, which widget of its screen, which part of that and
 /// the widget's own id, a colon between each.
@@ -132,6 +132,8 @@ fn widget(w: &Worlds, slug: &str, at: usize, id: &str) -> Option<Ui> {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Kept {
     was: String,
+    /// What its app had there as it was last written in, while the app has not heard all of it.
+    from: Option<String>,
     text: String,
     open: bool,
     amount: f32,
@@ -161,6 +163,26 @@ impl Held {
             *kept = Kept { was: was.to_string(), ..Kept::default() };
         }
         kept
+    }
+
+    /// The live lines of the apps against what their apps have there now. What an app makes of a line is the line's once it has
+    /// heard all of it: an answer to its first letters never takes back the ones typed since.
+    pub fn follows(&mut self, w: &Worlds) {
+        self.of.retain(|name, kept| {
+            let Some((slug, at, Part::Field, id)) = read(name) else { return true };
+            let Some(Ui::Input { value, live: true, number, .. }) = widget(w, slug, at, id) else { return true };
+            if kept.was != value {
+                let was = std::mem::replace(&mut kept.was, value.clone());
+                kept.from.get_or_insert(was);
+            }
+            if !w.apps.live(slug).is_some_and(AppHost::idle) {
+                return true;
+            }
+            // A number that is the one written stays as it is written: "1." on the way to "1.5".
+            let amount = |words: &str| kotlin::to_double_or_null(kotlin::trim(words));
+            let same = number && amount(&kept.text) == amount(&value);
+            kept.from.take().is_none_or(|from| from == value || same)
+        });
     }
 
     /// The words of a line begun while its app had `value` there.
@@ -564,7 +586,7 @@ impl World {
         let (Some((was, _)), Some(writing)) = (line_of(app, &ui), &self.writing) else { return };
         let text = writing.field.text().to_string();
         let kept = self.held.keep(name, &was);
-        (kept.text, kept.open) = (text.clone(), matches!(ui, Ui::CardPicker { .. }));
+        (kept.text, kept.open, kept.from) = (text.clone(), matches!(ui, Ui::CardPicker { .. }), None);
         if let Some(value) = matches!(ui, Ui::Input { live: true, .. }).then(|| typed(&ui, &text)).flatten() {
             w.send_app_live(app, slug, (id, value), false);
         }
@@ -597,6 +619,7 @@ impl World {
 
     /// The line being written follows its app, which may have made something else of it. Whether it did.
     pub(super) fn follow_made(&mut self, app: &App, w: &Worlds) -> bool {
+        self.held.follows(w);
         let Some(writing) = self.writing.as_ref().filter(|w| is_field(&w.name)) else { return false };
         let Some(next) = self.begin_made(app, w, &writing.name) else { return false };
         let follows = next.field.text() != writing.field.text();

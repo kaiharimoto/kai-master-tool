@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B327.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B340.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -44,9 +44,21 @@
   `tools_pins`. The lead is told.
 - **Typing in tests** is `Hands::typed`, a key first and then its letter. `Input::Typed` by itself is left where a test means just that:
   words handed over at once, a letter that is nobody's, and `naming`, which the lead is mending.
-- **Passed**: B699 and B332 (critic A), B333 (r72a-decks' session). Its Undo, mended in both since, waits for them.
-- **Next**: the lead's next base; then each test file twenty times under load again (five rounds of the last such run found nothing
-  more); then a last pass.
+- **Passed**: B699 and B332 (critic A), B333 (r72a-decks' session). Its Undo, mended in both since, passed with that session.
+- **On the lead's `fe9810249`** (merge `f23b62db7`): Ai's setup, brain, context, Forget everything and its other dialogs, 400 random runs
+  of 90 steps at eight sizes; the matches, their dialog and bar, 360. Nothing stopped the app, no key was told, no draft lost, no move of
+  the watcher's in a match (looked for in 240 of them). By eye at 360, 411 and 914 dp and on the desk: B334 to B338, open in both. On a small phone the setup's *Next*
+  is under the fold of its step and scrolls into sight.
+- `editing`'s Ctrl Z test was red on that base: the merge had taken half of each side. Mended here.
+- **B702** (B2, the lead's ask): Kotlin's desktop keeps the deck Auto save owes as it closes. With critic A. Android saves it in `onStop` already.
+- Every test file of `neue-pages` but the pictures' has run once on this base: all pass, `editing` and `world_app_window` after a mend of the
+  tests themselves; the second led to B339, open in both.
+- **B334 and B339** are mended in both apps (`be4b70aad`, `68b2eeae3` Kotlin; `f15d650da`, `75e07129b` Rust; the pins after). Kotlin's are with critic A.
+- **Red on `fe9810249`, not from here**: the pins `ai_panel_pins`, `ai_setup_pins` and `tools_pins`, which hold Kotlin lines (`ai.orSay`) not in that base.
+- **Run a test over and over from a copy of its binary**: a rebuild puts another in its place, and forty of them fill the disk.
+- **B707** (the walk's, the lead's number) is mended: `stops` in `shell/focus.rs`. The first stop of the setup is *Later*, which can be pressed.
+  The lead's base `36a1825cf` is in the branch.
+- **Next**: each test file twenty times under load on this base; then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.

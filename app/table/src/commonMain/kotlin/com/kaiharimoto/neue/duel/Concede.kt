@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.duel
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -62,12 +64,14 @@ fun duelOverWords(s: DuelState, end: Pair<Int?, String>): String {
 }
 
 /** Over the table's top edge once the duel has ended: who won and how, and what the host says comes next. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DuelOverBar(h: TableHost, s: DuelState, end: Pair<Int?, String>) {
     // Over the table's top edge on the ground held for it, with no edge (NEUE-UI §6.9).
-    Row(
+    // One sentence under the other where they do not fit side by side: on a phone the second had a few dp, a letter a line, and
+    // the bar's ground covered the whole table (B334).
+    FlowRow(
         Modifier.holdOver().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Words(duelOverWords(s, end), medium = true)
