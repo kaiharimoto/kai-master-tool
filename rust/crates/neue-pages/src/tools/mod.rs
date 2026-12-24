@@ -324,6 +324,8 @@ pub struct Desk<'a> {
     pub caller: &'a Caller,
     /// Where `reader_guide` leaves what it wrote, for the review; none for a call that is not reviewed.
     pub book: Option<&'a mut BookWrite>,
+    /// The Heavy Swarm unit that asks, when one at work here does.
+    pub unit: Option<Arc<dyn crews::Drafting>>,
 }
 
 impl Desk<'_> {
@@ -715,7 +717,7 @@ impl Host {
 
     /// Whether a group answers the tool called `name`: asked with nothing in it, on an app nobody uses.
     pub fn knows(&mut self, app: &mut App, name: &str) -> bool {
-        let mut desk = Desk { app, talk: &mut self.talk, caller: &Caller::default(), book: None };
+        let mut desk = Desk { app, talk: &mut self.talk, caller: &Caller::default(), book: None, unit: None };
         self.groups.iter_mut().any(|group| group.answer(&mut desk, name, &Object::default()).is_some())
     }
 
@@ -862,7 +864,8 @@ impl Host {
                 Step::Replied(Reply::Asks(asked, then)) => {
                     let id = self.ask(app, asked);
                     let then = Box::new(|host: &mut Host, app: &mut App, judged: &mut policy::Judged, said| {
-                        let mut desk = Desk { app, talk: &mut host.talk, caller: &judged.caller, book: None };
+                        let mut desk =
+                            Desk { app, talk: &mut host.talk, caller: &judged.caller, book: None, unit: None };
                         Step::Replied(then(&mut desk, said))
                     });
                     self.running.push(Running { judged, stage: Stage::Asks(id, then), to, gone });
@@ -904,10 +907,11 @@ impl Host {
 
     /// Every group in turn; none of them answering, that nothing here answers it.
     fn dispatched(&mut self, app: &mut App, judged: &mut policy::Judged) -> Step {
-        let (groups, talk) = (&mut self.groups, &mut self.talk);
+        let (groups, talk, crews) = (&mut self.groups, &mut self.talk, &self.crews);
         let (name, input) = (judged.call.name.as_str(), &judged.input);
         guarded(app, |app| {
-            let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut() };
+            let unit = judged.caller.agent.as_ref().and_then(|agent| crews.unit(app, &agent.crew));
+            let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut(), unit };
             let reply = groups.iter_mut().find_map(|group| group.answer(&mut desk, name, input));
             Step::Replied(reply.unwrap_or_else(|| Reply::Done(Answer::fail(format!("Nothing here answers {name}.")))))
         })
