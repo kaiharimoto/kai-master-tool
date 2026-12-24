@@ -1007,3 +1007,23 @@ fn a_yes_after_a_stop_begins_nothing() {
     u.w.settled();
     assert_eq!(u.ran(), Vec::<String>::new());
 }
+
+/// An answer that comes after a stop leaves nothing said to be at work (critic A's).
+#[test]
+fn a_late_answer_leaves_no_work_said() {
+    let mut u = real(Double::default()).free();
+    let made = ToolUse {
+        id: "a".into(),
+        name: "ask_user".into(),
+        input: object(r#"{"question":"Which one?","options":["One","Two"]}"#),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
+    u.w.settled();
+    let id = u.host(|h| h.asking().map(|(id, _)| id)).expect("asked");
+    drop(waiting);
+    u.w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
+    u.w.settled();
+    assert!(u.host(|h| h.talk.working.is_none()));
+}

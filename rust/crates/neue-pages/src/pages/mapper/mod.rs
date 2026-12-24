@@ -9,7 +9,7 @@ mod compare;
 mod dialogs;
 mod library;
 mod puzzles;
-mod ratios;
+pub(crate) mod ratios;
 mod starters;
 mod stress;
 mod training;

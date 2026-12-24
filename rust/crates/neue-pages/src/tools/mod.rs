@@ -22,6 +22,7 @@ mod files;
 mod guide;
 pub mod held;
 pub(crate) mod learn;
+mod mapper;
 mod measure;
 mod memory;
 mod meta;
@@ -480,6 +481,7 @@ impl Held for Host {
             Box::new(brains::Brains),
             Box::new(courses::Courses),
             Box::new(world::WorldTools),
+            Box::new(mapper::MapperTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
@@ -533,16 +535,14 @@ impl Host {
 
     /// The person's answer to the ask called `id`; to one that is gone, nothing.
     pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
+        // Whoever asked for it may have gone: a yes that comes after a stop begins nothing, and the panel says so.
+        self.withdraw();
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };
         self.asked.retain(|(ask, _)| *ask != id);
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
-        // Whoever asked for it has gone: a yes that comes after a stop begins nothing.
-        if run.gone.load(Ordering::Acquire) {
-            return;
-        }
         let step = guarded(app, |app| then(self, app, &mut run.judged, said));
         self.on(app, run.judged, step, run.to, run.gone);
     }
