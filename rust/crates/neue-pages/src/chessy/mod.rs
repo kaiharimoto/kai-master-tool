@@ -13,6 +13,7 @@
 //! - [`stage`]: what of her stands over the whole window, and when it wants a tick.
 //! - [`LiveChessy`]: her alive, asking for its next step and no more, as [`LiveFace`](crate::ai_face::LiveFace) does.
 
+mod copies;
 pub mod crew;
 mod drawer;
 pub mod figure;

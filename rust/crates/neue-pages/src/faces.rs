@@ -685,15 +685,9 @@ fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
 fn sampled(original: &Image, width: i32, height: i32, sampling: SamplingOptions) -> Option<Image> {
     let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None)?;
-    let src = skia_safe::Rect::from_iwh(original.width(), original.height());
     let dst = skia_safe::Rect::from_iwh(width, height);
-    surface.canvas().draw_image_rect_with_sampling_options(
-        original,
-        Some((&src, SrcRectConstraint::Strict)),
-        dst,
-        sampling,
-        &Paint::default(),
-    );
+    // No part of it is named: held strictly to one, Skia leaves a picture's smaller copies out.
+    surface.canvas().draw_image_rect_with_sampling_options(original, None, dst, sampling, &Paint::default());
     Some(surface.image_snapshot())
 }
 
@@ -1383,6 +1377,26 @@ mod tests {
 
     fn blank(width: i32, height: i32) -> Option<skia_safe::Image> {
         surfaces::raster_n32_premul((width, height)).map(|mut surface| surface.image_snapshot())
+    }
+
+    #[test]
+    fn a_persons_own_large_picture_is_made_smaller_from_all_of_it() {
+        // Lines a pixel wide, every other one ink: from a few of its pixels alone they would be bars.
+        let (wide, high) = (super::ORIGINAL_WIDTH * 5, 40);
+        let mut surface = surfaces::raster_n32_premul((wide, high)).expect("a surface");
+        surface.canvas().clear(skia_safe::Color::WHITE);
+        for x in (0..wide).step_by(2) {
+            surface
+                .canvas()
+                .draw_rect(skia_safe::Rect::from_xywh(x as f32, 0.0, 1.0, high as f32), &skia_safe::Paint::default());
+        }
+        let made = super::held(surface.image_snapshot());
+        assert_eq!((made.width(), made.height()), (super::ORIGINAL_WIDTH, 8));
+        let pixels = made.peek_pixels().expect("its pixels");
+        for x in 1..super::ORIGINAL_WIDTH - 1 {
+            let red = pixels.get_color((x, 4)).r();
+            assert!((120..=136).contains(&red), "{red} at {x}");
+        }
     }
 
     #[test]

@@ -225,7 +225,8 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 
 ## Ai's face on Android
 
-In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended, and the walk has to say so**: no device ran it.
+In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended**: in run 51663019638 pictures 39 and 40 show it whole
+on the phone and on the tablet (the lead's reading).
 
 - **What it is**: Skia draws a curved path on GL by tessellating it. The emulator's log names the programs the app linked, and those
   of the tessellator are the only ones for a path (`resolveLevel_and_idx`, `p01`, `p23`, `curveType`, then `fillBounds`,
@@ -236,8 +237,58 @@ In the walk's pictures (run 51645647711) every one of its faces was blank. **Men
   words already show with there.
 - **`neue-android/tests/paths.rs`** draws the twenty faces, and the window with a foiled deck, charts and Chessy, by Mesa's GL in memory
   and without GL, and compares them. It needs `libegl1` and `libegl-mesa0`; `NEUE_GL=must` makes a machine without them fail.
-- **Seen on the way, not touched**: made small on a desk, Chessy's picture is rough and can lose her mouth, since without GL no
-  smaller copies of it are drawn from.
+
+## Pictures made small on the desk
+
+- **What it was**: Kotlin's window is drawn by the graphics card, which sees at each pixel how small Chessy's bent picture is and takes
+  the mipmap for it. The Rust desk draws without a card, and there Skia does not look at the triangles: it sampled her pictures whole,
+  so her lines broke up and her mouth went. A scale on the shader changes nothing (tried).
+- **The mend** (`chessy/pictures.rs`): each picture she wears has a smaller copy for the size she is drawn at, the two mipmaps nearest
+  it mixed as a card mixes them, with Skia's own half step sharper. A new copy each eighth of a halving.
+- **Held to Kotlin's own sampling drawn by GL** (`neue-android/tests/paths.rs`), eight moods at six sizes from 104 to 330: 4 to 11 pixels
+  differ by more than 48. Without the mend, 3,532 at 104.
+- **What it costs**: the twenty-eight pictures of one mood take 0.3 MB at 132 pixels, 4.7 MB at 600 and 18.8 MB at 1,000. The first
+  frame at a size takes 5, 30 and 160 ms in a debug build, those after it make nothing.
+- **How long they are kept** (`chessy/copies.rs`, after reviewer A): never let go of while a painting is under way; after it, down to
+  twice the most one painting needed in the last sixty to a hundred and twenty; and all of them five seconds after she was last drawn,
+  on one wake that paints nothing. Her pictures themselves stay, as Kotlin's do.
+- **The studio's fixtures are rough too**, since Kotlin's studio draws without a card. `Assets::as_kotlin_asks` samples as Kotlin asks,
+  for the tests alone, so they hold her shape to those pictures with their bounds as they were.
+- **Every other picture was right already**: cards, the back, the viewer, zen, the Lounge and slides are put down flat with the part
+  drawn named, and Skia then uses no mipmap, with a card or without. The sampling asked for is Kotlin's in each (`FilterQuality`), and a
+  detailed picture at six card widths differs by 25 levels at the most, at no pixel by 48 (`paths.rs`). Read in the code: each place's quality.
+- **One of ours mended**: a person's own large picture was cut to 813 pixels wide from a few of its pixels (`faces::held`), since a named
+  part leaves its mipmaps out there too. It is made from all of them now.
+- **Not done**: during the takeover's and the crew's short changes of size only the takeover's corner asks for copies of that size.
+
+### What is bent or turned besides her
+
+Each drawn by GL as Kotlin's window samples it and without a card, 1920 by 1080, with made-up art full of thin lines; a pixel differs
+where a channel is more than 48 off. The comparison was a scratch test and is not kept.
+
+- **One differed: the photograph among her gifts.** She was drawn in it for its own size, then laid about a quarter of it in the drawer and
+  a third in the room. It is drawn again for how small it is laid (`prints::Photograph`): the drawer went from 82 pixels to 3, and in the
+  room the 82 round it are gone.
+- **The rest is the same**: the leaning deck in foil 2 pixels, zen 3, a card shown large and turned 0, dice 12, and her room outside
+  the photograph 62, which are the ends of a hairline and edges of shapes. Only Chessy is drawn by triangles; dice, toys and the other
+  gifts are shapes; a card is one picture put down whole. Coins are shapes too, read in the code. A gift that is a card was not drawn.
+- **In the ordinary suite**: `made_small_she_is_whole` (`tests/chessy.rs`) and `she_is_whole_in_a_photograph_laid_small` (`prints.rs`).
+
+What a frame costs with no graphics card, the middle of sixty, optimised but without `lto`, on this four-core machine:
+
+| | 3840 × 2160 | 1920 × 1080 |
+| --- | --- | --- |
+| The deck leaning under a moving pointer, in foil | 112 ms | 25 ms |
+| Zen afloat, in foil | 179 ms | 38 ms |
+| A card shown large, turning | 258 ms | 49 ms |
+| Dice, landed or landing | 13 ms | 2 ms |
+| Her room, with gifts out | 690 ms | 140 ms |
+| Her room, bare | 644 ms | 145 ms |
+| The drawer over her room | 459 ms | 144 ms |
+
+They vary by a fifth or so between runs. Drawing her pictures whole, as before, costs the same within that. Her room is drawn anew
+about thirty times a second while somebody is there, so it cannot keep up at either size; stopped at random six times, it was in her
+triangles each time. She is drawn three times a frame there, twice for her aura.
 
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
@@ -260,3 +311,4 @@ Both were read in the code and not run.
 | | A page of a file in the World's Browser, and a document in its Library, go on showing the old text after the file was changed. Leaving the tab and coming back mends the first. Read from the code. | `neue/world/browser/BrowserPages.kt` (`FilePage`), `neue/world/library/WorldLibrary.kt` | Open in Kotlin. Rust reads both again |
 | | While Shootout's interview is on and the page turns to another opponent, the page shows and judges by the interview's rubric as if it were that opponent's; and Undo all at its end takes out a rule the person added by hand meanwhile. Read from the code. | `neue/shootout/Shootouts.kt:119-125`, `:738`, `:760`; `neue/ai/AiTuning.kt:75` | Open in Kotlin. Rust does neither |
 | | Letters typed quickly into a line an app of Ai's follows are lost, when its answer to an earlier one arrives after them. Read from the code. | `neue/world/apps/AppWindow.kt` (`AppInput`) | Open in both |
+| | On a desk, a card shown full screen with Art chosen shows an empty page: its box is held to the window's size and then moved up by where a far larger card would stand. Read from the code, and seen in Rust, which does the same. | `neue/builder/Showcase.kt:116-124` | Open in both |

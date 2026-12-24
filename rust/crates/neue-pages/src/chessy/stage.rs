@@ -333,10 +333,20 @@ pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
     hers.then(|| out.pressed())
 }
 
+/// The window was painted at `time`: what she was drawn from and no longer is may go.
+pub fn painted(app: &App, time: i64) {
+    if let Some(all) = app.held::<Pictures>().and_then(Pictures::here) {
+        all.painted(time);
+    }
+}
+
 /// A tick at `time`. Whether anything of her is to be drawn again.
 pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
     if crate::GUESTS_ALONE {
         return false;
+    }
+    if let Some(all) = app.held::<Pictures>().and_then(Pictures::here) {
+        all.rest(time);
     }
     let hid = hides(app);
     if hid {
@@ -391,5 +401,8 @@ pub fn wakes(app: &App, time: i64) -> Option<i64> {
     let soonest = app.held::<Beat>().map_or(i64::MIN, |beat| beat.0.saturating_add(FRAME_MS));
     let over = app.held::<Takeovers>().and_then(|takeover| takeover.wakes(app, time));
     let hides = hides(app).then_some(time);
-    [copies, room, over, hides].into_iter().flatten().min().map(|at| at.max(soonest))
+    // Whatever page is on show, and with nobody there: nothing is drawn for it.
+    let rests = app.held::<Pictures>().and_then(Pictures::here).and_then(|all| all.rests_at());
+    let hers = [copies, room, over, hides].into_iter().flatten().min().map(|at| at.max(soonest));
+    hers.into_iter().chain(rests).min()
 }
