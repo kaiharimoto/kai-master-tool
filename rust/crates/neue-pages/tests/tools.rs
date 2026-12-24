@@ -409,7 +409,7 @@ fn applied(w: &mut Window, call: &Value, same: &mut Same, before: &mut BTreeMap<
     let kept = app.folder.as_ref().expect("a folder").read(&path).expect("proposals");
     let kept = proposals::decode(Some(&String::from_utf8(kept).expect("text")));
     let p = kept.proposals.iter().find(|p| p.id == id).expect("the proposal").clone();
-    let said = apply_proposal(app, &p).said;
+    let said = apply_proposal(app, &p);
     w.settled();
     let mut line = serde_json::Map::new();
     for key in ["tool", "input"] {

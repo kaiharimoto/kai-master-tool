@@ -1030,7 +1030,7 @@ fn a_tool_breaks_down_inside_what_holds_it() {
     let words = "edit_deck failed: Collection contains no element matching the predicate.";
     assert_eq!((said.is_error, said.content.as_str()), (true, words));
     let ops = r#"{"id":"p1","deckId":"deck-open","ops":[{"op":"move","card":"Lantern Keeper","toSection":"side"}]}"#;
-    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops)).said;
+    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops));
     assert_eq!(applied, "It could not be applied.");
     assert_eq!(broke(), Vec::<bool>::new(), "none of it breaks down");
     u.host(|h| h.join(Box::new(Falls)));

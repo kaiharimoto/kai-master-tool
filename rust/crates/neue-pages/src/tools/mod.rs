@@ -50,7 +50,7 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub use edits::{Decided, apply_proposal};
+pub use edits::apply_proposal;
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
 pub(crate) use guide::stats;
