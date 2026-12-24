@@ -31,6 +31,8 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-net/src/door.rs", 1, "a moment, only when the system would not let a connection in"),
     ("neue-net/src/live.rs", 1, "before a request is made again, unless it is stopped first"),
+    ("neue-net/src/phone_link.rs", 1, "for the desk's answer to what the phone asked, until its time is up"),
+    ("neue-net/src/remote_server.rs", 1, "a moment, only when the system would not let a connection in"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
     (
         "neue-operator/src/center.rs",
