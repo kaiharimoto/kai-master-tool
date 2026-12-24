@@ -148,6 +148,43 @@ fn her_moods_are_kotlins() {
     holds("chessy-moods.png", SQUARE, &cells);
 }
 
+/// Her at `side` pixels in `worn`, her `times` as large made that small from every one of its pixels.
+fn at_a_size(all: &Assets, worn: Expression, side: usize, times: usize) -> Vec<[f64; 3]> {
+    let wide = side * times;
+    let mut surface = surfaces::raster_n32_premul((wide as i32, wide as i32)).expect("a surface");
+    surface.canvas().clear(Color::WHITE);
+    figure::still(surface.canvas(), wide as f32, all, worn, false);
+    let pixels = surface.peek_pixels().expect("its pixels");
+    let mut out = vec![[0.0; 3]; side * side];
+    for (x, y) in (0..wide).flat_map(|y| (0..wide).map(move |x| (x, y))) {
+        let c = pixels.get_color((x as i32, y as i32));
+        let to = &mut out[y / times * side + x / times];
+        for (sum, one) in to.iter_mut().zip([c.r(), c.g(), c.b()]) {
+            *sum += f64::from(one) / (times * times) as f64;
+        }
+    }
+    out
+}
+
+/// Skia without a graphics card samples a bent picture whole however small it is drawn: her lines broke up, and her mouth was
+/// lost. Held here to her drawn eight times as large and made small from all of it; `neue-android`'s `tests/paths.rs` holds
+/// her to Kotlin's own sampling, where there is GL.
+#[test]
+fn made_small_she_is_whole() {
+    let (ours, whole) = (Assets::read().expect("her pictures"), Assets::read().expect("her pictures"));
+    whole.as_kotlin_asks();
+    for worn in [Expression::Idle, Expression::Found, Expression::Love] {
+        let large = at_a_size(&whole, worn, 104, 8);
+        let far = |all: &Assets| {
+            let small = at_a_size(all, worn, 104, 1);
+            let most = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            small.iter().zip(&large).filter(|(a, b)| most(a, b) > 48.0).count()
+        };
+        let (small, rough) = (far(&ours), far(&whole));
+        assert!(small * 2 < rough, "{worn:?}: {small} of her pixels are far off, and {rough} from her pictures whole");
+    }
+}
+
 #[test]
 fn her_marks_are_kotlins() {
     let mut cells = Vec::new();

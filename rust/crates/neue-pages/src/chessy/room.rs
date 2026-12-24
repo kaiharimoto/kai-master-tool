@@ -300,7 +300,7 @@ fn given(kit: &Kit, app: &App, out: &Out, all: Option<&Rc<Assets>>, toys: &Rc<Pe
         .gifts
         .out()
         .iter()
-        .map(|g| g.item.as_ref().map(|item| out.prints.of(kit, app, item, all.map(Rc::as_ref))).unwrap_or_default())
+        .map(|g| g.item.as_ref().map(|item| out.prints.of(kit, app, item, all)).unwrap_or_default())
         .collect();
     let (toys, t) = (toys.clone(), out.aura);
     let within = out.place.size;

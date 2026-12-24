@@ -139,7 +139,7 @@ fn points(file: &[u8]) -> Option<Points> {
 /// third of a megabyte in the chat box, and nineteen at the most. Past this all are let go of, and those still drawn are made again.
 const KEPT: usize = 32 << 20;
 /// How many steps a halving of her size has: a window drawn out asks for new copies this often, and no oftener.
-const STEPS: f32 = 8.0;
+pub(super) const STEPS: f32 = 8.0;
 
 /// How much of a halving larger the copies are that a graphics card is asked for, so that what is drawn of them is sharper: Skia's
 /// own (`fSharpenMipmappedTextures`).
