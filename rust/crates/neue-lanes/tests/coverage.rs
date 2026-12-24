@@ -2943,6 +2943,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),
     ("duel/search/ladder/ladder.rs", "PAIRING", "LadderBook::on keeps the games named by place by it"),
     ("duel/search/ladder/ladder.rs", "owed", "ratings::reading counts the games owed through it"),
+    (
+        "duel/search/ladder/ladder.rs",
+        "make_until",
+        "LadderRoster::make and ladder_run::play seat every player through it",
+    ),
+    ("duel/search/ladder/ladder.rs", "owed_of", "ladder_words::judge asks it of each candidate's pair"),
     ("duel/search/ladder/ladder_ratings.rs", "BASE", "ratings::fit anchors every rating at it"),
     ("duel/search/ladder/ladder_ratings.rs", "ALPHA", "ratings::judge's bar is it shared"),
     ("duel/search/ladder/ladder_ratings.rs", "MIN_SEEDS", "ratings::judge and a verdict's words read it"),

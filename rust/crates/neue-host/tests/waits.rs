@@ -257,11 +257,11 @@ fn plays_the_ladder(desk: &mut Desk) {
 /// The builder's deck in a web with another, and one line of its playbook checked: the series planned, and begun.
 fn plays_the_series(desk: &mut Desk) {
     let builder = &desk.app().builder;
-    let (mine, deck) = (builder.deck_id.clone().expect("a deck"), builder.deck.clone());
-    let name = builder.cards.by_id(deck.main[0]).expect("a card").name.clone();
-    let print = ledger::fingerprint(&deck, Some(&|c| builder.cards.by_id(c)));
+    let (mine, cards) = (builder.deck_id.clone().expect("a deck"), builder.deck.clone());
+    let name = builder.cards.by_id(cards.main[0]).expect("a card").name.clone();
+    let print = ledger::fingerprint(&cards, Some(&|c| builder.cards.by_id(c)));
     let (id, called, notes) = ("deck-theirs".to_string(), "Theirs".to_string(), String::new());
-    let entry = DeckEntry { id, name: called, deck, created_at: 1, updated_at: 1, notes };
+    let entry = DeckEntry { id, name: called, deck: cards, created_at: 1, updated_at: 1, notes };
     let library = desk.app().library.as_ref().expect("a library");
     decks::put(library, &StoredDeck { entry, extended: None }).expect("kept");
     let web = format!(
