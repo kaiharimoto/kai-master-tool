@@ -69,6 +69,8 @@ tempfile = "3"
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }
 
 [workspace.lints.rust]
+# The Lounge's page built for this machine, only to be read (`cargo xtask guest`).
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(guests_alone)'] }
 unsafe_code = "forbid"
 missing_docs = "warn"
 unused_must_use = "deny"
@@ -104,6 +106,16 @@ opt-level = "s"
 lto = "fat"
 panic = "abort"
 strip = true
+
+# The same page for this machine, only to read what the linker keeps of the app (`cargo xtask guest`): what begins with
+# GUESTS_ALONE falls away as it does there, so its functions are gone once nothing else leads to them.
+[profile.guest]
+inherits = "dev"
+opt-level = 1
+codegen-units = 64
+debug = false
+incremental = false
+panic = "abort"
 
 # The specimen's comparison reads every pixel of every picture for each of its controls, which unoptimised takes
 # most of a minute in every test run and every `cargo xtask specimen`. Optimised, with the overflow checks and
