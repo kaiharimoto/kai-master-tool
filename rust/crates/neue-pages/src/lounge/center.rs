@@ -31,6 +31,7 @@ use neue_store::secrets::Secrets;
 use super::cards;
 use super::client::Client;
 use super::host::{Around, LoungeHost};
+use super::speaker::Players;
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{App, Held, Waker};
@@ -576,6 +577,9 @@ impl Center {
                 break;
             }
         }
+        if let Some(open) = self.open.as_mut().filter(|open| open.host.has_ai()) {
+            around(app, |around| heard |= open.host.hear_ai(around));
+        }
         self.settle(app) || heard
     }
 
@@ -656,7 +660,8 @@ fn around(app: &mut App, does: impl FnOnce(&Around<'_>)) {
         };
         let (words, mark) = (rules.words(), builder.rules_mark());
         let checked = (builder.cards.size() > 0).then_some((words.as_str(), &check as &dyn Fn(&Deck) -> Vec<String>));
-        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark });
+        let ai = app.settings().ai.enabled.then(|| Players::of(app, duels));
+        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark, ai });
     });
 }
 
