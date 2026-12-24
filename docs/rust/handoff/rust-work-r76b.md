@@ -153,7 +153,7 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 
 ## R6.7g, the tools of Ai's that run a model
 
-It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6c is `a02fbf3f1`**, and not this branch's end.
+**R7.6c is `a02fbf3f1`**, and not this branch's end.
 
 - **The seam.** `neue_core::ai::helping`: `Models` is whoever can reach a model, `Asker` the conversation as it stood, `Ending`
   the end of a helper's work. The pages reach no network, so `neue_pages::tools::helpers::Helpers` holds an `Arc<dyn Models>`
@@ -192,7 +192,7 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
   about its matchup wherever the page turns, and Undo takes back Ai's rules alone. In Kotlin the page then shows the interview's
   rubric as its own, and Undo takes a rule the person wrote meanwhile with Ai's.
 - **The memory guard** waits for Ai's exam and for "Is it better?" (`neue-host/src/guard.rs`).
-- It stands on `rust-work/r710a-sync` (`451b7110c`), which has the lessons' review and the crews behind the panel.
+- It stands on the lead's `3a6c30903` with `rust-work/r710a-sync` (`a313fc357`), whose lessons' review it uses.
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
   Kotlin runs it on the one chosen now, and reads the limits of the first.
 
