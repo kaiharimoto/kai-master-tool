@@ -237,7 +237,7 @@ impl Shell {
             column.insert(0, bar);
         }
         if below > 0 {
-            column.push(rail::tabs(kit, self.on));
+            column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
         let standing =

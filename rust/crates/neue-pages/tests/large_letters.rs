@@ -1,5 +1,5 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
-//! action is cut where it stands in a place that cannot grow (B529, B530, B532).
+//! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533).
 
 mod common;
 
@@ -97,5 +97,32 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
         }
         let present = said(&window, "Present");
         assert!(!present.is_empty(), "x{letters}: {:?}", window.said());
+    }
+}
+
+#[test]
+fn a_phone_s_tabs_say_their_pages_whole_and_inside_the_bar() {
+    for letters in LETTERS {
+        let window = over(UPRIGHT, letters, PageId::Decks);
+        for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Shootout", "Settings"] {
+            let tab = said(&window, name).into_iter().rfind(|r| r.exact[1] > 1_920.0 - 56.0 * 3.0);
+            let tab = tab.unwrap_or_else(|| panic!("no tab says {name} at x{letters}"));
+            assert!(whole(&window, &tab, Role::Label, 16.0), "{name} at x{letters}: {:?}", tab.exact);
+            assert!(tab.exact[3] <= 1_920.0, "{name} at x{letters} stands off the window: {:?}", tab.exact);
+        }
+    }
+}
+
+#[test]
+fn a_strip_s_words_are_whole() {
+    let tablet = (Form::Tablet, (1_600, 2_560), 2.0);
+    for letters in LETTERS {
+        for place in [LYING, tablet] {
+            let window = over(place, letters, PageId::Decks);
+            let strip = 56.0 * place.2;
+            let search = said(&window, "Search").into_iter().find(|r| r.exact[2] <= strip + 1.0);
+            let search = search.unwrap_or_else(|| panic!("no Search in the strip at x{letters}, {:?}", place.1));
+            assert!(whole(&window, &search, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, search.exact);
+        }
     }
 }
