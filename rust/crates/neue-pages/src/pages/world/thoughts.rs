@@ -173,7 +173,7 @@ impl View<'_> {
             };
             layers.push(kit.words(&words, false, true).with(Modifier::Padding(pad, pad, pad, pad)));
         }
-        let mut now = self.arriving(talk, filter);
+        let mut now = self.arriving(talk, filter, across);
         let many = rows.len() + usize::from(now.is_some());
         let list = List {
             name: SCROLL,
@@ -195,8 +195,9 @@ impl View<'_> {
             of,
             |_| self.px(60.0),
             |i| {
-                let row =
-                    rows.get(i).map_or_else(|| now.take().unwrap_or_else(Node::space), |row| self.thought(i, row));
+                let row = rows
+                    .get(i)
+                    .map_or_else(|| now.take().unwrap_or_else(Node::space), |row| self.thought(i, row, across));
                 let over = if i == 0 { 0 } else { gap };
                 row.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, over, 0, 0)])
             },
@@ -226,7 +227,7 @@ impl View<'_> {
     }
 
     /// What is on its way while it works: the thought it is in, what it did since its last turn, and what it is saying.
-    fn arriving(&self, talk: &Talk, filter: Filter) -> Option<Node> {
+    fn arriving(&self, talk: &Talk, filter: Filter, width: i32) -> Option<Node> {
         if !talk.live() {
             return None;
         }
@@ -238,12 +239,12 @@ impl View<'_> {
             now.extend(talk.activity.iter().map(|(words, failed)| self.did(words, *failed, None)));
         }
         if filter != Filter::Actions && !talk.streaming.is_empty() {
-            now.push(self.reply(&talk.streaming));
+            now.push(self.reply(&talk.streaming, width));
         }
         (!now.is_empty()).then(|| Node::column(self.px(10.0), Bias::START, now))
     }
 
-    fn thought(&self, i: usize, row: &Thought<'_>) -> Node {
+    fn thought(&self, i: usize, row: &Thought<'_>, width: i32) -> Node {
         let kit = self.kit;
         match row {
             Thought::Asked(words) => {
@@ -252,18 +253,18 @@ impl View<'_> {
                 Node::row(self.px(8.0), Bias::START, vec![you, words])
             }
             Thought::Reasoned(text) => self.reasoning(text, &i.to_string(), false),
-            Thought::Said(text) => self.reply(text),
+            Thought::Said(text) => self.reply(text, width),
             Thought::Did { id, words, failed, goes } => {
                 self.did(words, *failed, goes.as_ref().map(|_| format!("{GO}{i}:{id}")))
             }
         }
     }
 
-    /// `ReplyView`: its name, then what it says. The cards it names are words until its answers are drawn (R7.8b).
-    fn reply(&self, text: &str) -> Node {
+    /// `ReplyView`: its name, then what it says.
+    fn reply(&self, text: &str, width: i32) -> Node {
         let named = vec![self.mark(14.0), self.kit.label(crate::pages::duel::ai_name(self.app), false)];
         let name = Node::row(self.px(5.0), Bias::CENTER, named);
-        let said = Node::column(self.px(8.0), Bias::START, self.markdown(text));
+        let said = self.markdown(text, width);
         Node::column(self.px((tokens().grid.unit * 2) as f32), Bias::START, vec![name, said])
     }
 

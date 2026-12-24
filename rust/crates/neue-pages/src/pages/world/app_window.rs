@@ -307,7 +307,7 @@ impl Screen<'_> {
                 Node::column(self.px(4.0), Bias::START, said)
             }
             Ui::Note { text } => self.words(text, true),
-            Ui::Markdown { text } => self.markdown(text, at),
+            Ui::Markdown { text } => self.markdown(text, at, width),
             Ui::Button { id, label, primary, disabled, .. } => {
                 let words = [label, id].into_iter().find(|w| !kotlin::is_blank(w)).map_or("Press", String::as_str);
                 let style = ActionStyle { primary: *primary, disabled: *disabled, ..ActionStyle::default() };
@@ -668,8 +668,8 @@ impl Screen<'_> {
     }
 
     /// `AppMarkdown`: the chat's markdown, and the `world://` addresses in it under the words.
-    fn markdown(&self, text: &str, at: usize) -> Node {
-        let mut said = self.view.markdown(text);
+    fn markdown(&self, text: &str, at: usize, width: i32) -> Node {
+        let mut said = vec![self.view.markdown(text, width)];
         let links = links(text);
         if !links.is_empty() {
             let goes = ActionStyle { goes: true, ..ActionStyle::default() };

@@ -324,6 +324,7 @@ impl View<'_> {
             gone: 0,
             loose: false,
         };
+        let row_width = self.reading().min(list.size.0 - 2 * across);
         let line = self.px(20.0);
         let thought = |i: usize| match rows.get(i.wrapping_sub(over)) {
             // A line of it is about as many letters as it is read at.
@@ -331,7 +332,7 @@ impl View<'_> {
             None => line,
         };
         let page = self.page.lazy.column(&list, (&o.doc.path, o.doc.updated, o.text.len(), shown), thought, |i| {
-            first.get_mut(i).and_then(Option::take).unwrap_or_else(|| self.document_row(&rows[i - over]))
+            first.get_mut(i).and_then(Option::take).unwrap_or_else(|| self.document_row(&rows[i - over], row_width))
         });
         if !beside {
             return page;
@@ -372,7 +373,7 @@ impl View<'_> {
     }
 
     /// `RowView`.
-    fn document_row(&self, row: &Part<'_>) -> Node {
+    fn document_row(&self, row: &Part<'_>, width: i32) -> Node {
         let node = match row.heading {
             Some((title, level)) => {
                 let (role, lines) = if level <= 2 { (Role::Title, 3) } else { (Role::TextMedium, usize::MAX) };
@@ -384,7 +385,7 @@ impl View<'_> {
                     0,
                 ))
             }
-            None => Node::column(self.px(8.0), Bias::START, self.markdown(row.text)),
+            None => self.markdown(row.text, width),
         };
         node.outside(vec![self.measure(), Modifier::Padding(0, 0, 0, self.px(10.0))])
     }

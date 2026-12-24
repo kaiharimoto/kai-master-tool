@@ -326,7 +326,7 @@ impl View<'_> {
     fn board_body(&self, b: &Board, size: (i32, i32)) -> Node {
         if b.draws() == Some(BoardKind::Markdown) {
             let pad = self.px(12.0);
-            return Node::column(self.px(8.0), Bias::START, self.markdown(&b.payload)).outside(vec![
+            return self.markdown(&b.payload, size.0 - 2 * pad).outside(vec![
                 Modifier::Width(size.0),
                 Modifier::Height(size.1),
                 Modifier::Named(SCROLL.into()),
