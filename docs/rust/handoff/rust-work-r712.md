@@ -287,7 +287,11 @@ the calls it makes. What only a device says: that the Files app shows it, opens 
 - **The test**: `neue-lanes/tests/guest_law.rs` reads the source. What the window calls at every input, its own methods gone through
   too, and every call that `shell/` and `pages/duel/` make by a path of Ai's or a workshop's, begins with the guard or is named there
   with what shuts it. It does not see a method of another's, nor a type made by its name: the size in CI still says that.
-- **To find the next one**: build with names (`LOUNGE-PAGE.md`). Direct calls are not enough, for a dialog is reached by its table of
-  methods; read those out of the data section too, and ask which one function alone lets in the most.
+- **What no way of writing hides**: `cargo xtask guest` builds the page for a Linux desk with the constant true (`--cfg guests_alone`,
+  in `target/guest`, 2.5 GB), counts what the linker kept by part of the app, and on a fault has the linker name the road
+  (`--why-live`). Eight minutes the first time, two and a half after a change; `tools/rewrite/gate.sh` runs it. CI does not yet.
+  A part may leave 40,000 bytes behind; a new part a friend does come to is added to `FRIENDS` there.
+- **Not done: the modules left out whole by a feature.** The shell, the table and the holders name their types, so each such place
+  would need a `cfg` or an empty stand-in, and both builds would have to be kept compiling. It would say no more than the linker does.
 - A friend is not shown *Write its effect*: what draws it is read in `App::follow_rules`, which is shut to them.
 - `tools/lounge/walk-rust.sh` passed here on the smaller page. `LOUNGE-PAGE.md` is the lead's, and does not name these parts yet.
