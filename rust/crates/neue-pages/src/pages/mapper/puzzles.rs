@@ -273,6 +273,9 @@ pub(crate) struct SavePuzzle {
 
 /// It opened over the duel on the table.
 pub fn save(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !app.dialog_is::<SavePuzzle>() {
         app.open_dialog(SavePuzzle { name: String::new(), kind: board_goal::KINDS[0], count: 2, writing: None });
     }

@@ -47,6 +47,7 @@ impl Place {
         };
         Launches {
             os,
+            is: edition::PREVIEW,
             exe: Some(exe.into()),
             built: false,
             home: Some(home),
@@ -187,6 +188,53 @@ fn it_starts_at_login_by_each_systems_own_way() {
     assert_eq!(files[0].0, "neue-rs-preview.desktop");
     assert!(files[0].1.contains("Exec=\"/opt/a \\\\\"b\\\\\" \\\\$c 5%%/neue-preview\"\n"), "{}", files[0].1);
     assert_eq!((of.login_start(false), of.login_start(false), place.files().len()), (None, None, 0));
+}
+
+/// The entries the Kotlin app left, by its own names (`the_app_starts_by_the_kotlin_app_s_own_names`), and what the app that takes its
+/// place does with them: each is replaced where it is, and gone once it is switched off.
+#[test]
+fn what_the_kotlin_app_left_is_replaced_and_can_be_switched_off() {
+    let place = Place::new();
+    let of = |os: Os, exe: &str| Launches { is: edition::NEUE, ..place.at(os, exe) };
+    let home = place.dir.path().join("home");
+    let startup = "Microsoft/Windows/Start Menu/Programs/Startup/Neue Master Tool keep running.vbs";
+    let left = [
+        startup,
+        "Library/LaunchAgents/info.kaiharimoto.neue.keeprunning.plist",
+        "Library/LaunchAgents/com.kaiharimoto.neue.login.plist",
+        ".config/autostart/neue-master-tool.desktop",
+    ];
+    for name in left {
+        write(&home.join(name), b"Kotlin's").expect("written");
+    }
+    let is = |name: &str| fs::read(home.join(name)).expect("there") != b"Kotlin's";
+
+    let windows = of(Os::Windows, WINDOWS_EXE);
+    assert!(windows.keep_running_left(), "found");
+    windows.keep_running(true).expect("registered");
+    assert!(
+        is(startup) && place.asked.ran()[0].starts_with("schtasks /Create /TN Neue Master Tool keep running /XML ")
+    );
+    assert_eq!(windows.login_start(true), None);
+    assert!(place.asked.ran()[0].contains(" /v NeueMasterTool /t REG_SZ "));
+    windows.keep_running(false).expect("taken away");
+    assert_eq!(place.asked.ran(), ["schtasks /Delete /TN Neue Master Tool keep running /F"]);
+
+    let mac = of(Os::Mac, MAC_EXE);
+    assert!(mac.keep_running_left(), "found");
+    mac.keep_running(true).expect("registered");
+    assert_eq!(place.asked.ran()[1], "launchctl bootout gui/501/info.kaiharimoto.neue.keeprunning");
+    assert_eq!(mac.login_start(true), None);
+    assert!(is(left[1]) && is(left[2]));
+    mac.keep_running(false).expect("taken away");
+    assert_eq!(mac.login_start(false), None);
+
+    let linux = of(Os::Linux, "/opt/neue/NeueMasterTool");
+    assert_eq!(linux.login_start(true), None);
+    assert!(fs::read_to_string(home.join(left[3])).expect("there").contains("\nName=Neue Master Tool\n"));
+    assert_eq!(linux.login_start(false), None);
+    assert!(left.iter().all(|name| !home.join(name).exists()), "none is left, and none was made beside it");
+    assert!(place.files().is_empty(), "{:?}", place.files());
 }
 
 #[test]

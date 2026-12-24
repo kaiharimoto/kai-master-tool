@@ -1,14 +1,19 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 14:40 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 18:25 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**Next, in order**
+**Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
-1. **r78a**, Ai's own seat at the table (`rust-work/r78a`, session_01Sk61mTtQ4MgHdkcRg1rL2t): only what its builder pushes after
-   `e1e57594d`: hunt/ai's three musts and the tests for the sixteen planted mistakes that got past.
-2. **R7.2c**, every card's full-size picture (`rust-work/r72a-decks`, at `7da3ca28e` and never the branch's tip): read, three faults
-   found and rightly mended. Its Android half was not compiled by its builder.
-3. **The Lounge** is joined at `5108f95ca`. "Combos" on a friend's page is with its builder (session_01Sk61mSGfhQgR9PgMRTFBx3).
+- **r78a** to `aa76e56a3` (joined): Ai's seat, the fact-check, B452 to B454.
+- **r713** to `3dbf919fb`: yes. Its builder (session_01Sk61mSooCzY55RBquYXHqC) has four mistakes that no test sees. Open in Kotlin:
+  `PlaybookSeries.kt` keeps its plan after a run, so Start again judges a second attempt at the first one's bar.
+- **r712**: the data folder in Android's Files app alone, `de95eb448`, `afc9e9e07` and `7d370c9e5`: yes, by reading, no device. Its duel
+  voice, seminars and takes were not read here, and the merge `df686e3e8` holds changes of its own.
+- **hunt/duel**, the Lounge's seat rule at `4579c4a8d`: no fault in the rule; hunt/pages read the rest. Two
+  choices it left open were settled at 18:11 UTC by Claude in kai's main chat, to whom kai had handed them: a player whose held seat ran
+  out counts as having left, and a watcher who has seen both hands takes no empty seat in that duel. `4579c4a8d` allows both, so both
+  are still to be built and read. To mind in reading: whoever enters a room that shows both hands sees them at once, so there nobody new
+  can take a seat until the duel is over; a room that shows only what is face-up is as before.
 
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
 

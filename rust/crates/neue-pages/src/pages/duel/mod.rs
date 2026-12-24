@@ -4,6 +4,7 @@
 //!
 //! Not here yet, and said so where a press would open one: the microphone.
 
+use crate::effects::asks;
 pub(crate) use library::ai_name;
 use std::cell::RefCell;
 
@@ -21,7 +22,6 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
-use crate::effects::coverage;
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -37,6 +37,7 @@ mod chrome;
 mod combos;
 pub mod dice;
 pub mod duels;
+mod ear;
 pub mod effects;
 mod focus;
 pub(crate) mod glide;
@@ -718,6 +719,7 @@ impl Duel {
             }
             bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
             bar::FULL => app.run(DeskAction::Immersive),
+            _ if room::chose_who_hears(duels, name) => {}
             _ if match_bar::chose(app, duels, name) => {}
             around::TEST => setup::test_hand(app, duels),
             _ => return false,
@@ -810,8 +812,7 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
-        if name == coverage::WRITE {
-            coverage::not_written(app);
+        if asks::chose(app, name) {
             return Outcome::done();
         }
         let known = self.on_table(app, |page, app, duels| {
@@ -1043,6 +1044,7 @@ impl Page for Duel {
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
+            duels.warm_the_voice(app);
             if about == Some(ASK_REPLAYS) {
                 library::open(app, duels);
             }

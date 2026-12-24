@@ -5,12 +5,13 @@
 //! It opens nothing and draws nothing. A connection is a number: what it says is handed to [`LoungeHost::hear`], and what it
 //! is to be told waits in [`LoungeHost::told`]. The app's own window is one of them, let in as the host.
 //!
-//! **Ai at a room's tables is not here** (R6.7): every ask for it is answered that it is off, as Kotlin's host answers while
-//! Ai is off.
+//! Ai at a room's table and in its log is `ai`'s, beside this.
 //!
 //! Where it does better than Kotlin's: whoever has been away for three minutes is let go of, and with them their name (B209);
 //! the person's own seat keeps the library deck it was dealt from, so the game counts for that deck (B210); and a game's end
 //! stands for ten seconds before it is written down, so a slip of the life points can be taken back (B211).
+
+mod ai;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -20,7 +21,7 @@ use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
 use neue_core::duel::lounge::lounge_wire::{
     self, Chat, Checked, Deck as DeckSent, DeckInfo, DeckList, DeckSave, Hi, LoungeWire, Refused, Rejected, Said,
-    Seated, Side, Siding, State, Table, Talk, Welcome,
+    Seated, Side, Siding, State, Table, Welcome,
 };
 use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
 use neue_core::duel::lounge::rooms::Lounge;
@@ -35,6 +36,7 @@ use neue_core::sync::sha256::hex_text;
 use neue_profile::DataRoot;
 use serde_json::{Value, json};
 
+use super::speaker::Players;
 use crate::pages::duel::store::{Found, Kept, Store};
 
 /// `HOST`: the person's own id: the computer the Lounge runs on.
@@ -73,6 +75,8 @@ pub struct Around<'a> {
     pub rules: Option<Rules<'a>>,
     /// Another number whenever a deck may check another way than it did.
     pub mark: u64,
+    /// Ai, on the person's own connection; none while Ai is off on their computer.
+    pub ai: Option<Players<'a>>,
 }
 
 impl Around<'_> {
@@ -140,6 +144,7 @@ pub struct LoungeHost {
     away: HashMap<String, i64>,
     rooms_made: u32,
     told: Vec<Told>,
+    ai: ai::RoomsAi,
     /// Duels put away, by the name they are kept under: for the replays.
     pub kept: Vec<(String, DuelGame)>,
     /// Duels that have ended: for the records.
@@ -222,6 +227,7 @@ impl LoungeHost {
             away: HashMap::new(),
             rooms_made: 0,
             told: Vec::new(),
+            ai: ai::RoomsAi::default(),
             kept: Vec::new(),
             results: Vec::new(),
             unsaid,
@@ -268,6 +274,7 @@ impl LoungeHost {
     /// `shutdown()`: everyone told, and every room's duel kept.
     pub fn close(&mut self, around: &Around<'_>) {
         let rooms: Vec<String> = self.lounge.rooms.iter().map(|r| r.id.clone()).collect();
+        self.close_ai(around);
         for room in rooms {
             self.note_ended(&room, around, true, false);
             self.put_away(&room);
@@ -377,16 +384,8 @@ impl LoungeHost {
                 self.send_decks(session, &me, around);
             }
             LoungeWire::End => self.end(session, &me, around),
-            LoungeWire::AiSeat(w) if w.on => self.send(session, refused(AI_OFF)),
-            LoungeWire::AskAi(_) => {
-                let room = self.lounge.member(&me).and_then(|m| self.lounge.room(m.room.as_deref()));
-                let why = match room {
-                    None => "Go into a room first",
-                    Some(room) if !room.ai => "Ai is not on in this room: kai turns it on",
-                    Some(_) => AI_OFF,
-                };
-                self.send(session, refused(why));
-            }
+            LoungeWire::AiSeat(w) => self.seat_ai(session, &me, &w, around),
+            LoungeWire::AskAi(w) => self.ask_ai(session, &me, &w, around),
             LoungeWire::Table(w) => self.table(session, &me, w.wire, around),
             LoungeWire::Bye => return self.gone(session, around),
             _ => {}
@@ -512,8 +511,10 @@ impl LoungeHost {
         }
         // The duel is kept under the room's name, so while there is one.
         let without = std::mem::replace(&mut self.lounge, was);
+        self.stop_ai(room);
         self.note_ended(room, around, true, false);
         self.put_away(room);
+        self.stop_talk(room);
         self.lounge = without;
         self.chats.remove(room);
         self.decks.remove(room);
@@ -568,12 +569,18 @@ impl LoungeHost {
     /// `start(roomId)`: the room's next duel dealt.
     fn start(&mut self, room_id: &str, around: &Around<'_>) {
         let Some(room) = self.lounge.room(Some(room_id)).cloned() else { return };
+        let plays = room.seats.iter().any(|seat| seat.ai);
+        if let Some(why) = plays.then(|| self.ai_unavailable(around)).flatten() {
+            return self.room_says(room_id, format!("Ai cannot sit down to play: {why}"), around);
+        }
         // A match's later games deal the decks as sided, the loser's choice going first; game one reads the kept decks.
         let score = room.score.clone().filter(lounge_match::ready);
         let mut seats = Vec::new();
         let mut registered = Vec::new();
         for (i, seat) in room.seats.iter().enumerate() {
-            let Some(member) = seat.member.as_deref() else { return };
+            // Ai plays the deck of whoever sat it down.
+            let of_ai = seat.ai_deck_of.as_deref().filter(|_| seat.ai);
+            let Some(member) = seat.member.as_deref().or(of_ai) else { return };
             let kept = seat.deck.as_deref().and_then(|deck| self.read_deck(member, deck));
             let sided =
                 self.decks.get(room_id).filter(|_| score.is_some()).and_then(|decks| {
@@ -584,11 +591,14 @@ impl LoungeHost {
                 return self.room_says(room_id, format!("The deck at seat {} could not be read", i + 1), around);
             };
             seats.push(SeatSetup {
-                name: self.lounge.member(member).map_or("Player".to_string(), |m| m.nick.clone()),
+                name: match &around.ai {
+                    Some(players) if seat.ai => players.name().to_string(),
+                    _ => self.lounge.member(member).map_or("Player".to_string(), |m| m.nick.clone()),
+                },
                 main: codes(&deck.main),
                 extra: codes(&deck.extra),
                 // Only the person's own: no one else has a library here.
-                deck_id: kept.and_then(|kept| kept.library).filter(|_| member == HOST),
+                deck_id: kept.and_then(|kept| kept.library).filter(|_| seat.member.as_deref() == Some(HOST)),
                 deck_name: seat.deck_name.clone(),
             });
             registered.push(deck);
@@ -608,6 +618,7 @@ impl LoungeHost {
                 return self.room_says(room_id, format!("The duel could not be dealt: {}", thrown.what), around);
             }
         };
+        self.stop_ai(room_id);
         self.tables.insert(room_id.into(), table);
         self.ended.remove(room_id);
         if let Some(score) = score {
@@ -638,6 +649,7 @@ impl LoungeHost {
         if room.seated(me).is_none() && !m.host && people {
             return self.send(session, refused("Only a player at the table, or kai, ends the duel"));
         }
+        self.stop_ai(&room.id);
         self.note_ended(&room.id, around, true, false);
         self.put_away(&room.id);
         // Ending is ending the match too, mid-game or between games.
@@ -680,8 +692,10 @@ impl LoungeHost {
         if !after.siding {
             return self.room_says(room_id, words, around);
         }
+        self.stop_ai(room_id);
         self.put_away(room_id);
         self.change(&LoungeAsk::Playing { room: room_id.into(), on: false });
+        self.change(&LoungeAsk::AiSided { room: room_id.into() });
         let chooser = after.chooser.and_then(|c| usize::try_from(c).ok()).and_then(|c| names.get(c));
         let chooser = chooser.map_or("the loser", String::as_str);
         self.room_says(room_id, format!("{words}. Side your decks; {chooser} chooses who goes first."), around);
@@ -690,6 +704,11 @@ impl LoungeHost {
             if let (Some(member), Some(siding)) = (&seat.member, self.siding_for(room_id, i)) {
                 self.tell(member, LoungeWire::Siding(siding));
             }
+        }
+        // Ai at both seats has nothing to side: the next game is dealt at once.
+        let score = self.lounge.room(Some(room_id)).and_then(|r| r.score.as_ref());
+        if score.is_some_and(lounge_match::ready) {
+            self.start(room_id, around);
         }
     }
 
@@ -795,6 +814,12 @@ impl LoungeHost {
             let why = "No duel is on at this table yet: both players get ready";
             return self.send(session, no_move(0, why));
         };
+        // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
+        if self.ai_moving(&room.id) && !matches!(wire, Wire::SetWindows(_)) {
+            let seq = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
+            let name = around.ai.as_ref().map_or("Ai", |players| players.name());
+            return self.send(session, no_move(seq, format!("A moment: {name} is moving")));
+        }
         let seat = i32::try_from(seat).unwrap_or(0);
         let next = match wire {
             Wire::Intent(w) => {
@@ -842,11 +867,15 @@ impl LoungeHost {
     /// `push()`: everyone sent what changed: the Lounge, each member's place at the table, and each room's duel as each member
     /// there may see it: the whole log to whoever just sat down or came back, only the new lines to everyone else.
     fn push(&mut self, around: &Around<'_>) {
+        self.drive_ai(around);
         // A duel the table has ended is written down once, whether or not anyone presses End.
         for room in self.dirty.clone() {
             self.note_ended(&room, around, false, true);
         }
-        let lounge = Lounge { ai_off: Some(AI_OFF.into()), ..self.lounge.clone() };
+        // Another game of a match may have been dealt by that.
+        self.drive_ai(around);
+        // Whether Ai can play here at all, said to everyone: a room that allows it is no use if this computer cannot.
+        let lounge = Lounge { ai_off: self.ai_unavailable(around), ..self.lounge.clone() };
         for (session, _) in self.sessions.clone() {
             self.send(session, LoungeWire::State(State { lounge: lounge.clone() }));
         }
@@ -866,7 +895,7 @@ impl LoungeHost {
             let room = seated.room.clone();
             self.send(session, LoungeWire::Seated(seated));
             if let Some(room) = &room {
-                let talk = Talk { room: room.clone(), entries: Vec::new(), thinking: false, streaming: None };
+                let talk = self.talk_for(&id, room);
                 self.send(session, LoungeWire::Talk(talk));
                 if let Some(siding) = seat.and_then(|seat| self.siding_for(room, seat)) {
                     self.send(session, LoungeWire::Siding(siding));

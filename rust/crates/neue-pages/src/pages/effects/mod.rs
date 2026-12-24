@@ -9,6 +9,7 @@ mod goldfish;
 mod library;
 mod target;
 
+use crate::effects::asks;
 use neue_core::duel::effects::goldfish::goldfish_browse::HandPick;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
@@ -34,8 +35,6 @@ const SCOPE: &str = "effects:scope";
 const CARD: &str = "effects:card:";
 const OUT: &str = "effects:out:";
 const BACK: &str = "effects:back";
-const WRITE: &str = "effects:write";
-const REPAIR: &str = "effects:repair:";
 const ABOUT: &str = "effects:about:";
 const ACCEPT: &str = "effects:accept:";
 const ACCEPTED: &str = "effects:accepted:";
@@ -160,10 +159,8 @@ fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         });
     } else if name == BACK {
         app.with(|e: &mut Effects, _| e.pane.left = Vec::new());
-    } else if name == WRITE || name.starts_with(REPAIR) {
-        coverage::not_written(app);
-    } else if name.starts_with(ABOUT) {
-        app.missing("Asking Ai about an effect");
+    } else if let Some(card) = code(ABOUT) {
+        asks::about(app, card);
     } else if let Some((card, key)) = name.strip_prefix(ACCEPT).and_then(of) {
         set_why(app, card, key, Some(""));
     } else if let Some((card, key)) = name.strip_prefix(CANCEL).and_then(of) {
@@ -244,7 +241,7 @@ pub(super) fn show(app: &mut App, tab: Tab) {
 
 /// Whether the press called `name` is of this window.
 pub(super) fn owns(name: &str) -> bool {
-    [OWN, goldfish::FISH, coverage::COVERAGE].iter().any(|own| name.starts_with(own))
+    [OWN, goldfish::FISH, coverage::COVERAGE, asks::WRITE].iter().any(|own| name.starts_with(own))
 }
 
 impl Program {

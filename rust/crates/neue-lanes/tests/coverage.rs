@@ -1519,6 +1519,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
     ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
+    // What of the data folder Android lends to its Files app.
+    ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     // R6.7c, the numbers a round of training is asked for with.
     ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
@@ -2510,6 +2512,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/paths.rs", "ai_private", "safe refuses Ai's private files through it"),
     ("backup/paths.rs", "brain_synced", "ai_private lets a brain's items and archive through it"),
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
+    ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
+    ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
+    (
+        "ai/swarm/campaign_log.rs",
+        "entry",
+        "every line neue-ai's campaigns write begins as one, and a restored campaign's pause",
+    ),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
     (
         "backup/paths.rs",

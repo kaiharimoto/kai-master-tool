@@ -30,6 +30,15 @@ pub fn on(page: &Placed) -> Vec<(String, [f32; 4])> {
     out
 }
 
+/// Where the last answer stands on the page, by how many letters its first line has: what somebody and Ai say to each other is never
+/// in a log, the walk's no more than anyone's.
+pub fn answer(page: &Placed, first_line: &str) -> Option<(String, [f32; 4])> {
+    let first_line = Some(first_line).filter(|line| !line.is_empty())?;
+    let shown = page.readings().into_iter().find(|reading| reading.value.starts_with(first_line))?;
+    let r = shown.exact;
+    (r[3] > r[1] && r[2] > r[0]).then(|| (format!("ai:answer:{}", first_line.chars().count()), r))
+}
+
 #[cfg(test)]
 mod tests {
     use neue_kit::fonts::Fonts;
@@ -39,6 +48,16 @@ mod tests {
     use neue_kit::tokens::{Look, tokens};
 
     use super::*;
+
+    #[test]
+    fn an_answer_is_found_and_none_of_its_words_told() {
+        let fonts = Fonts::new().expect("the fonts");
+        let kit = Kit::new(fonts, *tokens().colors(Look::Light, false), 1.0);
+        let page = measure(&kit.words("Three lanterns, all made up.", false, false), Constraints::up_to(900, 200));
+        let (name, at) = answer(&page, "Three lanterns, all made up.").expect("it is there");
+        assert!(name == "ai:answer:28" && at[3] > at[1], "{name}");
+        assert!(answer(&page, "Four.").is_none() && answer(&page, "").is_none());
+    }
 
     #[test]
     fn a_press_on_presents_page_is_called_by_what_it_says() {

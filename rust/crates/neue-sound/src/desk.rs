@@ -278,6 +278,16 @@ impl Voice for DeskVoice {
             self.models.whole(model).and_then(|file| self.transcriber.write_out(&file, any, clip, &Asked::default()));
     }
 
+    fn writes_seminars(&self) -> bool {
+        true
+    }
+
+    fn segments(&self, model: VoiceModel, samples: &[f32], hints: &str, language: &str) -> Result<Vec<Raw>, String> {
+        let file = self.models.whole(model)?;
+        let clip = Clip { samples, hints, command: false };
+        self.transcriber.segments(&file, model == VoiceModel::Base, clip, language, &Asked::default())
+    }
+
     fn can_speak(&self) -> bool {
         self.aloud.can_speak()
     }

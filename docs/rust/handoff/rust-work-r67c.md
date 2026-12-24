@@ -35,7 +35,7 @@
 | The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`) |
 | Simulated matches (`tools/matches.rs`): offered on the Mapper's page, where the person alone presses Play, and read back | done |
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
-| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, but the session that writes (`Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
+| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, and the session that writes (`effects/asks.rs`) |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (`duel_ladder`, `value_propose`: Test scores', on rust-work/r713) |
 | Present (`tools/present.rs`), on its real holder: a talk read, edited in one step of Undo, made of a deck, its guide or an outline, and a slide shown as a picture to a model that sees over an API | done |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
@@ -111,7 +111,25 @@
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**Merged**: review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
+- Restyle's way back is offered at the end of any answer while there is a look to go back to, not of the restyle's alone
+  (`RestyleWatcher`). The port does the same: it is a restyle gone on with, too.
+- "Repair it" and the stress suite's Write these are not off while Ai answers, and the press ends that answer. The port says that Ai
+  is answering and begins nothing.
+- The reader's "Make a deck profile" says nothing when the talk open on Present cannot be saved. The port says why.
+- Start a swarm prices its effects by the model alone, and what was measured is kept by provider and model, so it is always the
+  assumed figure (`CrewStart.kt`, `FxCost.perCard`). The port does the same.
+
+**R7.8g, my half** (Fine Tuning's lessons, the guide written, Shootout's interview and a seminar learned are improve/a's): done.
+- The siding guide (`siding_guide.rs`, `reader/exports.rs`, lane `siding-guide`), Present's "Open chapter", the reader's "Make a deck
+  profile".
+- Present built with Ai and restyled (`pages/present/with_ai.rs`, the dialogs; `ai/slides.rs`, the conversations). What the page is to
+  ask next is `Presentations::asks`, since a page turned to puts away the dialogs over it. Present's rows are in the palette.
+- Writing a card's effect (`effects/asks.rs`): every press is named by where from, which cards and what for (`fx:write:`), so what
+  is asked for is what stood there; a page passes its presses to `asks::chose`. `Host::talk.spent` counts every round
+  (`AiState::take`), and an answer's end or its Stop reaches `Effects::ended`.
+- A conversation begun by a press elsewhere is `AiState::opens`, then `goes_on_with`; `opens_showing` sends the box's pictures too.
+
+**Merged**: the lead's 5c349adf5 of 24 December, on top of review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
 review/c's. By hand on top of it: `effects/goldfish.rs` (a job may have a ticket, for Ai's `fx_target`; Ai's own change moves nothing
 the person has on show, `Does::Beside`), `effects/mod.rs` (`Shelf::compiled`), `mapper/series.rs` (what Ai offers, the kept runs read),
 `tools/mapper.rs` (`in_play` asks the duel's own record too), `tests/mapper_tabs.rs`.

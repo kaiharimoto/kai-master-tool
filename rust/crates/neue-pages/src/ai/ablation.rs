@@ -73,7 +73,7 @@ pub fn read(app: &mut App) {
 pub fn draw(kit: &Kit, app: &App, n: usize) -> Node {
     let own = Ablation::default();
     let section = app.held::<Ablation>().unwrap_or(&own);
-    let name = &app.settings().ai.name;
+    let name = app.assistant();
     let title = format!("What helps {name} judge your Shootout hands");
     let title = kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).weighted(1.0, true);
     let mut parts = vec![Node::row(kit.px(12.0), Bias::CENTER, vec![kit.label(&format!("{n:02}"), true), title])];

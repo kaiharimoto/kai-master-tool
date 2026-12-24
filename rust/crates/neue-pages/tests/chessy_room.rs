@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use common::window::Window;
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_pages::ai::face::worn;
 use neue_pages::builder::Form;
 use neue_pages::chessy::petting::Petting;
 use neue_pages::chessy::pictures::Pictures;
@@ -128,7 +130,7 @@ fn esc_back_and_bye_each_let_her_go_and_leave_nothing() {
         window.settled();
         assert!(!is_open(&window), "{name}");
         assert!(!window.has(BYE), "{name}: nothing of her room is drawn");
-        assert!(window.hands.app.with(|waves: &mut stage::Waves, _| waves.0.take()).is_some(), "{name}: she waves");
+        assert_ne!(worn(&window.hands.app), Expression::Idle, "{name}: she waves from where she lives");
         window.hands.wait(2_000);
         assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "{name}");
     }
