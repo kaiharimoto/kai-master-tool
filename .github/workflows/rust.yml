@@ -280,6 +280,17 @@ jobs:
         if: matrix.name == 'linux'
         run: cargo xtask stored --check
 
+      # What a Kotlin release has already written on somebody's computer is read with the port's own names and defaults.
+      - name: The newest Kotlin release of each track stores nothing the port lacks
+        if: matrix.name == 'linux'
+        run: |
+          for track in neue-v v; do
+            tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
+            test -n "$tag"
+            git fetch -q --depth 1 origin tag "$tag"
+            cargo xtask stored --against "$tag"
+          done
+
       # Who wrote what the installers carry, and their licences: written again whenever a crate is taken in.
       - name: The notices are of what the app is built with
         if: matrix.name == 'linux'
