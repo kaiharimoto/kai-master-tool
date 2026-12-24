@@ -106,13 +106,14 @@ fn only_the_operator_makes_an_operator_run() {
 fn ais_code_never_reaches_the_operator() {
     // The operator's own crate, and the window that begins it, are the only ones that name it.
     let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
-    // But for the crews' writes, which the app hands it.
-    assert_eq!(named, ["neue-app/src/main.rs", "neue-app/src/remote.rs"]);
+    // But for the crews' writes and how the system starts the app, which the app hands it.
+    assert_eq!(named, ["neue-app/src/launch.rs", "neue-app/src/main.rs", "neue-app/src/remote.rs"]);
     let all = shipped();
     for file in named {
         let code = &all.iter().find(|(name, _)| *name == file).expect("it").1;
         let lines: Vec<&str> = code.lines().filter(|l| l.contains("neue_operator")).collect();
-        assert_eq!(lines, ["use neue_operator::desk::CrewWrites;"], "{file}");
+        let handed = if file.ends_with("launch.rs") { "Launch" } else { "CrewWrites" };
+        assert_eq!(lines, [format!("use neue_operator::desk::{handed};")], "{file}");
     }
     let ai: Vec<String> = holding(&[], &["operator_tools", "OperatorTools", "operator_server"])
         .into_iter()
