@@ -39,6 +39,8 @@ else
 fi
 cargo test -q --workspace --locked --no-fail-fast > "$L/test.log" 2>&1 || fail "tests (see $L/test.log)"
 echo "tests: $(grep -c 'test result: ok' "$L/test.log") ok"
+# Where the fixtures are is built into this one: in a build folder two worktrees share it may be the other's.
+cargo clean -q -p neue-parity
 cargo xtask parity > "$L/parity.log" 2>&1 || fail "parity (see $L/parity.log)"
 grep -E "^parity:|negative" "$L/parity.log"
 # A lane that differs here holds a last digit that is each system's own: hold it near, or move the case off its edge.

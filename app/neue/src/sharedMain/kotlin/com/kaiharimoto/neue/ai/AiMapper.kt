@@ -349,10 +349,11 @@ internal class AiMapper(private val h: NeueHolders) {
             return ok(text, "Mapped one hand")
         }
         val hands = (ToolArgs.int(i, "hands") ?: AI_HANDS).coerceIn(1, AI_MOST)
+        val before = m.sides[first]?.run
         val job = m.startHands(deck, kit, hands, seed, first) ?: return fail(m.said ?: "The run could not start.")
         job.join()
-        val side = m.sides[first] ?: MapperSide()
-        val run = side.run ?: return fail(m.said ?: "The run kept nothing.")
+        // This deck's, whichever the page shows by now; and this run's, never an earlier one where it failed.
+        val run = files(id).first[first]?.run?.takeIf { it != before } ?: return fail(m.said ?: "The run kept nothing.")
         return ok(MapperReport.run(run) + "\nRead the library with mapper_library.", "Mapped ${GoldfishWords.count(run.hands)} dealt hands")
     }
 
@@ -372,7 +373,7 @@ internal class AiMapper(private val h: NeueHolders) {
         val (query, problems) = MapperTools.query(i, BoardPreset(), ::card)
         val p = query.copy(id = same?.id ?: "", name = name, why = ToolArgs.string(i, "why").orEmpty())
         m.putAiPreset(p)?.join()
-        if (m.presets.presets.none { it.name.equals(name, ignoreCase = true) }) return fail(m.said ?: "The preset could not be kept.")
+        if (m.presets.presets.none { it.copy(id = "") == p.copy(id = "", by = BoardPreset.AI) }) return fail(m.said ?: "The preset could not be kept.")
         return ok("Kept “$name” as your preset and put it on page 10: ${MapperReport.query(p, nameOf)}." + problems.joinToString("") { "\n$it" }, "Kept a mapper preset: $name")
     }
 

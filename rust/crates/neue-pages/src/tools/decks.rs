@@ -48,12 +48,13 @@ type Said = Result<Answer, String>;
 impl Group for Decks {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
         let string = |key: &str| tool_spec::string(i, key);
+        let kept = desk.caller.within.kept_lists;
         let app = &mut *desk.app;
         Some(match name {
             "app_state" => app_state(app).into(),
             "list_decks" => list_decks(app, string("query")).into(),
             "get_deck" => get_deck(app, string("deck_id")).into(),
-            "validate_deck" => validate(app, string("deck_id"), string("format"), string("as_of")),
+            "validate_deck" => validate(app, kept, string("deck_id"), string("format"), string("as_of")),
             "search_cards" => search_cards(&app.builder, i).into(),
             "similar_cards" => similar_cards(app, i),
             "card_info" => card_info(&app.builder.cards, &tool_spec::strings(i, "cards")).into(),
@@ -278,7 +279,7 @@ fn checked(name: &str, deck: &Deck, v: &DeckValidation, rules: &str, (legal, bad
     Answer::ok(content, summary)
 }
 
-fn validate(app: &mut App, id: Option<&str>, format: Option<&str>, as_of: Option<&str>) -> Reply {
+fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, as_of: Option<&str>) -> Reply {
     let found = if open(app, id) {
         Ok(Some((app.builder.name.clone(), app.builder.deck.clone())))
     } else {
@@ -306,7 +307,7 @@ fn validate(app: &mut App, id: Option<&str>, format: Option<&str>, as_of: Option
     };
     // As of a day: that day's Forbidden & Limited list, and the cards released by then.
     let (day, asked) = (day.to_string(), day.to_string());
-    list_on(app, f, &asked, move |app, dated| {
+    list_on(app, f, &asked, kept, move |app, dated| {
         let dated = match dated {
             Ok(dated) => dated,
             Err(why) => return Answer::fail(why).into(),
@@ -331,31 +332,44 @@ pub(super) struct Dated {
     pub note: Option<String>,
 }
 
-/// `AiBanlist.listOn`: the region's list in force on a day, read again first when that is due; then `then`.
+/// What is said after what may not reach outside.
+const NOT_OUTSIDE: &str = "reaching outside the app is not allowed here.";
+
+/// `AiBanlist.listOn`: the region's list in force on a day, read again first when that is due, or as it is `kept` where nothing
+/// may be asked for; then `then`.
 pub(super) fn list_on(
     app: &mut App,
     region: Format,
     day: &str,
+    kept: bool,
     then: impl FnOnce(&mut App, Result<Dated, String>) -> Reply + 'static,
 ) -> Reply {
     if !legality::is_date(day) {
         return then(app, Err(format!("as_of is a day, yyyy-MM-dd (it was \u{201c}{day}\u{201d}).")));
     }
     let day = day.to_string();
-    lists_of(app, region, move |app, lists| {
+    let read = move |app: &mut App, lists: Lists| {
         let dated = match &lists.history {
+            None if kept => Err(format!("No {} lists are kept on this device yet, and {NOT_OUTSIDE}", region.name())),
             None => Err(unread(region, &lists)),
             Some(history) => match history.as_of(&day) {
                 None => Err(before(history, &day)),
                 Some(list) => {
                     let cards = &app.builder.cards;
                     let list = list.matched(&|name: &str| cards.by_name(name));
-                    Ok(Dated { list, note: lists.problem.as_deref().map(stale) })
+                    let here = || format!("(These are the lists kept on this device, not read again: {NOT_OUTSIDE})");
+                    let note = if kept { Some(here()) } else { lists.problem.as_deref().map(stale) };
+                    Ok(Dated { list, note })
                 }
             },
         };
         then(app, dated)
-    })
+    };
+    if kept {
+        let lists = app.with(|b: &mut Banlists, _| b.kept(region));
+        return read(app, lists);
+    }
+    lists_of(app, region, read)
 }
 
 /// `h.banlists.ensure(region)`: the region's lists, read again first when that is due; then `then`.

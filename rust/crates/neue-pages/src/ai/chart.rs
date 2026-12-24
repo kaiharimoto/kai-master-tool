@@ -16,8 +16,8 @@ use skia_safe::{Canvas, Color, Paint, PaintStyle, PathBuilder, PathEffect};
 const TICKS: i32 = 4;
 
 /// What the marks are drawn with.
-struct Pen<'a> {
-    kit: &'a Kit,
+pub(super) struct Pen<'a> {
+    pub(super) kit: &'a Kit,
     canvas: &'a Canvas,
 }
 
@@ -39,11 +39,11 @@ fn paint(colour: Color, stroke: Option<f32>) -> Paint {
 }
 
 impl Pen<'_> {
-    fn dp(&self, dp: f32) -> f32 {
+    pub(super) fn dp(&self, dp: f32) -> f32 {
         dp * self.kit.density
     }
 
-    fn line(&self, colour: Color, from: (f32, f32), to: (f32, f32)) {
+    pub(super) fn line(&self, colour: Color, from: (f32, f32), to: (f32, f32)) {
         self.canvas.draw_line(from, to, &paint(colour, Some(self.dp(1.0))));
     }
 
@@ -68,7 +68,14 @@ impl Pen<'_> {
         }
     }
 
-    fn rect(&self, (left, top, width, height): Box4, colour: Color, stroke: Option<f32>) {
+    /// A mark's number over it, in the kit's label, kept within `width`.
+    pub(super) fn number(&self, words: &str, at: f32, width: f32) {
+        let number = self.label(words, None);
+        let half = asked(&number) / 2.0;
+        number.paint(self.canvas, ((at - half).clamp(0.0, (width - 2.0 * half).max(0.0)), 0.0));
+    }
+
+    pub(super) fn rect(&self, (left, top, width, height): Box4, colour: Color, stroke: Option<f32>) {
         let rect = skia_safe::Rect::from_xywh(left, top, width, height);
         self.canvas.draw_rect(rect, &paint(colour, stroke));
     }
@@ -199,7 +206,7 @@ impl Pen<'_> {
     }
 }
 
-fn drawn(kit: &Kit, draw: impl Fn(&Pen<'_>, (f32, f32)) + 'static) -> Modifier {
+pub(super) fn drawn(kit: &Kit, draw: impl Fn(&Pen<'_>, (f32, f32)) + 'static) -> Modifier {
     let kit = kit.clone();
     Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let saved = canvas.save();

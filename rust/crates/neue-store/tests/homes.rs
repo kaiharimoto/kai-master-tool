@@ -556,7 +556,8 @@ fn a_copy_that_was_cut_off_is_begun_again() {
     put(dir.path(), &format!("{part}/left"), b"by an older build");
     let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
     assert_eq!(name_in(&kept.held), "Made up");
-    let there: Vec<_> = everything(&dir.path().join(&kept.place)).into_keys().collect();
+    let mut there: Vec<_> = everything(&dir.path().join(&kept.place)).into_keys().collect();
+    there.retain(|path| !path.starts_with(dir.path().join(&kept.place).join("files")));
     assert_eq!(there, [dir.path().join(&kept.place).join(check::DATABASE)]);
     assert!(!dir.path().join(part).exists());
 }
@@ -572,4 +573,190 @@ fn a_line_lost_and_a_document_of_nothing_are_not_read() {
         assert_eq!(files::read(&shape.path, &more), Reading::Unread, "{}", shape.path);
     }
     assert_eq!(files::read("ai/evidence/d.json", r#"{"made":"up"}"#), Reading::Unread);
+}
+
+/// A file for every store on the list (`cargo xtask stores`), by the paths its rows give: a `*` is a made-up name, a folder has
+/// one file in it, and a name with no folder of its own lies beside the one before it.
+fn every_store() -> Vec<(String, String)> {
+    let list =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../xtask/src/stores.txt")).expect("the list");
+    let mut out = Vec::new();
+    for row in
+        list.replace("\r\n", "\n").lines().filter(|line| !line.starts_with([' ', '#', '-']) && line.contains(" | "))
+    {
+        let fields: Vec<&str> = row.split(" | ").collect();
+        let mut folder = String::new();
+        for (at, place) in fields[0].split(", ").enumerate() {
+            let place = place.split(" (").next().expect("a place").trim_ascii();
+            // What lies outside the data folder, or is not a name.
+            if place == "..." || place.contains(' ') || place.starts_with("LaunchAgents") {
+                continue;
+            }
+            let own = place.trim_end_matches('/').contains('/');
+            let mut path = if at == 0 || own { place.to_string() } else { format!("{folder}{place}") };
+            if at == 0 {
+                folder = place
+                    .rfind('/')
+                    .filter(|_| !place.ends_with('/'))
+                    .map_or(String::new(), |i| place[..=i].to_string());
+            }
+            if path.ends_with('/') {
+                path.push_str("made-up.txt");
+            }
+            out.push((path.replace('*', "made-up"), fields[2].trim_ascii().to_string()));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A home with a file in every store there is, none of them a plain word that would read as another's.
+fn whole_home(folder: &Path) -> Vec<(String, String)> {
+    home(folder, schema::VERSION);
+    let stores = every_store();
+    for (path, _) in &stores {
+        if !folder.join(path).exists() {
+            put(folder, path, format!("made up for {path}").as_bytes());
+        }
+    }
+    stores
+}
+
+/// Every store the Kotlin app keeps is in the kept copy or is one of those left out on purpose, and each of the kept ones comes back.
+#[test]
+fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let stores = whole_home(dir.path());
+    assert!(stores.len() > 90, "the list may be written another way: {stores:?}");
+    let before = everything(dir.path());
+    let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+    let place = dir.path().join(&kept.place);
+    let there: Vec<PathBuf> = everything(&place.join("files")).into_keys().collect();
+    assert_eq!(kept.files, there.len());
+    drop(kept);
+    let kept_too = |path: &str| there.contains(&place.join("files").join(path));
+
+    let left: Vec<&str> = stores.iter().filter(|(path, _)| !kept_too(path)).map(|(path, _)| path.as_str()).collect();
+    let on_purpose = [
+        "ai/cache/made-up.txt",
+        "ai/credentials.made-up",
+        "backups/made-up.nmtbackup",
+        "backups/unread/made-up.txt",
+        "browser/made-up.txt",
+        "card-art-hd/made-up.txt",
+        "card-art/made-up.txt",
+        "cli-run/made-up.txt",
+        "fxcache/made-up.txt",
+        "kai_master_tool.db",
+        "logs/neue.log",
+        "neue.lock",
+        "operator/alive.json",
+        "operator/quit",
+        "operator/update.log",
+        "present/made-up/takes/made-up.txt",
+        "secrets/made-up.txt",
+        "seminar-audio/made-up/made-up.txt",
+        "updates/class-archive-off",
+        "updates/class-archive.json",
+        "updates/neue-master-tool-made-up",
+        "updates/notes.json",
+        "voice/ggml-made-up.bin",
+    ];
+    assert_eq!(left, on_purpose, "a new store is kept, or put on this list with a reason in `adopt`'s own");
+
+    // Used since: written over, removed, and something new made.
+    let app = Connection::open(dir.path().join(check::DATABASE)).expect("opened");
+    app.execute("UPDATE deckEntity SET name = 'Later'", []).expect("changed");
+    drop(app);
+    for (at, (path, _)) in stores.iter().filter(|(path, _)| kept_too(path)).enumerate() {
+        if at % 2 == 0 {
+            fs::remove_file(dir.path().join(path)).expect("removed");
+        } else {
+            put(dir.path(), path, b"later");
+        }
+    }
+    put(dir.path(), "duel/replays/since.json", b"since");
+    let used = everything(dir.path());
+
+    let back = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("put back");
+    let after = everything(dir.path());
+    for (path, bytes) in &before {
+        assert_eq!(after.get(path), Some(bytes), "{}", path.display());
+    }
+    assert_eq!(back.since, 1);
+    assert_eq!(after[&dir.path().join("duel/replays/since.json")], b"since", "what was made since stays");
+    // Nothing written since is lost: all that was replaced lies aside.
+    let aside = dir.path().join(back.aside.expect("something was replaced"));
+    for (path, bytes) in &used {
+        let file = path.strip_prefix(dir.path()).expect("inside");
+        assert!(after.get(path) == Some(bytes) || after.get(&aside.join(file)) == Some(bytes), "{}", file.display());
+    }
+    assert!(!after.keys().any(|path| path.to_string_lossy().ends_with(".putting")));
+
+    // Again, there is nothing to do, and nothing is made.
+    let again = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("again");
+    assert_eq!(again, adopt::Back { put: 0, aside: None, since: 1 });
+    assert_eq!(everything(dir.path()), after);
+}
+
+/// What the way back leans on beyond the bytes: a file keeps its time, by which sync tells the newer; a log beside the newer
+/// database is not read into the older one; and a copy that lost its database, or a name that leads out, is not put back.
+#[test]
+fn the_way_back_keeps_times_leaves_no_log_and_takes_only_a_whole_copy() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let database = home(dir.path(), schema::VERSION);
+    let file = dir.path().join("ai/MEMORY.md");
+    let long_ago = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::File::options().write(true).open(&file).expect("it").set_modified(long_ago).expect("set");
+    let place = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").place;
+
+    put(dir.path(), "ai/MEMORY.md", b"later");
+    let app = Connection::open(&database).expect("opened");
+    app.execute_batch("PRAGMA journal_mode = WAL; UPDATE deckEntity SET name = 'Later';").expect("changed");
+    // Ended in the middle: its log stays.
+    let ended = everything(dir.path());
+    drop(app);
+    for (path, bytes) in
+        ended.iter().filter(|(path, _)| path.to_string_lossy().starts_with(&*database.to_string_lossy()))
+    {
+        fs::write(path, bytes).expect("as it was when it ended");
+    }
+    let back = adopt::put_back(dir.path(), &place, NOW).expect("put back");
+    assert_eq!(fs::metadata(&file).expect("it").modified().expect("a time"), long_ago);
+    assert!(!dir.path().join(format!("{}-wal", check::DATABASE)).exists());
+    let library = neue_store::read_copy(&database).expect("read");
+    assert_eq!(decks::all(&library).expect("decks")[0].entry.name, "Made up");
+    let aside = dir.path().join(back.aside.expect("set aside"));
+    let newer = Connection::open(aside.join(check::DATABASE)).expect("opened");
+    let name: String = newer.query_row("SELECT name FROM deckEntity", [], |row| row.get(0)).expect("a deck");
+    assert_eq!(name, "Later", "with the log it needs");
+
+    let before = everything(dir.path());
+    for no in ["", "backups", "backups/before-", "backups/before-../../ai", "backups/before-9.9.9", "ai"] {
+        assert_eq!(adopt::put_back(dir.path(), no, NOW), Err(Stops::Nothing), "{no}");
+    }
+    assert_eq!(everything(dir.path()), before);
+    fs::write(dir.path().join(&place).join(check::DATABASE), [0; 8192]).expect("spoilt");
+    let before = everything(dir.path());
+    assert!(matches!(adopt::put_back(dir.path(), &place, NOW), Err(Stops::Damaged(_))));
+    assert_eq!(everything(dir.path()), before);
+}
+
+/// The trial a person runs on a copy: it passes on a whole home, says counts and no names, and writes nothing in it.
+#[test]
+fn the_move_is_tried_without_a_byte_of_the_copy_written() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    whole_home(dir.path());
+    let before = everything(dir.path());
+    let said = neue_store::trial::verdict(dir.path()).expect("passed").join("\n");
+    assert_eq!(everything(dir.path()), before);
+    assert!(said.contains("1 decks") && said.contains("as it was"), "{said}");
+    assert!(!said.contains("made-up") && !said.contains("Made up"), "{said}");
+
+    fs::write(dir.path().join(check::DATABASE), [0; 8192]).expect("spoilt");
+    let before = everything(dir.path());
+    let said = neue_store::trial::verdict(dir.path()).expect_err("stopped").join("\n");
+    assert!(said.contains("could not be read"), "{said}");
+    assert_eq!(everything(dir.path()), before);
 }

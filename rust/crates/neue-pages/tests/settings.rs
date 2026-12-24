@@ -180,14 +180,14 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
         (SettingsTopic::Navigation, &["Zen by itself", "Index"]),
         (SettingsTopic::Pool, &["Pool columns", "Search card text"]),
         (SettingsTopic::Pictures, &["Screenshot"]),
-        (SettingsTopic::Connections, &["Assistant", "Connection", "Chat settings", "Reasoning"]),
+        (SettingsTopic::Connections, &["Assistant", "Connection", "Reasoning", "Chat settings"]),
         (SettingsTopic::Permissions, &["Changes", "Deleting", "Outside the app"]),
         (
             SettingsTopic::Teaching,
             &[
                 "Who answers",
-                "Name",
                 "Takeover",
+                "Name",
                 "Seminars",
                 "Seminar speech model",
                 "Seminar language",
@@ -282,16 +282,12 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [(SettingsTopic::Connections, 4), (SettingsTopic::Permissions, 3), (SettingsTopic::Operator, 11)];
+    let whole = [(SettingsTopic::Operator, 11)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
     }
     let partly = [
-        // Its Heavy Swarm is here, and so is the harness lab; the seminars, but for what their voice needs.
-        (SettingsTopic::Teaching, 5),
-        (SettingsTopic::Memory, 6),
-        (SettingsTopic::Runs, 8),
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),
@@ -299,6 +295,11 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Lounge, 0),
         (SettingsTopic::Diagnostics, 2),
         (SettingsTopic::Display, 0),
+        (SettingsTopic::Connections, 0),
+        (SettingsTopic::Permissions, 0),
+        (SettingsTopic::Teaching, 4),
+        (SettingsTopic::Memory, 1),
+        (SettingsTopic::Runs, 6),
     ];
     for (topic, many) in partly {
         turn(&mut window, topic);
@@ -347,7 +348,7 @@ fn what_a_setting_takes_brings_its_own_with_it() {
     assert!(!rows(&window).contains(&"Cat mode".to_string()));
     window.hands.app.update_settings(|s| s.ai.persona = "chessy".into());
     window.settled();
-    assert_eq!(rows(&window)[..5], ["Who answers", "Name", "Cat mode", "Takeover", "Petting sounds"]);
+    assert_eq!(rows(&window)[..5], ["Who answers", "Cat mode", "Takeover", "Petting sounds", "Name"]);
     turn(&mut window, SettingsTopic::Sync);
     for (service, shown) in [
         ("folder", vec!["Sync", "Folder", "This device", "Status"]),
@@ -369,12 +370,9 @@ fn what_a_setting_takes_brings_its_own_with_it() {
     window.settled();
     assert!(rows(&window).contains(&"Sleep".to_string()));
     turn(&mut window, SettingsTopic::Connections);
-    assert_eq!(
-        rows(&window),
-        ["Assistant", "Connection", "Chat settings", "Thinking", "Reasoning", "Advisor on connection"]
-    );
+    assert_eq!(rows(&window), ["Assistant", "Connection", "Thinking", "Reasoning", "Chat settings"]);
     turn(&mut window, SettingsTopic::Permissions);
-    assert_eq!(rows(&window).last().map(String::as_str), Some("Limit on connection"));
+    assert_eq!(rows(&window).first().map(String::as_str), Some("Limit on Anthropic"));
 }
 
 // ---- What is chosen ---------------------------------------------------------------------------------------------------
@@ -1114,7 +1112,7 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     assert_eq!(rows(&window), ["Diagnostics", "Data folder"]);
     assert!(window.mentions("In the Files app") && !window.has("settings:data"));
     turn(&mut window, SettingsTopic::Teaching);
-    assert_eq!(rows(&window), ["Who answers", "Name", "Takeover"]);
+    assert_eq!(rows(&window), ["Who answers", "Takeover", "Name"]);
     turn(&mut window, SettingsTopic::Memory);
     assert!(!rows(&window).iter().any(|row| row == "Heavy Swarm" || row == "Studies as swarms"));
     turn(&mut window, SettingsTopic::Runs);

@@ -121,6 +121,9 @@ pub trait Run {
     /// nothing ran. [`Run::next`] gives nothing more of it, and what it asked is withdrawn.
     fn stop(&mut self) -> Option<AiSession>;
 
+    /// Forget everything (`forgetSaves`): once this returns, no conversation still waiting to be kept is written any more.
+    fn forget(&mut self);
+
     /// The tool results of the turns before `turn` are sent cut short from now on (`clearToolResults`), and the conversation
     /// kept so: while it runs it alone may change it. Whether it runs.
     fn clear_results(&mut self, turn: i32) -> bool;

@@ -11,6 +11,7 @@ use neue_kit::layout::Placed;
 use neue_kit::tokens::tokens;
 
 use super::app::App;
+use super::choosing;
 use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
@@ -232,6 +233,10 @@ impl Shell {
             outcome.with(chosen);
             return outcome;
         }
+        if let Some(further) = choosing::dragged(app, drawn, at) {
+            outcome.with(Outcome { redraw: further, ..Outcome::taken() });
+            return outcome;
+        }
         outcome.redraw |= self.point(app, drawn);
         outcome.redraw |= point_dialog(app, drawn, Some(at), time);
         outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
@@ -363,6 +368,12 @@ impl Shell {
         self.hands.button = Some(button);
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
+        if self.press_words(app, drawn, (at, button, shift), time) {
+            return Outcome::done();
+        }
+        if button == Button::Primary && app.menu.is_none() {
+            outcome.redraw |= choosing::let_go(app);
+        }
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
         // What has a menu and no press of its own: a group's line.
@@ -417,6 +428,26 @@ impl Shell {
         outcome
     }
 
+    /// A press on words that may be chosen, which is theirs. Whether it was one.
+    fn press_words(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        (at, button, shift): ((f32, f32), Button, bool),
+        time: i64,
+    ) -> bool {
+        match button {
+            // What a menu of them does is to what is chosen.
+            _ if app.menu.is_some() => false,
+            Button::Primary if choosing::pressed(app, drawn, at, shift, time) => {
+                self.focus.pressed(None);
+                true
+            }
+            Button::Secondary => choosing::menu(app, drawn, at),
+            Button::Primary | Button::Middle => false,
+        }
+    }
+
     /// The index held out folds at a press past it, and the bar's own field lets go at one under the bar that is out over
     /// the page, which would never fold otherwise. Whether either did. The bar that is never over the page has no height
     /// here (`FoldedBars`), so a press on it folds the index too.
@@ -445,7 +476,7 @@ impl Shell {
             return Outcome::taken();
         }
         self.hands.button = None;
-        if button == Button::Primary && self.release_field() {
+        if button == Button::Primary && (self.release_field() || choosing::released(app)) {
             return Outcome::taken();
         }
         if button == Button::Middle {
@@ -723,7 +754,8 @@ impl Shell {
         }
         let handed = found.is_some_and(|press| press.handed && !press.off) && !app.overlaid();
         let hold = time + desk_touch::hold_ms(LONG_PRESS_MS);
-        let opens = menu_at(app, drawn, at);
+        let words = drawn.placed.chooses_at(at.0, at.1).filter(|_| app.menu.is_none()).map(str::to_string);
+        let opens = words.or_else(|| menu_at(app, drawn, at));
         let found = found.filter(|_| !handed);
         if found.is_none() && (handed || opens.is_none()) {
             self.hands.page = true;
@@ -856,6 +888,10 @@ impl Shell {
 
     /// The menu of what is called `name`: the newest dialog's to open, else the page's.
     fn menu_of(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        if drawn.placed.chooses_at(at.0, at.1) == Some(name) {
+            choosing::menu(app, drawn, at);
+            return Outcome::done();
+        }
         match app.with_dialog(|dialog, app| (After::Stays, dialog.opens_menu(app, drawn, name, at))) {
             Some(()) => Outcome::done(),
             None => self.shown_mut().menu(app, drawn, name, at),
@@ -868,6 +904,10 @@ impl Shell {
         let mine = |down: &mut Down| down.run.as_ref().is_some_and(|run| run.finger == finger.id);
         if let Some(down) = self.hands.down.take_if(mine) {
             outcome = Outcome::taken();
+            let still = down.run.as_ref().is_some_and(|run| !run.strayed && !run.running);
+            if still && app.menu.is_none() {
+                outcome.redraw |= choosing::let_go(app);
+            }
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();

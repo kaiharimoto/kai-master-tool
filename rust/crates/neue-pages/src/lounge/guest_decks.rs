@@ -21,7 +21,7 @@ use super::lobby::legal_mark;
 use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote, written};
-use crate::shell::{App, Room};
+use crate::shell::{App, Field, Room};
 
 const UPLOAD: &str = "decks:upload";
 const NEW: &str = "decks:new";
@@ -395,7 +395,12 @@ impl Decks {
         }
     }
 
-    /// Whether a field of it has the keys, and what it says.
+    /// Its field being written, for the window. Whether there is one.
+    pub(super) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
+    /// What its field that has the keys says.
     pub(super) fn field_says(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }

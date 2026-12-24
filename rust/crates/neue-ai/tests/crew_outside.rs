@@ -67,10 +67,10 @@ fn a_record_that_cannot_be_read_is_read_as_the_worst() {
     assert_eq!(outside.of("s", "t1"), [taint::UNREADABLE]);
     outside.taint("s", "t1", &["web: a made-up page".to_string()]).expect("written");
     outside.arrived("s").expect("written");
-    assert_eq!(outside.unknown_of("s"), [NotBegunHere]);
+    assert_eq!(outside.unknown_of("s"), [NotBegunHere, Arrived]);
     // Begun here in this run of the app, whatever its file has become.
     outside.begun_here("s").expect("written");
-    assert_eq!(outside.unknown_of("s"), []);
+    assert_eq!(outside.unknown_of("s"), [Arrived]);
     assert_eq!(std::fs::read(path).expect("there"), [0xff, 0xfe, 0x00]);
 }
 
@@ -148,4 +148,28 @@ fn work_done_is_what_landed() {
     assert_eq!(room.crews.work_done(&session), 2);
     reviews.undo("s", 1, &told, 9).expect("undone");
     assert_eq!(room.crews.work_done(&session), 1);
+}
+
+/// What is told of a conversation while its record does not read is not lost: it is known at once, and in the record as soon as
+/// that reads again.
+#[test]
+fn what_is_told_meanwhile_waits_for_the_record() {
+    let room = Room::new();
+    let files: Arc<dyn Files> = Arc::new(AiFiles::new(room.root.clone()));
+    let outside = Outside::new(files.clone());
+    outside.begun_here("s").expect("written");
+    let (path, aside) = (room.path("s/outside.json"), room.path("s/aside"));
+    std::fs::rename(&path, &aside).expect("aside");
+    std::fs::create_dir(&path).expect("in its place");
+    let page = "web: a made-up page".to_string();
+    outside.taint("s", "t1", std::slice::from_ref(&page)).expect("a quiet one");
+    outside.arrived("s").expect("a quiet one");
+    assert_eq!(outside.of("s", "t1"), [taint::UNREADABLE.to_string(), page.clone()]);
+    assert_eq!(outside.unknown_of("s"), [Arrived]);
+    std::fs::remove_dir(&path).expect("let go of");
+    std::fs::rename(&aside, &path).expect("back");
+    assert_eq!(outside.of("s", "t1"), std::slice::from_ref(&page));
+    // Written down by that first look: another run of the app knows it.
+    let later = Outside::new(files);
+    assert_eq!((later.of("s", "t1"), later.unknown_of("s")), (vec![page], vec![Arrived]));
 }

@@ -21,7 +21,7 @@ use super::client::Client;
 use crate::desk::Input;
 use crate::faces::Slot;
 use crate::parts::{self, Writing, Wrote, written};
-use crate::shell::App;
+use crate::shell::{App, Field};
 
 const ALL: &str = "lounge:";
 const PUT_AWAY: &str = "lounge:ok";
@@ -631,6 +631,11 @@ impl Lobby {
             return;
         }
         self.sides = Some(sides);
+    }
+
+    /// The field being written, for the window's own keys and presses in it. Whether there is one.
+    pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     /// Whether a field of it has the keys, and what it says.

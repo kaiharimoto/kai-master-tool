@@ -534,6 +534,7 @@ impl Duels {
             && settings.ai.enabled
             && !self.networked()
             && self.replay.is_none()
+            && !self.spectating()
             && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
@@ -673,9 +674,11 @@ impl Duels {
                 Came::Over => {
                     let was = self.search.cue.take().map(|c| c.at);
                     self.search.thinking = false;
-                    // Nothing made: the same table is not cued again until it moves.
+                    // Nothing made: the same table is not cued again until it moves. One turned off meanwhile was told so and
+                    // made nothing of it: turned on again, it is cued.
                     let now = self.game.as_ref().map(|g| (g.header.id.clone(), self.turn()));
-                    self.search.still = now.filter(|now| was.as_ref() == Some(now));
+                    let on = self.search_on(app, true);
+                    self.search.still = now.filter(|now| on && was.as_ref() == Some(now));
                     self.search.looked = None;
                 }
             }
@@ -725,7 +728,7 @@ impl Duels {
     /// `aiOpening`: the dice of its seat thrown a moment after the duel is dealt, and who goes first chosen once both have
     /// landed. Whether it did either.
     pub(super) fn roll_for_the_search(&mut self, app: &App) -> bool {
-        let seat = self.searched_seat(app).filter(|_| self.replay.is_none());
+        let seat = self.searched_seat(app).filter(|_| self.replay.is_none() && !self.spectating());
         let opening = self.game.as_ref().and_then(|g| g.state.opening.clone());
         let waits = seat.zip(opening).and_then(|(seat, o)| {
             let after = if o.waits_on(seat) {
@@ -985,6 +988,29 @@ mod tests {
         another_of_the_same_length(&app, &mut duels);
         duels.poke_the_search(&mut app, false);
         assert!(duels.search.busy());
+    }
+
+    /// `B331`: it ends with nothing made where it is turned off as it would make a move, and that says nothing of the table.
+    #[test]
+    fn one_turned_off_in_its_turn_and_on_again_is_cued_again() {
+        for off in [true, false] {
+            let (mut app, mut duels) = cued();
+            let game = duels.game.clone().expect("a duel");
+            let work = Work::begin("nothing", Waker::default(), |_, _| ()).expect("begun");
+            let (answers, _heard) = channel();
+            let (sent, id) = (duels.turn(), game.header.id.clone());
+            duels.search.cue = Some(Cue { work, answers, at: (id, sent), sent, engine: "search-v0".into() });
+            if off {
+                app.update_settings(|s| s.duel.ai_player = "model".into());
+            }
+            while duels.search.busy() {
+                duels.hear_the_search(&app);
+                std::thread::yield_now();
+            }
+            app.update_settings(|s| s.duel.ai_player = SEARCH.into());
+            duels.poke_the_search(&mut app, false);
+            assert_eq!(duels.search.busy(), off, "left on, it is not asked about the same table twice");
+        }
     }
 
     /// Asked to play the turn, it thinks about it even where it has just found nothing to make of the same table.

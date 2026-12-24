@@ -27,10 +27,21 @@ fn recording(app: &App) -> bool {
 
 /// Whether a field of Ai's panel takes the key: never one that something over the page has.
 fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) -> bool {
-    !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift))
+    ai_is_written_in(app) && hands::key(app, key, (ctrl, alt, shift))
+}
+
+/// Whether a field of Ai's panel has the keys, and nothing stands over it that has them first.
+fn ai_is_written_in(app: &App) -> bool {
+    !app.overlaid() && app.desk.viewing.is_none() && hands::field(app).is_some()
 }
 
 impl Shell {
+    /// What the page on show does while `chord` is held; none while something over it, or a field of Ai's panel, has the keys.
+    fn begins_hold(&self, app: &App, chord: &KeyChord<'_>) -> Option<DeskAction> {
+        let elsewhere = self.context(app).overlay_open || app.overlaid() || ai_is_written_in(app);
+        self.shown().holds(app, chord).filter(|_| !elsewhere)
+    }
+
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
     pub(super) fn key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = input else {
@@ -47,9 +58,7 @@ impl Shell {
         if self.holding.iter().any(|(held, _)| held == key) {
             return Outcome::taken();
         }
-        if let Some(action) =
-            self.shown().holds(app, &chord).filter(|_| !self.context(app).overlay_open && !app.overlaid())
-        {
+        if let Some(action) = self.begins_hold(app, &chord) {
             return self.hold(app, drawn, key, action);
         }
         // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
@@ -138,7 +147,9 @@ impl Shell {
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.covered() {
+        // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,
+        // and comes again as the words it types.
+        if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)

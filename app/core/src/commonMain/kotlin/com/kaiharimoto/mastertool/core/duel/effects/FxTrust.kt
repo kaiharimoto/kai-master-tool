@@ -54,14 +54,10 @@ object FxMarks {
 
     /** The marks as stored; an unreadable file reads as none (the marks are a light confirmation, never a gate). */
     fun decode(text: String?): FxPlayed =
-        text?.let { runCatching { json.decodeFromString(FxPlayed.serializer(), it) }.getOrNull() } ?: FxPlayed()
+        text?.let(::read) ?: FxPlayed()
 
-    /** [kept], marks that could not be read when [mine] were begun from nothing, with the uses kept since added to them. */
-    fun together(kept: FxPlayed, mine: FxPlayed): FxPlayed {
-        val both = kept.marks.map { k -> mine.of(k.card, k.script)?.let { m -> k.copy(uses = k.uses + m.uses, at = maxOf(k.at, m.at), effects = (k.effects + m.effects).distinct().sorted()) } ?: k }
-        val new = mine.marks.filter { m -> kept.marks.none { it.card == m.card && it.script == m.script } }
-        return kept.copy(marks = (both + new).sortedWith(compareBy({ it.card }, { it.script })))
-    }
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): FxPlayed? = runCatching { json.decodeFromString(FxPlayed.serializer(), text) }.getOrNull()
 
     /** [p] with each of [uses] kept once more, at [at]: one use of a card counts once however many of its effects it used. */
     fun mark(p: FxPlayed, uses: List<FxPlayedUse>, at: Long): FxPlayed {

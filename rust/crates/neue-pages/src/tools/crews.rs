@@ -57,13 +57,33 @@ pub trait Crews {
     /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>>;
     /// `reviews.snapshot`: the files a write may change, as they are.
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before;
+    ///
+    /// # Errors
+    ///
+    /// One could not be read, in words: the tool is not run, since its write could not be undone.
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String>;
     /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
     fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
     /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]).
-    fn read(&mut self, crew: &str, task: &str, read: &Read);
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words: the answer is not given, since what is written after it would pass for untainted.
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String>;
     /// `reviews.wrote` and `wroteRoot`: a write with its undo, for the review; by an agent, or by the crew's root.
-    fn wrote(&mut self, app: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before, book: Option<&BookWrite>);
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words: whoever wrote is told that the person will not find it there.
+    fn wrote(
+        &mut self,
+        app: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String>;
 }
 
 /// What one call of `reader_guide` wrote (`BookWrite`), for the review: the book as it read it and as it left it, and the deck the
@@ -121,15 +141,27 @@ impl Crews for NoCrews {
         Box::new(move |_| Poll::Ready(Some(no.clone())))
     }
 
-    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
-        Vec::new()
+    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Result<Before, String> {
+        Ok(Vec::new())
     }
 
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
 
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
 
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }

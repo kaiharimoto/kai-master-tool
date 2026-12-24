@@ -813,9 +813,12 @@ class LoungeHost(
     /** Who was asked to leave while it was: not to be let back in by it. */
     private val kicked = HashSet<String>()
 
-    /** Null when the file is there and cannot be read. */
+    /**
+     * Null when the file is there and cannot be read. One that is read and says nothing this version knows starts afresh: it only
+     * spares a friend from giving their name again.
+     */
     private fun readMembers(): List<KeptMember>? = try {
-        FileToChange.read(membersFile, membersFile.name) { runCatching { json.decodeFromString(ListSerializer(KeptMember.serializer()), it) }.getOrDefault(emptyList()) }.orEmpty()
+        FileToChange.read(membersFile, membersFile.name, { runCatching { json.decodeFromString(ListSerializer(KeptMember.serializer()), it) }.getOrDefault(emptyList()) }, tries = 1).orEmpty()
     } catch (e: UnreadableFile) {
         null
     }
