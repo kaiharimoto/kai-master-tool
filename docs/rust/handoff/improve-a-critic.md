@@ -230,3 +230,5 @@ security session's.
   yes for joining; the buttons named by place have to change before R6.7d is wired. r67c read to `1b7ec9073`: five of the six open.
 - **Next**: r67c's musts, then R7.8c's mends and its remaining screens (seminars, the lab, your desk on the phone).
 - **03:55 UTC.** R6.8b's first four pieces: a yes at `704bef4bf`, nothing open.
+- **04:23 UTC.** B324 (`cb12d7ae9`, `52bd44a1f`): not yet. A file that cannot be saved traps the person in the World's Editor; `tools/improve/AttackEditorKeptTest.kt`
+  (its two `zzAttack` tests) shows it. Next: `fcf0a7c87` on `rust-work/r68a`, then `07c30ead2` on `rust-work/r713` (the mends, and the lab, seminars and phone).
