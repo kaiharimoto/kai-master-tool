@@ -4,7 +4,7 @@
 //
 // They tap the field and are given the keyboard, come in, paste a deck, sit down, throw, say something over the keyboard, turn
 // the phone, hold a finger on a card, pinch, and come back to a tab whose connection went. Playwright's phones have a phone's
-// size, touch and name, not its keyboard or its edges: the keyboard is a window grown shorter, and what a phone adds is not here.
+// size, touch and name, not its keyboard or its edges: the keyboard is one it is told of, and what a phone adds is not here.
 // The taps are where the page draws things at 393 by 659 and 412 by 839: from the top, and from the side they stand at.
 'use strict';
 const playwright = require('playwright');
@@ -24,6 +24,11 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   // When the hidden field was given the keys, and whether it had them already: a phone opens no keyboard for one that has.
   await page.addInitScript(() => {
     window.raised = [];
+    // The keyboard: a phone's stands over the page, which only the browser's `visualViewport` tells of.
+    window.keyboard = tall => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - tall });
+      visualViewport.dispatchEvent(new Event('resize'));
+    };
     const focus = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function (how) {
       if (this.id === 'typed') window.raised.push(document.activeElement !== this);
@@ -84,7 +89,7 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   // The log ends with the table or with the window, whichever is higher.
   await tap(width / 2, width < 400 ? height - 24 : 644);
   holds((await page.evaluate(() => window.raised)).includes(true), "a tap on the log's box asks for the keyboard");
-  await page.setViewportSize({ width, height: height - 336 });
+  await page.evaluate(() => window.keyboard(336));
   await wait(700);
   await page.keyboard.type('hello from a phone');
   await wait(300);
@@ -92,9 +97,23 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await page.keyboard.press('Enter');
   await wait(700);
   holds(said.some(([, text]) => text.includes('hello from a phone')), 'what is typed over the keyboard is said');
+  await page.evaluate(() => window.keyboard(0));
   await page.setViewportSize({ width: height, height: width });
   await wait(1000);
   await shot('6-on-its-side');
+  // The log is a tab beside the table there, and its box stands at the foot, or over the keyboard while that is up.
+  await page.touchscreen.tap(80, 128);
+  await wait(700);
+  await page.touchscreen.tap(100, width - 18);
+  await wait(700);
+  await page.evaluate(() => window.keyboard(200));
+  await page.keyboard.type('and on its side');
+  await wait(400);
+  await shot('6-on-its-side-keyboard');
+  await page.keyboard.press('Enter');
+  await wait(700);
+  holds(said.some(([, text]) => text.includes('and on its side')), 'and is said with the phone on its side');
+  await page.evaluate(() => window.keyboard(0));
   const canvas = () => page.evaluate(() => { const r = document.getElementById('page').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight, scrollX, scrollY]; });
   const [w, h, iw, ih, sx, sy] = await canvas();
   holds(w === iw && h === ih && !sx && !sy, `on its side the page fills the window: ${w} by ${h} of ${iw} by ${ih}`);

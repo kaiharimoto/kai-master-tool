@@ -66,6 +66,7 @@
     open,
     send: a => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(a.text); },
     shut: () => { if (socket) { const old = socket; socket = null; old.close(); } },
+    reload: () => location.reload(),
     keep: a => kept.put(a.name, a.kept),
     wait: a => { clearTimeout(waiting); waiting = setTimeout(soon, a.ms); },
     keys: a => { held = a.on; },
@@ -134,10 +135,12 @@
   };
   const size = () => {
     const d = density(), view = window.visualViewport;
-    const width = innerWidth, height = touch && view ? Math.round(view.height) : innerHeight;
+    const width = innerWidth, height = innerHeight;
+    // A soft keyboard stands over the page and leaves it its size; what is less than one is the browser's own bars.
+    const over = touch && view ? Math.round(height - view.offsetTop - view.height * view.scale) : 0;
     canvas.width = Math.round(width * d); canvas.height = Math.round(height * d);
     canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
-    return { width: canvas.width, height: canvas.height, density: d, touch };
+    return { width: canvas.width, height: canvas.height, density: d, touch, ime: over > 80 ? Math.round(over * d) : 0 };
   };
 
   // ---- the hands ----
@@ -187,7 +190,16 @@
       const text = e.clipboardData && e.clipboardData.getData('text');
       if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
     });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(); });
+    // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds. A
+    // tab only hidden still beats once a minute.
+    let beat = Date.now();
+    setInterval(() => { beat = Date.now(); }, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (socket && Date.now() - beat > 70000) { does.shut(); tell({ is: 'closed' }); }
+      beat = Date.now();
+      soon();
+    });
     addEventListener('pageshow', soon);
     addEventListener('online', soon);
     addEventListener('blur', () => tell({ is: 'lost' }));
@@ -224,7 +236,12 @@
         if (!answer.ok) throw new Error(`the door said ${answer.status}`);
         if (WebAssembly.instantiateStreaming) return WebAssembly.instantiateStreaming(answer, imports);
         return answer.arrayBuffer().then(bytes => WebAssembly.instantiate(bytes, imports));
-      }).then(made => takes(made.instance, made.module)).catch(e => { console.error(e); fails(); });
+      }).then(made => takes(made.instance, made.module)).catch(e => {
+        console.error(e);
+        // What a phone with too little free says, in every engine's own words.
+        if (e instanceof RangeError || /memory/i.test(String(e))) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
+        else fails();
+      });
       return {};
     },
     onRuntimeInitialized() {

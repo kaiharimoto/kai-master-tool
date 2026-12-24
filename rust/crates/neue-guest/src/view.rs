@@ -111,6 +111,8 @@ impl View {
         let (width, height) = (whole(v, "width").clamp(1, MOST) as i32, whole(v, "height").clamp(1, MOST) as i32);
         self.density = number(v, "density").clamp(0.5, 8.0);
         self.size = (width, height);
+        // How much of its foot the soft keyboard stands over: the page keeps its size, as the app's does on a phone.
+        self.app.ime = whole(v, "ime").clamp(0, i64::from(height)) as i32;
         let (w, h) = (width as f32 / self.density, height as f32 / self.density);
         self.app.builder.form = match FormFactor::of(w, h, is(v, "touch")) {
             FormFactor::Desk => Form::Desk,
@@ -137,7 +139,11 @@ impl View {
             }
         }
         match word(v, "is") {
-            "size" => self.sized(v),
+            "size" => {
+                self.sized(v);
+                // The field that has the keys is brought out from under the keyboard.
+                self.settles();
+            }
             "me" => self.answered(Answer::Me(whole(v, "status") as u16)),
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
@@ -276,6 +282,7 @@ impl View {
                 Asks::Open => json!({ "do": "open" }),
                 Asks::Send(text) => json!({ "do": "send", "text": text }),
                 Asks::Shut => json!({ "do": "shut" }),
+                Asks::Reload => json!({ "do": "reload" }),
                 Asks::Keep(name, kept) => json!({ "do": "keep", "name": name, "kept": kept }),
                 Asks::Choose => json!({ "do": "choose" }),
                 Asks::Save { name, text } => json!({ "do": "save", "name": name, "text": text }),

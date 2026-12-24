@@ -86,6 +86,8 @@ pub enum Asks {
     Send(String),
     /// It is let go of.
     Shut,
+    /// The page fetched and opened anew.
+    Reload,
     /// Kept in this browser under a name, or forgotten.
     Keep(&'static str, Option<String>),
     /// A deck's file chosen: answered with [`Answer::File`].
@@ -160,6 +162,9 @@ pub struct Guest {
     problem: Option<String>,
     /// The socket is open.
     open: bool,
+    /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
+    /// page to give, and this one would be lost.
+    outdated: bool,
     /// They sat at a table as the connection went, until they are told where they are now.
     sat: bool,
     /// A dropped connection is being tried again: how often it was, and how long that has taken.
@@ -186,6 +191,7 @@ impl Held for Guest {
             code: String::new(),
             problem: None,
             sat: false,
+            outdated: false,
             open: false,
             tries: None,
             lobby: Lobby::default(),
@@ -353,6 +359,8 @@ impl Guest {
             LoungeWire::Rejected(w) => {
                 self.tries = None;
                 self.stage = Stage::Away(w.reason.clone());
+                // The one mark there is of it, in both apps' words.
+                self.outdated = w.reason.contains("another version of the Lounge");
                 self.asks.push(Asks::Shut);
                 self.open = false;
                 app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
@@ -528,7 +536,8 @@ impl Guest {
             };
             parts.push(act(kit, CONCEDE, words, style, None));
         }
-        if phone {
+        // On its side the log is a tab beside the table, and there is no drawer for this to open.
+        if phone && duels.layout.borrow().as_ref().is_none_or(|l| l.drawers) {
             let on = duels.drawer == Some(Drawer::Log);
             parts.push(act(kit, LOG, "Log", ActionStyle { toggled: Some(on), ..ActionStyle::default() }, None));
         }
@@ -614,6 +623,7 @@ impl Guest {
             CODE => self.writing = Some(secret(&self.code)),
             NAME => self.writing = Some(Writing::new(NAME, &self.nick, false)),
             COME_IN | JOIN => self.goes_in(),
+            AGAIN if self.outdated => self.asks.push(Asks::Reload),
             // Asked who it is first: the passcode may be another since.
             AGAIN => {
                 self.stage = Stage::Loading("Joining the Lounge");
@@ -674,6 +684,9 @@ impl Page for GuestPage {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let (Some(guest), none) = (app.held::<Guest>(), Client::default()) else { return Node::space() };
         let client = app.held::<Client>().unwrap_or(&none);
+        // What a soft keyboard leaves of the page; the table keeps its place under it, and its log's box stands over it.
+        let covered = if Self::at_table(app) { 0 } else { app.ime.clamp(0, room.height) };
+        let room = Room { height: room.height - covered, ..room };
         let held = match &guest.stage {
             Stage::Checking => Node::space(),
             Stage::Loading(what) => middle(kit.working(what, None)),
@@ -697,6 +710,11 @@ impl Page for GuestPage {
                 rows.push(shown.weighted(1.0, true));
                 Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
             }
+        };
+        let held = if covered > 0 {
+            held.outside(vec![Modifier::FillMaxSize, Modifier::Padding(0, 0, 0, covered)])
+        } else {
+            held
         };
         if guest.tries.is_none() {
             return held;

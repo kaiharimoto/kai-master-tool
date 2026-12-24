@@ -311,3 +311,10 @@ of the touch, which is what Safari takes for a tap.
   the seat is free, both on the host's own clock (its timers stopped by hand, as headless Chromium freezes no page that is seen).
 - **Not known until a real phone is held**: that the keyboard does open, the notch and the bar at the bottom, a chat app's own
   browser, and what a system does to a socket while the page is away.
+- **The second round** (B881 to B885). At 1.5 Mbit/s and 300 ms the first visit takes 27.5 s, with its share said from the first second;
+  the second 1.3 s and 1.2 KB, the cards now among what is not sent again. 28 MB of memory at the passcode, 72 with 14,000 made-up
+  cards. Too little of it is said at the start; later the page says that it stopped and that the seat is kept.
+- **A page and a door of two versions**: both apps speak protocol 2, so a page left open over the switch goes on. Another number is
+  refused in words, and *Join again* then reloads. A page is always asked for anew, so its files are never two versions' but in the
+  moment of an update, which ends in "could not start" and a reload. Kotlin's page at Rust's door was not tried.
+- **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 70 seconds joins again by itself.

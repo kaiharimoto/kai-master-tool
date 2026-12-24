@@ -558,10 +558,14 @@ impl Door {
             "/cards.json" if !self.signed_in(asked) => Answer::empty(401),
             "/cards.json" => {
                 let (of, body) = self.behind.cards();
-                let packed = self.packed("/cards.json", of, &body);
-                Answer::bytes(200, "application/json", packed.1)
-                    .with("Content-Encoding", "gzip")
-                    .with("Cache-Control", "private, no-cache")
+                // Megabytes, and the same from one visit to the next: Kotlin's door sends them whole each time.
+                let (tag, gzip) = self.packed("/cards.json", of, &body);
+                let answer = if asked.header("if-none-match") == Some(tag.as_str()) {
+                    Answer::empty(304)
+                } else {
+                    Answer::bytes(200, "application/json", gzip).with("Content-Encoding", "gzip")
+                };
+                answer.with("Cache-Control", "private, no-cache").with("ETag", tag)
             }
             "/" if self.behind.page("index.html").is_none() => Answer::words(503, NO_PAGE),
             "/" => self.file(asked, "index.html"),

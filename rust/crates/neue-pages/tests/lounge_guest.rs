@@ -14,7 +14,7 @@ use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
 use neue_core::duel::lounge::lounge_wire::{
-    self, Create, Enter, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
+    self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
 };
 use neue_core::duel::lounge::rooms;
 use neue_core::duel::net::duel_wire::Wire;
@@ -113,7 +113,7 @@ impl Browser {
             Asks::Keep(name, Some(kept)) => drop(self.kept.insert(name, kept)),
             Asks::Keep(name, None) => drop(self.kept.remove(name)),
             Asks::Wait(ms) => self.waits.push(ms),
-            Asks::Choose | Asks::Save { .. } | Asks::HoldKeys(_) => {}
+            Asks::Reload | Asks::Choose | Asks::Save { .. } | Asks::HoldKeys(_) => {}
         }
         self.asked.push(ask);
     }
@@ -887,6 +887,59 @@ fn a_page_the_host_let_go_of_leaves_the_table_and_says_why() {
     b.runs(&mut t);
     assert!(b.says("kai closed the Lounge") && !b.says("asks to take back"), "{:?}", b.said());
     assert!(!b.duels().in_room() && b.waits.is_empty(), "and comes back by itself no more");
+    b.click("guest:again");
+    assert!(!guest::asks(&mut b.hands.app).contains(&Asks::Reload), "a closed door has no page to give");
+}
+
+/// A phone's keyboard stands over the page: what is written in is never under it, upright or on its side.
+#[test]
+fn a_field_stands_over_the_soft_keyboard() {
+    let (mut t, door) = opened();
+    for (tall, size, ime) in [(true, (1031, 1730), 882), (false, (1927, 900), 525)] {
+        let mut b = Browser::open(&door, Form::Phone { tall }, size, 2.625, HashMap::new());
+        b.runs(&mut t);
+        b.hands.app.ime = ime;
+        b.hands.lay_out();
+        let field = b.hands.page.press_at("guest:code").expect("the passcode");
+        assert!(field[1] >= 0.0 && field[3] <= (size.1 - ime) as f32, "{field:?} of {size:?} under {ime}");
+    }
+}
+
+/// On its side a phone has one rail beside the table, with the log a tab of it.
+#[test]
+fn a_phone_on_its_side_has_the_roll_beside_the_rail_and_no_button_that_does_nothing() {
+    let (_t, _door, mut b, _ash) = dealt(DESK);
+    let hands = &mut b.hands;
+    hands.app.builder.form = Form::Phone { tall: false };
+    hands.kit = Kit::new(Fonts::new().unwrap(), *tokens().colors(Look::Light, false), 2.625);
+    hands.size = (1927, 900);
+    hands.lay_out();
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    let panel = b.hands.page.whole("duel:opening").expect("the roll");
+    let rail = b
+        .duels()
+        .layout
+        .borrow()
+        .as_ref()
+        .and_then(|l| l.inspector.as_ref().map(neue_core::layout::slot::Slot::right))
+        .expect("a rail");
+    assert!(panel[0] >= rail * 2.625, "{panel:?} is over the rail, which ends at {}", rail * 2.625);
+    assert!(b.has("duel:tab:1") && !b.has("guest:log"), "{:?}", b.said());
+}
+
+/// The app updated behind a page left open: the door's own words, and one press gets the page that goes with it.
+#[test]
+fn a_page_of_another_version_is_fetched_anew_by_joining_again() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let hi = lounge_wire::encode(&LoungeWire::Hi(Hi { nick: "Mira".into(), token: None, proto: 1 })).unwrap();
+    let Some((id, _)) = &b.socket else { panic!("no socket") };
+    door.house().heard(*id, hi);
+    b.runs(&mut t);
+    assert!(b.says("another version of the Lounge") && b.says("Join again"), "{:?}", b.said());
+    b.click("guest:again");
+    assert_eq!(guest::asks(&mut b.hands.app), [Asks::Reload]);
 }
 
 #[test]
