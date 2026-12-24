@@ -4,6 +4,32 @@ R7.11's screen reader (`rust-work/r710a-sync`, f4137606a), read for the lead. I 
 it says can be pressed, on the desktop and an upright phone, and read the code that hands it to each system. **No real reader was run:**
 not TalkBack, NVDA, Narrator, VoiceOver or Orca. The walk is `patches/spoken_walk.rs`.
 
+## Walked again at 953c83eed
+
+The builder answered all twelve (708cc7931, b16c4a5ac), and the same four walks were made again: on the page's own words, still with no real
+reader. **Eleven are mended or gone; one new fault stands in the way on an upright phone.** Android's Enter (12) is in `hunt/pages`.
+
+| Walk | By ear now |
+| --- | --- |
+| Open a saved deck, side against an opponent | Yes, as before |
+| New event, and log a practice game | Yes. Fields are called by the words over them |
+| Read and play a test hand, desktop | Yes, by the arrows or by pressing. Setting a card leaves the reader on it, where it now lies |
+| Read and play a test hand, phone | Playing: yes. Reading a card: **only by hunting for it**, below |
+
+1. **On an upright phone "Read it" opens the card's words behind the reader's back.** The drawer is no dialog: the reader stays on "Read it",
+   the table under the drawer is still told, and the card's name and words come some twenty steps later, after a button with no name (the veil,
+   `duel:drawer:veil`). The log's drawer is the same. Told as a dialog called "The card" or "Log", as the others are, it would hold.
+2. Small: the list of keys on a phone, and lying down, is now what the keys do with no key said ("Walk the table", "Default"). A phone could
+   leave the list out, as this branch does lying down.
+3. Small: on the day, each thing to bring is still told three times, as words, as a picture and as the list with its choices.
+4. Small: "Remove W · Marsh Choir": the letter is the result.
+
+**Hidden cards stay hidden, checked again** over a real socket from both ends and with one seat's eyes: the other hand is "A hidden card, in
+their hand, 1 of 5", a card Set is "A hidden card, face-down", their right-click is always "Target", whatever the card is, and pressing or
+asking for each names nothing.
+
+The rest of this page is what was found first, at f4137606a.
+
 ## Can it be done?
 
 | Walk | By ear |

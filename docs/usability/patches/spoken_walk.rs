@@ -78,7 +78,7 @@ fn decks() {
     dump("phone: siding", &said(&w));
 }
 
-fn at(w: &Window) { println!("    [keys on {:?}; field {:?}]", w.hands.shell.focused(), w.hands.shell.field(&w.hands.app)); }
+fn at(w: &Window) { let on=w.hands.shell.reads_on(&w.hands.app,&w.hands.page); println!("    [told on {:?}; field {:?}]", on.map(|n| said(w).all().iter().find(|s| matches!(&s.does, Does::Press(o)|Does::Hands(o) if *o==n)).map(|s| s.name.clone()).unwrap_or(n)), w.hands.shell.field(&w.hands.app)); }
 fn notes(w: &Window) { for n in said(w).all() { if matches!(n.what, What::Note) { println!("    NOTE {:?} {:?} inside {:?}", n.name, n.more, n.inside.iter().map(|i| (i.what, i.name.clone())).collect::<Vec<_>>()); } } }
 fn key(w: &mut Window, k: &str) { w.hands.clock += 500; let o = w.hands.dispatch(Input::Key(k, false, false, false)); w.hands.lay_out(); w.settled(); println!(">>> key {k} handled={}", o.handled); }
 #[test]
@@ -146,4 +146,20 @@ fn eyes() {
     println!("mine {:?} theirs {:?}", names(&t, 0), names(&t, 1));
     let p = said(&t.window);
     for s in p.all().iter().filter(|s| matches!(s.what, What::Picture)) { println!("{}", line(s, 0)); }
+}
+#[test]
+fn plays() {
+    for (n, form, size, d) in [("PHONE", Form::Phone { tall: true }, (1080, 2400), 2.625), ("DESK", Form::Desk, (1920, 1080), 1.0), ("LYING", Form::Phone { tall: false }, (2048, 1024), 2.625)] {
+        println!("\n##### {n} plays");
+        let mut t = Table::bare(form, size, d);
+        press(&mut t.window, "Test hand"); t.still(); t.pass(50); at(&t.window); notes(&t.window);
+        dump("the table", &said(&t.window));
+        let first = said(&t.window).all().into_iter().find(|s| s.name.contains("in hand, 2")).map(|s| s.name.clone()).unwrap_or_default();
+        press(&mut t.window, &first); t.still(); t.pass(50); at(&t.window); dump("the second card pressed", &said(&t.window));
+        if n == "PHONE" { press(&mut t.window, "Read it"); t.still(); at(&t.window); dump("Read it", &said(&t.window)); press(&mut t.window, "Close"); t.still(); at(&t.window); press(&mut t.window, &first); t.still(); t.pass(50); }
+        press(&mut t.window, "Set"); t.still(); t.pass(50); at(&t.window); notes(&t.window);
+        for s in said(&t.window).all().iter().filter(|s| s.name.contains("Zone") || s.name.contains("in hand") || s.name.contains("sets")) { println!("{}", line(s, 0)); }
+        press(&mut t.window, "Undo"); t.still(); t.pass(50); at(&t.window); press(&mut t.window, "Next turn"); t.still(); t.pass(50); at(&t.window); notes(&t.window);
+        for s in said(&t.window).all().iter().filter(|s| s.name.contains("Turn") || s.name.contains("in hand") || s.name.contains("draws")) { println!("{}", line(s, 0)); }
+    }
 }
