@@ -247,17 +247,16 @@ class SyncCenter(private val h: NeueHolders) {
             }
             running = true
             settleOpenDeck()
-            // What stands in its place here is not the person's, and against what was agreed it would read as their deletion.
-            if (UnreadDocuments.lost) throw SyncException("Something in your library does not read, and could not be set aside. Free some space, open the app again, then sync.")
             val presentVersion = withContext(Dispatchers.Main) {
                 h.flushPresent()
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val state = memory.read(where, ::newDevice)
-            val version = h.ai.bookVersion
             val files = NeueSyncLocal(h, seen)
             local = files
+            files.ready()
+            val state = memory.read(where, ::newDevice)
+            val version = h.ai.bookVersion
             val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
