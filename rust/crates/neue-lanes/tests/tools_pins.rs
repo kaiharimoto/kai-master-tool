@@ -81,7 +81,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::courses, tools::learn (courses)",
         "course/CourseStudies.kt",
-        "390f192e8771f2f4d422e203b5d12e9948b244e145a5d2752e9d90c2819829bf",
+        "bacac2cfbb394d68ab3dc459c46753def57f1b72cccd4c7d61a1e8b2b4ec1ba4",
     ),
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",

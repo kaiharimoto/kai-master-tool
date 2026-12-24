@@ -24,7 +24,8 @@ class ChromeSurfaceTest {
         const val REPLAY = "{\"player1\":{\"username\":\"Joe\"},\"plays\":[{\"play\":\"Enter M1\",\"username\":\"Joe\"}]}"
     }
 
-    private fun chrome(): File? = System.getenv("NEUE_TEST_CHROME")?.let(::File)?.takeIf { it.canExecute() }
+    internal fun chrome(): File? = System.getenv("NEUE_TEST_CHROME")?.let(::File)?.takeIf { it.canExecute() }
+        ?: File("/opt/pw-browsers/chromium").takeIf { it.canExecute() }
         ?: File("/opt/pw-browsers").listFiles { f -> f.name.startsWith("chromium-") }?.map { File(it, "chrome-linux/chrome") }?.firstOrNull { it.canExecute() }
         ?: ChromeFinder.find("")
 
@@ -85,16 +86,16 @@ class ChromeSurfaceTest {
             val more = assertNotNull(shown.firstOrNull { it.text == "Show more" })
             val course = Course("c", "https://metafy.gg/@joe/guides/x")
             assertNull(BrowseGuard.clickRefusal(more, course))
-            surface.click(more.ref)
+            assertNull(surface.press(more.ref) { null })
             val after = surface.html()
             assertTrue(Regex("""id="more" style="display: ?block""").containsMatchIn(after), after.take(600))
 
             // A replay page asks for its record itself, after a moment (DuelingBook's check): what it is sent is kept.
-            val received = surface.openReceiving("$base/replay", "view-replay", timeoutMs = 20_000)
+            val received = surface.openReceiving("$base/replay", { "view-replay" in it }, timeoutMs = 20_000)
             assertEquals(REPLAY, received.body)
             assertTrue(received.loaded.url.endsWith("/replay"))
             // Nothing asked for: nothing kept, and the wait ends.
-            assertNull(surface.openReceiving("$base/guide", "view-replay", timeoutMs = 1_500).body)
+            assertNull(surface.openReceiving("$base/guide", { "view-replay" in it }, timeoutMs = 1_500).body)
 
             // A picture of the page, and the element at a point of it.
             val png = surface.screenshot()
