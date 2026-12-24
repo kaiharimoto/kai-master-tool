@@ -46,6 +46,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
+    (
+        "neue-net/src/browser/mod.rs",
+        2,
+        "for the study's browser: its answer, no longer than its time, and its end, three seconds",
+    ),
     ("neue-net/src/door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/live.rs", 1, "between a request that failed and its next try, until it is stopped"),
     ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),

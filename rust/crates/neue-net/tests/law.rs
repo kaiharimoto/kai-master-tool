@@ -116,7 +116,7 @@ fn the_studys_browser_is_reached_on_this_computer_alone() {
     let mut files: Vec<String> = fs::read_dir(&folder)
         .expect("the browser's source")
         .map(|f| f.expect("a file").file_name().to_string_lossy().into_owned())
-        .filter(|name| name != "scripts" && name != "guided_tests.rs")
+        .filter(|name| name != "scripts")
         .collect();
     files.sort();
     assert_eq!(files, ["finder.rs", "guided.rs", "mod.rs", "press.js", "scripts.rs", "socket.rs"]);

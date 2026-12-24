@@ -500,5 +500,5 @@ pub fn place(url: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "guided_tests.rs"]
+#[path = "../../tests/guided/mod.rs"]
 mod tests;

@@ -51,6 +51,7 @@ the pace, a page kept whole.
   Kotlin's `CENTRE`). What is read is read only of a page the study may be on, before and after.
 - A stop ends what waits and leaves the socket, so that the browser is still asked to close and writes the login down.
 - `Browser` is spoken to on 127.0.0.1 alone; `tests/law.rs` holds that, and that every load in `guided.rs` is paced.
+- `guided.rs`'s own tests are `neue-net/tests/guided/mod.rs`, out of `src/`, for the laws read what ships there.
 - Its tests run a real Chromium with no window (`NEUE_TEST_CHROME`, else the one found; none, and they say so and pass). The
   guarded ones serve made-up https sites whose names are mapped to this computer; the pace alone is hurried there.
 - Never run on Windows or a Mac, nor against a real site. A stop that comes in the middle of keeping a page is refused in code, and
