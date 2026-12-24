@@ -475,6 +475,11 @@ impl Dialog for Name {
         self.field.key(key)
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        change(&mut self.field);
+        true
+    }
+
     fn field(&self) -> Option<&str> {
         Some(self.field.text())
     }

@@ -99,6 +99,21 @@ impl Shell {
         })?
     }
 
+    /// The keys given to the field called `name` by a press. One that had them already is the same field: what was typed in it
+    /// may still be taken back, though its page begins it anew.
+    pub(super) fn give_keys(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        let mut was = None;
+        // The caret of a long text may stand where nothing is laid out: the page says whose keys they are.
+        if drawn.placed.caret_inside(name) || !app.covered() && self.shown_mut().typing() == Some(name) {
+            self.edits(app, &mut |field| was = Some(field.clone()));
+        }
+        let outcome = self.choose(app, drawn, name);
+        if let Some(was) = was {
+            self.edits(app, &mut |field| field.goes_on_from(was.clone()));
+        }
+        outcome
+    }
+
     /// The pointer moved with the button held since a press in a field: its words chosen as far as `at`. Whether there was one.
     pub(super) fn drag_field(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<Outcome> {
         let pressing = self.pressing.as_ref().filter(|p| p.held)?;

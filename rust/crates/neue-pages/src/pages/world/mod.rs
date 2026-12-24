@@ -472,7 +472,7 @@ impl World {
     /// The keys put in the field called `name`, the caret at its end until the window puts it where the press was.
     fn begin(&mut self, app: &mut App, w: &mut Worlds, name: &str) -> bool {
         if self.writes(name) {
-            // It has them: what was typed in it may still be taken back.
+            // It has them, and what is typed in it stands: an address is kept nowhere else until it is gone to.
             return true;
         }
         let fields = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT, thoughts::ASK_HERE, tabs::FIND];
@@ -1083,8 +1083,12 @@ impl Page for World {
             let mut changed = self.follows(app, w);
             if let Some(writing) = &self.writing {
                 if drawn.placed.press_at(&writing.name).is_none() && !changed {
-                    // Its field is gone, and the keys with it.
-                    self.write(app, w, None);
+                    // Its field is gone, and the keys with it: a line of an app's goes with its window, half typed as it is.
+                    if app_hands::is_field(&writing.name) {
+                        self.writing = None;
+                    } else {
+                        self.write(app, w, None);
+                    }
                     changed = true;
                 } else if writing.name == CODE && writing.field.text() != w.editor_text {
                     self.writing = Some(Writing::new(CODE, &w.editor_text, true));

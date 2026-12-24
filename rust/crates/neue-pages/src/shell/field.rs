@@ -119,6 +119,14 @@ impl Field {
         }
     }
 
+    /// The steps `was` could go back and forth by, which this has too when it says the same: the same field, given the keys
+    /// again.
+    pub(super) fn goes_on_from(&mut self, was: Field) {
+        if self.text == was.text {
+            (self.before, self.undone) = (was.before, was.undone);
+        }
+    }
+
     /// It made to say `text`, the caret after it, with no step taken: what a page keeps of what is typed.
     pub fn cut_to(&mut self, text: String) {
         self.text = text;

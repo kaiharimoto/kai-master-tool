@@ -142,40 +142,12 @@ impl Window {
     /// The field called `name` worked as every field is: all of it chosen and typed over, taken back and done again, a click
     /// in it that keeps what may be taken back, a word cut, and one brought in. What it said before is said again after.
     pub fn works_as_a_field(&mut self, name: &str) {
-        let says = |w: &Self| w.hands.shell.field(&w.hands.app).map(str::to_string);
-        let ctrl = |w: &mut Self, key: &str| w.hands.dispatch(Input::Key(key, true, false, false));
-        self.click(name);
-        let was = says(self).unwrap_or_else(|| panic!("{name} has not the keys"));
-        ctrl(self, "a");
-        self.typed("reed pond");
-        assert_eq!(says(self).as_deref(), Some("reed pond"), "{name}: typed over what was chosen");
-        self.click(name);
-        ctrl(self, "z");
-        assert_eq!(says(self).as_deref(), Some(was.as_str()), "{name}: taken back, after a click in it");
-        ctrl(self, "y");
-        assert_eq!(says(self).as_deref(), Some("reed pond"), "{name}: done again");
-        self.key("home");
-        self.hands.dispatch(Input::Key("right", true, true, false));
-        self.asked();
-        ctrl(self, "x");
-        let cut = self.asked().into_iter().find_map(|ask| match ask {
-            Ask::Copy { text, .. } => Some(text),
-            _ => None,
-        });
-        let cut = cut.unwrap_or_else(|| panic!("{name}: nothing was cut"));
-        let left = says(self).expect("it has the keys still");
-        assert!(cut.starts_with("reed") && format!("{cut}{left}") == "reed pond", "{name}: {cut:?} and {left:?}");
-        ctrl(self, "v");
-        assert!(self.asked().contains(&Ask::PasteWords), "{name}: the clipboard is asked for");
-        self.typed(&cut);
-        assert_eq!(says(self).as_deref(), Some("reed pond"), "{name}: brought in at the caret");
-        ctrl(self, "a");
-        if was.is_empty() {
-            self.key("delete");
-        } else {
-            self.typed(&was);
-        }
-        assert_eq!(says(self), Some(was), "{name}");
+        self.works_with(name, "reed pond");
+    }
+
+    /// The same with `words` typed: what a field for a number or a day takes.
+    pub fn works_with(&mut self, name: &str, words: &str) {
+        self.hands.works_with(name, words);
     }
 
     /// Every word in sight.

@@ -23,7 +23,7 @@ use super::shelf::{self, Books};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 
 const CANCEL: &str = "editor:cancel";
 const SAVE: &str = "editor:save";
@@ -350,6 +350,10 @@ impl Dialog for TextEditor {
         self.takes(&Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        !self.confirm && parts::edits(&mut self.writing, change)
+    }
+
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -500,6 +504,10 @@ impl Dialog for TaglineEditor {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {
@@ -905,6 +913,10 @@ impl Dialog for HomeEditor {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

@@ -50,8 +50,8 @@ use crate::groups;
 use crate::library;
 use crate::menus::Ask;
 use crate::pages::duel::glide::ease;
-use crate::parts::{Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Grip, Stands};
+use crate::parts::{self, Writing, Wrote};
+use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
@@ -1440,6 +1440,20 @@ impl Dialog for Reader {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        if let Some(noting) = &mut self.noting {
+            change(&mut noting.writing.field);
+            return true;
+        }
+        if self.suggesting && parts::edits(&mut self.suggestions.writing, change) {
+            return true;
+        }
+        if self.finding {
+            change(&mut self.query.field);
+        }
+        self.finding
     }
 
     fn field(&self) -> Option<&str> {

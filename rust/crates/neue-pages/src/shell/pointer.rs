@@ -299,7 +299,7 @@ impl Shell {
             // A field takes the keys as it is pressed, and the caret goes where the press is.
             let name = press.name.clone();
             let before = if shift { self.caret_of(app, drawn, &name) } else { None };
-            outcome.with(self.choose(app, drawn, &name));
+            outcome.with(self.give_keys(app, drawn, &name));
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
@@ -723,12 +723,14 @@ impl Shell {
             outcome = Outcome::taken();
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
                 app.builder.let_go_of_search();
-                outcome.with(self.choose(app, drawn, &down.name));
-                // In a field the caret goes where the finger was.
                 let at = (finger.x, finger.y);
                 if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
+                    // In a field the caret goes where the finger was.
+                    outcome.with(self.give_keys(app, drawn, &down.name));
                     self.press_field(app, drawn, (&down.name, at, time), None);
                     self.release_field();
+                } else {
+                    outcome.with(self.choose(app, drawn, &down.name));
                 }
             }
         }
@@ -766,7 +768,7 @@ impl Shell {
     }
 
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
-    fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    pub(super) fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.hands.chose = Some(name.to_string());
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));

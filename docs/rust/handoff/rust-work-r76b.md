@@ -108,9 +108,13 @@ on the panel's composer, and the cards an answer names are words.
 **Held**
 
 - `neue-lanes/tests/world_program_pins.rs` pins the lines of the Kotlin these windows follow.
-- `Window::works_as_a_field` (`tests/common/window.rs`) works a field as every one is: chosen, typed over, taken back, cut and
-  brought in. The World's fields are held to it. A click in a field that has the keys used to lose its undo; it is mended here,
-  and other pages still make a new `Writing` on such a press.
+- **A field anywhere** (B673): a press in the field that has the keys keeps what Ctrl Z takes back, in the shell (`give_keys`),
+  whatever its page does. `tests/editing.rs` works every field a page shows, and those one press away, by
+  `Window::works_as_a_field`; `tests/reader.rs` does the guide's. Eleven pages and dialogs had a field and no `edits`, so no
+  caret, choosing, Undo or paste in them: the pop-out, the facets, the guide's editors, reader and reviews, a question, a set's
+  name, the combos and the World's names. A test reads the sources for the next one.
+- A page's prints, screen, state and boards are bounded before they leave the engine (`neue-script/tests/shut_in.rs`).
+- A line half typed in an app of Ai's goes with its window. It reached the app when the timing let it.
 - Small mistakes were planted over every file of the slice, before the lead's batch was merged: 4,270 tried, 3,026 caught, 1,086
   through and 158 never reached. `world/apps.rs` was read one by one and the last tests of `world_apps.rs` written from it, which
   the numbers do not have. The others were not judged one by one.
