@@ -1556,3 +1556,53 @@ fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
     let shown: Vec<&str> = sheet.rows.iter().map(|row| row.id.as_str()).collect();
     assert_eq!(shown, [link.split_once("|link:").expect("a link").1]);
 }
+
+// ---- what mistakes got past ------------------------------------------------------------------------------------------
+
+#[test]
+fn a_guide_that_does_not_read_says_that_it_is_there_and_left_alone() {
+    let mut reading = Reading::desk();
+    let path = guide_book::path(&reading.deck);
+    let there = "The guide\u{2019}s file is there but this version cannot read it. It is left as it is.";
+    shelf::write(&reading.hands.app, &path, "{\"chapters\": 7").expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    assert!(reading.says("No guide yet") && reading.says(there), "{:?}", reading.said());
+    // A deck with none says only that.
+    let mut none = Reading::new(Form::Desk, (1920, 1080), 1.0, None);
+    none.settle();
+    assert!(none.says("No guide yet") && !none.says(there));
+}
+
+#[test]
+fn a_suggestion_is_timed_by_the_device_s_own_clock() {
+    for (zone, says) in
+        [((|_| 0) as fn(i64) -> i64, "9 Sep, 01:46"), (|_| 7_200_000, "9 Sep, 03:46"), (|_| -7_200_000, "8 Sep, 23:46")]
+    {
+        let mut reading = Reading::desk();
+        reading.hands.app.zone = zone;
+        let suggested = r#"{"version":1,"passes":[{"id":"p","name":"A pass","at":1}],"items":[{"id":"s","pass":"p",
+            "kind":"comment","target":{"chapter":"start"},"text":"Is it?","at":1,
+            "thread":[{"by":"person","text":"Yes.","at":1000000000000}]}]}"#;
+        shelf::write(&reading.hands.app, &book_suggestions::path(&reading.deck), suggested).expect("written");
+        reading.click(page::CLOSE);
+        reading.open();
+        let reading = marking(reading);
+        assert!(reading.said().iter().any(|said| said.contains(says)), "{says}: {:?}", reading.said());
+    }
+}
+
+#[test]
+fn a_card_choice_is_written_in_by_hand() {
+    let mut reading = writing(Reading::desk());
+    reading.go("against/choice");
+    reading.click("reader:words:against/choice/0");
+    reading.click("editor:field:why");
+    reading.typed("Two is right. ");
+    reading.click("editor:save");
+    let book = guide_book::read(Some(&reading.file(&guide_book::path(&reading.deck)))).expect("a guide");
+    let all = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+    let whys: Vec<&str> =
+        all.filter_map(|b| if let guide_book::Block::Choice(b) = b { Some(b.why.as_str()) } else { None }).collect();
+    assert!(whys.iter().any(|why| why.contains("Two is right.")), "{whys:?}");
+}

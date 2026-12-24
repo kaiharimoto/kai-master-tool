@@ -45,6 +45,9 @@ final class Rust {
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);
 
+    /** A file the person chose, or the picture on the clipboard ({@code NeueActivity.ask}'s numbers). */
+    static native void picked(int ask, String name, byte[] bytes);
+
     /** Whether the launcher can pin a shortcut ({@code isRequestPinShortcutSupported}). */
     static native void pinnable(boolean supported);
 
@@ -53,6 +56,12 @@ final class Rust {
 
     /** The companion's shortcut was pressed. */
     static native void companion();
+
+    /** Whether the person removed the system's animations ({@code ANIMATOR_DURATION_SCALE} of nought). */
+    static native void still(boolean still);
+
+    /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
+    static native void reading(boolean on);
 
     /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
     static native String firstWay(float smallestWidthDp);

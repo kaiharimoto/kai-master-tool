@@ -7,6 +7,7 @@ use neue_core::siding::deck_siding::counted;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -182,7 +183,8 @@ pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Opti
         .outside(vec![Modifier::HeightIn(0, line * NOTE_LINES), Modifier::VerticalScrolled(0, app.scrolled(&scroll))]);
     inside.push(typed.named(scroll));
     let (across, down) = (kit.px(10.0), kit.px(8.0));
-    Node::stack((Bias::START, Bias::START), inside).outside(vec![
+    let is = Is::a(What::Field).called(placeholder);
+    Node::stack((Bias::START, Bias::START), inside).is(is).outside(vec![
         Modifier::FillMaxWidth,
         Modifier::HeightIn(kit.px(56.0), neue_kit::layout::INFINITY),
         Modifier::Press(Press::field(name)),

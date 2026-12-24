@@ -15,6 +15,7 @@ use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
@@ -26,8 +27,6 @@ use crate::{backups, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
-/// Why one of several choices cannot be chosen, for the same reason.
-const ABSENT_CHOICE: &str = "Not in this version yet";
 
 /// The choices of a setting, each called by this and its place, and the settings with one thing to press.
 const LOOK: &str = "settings:look:";
@@ -35,6 +34,7 @@ const SCREEN: &str = "settings:screen:";
 const CONTRAST: &str = "settings:contrast:";
 const TEXT: &str = "settings:text:";
 const FOIL: &str = "settings:foil:";
+const NAME: &str = "settings:names:";
 const INDEX: &str = "settings:pinned:";
 const SHOT: &str = "settings:shot:";
 const SCALE: &str = "settings:scale";
@@ -60,6 +60,8 @@ const POOL_COLUMNS: [i32; 6] = [0, 3, 4, 5, 6, 8];
 /// The looks, by their stored words, and what each is called.
 const LOOKS: [(&str, &str); 3] = [("light", "Light"), ("dark", "Dark"), ("material", "Material")];
 const CONTRASTS: [(&str, &str); 2] = [("standard", "Standard"), ("high", "High")];
+/// How a card's name is drawn (`NameStyles`), as it is kept and as it is called.
+const NAMES: [(&str, &str); 3] = [("foil", "Foil"), ("outline", "Foil, outlined"), ("printed", "Printed")];
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
 const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
 
@@ -87,7 +89,17 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 3] = [TILT, MARKS, EFFECTS];
+const ZEN: Switch = Switch {
+    name: "settings:zen:",
+    read: |app| app.settings().auto_zen,
+    write: |app, on| app.update_settings(|s| s.auto_zen = on),
+};
+const MOTION: Switch = Switch {
+    name: "settings:motion:",
+    read: |app| app.settings().material_motion,
+    write: |app, on| app.update_settings(|s| s.material_motion = on),
+};
+const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, ZEN, MOTION];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -226,6 +238,8 @@ impl Sheet<'_> {
     fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        // Its words are of this setting: a reader hears which before what each says.
+        let control = control.is(Is::a(What::List).called(label));
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
         let node = if (self.width as f32 / kit.density) < BESIDE {
@@ -243,6 +257,7 @@ impl Sheet<'_> {
         if let Some(switch) = whole.filter(|_| self.touch()) {
             outside.push(Modifier::HeightIn(self.px(SETTING_ROW as f32), INFINITY));
             outside.push(Modifier::Press(Press::new(switch.name)));
+            outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
         self.labels.push(label);
         self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
@@ -255,10 +270,10 @@ impl Sheet<'_> {
     }
 
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
-    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
-            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(ABSENT_CHOICE));
+            let press = Press::new(format!("{prefix}{at}"));
             self.kit.chosen_word(word, on, on).pressing(press)
         };
         Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
@@ -292,7 +307,7 @@ impl Sheet<'_> {
         let (settings, touch, phone) = (self.app.settings(), self.touch(), self.app.builder.form.phone());
         let look = self.app.look_word();
         let at = |list: &[(&str, &str)], word: &str| list.iter().position(|(stored, _)| *stored == word);
-        let looks = self.choice(LOOK, &LOOKS.map(|(_, said)| said), at(&LOOKS, look), None);
+        let looks = self.choice(LOOK, &LOOKS.map(|(_, said)| said), at(&LOOKS, look));
         self.row(
             "Look",
             "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels \
@@ -301,16 +316,21 @@ impl Sheet<'_> {
             looks,
         );
         if look == "material" {
-            self.not_here(
+            // Named to a reader by the way it stands, as Kotlin names this one.
+            let way = if settings.material_motion { "On" } else { "Off" };
+            let moves = self.toggle(&MOTION).outside(vec![Modifier::Describes(way.to_string())]);
+            self.row(
                 "Motion",
                 "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.",
+                Some(&MOTION),
+                moves,
             );
         }
         if touch {
             let now = orientation(self.app);
             let ways: Vec<&str> = ScreenOrientation::ENTRIES.iter().map(|way| way.label()).collect();
             let chosen = ScreenOrientation::ENTRIES.iter().position(|way| *way == now);
-            let ways = self.choice(SCREEN, &ways, chosen, None);
+            let ways = self.choice(SCREEN, &ways, chosen);
             self.row(
                 "Screen",
                 "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is \
@@ -319,8 +339,7 @@ impl Sheet<'_> {
                 ways,
             );
         }
-        let contrasts =
-            self.choice(CONTRAST, &CONTRASTS.map(|(_, said)| said), at(&CONTRASTS, &settings.contrast), None);
+        let contrasts = self.choice(CONTRAST, &CONTRASTS.map(|(_, said)| said), at(&CONTRASTS, &settings.contrast));
         self.row("Contrast", "High increases the contrast of quiet text against the ground.", None, contrasts);
         let help = if touch {
             "Everything, text and cards alike. For larger text alone, use Text size.".to_string()
@@ -333,15 +352,14 @@ impl Sheet<'_> {
         let now = settings.text_scale_on(touch, phone);
         let sizes = TEXT_SCALES.map(percent);
         let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
-        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| same(*size, now)), None);
+        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| same(*size, now)));
         self.row("Text size", "The type alone; the panes and the cards keep their size.", None, sizes);
     }
 
     fn cards(&mut self) {
         let touch = self.touch();
         let foil = &self.app.settings().foil;
-        let foils =
-            self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil), Some(1));
+        let foils = self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil));
         let help = if touch {
             "The light on a card's face."
         } else {
@@ -358,9 +376,13 @@ impl Sheet<'_> {
                 tilt,
             );
         }
-        self.not_here(
+        let names = &self.app.settings().foil_names;
+        let names = self.choice(NAME, &NAMES.map(|(_, said)| said), NAMES.iter().position(|(id, _)| id == names));
+        self.row(
             "Card names",
             "The name printed across the top of a card, stamped in the same foil as its border. Holographic foil only.",
+            None,
+            names,
         );
         let marks = self.toggle(&MARKS);
         self.row(
@@ -376,10 +398,11 @@ impl Sheet<'_> {
             "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
             chord(DeskAction::Zen)
         );
-        self.not_here("Zen by itself", &zen);
+        let itself = self.toggle(&ZEN);
+        self.row("Zen by itself", &zen, Some(&ZEN), itself);
         if !self.touch() {
             let pinned = usize::from(self.app.settings().rail_pinned);
-            let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned), None);
+            let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned));
             let help = format!(
                 "Folded away until the pointer reaches the window's left edge, or always out. {} to {} reach the pages \
                  either way.",
@@ -404,7 +427,7 @@ impl Sheet<'_> {
 
     fn pictures(&mut self) {
         let style = &self.app.settings().shot_style;
-        let shots = self.choice(SHOT, &SHOTS.map(|(_, said)| said), SHOTS.iter().position(|(id, _)| id == style), None);
+        let shots = self.choice(SHOT, &SHOTS.map(|(_, said)| said), SHOTS.iter().position(|(id, _)| id == style));
         self.row(
             "Screenshot",
             "Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count \
@@ -612,6 +635,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         set(app, |s| s.contrast = (*word).to_string());
     } else if let Some((id, _)) = at(name, FOIL).and_then(|at| FOILS.get(at)) {
         set(app, |s| s.foil = (*id).to_string());
+    } else if let Some((id, _)) = at(name, NAME).and_then(|at| NAMES.get(at)) {
+        set(app, |s| s.foil_names = (*id).to_string());
     } else if let Some(at) = at(name, INDEX) {
         set(app, |s| s.rail_pinned = at == 1);
     } else if let Some((id, _)) = at(name, SHOT).and_then(|at| SHOTS.get(at)) {

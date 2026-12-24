@@ -47,11 +47,14 @@ use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
 };
 use crate::panics::Provoked;
+use crate::reader::{self, Reader};
 use crate::{crashes, keys, platform, text};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
 const SEED: &str = "seed";
+/// How the sensors are asked for the light on the cards alone (`Tilt.java`).
+const LIGHT: &str = "light";
 
 /// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
 const IDLE: Duration = Duration::from_secs(1);
@@ -134,7 +137,9 @@ struct Shell {
     held: (String, usize),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
-    tilting: bool,
+    tilting: &'static str,
+    /// `TalkBack`, while it is on.
+    reader: Reader,
     /// The soft keyboard as Java last said it.
     keyboard: i32,
     /// The mouse button held, while one is.
@@ -232,7 +237,8 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), 0),
         screen: None,
-        tilting: false,
+        tilting: "off",
+        reader: Reader::default(),
         keyboard: -1,
         button: None,
         dirty: false,
@@ -252,6 +258,8 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
     neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // The printed sets, for the newest one's name on a picture of the deck.
+    neue_pages::shot::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
@@ -268,8 +276,11 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     updates::check(&mut host.app, false);
 }
 
-/// The system's text size and the device's name, once Java said them.
+/// The system's text size and the device's name, and whether its animations were removed, once Java said them.
 fn named(host: &mut Host) {
+    if let Some(still) = handed::take_still() {
+        host.keep_still(still);
+    }
     if let Some((font_scale, name)) = handed::take_device() {
         host.app.device = name;
         if host.app.font_scale.to_bits() != font_scale.to_bits() {
@@ -748,8 +759,9 @@ impl Shell {
             self.host.open_companion();
             say(COMPANION, &format!("opened by its shortcut: {}", self.companion_said()));
         }
-        if let Some(pose) = handed::take_lean() {
-            self.host.leaned(pose);
+        if let Some(held) = handed::take_lean() {
+            self.host.leaned(held.pose);
+            self.host.tipped(held.tilt.filter(|_| self.tilting == LIGHT));
         }
         for asked in self.host.take_asked() {
             match asked {
@@ -763,13 +775,18 @@ impl Shell {
                 Ask::Decks => {}
             }
         }
-        let tilts = self.host.companion.as_ref().is_some_and(Companion::wants_tilt);
+        let tilts = if self.host.companion.as_ref().is_some_and(Companion::wants_tilt) {
+            "on"
+        } else if self.host.lit_by_tilt() {
+            LIGHT
+        } else {
+            "off"
+        };
         if tilts != self.tilting {
             self.tilting = tilts;
-            if !tilts {
-                self.host.leaned(LeanPose::REST);
-            }
-            asks::ask(&self.app, what::TILT, if tilts { "on" } else { "off" }, "");
+            self.host.leaned(LeanPose::REST);
+            self.host.tipped(None);
+            asks::ask(&self.app, what::TILT, tilts, "");
         }
         // Nothing is asked of the screen before the form is known.
         if self.target.is_some() && self.host.window().is_some() {
@@ -839,6 +856,7 @@ impl Shell {
         }
         self.follow_companion();
         self.follow_keys();
+        self.follow_reader();
         if self.asks.after_events(&self.app, &mut self.host) {
             self.owed = true;
         }
@@ -851,6 +869,28 @@ impl Shell {
         }
         if self.owed && self.target.is_some() {
             self.draw();
+        }
+        // Told once it is on the screen, so what is heard is what stands there.
+        if let Some((left, top)) = self.measure()
+            && let Some(page) = self.host.telling()
+        {
+            self.reader.tell(neue_host::reader::standing(page, (left, top)));
+        }
+    }
+
+    /// `TalkBack` come or gone, and what it asked done.
+    fn follow_reader(&mut self) {
+        match self.reader.follow(&self.app) {
+            Ok(None) => {}
+            Ok(Some(listens)) => {
+                say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
+                self.host.listens(listens);
+            }
+            Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
+        }
+        for asked in reader::asked() {
+            let outcome = self.host.asked_by_reader(&asked);
+            say(TOUCH, &format!("a screen reader's {:?}: {outcome:?}", asked.action));
         }
     }
 

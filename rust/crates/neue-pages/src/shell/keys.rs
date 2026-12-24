@@ -25,6 +25,16 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
+        // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
+        if ["enter", "space"].contains(&key)
+            && !(ctrl || shift || alt)
+            && app.palette.is_none()
+            && self.led()
+            && let Some(outcome) = self.press_focus(app, drawn, matches!(input, Input::Again(..)))
+        {
+            return outcome;
+        }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
@@ -33,10 +43,20 @@ impl Shell {
             if !self.echo.admit(row.action, time) {
                 return Outcome::taken();
             }
-            return self.run(app, drawn, row.action);
+            return self.run_at(app, drawn, row.action, time);
         }
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
+        }
+        if key == "tab" && !ctrl && !alt {
+            // A page that walks its own fields by Tab does so first.
+            if !app.overlaid() {
+                let outcome = self.shown_mut().input(app, drawn, input, time);
+                if outcome.handled {
+                    return outcome;
+                }
+            }
+            return self.step_focus(app, drawn, shift);
         }
         let kept = app.dialogs.last().filter(|_| app.menu.is_none()).and_then(|dialog| dialog.keeps());
         if kept.is_some() {
@@ -44,7 +64,7 @@ impl Shell {
             let row = desk_shortcuts::resolve_shortcut(&chord, &under).filter(|row| Some(row.action) == kept);
             if let Some(row) = row {
                 let runs = !matches!(input, Input::Again(..)) && self.echo.admit(row.action, time);
-                return if runs { self.run(app, drawn, row.action) } else { Outcome::taken() };
+                return if runs { self.run_at(app, drawn, row.action, time) } else { Outcome::taken() };
             }
         }
         let paste = ctrl && !alt && key == "v";
@@ -82,7 +102,7 @@ impl Shell {
         if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
             return Outcome::default();
         }
-        self.run(app, drawn, action)
+        self.run_at(app, drawn, action, time)
     }
 
     /// What is on screen, as the shortcut table reads it (`deskContext`). Ai has no keys until it is brought over (R7.8).
@@ -165,6 +185,15 @@ impl Shell {
         if let Some(open) = &mut app.palette {
             (open.rows, open.at) = (rows, 0);
         }
+    }
+
+    /// One of the desk's actions done at `time`: zen's clock is asked for it.
+    pub(super) fn run_at(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if action == DeskAction::Zen {
+            self.zen_now(app, time);
+            return Outcome::done();
+        }
+        self.run(app, drawn, action)
     }
 
     /// One of the desk's actions done (`run(action)`), however it was asked for.
@@ -251,7 +280,9 @@ impl Shell {
         match what {
             Unwind::Immersive => self.immerse(app),
             Unwind::Top => {
-                app.dismiss_top();
+                if !app.dismiss_top() {
+                    self.shown_mut().unwind(app, Unwind::Top);
+                }
             }
             Unwind::ToBuilder => self.go(app, PageId::Builder, None),
             what => self.shown_mut().unwind(app, what),

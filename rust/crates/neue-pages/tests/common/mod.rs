@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod afloat;
 pub mod bench;
 pub mod compare;
 pub mod decks;
@@ -39,7 +40,11 @@ pub fn folder() -> PathBuf {
 
 /// The builder as the studio opens it on the scene.
 pub fn scene() -> App {
-    let dir = folder();
+    scene_in(&folder())
+}
+
+/// The same on the scene kept in `dir`.
+pub fn scene_in(dir: &std::path::Path) -> App {
     let pool = fs::read_to_string(dir.join("pool.json")).expect("the pool");
     let deck = fs::read_to_string(dir.join("deck.ydkx")).expect("the deck");
     scene::builder(&pool, &deck, "deck.ydkx", TODAY, |passcode| fs::read(dir.join(format!("art/{passcode}.png"))).ok())

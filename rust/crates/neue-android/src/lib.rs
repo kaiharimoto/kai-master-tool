@@ -7,7 +7,7 @@
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`panics`]: what a debug build's walk can provoke.
-//! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
+//! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch`, `reader` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
@@ -31,5 +31,7 @@ mod handed;
 mod log;
 #[cfg(target_os = "android")]
 mod platform;
+#[cfg(target_os = "android")]
+mod reader;
 #[cfg(target_os = "android")]
 mod shell;

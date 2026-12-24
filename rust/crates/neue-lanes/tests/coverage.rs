@@ -16,6 +16,7 @@ use std::path::Path;
 const NAMED_AS: &[(&str, &str)] = &[
     // R7.13, the builder's last pieces.
     ("deck/group_stats.rs", "group_stats"),
+    ("deck/group_drafts.rs", "GroupDraft"),
     ("layout/text_first.rs", "text_first"),
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),
@@ -408,6 +409,11 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/present_input.rs", "present_input"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
+    ("look/material/cadence.rs", "cadence"),
+    ("remote/card_set_release.rs", "card_set_release"),
+    ("ydk/file_names.rs", "file_names"),
+    ("look/material/cadence.rs", "MaterialCadence"),
+    ("look/material/cadence.rs", "MaterialLadder"),
     ("look/material/tables.rs", "tables"),
     ("look/material/tile.rs", "tile"),
     ("look/material/tile.rs", "MaterialTile"),
@@ -454,6 +460,15 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/device_tilt.rs", "TiltFilter"),
     ("motion/lean_pose.rs", "lean_pose"),
     ("motion/lean_pose.rs", "LeanPose"),
+    ("motion/zen.rs", "zen"),
+    ("motion/zen.rs", "Homes"),
+    ("motion/zen.rs", "ZenArrangement"),
+    ("motion/zen.rs", "ZenShadow"),
+    ("motion/zen.rs", "ZenStage"),
+    ("motion/zen_labels.rs", "zen_labels"),
+    ("model/hsb.rs", "hsb"),
+    ("layout/name_ink.rs", "name_ink"),
+    ("layout/showcase.rs", "showcase"),
     ("layout/deck_box.rs", "deck_box"),
     ("layout/deck_fit.rs", "deck_fit"),
     ("layout/deck_fit.rs", "SectionFitRequest"),
@@ -1303,6 +1318,21 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.11, Material's motion.
+    (
+        "look/material/cadence.rs",
+        "STEPS",
+        "a step's seconds are read by it, which material-time asks of ground_dt and awake_dt",
+    ),
+    (
+        "look/material/cadence.rs",
+        "PERIOD",
+        "MaterialCadence's steps are due by it, which material-time looks at to the nanosecond",
+    ),
+    // R7.11, zen.
+    ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
+    ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
+    ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     (
         "ai/report/book/book_flow/blocks_of_play.rs",
         "odds_of",
@@ -1571,6 +1601,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
     ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
     ("duel/lounge/rooms.rs", "MAX", "lounge_rules::apply lets a room think as hard as it says"),
+    ("duel/lounge/rooms.rs", "empty", "lounge_rules::apply asks it of a seat, and Room::can_start of both"),
     ("duel/lounge/rooms.rs", "new", "lounge_rules::apply makes a room with it"),
     ("duel/net/duel_wire.rs", "JSON", "duel_wire::encode and decode, and the Lounge's, read and write by it"),
     ("duel/replay/replays.rs", "TURN", "replays::marks names a turn's by it"),
@@ -2009,7 +2040,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check",
         "CardRepository.check asks the network, so no lane can call Kotlin's: neue-store's tests run every answer against a made-up source, and it decides by PoolFreshness.isCurrent, which pool-sync holds",
     ),
-    ("stored/documents.rs", "default_preferences", "neue_ui answers settings that do not read with it"),
     (
         "store/prefs.rs",
         "get",
@@ -2547,7 +2577,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "with_capacity",
         "HandCounter::probability keeps each card's states in it, sized as Kotlin's",
     ),
-    ("kotlin.rs", "round_to_long", "words::pct and mapper_report's tenths round through it"),
     ("world/hand_math.rs", "of", "starter_odds::probability counts a deck's cards through it"),
     ("world/hand_math.rs", "probability", "starter_odds::probability is it"),
     ("world/hand_math.rs", "meets", "HandCounter::probability asks every hand's counts through it"),

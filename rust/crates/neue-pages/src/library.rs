@@ -290,6 +290,14 @@ pub fn keep_standing(app: &mut App) -> bool {
     }
 }
 
+/// A new deck begun on the builder (`NEW_DECK`), the one before it kept.
+pub(crate) fn begin_another(app: &mut App) {
+    if keep_before_another(app) {
+        app.builder.new_deck();
+        app.go(crate::shell::PageId::Builder, None);
+    }
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
 /// version. Its new id.
 ///

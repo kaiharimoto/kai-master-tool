@@ -146,7 +146,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => new_deck(app),
+            NEW => library::begin_another(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => {
                 app.asked.push(Ask::ImportFile);
@@ -214,12 +214,6 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 }
 
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
-
-fn new_deck(app: &mut App) {
-    library::keep_before_another(app);
-    app.builder.new_deck();
-    app.go(PageId::Builder, None);
-}
 
 fn keep_to(app: &mut App, tag: impl FnOnce(&Library) -> Option<String>) {
     app.with(|library: &mut Library, app| {

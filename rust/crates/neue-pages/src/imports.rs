@@ -59,7 +59,9 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
-    library::keep_before_another(app);
+    if !library::keep_before_another(app) {
+        return format!("{name} was not opened");
+    }
     adopt(&mut app.builder, ydk_codec::parse(text), deck_name)
 }
 
