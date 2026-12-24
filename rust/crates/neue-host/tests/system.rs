@@ -292,7 +292,10 @@ fn a_course_s_copy_says_where_it_was_kept() {
     let (mut host, asked) = scene();
     let folder = DataRoot::scratch().expect("a folder");
     host.app.folder = Some(folder.root().clone());
-    study::opened_by(&mut host.app, Arc::new(Phone(|_| {})));
+    study::opened_by(
+        &mut host.app,
+        Arc::new(Phone { says: |_| {}, models: Box::new(|_| Err("no model here".into())) }),
+    );
     let course = course::read(Some(r#"{"id":"c-1","start":"https://guides.example/a","title":"Lanterns"}"#));
     let course = course.expect("a course");
     let copy = |host: &mut Host| {

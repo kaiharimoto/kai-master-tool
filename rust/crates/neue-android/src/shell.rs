@@ -434,10 +434,14 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         // as the others are.
         let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);
         let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake), login: None };
-        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets, &place);
-        // The courses studied on the desk: read, copied and pointed at a deck here, and studied there.
+        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets.clone(), &place);
+        // The courses studied on the desk: read, copied and pointed at a deck here, and their exams sat; studied there.
+        let apart = neue_runs::apart::Apart::new((**root).clone(), secrets.clone(), env!("CARGO_PKG_VERSION"), false);
         let says = |words: &str| crate::log::say(crate::log::ASK, words);
-        neue_pages::study::opened_by(&mut host.app, Arc::new(neue_pages::study::ways::Phone(says)));
+        neue_pages::study::opened_by(
+            &mut host.app,
+            Arc::new(neue_pages::study::ways::Phone { says, models: Box::new(move |wanted| apart.model(wanted)) }),
+        );
         neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read

@@ -128,7 +128,7 @@ impl Room {
     }
 
     /// On a phone: its screen, and the system it is kept alive by.
-    fn on(
+    pub fn on(
         phone: Option<crate::HoldsAwake>,
         mind: impl Fn(&str) -> Says + Send + Sync + 'static,
     ) -> (Self, Arc<Mutex<Vec<String>>>) {
