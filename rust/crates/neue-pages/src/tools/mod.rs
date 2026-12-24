@@ -18,6 +18,7 @@ mod duel_words;
 mod edits;
 mod files;
 mod guide;
+pub(crate) mod learn;
 mod memory;
 mod meta;
 mod numbers;
@@ -469,6 +470,7 @@ impl Held for Host {
             Box::new(predict::Predict),
             Box::new(shootout::ShootoutTools),
             Box::new(duel::DuelTools),
+            Box::new(learn::Learn),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

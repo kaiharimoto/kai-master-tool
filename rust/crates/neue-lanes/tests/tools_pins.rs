@@ -53,6 +53,16 @@ const PINS: &[(&str, &str, &str)] = &[
     ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
     ("tools::duel", "AiDuel.kt", "7f74c114fef1f47ca9bd3b54ae27892173783efdcc634c41a6da93d5c6f207c3"),
     (
+        "tools::learn, playbooks (save)",
+        "AiLearn.kt",
+        "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
+    ),
+    (
+        "tools::learn (replays)",
+        "course/ReplayShelf.kt",
+        "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
+    ),
+    (
         "tools::duel_words",
         "core/duel/search/SearchVersion.kt",
         "9c1f484cb5cb87ec1841d490ae323b8ca126e5cda8b9a0361c5849d67c07df5f",

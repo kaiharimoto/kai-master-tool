@@ -36,7 +36,8 @@
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
 | Present | needs `core/present` merged |
 | The World and its apps | needs R7.6b |
-| The brain, code, sleep, learning, courses, seminars, usage, crews, schedules, a word to Claude, videos | |
+| What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
+| The brain, code, sleep, courses' own study, seminars, usage, crews, schedules, a word to Claude, videos | |
 
 **Decided**
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
@@ -69,4 +70,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,289 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,505 calls) and `tools_law` (12); clippy on `neue-pages`.

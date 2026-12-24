@@ -754,3 +754,9 @@ fn the_shootout() {
 fn the_duel() {
     held("duel");
 }
+
+/// What Ai learned of a deck: its playbook read, written and checked, its courses as a reference, and the replays kept.
+#[test]
+fn what_ai_learned() {
+    held("learn");
+}
