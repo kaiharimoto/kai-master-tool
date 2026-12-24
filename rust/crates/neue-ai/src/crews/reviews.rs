@@ -4,11 +4,18 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PLAYBOOK, UNDONE};
+use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::kotlinx::{self, Config, Map};
 
 use crate::remote::{Files, kept};
 
+/// `DESK` and `UNKNOWN`: the marks beside a conversation's tasks in its record of what they read outside.
+const DESK: &str = "@desk";
+const UNKNOWN: &str = "@unknown";
 const DECIDED: &str = "That write is decided already.";
 
 /// What an undone write leaves the app to do beside its file.
@@ -51,6 +58,18 @@ impl Reviews {
     #[must_use]
     pub fn of(&self, conversation: &str) -> Vec<CrewWrite> {
         core::read(self.files.read(&core::path(conversation)).as_deref())
+    }
+
+    /// `unknownOf(conversation)`: what this desk does not know of how a conversation began: marked in its record, which is
+    /// written as the crews run (R6.7d); one that does not read knows nothing.
+    #[must_use]
+    pub fn unknown(&self, conversation: &str) -> Vec<Unwatched> {
+        let at = format!("{}/{}/outside.json", crew_log::FOLDER, safe_id(conversation));
+        let text = self.files.read(&at);
+        let record = text.and_then(|text| kotlinx::decode::<Map<String, Vec<String>>>(&text, &Config::DEFAULT).ok());
+        let of = |key: &str| record.as_ref().and_then(|r| r.0.iter().find(|(k, _)| k == key)).map(|(_, v)| v);
+        let marked = of(UNKNOWN).into_iter().flatten().filter_map(|name| Unwatched::named(name));
+        of(DESK).is_none().then_some(Unwatched::NotBegunHere).into_iter().chain(marked).collect()
     }
 
     /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand.

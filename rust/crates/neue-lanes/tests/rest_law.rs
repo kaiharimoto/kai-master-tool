@@ -79,8 +79,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     (
         "neue-operator/src/center.rs",
-        2,
-        "once before a port or the tunnel is tried again, and once an hour for a missed check-in",
+        3,
+        "once before a port or the tunnel is tried again, once an hour for a missed check-in, and a second for the answer \
+         of the call that turned it off to get out",
     ),
     (
         "neue-operator/src/inbox.rs",
@@ -88,7 +89,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a message, at most as long as whoever reads it said, or until the server stops",
     ),
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
-    ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
+    (
+        "neue-operator/src/window.rs",
+        3,
+        "for the window's answer, a minute and a half at most, or as long as a look is worth",
+    ),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
@@ -96,6 +101,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
+    ("neue-pages/src/tools/duel.rs", 1, "a line's pace, once between two of its steps, until it is played out"),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
@@ -136,7 +142,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
-    ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),
+    (
+        "wake(",
+        "neue-operator/src/window.rs",
+        2,
+        "the window is asked something, and did something it is to keep and draw",
+    ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),

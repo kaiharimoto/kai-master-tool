@@ -41,7 +41,7 @@ mod webs;
 mod world;
 mod wrote;
 
-pub use edits::apply_proposal;
+pub use edits::{apply_proposal, steps_refused};
 pub use files::carry_learning;
 pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;

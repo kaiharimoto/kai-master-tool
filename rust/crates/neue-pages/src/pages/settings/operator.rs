@@ -62,8 +62,8 @@ impl Sheet<'_> {
         let control = self.line(vec![toggle, state.weighted(1.0, false)]);
         self.row(
             "Let Claude work in this app",
-            "Claude Code on this computer reads this app as you see it: its files, its log, its runs, its window. Never a \
-             key. It reads and changes nothing: what it may do is not in this version yet. Every call is written down below.",
+            "Claude Code on this computer reads this app as you see it: its files, its log, its runs, its window. Everything \
+             you can do, except reading keys or running code with the disk in reach. Every call is written down below.",
             Some(&ON),
             control,
         );

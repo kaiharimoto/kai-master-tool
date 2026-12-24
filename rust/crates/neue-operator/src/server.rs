@@ -52,10 +52,11 @@ const TUNNEL: Limits = Limits { per_address: 240, total: 600, open: 16, open_per
 const CLOSING: usize = 5;
 const MOMENT: Duration = Duration::from_millis(20);
 
-/// What the preview says of itself before Kotlin's own instructions, which are written for a server that also operates.
+/// What the preview says of itself before Kotlin's own instructions, which are written for a server that does all of it.
 pub const PREVIEW: &str = "This is the Rust preview of Neue Master Tool, a separate app with a data folder of its own, not the \
-                           one kai uses every day. It reads and nothing more: the tools that operate are not in it yet, so \
-                           whatever is said of them below is not true of this server.\n\n";
+                           one kai uses every day. Of the tools that operate it has desk_action, desk_ai_tool, desk_set_prefs, \
+                           desk_note and desk_crew's keep and undo; crews, Heavy Swarm, the lab, updating and restarting are \
+                           not in it yet, so what is said of those below is not true of this server.\n\n";
 
 struct Counts {
     here: DoorThrottle,
@@ -163,6 +164,7 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.inner.over.store(true, Ordering::SeqCst);
+        self.inner.desk.closing();
         self.door.shut();
         if let Some(inbox) = self.inner.desk.inbox() {
             inbox.nudge();
@@ -250,6 +252,9 @@ impl Inner {
         } else {
             let said = |key| tool_spec::string(&call.input, key);
             line.reads = operator_lock::read_targets(&call.name, said("id"), said("path"));
+        }
+        if operator_tools::operate().iter().any(|t| t.name == call.name) {
+            line.reach = kotlin::lowercase(operator_lock::reach_of(&call.name, &call.input).name());
         }
         self.desk.called(line);
         result

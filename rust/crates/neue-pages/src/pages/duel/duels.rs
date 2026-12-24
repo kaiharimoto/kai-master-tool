@@ -92,6 +92,8 @@ impl DuelCatalog for Pool<'_> {
 type Pooled = (usize, u64);
 
 /// How long a ping stands, and how far back one is looked for.
+/// `Provenance.VIA_OPERATOR`: said of a move of the person's seat that Claude made at their desk, for them.
+const VIA_OPERATOR: &str = "operator";
 const PING_MS: i64 = 3_000;
 const PINGS: usize = 12;
 
@@ -556,6 +558,7 @@ impl Duels {
                 Some(Acting::Hand | Acting::Peek) | None => None,
             },
             peek: matches!(acting, Some(Acting::Peek)),
+            via: app.at_desk.then(|| VIA_OPERATOR.to_string()),
             ..Provenance::default()
         }
     }

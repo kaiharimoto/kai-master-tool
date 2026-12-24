@@ -417,6 +417,22 @@ impl Shell {
         outcome
     }
 
+    /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
+    /// the deck is an edit like any other.
+    pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+        let before = deck(app);
+        app.run(action);
+        let mut outcome = Outcome::default();
+        self.follow(app, drawn, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
+        if before != deck(app) {
+            outcome.edited = true;
+            outcome.redraw = true;
+        }
+        outcome
+    }
+
     /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
     fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, outcome: &mut Outcome) {
         // An action may ask for another; one that asks for itself stops here.

@@ -16,6 +16,7 @@ pub mod icons;
 pub mod inbox;
 pub mod keys;
 pub mod life;
+pub mod operate;
 pub mod server;
 pub mod sight;
 pub mod tools;

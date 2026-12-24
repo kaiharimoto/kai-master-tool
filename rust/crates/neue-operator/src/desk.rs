@@ -1,5 +1,8 @@
 //! `OperatorDesk`: what the operator's server reads of the app. [`crate::center::Center`] is the app's; a test gives its own.
 
+use neue_core::ai::crew::crew_review::CrewWrite;
+use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::json::Object;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::{OperatorCall, OperatorRefusal};
@@ -9,6 +12,27 @@ use neue_profile::DataRoot;
 
 use crate::inbox::Inbox;
 use crate::sight::Shot;
+
+/// The writes a crew made and the person decides (`CrewReviews`), by whoever keeps them for the whole app: the person's own
+/// Keep and Undo, and a phone's, go through the same.
+pub trait CrewWrites: Send + Sync {
+    /// `of(conversation)`.
+    fn of(&self, conversation: &str) -> Vec<CrewWrite>;
+    /// `unknownOf(conversation)`: what this desk does not know of how it began.
+    fn unknown(&self, conversation: &str) -> Vec<Unwatched>;
+    /// `keep(conversation, n, why)`.
+    ///
+    /// # Errors
+    ///
+    /// It is decided already, or was not written down.
+    fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String>;
+    /// `undo(conversation, n)`.
+    ///
+    /// # Errors
+    ///
+    /// Why it stays as it is.
+    fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
+}
 
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.
 pub trait Desk: Send + Sync + 'static {
@@ -40,18 +64,18 @@ pub trait Desk: Send + Sync + 'static {
     ///
     /// The window did not answer.
     fn prefs_json(&self) -> Result<String, String>;
-    /// `shot(crop)`.
+    /// `shot(crop)`, of the window or of the `phone`'s preview.
     ///
     /// # Errors
     ///
     /// Why there is no picture.
-    fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String>;
+    fn shot(&self, phone: bool, crop: Option<ShotBox>) -> Result<Shot, String>;
     /// `tree()`.
     ///
     /// # Errors
     ///
     /// Why it cannot be read.
-    fn tree(&self) -> Result<SightNode, String> {
+    fn tree(&self, _phone: bool) -> Result<SightNode, String> {
         Err("This desk has no window to read".to_string())
     }
     /// `secrets()`: every value kept with the app's keys, withheld from every answer.
@@ -66,6 +90,12 @@ pub trait Desk: Send + Sync + 'static {
     }
     /// `delivered(messages)`: these were just given to a reader.
     fn delivered(&self, _messages: &[InboxMessage]) {}
+    /// `operate(name, input, who)`: a tool that acts, as the person; none on a desk that has nothing to act on.
+    fn operate(&self, _name: &str, _input: &Object) -> Option<Result<String, String>> {
+        None
+    }
+    /// The server is closing: whoever waits for the app is let go.
+    fn closing(&self) {}
     /// `measureDecks()`.
     fn measure_decks(&self) -> Vec<MeasuredDeck> {
         Vec::new()

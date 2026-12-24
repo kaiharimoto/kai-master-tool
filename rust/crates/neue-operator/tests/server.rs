@@ -167,12 +167,15 @@ fn initialize_lists_the_tools_with_their_hints() {
     assert!(instructions.contains("ai/crews/<conversation>/log") && instructions.contains("docs/IMPROVEMENTS.md"));
     let listed = open.post(&rpc("tools/list", "{}"), &[]).result();
     let tools = list(&listed, "tools");
-    // The reading tools alone, until the ones that operate are here.
-    let reading: Vec<String> = names::all().into_iter().map(|t| t.name).collect();
-    assert_eq!(tools.iter().map(|t| said(t, "name")).collect::<Vec<_>>(), reading);
-    for tool in tools {
+    // Those that read, then those that act, each saying which it is.
+    let served: Vec<String> = neue_operator::tools::served().into_iter().map(|t| t.name).collect();
+    assert_eq!(tools.iter().map(|t| said(t, "name")).collect::<Vec<_>>(), served);
+    let reading = names::all().len();
+    assert!(served.len() > reading);
+    for (n, tool) in tools.iter().enumerate() {
         let notes = inner(tool, "annotations");
-        assert_eq!((said(notes, "readOnlyHint"), said(notes, "destructiveHint")), ("true", ""), "{tool:?}");
+        let hints = (said(notes, "readOnlyHint"), said(notes, "destructiveHint"));
+        assert_eq!(hints, if n < reading { ("true", "") } else { ("", "true") }, "{tool:?}");
     }
     assert!(open.desk.logged().iter().any(|c| c.tool == "initialize"));
 }

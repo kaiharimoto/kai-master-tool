@@ -42,6 +42,7 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_operator::desk::CrewWrites;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
@@ -630,11 +631,12 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
+    let mut writes = None;
     if own {
         keep_match(&mut host, proxy);
-        reaching_out(&mut host.app, proxy, secrets.as_ref());
+        writes = reaching_out(&mut host.app, proxy, secrets.as_ref());
     }
-    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets, writes));
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
@@ -671,8 +673,13 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
-/// scene asks nothing.
-fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>, secrets: Option<&Secrets>) {
+/// scene asks nothing. The crews' writes, for whoever else decides them.
+fn reaching_out(
+    app: &mut neue_pages::shell::App,
+    proxy: &EventLoopProxy<AppEvent>,
+    secrets: Option<&Secrets>,
+) -> Option<Arc<dyn CrewWrites>> {
+    let mut writes = None;
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -685,6 +692,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         let phones = Arc::new(remote::Door::new(root.clone(), secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
+        writes = Some(phones.clone() as Arc<dyn CrewWrites>);
         let lounge = lounge::Desk::new(root, secrets.clone(), phones);
         neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
     }
@@ -713,6 +721,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     }
     start::offer(app, false);
     updates::check(app, false);
+    writes
 }
 
 /// The window's events, heard by the crash report while it stands and by the app from then on.

@@ -40,6 +40,7 @@ pub mod system;
 use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::card_art;
@@ -793,6 +794,24 @@ impl Host {
         let Some(laid) = &self.laid else { return Outcome::default() };
         let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
+        self.after(outcome, filled)
+    }
+
+    /// One of the desk's actions done for Claude at the desk (`OperatorActing.asOperator { h.run(action) }`), as its key does it;
+    /// none while there is no window for it to be done in.
+    pub fn act(&mut self, action: DeskAction) -> Option<Outcome> {
+        self.lay_out()?;
+        let laid = self.laid.as_ref()?;
+        let filled = self.app.immersive();
+        self.app.at_desk = true;
+        let outcome = self.shell.act(&mut self.app, &laid.drawn(), action);
+        self.app.at_desk = false;
+        Some(self.after(outcome, filled))
+    }
+
+    /// What an input or an action came to: the page laid out again if it changed, and its edits kept a moment later. `filled` is
+    /// whether the page filled the screen before it.
+    fn after(&mut self, outcome: Outcome, filled: bool) -> Outcome {
         if outcome.redraw && self.app.immersive() != filled {
             // The window is about to have another size: the page is laid out once, at that one.
             self.invalidate_own();

@@ -24,6 +24,8 @@ skia-safe = { workspace = true }
 [dev-dependencies]
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
+# The crews' writes, as the app itself keeps them.
+neue-ai = { workspace = true }
 sha2 = { workspace = true }
 
 [lints]
