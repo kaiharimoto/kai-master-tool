@@ -55,7 +55,9 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.WithLetters
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.fittedLetters
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -439,7 +441,13 @@ private fun Copy(
             CountMark(note, Modifier.align(Alignment.TopStart).padding(2.dp), outline = true)
         }
         // In or out, on the card's foot: a mark on a card (NEUE-UI §12), in sentence case, never capitals.
-        if (marked) CountMark(if (strong) "In" else "Out", Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), outline = !strong)
+        if (marked) {
+            // As large as fits the card between its block's own 3 dp: on a small card "Out" was cut to "O…" (B530).
+            val word = if (strong) "In" else "Out"
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)) {
+                WithLetters(fittedLetters(listOf(word), width - 8.dp, least = 0.5f)) { CountMark(word, outline = !strong) }
+            }
+        }
     }
 }
 
