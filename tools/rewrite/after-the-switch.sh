@@ -146,6 +146,9 @@ fn the_app_starts_by_the_names_it_always_had() {
     }
 }
 """)
+coverage = f"{crates}/neue-lanes/tests/coverage.rs"
+edit(coverage, ('/// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.\nconst OUTSIDE_PINS: &str = "tests/companion_pins.rs";\n', ""))
+cut(coverage, "    let pins = fs::read_to_string(here.join(OUTSIDE_PINS))", "    let (own, port)")
 waits = f"{crates}/neue-host/tests/waits.rs"
 cut(waits, "\n// ---- held to Kotlin's list")
 edit(waits, ("use std::path::{Path, PathBuf};", "use std::path::PathBuf;"))
