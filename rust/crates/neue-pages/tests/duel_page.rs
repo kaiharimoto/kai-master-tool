@@ -302,6 +302,11 @@ fn of_a_long_log_only_the_lines_in_view_are_laid_out() {
             seen[i] = Some((top, at[3] - at[1]));
         }
     }
+    // Whoever reads near its beginning is left there as more is said: the lines far below are not laid out, and count.
+    t.window.hands.app.scrolls.insert("scroll:duel:log".into(), 0.0);
+    t.window.settled();
+    t.duels(|d, app| d.say(app, "one more"));
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:log").expect("it scrolls").0, 0);
     let stands: Vec<(f32, f32)> = seen.into_iter().flatten().collect();
     assert!(stands.len() >= 300 - 300 / 7, "every move was in view somewhere: {}", stands.len());
     let between: Vec<f32> = stands.windows(2).map(|two| two[1].0 - two[0].0 - two[0].1).collect();
