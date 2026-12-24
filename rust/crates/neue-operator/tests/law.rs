@@ -81,7 +81,8 @@ fn its_tools_are_not_ais() {
     );
     // Those of this version, in Kotlin's order, each as Kotlin says it.
     let acts = served().into_iter().filter(|t| !t.read_only).collect::<Vec<_>>();
-    let named = [names::ACTION, names::AI_TOOL, names::SET_PREFS, names::CREW, names::NOTE];
+    let named =
+        [names::ACTION, names::AI_TOOL, names::SET_PREFS, names::CREW, names::NOTE, names::UPDATE, names::RESTART];
     assert_eq!(acts.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), named);
     assert!(acts.iter().all(|t| names::operate().contains(t)));
 }
@@ -107,13 +108,22 @@ fn ais_code_never_reaches_the_operator() {
     // The operator's own crate, and the window that begins it, are the only ones that name it.
     let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
     // But for the crews' writes and how the system starts the app, which the app hands it.
-    assert_eq!(named, ["neue-app/src/launch.rs", "neue-app/src/main.rs", "neue-app/src/remote.rs"]);
+    assert_eq!(
+        named,
+        ["neue-app/src/launch.rs", "neue-app/src/main.rs", "neue-app/src/remote.rs", "neue-app/src/versions.rs"]
+    );
     let all = shipped();
     for file in named {
         let code = &all.iter().find(|(name, _)| *name == file).expect("it").1;
         let lines: Vec<&str> = code.lines().filter(|l| l.contains("neue_operator")).collect();
-        let handed = if file.ends_with("launch.rs") { "Launch" } else { "CrewWrites" };
-        assert_eq!(lines, [format!("use neue_operator::desk::{handed};")], "{file}");
+        let handed: &[&str] = match file.as_str() {
+            "neue-app/src/launch.rs" => {
+                &["use neue_operator::center::ALIVE;", "use neue_operator::desk::{Install, Launch};"]
+            }
+            "neue-app/src/versions.rs" => &["use neue_operator::desk::{Install, Launch, Newer, Releases, kept_name};"],
+            _ => &["use neue_operator::desk::CrewWrites;"],
+        };
+        assert_eq!(lines, handed, "{file}");
     }
     let ai: Vec<String> = holding(&[], &["operator_tools", "OperatorTools", "operator_server"])
         .into_iter()
@@ -210,9 +220,19 @@ fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
     let own: Vec<_> = shipped().into_iter().filter(|(name, _)| name.starts_with("neue-operator/")).collect();
     assert!(own.len() > 12);
     for (name, code) in &own {
-        for word in
-            ["process::Command", "Command::new", "TcpListener", "TcpStream", "UNSPECIFIED", "0.0.0.0", "unattended"]
-        {
+        for word in [
+            "process::Command",
+            "Command::new",
+            "TcpListener",
+            "TcpStream",
+            "UNSPECIFIED",
+            "0.0.0.0",
+            // An update's scripts are the app's to write and to begin (`neue_operator::desk::Launch`).
+            "unattended::windows",
+            "unattended::sh_restart",
+            "mac_install",
+            "process::exit",
+        ] {
             assert!(!code.contains(word), "{name} holds {word}");
         }
         let opens = code.contains("door::open(");
@@ -222,6 +242,16 @@ fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
         assert!(!code.contains("neue.lock"), "{name}");
         assert!(!code.contains("47_617") || name == "neue-operator/src/center.rs", "{name}");
     }
+}
+
+#[test]
+fn a_version_is_put_in_place_by_the_operators_own_tool_and_by_nothing_of_ais() {
+    let named =
+        holding(&["neue-core/", "neue-operator/src/"], &["launch.put_back(", "launch.install(", "Leaves::HandedOver"]);
+    // The app's own window goes as it is told to, and its start puts out a version that crashed.
+    assert_eq!(named, ["neue-app/src/main.rs", "neue-app/src/versions.rs"]);
+    let own = holding(&["neue-core/", "neue-app/"], &["launch.install(", "host.leaves = "]);
+    assert_eq!(own, ["neue-operator/src/operate/versions.rs"]);
 }
 
 #[test]

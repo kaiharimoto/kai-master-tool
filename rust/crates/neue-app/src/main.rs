@@ -40,6 +40,7 @@ mod soak;
 mod study;
 mod system;
 mod talk;
+mod versions;
 mod ways;
 mod zone;
 
@@ -48,12 +49,12 @@ use std::time::Instant;
 
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
-use neue_host::Host;
 use neue_host::builder;
 use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
@@ -172,6 +173,8 @@ struct App {
     guard: Option<Guard>,
     /// Whether the app is to end now and start again.
     again: bool,
+    /// How Claude at the desk told it to go: no quit of the person's.
+    goes: Option<Leaves>,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
     /// How much smaller than itself the window draws its page: a phone's preview on a small screen.
@@ -637,7 +640,9 @@ impl App {
         if let Some(guard) = &mut self.guard {
             self.again |= self.host.start_again(guard, memory::read);
         }
-        if self.again {
+        self.goes = self.goes.or_else(|| self.host.leaving());
+        self.again |= self.goes == Some(Leaves::Again);
+        if self.again || self.goes.is_some() {
             event_loop.exit();
             return;
         }
@@ -817,6 +822,7 @@ fn hosted(
         operator,
         guard,
         again: false,
+        goes: None,
         stands_at: None,
         scale: 1.0,
         beside: None,
@@ -1045,7 +1051,7 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
-        let again = self.app.as_ref().is_some_and(|app| app.again);
+        let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
             crashes::quitting();
         }
@@ -1115,7 +1121,13 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+    let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
+    if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
+        // A script waits for this program to go, and starts the version before it.
+        crashes::closed();
+        return std::process::ExitCode::SUCCESS;
+    }
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
     {
@@ -1168,7 +1180,7 @@ fn starts_again() {
     let started =
         std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
-        crashes::event(&format!("memory-guard: the restart failed: {why}"));
+        crashes::event(&format!("the restart failed: {why}"));
     }
 }
 

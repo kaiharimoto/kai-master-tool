@@ -45,6 +45,18 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt",
+        &[
+            "const val MAX_WAIT_MINUTES = 30",
+            "if (schema.isNotEmpty() && !force) return Operated(",
+            "if (!underway.compareAndSet(false, true)) return Operated(",
+            "if (!force) busy().takeIf { it.isNotEmpty() }?.let {",
+            "val server = Unattended.needsServer(h.neue.prefs.operator.on, runCatching { OperatorAlive.decode(alive.readText()) }.getOrNull())",
+            "if (from == null || kept?.isFile != true || !mine.isFile || !DeskLaunch.canInstall) {",
+            "if (Unattended.firstStart(text, version)) logFile.appendText(Unattended.startedLine(version, System.currentTimeMillis()) + \"\\n\")",
+        ],
+    ),
+    (
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/KeepAwake.jvm.kt",
         &[
             r#"private const val NAME = "NeueMasterTool""#,
@@ -311,6 +323,14 @@ const TESTS: &[(&str, &[&str])] = &[
             "turningItselfOffFromACallGetsItsWholeAnswerOut",
         ],
     ),
+    (
+        "OperatorUnattendedTest",
+        &[
+            "aFirstStartAfterAnUpdateIsWrittenOnce",
+            "threeCrashesWithNothingKeptAreSaidNotRolledBack",
+            "desk_updateSaysWhyWhenGitHubCannotBeAsked",
+        ],
+    ),
     ("OperatorDecisionsTest", &["theLogReadsEveryStoreAndTheLawRefusesAReversalOfKais"]),
     ("OperatorLooksTest", &["everyLookChangesNothingStored"]),
     ("OperatorTokenTest", &["anUnreadableKeysFileIsNeverWrittenOver", "aTokenIsMadeOnlyOverAStoreReadWhole"]),
@@ -396,10 +416,10 @@ fn snake(name: &str) -> String {
 fn every_kotlin_test_of_it_is_here_by_its_name() {
     let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let own = fs::read_dir(crates.join("neue-operator/tests")).expect("the operator's tests").flatten();
-    // The tunnel is both doors', with its tests.
+    // The tunnel is both doors', with its tests; and what the app does at its start is the app's.
     let ours: String = own
         .map(|entry| entry.path())
-        .chain([crates.join("neue-net/tests/tunnel.rs")])
+        .chain([crates.join("neue-net/tests/tunnel.rs"), crates.join("neue-app/src/launch/tests.rs")])
         .filter_map(|path| fs::read_to_string(path).ok())
         .collect();
     for (file, names) in TESTS {

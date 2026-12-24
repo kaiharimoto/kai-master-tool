@@ -12,7 +12,7 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_net::tunnel::Tunnel;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::Launch;
+use neue_operator::desk::{Install, Launch};
 use neue_operator::window::Window;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
@@ -57,6 +57,7 @@ impl Seat {
             knocks: |_| Ok((530, String::new())),
             crews: None,
             launch,
+            releases: None,
             changed: Box::new(move || shown.wake()),
         });
         operator::stands(&mut host.app, Arc::clone(&center) as Arc<dyn AtDesk>);
@@ -233,6 +234,16 @@ impl Launch for Starts {
     fn keep_running_left(&self) -> bool {
         self.left.load(Ordering::SeqCst)
     }
+    fn extension(&self) -> &'static str {
+        "msi"
+    }
+    fn can_install(&self) -> Result<(), String> {
+        Err("Nothing is installed by this one.".into())
+    }
+    fn install(&self, _: &Install<'_>) -> Result<(), String> {
+        unreachable!("nobody asks for one here")
+    }
+    fn end(&self) {}
 }
 
 #[test]

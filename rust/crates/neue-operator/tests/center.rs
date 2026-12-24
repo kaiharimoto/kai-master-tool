@@ -79,6 +79,7 @@ impl Place {
             window: self.window.clone(),
             crews: None,
             launch: None,
+            releases: None,
             changed: Box::new(|| {}),
         })
     }
@@ -782,6 +783,7 @@ fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
         knocks: round,
         crews: None,
         launch: None,
+        releases: None,
         changed: Box::new(|| {}),
     });
     let found = |words: &str| {

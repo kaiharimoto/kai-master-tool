@@ -14,8 +14,6 @@
 //! and minutes that waited together end it once; there is no collector's heap to tell apart from the rest, so all of the process counts as what
 //! may rise; and Material's ground is still here, so there is no motion of its to hold.
 
-use std::sync::Arc;
-
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_core::kotlin;
@@ -43,7 +41,7 @@ use neue_profile::DataRoot;
 use crate::crash;
 use crate::health::Memory;
 use crate::log::{self, Log};
-use crate::{Host, owes_deck};
+use crate::{Host, Leaves, owes_deck};
 
 /// What it says to the run after one it ended (`MARKER`).
 const MARKER: &str = "operator/guard-restart.txt";
@@ -288,6 +286,22 @@ impl Host {
         guard.ended = true;
     }
 
+    /// How the app is to close by itself now, where it was told to ([`Host::leaves`]): a copy of a deck with unsaved changes is
+    /// kept first, and the next start says where.
+    pub fn leaving(&mut self) -> Option<Leaves> {
+        let leaves = self.leaves.take()?;
+        let owed = owes_deck(&self.app) && !self.app.builder.prefs.auto_save;
+        if let Some(root) = self.app.folder.clone().filter(|_| owed) {
+            let now = log::now();
+            let (stamp, _) = stamps(now, (self.app.zone)(now));
+            if let Some(name) = recovered(&self.app, &root, &stamp) {
+                let words = format!("Your unsaved deck was kept as {name} in the recovered folder.");
+                let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+            }
+        }
+        Some(leaves)
+    }
+
     /// What a guard's restart left for this run, said once (`restartedNote`).
     pub fn restarted(&mut self, root: &DataRoot) {
         let Ok(bytes) = root.read(MARKER) else { return };
@@ -299,7 +313,7 @@ impl Host {
 
 /// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`), and its name. One whose name the folder will not
 /// take is called "deck".
-fn recovered(app: &App, root: &Arc<DataRoot>, stamp: &str) -> Option<String> {
+fn recovered(app: &App, root: &DataRoot, stamp: &str) -> Option<String> {
     let text = deck_files::whole(app)?;
     root.create_dir(RECOVERED).ok()?;
     let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '.' | '-');

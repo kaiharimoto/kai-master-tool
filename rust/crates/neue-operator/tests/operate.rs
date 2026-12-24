@@ -32,11 +32,12 @@ use neue_core::operator::operator_requests::OperatorRequests;
 use neue_core::operator::{operator_lock, operator_tools as names};
 use neue_core::stored::generated::{AiConnection, NeueTheme, OperatorPrefs};
 use neue_core::sync::synced_prefs;
-use neue_host::{Host, builder, seed};
+use neue_core::update::release_track::{Release, ReleaseAsset, Update};
+use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::{CrewWrites, Desk};
+use neue_operator::desk::{CrewWrites, Desk, Install, Launch, Newer, Releases};
 use neue_operator::operate::{self, Operated};
 use neue_operator::sight::Shot;
 use neue_operator::tools::{Tools, Who};
@@ -116,6 +117,7 @@ impl Seat {
             knocks: |_| Err("nobody asks".to_string()),
             crews: Some(Arc::new(crews)),
             launch: None,
+            releases: None,
             changed: Box::new(|| {}),
         }
     }
@@ -132,6 +134,18 @@ impl Seat {
         let mut outside = Self::outside(&root, &self.secrets, &self.window, &self.says);
         outside.now = clock;
         self.center = Center::new(outside);
+    }
+
+    /// The same app, which can be started and updated as `made` says.
+    fn installed(&mut self, made: &Arc<Installed>) {
+        let root = self.host.app.folder.clone().expect("its folder");
+        let mut outside = Self::outside(&root, &self.secrets, &self.window, &self.says);
+        outside.version = "1.2.3".to_string();
+        outside.launch = Some(Arc::clone(made) as Arc<dyn Launch>);
+        outside.releases = Some(Arc::clone(made) as Arc<dyn Releases>);
+        self.center = Center::new(outside);
+        self.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(free()), ..on() });
+        self.center.apply(&self.host.app.settings().operator.clone());
     }
 
     /// `does` on a thread of the server's, while the window goes on.
@@ -1424,4 +1438,227 @@ fn a_first_answer_is_kept_with_no_key_in_it() {
     h.again();
     assert!(h.ok(names::NOTE, &call).contains("nothing run again"));
     assert!(h.ok(names::NOTE, r#"{"text":"x","request_id":"old"}"#).contains("nothing run again"));
+}
+
+// ---- OperatorUnattended ----------------------------------------------------------------------------------------------
+
+/// An installed app and its releases, made up.
+#[derive(Default)]
+struct Installed {
+    /// The versions after 1.2.3, each with its notes.
+    after: Vec<(&'static str, &'static str)>,
+    offline: bool,
+    /// Whether 1.2.3's own release has an installer still.
+    mine: bool,
+    cannot: bool,
+    did: Mutex<Vec<String>>,
+}
+
+impl Installed {
+    fn did(&self) -> Vec<String> {
+        std::mem::take(&mut self.did.lock().expect("the record"))
+    }
+}
+
+fn asset(version: &str) -> ReleaseAsset {
+    let name = format!("neue-{version}.msi");
+    ReleaseAsset { url: format!("https://example.org/{name}"), name, size_bytes: 42_000_000, digest: None }
+}
+
+impl Launch for Installed {
+    fn can_keep_running(&self) -> bool {
+        false
+    }
+    fn keep_running(&self, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+    fn keep_running_left(&self) -> bool {
+        false
+    }
+    fn extension(&self) -> &'static str {
+        "msi"
+    }
+    fn can_install(&self) -> Result<(), String> {
+        if self.cannot { Err("This is not an installed build.".into()) } else { Ok(()) }
+    }
+    fn install(&self, what: &Install<'_>) -> Result<(), String> {
+        self.did.lock().expect("the record").push(format!("installs {what:?}"));
+        Ok(())
+    }
+    fn end(&self) {
+        self.did.lock().expect("the record").push("ended".into());
+    }
+}
+
+impl Releases for Installed {
+    fn newer(&self) -> Result<Option<Newer>, String> {
+        if self.offline {
+            return Err("Could not reach GitHub".into());
+        }
+        let notes = self.after.iter().map(|(v, n)| (v.to_string(), n.to_string())).collect();
+        let newest = self.after.last().map(|(version, _)| Update {
+            version_name: version.to_string(),
+            release: Release::default(),
+            installer: Some(asset(version)),
+        });
+        Ok(newest.map(|update| (update, notes)))
+    }
+    fn installer_of(&self, version: &str) -> Result<Option<ReleaseAsset>, String> {
+        Ok(self.mine.then(|| asset(version)))
+    }
+    fn keep(&self, asset: &ReleaseAsset, name: &str, keep: Option<&str>) -> Result<(), String> {
+        self.did.lock().expect("the record").push(format!("keeps {} as {name}, beside {keep:?}", asset.name));
+        Ok(())
+    }
+}
+
+/// The app's own word of how an update ended, waited for.
+fn told(h: &mut Seat) -> String {
+    let began = std::time::Instant::now();
+    loop {
+        let all = h.center.inbox().expect("one").everything(now());
+        if let Some(said) = all.into_iter().find(|m| m.kind == operator_inbox::UPDATE) {
+            assert_eq!(said.about, ["update:job:1.2.5"]);
+            return said.words;
+        }
+        assert!(began.elapsed() < Duration::from_secs(20), "its end is told");
+        h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
+    }
+}
+
+const NEXT: [(&str, &str); 2] = [("1.2.4", "Mends a word."), ("1.2.5", "Mends another. Fixes crash ab12cd34")];
+
+#[test]
+fn desk_update_says_why_when_git_hub_cannot_be_asked() {
+    let mut h = Seat::new();
+    assert!(h.no(names::UPDATE, "{}").contains("no releases to ask after"));
+    let made = Arc::new(Installed { offline: true, ..Installed::default() });
+    h.installed(&made);
+    for input in ["{}", r#"{"confirm":true}"#] {
+        assert!(h.no(names::UPDATE, input).starts_with("Could not ask GitHub: "));
+    }
+    assert!(neue_host::guard::blockers(&h.host.app).is_empty(), "nothing runs in a fresh app");
+}
+
+#[test]
+fn an_update_says_what_it_would_do_and_does_it_only_when_told_to() {
+    let mut h = Seat::new();
+    h.installed(&Arc::default());
+    assert!(h.ok(names::UPDATE, r#"{"confirm":true}"#).starts_with("Up to date: 1.2.3 is the newest"));
+    let made = Arc::new(Installed { after: NEXT.to_vec(), mine: true, ..Installed::default() });
+    h.installed(&made);
+    let said = h.ok(names::UPDATE, "{}");
+    for words in [
+        "Would install 1.2.5 (neue-1.2.5.msi, 42 MB) over 1.2.3",
+        "has 120 s to say it is alive",
+        "the installer of 1.2.3 is not kept yet",
+        "Nothing is installed until desk_update is called again with confirm: true",
+        "Nothing is running that it would cut.",
+        "No update by Claude yet.",
+    ] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
+    assert!(made.did().is_empty());
+    // The notes of what it read are kept, for whoever asks which release mended a crash.
+    assert!(h.read("updates/notes.json").expect("kept").contains("Fixes crash ab12cd34"));
+
+    let said = h.ok(names::UPDATE, r#"{"confirm":true}"#);
+    assert!(said.starts_with("Started installing 1.2.5 over 1.2.3 as a job"), "{said}");
+    assert!(h.no(names::RESTART, "{}").contains("already under way"));
+    assert!(h.no(names::UPDATE, r#"{"confirm":true}"#).contains("already under way"));
+    assert!(told(&mut h).starts_with("Installing 1.2.5: this build closes now. The new one has 180 s"));
+    let kept = "neue-rs-1.2.3.msi";
+    assert_eq!(
+        made.did(),
+        [
+            format!("keeps neue-1.2.3.msi as {kept}, beside None"),
+            format!("keeps neue-1.2.5.msi as neue-rs-1.2.5.msi, beside Some(\"{kept}\")"),
+            format!(
+                "installs Install {{ installer: \"neue-rs-1.2.5.msi\", kept: \"{kept}\", version: \"1.2.5\", from: \
+                 \"1.2.3\", server: true }}"
+            ),
+        ]
+    );
+    // And the app is told to go, once the answer is out: not to open again by itself, since the script does that.
+    let began = std::time::Instant::now();
+    while h.host.leaves.is_none() {
+        assert!(began.elapsed() < Duration::from_secs(10), "it is told");
+        h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
+    }
+    assert_eq!(h.host.leaves, Some(Leaves::HandedOver));
+}
+
+#[test]
+fn an_update_that_cannot_go_back_or_would_cut_something_short_is_not_made() {
+    let mut h = Seat::new();
+    // Nothing to go back to: it stops, and another may be tried.
+    let made = Arc::new(Installed { after: NEXT.to_vec(), ..Installed::default() });
+    h.installed(&made);
+    h.ok(names::UPDATE, r#"{"confirm":true}"#);
+    let why = told(&mut h);
+    assert!(why.starts_with("Not installed: GitHub has no installer of 1.2.3"), "{why}");
+    assert!(made.did().is_empty() && h.host.leaves.is_none());
+
+    let mut h = Seat::new();
+    let changed = [("1.2.4", "- The schema is version 5 now."), NEXT[1]];
+    let made = Arc::new(Installed { after: changed.to_vec(), mine: true, ..Installed::default() });
+    h.installed(&made);
+    let words = "The database changes on the way (1.2.4: The schema is version 5 now.)";
+    assert!(h.ok(names::UPDATE, "{}").contains(words));
+    let why = h.no(names::UPDATE, r#"{"confirm":true}"#);
+    assert!(why.starts_with("Not installed.") && why.contains(words), "{why}");
+    // Something the app is at: an edit nobody saved.
+    h.host.app.builder.prefs.auto_save = false;
+    h.host.app.builder.dirty = true;
+    assert!(h.ok(names::UPDATE, "{}").contains("Running now: unsaved changes to the deck."));
+    for (name, input) in [(names::RESTART, "{}"), (names::RESTART, r#"{"wait_minutes":-4}"#)] {
+        let why = h.no(name, input);
+        assert!(why.starts_with("Not restarted. Running now: unsaved changes"), "{why}");
+    }
+    assert!(made.did().is_empty() && h.host.leaves.is_none());
+
+    let made = Arc::new(Installed { after: NEXT.to_vec(), mine: true, cannot: true, ..Installed::default() });
+    h.installed(&made);
+    assert!(h.ok(names::UPDATE, "{}").contains("cannot install over itself: This is not an installed build."));
+    assert!(h.no(names::UPDATE, r#"{"confirm":true}"#).contains("Install it by hand"));
+    assert!(made.did().is_empty());
+}
+
+#[test]
+fn a_restart_closes_the_app_once_its_answer_is_out() {
+    let mut h = Seat::new();
+    h.host.app.builder.prefs.auto_save = false;
+    h.host.app.builder.dirty = true;
+    let said = h.ok(names::RESTART, r#"{"force":true}"#);
+    assert!(said.starts_with("Restarting: this build closes now and opens again."), "{said}");
+    assert!(h.host.leaves.is_none(), "not before it is answered");
+    assert!(h.no(names::RESTART, r#"{"force":true}"#).contains("already under way"));
+    let began = std::time::Instant::now();
+    while h.host.leaves.is_none() {
+        assert!(began.elapsed() < Duration::from_secs(10), "it is told");
+        h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
+    }
+    // What nobody saved is kept beside the decks, and the next start says so.
+    assert_eq!((h.host.leaving(), h.host.leaving()), (Some(Leaves::Again), None));
+    let root = h.host.app.folder.clone().expect("its folder");
+    assert_eq!(root.list("recovered").expect("kept").len(), 1);
+    h.host.restarted(&root);
+    assert!(h.note().contains("Your unsaved deck was kept as "), "{}", h.note());
+}
+
+#[test]
+fn a_restart_that_waits_ends_as_the_server_closes() {
+    let mut h = Seat::new();
+    h.host.app.builder.prefs.auto_save = false;
+    h.host.app.builder.dirty = true;
+    let center = Arc::clone(&h.center);
+    let began = std::time::Instant::now();
+    let shuts = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        Desk::closing(center.as_ref());
+    });
+    let why = h.no(names::RESTART, r#"{"wait_minutes":30}"#);
+    assert!(why.contains("was turned off while it waited") && began.elapsed() < Duration::from_secs(20), "{why}");
+    shuts.join().expect("shut");
+    assert!(h.host.leaves.is_none());
 }

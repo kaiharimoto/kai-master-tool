@@ -40,7 +40,6 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
     read and `because` are here and work on whatever `channel.json` holds.
   - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
-  - *Updating and restarting*: nothing of them is run or reached from here, and a law test says so.
   - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
     line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
 - **Decided for the operating half**:
@@ -110,6 +109,17 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     runs it from a place made up for that once; and Linux's `Exec` line is quoted as its rules say.
   - Nothing of it has run on Windows or a Mac: the tests write each system's files into made-up folders and record what
     would be run. A real one is to be tried by the lead's Windows and Mac runs.
+- **Restart and update, with a way back** (`operate/versions.rs`, `neue-app/src/{launch,versions}.rs`, `Host::leaving`):
+  - `desk_restart` closes the app through its own close and it starts itself, as after the memory guard. No script is needed.
+  - `desk_update` reads the preview's own releases after this one, each one's notes too. The installer of the version that runs is
+    kept first, and both are held to GitHub's sum. Kotlin's scripts are written beside them and begun as the app goes.
+  - At the start, a version an update put here writes its first start, and three crashes within the hour put it out again.
+  - Other than Kotlin: a wait or a download ends when the operator is turned off; with `force`, a deck nobody saved is kept in the
+    recovered folder and the next start says where; a script for Windows begins with `chcp 65001` and ends its lines as Windows does; the
+    notes of every release on the way are read, so a change of the database in between is not missed.
+  - An installer is kept as `neue-rs-<version>`: the preview's folder takes no file named as the shipping app's are. At the switch
+    `kept_name` becomes `Unattended.keptName`.
+  - **Not tried**: an install, a way back or a restart by hand on Windows or a Mac. That is for the packaged preview's own runs.
 - **Next**: what reviewer B finds; then the seams above, as what each waits for comes in.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:

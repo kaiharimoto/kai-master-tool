@@ -41,7 +41,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::decisions;
-use crate::desk::{CrewWrites, Desk, Launch};
+use crate::desk::{CrewWrites, Desk, Launch, Releases};
 use crate::files::Files;
 use crate::inbox::{Inbox, to_change};
 use crate::keys::Keys;
@@ -128,6 +128,8 @@ pub struct Outside {
     pub crews: Option<Arc<dyn CrewWrites>>,
     /// How this computer starts the app; none on an app that is never kept running.
     pub launch: Option<Arc<dyn Launch>>,
+    /// The app's own releases; none on an app that does not update itself.
+    pub releases: Option<Arc<dyn Releases>>,
     /// Told when [`Center::view`] is another.
     pub changed: Box<dyn Fn() + Send + Sync>,
 }
@@ -556,6 +558,10 @@ impl Center {
 
     pub(crate) fn keys(&self) -> Vec<String> {
         Desk::secrets(self)
+    }
+
+    pub(crate) fn outside(&self) -> &Outside {
+        &self.outside
     }
 
     pub(crate) fn window(&self) -> &Window {

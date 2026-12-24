@@ -89,6 +89,42 @@ pub fn newest() -> Result<Option<Release>, NetError> {
     }
 }
 
+/// The release of the preview's `version`; none when there is none by its tag.
+///
+/// # Errors
+///
+/// As [`newest`].
+pub fn of(version: &str) -> Result<Option<Release>, NetError> {
+    let url = format!("{REPOSITORY}/releases/tags/{}{version}", Track::PREVIEW.prefix);
+    if !allowed(&url) {
+        return Err(NetError::Refused(url));
+    }
+    match crate::get(&url) {
+        Err(NetError::Status(404)) => Ok(None),
+        Err(why) => Err(why),
+        Ok(answer) => one(&text(&answer)?).map(Some).map_err(|why| NetError::Unreadable(why.to_string())),
+    }
+}
+
+/// The versions of the preview after `current`, the oldest first, by their tags alone.
+///
+/// # Errors
+///
+/// As [`newest`].
+pub fn after(current: &str) -> Result<Vec<String>, NetError> {
+    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", Track::PREVIEW.prefix))?;
+    versions_after(&text(&tags)?, current).map_err(|why| NetError::Unreadable(why.to_string()))
+}
+
+fn versions_after(answer: &str, current: &str) -> Result<Vec<String>, Failure> {
+    let mut all = versions(answer)?;
+    if let Ok(current) = AppVersion::parse(current) {
+        all.retain(|(version, _)| version.compare(&current).is_gt());
+    }
+    all.sort_by(|a, b| a.0.compare(&b.0));
+    Ok(all.into_iter().filter_map(|(_, tag)| Track::PREVIEW.version_of(&tag).ok().flatten()).collect())
+}
+
 fn text(bytes: &[u8]) -> Result<String, NetError> {
     String::from_utf8(bytes.to_vec()).map_err(|why| NetError::Unreadable(why.to_string()))
 }
@@ -101,15 +137,24 @@ kotlinx_class! {
     }
 }
 
-/// The newest of the preview's tags in GitHub's list of them; none among them, or none that says a version.
-fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
+/// The preview's tags in GitHub's list of them that say a version, with it.
+fn versions(answer: &str) -> Result<Vec<(AppVersion, String)>, Failure> {
     let refs = kotlinx::decode::<Vec<RefDto>>(answer, &ANSWERS)?;
-    let mut newest: Option<(AppVersion, String)> = None;
+    let mut all = Vec::new();
     for tag in refs.iter().filter_map(|tag| tag.name.strip_prefix("refs/tags/")) {
         let Ok(Some(version)) = Track::PREVIEW.version_of(tag) else { continue };
         let Ok(version) = AppVersion::parse(&version) else { continue };
+        all.push((version, tag.to_string()));
+    }
+    Ok(all)
+}
+
+/// The newest of them; none among them, or none that says a version.
+fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
+    let mut newest: Option<(AppVersion, String)> = None;
+    for (version, tag) in versions(answer)? {
         if newest.as_ref().is_none_or(|(held, _)| version.compare(held).is_gt()) {
-            newest = Some((version, tag.to_string()));
+            newest = Some((version, tag));
         }
     }
     Ok(newest.map(|(_, tag)| tag))
@@ -178,6 +223,15 @@ mod tests {
         );
         assert_eq!(tags(&["neue-v9.9.9", "v9.9.9"]), None, "another track's is never the preview's");
         assert!(newest_tag("{}").is_err());
+        // And those after one, the oldest first.
+        let all = ["neue-rs-v0.10.0", "neue-rs-v0.3.0", "neue-rs-vnext", "neue-rs-v0.4.0", "v9.9.9", "neue-rs-v0.3.1"];
+        let all: Vec<String> = all.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}"}}"#)).collect();
+        let after = |current: &str| versions_after(&format!("[{}]", all.join(",")), current).unwrap();
+        assert_eq!(after("0.3.0"), ["0.3.1", "0.4.0", "0.10.0"]);
+        assert!(after("0.10.0").is_empty());
+        for other in ["../../v1.2.3", "0.3.0/x", "0.3.0?x"] {
+            assert!(matches!(of(other), Err(NetError::Refused(_))), "{other}");
+        }
     }
 
     #[test]

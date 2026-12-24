@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 
 use super::*;
+use crate::versions;
 
 /// What was run, and what the programs named in `refuse` answer.
 #[derive(Clone, Default)]
@@ -39,7 +40,21 @@ impl Place {
         };
         let root = DataRoot::open_at(&self.dir.path().join("data")).expect("the data folder");
         let config = Some(home.join(".config"));
-        Launches { os, exe: Some(exe.into()), built: false, home: Some(home), config, root, runs: Box::new(runs) }
+        let begun = Arc::clone(&self.asked.ran);
+        let begins = move |script: &Path| {
+            begun.lock().expect("the record").push(format!("begun {}", script.file_name().unwrap().display()));
+            Ok(())
+        };
+        Launches {
+            os,
+            exe: Some(exe.into()),
+            built: false,
+            home: Some(home),
+            config,
+            root,
+            runs: Box::new(runs),
+            begins: Box::new(begins),
+        }
     }
 
     /// The files under the home and the operator's folder, by name, with their words.
@@ -180,4 +195,140 @@ fn a_path_and_a_moment_are_written_as_the_system_reads_them() {
     let at = 1_798_119_523_443;
     assert_eq!(local(at - zone::ahead(at)).len(), 19);
     assert_eq!(local(at - zone::ahead(at)), "2026-12-24T13:38:43");
+}
+
+/// A Mac's bundle in the place's own folder, where another may be put beside it.
+fn a_bundle(place: &Place) -> String {
+    let bundle = place.dir.path().join("Applications/Neue 'Rust'.app");
+    fs::create_dir_all(bundle.join("Contents/MacOS")).expect("a bundle");
+    format!("{}/Contents/MacOS/neue-preview", bundle.display())
+}
+
+const UPDATE: Install<'static> =
+    Install { installer: "new.msi", kept: "old.msi", version: "1.2.4", from: "1.2.3", server: true };
+
+#[test]
+fn an_update_is_a_script_begun_beside_the_installers() {
+    let place = Place::new();
+    let of = place.at(Os::Windows, WINDOWS_EXE);
+    of.install(&UPDATE).expect("begun");
+    assert_eq!(place.asked.ran(), ["begun neue-update.cmd"]);
+    let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
+    assert!(script.starts_with("@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\n"), "{script}");
+    assert!(
+        script.lines().count() > 20 && !script.replace("\r\n", "").contains('\n'),
+        "every line ends as Windows' do"
+    );
+    let own = |name: &str| of.path(name).expect("its place").replace('%', "%%");
+    for (name, value) in [
+        ("NEW", of.kept("new.msi").expect("its place")),
+        ("KEPT", of.kept("old.msi").expect("its place")),
+        ("EXE", WINDOWS_EXE.replace('%', "%%")),
+        ("ALIVE", own("alive.json")),
+        ("LOG", own("update.log")),
+        ("QUIT", own("quit")),
+    ] {
+        assert!(script.contains(&format!("set \"{name}={value}\"\r\n")), "{name}: {script}");
+    }
+    assert!(script.contains("installing 1.2.4 over 1.2.3") && script.contains("serverAt"), "{script}");
+    assert!(script.contains(&format!("PID eq {}", std::process::id())), "{script}");
+    of.put_back(&UPDATE, "it crashed").expect("begun");
+    let script = read(Path::new(&of.kept("neue-rollback.cmd").expect("its place")));
+    assert!(script.contains("rolled back 1.2.4 to 1.2.3: it crashed"), "{script}");
+
+    let of = place.at(Os::Mac, &a_bundle(&place));
+    place.asked.ran();
+    of.install(&UPDATE).expect("begun");
+    of.put_back(&UPDATE, "it crashed").expect("begun");
+    assert_eq!(place.asked.ran(), ["begun neue-update.sh", "begun neue-rollback.sh"]);
+    let read_kept = |name: &str| read(Path::new(&of.kept(name).expect("its place")));
+    let (update, back) = (read_kept("neue-update.sh"), read_kept("neue-rollback.sh"));
+    assert!(update.starts_with("#!/bin/sh\n") && update.contains("new.msi") && update.contains("-lt 180"), "{update}");
+    assert!(back.contains("old.msi") && !back.contains("new.msi") && !back.contains("ALIVE"), "{back}");
+    let log = read(Path::new(&of.path("update.log").expect("its place")));
+    assert_eq!(log, "rolled back 1.2.4 to 1.2.3: it crashed\n");
+    // What the system's shell makes of either, though nothing of it is run.
+    #[cfg(unix)]
+    for name in ["neue-update.sh", "neue-rollback.sh"] {
+        let script = of.kept(name).expect("its place");
+        assert!(Command::new("/bin/sh").args(["-n", &script]).status().expect("a shell").success(), "{name}");
+    }
+
+    let linux = place.at(Os::Linux, "/opt/neue/neue-preview");
+    assert!(linux.install(&UPDATE).is_err() && linux.put_back(&UPDATE, "").is_err());
+    let built = Launches { built: true, ..place.at(Os::Windows, WINDOWS_EXE) };
+    assert!(built.install(&UPDATE).is_err() && built.put_back(&UPDATE, "").is_err());
+    assert!(place.at(Os::Mac, "/nowhere/Neue.app/Contents/MacOS/neue-preview").can_install().is_err());
+}
+
+#[test]
+fn a_version_that_crashed_three_times_within_the_hour_of_its_update_is_put_out_again() {
+    let crash = |root: &DataRoot, version: &str, at: i64| {
+        root.create_dir("crashes").expect("a folder");
+        let text = format!(r#"{{"kind":"caught","at":{at},"version":"{version}","headline":"made up"}}"#);
+        root.write(&format!("crashes/{at}.json"), text.as_bytes()).expect("written");
+    };
+    for (installers, crashes, version, goes) in [
+        (&["1.2.3", "1.2.4"][..], 3, "1.2.4", true),
+        (&["1.2.3", "1.2.4"], 2, "1.2.4", false),
+        (&["1.2.4"], 3, "1.2.4", false),
+        (&["1.2.3", "1.2.4"], 3, "1.2.5", false),
+    ] {
+        let place = Place::new();
+        let of = place.at(Os::Windows, WINDOWS_EXE);
+        let root = &of.root;
+        assert!(!versions::puts_back(root, version, &of), "no update, nothing to put back");
+        assert!(root.read("operator/update.log").is_err(), "and nothing written");
+        root.create_dir("operator").expect("a folder");
+        root.create_dir("updates").expect("a folder");
+        for of in installers {
+            root.write(&format!("updates/neue-rs-{of}.msi"), b"made up").expect("written");
+        }
+        root.write("operator/update.log", b"Thu 24/12/2026 13:00 installing 1.2.4 over 1.2.3\n").expect("written");
+        assert!(!versions::new_here(root, version));
+        assert!(!versions::puts_back(root, version, &of), "its first start");
+        let log = || String::from_utf8(root.read("operator/update.log").expect("the log")).expect("text");
+        assert_eq!(log().contains("\nstarted 1.2.4 at "), version == "1.2.4", "{}", log());
+        assert_eq!(versions::new_here(root, version), version == "1.2.4");
+        for n in 0..crashes {
+            crash(root, version, now() + n);
+        }
+        assert_eq!(versions::puts_back(root, version, &of), goes, "{installers:?} {crashes} {version}");
+        assert_eq!(log().matches("started 1.2.4").count(), usize::from(version == "1.2.4"), "said once");
+        let want: &[&str] = if goes { &["begun neue-rollback.cmd"] } else { &[] };
+        assert_eq!(place.asked.ran(), want);
+    }
+}
+
+#[test]
+fn a_first_start_after_an_update_is_written_once() {
+    let place = Place::new();
+    let of = place.at(Os::Windows, WINDOWS_EXE);
+    of.root.create_dir("operator").expect("a folder");
+    let log = "operator/update.log";
+    of.root.write(log, b"x installing 1.2.18 over 1.2.17\nx alive 1.2.18\n").expect("written");
+    for _ in 0..2 {
+        assert!(!versions::puts_back(&of.root, "1.2.18", &of));
+    }
+    let said = String::from_utf8(of.root.read(log).expect("the log")).expect("text");
+    assert_eq!(said.lines().filter(|line| line.starts_with("started 1.2.18 at ")).count(), 1, "{said}");
+    assert_eq!(unattended::last(Some(&said)).expect("one").word, unattended::STARTED);
+}
+
+#[test]
+fn three_crashes_with_nothing_kept_are_said_not_rolled_back() {
+    let place = Place::new();
+    let of = Launches { built: true, ..place.at(Os::Windows, WINDOWS_EXE) };
+    of.root.create_dir("operator").expect("a folder");
+    let log = "operator/update.log";
+    let began = format!("x installing 1.2.18 over 1.2.17\nstarted 1.2.18 at {}\n", now() - 1_000);
+    of.root.write(log, began.as_bytes()).expect("written");
+    of.root.create_dir("crashes").expect("a folder");
+    for n in 0..3 {
+        let text = format!(r#"{{"kind":"caught","at":{},"version":"1.2.18","headline":"boom"}}"#, now() - n);
+        of.root.write(&format!("crashes/{n}.json"), text.as_bytes()).expect("written");
+    }
+    assert!(!versions::puts_back(&of.root, "1.2.18", &of));
+    assert_eq!(of.root.read(log).expect("the log"), began.as_bytes());
+    assert!(place.asked.ran().is_empty());
 }

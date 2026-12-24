@@ -4,6 +4,7 @@
 //!
 //! - **Keep Neue running** (Settings › Claude at your desk): on Windows a task every ten minutes and the same check at sign-in,
 //!   on a Mac an agent. Both start nothing while the quit file (`crate::crashes`) stands.
+//! - **Updating and going back**: a script beside the installers, begun as this program ends (`neue_operator`'s `versions.rs`).
 //! - **Start at login** (Heavy Swarm): the Run key on Windows, an agent on a Mac, an autostart file on Linux.
 
 use std::fs;
@@ -13,7 +14,8 @@ use std::process::{Command, Stdio};
 
 use neue_core::operator::{operator_log, unattended};
 use neue_core::update::mac_install;
-use neue_operator::desk::Launch;
+use neue_operator::center::ALIVE;
+use neue_operator::desk::{Install, Launch};
 use neue_pages::library::civil;
 use neue_profile::DataRoot;
 
@@ -51,6 +53,8 @@ const HERE: Os = if cfg!(windows) {
     Os::Linux
 };
 
+/// Begins the script at a path, which goes on once this program has gone.
+type Begins = Box<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
 /// Runs a program of the system's: what it said, or that it could not be run or failed.
 type Runs = Box<dyn Fn(&str, &[&str]) -> Result<String, String> + Send + Sync>;
 
@@ -67,6 +71,7 @@ pub struct Launches {
     config: Option<PathBuf>,
     root: DataRoot,
     runs: Runs,
+    begins: Begins,
 }
 
 impl std::fmt::Debug for Launches {
@@ -90,6 +95,24 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
     Err(format!("{program} said: {said}"))
 }
 
+/// A script begun by the system's own shell, hearing nothing and heard by nobody, and not ended with this program. Windows' is
+/// named without its folder, which it is begun in: a folder's name may hold what its shell reads as its own.
+fn begin(script: &Path) -> Result<(), String> {
+    let (Some(folder), Some(name)) = (script.parent(), script.file_name()) else {
+        return Err("the script has no place".into());
+    };
+    let mut command = if HERE == Os::Windows { Command::new("cmd") } else { Command::new("/usr/bin/nohup") };
+    if HERE == Os::Windows {
+        command.arg("/c").arg(Path::new(".").join(name)).current_dir(folder);
+    } else {
+        command.arg("/bin/sh").arg(script);
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
+    command.spawn().map(|_| ()).map_err(|why| format!("the script could not be started: {why}"))
+}
+
 /// A folder a variable names, whole.
 fn folder(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute())
@@ -111,6 +134,12 @@ fn local(at: i64) -> String {
 /// host reads by the computer's old code page, so that a folder with an accent in its name is another.
 fn wide(text: &str) -> Vec<u8> {
     [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
+}
+
+/// `script` for Windows' shell: its lines ended as that shell ends them, and read as UTF-8, which Kotlin's leaves to the
+/// computer's old code page.
+fn cmd(script: &str) -> Vec<u8> {
+    script.replacen("@echo off\n", "@echo off\nchcp 65001 >nul\n", 1).replace('\n', "\r\n").into_bytes()
 }
 
 fn xml(text: &str) -> String {
@@ -168,7 +197,7 @@ impl Launches {
         let config = folder("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|home| home.join(".config")));
         let exe = std::env::current_exe().ok().and_then(|exe| exe.to_str().map(str::to_string));
         let built = exe.as_ref().and_then(|exe| Path::new(exe).parent()).is_some_and(|own| there(&own.join("deps")));
-        Launches { os: HERE, exe, built, home, config, root, runs: Box::new(run) }
+        Launches { os: HERE, exe, built, home, config, root, runs: Box::new(run), begins: Box::new(begin) }
     }
 
     /// The installed program.
@@ -207,6 +236,50 @@ impl Launches {
         self.root.create_dir(operator_log::FOLDER).map_err(|why| why.to_string())?;
         let path = self.root.file_path(&own(name)).map_err(|why| why.to_string())?;
         path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
+    }
+
+    /// The path of an installer, or of a script beside them, the folder made.
+    fn kept(&self, name: &str) -> Result<String, String> {
+        self.root.create_dir(unattended::UPDATES).map_err(|why| why.to_string())?;
+        let path = self.root.file_path(&format!("{}/{name}", unattended::UPDATES)).map_err(|why| why.to_string())?;
+        path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
+    }
+
+    /// `script` written beside the installers as `name` and begun.
+    fn hand_over(&self, name: &str, script: &[u8]) -> Result<(), String> {
+        let path = self.kept(name)?;
+        write(Path::new(&path), script)?;
+        (self.begins)(Path::new(&path))
+    }
+
+    /// `rollback(…)`: the version before this one put back in its place after its crashes, once this program has gone.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was begun, and why.
+    pub fn put_back(&self, what: &Install<'_>, why: &str) -> Result<(), String> {
+        self.can_install()?;
+        let (pid, log, quit) = (std::process::id().into(), self.path(unattended::LOG)?, self.path(unattended::QUIT)?);
+        let (new, kept) = (self.kept(what.installer)?, self.kept(what.kept)?);
+        if self.os == Os::Mac {
+            let said = format!("{} {} to {}: {why}\n", unattended::ROLLED_BACK, what.version, what.from);
+            self.root.append(&own(unattended::LOG), said.as_bytes()).map_err(|why| why.to_string())?;
+            let out = self.kept("neue-update.out")?;
+            let script = mac_install::script(&kept, self.bundle()?, pid, &out, None, Some(&quit));
+            return self.hand_over("neue-rollback.sh", script.as_bytes());
+        }
+        let script = unattended::windows_rollback(&unattended::WindowsRollback {
+            new_msi: &new,
+            kept_msi: &kept,
+            exe: self.installed()?,
+            version: what.version,
+            to: what.from,
+            log: &log,
+            pid,
+            why,
+            quit: &quit,
+        });
+        self.hand_over("neue-rollback.cmd", &cmd(&script))
     }
 
     fn windows_keeps(&self, on: bool) -> Result<(), String> {
@@ -304,6 +377,65 @@ impl Launch for Launches {
             Os::Mac => self.mac_keeps(on),
             Os::Linux => Err("Keep Neue running is for Windows and the Mac".into()),
         }
+    }
+
+    fn extension(&self) -> &'static str {
+        match self.os {
+            Os::Windows => "msi",
+            Os::Mac => "dmg",
+            Os::Linux => "deb",
+        }
+    }
+
+    fn can_install(&self) -> Result<(), String> {
+        match self.os {
+            Os::Windows => self.installed().map(|_| ()),
+            Os::Mac => {
+                let bundle = self.bundle()?;
+                // The swap makes a bundle beside this one, and moves both.
+                let beside = format!("{bundle}.may");
+                fs::create_dir(&beside)
+                    .and_then(|()| fs::remove_dir(&beside))
+                    .map_err(|_| "The folder it is in cannot be written to by this user.".to_string())
+            }
+            Os::Linux => Err("On Linux the system installs it.".into()),
+        }
+    }
+
+    fn install(&self, what: &Install<'_>) -> Result<(), String> {
+        self.can_install()?;
+        let (pid, log, quit) = (std::process::id().into(), self.path(unattended::LOG)?, self.path(unattended::QUIT)?);
+        let (new, kept, alive) = (self.kept(what.installer)?, self.kept(what.kept)?, self.path(ALIVE)?);
+        if self.os == Os::Mac {
+            let check = mac_install::Check {
+                alive,
+                version: what.version.into(),
+                from: what.from.into(),
+                report: log,
+                seconds: unattended::alive_seconds(what.server),
+                server: what.server,
+            };
+            let out = self.kept("neue-update.out")?;
+            let script = mac_install::script(&new, self.bundle()?, pid, &out, Some(&check), Some(&quit));
+            return self.hand_over("neue-update.sh", script.as_bytes());
+        }
+        let script = unattended::windows(&unattended::WindowsUpdate {
+            new_msi: &new,
+            kept_msi: Some(&kept),
+            exe: self.installed()?,
+            alive: &alive,
+            version: what.version,
+            from: what.from,
+            log: &log,
+            pid,
+            quit: &quit,
+            server: what.server,
+        });
+        self.hand_over("neue-update.cmd", &cmd(&script))
+    }
+
+    fn end(&self) {
+        std::process::exit(0)
     }
 
     fn keep_running_left(&self) -> bool {

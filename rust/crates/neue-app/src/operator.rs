@@ -18,6 +18,7 @@ use neue_store::secrets::Secrets;
 use winit::event_loop::EventLoopProxy;
 
 use crate::launch::Launches;
+use crate::versions::Versions;
 use crate::{AppEvent, VERSION, crashes, zone};
 
 /// The operator, while the app runs.
@@ -66,7 +67,8 @@ pub fn begin(
         tunnel: Some(tunnel.clone()),
         knocks: knock,
         crews,
-        launch: Some(Arc::new(Launches::new(kept))),
+        launch: Some(Arc::new(Launches::new(kept.clone()))),
+        releases: Some(Arc::new(Versions { root: kept, version: VERSION })),
         changed: Box::new(move || shown.wake()),
     });
     operator::stands(app, Arc::clone(&center) as Arc<dyn AtDesk>);

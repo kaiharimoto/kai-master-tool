@@ -8,6 +8,7 @@ use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::{OperatorCall, OperatorRefusal};
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::stored::generated::OperatorPrefs;
+use neue_core::update::release_track::{ReleaseAsset, Update};
 use neue_profile::DataRoot;
 
 use crate::inbox::Inbox;
@@ -47,6 +48,71 @@ pub trait Launch: Send + Sync {
     fn keep_running(&self, on: bool) -> Result<(), String>;
     /// `keepRunningLeft()`: something of it is still here, whatever the switch says.
     fn keep_running_left(&self) -> bool;
+    /// `extension`: what this system's installers end in.
+    fn extension(&self) -> &'static str;
+    /// `canInstall`: whether this build can put another in its own place.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot, a sentence.
+    fn can_install(&self) -> Result<(), String>;
+    /// `install(…)`: a script begun that waits for this program to go, puts the new version in its place and starts it, and puts the
+    /// kept one back when it does not say that it is alive. The app is to close once this answers.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was begun, and why.
+    fn install(&self, what: &Install<'_>) -> Result<(), String>;
+    /// This program ended at once, whatever it is doing.
+    fn end(&self);
+}
+
+/// Where a version's installer is kept (`Unattended.keptName`), under the preview's own name: its folder takes no file named as
+/// the shipping app's are.
+#[must_use]
+pub fn kept_name(version: &str, extension: &str) -> String {
+    format!("neue-rs-{version}.{extension}")
+}
+
+/// A version put in place of the one that runs. An installer is named as it is kept in `updates/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Install<'a> {
+    /// The new version's.
+    pub installer: &'a str,
+    /// The one that runs, to go back to.
+    pub kept: &'a str,
+    /// The new version.
+    pub version: &'a str,
+    /// The one that runs.
+    pub from: &'a str,
+    /// Whether the new one must open the operator's server too.
+    pub server: bool,
+}
+
+/// A newer version, and the notes of every release after the one that runs, by its version.
+pub type Newer = (Update, Vec<(String, String)>);
+
+/// The app's own releases, asked for on whatever thread asks.
+pub trait Releases: Send + Sync {
+    /// The newest version after the one that runs; none when that is the newest.
+    ///
+    /// # Errors
+    ///
+    /// GitHub was not reached, or the notes of one of them could not be read.
+    fn newer(&self) -> Result<Option<Newer>, String>;
+    /// `installerOf(version)`: this computer's installer of a version; none where its release has none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Releases::newer`].
+    fn installer_of(&self, version: &str) -> Result<Option<ReleaseAsset>, String>;
+    /// `fetch(asset, file)`: fetched into `updates/` as `name`, checked against what GitHub says of it; one that is there and is
+    /// that already is left. Every other installer there but `keep`'s goes.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not there.
+    fn keep(&self, asset: &ReleaseAsset, name: &str, keep: Option<&str>) -> Result<(), String>;
 }
 
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.

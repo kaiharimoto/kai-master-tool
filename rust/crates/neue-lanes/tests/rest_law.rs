@@ -116,6 +116,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for a message, at most as long as whoever reads it said, or until the server stops",
     ),
+    (
+        "neue-operator/src/operate/versions.rs",
+        3,
+        "a moment before the app closes and fifteen seconds after, and every five while an update or a restart waits for work",
+    ),
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
     (
         "neue-operator/src/window.rs",

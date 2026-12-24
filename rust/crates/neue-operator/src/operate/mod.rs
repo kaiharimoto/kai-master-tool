@@ -5,12 +5,12 @@
 //! ([`Center::lock_handing_over`]); then the tool's own refusals, the 30-day law ([`law`]) among them. A call that acts is
 //! written in the app's log before it does, by its tool and what it was asked, and in the operator's own once it has ended.
 //!
-//! What starts, stops or answers a crew, Heavy Swarm's drafts, a turn in Ai's conversation, the harness lab, updating and
-//! restarting are not here yet, and each says so ([`crew`]); the last four are not served.
+//! What starts, stops or answers a crew, Heavy Swarm's drafts, a turn in Ai's conversation and the harness lab are not here yet,
+//! and each says so ([`crew`]); the last two are not served.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use neue_core::ai::chat::ToolUse;
@@ -40,6 +40,7 @@ use crate::words::take;
 mod crew;
 pub mod law;
 mod prefs;
+mod versions;
 
 use law::DeskLaw;
 
@@ -60,7 +61,8 @@ pub type Operated = Result<String, String>;
 /// The tools that operate and are here.
 #[must_use]
 pub fn served() -> Vec<ToolSpec> {
-    let here = [names::ACTION, names::AI_TOOL, names::SET_PREFS, names::CREW, names::NOTE];
+    let here =
+        [names::ACTION, names::AI_TOOL, names::SET_PREFS, names::CREW, names::NOTE, names::UPDATE, names::RESTART];
     names::operate().into_iter().filter(|t| here.contains(&t.name.as_str())).collect()
 }
 
@@ -74,11 +76,16 @@ pub(crate) struct Kept {
     /// The waits for Ai's tools, let go of as the server closes.
     waits: Mutex<Vec<(String, Ends)>>,
     calls: AtomicU64,
+    /// How often the server has closed: a wait that was begun before one ends.
+    closings: AtomicU64,
+    /// An update or a restart is under way (`OperatorUnattended.underway`).
+    under_way: AtomicBool,
 }
 
 impl Kept {
     /// The server is closing: whoever waits for the app is told so.
     pub(crate) fn let_go(&self) {
+        self.closings.fetch_add(1, Ordering::SeqCst);
         for (_, ends) in std::mem::take(&mut *held(&self.waits)) {
             ends();
         }
@@ -197,6 +204,8 @@ impl Center {
             names::SET_PREFS => self.set_prefs(input),
             names::CREW => self.crew(input),
             names::NOTE => self.note(input),
+            names::UPDATE => self.update(input),
+            names::RESTART => self.restart(input),
             _ => Err(format!("No operate tool named {name}")),
         }
     }

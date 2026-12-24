@@ -11,8 +11,8 @@ use neue_core::ai::exam::author_exam;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
-use neue_core::operator::operator_prefs_view;
 use neue_core::operator::paired_measures::MeasuredDeck;
+use neue_core::operator::{operator_log, operator_prefs_view, unattended};
 use neue_host::Host;
 use neue_pages::lounge;
 use neue_pages::prep::Prep;
@@ -251,15 +251,21 @@ fn live(host: &Host, about: &About) -> String {
     let page = host.shell.page().title();
     let menu = if host.app.menu.is_some() { " \u{b7} a menu is open" } else { "" };
     let folder = host.app.folder.as_ref().map(neue_profile::DataRoot::describe).unwrap_or_default();
+    // How the last update ended, as its script and the version it put here wrote it.
+    let log = format!("{}/{}", operator_log::FOLDER, unattended::LOG);
+    let log = host.app.folder.as_ref().and_then(|root| root.read(&log).ok());
+    let last = unattended::last(log.map(|bytes| kotlin::decode_to_string(&bytes)).as_deref());
+    let last = last.map_or("none by Claude".to_string(), |last| last.line);
     let ai = &settings.ai;
     let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };
     let mut out = format!(
-        "App: Neue Master Tool, the Rust preview {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nPage in \
-         view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
+        "App: Neue Master Tool, the Rust preview {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nLast update: \
+         {last} \u{b7} Keep Neue running: {}\nPage in view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
         about.version,
         about.system,
         minutes(about.ran),
         about.memory,
+        if settings.operator.keep_running { "on" } else { "off" },
         if ai.enabled { "on" } else { "off" },
         ai.name,
         or(&ai.effort, "default")
