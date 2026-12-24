@@ -4,8 +4,6 @@
 //! In front of each, in this order: the answer it had before, when it was asked before under the same id; the target lock
 //! ([`Center::lock_handing_over`]); then the tool's own refusals, the 30-day law ([`law`]) among them. A call that acts is
 //! written in the app's log before it does, by its tool and what it was asked, and in the operator's own once it has ended.
-//!
-//! A turn in Ai's conversation is not here yet, and is not served.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -40,6 +38,7 @@ mod crew;
 mod lab;
 pub mod law;
 mod prefs;
+mod say;
 mod versions;
 
 use law::DeskLaw;
@@ -67,6 +66,7 @@ pub fn served() -> Vec<ToolSpec> {
         names::SET_PREFS,
         names::CREW,
         names::NOTE,
+        names::AI_SAY,
         names::UPDATE,
         names::RESTART,
         names::LAB,
@@ -213,6 +213,7 @@ impl Center {
             names::SET_PREFS => self.set_prefs(input),
             names::CREW => self.crew(input),
             names::NOTE => self.note(input),
+            names::AI_SAY => self.say(input),
             names::UPDATE => self.update(input),
             names::RESTART => self.restart(input),
             names::LAB => self.lab(input),

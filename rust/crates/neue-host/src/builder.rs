@@ -38,13 +38,16 @@ pub struct Loaded {
     pub app: App,
     /// Why it starts empty, when the preview's own folder could not be used.
     pub said: Option<String>,
+    /// Why nothing done in it is kept, when nothing is: the app itself does not open so, for an empty one would look like every
+    /// deck lost.
+    pub unkept: Option<String>,
 }
 
 /// The builder from `source`, or why a scene could not be read. The preview's own folder that cannot be used leaves an
 /// empty builder that is not saved, and says why.
 pub fn load(source: &Source) -> Result<Loaded, String> {
     match source {
-        Source::Scene(folder) => from_scene(Path::new(folder)).map(|app| Loaded { app, said: None }),
+        Source::Scene(folder) => from_scene(Path::new(folder)).map(|app| Loaded { app, said: None, unkept: None }),
         Source::Own => {
             let root = DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"));
             Ok(own(root.as_ref()))
@@ -62,13 +65,13 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
             .or_else(|why| afresh(root, from_root).unwrap_or(Err(why)).map(|(app, said)| (app, Some(said))))
     });
     match opened {
-        Ok((app, said)) => Loaded { app, said },
+        Ok((app, said)) => Loaded { app, said, unkept: None },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
             let mut app = App::new(state, Faces::new());
             // Nothing done in this window is kept, which nobody would know by looking at it.
             app.notes.say(Note::new(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
-            Loaded { app, said: Some(format!("{NAME}: the builder starts empty: {why}")) }
+            Loaded { app, said: Some(format!("{NAME}: the builder starts empty: {why}")), unkept: Some(why) }
         }
     }
 }

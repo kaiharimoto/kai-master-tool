@@ -177,7 +177,7 @@ impl Talk<'_> {
         if demo.shown > 0 {
             let text: String = scene.reply.chars().take(demo.shown).collect();
             let blocks = self.sheet.blocks(&chat_markdown::parse(&text, !done), self.width - 2 * around);
-            let who = talk::named_in(kit, &self.app.settings().ai.name, true);
+            let who = talk::marked(kit, self.app, talk::MARK, true);
             parts.push(Node::column(kit.px(8.0), Bias::START, vec![who, blocks]));
         }
         let scrolled = Node::column(between, Bias::START, parts).outside(vec![

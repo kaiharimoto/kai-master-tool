@@ -7,10 +7,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use desk::{FakeDesk, SECRET, ask, tools};
+use neue_core::ai::chat::MODE_CHAT;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
-use neue_core::ai::{ai_settings, ai_tools};
+use neue_core::ai::tool_tiers::{self, ToolTier};
+use neue_core::ai::{ai_modes, ai_settings, ai_tools, claude_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::json::Element;
 use neue_core::operator::desk_sight::SightNode;
+use neue_core::operator::operator_lock::{self, Reach};
 use neue_core::operator::operator_tools as names;
 use neue_core::sync::synced_prefs;
 use neue_operator::desk::Desk;
@@ -88,6 +92,7 @@ fn its_tools_are_not_ais() {
         names::CREW,
         names::NOTE,
         names::UPDATE,
+        names::AI_SAY,
         names::RESTART,
         names::LAB,
     ];
@@ -116,7 +121,8 @@ fn ais_code_never_reaches_the_operator() {
     // The operator's own crate, and the window that begins it, are the only ones that name it.
     let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
     // But for the crews and their writes, and how the system starts the app, which the app hands it.
-    let hands = ["desk_crews", "launch", "main", "remote", "versions"].map(|name| format!("neue-app/src/{name}.rs"));
+    let hands = ["launch", "main", "remote", "versions"].map(|name| format!("neue-app/src/{name}.rs"));
+    let hands = [&hands[..], &["neue-runs/src/desk_crews.rs".to_string()]].concat();
     assert_eq!(named, hands);
     let all = shipped();
     for file in named {
@@ -138,17 +144,31 @@ fn ais_code_never_reaches_the_operator() {
         let Ok(cargo) = fs::read_to_string(entry.path().join("Cargo.toml")) else { continue };
         let name = entry.file_name().to_string_lossy().into_owned();
         let takes = cargo.lines().any(|l| l.starts_with("neue-operator"));
-        assert_eq!(takes, name == "neue-app", "{name}");
+        assert_eq!(takes, name == "neue-app" || name == "neue-runs", "{name}");
     }
+    // The crews' part is in the crate both windows take, and in no phone's build.
+    let read = |file: &str| fs::read_to_string(crates().join("neue-runs").join(file)).expect("read");
+    let of = "[target.'cfg(not(target_os = \"android\"))'.dependencies]\n";
+    let desks = read("Cargo.toml")
+        .split_once(of)
+        .expect("the desks' own")
+        .1
+        .split("\n[")
+        .next()
+        .expect("its lines")
+        .to_string();
+    assert!(desks.contains("neue-operator"), "{desks}");
+    assert!(read("src/lib.rs").contains("#[cfg(not(target_os = \"android\"))]\npub mod desk_crews;"));
 }
 
 /// The crews are worked by `desk_crew` alone, and never by a tool of Ai's: what it begins says that Claude began it.
 #[test]
 fn only_desk_crew_works_the_crews() {
-    let own = ["neue-operator/src/desk.rs", "neue-operator/src/center.rs", "neue-app/src/"];
+    let own =
+        ["neue-operator/src/desk.rs", "neue-operator/src/center.rs", "neue-app/src/", "neue-runs/src/desk_crews.rs"];
     assert_eq!(holding(&own, &["CrewRuns"]), ["neue-operator/src/operate/crew.rs"]);
     let app = holding(&["neue-operator/"], &["CrewRuns"]);
-    assert_eq!(app, ["neue-app/src/desk_crews.rs", "neue-app/src/main.rs", "neue-app/src/operator.rs"]);
+    assert_eq!(app, ["neue-app/src/main.rs", "neue-app/src/operator.rs", "neue-runs/src/desk_crews.rs"]);
     let all = shipped();
     let crew = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/crew.rs").expect("it").1;
     assert_eq!(crew.matches(".start(").count(), 1);
@@ -448,4 +468,80 @@ fn the_measures_read_only_what_the_apps_code_wrote() {
         .map(|(name, _)| name.as_str())
         .collect();
     assert_eq!(writers, ["neue-host/src/health.rs"], "who writes the hours");
+}
+
+// ---- what Ai and Claude say to each other (`OperatorChannelLawTest`) -----------------------------------------------------
+
+fn source(name: &str) -> String {
+    shipped().into_iter().find(|(of, _)| of == name).unwrap_or_else(|| panic!("no {name}")).1
+}
+
+#[test]
+fn ais_word_names_no_action_tool_or_argument() {
+    let all = claude_tools::all();
+    let [tell] = &all[..] else { panic!("one word, and one alone") };
+    let Some(Element::Object(asks)) = tell.schema.get("properties") else { panic!("it asks for nothing") };
+    let asks: Vec<&str> = asks.entries().map(|(name, _)| name).collect();
+    assert_eq!(asks, ["kind", "words"], "nothing Claude could be told to run");
+    assert_eq!(tool_tiers::tiers_of(tell, None), [ToolTier::Read], "a word changes nothing");
+    assert!(!ai_tools::read_only().contains(&tell.name), "no look-only helper messages Claude");
+}
+
+#[test]
+fn the_envelope_is_the_codes() {
+    let handler = source("neue-pages/src/tools/claude.rs");
+    let mut read: Vec<&str> = handler.split("(input, \"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+    read.sort_unstable();
+    assert_eq!(read, ["kind", "words"], "of Ai's input only its kind and words are taken");
+    assert_eq!(handler.matches("input").count(), 5, "and the rest of it is passed to nothing");
+    // Made in one place, from what the app holds.
+    let made = source("neue-pages/src/ai/claude.rs");
+    assert!(made.contains(r#"from: format!("{AI_FROM}{}/{ROOT}", session.id)"#) && !made.contains("input"));
+    let makers = holding(&["neue-core/", "neue-operator/src/inbox.rs"], &["AI_FROM"]);
+    assert_eq!(makers, ["neue-pages/src/ai/claude.rs"]);
+}
+
+#[test]
+fn the_operator_never_speaks_into_ais_conversation_as_the_person() {
+    let speaks = ["hands::", "AiState::", ".submit(", ".send(app", "at_the_table(", ".says(app", "Wish::Say"];
+    let found: Vec<String> = shipped()
+        .into_iter()
+        .filter(|(name, code)| name.starts_with("neue-operator/") && speaks.iter().any(|w| code.contains(w)))
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, Vec::<String>::new());
+    // Its one way in marks every word as Claude's.
+    assert_eq!(holding(&["neue-pages/"], &["claude::says("]), ["neue-operator/src/operate/say.rs"]);
+    let state = source("neue-pages/src/ai/state.rs");
+    let (_, says) = state.split_once("fn claude_says(").expect("the way in");
+    let says = says.split("\n    }\n").next().expect("its body");
+    assert_eq!(says.matches("writes_turn(").count(), 1);
+    assert!(says.contains("writes_turn(app, words, operator_words::BY)"), "Claude's turn is written as Claude's");
+}
+
+#[test]
+fn every_operate_tool_has_its_place_under_the_lock() {
+    let of = |name: &str| operator_lock::reach(name, None, false, false, false);
+    assert_eq!((of(names::RESTART), of(names::NOTE)), (Reach::Unattended, Reach::Narrowing));
+    // The lock is asked before any tool runs, and nothing else runs one.
+    let operate = source("neue-operator/src/operate/mod.rs");
+    let (_, once) = operate.split_once("fn once(").expect("the one way");
+    let (lock, tools) = (once.find("lock_handing_over(reach)"), once.find("match name {"));
+    assert!(lock.zip(tools).is_some_and(|(lock, tools)| lock < tools));
+    assert_eq!(operate.matches("self.once(").count(), 2, "with a request's id and without");
+}
+
+#[test]
+fn only_a_chat_tells_claude_and_only_the_runs_starter_says_so() {
+    let barred = |mode: &str| ai_tools::barred_in(mode).iter().any(|name| name == claude_tools::TELL);
+    for mode in ai_modes::ALL {
+        assert_eq!(barred(mode.id), mode.id != MODE_CHAT, "{}", mode.id);
+    }
+    assert!(barred("a mode of a newer build"));
+    // A run's calls are given the line where the panel's run is started, and nowhere else.
+    let gives = holding(&["neue-pages/src/tools/mod.rs"], &["claude_line: ", "claude_line = Some", ".claude_line ="]);
+    assert_eq!(gives, ["neue-runs/src/talk.rs"]);
+    let run = source("neue-runs/src/talk.rs");
+    assert_eq!((run.matches("lined(").count(), run.matches("lined(calls, stop, None)").count()), (4, 1));
+    assert!(source("neue-pages/src/tools/claude.rs").contains("caller.claude_line.as_ref()"));
 }

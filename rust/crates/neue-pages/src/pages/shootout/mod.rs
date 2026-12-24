@@ -132,7 +132,7 @@ impl Page for Shootout {
         ];
         let ai = &app.settings().ai;
         if ai.enabled {
-            let trust = format!("Trust: how far {} is trusted on this matchup", ai.name);
+            let trust = format!("Trust: how far {} is trusted on this matchup", app.assistant());
             rows.push(act(&trust, DeskAction::ShootoutTrust));
             rows.push(Command::new("Shootout", "Interview: write how you judge this matchup", |app: &mut App| {
                 app.go(PageId::Shootout, None);
@@ -592,7 +592,16 @@ impl<'a> Sheet<'a> {
         let form = app.builder.form;
         let ai = &app.settings().ai;
         let s = app.held::<Shootouts>()?;
-        Some(Sheet { kit, app, page, s, phone: form.phone(), touch: form.touch(), ai: ai.enabled, name: &ai.name })
+        Some(Sheet {
+            kit,
+            app,
+            page,
+            s,
+            phone: form.phone(),
+            touch: form.touch(),
+            ai: ai.enabled,
+            name: app.assistant(),
+        })
     }
 
     fn px(&self, dp: f32) -> i32 {

@@ -8,10 +8,13 @@ use std::sync::Arc;
 
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
+use neue_core::ai::avatar::ai_mood::is_thanks;
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR,
     MODE_RUBRIC, MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::chessy::chessy::SlashCommand;
+use neue_core::ai::operator_words;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
 use neue_core::ai::providers::providers;
@@ -25,9 +28,11 @@ use neue_core::stored::generated::AiConnection;
 use neue_store::secrets::Secrets;
 
 use super::cards::Names;
+use super::claude::Turn;
 use super::context;
 use super::demo::Demo;
 use super::directory::{self, Directory, Listed};
+use super::face;
 use super::in_world::InWorld;
 use super::joined;
 use super::notice::Ended;
@@ -41,7 +46,7 @@ use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
 use super::video_key::Card;
 use crate::library::now;
-use crate::shell::{App, Field, Held};
+use crate::shell::{App, Field, Held, Waker};
 use crate::tools::{Calls, Host, helpers, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
@@ -103,6 +108,8 @@ pub(super) struct Live {
     pub activity: Vec<Activity>,
     /// What it is doing, in words.
     pub working: Option<String>,
+    /// The tool that runs, by its name, for its face.
+    pub tool: Option<String>,
     pub status: Option<String>,
     memo: RefCell<MarkdownMemo>,
     read: RefCell<(usize, Rc<Vec<Block>>)>,
@@ -168,6 +175,17 @@ pub(super) enum Writing {
     Setup(Line),
 }
 
+/// Something of a run's that its face wears for a moment, and that Chessy counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Passed {
+    /// The person sent something, and whether it was thanks.
+    Asked { thanks: bool },
+    /// An answer landed whole, and whether it was a chat's.
+    Answered { chat: bool },
+    /// The person stopped it.
+    Stopped,
+}
+
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
 pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 
@@ -175,6 +193,8 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
 pub struct AiState {
+    /// How many runs are over, for talk mode to follow ([`super::hearing`]).
+    pub(super) ends: Ends,
     session: Option<AiSession>,
     /// Counted on each time another conversation, or more of it, is on screen.
     pub(super) told_at: u64,
@@ -256,6 +276,10 @@ pub struct AiState {
     pub(super) compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
+    /// Conversations whose run was stopped where Claude had spoken, for Claude to be told of; without its words once
+    /// everything is forgotten.
+    cut: Vec<(String, Option<AiSession>)>,
+    waker: Option<Waker>,
     /// A check of the last answer is under way.
     checking: bool,
     /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
@@ -272,8 +296,17 @@ pub struct AiState {
     pub(super) at_end: Cell<bool>,
     pub(super) names: Names,
     pub(super) heights: Heights,
+    /// What passed since its face last looked ([`super::face::follow`]).
+    pub(super) passed: Vec<Passed>,
     /// What of the panel's the pointer is on, by its name.
     pub(super) over: Option<String>,
+}
+
+/// How many runs came to their answer, and how many ended short: stopped, gone wrong, or never begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Ends {
+    pub landed: u64,
+    pub short: u64,
 }
 
 impl Held for AiState {
@@ -402,6 +435,8 @@ impl AiState {
     /// shown.
     pub(super) fn forgets(&mut self) {
         self.stop();
+        // Claude hears that a turn of its has ended, and not a word of what is forgotten.
+        self.cut.iter_mut().for_each(|(_, left)| *left = None);
         // What it learned is deleted, not offered.
         self.lesson = None;
         if let Some(run) = &mut self.run {
@@ -463,6 +498,13 @@ impl AiState {
     /// The words the box holds and the pictures with them sent (`submit`): at once when Ai is idle, else queued, never dropped
     /// and never an interruption.
     pub(super) fn submit(app: &mut App) {
+        // A whole message that is a command is the app's, never the model's, and is never queued.
+        let command = app.held::<AiState>().filter(|ai| ai.attached.is_empty() && !ai.pictures.preparing());
+        if let Some(command) = command.and_then(|ai| SlashCommand::parse(ai.draft.text())) {
+            app.with(|ai: &mut AiState, _| ai.draft = Field::default());
+            face::command(app, command);
+            return;
+        }
         if app.settings().ai.connection().is_none() {
             setup::open(app, false);
             return;
@@ -489,7 +531,7 @@ impl AiState {
     }
 
     /// What the box holds, sent (`send`). Whether it was.
-    fn send(&mut self, app: &mut App) -> bool {
+    pub(super) fn send(&mut self, app: &mut App) -> bool {
         let words = kotlin::trim(self.draft.text()).to_string();
         self.says(app, &words, "")
     }
@@ -498,15 +540,21 @@ impl AiState {
     /// start by Claude), they are marked as that one's and never take the person's box: what they were writing and the pictures
     /// beside it stay. Whether they were sent.
     pub(super) fn says(&mut self, app: &mut App, words: &str, by: &str) -> bool {
+        let Some((session, connection)) = self.writes_turn(app, words, by) else { return false };
+        self.begin(app, session, connection, Work::Answer);
+        true
+    }
+
+    /// `sendTurn(text, by, start = false)`: the turn written and on show, and nothing begun: the conversation it is in, and the
+    /// connection that would answer.
+    fn writes_turn(&mut self, app: &mut App, words: &str, by: &str) -> Option<(AiSession, AiConnection)> {
         let words = kotlin::trim(words).to_string();
         let own_words = by.is_empty();
         if (words.is_empty() && (!own_words || self.attached.is_empty())) || self.running() {
-            return false;
+            return None;
         }
         let prefs = &app.settings().ai;
-        let Some(connection) = prefs.connection().cloned() else {
-            return false;
-        };
+        let connection = prefs.connection().cloned()?;
         let at = now();
         // A match of two of them is read, never carried on, and another connection's conversation is left as it was.
         let own = |s: &AiSession| s.connection.as_deref() == Some(&connection.id) && s.mode != MODE_MATCH;
@@ -524,23 +572,57 @@ impl AiState {
             // It stays in the box: a message without its picture says something else.
             Err(why) => {
                 app.note(why);
-                return false;
+                return None;
             }
         };
         if own_words {
             self.draft = Field::default();
             self.attached = Vec::new();
+            // The person speaking where Claude has been talking closes Claude's thread there.
+            super::claude::person_spoke(app, &session);
         }
+        self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let context = told::message(app, &mut session, &connection, &words, renamed.as_deref());
+        // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
+        let words = if by == operator_words::BY { operator_words::led(&words) } else { words };
         let mut turn = ChatTurn::user(&words, Some(&context), at, images);
         turn.by = by.to_string();
         session.turns.push(turn);
         session.updated_at = at;
         let session = session.titled();
         self.show(Some(session.clone()));
+        Some((session, connection))
+    }
+
+    /// `claudeSays(words, fresh)`.
+    pub(super) fn claude_says(&mut self, app: &mut App, words: &str, fresh: bool) -> Option<Turn> {
+        if self.running() || app.settings().ai.connection().is_none() {
+            return None;
+        }
+        if fresh {
+            // Where the person was writing they go on writing.
+            let writing = self.writing;
+            self.new_chat();
+            self.writing = writing;
+        }
+        let before = self.session.as_ref().map(|s| s.id.clone());
+        let (session, _) = self.writes_turn(app, words, operator_words::BY)?;
+        let at = session.turns.last()?.at;
+        Some(Turn { begun: before.as_ref() != Some(&session.id), conversation: session.id, at })
+    }
+
+    /// `answerClaude(conversation)`.
+    pub(super) fn answers_claude(&mut self, app: &mut App, conversation: &str) -> Result<(), String> {
+        let session = self.session.clone().filter(|s| s.id == conversation && !self.running());
+        let session = session.filter(|s| s.turns.last().is_some_and(|turn| turn.by == operator_words::BY));
+        let session = session.ok_or("the person spoke in the panel before Ai began.")?;
+        let connection = app.settings().ai.connection().cloned().ok_or("Ai has no connection in the panel.")?;
         self.begin(app, session, connection, Work::Answer);
-        true
+        if self.running() {
+            return Ok(());
+        }
+        Err(self.problem.as_ref().map_or_else(|| "it could not begin.".to_string(), |p| p.message.clone()))
     }
 
     /// `sendDuel`: a cue sent in the duel's own conversation, begun where there is none, with what Ai is told of the table in
@@ -698,6 +780,7 @@ impl AiState {
         let (strength, names) = (app.settings().duel.ai_strength.clone(), told::names(app));
         let its_calls = calls.clone();
         let with = Begin { session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker };
+        self.waker = Some(app.waker.clone());
         let begun = match &mut self.run {
             Some(run) => run.begin(with),
             None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
@@ -708,16 +791,36 @@ impl AiState {
                 self.answering = Some(id);
                 self.calls = Some(its_calls);
             }
-            Err(message) => self.problem = Some(Problem { message, auth: self.run.is_some() }),
+            Err(message) => {
+                self.ended(true);
+                self.problem = Some(Problem { message, auth: self.run.is_some() });
+            }
+        }
+    }
+
+    /// An answer is over, `short` of its end or not, for talk mode to follow. A summary is no answer.
+    fn ended(&mut self, short: bool) {
+        if self.does.0 == Work::Answer {
+            *if short { &mut self.ends.short } else { &mut self.ends.landed } += 1;
         }
     }
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
         let Some(id) = self.answering.take() else { return };
+        self.ended(true);
+        self.passed.push(Passed::Stopped);
         let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
+        }
+        // Claude is told of it by the window, which is not at hand here.
+        let session = self.session.as_ref().filter(|s| s.id == id && self.does.0.speaks());
+        if let Some(session) = session.filter(|s| s.turns.iter().any(|turn| turn.by == operator_words::BY)) {
+            self.cut.push((id.clone(), Some(session.clone())));
+            if let Some(waker) = &self.waker {
+                waker.wake();
+            }
         }
         self.over();
         self.queue_to_box();
@@ -746,6 +849,11 @@ impl AiState {
                 self.writing = Some(Writing::Box);
             }
         }
+    }
+
+    /// The keys are the box's.
+    pub(super) fn writes_in_box(&mut self) {
+        self.writing = Some(Writing::Box);
     }
 
     /// `words` into the box, after what is typed there already.
@@ -794,6 +902,9 @@ impl AiState {
     /// Reads what the run has said since the last tick. Whether any of it is drawn.
     pub fn hear(app: &mut App) -> bool {
         app.with(|ai: &mut AiState, app| {
+            for (id, left) in std::mem::take(&mut ai.cut) {
+                super::claude::ended(app, &id, left.as_ref(), true, None);
+            }
             let mut heard = false;
             while let Some(told) = ai.run.as_mut().filter(|_| ai.answering.is_some()).and_then(|run| run.next()) {
                 heard = true;
@@ -801,6 +912,17 @@ impl AiState {
             }
             heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app)
         })
+    }
+
+    /// `replyToClaude`: the run in `conversation` has ended, whichever the panel shows now.
+    fn told_claude(&self, app: &App, conversation: &str, problem: Option<&Problem>) {
+        let why = problem.map(|problem| problem.message.as_str());
+        let shown = self.session.as_ref().filter(|s| s.id == conversation);
+        if shown.is_some() || !crate::operator::is_here(app) {
+            return super::claude::ended(app, conversation, shown, false, why);
+        }
+        let stored = self.run.as_ref().and_then(|run| run.stored(conversation));
+        super::claude::ended(app, conversation, stored.as_ref(), false, why);
     }
 
     fn take(&mut self, app: &mut App, told: Told) {
@@ -814,11 +936,19 @@ impl AiState {
                 self.asks = Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default() });
             }
             Told::Over { problem, .. } => {
-                self.answering = None;
+                let ran = self.answering.take();
                 let failed = problem.is_some();
+                self.ended(failed);
+                if let Some(ran) = ran.filter(|_| self.does.0.speaks()) {
+                    self.told_claude(app, &ran, problem.as_ref());
+                }
                 self.problem = problem;
                 self.ended = (self.does.0 == Work::Answer)
                     .then(|| Ended::of(self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
+                if !failed && matches!(self.does.0, Work::Answer) {
+                    let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
+                    self.passed.push(Passed::Answered { chat });
+                }
                 self.over();
                 if let (Work::Summary(_), before) = &self.does
                     && !failed
@@ -913,11 +1043,12 @@ impl AiState {
             }
             AgentEvent::ToolRunning(call) => {
                 live.working = Some(call.name.replace('_', " "));
+                live.tool = Some(call.name.clone());
                 if let Some(plan) = plan(&call) {
                     self.todos = plan;
                 }
             }
-            AgentEvent::ToolDone(_) => live.working = None,
+            AgentEvent::ToolDone(_) => (live.working, live.tool) = (None, None),
             AgentEvent::ToolSeen { name, summary } => {
                 live.activity.push(Activity { name, summary, is_error: false });
             }

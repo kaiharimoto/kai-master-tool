@@ -88,7 +88,8 @@ fn it_is_left_for_the_conversation_and_come_back_to_from_its_beginning() {
     after(&mut w, 0);
     hands::set_open(&mut w.hands.app, false);
     assert_eq!(hands::wakes(&w.hands.app), None, "nothing plays behind a panel put away");
-    assert!(!after(&mut w, 60_000));
+    after(&mut w, 60_000);
+    assert!(!after(&mut w, 60_000), "but that its face has fallen asleep");
     hands::set_open(&mut w.hands.app, true);
     w.hands.lay_out();
     assert!(w.says("1 of 7"));

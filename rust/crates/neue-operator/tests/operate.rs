@@ -38,7 +38,7 @@ use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Newer, Releases};
+use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases};
 use neue_operator::operate::{self, Operated};
 use neue_operator::sight::Shot;
 use neue_operator::tools::{Tools, Who};
@@ -133,6 +133,12 @@ impl CrewRuns for Crew {
     fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String {
         self.did(format!("{campaign} {n} {} {why}", to.word()));
         "Decided.".to_string()
+    }
+    fn measured(&self, _: &str) -> Measured {
+        Measured { spent: Some((0, 0)), ..Measured::default() }
+    }
+    fn begun_here(&self, conversation: &str) {
+        self.did(format!("begun {conversation}"));
     }
 }
 
@@ -1387,7 +1393,7 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
 }
 
 #[test]
-fn an_inbox_that_is_there_and_does_not_read_holds_what_acts_and_is_left_as_it_is() {
+fn what_acts_waits_until_it_reads() {
     for name in ["operator/channel.json", "operator/inbox.jsonl"] {
         let mut h = Seat::new();
         h.ai_says(7, "It is done, and here is why.");

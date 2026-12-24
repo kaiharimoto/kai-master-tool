@@ -540,6 +540,12 @@ impl Crews {
         (&self.0.app, &self.0.files, &self.0.traces)
     }
 
+    /// What every run of Ai's used, as it is written down.
+    #[must_use]
+    pub fn traces(&self) -> &Traces {
+        &self.0.traces
+    }
+
     /// The app's version, as its tool servers say it.
     pub(crate) fn version(&self) -> &str {
         &self.0.version

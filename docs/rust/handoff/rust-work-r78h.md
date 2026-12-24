@@ -41,9 +41,11 @@ merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and t
 
 - An update of its own is `release-prep/installs`' (2dd0a7ba5), which only the switch's build does. One written here was taken out again.
   `NeueActivity.ask`'s number 27 is left for it.
-- **Owed**: in the switch's build, data that cannot be opened is to stop the app with the reason (their 9da6d8b8f does it on a desk).
-  Android opens an empty builder and says that nothing is kept, which looks like every deck lost. It needs their `edition`, which is not
-  on this branch, so it waits for the base that has both.
+- **B519's screen**: in the switch's build, an app whose folder or library cannot be opened does not open on Android: Android's own window
+  says why, and closing it closes the app (`shell.rs`, `stopped`; `Loaded::unkept`). The preview opens still, and says it keeps nothing.
+  On a desk the same (`main.rs`, `refused`): the library is asked with `neue_store::start::opens`, which only reads, before the folder is
+  held or anything written; `unkept` is the net for what comes after. A damaged library is set aside on both, as before, and a way back
+  that was asked for is let try. No built app has been seen to stop so.
 - A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
 
 The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the
@@ -59,3 +61,13 @@ verifier's, which this machine may not fetch; the manifest and the resources pac
   `Work::ends` lets go of a Sleep's hold. Held by `nobody_waits_for_a_window_that_has_closed` and `tests/work.rs`.
 - The app's tools stood open on 127.0.0.1 after a plan's app was refused on a phone. They are kept only once the run has begun. Held by
   `the_tools_door_closes_with_a_run_that_is_refused`.
+
+**The small taps under a finger** (`DeskFeel`): `neue_pages::feel` has Kotlin's table, called by the finger's own hands and by zen's,
+and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tests/fingers.rs`, `tests/zen.rs` and two pins.
+
+- An artwork stepped to is felt in Kotlin on the card's own chip alone (`2/9`), and Kotlin shows that chip on no card: the deck's and the
+  pool's both say `artChip = false`, since kai's word in 1.0.89 ("distracting and not necessary", `DeckColumn.kt`). `CLAUDE.md` and
+  `NEUE.md` still describe it. The event stays in the table with no caller, as there.
+- In zen, cards let go on the open table are felt too, where Kotlin's words say only that joining a block is: they are of their own
+  block still, and its size is what is asked (`CardPointer.kt`, `zen.blockOf(zenKey).size > group.size`). Ported as it is.
+- How it feels is not known: no device has run it.
