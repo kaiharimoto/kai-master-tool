@@ -119,3 +119,7 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
    way, and a card in the hand as the window changes is never lost (`neue-host/tests/reshaped.rs`). The activity is made again for
    nothing Kotlin's is not (`tests/wiring.rs`). The system's dark look changes nothing in either app: the look is the person's. A keyboard or
    a mouse put in and out, and Android's own split screen, the walk cannot do; it changes the screen's size instead.
+4. *Permissions and networks.* The scanner, a take and speaking each say where to allow what was refused for good; Android ends the process
+   when one is taken away, so that is number 1 again. Open in both apps: Photo says nothing ([B791](../bugs/B791.md)), and pictures that
+   failed with no network wait to be scrolled to ([B792](../bugs/B792.md)). A network that costs holds back the full-size pictures alone, as in
+   Kotlin; one that is there and answers nothing is given up after 30 seconds a connection.

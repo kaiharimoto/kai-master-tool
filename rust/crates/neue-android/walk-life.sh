@@ -132,3 +132,54 @@ adb shell cmd uimode night no > /dev/null 2>&1
 sleep 2
 same_activity "$start" "the window, the text and the look changed"
 if alive; then pass "still running after it"; else fail "the app is gone after the window changed"; fi
+
+# 20h. Permissions refused for good, taken away in the system's settings with the app out of sight, which ends its process there. What
+# needs one says so and the app goes on; Android shows no question any more, so nobody can answer one.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+for one in CAMERA RECORD_AUDIO; do
+  adb shell pm revoke "$pkg" "android.permission.$one" > /dev/null 2>&1
+  adb shell pm set-permission-flags "$pkg" "android.permission.$one" user-set user-fixed > "$out/fixed.txt" 2>&1
+done
+if grep -q -i 'exception\|error' "$out/fixed.txt"; then note "- this Android refuses no permission for good by a command ($(head -1 "$out/fixed.txt" | cut -c1-160))"; fi
+sleep 2
+if alive; then note "- taking the permissions away left the process"; adb shell am force-stop "$pkg"; sleep 1; else pass "taking a permission away ended the process, as Android does"; fi
+fresh before-refused
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "opened again with nothing allowed"
+sleep 2
+if [ "$(total)" = "$cards" ]; then pass "the deck is as it was: $cards cards"; else fail "the deck holds $(total) cards, $cards before the permissions were taken away"; fi
+open_import
+n=$(count NeueScan)
+na=$(count NeueAsk)
+tap_name menu:import:camera
+cexpect "$n" NeueScan 'the camera was refused' 15 "the scanner is told of a camera refused for good"
+cexpect "$na" NeueAsk 'camera: The camera could not be opened' 15 "and the builder says where to allow it"
+shot 57-camera-refused
+adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I
+if wait_named ai:speak 15; then
+  n=$(count NeueVoice)
+  tap_name ai:speak
+  if cwait "$n" NeueVoice 'the microphone was not allowed' 15; then pass "speaking is told of a microphone refused for good"; else note "- not checked: nothing asked for the microphone (no recogniser on this image?): $(cafter "$n" NeueVoice | tail -1 | cut -c1-160)"; fi
+  sleep 2
+  shot 58-microphone-refused
+else
+  note "- no way to speak on this image's panel, so nothing asks for the microphone"
+fi
+if alive; then pass "still running with nothing allowed"; else fail "the app is gone with nothing allowed"; fi
+for one in CAMERA RECORD_AUDIO; do
+  adb shell pm clear-permission-flags "$pkg" "android.permission.$one" user-set user-fixed > /dev/null 2>&1
+done
+
+# 20i. No network at all, then back: a request says that it failed, soon and in words, and one after it is answered.
+n=$(count NeueNet)
+adb shell "svc wifi disable; svc data disable"
+sleep 5
+adb shell am start -W $carrying -n "$activity" --es neue.net check > /dev/null 2>&1
+cexpect "$n" NeueNet 'GET .* failed' 45 "with no network a request fails and says so"
+if alive; then pass "still running with no network"; else fail "the app is gone with no network"; fi
+adb shell "svc wifi enable; svc data enable"
+sleep 15
+n=$(count NeueNet)
+adb shell am start -W $carrying -n "$activity" --es neue.net check > /dev/null 2>&1
+cexpect "$n" NeueNet 'GET .*: HTTP [0-9]+' 60 "the network back, a request is answered"
