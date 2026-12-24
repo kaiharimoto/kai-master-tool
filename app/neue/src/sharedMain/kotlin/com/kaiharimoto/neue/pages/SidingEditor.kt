@@ -289,6 +289,7 @@ internal fun SidingEditor(
                 } else {
                     "Add the decks you expect to face to ${web.name}, or add one here by its name and three cards."
                 },
+                Modifier.verticalScroll(rememberScrollState()),
             ) { Action("New opponent", { creating = true }, primary = true) }
             return@Column
         }
