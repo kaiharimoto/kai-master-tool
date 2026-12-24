@@ -255,7 +255,7 @@ impl Sheet<'_> {
             let answer = answer.or(side).unwrap_or_else(|| "?".to_string());
             let mut said = vec![self.medium(&format!("says {answer}"), Some(1)).weighted(1.0, false)];
             said.extend(verdict.sure.map(|sure| self.lines(words::certainty(sure), true, 1)));
-            let mut row = vec![kit.label(self.name, false), self.row(8.0, said).weighted(1.0, true)];
+            let mut row = vec![marked(kit, self.app, 14.0, false), self.row(8.0, said).weighted(1.0, true)];
             row.push(self.act("Accept", PRIMARY, ACCEPT));
             if !self.phone {
                 row.extend(self.key(DeskAction::ShootoutAccept));

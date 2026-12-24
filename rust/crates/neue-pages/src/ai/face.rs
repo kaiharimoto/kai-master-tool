@@ -522,6 +522,7 @@ impl Faces {
         let mut outcome = Outcome::default();
         // At rest it is asleep at once, or as busy as it was, and nothing is read again until somebody is there.
         let was = self.worn;
+        let before = was.unwrap_or(Expression::Idle);
         if awake || !self.rested {
             let last = if awake { now - since } else { now - ai_mood::SLEEP_AFTER - 1.0 };
             self.worn = Some(self.mood.at(signals, now, last));
@@ -534,11 +535,12 @@ impl Faces {
                 self.ends.push(now + ai_mood::WAKING);
             }
         }
-        outcome.redraw |= was != self.worn || std::mem::take(&mut self.spoke);
+        outcome.redraw |= self.worn.is_some_and(|worn| worn != before) || std::mem::take(&mut self.spoke);
         outcome.redraw |= self.line.take_if(|(_, until)| now >= *until).is_some();
         let line = self.line.as_ref().map(|(_, until)| *until);
         self.ends.retain(|end| *end > now);
-        let ends = self.ends.iter().copied().chain(line);
+        // At rest it goes on as it is until somebody is there, and only what it says comes to an end.
+        let ends = self.ends.iter().copied().filter(|_| !self.rested).chain(line);
         self.next = ends.map(|at| (at * 1_000.0).ceil() as i64).min();
         let worn = self.worn.unwrap_or(Expression::Idle);
         for (at, face) in At::ALL.into_iter().zip(&mut self.at) {
