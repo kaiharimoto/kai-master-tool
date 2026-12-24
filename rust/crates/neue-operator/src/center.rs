@@ -388,6 +388,33 @@ impl Center {
         self.outside.root.read(&path(name)).ok().map(|bytes| kotlin::decode_to_string(&bytes))
     }
 
+    /// `FileToChange.read`: a file of the operator's that is about to be changed; none when there is none.
+    ///
+    /// # Errors
+    ///
+    /// It is there and cannot be read, so it is not to be written over.
+    fn to_change(&self, name: &str) -> Result<Option<String>, String> {
+        let at = path(name);
+        match self.outside.root.read(&at) {
+            Ok(bytes) => Ok(Some(kotlin::decode_to_string(&bytes))),
+            Err(why) => match self.outside.root.file_path(&at) {
+                Ok(file) if std::fs::symlink_metadata(&file).is_err() => Ok(None),
+                _ => Err(format!("{name} is there and could not be read, so it is left as it is ({why})")),
+            },
+        }
+    }
+
+    /// The same of the check-ins' marks, said where they are to be left.
+    fn marks_to_change(&self) -> Option<Marks> {
+        match self.to_change(operator_digest::FILE) {
+            Ok(text) => Some(Marks::read(text.as_deref())),
+            Err(why) => {
+                self.says(&format!("Claude at your desk: {why}"));
+                None
+            }
+        }
+    }
+
     /// `text` added to the end of a file of the operator's, which is put aside as `before`, or let go, once it is large.
     pub(crate) fn append(&self, name: &str, text: &str, before: Option<&str>) {
         let _writing = held(&self.writing);
@@ -487,7 +514,12 @@ impl Center {
             return;
         }
         let _writing = held(&self.writing);
-        let kept = decision_log::read_changes(self.read_file(decision_log::FILE).as_deref());
+        let kept = match self.to_change(decision_log::FILE) {
+            Ok(text) => decision_log::read_changes(text.as_deref()),
+            Err(why) => {
+                return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));
+            }
+        };
         let text = decision_log::write_changes(&kept, changes, self.at());
         self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text));
     }
@@ -542,7 +574,7 @@ impl Center {
                 shown.push((key, words));
             }
         }
-        if kept != marks {
+        if kept != marks && self.marks_to_change().is_some() {
             self.write_whole(operator_digest::FILE, &kept.write());
         }
         self.change(|view| {
@@ -553,8 +585,9 @@ impl Center {
 
     /// The person dismissed a missed check-in.
     pub fn dismiss(&self, key: &str) {
-        let marks = Marks::read(self.read_file(operator_digest::FILE).as_deref());
-        self.write_whole(operator_digest::FILE, &marks.dismiss(key).write());
+        if let Some(marks) = self.marks_to_change() {
+            self.write_whole(operator_digest::FILE, &marks.dismiss(key).write());
+        }
         self.change(|view| view.missed.retain(|(k, _)| k != key));
     }
 

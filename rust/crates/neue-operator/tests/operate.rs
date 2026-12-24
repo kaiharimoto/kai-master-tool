@@ -1151,3 +1151,22 @@ fn a_conversation_that_came_from_another_device_is_not_known_here() {
     let why = h.no(names::CREW, r#"{"op":"keep","conversation":"c1","n":1}"#);
     assert!(why.contains("unknown: it arrived from another device") && !why.contains("not begun"), "{why}");
 }
+
+/// A file nobody may read, though it is there.
+#[cfg(unix)]
+#[test]
+fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
+    let mut h = Seat::new();
+    let at = |name: &str| h.dir.path().join("data").join(name);
+    // A folder in its place: there, and no file to read.
+    for name in ["operator/settings.json", "operator/checkins.json"] {
+        std::fs::create_dir_all(at(name).join("kept")).expect("a folder");
+    }
+    h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#);
+    neue_pages::operator::AtDesk::dismiss(&*h.center, "made-up");
+    for name in ["operator/settings.json", "operator/checkins.json"] {
+        assert!(h.dir.path().join("data").join(name).join("kept").is_dir(), "{name}");
+    }
+    let said = h.says.lock().expect("the log").join("\n");
+    assert_eq!(said.matches("could not be read, so it is left as it is").count(), 2, "{said}");
+}

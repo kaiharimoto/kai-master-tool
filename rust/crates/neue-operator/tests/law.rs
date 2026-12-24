@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use desk::{FakeDesk, SECRET, ask, tools};
 use neue_core::ai::{ai_settings, ai_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_tools as names;
 use neue_core::sync::synced_prefs;
 use neue_operator::desk::Desk;
@@ -283,6 +284,81 @@ fn no_answer_carries_a_planted_secret() {
     assert!(!listed.contains("Cookies") && !listed.contains("mcp-1.json"), "{listed}");
     #[cfg(unix)]
     assert!(listed.contains("out  [a link, not followed]"), "{listed}");
+}
+
+#[test]
+fn a_part_of_a_kept_value_is_withheld_too() {
+    // What of a kept value may turn up: a part of one that is a document, and one that a cut goes through.
+    let token = format!("madeup-{}-0123456789", ('a'..='z').collect::<String>());
+    // One as short as this is looked for whole.
+    let short = "kept-k9x2q7w4z1b";
+    let desk = FakeDesk::new();
+    desk.more
+        .lock()
+        .expect("the keys")
+        .extend([format!(r#"{{"refresh":"{token}","account":"someone"}}"#), short.to_string()]);
+    *desk.tree.lock().expect("the tree") = Ok(SightNode {
+        role: "button".to_string(),
+        name: format!("{} {short}", "n".repeat(110)),
+        description: format!("{}{short}", "d".repeat(113)),
+        ..SightNode::default()
+    });
+    let tools = tools(&desk);
+    let asked = |name: &str, input: &str| ask(&tools, name, input).content;
+    // Any eight of its characters in a row.
+    let clean = |words: &str| {
+        for key in [&*token, short] {
+            let found = (0..=key.len() - 8).find(|at| words.contains(&key[*at..at + 8]));
+            assert_eq!(found, None, "{}", words.chars().take(400).collect::<String>());
+        }
+    };
+    let file = |text: &str| desk.write("ai/notes.md", text);
+    let read = |more: &str| asked(names::READ, &format!(r#"{{"path":"ai/notes.md"{more}}}"#));
+    file(&format!("Sent {token} by mistake.\n{}And again: {token}\nend", "A line of words.\n".repeat(40_000)));
+    let whole = read("");
+    assert!(whole.contains("by mistake"));
+    clean(&whole);
+    let end = read(r#","tail":2"#);
+    assert!(end.contains("And again") && end.contains("end"), "{end}");
+    clean(&end);
+    let tree = asked(names::TREE, "{}");
+    assert!(tree.contains("nnn"), "{tree}");
+    clean(&tree);
+    // As an address writes it, and as JSON does.
+    file(&format!("a={} b={} end", short.replace('-', "%2D"), short.replace('k', "\\u006b")));
+    let written = read("");
+    assert!(written.contains("end") && !written.contains("k9x2q7w4") && !written.contains("9x2q7w4z1b"), "{written}");
+    // The end of a file of one line, begun inside a key.
+    for last in ["", "\n"] {
+        file(&format!("{short}{}{last}", "x".repeat(4 * 1024 * 1024 - 9 - last.len())));
+        let end = read(r#","tail":5"#);
+        assert!(end.contains("xxxx"), "{}", end.chars().take(300).collect::<String>());
+        assert!(!end.contains(&short[short.len() - 9..]), "{}", end.chars().take(300).collect::<String>());
+    }
+    // A crew's words are cut at 80 to 600 characters: the key lies over each of them.
+    for cut in [80, 120, 140, 160, 200, 300, 600] {
+        for key in [&*token, short] {
+            let words = format!("{} {key}", "x".repeat(cut - 13));
+            let row = |seq: i32, kind: &str, more: &str| {
+                format!(r#"{{"seq":{seq},"at":{}00,"from":"t1","kind":"{kind}","text":"{words}"{more}}}"#, 9 + seq)
+            };
+            let log = [
+                row(1, "spawned", r#","role":"worker","parent":"root","steps":40"#),
+                row(2, "started", ""),
+                row(3, "progress", ""),
+                row(4, "report", ""),
+                row(5, "ended", r#","state":"failed""#),
+            ];
+            desk.write("ai/crews/c1/log-1000.jsonl", log.join("\n") + "\n");
+            let one = asked(names::RUNS, r#"{"id":"c1"}"#);
+            assert!(one.contains("brief: xxx"), "{one}");
+            clean(&one);
+            clean(&asked(names::RUNS, "{}"));
+            clean(&asked(names::RUNS, r#"{"id":"c1","brief":true}"#));
+            clean(&asked(names::STATUS, "{}"));
+            clean(&asked(names::DIGEST, "{}"));
+        }
+    }
 }
 
 #[test]

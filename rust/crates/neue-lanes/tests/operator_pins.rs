@@ -34,7 +34,12 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt",
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
-            "desk.secrets().filter { it.length >= MIN_SECRET }.fold(text) { t, s -> t.replace(s, WITHHELD) }",
+            "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
+            "SightTree.lines(clean(root, desk.secrets()), ",
+            "CrewLog.read(scrub(f.readText()))",
+            "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
+            "private const val BLOCK = 256 * 1024",
+            "private const val TAIL_START = 16 * 1024",
             "[refused: keys or logins]",
             "[a link, not followed]",
             "[leads elsewhere, not opened]",
@@ -50,8 +55,7 @@ const PINS: &[(&str, &[&str])] = &[
             "measuresInput(decks = false, releases = 2)",
             "releases: Int = PairedMeasures.RELEASES + 1",
             "const val SHOTS_KEPT = 6",
-            r#"const val WITHHELD = "[a key, withheld]""#,
-            "private const val MIN_SECRET = 8",
+            "const val WITHHELD = Withheld.KEY",
             "private const val MAX_TEXT = 32L * 1024 * 1024",
             "private const val TAIL_READ = 4L * 1024 * 1024",
             "private const val MAX_PICTURE = 40L * 1024 * 1024",
@@ -290,6 +294,7 @@ const TESTS: &[(&str, &[&str])] = &[
             "noActionPaletteOrCommandTurnsItOn",
             "refusedPathsAreRefused",
             "noAnswerCarriesAPlantedSecret",
+            "aPartOfAKeptValueIsWithheldToo",
             "theMeasuresReadOnlyWhatTheAppsCodeWrote",
         ],
     ),
@@ -329,7 +334,7 @@ fn the_kotlin_lines_the_operator_is_read_from_are_still_there() {
         }
     }
     assert!(gone.is_empty(), "change the port to match the new Kotlin, then pin the new line:\n{}", gone.join("\n"));
-    assert!(held >= 131, "pinned lines were lost: {held}");
+    assert!(held >= 135, "pinned lines were lost: {held}");
 }
 
 /// `theTokenIsAsked` as Rust's test is called.

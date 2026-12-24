@@ -147,17 +147,13 @@ fn a_key_that_was_cut_short_before_it_was_kept_is_not_sent() {
 }
 
 #[test]
-fn a_large_file_of_one_line_has_no_end_to_read() {
+fn a_large_file_of_one_line_is_read_from_well_after_the_cut() {
     let desk = FakeDesk::new();
     let tools = tools(&desk);
     // The last four megabytes begin inside the key.
     desk.write("ai/one.md", format!("{SECRET}{}", "x".repeat(4 * 1024 * 1024 - 10)));
-    let said = ask(&tools, names::READ, r#"{"path":"ai/one.md","tail":1}"#);
-    assert!(
-        said.is_error && said.content.contains("no line that begins"),
-        "{}",
-        &said.content[..200.min(said.content.len())]
-    );
+    let said = ask(&tools, names::READ, r#"{"path":"ai/one.md","tail":1}"#).content;
+    assert!(said.contains("xxxx") && !said.contains("6789"), "{}", &said[..200]);
     assert!(ask(&tools, names::READ, r#"{"path":"ai/one.md","limit":60}"#).content.contains(&format!("{WITHHELD}xxx")));
 }
 
