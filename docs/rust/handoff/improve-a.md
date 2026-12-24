@@ -56,9 +56,9 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - The panel's run and Ai at the person's table (`rust-work/r78a`): **yes**, at `eba5ef056`. Joined. Its builder wrote `told.rs`'s missing tests (`told_tests.rs`), and the last two of the eight are here, in `tools_tests.rs`. Of the 37 planted mistakes the last 8 were not run, and one more got through that nobody has been told of: a cue of the table that fails and leaves the person waiting (`at_table.rs`).
 - The foil's drawing (`rust-work/r710a-sync`, B703's second half): **not yet**, at `b90293811`. A faded card vanishes from its second painting on, and it must take in `cce3cab5e`. For its next hash, plant mistakes in what
   decides that a kept picture still holds. `kept_probe.rs`, the test that found it, paints a pool card with all its copies in the deck twice and compares.
-- R7.8j, the lab from its window, with B731 and B169 in both languages (`rust-work/r710a-sync`): **yes**, at `bd264d94c`, with every point said to its builder mended and `coverage` green. It holds this branch's two Kotlin commits for B731, and this
+- R7.8j, the lab from its window, with B731 and B169 in both languages (`rust-work/r710a-sync`): **yes**, at `86011fbf7`, which serves `desk_lab` too, with every point said to its builder mended and `coverage` green. It holds this branch's two Kotlin commits for B731, and this
   branch has taken in `a08841b0f`, not what came after.
-- Red on the lead's base `90088080b` by itself: `ai_panel_pins`, `table_ai_pins`, and `tools_pins` for `AiHost.kt` and `Seminars.kt`.
+- Red on the lead's base `5c349adf5`, by its cause: two of `neue-operator`'s `tests/law.rs`, which name `desk_crews.rs` where it stood before it moved to `neue-runs`.
 - Done and passed by critic A: `key_scrub`'s dashes (`23206fefd`; its backslashes were not slow) and B715 in Kotlin (`4a54d21da`; `8eea6bb48` on it is the one line the critic asked for, not read again).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
