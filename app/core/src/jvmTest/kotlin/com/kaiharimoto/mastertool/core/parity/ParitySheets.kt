@@ -12,7 +12,15 @@ import com.kaiharimoto.mastertool.core.parity.ParityGuide.strs
 import com.kaiharimoto.mastertool.core.parity.ParityGuide.thrown
 import com.kaiharimoto.mastertool.core.pdf.PdfImage
 import com.kaiharimoto.mastertool.core.prep.DecklistSheet
+import com.kaiharimoto.mastertool.core.siding.GuideCard
+import com.kaiharimoto.mastertool.core.siding.GuideContent
 import com.kaiharimoto.mastertool.core.siding.GuideFonts
+import com.kaiharimoto.mastertool.core.siding.GuideMatchup
+import com.kaiharimoto.mastertool.core.siding.GuidePlan
+import com.kaiharimoto.mastertool.core.siding.GuideStyle
+import com.kaiharimoto.mastertool.core.siding.GuideTurn
+import com.kaiharimoto.mastertool.core.siding.SidingGuide
+import com.kaiharimoto.mastertool.core.siding.Turn
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -25,11 +33,12 @@ import kotlinx.serialization.json.put
 
 /*
  * R6.3: the app's plain sheets. `session-report`: a Fine Tuning session's report as it is kept, read and compared, what Ai
- * asked in it, a deck's guide under its sections, and both printed. `sheet-pages`: the decklist to hand in. A PDF is written
+ * asked in it, a deck's guide under its sections, and both printed. `sheet-pages`: the decklist to hand in. `siding-guide`: the
+ * plans against a field, as pictures and as names. A PDF is written
  * with no zlib and held whole by its digest, its drawing beside it as text. Made-up decks, players and words.
  */
 internal object ParitySheets {
-    fun lanes(): List<ParityLane> = listOf(reports(), decklists())
+    fun lanes(): List<ParityLane> = listOf(reports(), decklists(), sidingGuides())
 
     private val NAMES = listOf("inter_regular", "inter_bold", "jetbrainsmono_regular")
     private val fonts: GuideFonts by lazy { GuideFonts(ParityFonts.of(NAMES[0]), ParityFonts.of(NAMES[1]), ParityFonts.of(NAMES[2])) }
@@ -127,5 +136,47 @@ internal object ParitySheets {
             put("rows", buildJsonArray { listOf(c.monsters, c.spells, c.traps, c.side, c.extra).forEach { all -> add(buildJsonArray { all.forEach { l -> add(buildJsonArray { add(JsonPrimitive(l.count)); add(JsonPrimitive(l.name)) }) } }) } })
         }
         return ParityLane("sheet-pages", "com.kaiharimoto.mastertool.core.prep.DecklistSheet", sheets.map { (name, c) -> ParityCase(name, JsonObject(input("sheet") + json(c)), file(DecklistSheet.write(c, fonts, null))) })
+    }
+
+    // ---- siding-guide ------------------------------------------------------------------------------------------------------
+
+    private fun cards(vararg all: Triple<Int, String, Int>) = all.map { (id, name, n) -> GuideCard(CardId(900_000_000 + id), name, n) }
+    private const val LONG = "They go second into our board. Keep the answer for their first play; we win by a longer game than theirs, a card at a time."
+
+    private fun sidingGuides(): ParityLane {
+        val traps = cards(Triple(1, "Alpha Wisp", 2), Triple(2, "Bravo Wisp, whose name goes past one line of its half of the box and on", 1))
+        val ins = cards(Triple(3, "Charlie Wisp", 2), Triple(4, "Delta Wisp", 1))
+        val many = cards(*(5..15).map { Triple(it, "Wisp the ${it}th", it % 4) }.toTypedArray())
+        val both = GuideTurn(Turn.FIRST, GuidePlan(traps, ins, LONG), GuidePlan(cards(Triple(8, "Echo Wisp", 2)), cards(Triple(9, "Foxtrot Wisp", 1)), "They break it at the end."))
+        fun against(i: Int) = GuideMatchup("Opponent $i", if (i % 3 == 0) null else 10 + i, if (i % 2 == 0) LONG else "", (5..5 + i % 5).map { CardId(900_000_000 + it) }, listOf(both, GuideTurn(Turn.SECOND, if (i % 2 == 0) null else GuidePlan(ins, traps, ""), null)))
+        val plain = GuideContent("Made-up deck", "A made-up web", "40 \u00b7 15 \u00b7 15", listOf(against(1)))
+        val odd = listOf(
+            GuideMatchup("A name so long that it is cut both in the table at a glance and over the block of its own matchup, wherever it stands", 7, "one\n\ntwo\n", emptyList(), listOf(
+                GuideTurn(Turn.FIRST, GuidePlan(many, emptyList(), "Averyveryverylongwordthatnolineofaboxofaturnhasanyroomforsoitiscutwhereitmustbeandgoesononthenext"), GuidePlan(emptyList(), many, "")),
+                GuideTurn(Turn.SECOND, GuidePlan(emptyList(), emptyList(), " "), GuidePlan(emptyList(), emptyList(), "A note alone.\n\nAnd a line.")),
+            )),
+            GuideMatchup("Nobody", 0, " ", listOf(CardId(900_000_002)), listOf(GuideTurn(Turn.SECOND, GuidePlan(emptyList(), emptyList(), "Nothing to change."), GuidePlan(emptyList(), emptyList(), "")))),
+            GuideMatchup("No turns", null, "", emptyList(), emptyList()),
+        )
+        val sheets = listOf(
+            "nothing" to GuideContent("", null, "0 \u00b7 0 \u00b7 0", emptyList()), "one matchup" to plain,
+            "a field over pages" to plain.copy(matchups = (1..9).map(::against), webNotes = "$LONG $LONG\n\nThe last.", coverage = listOf("Not brought in: Delta Wisp.", LONG + LONG)),
+            "odd ones" to plain.copy(deckName = "A deck whose name is too long for the head of the page it stands on, and is cut", webName = " ", matchups = odd, webNotes = " "),
+            "a glance past its page" to plain.copy(matchups = (1..60).map { GuideMatchup("Opponent $it", it, "", emptyList(), listOf(GuideTurn(Turn.FIRST, null, null))) }),
+        )
+        fun plan(p: GuidePlan?): JsonElement = p?.let { buildJsonObject { listOf("out" to it.out, "into" to it.into).forEach { (k, all) -> put(k, buildJsonArray { all.forEach { c -> add(buildJsonArray { add(JsonPrimitive(c.id.value)); add(JsonPrimitive(c.name)); add(JsonPrimitive(c.count)) }) } }) }; put("note", it.note) } } ?: JsonNull
+        fun json(c: GuideContent) = buildJsonObject {
+            put("words", strs(listOf(c.deckName, c.webName.orEmpty(), c.counts, c.webNotes))); put("coverage", strs(c.coverage))
+            put("matchups", buildJsonArray { c.matchups.forEach { m -> add(buildJsonObject {
+                put("name", m.name); put("share", m.share?.let { JsonPrimitive(it) } ?: JsonNull); put("note", m.note); put("covers", buildJsonArray { m.covers.forEach { add(JsonPrimitive(it.value)) } })
+                put("turns", buildJsonArray { m.turns.forEach { t -> add(buildJsonObject { put("first", t.turn == Turn.FIRST); put("plan", plan(t.plan)); put("theirs", plan(t.theirs)) }) } })
+            }) } })
+        }
+        // Two cards in three have a picture, and each asking makes a new one: the file holds each once all the same.
+        fun picture(id: CardId) = if (id.value % 3 == 0) null else PdfImage(1, 1, byteArrayOf(1, 2, (id.value % 100).toByte()))
+        val cases = sheets.flatMap { (name, c) -> GuideStyle.entries.map { style ->
+            ParityCase("$name, ${style.name}", JsonObject(input("sheet", "list" to JsonPrimitive(style == GuideStyle.LIST)) + json(c)), file(SidingGuide.write(c, fonts, ::picture, null, style)))
+        } }
+        return ParityLane("siding-guide", "com.kaiharimoto.mastertool.core.siding.SidingGuide", cases)
     }
 }

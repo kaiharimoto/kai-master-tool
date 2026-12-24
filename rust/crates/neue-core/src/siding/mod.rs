@@ -5,3 +5,4 @@ pub mod deck_siding;
 pub mod opponent_guess;
 pub mod side_chooser;
 pub mod side_coverage;
+pub mod siding_guide;

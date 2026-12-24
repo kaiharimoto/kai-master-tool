@@ -16,6 +16,7 @@ use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::service::Made;
+
 use neue_pages::shell::PageId;
 
 const CHECK: &str = "present:tool:9";
@@ -619,4 +620,38 @@ fn a_talk_edited_while_a_job_works_keeps_its_edit() {
         assert_eq!(called(&window), if edits { "Mine" } else { "The job's" });
         assert_eq!(window.mentions("The presentation changed meanwhile, so nothing was done to it. Try again."), edits);
     }
+}
+
+#[test]
+fn a_chapter_is_opened_in_the_guide_itself_where_it_stands() {
+    let mut window = profiled(true);
+    // Long enough that the second chapter is not in sight of the first.
+    let blocks: Vec<String> =
+        (0..60).map(|i| format!(r#"{{"type":"text","id":"b{i}","text":"Slow water {i}."}}"#)).collect();
+    let chapter = |id: &str, title: &str, blocks: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"{title}","sections":[{{"id":"s-{id}","title":"On {title}","blocks":[{blocks}]}}]}}"#
+        )
+    };
+    let far = r#"{"type":"text","id":"far","text":"A far shore."}"#;
+    let text = [chapter("c1", "Ebb", &blocks.join(",")), chapter("c2", "Flood", far)].join(",");
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let book = format!(r#"{{"title":"The tide","chapters":[{text}]}}"#);
+    root.write(&format!("ai/{}", guide_book::path(DECK)), book.as_bytes()).expect("a guide");
+    change(&mut window, |p| {
+        p.slides[0].source = Some(ProfileSource { chapters: vec!["c2".into()], ..ProfileSource::new() });
+    });
+    window.hands.app.with(|present: &mut Presentations, _| {
+        let first = present.open().map(|p| p.slides[0].id.clone());
+        present.turn_to(first.as_deref());
+    });
+    checked(&mut window);
+    press(&mut window, "Guide");
+    press(&mut window, "Open chapter");
+    window.settled();
+    says(&window, "The tide");
+    says(&window, "02/02");
+    window.key("escape");
+    window.settled();
+    assert!(!window.hands.app.dialog_open(), "nothing is left over the slides");
 }

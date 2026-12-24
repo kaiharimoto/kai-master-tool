@@ -1347,6 +1347,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/report_measures.rs", "report_measures"),
     ("ai/report/report_pdf.rs", "report_pdf"),
     ("pdf/decklist_page.rs", "decklist_page"),
+    ("siding/siding_guide.rs", "siding_guide"),
     ("ai/report/book/book_refs.rs", "BookRefs"),
     ("ai/report/book/book_refs.rs", "book_refs"),
     ("ai/report/book/book_style.rs", "book_style"),

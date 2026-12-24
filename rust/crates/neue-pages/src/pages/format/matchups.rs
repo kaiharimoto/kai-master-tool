@@ -13,6 +13,7 @@ use skia_safe::textlayout::TextAlign;
 use super::Sheet;
 use crate::faces::Slot;
 use crate::parts;
+use crate::siding_guide;
 use crate::webs::{self, Webs};
 
 /// Reads the matchups from the side of one of the person's decks, by its id.
@@ -67,7 +68,7 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
     let unit = kit.px(8.0);
     let plans = format!("{written} of {} plans written", opponents.len() * 2);
     top.push(kit.words(&plans, false, false).with(Modifier::Padding(unit, 0, unit, 0)));
-    top.push(guide(kit));
+    top.push(siding_guide::button(kit, app, GUIDE));
     let gap = kit.px(6.0);
     let mut lines = vec![Node::flow(gap, Along::Start, gap, top)];
     if opponents.is_empty() {
@@ -107,12 +108,6 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
     }
     let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL));
     lines.outside(place.into_iter().chain([scrolls]).collect()).named(SCROLL)
-}
-
-/// The way to the guide a player prints (`GuideButton`).
-fn guide(kit: &Kit) -> Node {
-    let style = ActionStyle { primary: true, ..ActionStyle::default() };
-    kit.action("Siding guide \u{b7} PDF", style).pressing(Press::new(GUIDE))
 }
 
 fn cell(kit: &Kit, inside: Node) -> Node {
