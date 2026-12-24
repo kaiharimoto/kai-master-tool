@@ -48,6 +48,8 @@ pub trait Desk: Send + Sync + 'static {
     fn token(&self) -> Option<String>;
     /// Its switches.
     fn prefs(&self) -> OperatorPrefs;
+    /// `probeNonce()`: the number Settings' Test is knocking with now; none while it is not.
+    fn probe_nonce(&self) -> Option<String>;
     /// `live()`: `desk_status`'s own part.
     ///
     /// # Errors

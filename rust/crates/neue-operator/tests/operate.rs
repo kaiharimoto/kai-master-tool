@@ -109,6 +109,8 @@ impl Seat {
             zone: |_| 0,
             says: Arc::new(move |words| says.lock().expect("the log").push(words.to_string())),
             window: window.clone(),
+            tunnel: None,
+            knocks: |_| Err("nobody asks".to_string()),
             crews: Some(Arc::new(crews)),
             changed: Box::new(|| {}),
         }

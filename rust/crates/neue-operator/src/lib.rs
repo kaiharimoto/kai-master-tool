@@ -20,6 +20,5 @@ pub mod operate;
 pub mod server;
 pub mod sight;
 pub mod tools;
-pub mod tunnel;
 pub mod window;
 pub mod words;

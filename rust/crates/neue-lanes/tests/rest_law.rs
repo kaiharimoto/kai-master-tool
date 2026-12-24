@@ -111,8 +111,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     (
         "neue-operator/src/center.rs",
-        3,
-        "once before a port or the tunnel is tried again, once an hour for a missed check-in, and a second for the answer \
+        4,
+        "once before a port or the tunnel is tried again, once an hour for a missed check-in, every half hour while the door \
+         is on for a tunnel nobody came through, and a second for the answer \
          of the call that turned it off to get out",
     ),
     (

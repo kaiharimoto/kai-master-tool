@@ -27,6 +27,9 @@ const PINS: &[(&str, &[&str])] = &[
             "const val MAX_BODY = 1024 * 1024",
             "const val MAX_SESSION = 128",
             "sessions = true,",
+            r#"own == null || !LoungeAddress.loopback(own) || cf.isNullOrBlank() || ex.requestMethod != "GET" -> answerText(ex, 404, "")"#,
+            r#"pending == null || n == null || !OperatorDoor.same(n, pending) -> answerText(ex, 404, "")"#,
+            "!desk.prefs().door -> answerText(ex, 403, OperatorProbe.CLOSED)",
             "pictures = true,",
         ],
     ),
@@ -107,6 +110,12 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt",
         &[
             "if (prefs.on && launchAt == 0L) {",
+            "hasTunnelToken = { SecretStore.get(LoungeCenter.TUNNEL) != null },",
+            "if (!p.on || !p.door || !running || checking) continue",
+            "if (System.currentTimeMillis() - maxOf(tunnelKnock, bornAt) < QUIET_MS) continue",
+            "Type the hostname Cloudflare carries to this desk first, such as desk.labrynth.info.",
+            "Turn on Let Claude work in this app first: the check knocks on its door.",
+            "if (call.door == OperatorDoor.Way.TUNNEL.word) tunnelKnock = maxOf(tunnelKnock, call.at)",
             "if (given.isEmpty()) return held",
             "because.read(messages.map { it.id })",
             "val line = if (call.tool in OperatorTools.operateNames && call.ok && acts) call.copy(because = synchronized(deliveries) { because.take() }) else call",
@@ -328,10 +337,6 @@ const TESTS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Kotlin's tests that wait: each of what this version does not have.
-const LATER: &[(&str, &str)] =
-    &[("OperatorServerTest.theProbeAnswersItsOwnNonceThroughTheTunnelOnly", "Settings' Test, with the tunnel")];
-
 fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
@@ -369,11 +374,13 @@ fn snake(name: &str) -> String {
 
 #[test]
 fn every_kotlin_test_of_it_is_here_by_its_name() {
-    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../neue-operator/tests");
-    let ours: String = fs::read_dir(own)
-        .expect("the operator's tests")
-        .flatten()
-        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+    let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let own = fs::read_dir(crates.join("neue-operator/tests")).expect("the operator's tests").flatten();
+    // The tunnel is both doors', with its tests.
+    let ours: String = own
+        .map(|entry| entry.path())
+        .chain([crates.join("neue-net/tests/tunnel.rs")])
+        .filter_map(|path| fs::read_to_string(path).ok())
         .collect();
     for (file, names) in TESTS {
         let at = repository().join(format!("app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/operator/{file}.kt"));
@@ -385,9 +392,7 @@ fn every_kotlin_test_of_it_is_here_by_its_name() {
         );
         for name in *names {
             assert!(source.contains(&format!("fun {name}(")), "{file}.{name} is gone");
-            let waits = LATER.iter().any(|(later, _)| *later == format!("{file}.{name}"));
-            let here = ours.contains(&format!("fn {}", snake(name)));
-            assert_ne!(here, waits, "{file}.{name}: here, or named as what waits");
+            assert!(ours.contains(&format!("fn {}", snake(name))), "{file}.{name} is not here");
         }
     }
 }

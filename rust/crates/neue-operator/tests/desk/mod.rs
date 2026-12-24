@@ -50,6 +50,8 @@ pub struct FakeDesk {
     pub live: Mutex<Vec<String>>,
     /// Keys kept beside the one that is planted.
     pub more: Mutex<Vec<String>>,
+    /// The number Settings' Test knocks with.
+    pub nonce: Mutex<Option<String>>,
 }
 
 pub fn jpeg() -> Vec<u8> {
@@ -72,6 +74,7 @@ impl FakeDesk {
             tree: Mutex::new(Err("This desk has no window to read".to_string())),
             live: Mutex::default(),
             more: Mutex::default(),
+            nonce: Mutex::default(),
         };
         desk.plant();
         Arc::new(desk)
@@ -181,6 +184,9 @@ impl Desk for FakeDesk {
     }
     fn prefs(&self) -> OperatorPrefs {
         self.prefs.lock().expect("the switches").clone()
+    }
+    fn probe_nonce(&self) -> Option<String> {
+        self.nonce.lock().expect("the number").clone()
     }
     fn live(&self) -> Result<String, String> {
         Ok("App: Neue Master Tool 9.9.9-test\nConnections:\n- conn-1: made-up \u{b7} Main \u{b7} model a-model \u{2190} the \

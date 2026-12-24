@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use neue_core::duel::lounge::lounge_probe::Probe;
 use neue_core::kotlin;
 use neue_core::operator::operator_log::OperatorCall;
 use neue_kit::kit::Kit;
@@ -32,6 +33,10 @@ pub struct View {
     pub problem: Option<String>,
     /// What the tunnel said last.
     pub tunnel: Option<String>,
+    /// `checking`: Settings' Test is knocking.
+    pub checking: bool,
+    /// `check`: what it found last.
+    pub check: Option<Probe>,
     /// The newest calls, newest first.
     pub calls: Vec<OperatorCall>,
     /// When a call last came in; 0 for never.
@@ -62,6 +67,10 @@ pub trait AtDesk: Send + Sync {
     fn regenerate(&self) -> Result<(), String>;
     /// A missed check-in dismissed.
     fn dismiss(&self, key: &str);
+    /// Whether there is a tunnel for its door here.
+    fn tunnels(&self) -> bool;
+    /// `test()`: knocks on the person's own address, from outside; what it finds is [`View::check`].
+    fn test(&self);
 }
 
 /// What the window holds of it.
@@ -230,6 +239,10 @@ mod tests {
         fn dismiss(&self, key: &str) {
             self.1.lock().expect("it").push(key.to_string());
         }
+        fn tunnels(&self) -> bool {
+            false
+        }
+        fn test(&self) {}
     }
 
     fn app(on: bool) -> (App, Arc<Fake>) {
