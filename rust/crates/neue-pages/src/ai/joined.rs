@@ -17,13 +17,15 @@ pub fn hear(app: &mut App) -> bool {
     }
     // What the run told so far is read first: a number a tool writes is proved by the results that came before it.
     let heard = super::hands::hear(app);
-    if app.held::<AiState>().is_none() {
-        return crate::tools::hear(app) || heard;
+    if app.held::<AiState>().is_some() {
+        gives(app);
     }
-    gives(app);
     let page = app.page();
     let did = crate::tools::hear(app);
-    takes(app, page != app.page());
+    // One asked with no conversation yet (a schedule said yes to in Settings) makes the panel it stands in.
+    if app.held::<AiState>().is_some() || app.held::<Host>().is_some_and(|host| host.asking().is_some()) {
+        return takes(app, page != app.page()) || did || heard;
+    }
     did || heard
 }
 
@@ -58,8 +60,8 @@ fn gives(app: &mut App) {
     }
 }
 
-/// What the tools told of it.
-fn takes(app: &mut App, turned: bool) {
+/// What the tools told of it. Whether a question came or went.
+fn takes(app: &mut App, turned: bool) -> bool {
     let (told, asking) = app.with(|host: &mut Host, _| {
         let talk = &mut host.talk;
         let told = (
@@ -91,12 +93,16 @@ fn takes(app: &mut App, turned: bool) {
             Some((id, what)) if on != Some(id) => {
                 ai.close_question();
                 ai.asks = Some(Ask { id, what, of_tool: true, picked: Vec::new(), own: Field::default() });
+                true
             }
             // Nobody waits for it any more: what was typed for it goes to the box.
-            None if on.is_some() => ai.close_question(),
-            _ => {}
+            None if on.is_some() => {
+                ai.close_question();
+                true
+            }
+            _ => false,
         }
-    });
+    })
 }
 
 /// The person's answer to what a tool or the run waits on.

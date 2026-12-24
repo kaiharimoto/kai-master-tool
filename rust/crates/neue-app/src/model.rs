@@ -97,7 +97,12 @@ impl Models {
             Wire::CodexCli => None,
             Wire::Anthropic | Wire::OpenaiCompat => {
                 let key = self.secrets.look(&secret_name(&connection.id)).ok()?.unwrap_or_default();
-                offers::models(provider, &key, connection.base_url.as_deref().or(provider.base_url)).ok()
+                let base = connection.base_url.as_deref().or(provider.base_url);
+                // An editor opened asks by itself, so a key goes nowhere the setup would not have sent it.
+                if !base.is_some_and(providers::plain_http_allowed) {
+                    return None;
+                }
+                offers::models(provider, &key, base).ok()
             }
         }
     }

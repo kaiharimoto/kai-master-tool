@@ -371,6 +371,9 @@ impl Sheet<'_> {
                 self.row(label, &about(label, &name), None, Node::column(0, Bias::START, used));
                 continue;
             }
+            if self.running(label, &about(label, &name)) {
+                continue;
+            }
             if label != "Test scores" {
                 self.not_here(label, &about(label, &name));
                 continue;
@@ -475,7 +478,7 @@ impl Sheet<'_> {
     }
 }
 
-/// What a setting of the runs' whose part is not here yet is for.
+/// What a setting of the runs' is for.
 fn about(label: &str, name: &str) -> String {
     match label {
         "Usage" => format!(
