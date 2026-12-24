@@ -151,6 +151,9 @@ impl Keys for Prompt {
 struct Pocket {
     noticed: Arc<Mutex<Vec<Notice>>>,
     awake: Arc<AtomicBool>,
+    /// How long it takes to be held awake, and how often it began to.
+    slow: Arc<Mutex<Duration>>,
+    asked: Arc<AtomicUsize>,
     changes: Arc<AtomicUsize>,
 }
 
@@ -160,6 +163,10 @@ impl Phone for Pocket {
     }
 
     fn keep_awake(&self, following: Option<(&str, &str)>) {
+        if following.is_some() {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(*held(&self.slow));
+        }
         self.awake.store(following.is_some(), Ordering::SeqCst);
     }
 
@@ -418,6 +425,31 @@ fn a_closed_remote_follows_a_run_and_says_its_question_and_its_end() {
     eventually("the run's end told", || noticed("run:c1") == 1);
     eventually("the line closed once nothing goes", || !one.phone.seen().connected);
     assert!(!one.pocket.awake.load(Ordering::SeqCst) && noticed("run:c1") == 1);
+}
+
+/// A feed that comes just as the page is opened again does not leave the phone held awake with nothing followed.
+#[test]
+fn the_page_opened_as_a_feed_comes_lets_the_phone_sleep() {
+    let one = One::paired();
+    let crew = |title: &str| Crew {
+        conversation: "c1".into(),
+        title: title.into(),
+        tasks: Vec::new(),
+        over: false,
+        limit: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew("Study the deck")];
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    one.phone.closed();
+    let asked = || one.pocket.asked.load(Ordering::SeqCst);
+    let before = asked();
+    *held(&one.pocket.slow) = Duration::from_millis(150);
+    held(&one.told.feed).crews = vec![crew("Study it again")];
+    eventually("asked again as a feed comes", || asked() > before);
+    one.phone.watched();
+    thread::sleep(Duration::from_millis(300));
+    assert!(!one.pocket.awake.load(Ordering::SeqCst) && one.phone.seen().connected);
 }
 
 /// Asked for twice at once, one line stands, and it is the one that is used.

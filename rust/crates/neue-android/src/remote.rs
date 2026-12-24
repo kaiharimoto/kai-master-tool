@@ -2,8 +2,8 @@
 //! desk and its keys, the scan of a desk's code asked for, and what the scan came to. Nothing calls out until a code was read.
 //! With its page closed the desk is followed while something goes there, and the phone says when it asks or a run ends.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::phone_remote::{self, Keys, PhoneRemote};
@@ -41,6 +41,9 @@ pub fn asked() -> Option<bool> {
     lock(&ASKED).take()
 }
 
+/// How often a desk still followed is said to be, well within the half hour its wake lock lasts.
+const AGAIN: Duration = Duration::from_mins(5);
+
 /// How the phone follows a desk out of sight.
 #[derive(Debug, Clone, Copy)]
 pub struct Follows {
@@ -54,8 +57,10 @@ pub struct Follows {
 struct Here {
     waker: Waker,
     follows: Follows,
-    /// The app is kept alive now: letting go is asked at every turn, and done once.
-    held: AtomicBool,
+    /// When keeping the app alive was last asked for, while it is: letting go is asked at every turn, and done once.
+    held: Mutex<Option<Instant>>,
+    /// How often it is asked for again while it lasts.
+    again: Duration,
 }
 
 impl phone_remote::Phone for Here {
@@ -67,8 +72,14 @@ impl phone_remote::Phone for Here {
     }
 
     fn keep_awake(&self, following: Option<(&str, &str)>) {
-        // Said again only where it begins or ends: the words are the same while it lasts.
-        if self.held.swap(following.is_some(), Ordering::SeqCst) != following.is_some() {
+        // Asked for again while it lasts: its wake lock runs out, and the system may have stopped the service.
+        let mut held = lock(&self.held);
+        let due = match following {
+            Some(_) => held.is_none_or(|last| last.elapsed() >= self.again),
+            None => held.is_some(),
+        };
+        if due {
+            *held = following.map(|_| Instant::now());
             (self.follows.follow)(following);
         }
     }
@@ -150,7 +161,7 @@ impl Phone for Pocket {
 pub fn joined(app: &mut App, root: DataRoot, keys: Box<dyn Keys>, follows: Follows) {
     let name = Arc::<Mutex<String>>::default();
     let said = Arc::clone(&name);
-    let here = Here { waker: app.waker.clone(), follows, held: AtomicBool::new(false) };
+    let here = Here { waker: app.waker.clone(), follows, held: Mutex::default(), again: AGAIN };
     let remote =
         PhoneRemote::new(keys, Box::new(AiFiles::new(root)), Box::new(here), Box::new(move || lock(&said).clone()));
     remote::phone_by(app, Arc::new(Pocket { remote, name }));
@@ -206,9 +217,13 @@ mod tests {
         notice: |key, title, line| lock(&SAID).push(format!("{key}: {title}. {line}")),
     };
 
+    fn here(again: Duration) -> Here {
+        Here { waker: Waker::default(), follows: SAYS, held: Mutex::default(), again }
+    }
+
     #[test]
     fn a_desk_is_followed_once_and_a_notice_names_nothing() {
-        let here = Here { waker: Waker::default(), follows: SAYS, held: AtomicBool::new(false) };
+        let here = here(AGAIN);
         let phone: &dyn phone_remote::Phone = &here;
         phone.keep_awake(None);
         for _ in 0..2 {
@@ -230,6 +245,14 @@ mod tests {
                 format!("run:s1: A run finished. {open}"),
             ]
         );
+        // A run that lasts is asked for again, before its wake lock has run out.
+        lock(&SAID).clear();
+        assert!(AGAIN < Duration::from_mins(30));
+        let here = self::here(Duration::ZERO);
+        for _ in 0..3 {
+            phone_remote::Phone::keep_awake(&here, Some(("Following", "a line")));
+        }
+        assert_eq!(lock(&SAID).len(), 3);
     }
 
     #[test]
@@ -238,7 +261,7 @@ mod tests {
         let remote = PhoneRemote::new(
             Box::new(NoKeys),
             Box::new(AiFiles::new(folder.root().clone())),
-            Box::new(Here { waker: Waker::default(), follows: SAYS, held: AtomicBool::new(false) }),
+            Box::new(here(AGAIN)),
             Box::new(String::new),
         );
         let pocket = Pocket { remote, name: Arc::default() };

@@ -56,7 +56,8 @@ pub trait Phone: Send + Sync {
     /// `Platform.notice(…)`: a notification; a later one of the same key takes its place.
     fn notice(&self, notice: &Notice);
 
-    /// `Platform.keepAwake(…)`: held awake while a closed remote follows a run, with what is said meanwhile; or let go.
+    /// `Platform.keepAwake(…)`: held awake while a closed remote follows a run, with what is said meanwhile, asked again as each
+    /// feed comes; or let go.
     fn keep_awake(&self, following: Option<(&str, &str)>);
 
     /// What is shown changed: the page is to be drawn again.
@@ -126,6 +127,8 @@ struct Its {
     /// `name()`: what Ai is called here, for the prompt.
     name: Box<dyn Fn() -> String + Send + Sync>,
     state: Mutex<State>,
+    /// Held while the phone is asked to stay awake, or no longer.
+    awake: Mutex<()>,
 }
 
 /// `PhoneRemote`. Every copy is the same one.
@@ -155,7 +158,7 @@ impl PhoneRemote {
     ) -> Self {
         let desk = files.read(PATH).and_then(|text| kotlinx::decode(&text, &JSON).ok());
         let state = State { seen: Seen { desk, ..Seen::default() }, ..State::default() };
-        Self(Arc::new(Its { keys, files, phone, name, state: Mutex::new(state) }))
+        Self(Arc::new(Its { keys, files, phone, name, state: Mutex::new(state), awake: Mutex::default() }))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -221,27 +224,30 @@ impl PhoneRemote {
 
     /// `follow()`: held awake while a closed remote follows a run; the line let go of once nothing goes.
     fn follow(&self) {
-        let going = {
-            let state = self.state();
-            if !state.following {
-                return;
-            }
-            state.seen.connected && remote_notices::going(state.seen.feed.as_ref())
-        };
-        if going {
-            self.0.phone.keep_awake(Some((
-                "Following your desk",
-                "A run is going on your computer: you are told when it asks or finishes.",
-            )));
-        } else {
+        if self.state().following && !self.stay() {
             self.disconnect();
         }
+    }
+
+    /// The phone held awake while a closed remote follows a run, or let go: decided and asked for one at a time, so what is
+    /// asked last is what is so, whichever thread came first. Whether it is held.
+    fn stay(&self) -> bool {
+        let _one = self.0.awake.lock().unwrap_or_else(PoisonError::into_inner);
+        let goes = {
+            let state = self.state();
+            state.following && state.seen.connected && remote_notices::going(state.seen.feed.as_ref())
+        };
+        self.0.phone.keep_awake(goes.then_some((
+            "Following your desk",
+            "A run is going on your computer: you are told when it asks or finishes.",
+        )));
+        goes
     }
 
     /// `watched()`: the remote is on the screen: what comes is seen there, and nothing is notified.
     pub fn watched(&self) {
         self.change(|s| (s.seen.watching, s.following) = (true, false));
-        self.0.phone.keep_awake(None);
+        self.stay();
     }
 
     /// `closed()`: the remote left the screen: its line stays, followed, only while the desk has something going.
@@ -352,7 +358,7 @@ impl PhoneRemote {
             closes.close();
         }
         drop(link);
-        self.0.phone.keep_awake(None);
+        self.stay();
         turn
     }
 

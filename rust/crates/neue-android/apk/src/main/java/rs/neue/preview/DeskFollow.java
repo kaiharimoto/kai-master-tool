@@ -12,8 +12,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * The paired desk followed while the app is out of sight ({@code AiWorkService.kt}, its part for the remote): a foreground
@@ -26,7 +24,7 @@ public final class DeskFollow extends Service {
     private static final String CHANNEL_FOLLOWING = "desk-following";
     private static final String CHANNEL_REMOTE = "remote";
     private static final int FOLLOWING = 7301;
-    private static final int REMOTE_BASE = 7400;
+    private static final int REMOTE = 7400;
     private static final String TITLE = "title";
     private static final String LINE = "line";
     private static final String STOP = "stop";
@@ -37,8 +35,9 @@ public final class DeskFollow extends Service {
     /** Whether the service was started and not yet stopped. */
     private static boolean on;
 
-    /** Each question and run its own notification for as long as the process lives: never two keys on one id. */
-    private static final Map<String, Integer> IDS = new HashMap<>();
+    /** How often it was asked for, and how often it had been when this service last heard. */
+    private static volatile int asked;
+    private int seen;
 
     private PowerManager.WakeLock lock;
 
@@ -49,8 +48,10 @@ public final class DeskFollow extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        seen = asked;
         if (intent == null || STOP.equals(intent.getAction())) {
-            stopSelf();
+            // Only what was started until now: a start asked for since stands, and is owed its notification.
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
         Notification notice =
@@ -70,10 +71,10 @@ public final class DeskFollow extends Service {
         if (lock == null) {
             PowerManager power = getSystemService(PowerManager.class);
             lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "neue:desk");
+            lock.setReferenceCounted(false);
         }
-        if (!lock.isHeld()) {
-            lock.acquire(MAX_HOLD_MS);
-        }
+        // Its time begins again at every ask, so a run longer than it is never without it.
+        lock.acquire(MAX_HOLD_MS);
         return START_NOT_STICKY;
     }
 
@@ -89,9 +90,12 @@ public final class DeskFollow extends Service {
             lock.release();
         }
         lock = null;
-        // Stopped by the system as well as by the app: the next start must be a foreground one.
+        // Stopped by the system as well as by the app: the next start must be a foreground one. One asked for since this last
+        // heard is another service's, which begins as this one goes.
         synchronized (DeskFollow.class) {
-            on = false;
+            if (seen == asked) {
+                on = false;
+            }
         }
         super.onDestroy();
     }
@@ -99,6 +103,8 @@ public final class DeskFollow extends Service {
     /** The desk is followed from now on, said as {@code title} and {@code line}: begun only from the foreground. */
     static synchronized void follow(Context context, String title, String line) {
         Intent intent = new Intent(context, DeskFollow.class).putExtra(TITLE, title).putExtra(LINE, line);
+        // Counted first: the service may hear of it before this returns.
+        asked++;
         try {
             // Once it runs, new words are an update to its notification; the first start must be a foreground one.
             if (on) {
@@ -108,6 +114,7 @@ public final class DeskFollow extends Service {
             }
             on = true;
         } catch (RuntimeException e) {
+            asked--;
             Log.w(LOG, "the desk is followed without a service: " + e);
         }
     }
@@ -127,14 +134,9 @@ public final class DeskFollow extends Service {
     }
 
     /** One notification a {@code key}, so a later word on the same takes its place. */
-    static synchronized void notice(Context context, String key, String title, String line) {
-        Integer id = IDS.get(key);
-        if (id == null) {
-            id = REMOTE_BASE + IDS.size();
-            IDS.put(key, id);
-        }
+    static void notice(Context context, String key, String title, String line) {
         try {
-            manager(context).notify(id, made(context, title, line, CHANNEL_REMOTE));
+            manager(context).notify(key, REMOTE, made(context, title, line, CHANNEL_REMOTE));
         } catch (RuntimeException e) {
             Log.w(LOG, "a notice was not shown: " + e);
         }
