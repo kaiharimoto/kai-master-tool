@@ -431,7 +431,7 @@ struct Busy(usize, usize);
 fn works(desk: &mut Desk, tasks: usize, units: usize) {
     crews::runs(desk.app(), |_, _| {
         let busy = Arc::new(Busy(tasks, units));
-        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy) }
+        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy), learns: None }
     });
     let words = [(0, 2, "Heavy Swarm: 2 units at work"), (1, 0, "swarm c-1: 1 task at work")];
     let is = words.iter().find(|(t, u, _)| (*t, *u) == (tasks, units)).expect("one of them").2;

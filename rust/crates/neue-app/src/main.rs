@@ -16,6 +16,7 @@ mod crew_tools;
 mod crews;
 mod icon;
 mod keys;
+mod learning;
 mod lounge;
 mod machine;
 mod memory;
