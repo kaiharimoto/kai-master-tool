@@ -21,6 +21,16 @@ const PINS: &[(&str, &str, &str)] = &[
         "e83c2e6edc3a8e2f78bc673b4e2ecc3a1facdfb8cd2ccabec686fcdb91695f72",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
+    (
+        "tools::learn, but playbook_check",
+        "AiLearn.kt",
+        "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
+    ),
+    (
+        "tools::learn (Shelf)",
+        "course/ReplayShelf.kt",
+        "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
+    ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),

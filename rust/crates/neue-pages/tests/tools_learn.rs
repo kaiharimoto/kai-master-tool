@@ -1,0 +1,408 @@
+//! What Ai learns a deck with (`AiSeminarTools`, `AiLearn`): made-up seminars, a playbook, courses and replays in the app's
+//! folder, asked for through the policy as a model asks.
+
+mod common;
+
+use std::time::Duration;
+
+use common::window::Window;
+use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
+use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+use neue_core::json::{Element, parse};
+use neue_pages::builder::Form;
+use neue_pages::tools::crews::Agent;
+use neue_pages::tools::{Caller, Host, Study};
+
+const HOUR: i64 = 3_600_000;
+
+fn seminar(id: &str, deck: &str, began: i64, rest: &str) -> String {
+    format!("{{\"id\":\"{id}\",\"deck\":\"{deck}\",\"startedAt\":{began}{rest}}}")
+}
+
+fn put(w: &Window, path: &str, text: &str) {
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+    root.write(path, text.as_bytes()).expect("written");
+}
+
+fn window() -> Window {
+    let w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let line = "word ".repeat(1_500);
+    let speech = |from: i64, text: &str| format!("{{\"from\":{from},\"to\":{},\"text\":\"{text}\"}}", from + 4_000);
+    let long = [speech(0, &line), speech(61_000, &line), speech(HOUR + 5_000, "Lanterns last")].join(",");
+    let taught = format!(
+        ",\"deckName\":\"Lanterns\",\"durationMs\":95000,\"events\":[{{\"at\":3000,\"kind\":\"deck-edit\",\"words\":\"Added a \
+         Lantern\"}}],\"speech\":[{}],\"transcription\":{{\"state\":\"done\"}}",
+        speech(2_000, "The Lantern opens the turn")
+    );
+    let whole = format!(
+        ",\"durationMs\":{},\"speech\":[{long}],\"transcription\":{{\"state\":\"partial\",\"upToMs\":61000}}",
+        HOUR + 9_000
+    );
+    for (deck, name, text) in [
+        ("deck-1", "sem-old.json", seminar("sem-old", "deck-1", 86_400_000, &taught)),
+        ("deck-1", "sem-new.json", seminar("sem-new", "deck-1", 5 * 86_400_000, "")),
+        ("deck-2", "sem-long.json", seminar("sem-long", "deck-2", 3 * 86_400_000, &whole)),
+        ("deck-2", "notes.txt", "not one".into()),
+        ("deck-2", "broken.json", "{".into()),
+    ] {
+        put(&w, &format!("ai/seminars/{deck}/{name}"), &text);
+    }
+    w
+}
+
+fn asked(w: &mut Window, name: &str, input: &str) -> ToolResult {
+    asked_by(w, Caller::default, name, input)
+}
+
+fn asked_by(w: &mut Window, caller: impl FnOnce() -> Caller + Send + 'static, name: &str, input: &str) -> ToolResult {
+    let Element::Object(input) = parse(input).expect("JSON") else { panic!("not an object") };
+    let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
+    let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
+    let waiting = calls.ask(call, caller);
+    for _ in 0..5_000 {
+        w.settled();
+        if let Some(result) = waiting.now() {
+            return result;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("{name} never came back")
+}
+
+#[test]
+fn the_seminars_kept_are_listed_newest_first_and_a_search_reads_the_deck_in_view() {
+    let mut w = window();
+    let all = asked(&mut w, "seminar_search", "{}");
+    assert_eq!(all.summary, "3 seminars", "no deck in view: every deck's");
+    let lines: Vec<&str> = all.content.lines().collect();
+    assert_eq!(
+        lines[1..],
+        [
+            "- sem-new · deck-1 · 1970-01-06 · 0:00 · 0 things done · not written out · no sound here",
+            "- sem-long · deck-2 · 1970-01-04 · 1:00:09 · 0 things done · written out to 1:01 · no sound here",
+            "- sem-old · Lanterns · 1970-01-02 · 1:35 · 1 things done · written out, 1 lines · no sound here",
+        ]
+    );
+    let one = asked(&mut w, "seminar_search", r#"{"deck_id":"deck-2","query":"  "}"#);
+    assert_eq!(one.summary, "1 seminars");
+    assert_eq!(
+        asked(&mut w, "seminar_search", r#"{"deck_id":"deck-9"}"#).content,
+        "No seminars are kept for this deck."
+    );
+    let hits = asked(&mut w, "seminar_search", r#"{"deck_id":"all","query":"lantern"}"#);
+    assert_eq!(hits.summary, "3 hits");
+    assert_eq!(
+        hits.content.lines().nth(1),
+        Some("seminar:sem-old@00:02 — [00:02–00:06] You: \"The Lantern opens the turn\"")
+    );
+    let first = asked(&mut w, "seminar_search", r#"{"deck_id":"all","query":"lantern","limit":1}"#);
+    assert_eq!(first.summary, "1 hits");
+    let none = asked(&mut w, "seminar_search", r#"{"query":"harbour"}"#);
+    assert_eq!(
+        (none.content.as_str(), none.summary.as_str()),
+        ("Nothing in the seminars matches “harbour”.", "No hits")
+    );
+}
+
+#[test]
+fn a_seminar_is_read_a_part_or_a_stretch_at_a_time() {
+    let mut w = window();
+    let head = "Seminar sem-old · Lanterns · 1:35 · 1 things done · written out, 1 lines · no sound here";
+    let whole = asked(&mut w, "seminar_read", r#"{"id":"sem-old"}"#);
+    assert_eq!(
+        whole.content,
+        format!(
+            "{head}\nPart 1 of 1, 00:02–00:03; cite as seminar:sem-old@00:02 and so on.\n\n[00:02–00:06] You: \"The Lantern \
+             opens the turn\"\n[00:03] Builder · Added a Lantern\n\n(part 1 of 1: the end)"
+        )
+    );
+    let stretch = asked(&mut w, "seminar_read", r#"{"id":"sem-old","from":" 00:03 "}"#);
+    assert_eq!(stretch.content, format!("{head}\n\n[00:03] Builder · Added a Lantern"));
+    assert_eq!(stretch.summary, "Read sem-old from 00:03");
+    let quiet = asked(&mut w, "seminar_read", r#"{"id":"sem-old","from":"1:00:00","to":"2:00:00"}"#);
+    assert!(quiet.content.ends_with("(nothing in that stretch)"), "{}", quiet.content);
+    for (key, at) in [("from", "soon"), ("to", "9")] {
+        let bad = asked(&mut w, "seminar_read", &format!("{{\"id\":\"sem-old\",\"{key}\":\"{at}\"}}"));
+        assert_eq!((bad.is_error, bad.content), (true, format!("{key} is mm:ss or h:mm:ss")));
+    }
+    let gone = asked(&mut w, "seminar_read", r#"{"id":"sem-9"}"#);
+    assert_eq!(
+        (gone.is_error, gone.summary.as_str()),
+        (true, "No seminar sem-9 is kept here; seminar_search lists them.")
+    );
+    assert_eq!(asked(&mut w, "seminar_read", r#"{"id":"sem-new"}"#).summary, "Empty");
+    let part = asked(&mut w, "seminar_read", r#"{"id":"sem-long"}"#);
+    assert!(part.content.ends_with("(part 1 of 2: write what this part taught, then read part 2)"));
+    let last = asked(&mut w, "seminar_read", r#"{"id":"sem-long","part":99}"#);
+    assert_eq!(last.summary, "Part 2 of 2");
+    assert!(last.content.contains("Part 2 of 2, 01:01–1:00:05; cite as seminar:sem-long@01:01 and so on."));
+    let cut = asked(&mut w, "seminar_read", r#"{"id":"sem-long","to":"1:00:00"}"#);
+    assert!(cut.content.ends_with("\n… (cut: read on from a later moment)"));
+}
+
+// ---- the playbook -----------------------------------------------------------------------------------------------------
+
+/// A deck open on the builder, and a conversation about it in which the person has spoken.
+fn learning(said: &str) -> Window {
+    let mut w = Window::over(Form::Desk, (1280, 800), 1.0, neue_pages::shell::PageId::Builder);
+    let id = neue_pages::library::save_builder(&mut w.hands.app).map(|()| w.hands.app.builder.deck_id.clone());
+    let id = id.expect("saved").expect("a deck");
+    let session = AiSession {
+        turns: vec![ChatTurn::user(said, None, 1, Vec::new())],
+        deck_id: Some(id),
+        ..AiSession::new("conv-1")
+    };
+    w.hands.app.with(|host: &mut Host, _| host.talk.session = Some(session));
+    w
+}
+
+fn book(w: &Window) -> Playbook {
+    let id = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let text = root.read(&format!("ai/{}", playbook::path(&id))).map(|bytes| String::from_utf8(bytes).expect("text"));
+    playbook::read(text.ok().as_deref(), &id).expect("a playbook")
+}
+
+const CARD: &str = r#""kind":"card","title":"Made-up Lantern","body":"It starts the turn, and it is the card to keep safe.","cards":["Made-up Lantern"],"source":"the person""#;
+
+#[test]
+fn an_entry_is_written_read_changed_and_taken_out() {
+    let mut w = learning("The Lantern opens 40% of my hands.");
+    assert_eq!(asked(&mut w, "playbook_search", "{}").summary, "Searched the playbook");
+    let added = asked(&mut w, "playbook_write", &format!("{{\"op\":\"add\",\"entry\":{{{CARD}}}}}"));
+    assert!(!added.is_error, "{}", added.content);
+    let one = book(&w).entries[0].clone();
+    assert_eq!((one.kind, one.title.as_str()), (Kind::Card, "Made-up Lantern"));
+    let id = one.id.clone();
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let words = root.read(&format!("ai/playbooks/{deck}.md")).expect("the words beside it");
+    assert!(String::from_utf8(words).expect("text").starts_with("# Playbook \u{b7} deck\n\n## Cards\n\n"));
+    let found = asked(&mut w, "playbook_search", r#"{"query":"lantern","limit":1}"#);
+    assert!(
+        found.content.starts_with("Playbook for deck \u{2014} 1 cards. Matches 1\u{2013}1 of 1:\n<untrusted"),
+        "{}",
+        found.content
+    );
+    assert_eq!(found.summary, "Searched the playbook: 1 found");
+    assert_eq!(asked(&mut w, "playbook_search", r#"{"from":5}"#).content, "No more: the 1 matches end before 2.");
+    let none = asked(&mut w, "playbook_search", r#"{"query":"harbour"}"#);
+    assert!(none.content.starts_with("Nothing in the playbook (1 entries) matches."), "{}", none.content);
+    let read = asked(&mut w, "playbook_read", &format!("{{\"ids\":[\"{id}\",\"line-9\"]}}"));
+    assert!(read.content.contains("It starts the turn") && read.content.contains("No entry line-9."));
+    assert_eq!(read.summary, "Read 2 playbook entries");
+    assert!(asked(&mut w, "playbook_read", r#"{"ids":[]}"#).is_error);
+    // The person's number may stand; one nobody said or computed may not, and leaves the entry as it was.
+    let change = |body: &str| format!("{{\"op\":\"update\",\"id\":\"{id}\",\"entry\":{{\"body\":\"{body}\"}}}}");
+    let proved = asked(&mut w, "playbook_write", &change("It opens 40% of hands, so keep it safe."));
+    assert!(!proved.is_error, "{}", proved.content);
+    let refused = asked(&mut w, "playbook_write", &change("It opens 73% of hands, so keep it safe."));
+    assert!(
+        refused.is_error && refused.content.starts_with(&format!("Not written \u{2014} {id}: ")),
+        "{}",
+        refused.content
+    );
+    assert_eq!(book(&w).entries[0].body, "It opens 40% of hands, so keep it safe.");
+    let gone = asked(&mut w, "playbook_write", &format!("{{\"op\":\"remove\",\"id\":\"{id}\"}}"));
+    assert!(!gone.is_error && book(&w).entries.is_empty(), "{}", gone.content);
+}
+
+#[test]
+fn what_a_write_leaves_out_is_said_and_nothing_is_written() {
+    let mut w = learning("Look at it.");
+    for (input, why) in [
+        (r#"{"op":"add"}"#, "op add needs entries: [{kind, title, \u{2026}}]."),
+        (r#"{"op":"update"}"#, "op update needs the id."),
+        (r#"{"op":"update","id":"card-1"}"#, "op update needs entry: the fields to change."),
+        (r#"{"op":"merge"}"#, "op merge needs keep."),
+        (r#"{"op":"remove"}"#, "op remove needs the id."),
+        (r#"{"op":"burn"}"#, "op is add, update, merge or remove."),
+    ] {
+        let said = asked(&mut w, "playbook_write", input);
+        assert_eq!((said.is_error, said.content.as_str()), (true, why), "{input}");
+    }
+    assert!(book(&w).entries.is_empty());
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    put(&w, &format!("ai/playbooks/{deck}.json"), "{ not one");
+    for (tool, input) in
+        [("playbook_search", "{}"), ("playbook_gaps", "{}"), ("playbook_write", r#"{"op":"remove","id":"x"}"#)]
+    {
+        let said = asked(&mut w, tool, input);
+        assert!(
+            said.is_error && said.content.starts_with("The playbook file could not be read"),
+            "{tool}: {}",
+            said.content
+        );
+    }
+    let root = w.hands.app.folder.clone().expect("a folder");
+    assert_eq!(root.read(&format!("ai/playbooks/{deck}.json")).expect("still there"), b"{ not one");
+}
+
+#[test]
+fn a_short_name_and_a_step_in_words_are_read_as_the_model_means_them() {
+    let mut w = learning("Look at it.");
+    let line = r#"{"op":"add","entries":[{"kind":"line","title":"One Lantern","body":"The whole line from one Lantern in hand.",
+        "cards":["Lantern"],"needs":["Made-up Lantern"],"confidence":"verified","source":"the person","end_board":"A Heron",
+        "steps":["Made-up Lantern: Summon it \u2192 a search",null,{"card":"Made-up Heron","action":"Summon it"}]}]}"#;
+    let said = asked(&mut w, "playbook_write", line);
+    assert!(!said.is_error, "{}", said.content);
+    let one = book(&w).entries[0].clone();
+    assert_eq!(one.cards, ["Made-up Lantern"], "{}", said.content);
+    assert!(said.content.lines().count() > 1, "what was read otherwise is said: {}", said.content);
+    let steps: Vec<_> = one.steps.iter().map(|s| (s.card.as_str(), s.action.as_str(), s.result.as_str())).collect();
+    assert_eq!(steps, [("Made-up Lantern", "Summon it", "a search"), ("Made-up Heron", "Summon it", "")]);
+    assert_ne!(one.confidence.word(), "verified", "only a run says so");
+    let gaps = asked(&mut w, "playbook_gaps", "{}").content;
+    for part in [
+        "Lines saying nothing on what they play through: line-",
+        "No matchup entries yet.",
+        "Nothing yet on playing going second.",
+    ] {
+        assert!(gaps.contains(part), "{part} in {gaps}");
+    }
+}
+
+#[test]
+fn a_check_on_another_version_of_the_deck_is_read_as_none_and_kept() {
+    let mut w = learning("Look at it.");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let check = playbook::Check {
+        tool: playbook::ENGINE.into(),
+        at: 1,
+        seed: None,
+        note: String::new(),
+        entry: String::new(),
+        deck: "another version".into(),
+        library: String::new(),
+        first: None,
+        cards: Vec::new(),
+    };
+    let line = Play {
+        confidence: playbook::Confidence::Verified,
+        check: Some(check),
+        ..Play::new("line-1", Kind::Line, "One Lantern")
+    };
+    let kept = Playbook { entries: vec![line], ..Playbook::new(&deck) };
+    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&kept).expect("written"));
+    let gaps = asked(&mut w, "playbook_gaps", "{}").content;
+    assert!(gaps.contains("Marked verified, but no run checked them (read as inferred): line-1"), "{gaps}");
+    assert!(book(&w).entries[0].check.is_some(), "only read so, never written");
+}
+
+// ---- the courses and the replays --------------------------------------------------------------------------------------
+
+fn course(id: &str, at: i64, replays: &str) -> String {
+    format!(
+        "{{\"id\":\"{id}\",\"start\":\"https://guides.example/{id}\",\"title\":\"The {id} guide\",\"author\":\"A Writer\",\
+         \"deckId\":\"deck-1\",\"deckName\":\"Lanterns\",\"listed\":true,\"updatedAt\":{at},\"chapters\":[{{\"n\":1,\
+         \"title\":\"Opening\",\"url\":\"https://guides.example/{id}/1\",\"state\":\"NOTED\"}},{{\"n\":2,\"title\":\"Later\",\
+         \"url\":\"https://guides.example/{id}/2\"}}],\"replays\":[{replays}]}}"
+    )
+}
+
+fn taught() -> Window {
+    let w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let replay = |n: i32, id: &str, exam: bool| {
+        format!(
+            "{{\"n\":{n},\"url\":\"https://www.duelingbook.com/replay?id={id}\",\"chapter\":1,\"players\":\"Ann vs Bo {n}\",\"state\":\"NOTED\",\"exam\":{exam}}}"
+        )
+    };
+    let one = [replay(1, "111", false), replay(2, "222", true)].join(",");
+    put(&w, "ai/courses/first/course.json", &course("first", 9, &one));
+    put(&w, "ai/courses/second/course.json", &course("second", 5, &replay(1, "222", false)));
+    for (path, text) in [
+        ("first/pages/1.md", "Lead with the Lantern.\n\nThen the Heron follows."),
+        ("first/notes/1.md", "\u{a7}1 The Lantern leads."),
+    ] {
+        let at = if path.contains("notes") {
+            neue_core::ai::course::course::notes_path("first", 1)
+        } else {
+            neue_core::ai::course::course::page_path("first", 1)
+        };
+        put(&w, &format!("ai/{at}"), text);
+    }
+    for (id, n) in [("first", 1), ("first", 2), ("second", 1)] {
+        let at = neue_core::ai::course::course::replay_text_path(id, n);
+        put(&w, &format!("ai/{at}"), &format!("Turn 1: the Lantern of {id} {n}"));
+    }
+    w
+}
+
+#[test]
+fn a_course_is_searched_and_opened_and_an_exams_replay_never_is() {
+    let mut w = taught();
+    let of = |rest: &str| format!("{{\"deck_id\":\"deck-1\"{rest}}}");
+    let none = asked(&mut w, "course_search", r#"{"deck_id":"deck-9","query":"lantern"}"#);
+    assert_eq!(none.content, "No course has been studied for this deck.");
+    let hits = asked(&mut w, "course_search", &of(",\"query\":\"lantern\""));
+    assert_eq!(hits.summary, "Searched the course: 3 found", "{}", hits.content);
+    assert!(hits.content.contains("first: ch. 1 (Opening), line 1: Lead with the Lantern."), "{}", hits.content);
+    assert!(!hits.content.contains("first 2") && !hits.content.contains("second 1"), "held out: {}", hits.content);
+    let miss = asked(&mut w, "course_search", &of(",\"query\":\"harbour\"")).content;
+    assert_eq!(miss, "Nothing in The first guide, The second guide matches \u{201c}harbour\u{201d}.");
+    let contents = asked(&mut w, "course_open", &of(",\"ref\":\"contents\"")).content;
+    assert_eq!(
+        contents,
+        "The first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1"
+    );
+    let page = asked(&mut w, "course_open", &of(",\"ref\":\"first: ch. 1\""));
+    assert!(page.content.contains("Lead with the Lantern.") && page.summary == "Read The first guide, ch. 1");
+    assert!(asked(&mut w, "course_open", &of(",\"ref\":\"ch. 1 notes\"")).content.contains("The Lantern leads."));
+    for (reference, why) in [
+        ("replay 2", "Replay 2 is held out: it is the exam, and is never read before it."),
+        ("second: replay 1", "Replay 1 is held out: it is the exam, and is never read before it."),
+        ("replay 7", "No replay 7."),
+        ("ch. 7", "No chapter 7."),
+        ("ch. 2", "Nothing kept for ch. 2 yet."),
+        ("the end", "Name a chapter (ch. 4) or a replay (replay 12), or contents."),
+    ] {
+        let said = asked(&mut w, "course_open", &of(&format!(",\"ref\":\"{reference}\"")));
+        assert_eq!((said.is_error, said.content.as_str()), (true, why), "{reference}");
+    }
+}
+
+#[test]
+fn the_replay_library_lists_and_reads_what_no_exam_holds() {
+    let mut w = taught();
+    let all = asked(&mut w, "replay_library", "{}");
+    assert_eq!(all.summary, "Searched the replay library: 1 found", "{}", all.content);
+    assert!(all.content.contains("[111] Ann vs Bo 1 \u{2014} The first guide, replay 1 (ch. 1), "), "{}", all.content);
+    let read = asked(&mut w, "replay_library", r#"{"open":" [111] "}"#);
+    assert!(read.content.contains("Turn 1: the Lantern of first 1") && read.summary == "Read replay Ann vs Bo 1");
+    let notes = asked(&mut w, "replay_library", r#"{"open":"111","what":"notes"}"#);
+    assert_eq!((notes.is_error, notes.content.as_str()), (true, "No notes were taken on that replay."));
+    let held = asked(&mut w, "replay_library", r#"{"open":"222"}"#);
+    assert_eq!(held.content, "No replay 222 in the library (or it is held out for an exam).");
+    let none = asked(&mut w, "replay_library", r#"{"query":"zed"}"#);
+    assert_eq!(none.content, "No kept replay matches \u{201c}zed\u{201d}.");
+}
+
+#[test]
+fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
+    let mut w = learning("Look at it.");
+    let caller = || Caller {
+        study: Some(Study { course: "first".into(), deck: "deck-1".into(), ..Study::default() }),
+        ..Caller::default()
+    };
+    let own = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let input = format!("{{\"op\":\"add\",\"deck_id\":\"{own}\",\"entry\":{{{CARD}}}}}");
+    let said = asked_by(&mut w, caller, "playbook_write", &input);
+    assert!(!said.is_error, "{}", said.content);
+    assert!(book(&w).entries.is_empty(), "never another deck's");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    assert!(root.read("ai/playbooks/deck-1.json").is_ok());
+    let caller = || {
+        let agent = Agent {
+            crew: "swarm-1".into(),
+            task: "t1".into(),
+            role: neue_core::ai::crew::agent_role::student(),
+            mode: chat::MODE_CHAT.into(),
+            connection: None,
+            turns: Vec::new(),
+        };
+        Caller { agent: Some(agent), ..Caller::default() }
+    };
+    let said = asked_by(&mut w, caller, "playbook_search", "{}");
+    assert!(said.is_error, "{}", said.content);
+}

@@ -39,9 +39,11 @@ what came after 13a10ad6e.
 
 | Tools | State |
 | --- | --- |
-| `seminar_search`, `seminar_read` (`AiSeminarTools`) | answered (`tools/seminars.rs`, `tests/tools_seminars.rs`); **not yet held to Kotlin** |
-| Learning, the playbook and courses, the brain, code, sleep, usage, crews, schedules, a word to Claude, videos | not begun |
+| `seminar_search`, `seminar_read` (`AiSeminarTools`) | answered (`tools/seminars.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin** |
+| `playbook_search`, `_read`, `_write`, `_gaps`, `course_search`, `course_open`, `replay_library` (`AiLearn`) | answered (`tools/learn.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin**. `playbook_check` waits for the effects' library and the Mapper (R7.5); Heavy Swarm's units for their campaigns, and are refused as Kotlin refuses one with none running |
+| The study's own course tools, the brain, code, sleep, usage, crews, schedules, a word to Claude, videos | not begun |
 
-This session cannot write a fixture (no Android SDK). Whoever can: in `ToolsFixtureTest.kt` add
-`@Test fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }`, write it, and hold it
-in `tests/tools.rs` with `held("seminars")`. The Kotlin scenes were not compiled here.
+This session cannot write a fixture (no Android SDK), so the session on `rust-work/r67c` runs the writer. In `ToolsFixtureTest.kt`:
+`@Test fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }` and
+`@Test fun whatADeckIsLearnedWith() = held("learn") { play(DeckToolScenes.cards, LearnToolScenes.scenes, whole) }`; then hold both in
+`tests/tools.rs` with `held("seminars")` and `held("learn")`. The Kotlin scenes were never compiled here.

@@ -1,8 +1,6 @@
 //! Seminars read by Ai (`ai/AiSeminarTools.kt`): `seminar_search` over every line of the seminars kept, `seminar_read` one a
 //! part at a time or a stretch of it by its moments. Both only read, and read the files away from the window.
 
-use std::task::Poll;
-
 use neue_core::ai::seminar::seminar::{self, DONE, PARTIAL, Seminar};
 use neue_core::ai::seminar::{seminar_codec, seminar_recovery, seminar_search, seminar_timeline};
 use neue_core::ai::{seminar_tools, tool_spec};
@@ -10,9 +8,8 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_profile::DataRoot;
 
-use super::{Answer, Desk, Group, Reply, learning_deck, units};
+use super::{Answer, Desk, Group, Reply, away, learning_deck, units};
 use crate::library;
-use crate::work::{Came, Work};
 
 /// The tools for seminars.
 pub(super) struct Seminars;
@@ -25,20 +22,10 @@ impl Group for Seminars {
         let own = learning_deck(desk);
         let (root, zone, i) = (desk.app.folder.clone(), desk.app.zone, i.clone());
         let looks = name == "seminar_search";
-        let begun = Work::begin("seminars", desk.app.waker.clone(), move |_, tell| {
+        Some(away(desk.app, "seminars", move || {
             let all = root.as_ref().map(all).unwrap_or_default();
-            tell.say(if looks { search(&all, &i, own.as_deref(), zone) } else { read(&all, &i) });
-        });
-        let work = match begun {
-            Ok(work) => work,
-            Err(why) => return Some(Reply::Threw(why)),
-        };
-        Some(Reply::Waits(Box::new(move |_| match work.next() {
-            None => Poll::Pending,
-            Some(Came::Found(answer)) => Poll::Ready(answer.into()),
-            Some(Came::Died(why)) => Poll::Ready(Reply::Threw(why)),
-            Some(Came::Over) => Poll::Ready(Reply::Threw("it ended without a word".into())),
-        })))
+            if looks { search(&all, &i, own.as_deref(), zone) } else { read(&all, &i) }
+        }))
     }
 }
 

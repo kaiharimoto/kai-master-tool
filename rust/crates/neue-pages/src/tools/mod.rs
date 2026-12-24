@@ -13,6 +13,7 @@ pub mod crews;
 mod decks;
 mod edits;
 mod files;
+mod learn;
 mod policy;
 mod seminars;
 mod settings;
@@ -38,6 +39,7 @@ use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::shell::{App, Held, Waker};
+use crate::work::{Came, Work};
 use crews::{Agent, Crews, NoCrews, Waits};
 
 /// `AiState.PHASE`: the release phase of the tools offered.
@@ -243,6 +245,20 @@ pub(crate) fn name(app: &App) -> String {
     if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
 }
 
+/// `does` done away from the window on a thread called `name`, and its answer when it is there.
+fn away(app: &App, name: &str, does: impl FnOnce() -> Answer + Send + 'static) -> Reply {
+    let work = match Work::begin(name, app.waker.clone(), move |_, tell| tell.say(does())) {
+        Ok(work) => work,
+        Err(why) => return Reply::Threw(why),
+    };
+    Reply::Waits(Box::new(move |_| match work.next() {
+        None => Poll::Pending,
+        Some(Came::Found(answer)) => Poll::Ready(answer.into()),
+        Some(Came::Died(why)) => Poll::Ready(Reply::Threw(why)),
+        Some(Came::Over) => Poll::Ready(Reply::Threw("it ended without a word".into())),
+    }))
+}
+
 /// `learningDeck(study)`: the deck Ai learns of now: a study's, at the table its own seat's, else the builder's.
 fn learning_deck(desk: &Desk<'_>) -> Option<String> {
     if let Some(study) = &desk.caller.study {
@@ -409,6 +425,7 @@ impl Held for Host {
             Box::new(edits::Edits),
             Box::new(settings::Settings),
             Box::new(webs::WebTools),
+            Box::new(learn::Learn),
             Box::new(seminars::Seminars),
         ]);
         host.calls.waker = app.waker.clone();
