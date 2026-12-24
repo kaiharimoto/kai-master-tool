@@ -306,7 +306,7 @@ const PINS: &[(&str, &[&str])] = &[
             "if (aiOn) Action(\"Pair a phone\", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } })",
             "Action(\"Close the door\", { RemoteDoor.close(); open = false; code = null })",
             "name = \"Also through your door\")",
-            "QrPicture(it, Modifier.size(180.dp))",
+            "QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp).holdsKey(c)) }",
             "Words(\"Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.\")",
             "if (devices.isEmpty()) Words(\"No phone is paired.\")",
             "else \"The assistant is off: the door is closed and nothing a phone sends is acted on",

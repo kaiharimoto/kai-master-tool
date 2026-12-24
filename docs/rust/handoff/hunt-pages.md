@@ -89,3 +89,7 @@
   were what wavered, and are mended.
 - **The Lounge's page**, a friend's browser against the host: 175 random runs of 90 steps at seven sizes, its connection cut at any moment.
   Nothing stopped it, a player at a seat was told no card of the other's hand or Deck, and it always came back. One matter is with the lead.
+- **Finished, 24 December**: the last pass, 740 random runs over the crews, Mapper, Effects, the Lounge's page, Ai's dialogs, matches and Present, found
+  nothing new. All 174 test files of `neue-pages` ran once: `present_asked`'s kept list was old, and is written again; `study` failed on the
+  base of that hour and passes on the next. `hunt/duel`'s Lounge seat, drop words and Extra Deck are read, and its Kotlin compiled and tested here.
+- **Left open, in both apps**: B325, B328, B335 to B338 (of B337 the "L" only) and B341. Not heard or seen on a real device: B340's sound.

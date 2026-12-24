@@ -1,0 +1,33 @@
+[package]
+name = "neue-runs"
+description = "Ai at work behind Neue's window, on a desk and on a phone alike: the panel's run, its crews, and the models that are asked."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# The pages know no provider and the conversation (`neue-ai`) no page: what makes one of the other is here, for both windows.
+[dependencies]
+neue-ai = { workspace = true }
+neue-core = { workspace = true }
+# What keeps the computer awake while something works.
+neue-host = { workspace = true }
+neue-net = { workspace = true }
+neue-pages = { workspace = true }
+neue-profile = { workspace = true }
+neue-store = { workspace = true }
+
+# Claude at the desk works the crews for the person, where there is a desk.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+neue-operator = { workspace = true }
+
+[dev-dependencies]
+neue-kit = { workspace = true }
+# A data folder of a test's own.
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -3,4 +3,6 @@
      (NeueActivity.shareFile), as the Kotlin APK's file_paths shares its own. Nothing of the preview's folder. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- A newer version for the system's installer (NeueActivity.install). -->
+    <cache-path name="updates" path="updates/" />
 </paths>

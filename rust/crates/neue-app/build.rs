@@ -4,10 +4,6 @@
 //! And the program's icon and version on Windows: a compiled resource the release's workflow makes
 //! (`rust/packaging/app/windows/neue.rc`) and names in `NEUE_WINDOWS_RESOURCE`. Any other build links none.
 
-//!
-//! The program's icon and version on Windows: a compiled resource the release's workflow makes
-//! (`rust/packaging/app/windows/neue.rc`) and names in `NEUE_WINDOWS_RESOURCE`. Any other build links none.
-
 use std::env;
 use std::fmt::Write as _;
 use std::fs;

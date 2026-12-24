@@ -5,13 +5,14 @@
 //! that runs, as Kotlin's scripts do, waits for their port (R6.8a). How GitHub is asked is the window's to hand over
 //! ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
 
+use neue_core::edition::{self, NAME};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use neue_core::kotlin;
 use neue_core::update::download::Wanted;
-use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Track, Update};
+use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -166,8 +167,8 @@ pub fn check(app: &mut App, asked: bool) {
         updates.checking = true;
         let run = move || {
             let newest = fetch().map(|release| release.into_iter().collect::<Vec<Release>>());
-            let newer =
-                newest.and_then(|all| Track::PREVIEW.newest(&all, &version, os, arch).map_err(|why| why.to_string()));
+            let newer = newest
+                .and_then(|all| edition::THIS.track().newest(&all, &version, os, arch).map_err(|why| why.to_string()));
             // The app may have closed; then there is no one to tell.
             let _ = tell.send((asked, newer));
             waker.wake();
@@ -275,7 +276,7 @@ fn encoded(words: &str) -> String {
 /// The app and the system in a line, for an issue and for the log (`Platform.systemLine`): the preview's own name, so nobody
 /// reads it as the app's.
 pub fn system(version: &str) -> String {
-    format!("Neue (Rust preview) {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
+    format!("{NAME} {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
 }
 
 /// `words` with each of `folders` (its path, and what is written for it) taken out, the longest first, whatever its case and
@@ -336,7 +337,7 @@ struct Newer;
 impl Dialog for Newer {
     fn title(&self, app: &App) -> String {
         let version = available(app).map_or("", |update| &update.version_name);
-        format!("Neue (Rust preview) {version}")
+        format!("{NAME} {version}")
     }
 
     fn describes(&self, app: &App) -> Option<String> {

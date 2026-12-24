@@ -2,9 +2,9 @@
 //! it gives the other seat of keeping a live answer, and the version it was made from. v0 and v1 are built in; a
 //! tuned or proposed version is a file. What a version is, its file and how the ladder picks one are here, with the
 //! tuning's steps (`ValueTuning`); a way in words is [`super::search_words`]'s, and Ai's proposals (`ValueProposal`) are
-//! Ai's, R7.8.
+//! [`super::value_proposal`]'s.
 //!
-//! Parity lane: `search-versions`.
+//! Parity lanes: `search-versions`, `ladder-book`.
 
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
@@ -69,6 +69,12 @@ const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, 
 
 /// `SearchVersions.FOLDER`: under the duel's own folder.
 pub const FOLDER: &str = "search";
+
+/// `SearchVersions.file(n)`.
+#[must_use]
+pub fn file(n: i32) -> String {
+    format!("value-{n}.json")
+}
 
 /// `SearchVersions.encode(v)`.
 #[must_use]

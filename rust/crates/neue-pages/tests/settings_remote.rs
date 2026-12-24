@@ -186,6 +186,7 @@ fn the_door_opens_pairs_a_phone_and_closes_from_here() {
     assert!(
         window.hands.page.whole("settings:remote:code").is_some() && says(&window, "good for 10:00, for one phone.")
     );
+    window.holds_a_key("settings:remote:code", CODE);
     window.hands.wait(10);
     door.left.store(65, Ordering::SeqCst);
     window.hands.wait(1_100);
@@ -442,9 +443,10 @@ fn found(window: &mut Window) {
 }
 
 /// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
-/// that wake may come as the next pairing waits, or as the phone knows its desk and the page has not heard so yet.
+/// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
     let until = Instant::now() + Duration::from_secs(10);
+    // A window drawn between the desk's answer and its telling shows the desk already, and no more "Pairing".
     while !says(window, "Paired.") {
         assert!(Instant::now() < until, "nobody answered");
         if window.hands.app.waker.take() {

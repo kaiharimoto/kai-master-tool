@@ -4,7 +4,7 @@
 
 use neue_core::ai::evidence::evidence::{PERSON, proof_words};
 use neue_core::ai::evidence::ledger::{self, Proven, Status};
-use neue_core::ai::library::library_catalog::{LibraryKind, Shelf};
+use neue_core::ai::library::library_catalog::{self, LibraryKind, Shelf};
 use neue_core::ai::library::library_search::{LibraryHit, LibraryQuery};
 use neue_core::ai::library::library_sections::Section;
 use neue_core::ai::report::book::guide_book;
@@ -20,8 +20,10 @@ use skia_safe::textlayout::TextAlign;
 use super::World;
 use super::lazy::{AT_ONCE, List};
 use super::view::View;
+use crate::ai::hands;
 use crate::library::fixed;
 use crate::parts;
+use crate::reader::page;
 use crate::shell::{App, Drawn, Menu, Row};
 use crate::world::{Opened, Worlds, day, on_worlds};
 
@@ -636,8 +638,14 @@ impl World {
             MORE => w.library.more(app),
             BACK => w.library.close(),
             DECK => app.menu = Some(Menu::new("library", drawn.under_choice(DECK), decks(w))),
-            EDIT => app.missing("Ai's brain"),
-            READER => app.missing("The reader's own page"),
+            EDIT => {
+                let path = w.library.opened.as_ref().map(|o| o.doc.path.clone()).unwrap_or_default();
+                hands::open_brain(app, path.strip_prefix("ai/").unwrap_or(&path));
+            }
+            READER => {
+                let of = w.library.opened.as_ref().map(|o| o.doc.scope.clone()).unwrap_or_default();
+                page::open(app, Some(of.strip_prefix(library_catalog::DECK).unwrap_or(&of)));
+            }
             CONTENTS => {
                 let open = w.library.opened.as_ref().map(|o| o.doc.path.clone());
                 self.contents = if self.contents == open { None } else { open };

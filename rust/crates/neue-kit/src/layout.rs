@@ -220,6 +220,9 @@ pub enum Modifier {
     WordsOver,
     /// A text field's value, read as its `EditableText`.
     Editable(String),
+    /// `Modifier.holdsKey(words)`: what is inside holds a key, a password or a pairing code, and these are its words now
+    /// ([`Placed::keys_shown`]). Nobody sees or hears a difference.
+    HoldsKey(String),
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
     /// and read where it is drawn; laid out at its own size, so nothing round it moves. -1 is half a turn
     /// (`rotate(180f)`).
@@ -719,6 +722,8 @@ pub struct Placed {
     pub silent: bool,
     /// What is read of the box itself.
     pub reads: Vec<(Property, String)>,
+    /// The key it holds.
+    holds_key: Option<String>,
     /// How many times its size what is inside is drawn, about its centre.
     pub scale: Option<f32>,
     /// How what is inside is turned.
@@ -881,6 +886,7 @@ impl Placed {
             through: None,
             silent: false,
             reads: Vec::new(),
+            holds_key: None,
             scale: None,
             turned: None,
             layer: None,
@@ -1065,6 +1071,20 @@ impl Placed {
     pub fn readings(&self) -> Vec<Reading> {
         let mut out = Vec::new();
         self.read_within(None, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    /// What on it holds a key, a password or a pairing code, shown or as dots (`KeysShown.spots`): where the whole of it stands,
+    /// whatever cuts it off or lies over it, and what it holds. Whoever hands on a picture or the words of the page covers it.
+    #[must_use]
+    pub fn keys_shown(&self) -> Vec<([f32; 4], &str)> {
+        fn within<'a>(p: &'a Placed, drawn: Drawn, out: &mut Vec<([f32; 4], &'a str)>) {
+            let drawn = p.layered(drawn);
+            out.extend(p.holds_key.as_deref().map(|words| (drawn.rect(p.bounds), words)));
+            p.children.iter().for_each(|child| within(child, drawn, out));
+        }
+        let mut out = Vec::new();
+        within(self, Drawn::AS_LAID, &mut out);
         out
     }
 
@@ -1467,6 +1487,8 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Editable(value) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
+        Modifier::HoldsKey(words) if words.is_empty() => chain(node, rest, constraints),
+        Modifier::HoldsKey(words) => wrapped(node, rest, constraints, |p| p.holds_key = Some(words.clone())),
         Modifier::Layered(layer) => wrapped(node, rest, constraints, |p| p.layered = Some(layer.clone())),
         Modifier::Over(over) => {
             let mut inner = chain(node, rest, constraints);

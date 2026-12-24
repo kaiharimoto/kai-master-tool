@@ -17,7 +17,7 @@ server answered. This catches a file damaged or changed on its way. It does not 
 release here; only [signing](SIGNING.md) does.
 
 **Only this repository's own preview releases can be fetched**, and only from the two hosts GitHub keeps files at. The
-address is checked before each request (`neue-net/tests/law.rs`). At the switch the prefix `neue-rs-v` becomes `neue-v`.
+address is checked before each request (`neue-net/tests/law.rs`). In the switch's build (`--features switched`, `neue_core::edition`) the tags are `neue-v`, and `v` on Android.
 
 The live check: `cargo test -p neue-net -- --ignored`. It passed on 23 December 2026 with `neue-rs-v0.3.0`.
 
@@ -28,5 +28,6 @@ The live check: `cargo test -p neue-net -- --ignored`. It passed on 23 December 
   its scripts in R6.8a. `installers::take` has the place for the old installer that is kept to go back with.
 - **`alive.json`, the quit file and Keep Neue running** come with it. Without `alive.json` the old app's operator update
   puts the Rust app out again.
-- **Android** fetches no update of its own yet. It needs `REQUEST_INSTALL_PACKAGES` and the system's installer.
+- **Android** installs its own updates in the switch's build alone (`v*` tags; `NeueActivity.install`): fetched and checked as on a desk, then
+  handed to the system's installer. The first time, Android has to be told that the app may. **It has not run**: an emulator has to show it.
 - **B108**: one release with a number too long to read stops the look for updates, in both apps.

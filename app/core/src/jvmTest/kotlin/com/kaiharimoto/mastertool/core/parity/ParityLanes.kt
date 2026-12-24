@@ -106,6 +106,7 @@ internal object ParityLanes {
         { ParityPrep.lanes() },
         { ParityEffects.lanes() },
         { ParityDuelSearch.lanes() },
+        { ParityLadderBook.lanes() },
         { ParityMapper.lanes() },
         { ParityAi.lanes() },
         { ParityAiTiers.lanes() },

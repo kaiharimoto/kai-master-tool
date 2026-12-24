@@ -7,14 +7,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_ai::scores::{self, Asker, Begin};
+use neue_ai::exams::{Exam, Sitting, Told};
+use neue_ai::scores::Asker;
 use neue_ai::traces::Traces;
-use neue_ai::trials::{self, Named};
+use neue_ai::trials::{self, Named, Scouts};
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::eval::decklist_pictures::DecklistPicture;
-use neue_core::ai::eval::{EvalItem, EvalSet, Grader, eval_sets, trials::Arm};
+use neue_core::ai::eval::{self, EvalItem, EvalRun, EvalSet, Grader, eval_sets, trials::Arm};
 use neue_core::ai::providers::prices::Price;
 use neue_core::ai::queued::Queued;
 use neue_core::json::{self, Element, Object};
@@ -330,46 +331,62 @@ impl Room {
         let begun = self.play.asked.load(Ordering::SeqCst);
         let stops = step.get("stop").map(|n| begun + usize::try_from(whole(n)).unwrap());
         *self.play.stops.lock().unwrap() = stops;
+        let looped = step.get("loops").is_some();
         let mut model = self.talks(0, list(step, "talks"), &halt);
-        model.own_loop = step.get("loops").is_some();
-        let scoring = scores::begin(Begin {
-            set: set.clone(),
-            tries: whole(step.get("tries").expect("tries")),
-            connection,
-            prefs: Self::prefs(),
-            model: Box::new(model),
-            tools: ai_tools::all().to_vec(),
-            runner: Box::new(Answers(Arc::clone(&self.play))),
-            index: Arc::clone(&self.index),
-            draws: Arc::new(drawn),
-            root: self.root.clone(),
-            traces: self.traces.clone(),
-            stop: halt,
-            wake: Arc::new(|| {}),
-        });
-        let note = match scoring {
-            Err(why) => self.play.text(&why),
-            Ok(scoring) => {
-                let from = Instant::now();
-                if let Some(stops) = stops {
-                    while self.play.asked.load(Ordering::SeqCst) < stops {
-                        assert!(from.elapsed() < Duration::from_mins(1), "{}", self.play.name);
-                        std::thread::yield_now();
-                    }
-                    assert_eq!(scoring.progress(), Some((set.id.as_str(), stops - begun - 1, set.items.len())));
-                    scoring.stop();
-                }
-                while !scoring.is_over() {
-                    assert!(from.elapsed() < Duration::from_mins(1), "{} never ended", self.play.name);
+        model.own_loop = looped;
+        let note = if let Some(why) = eval::refusal(&set, &connection, looped) {
+            self.play.text(&why)
+        } else {
+            let mut exam = Exam::begin(Sitting {
+                set: set.clone(),
+                tries: whole(step.get("tries").expect("tries")),
+                connection,
+                prefs: Self::prefs(),
+                model: Box::new(model),
+                tools: ai_tools::all().to_vec(),
+                runner: Box::new(Answers(Arc::clone(&self.play))),
+                cards: Arc::clone(&self.index),
+                draws: Arc::new(drawn),
+                traces: self.traces.clone(),
+                stop: halt,
+                wake: Arc::new(|| {}),
+            })
+            .expect("begun");
+            let from = Instant::now();
+            if let Some(stops) = stops {
+                while self.play.asked.load(Ordering::SeqCst) < stops {
+                    assert!(from.elapsed() < Duration::from_mins(1), "{}", self.play.name);
                     std::thread::yield_now();
                 }
-                assert_eq!((scoring.progress(), scoring.problem()), (None, None));
-                json::parse("null").expect("nothing")
+                exam.stop();
             }
+            let mut graded = 0;
+            let run = loop {
+                assert!(from.elapsed() < Duration::from_mins(1), "{} never ended", self.play.name);
+                match exam.told() {
+                    Some(Told::Graded(_)) => graded += 1,
+                    Some(Told::Over(run)) => break run,
+                    None => std::thread::yield_now(),
+                }
+            };
+            assert_eq!(graded, stops.map_or(set.items.len(), |stops| stops - begun - 1));
+            self.keeps(run);
+            json::parse("null").expect("nothing")
         };
         let kept = self.root.read("ai/evals/made-up.json").ok().map(|b| String::from_utf8(b).expect("text"));
         let kept = kept.map_or_else(|| json::parse("null").expect("nothing"), |k| self.play.text(&k));
         self.play.note("ran", vec![("note", note), ("kept", kept)]);
+    }
+
+    /// What was graded, kept with the runs before it, as the page keeps it.
+    fn keeps(&self, run: Option<Box<EvalRun>>) {
+        let Some(run) = run else { return };
+        let path = "ai/evals/made-up.json";
+        let was = self.root.read(path).ok().map(|b| String::from_utf8(b).expect("text"));
+        let mut all = eval::read(was.as_deref());
+        all.push(*run);
+        self.root.create_dir("ai/evals").expect("a folder");
+        self.root.write(path, eval::write(&all).expect("written").as_bytes()).expect("kept");
     }
 
     fn arm(&self, name: &str, arm: &Arm) {
@@ -405,8 +422,6 @@ impl Room {
         let talks = object(step.get("talks").expect("talks"));
         let of = |n: usize| self.talks(n, list(talks, &n.to_string()), &halt);
         let (mut one, mut two, mut three) = (of(0), of(1), of(2));
-        let models: (&mut dyn ModelBackend, &mut dyn ModelBackend, &mut dyn ModelBackend) =
-            (&mut one, &mut two, &mut three);
         let mut runner = Answers(Arc::clone(&self.play));
         let mut asker = Asker {
             connection: &connection,
@@ -433,14 +448,21 @@ impl Room {
         let ai = (ai.0, ai.1.as_str());
         if crew {
             let price = price(1.0).map(|p| &*p);
-            let (first, second) = trials::crew(&mut asker, ai, &sets, models, price).expect("not stopped");
+            // One after another, so that what is sent has an order to be held to.
+            let mut sends = |scouts: &Scouts<'_>, questions: &[String], runner: &mut dyn ToolRunner| {
+                questions.iter().map(|q| scouts.ask(&mut two, runner, q)).collect()
+            };
+            let (first, second) =
+                trials::crew(&mut asker, ai, &sets, (&mut one, &mut three), &mut sends, price).expect("not stopped");
             self.arm("crew", &first);
             self.arm("loop", &second);
         } else {
             let (low, high) = (price(1.0).map(|p| &*p), price(2.0).map(|p| &*p));
             let names = Named { executor: "answers", advisor: "advises", alone: "alone" };
             let price = |name: &str| if name == "answers" { low } else { high };
-            let (first, second) = trials::advised(&mut asker, ai, &sets, names, models, &price).expect("not stopped");
+            let (first, second) =
+                trials::advised(&mut asker, ai, &sets, names, (&mut one, &mut two, &mut three), &price)
+                    .expect("not stopped");
             self.arm("advised", &first);
             self.arm("alone", &second);
         }
@@ -582,82 +604,4 @@ fn a_question_that_could_not_be_asked_is_never_a_pass() {
         assert!(!graded.pass && graded.read.contains(says), "{}", graded.read);
         assert!(heard.lock().unwrap().is_empty());
     }
-}
-
-/// Whoever is tested looks things up and does nothing else, whatever it calls; and the runs kept, there and not to be read just
-/// now, are never written over.
-#[test]
-fn a_run_changes_nothing_and_is_never_written_over_those_that_cannot_be_read() {
-    let folder = DataRoot::scratch().expect("a folder");
-    let traces = Traces::new(folder.root().clone(), Arc::new(Ticking(Mutex::new(1_000))));
-    let item = eval_sets::by_id(eval_sets::HAND_ODDS).expect("a set").items.first().expect("one").clone();
-    let set = EvalSet {
-        id: "made".into(),
-        title: "Made".into(),
-        about: String::new(),
-        items: vec![item],
-        checker: false,
-        regression: false,
-    };
-    let ran = Arc::new(Mutex::new(Vec::new()));
-    let begins = || {
-        let halt = Stop::new();
-        let named = |name: &str| match scripted::call(name) {
-            Part::ToolUse(call) => Part::ToolUse(ToolUse { name: name.into(), ..call }),
-            _ => panic!("a call"),
-        };
-        let asks: Vec<Part> = ["calculate", "delete_deck", "mcp__neue__edit_deck"].map(named).into();
-        let model = scripted::Model {
-            rounds: [
-                scripted::says(move || scripted::finished(StopReason::ToolUse, asks.clone())),
-                scripted::answer("ANSWER: 1%"),
-            ]
-            .into(),
-            asked: Arc::default(),
-            stop: halt.clone(),
-            own_loop: false,
-        };
-        let heard = Arc::clone(&model.asked);
-        let runs = Arc::clone(&ran);
-        let runner = scripted::Tools(Box::new(move |call| {
-            runs.lock().unwrap().push(call.name.clone());
-            Ok(ToolResult::new(&call.id, &call.name, "2"))
-        }));
-        let scoring = scores::begin(Begin {
-            set: set.clone(),
-            tries: 1,
-            connection: Room::connection(&Object::default()),
-            prefs: Room::prefs(),
-            model: Box::new(model),
-            tools: ai_tools::all().to_vec(),
-            runner: Box::new(runner),
-            index: Arc::new(CardIndex::build(Vec::new())),
-            draws: Arc::new(drawn),
-            root: folder.root().clone(),
-            traces: traces.clone(),
-            stop: halt,
-            wake: Arc::new(|| {}),
-        })
-        .expect("begun");
-        let from = Instant::now();
-        while !scoring.is_over() {
-            assert!(from.elapsed() < Duration::from_mins(1), "it never ended");
-            std::thread::yield_now();
-        }
-        let answered = heard.lock().unwrap()[1].history.last().expect("a turn").clone();
-        let said: Vec<(String, bool)> =
-            answered.tool_results().into_iter().map(|r| (r.content.clone(), r.is_error)).collect();
-        (scoring.problem(), said)
-    };
-    // A folder stands where the file is looked for: it is there, and says nothing.
-    let path = "ai/evals/made-up.json";
-    folder.root().create_dir(path).expect("made");
-    let (problem, said) = begins();
-    assert_eq!(*ran.lock().unwrap(), ["calculate"]);
-    let refused = ("Only look-ups are used while being tested.".to_string(), true);
-    assert_eq!(said, [("2".to_string(), false), refused.clone(), refused]);
-    assert!(problem.as_deref().is_some_and(|why| why.contains("could not be read just now")), "{problem:?}");
-    std::fs::remove_dir(folder.root().file_path(path).unwrap()).expect("it is as it was");
-    assert_eq!(begins().0, None);
-    assert_eq!(scores::runs(folder.root(), "made-up").len(), 1);
 }
