@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use common::ai::{Made, called};
 use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
 use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
 use neue_pages::ai::{AiState, hands};
@@ -35,6 +35,8 @@ struct Machine {
     no_terminal: bool,
     device: bool,
     asked: Vec<String>,
+    /// How long it takes to answer, in milliseconds.
+    slow: u64,
 }
 
 #[derive(Clone, Default)]
@@ -43,6 +45,10 @@ struct Fake(Arc<Mutex<Machine>>);
 impl Fake {
     fn has<R>(&self, does: impl FnOnce(&mut Machine) -> R) -> R {
         does(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn waits(&self) {
+        std::thread::sleep(std::time::Duration::from_millis(self.has(|m| m.slow)));
     }
 }
 
@@ -80,6 +86,7 @@ impl Ways for Fake {
         })
     }
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
+        self.waits();
         self.has(|m| {
             m.asked.push(format!("models {} {key} {}", provider.id, base.unwrap_or("-")));
             m.models.clone().unwrap_or_else(|| Err("nobody there".into()))
@@ -92,6 +99,7 @@ impl Ways for Fake {
         })
     }
     fn watches(&self, key: &str) -> Result<String, String> {
+        self.waits();
         self.has(|m| {
             m.asked.push(format!("watches {key}"));
             m.models.clone().unwrap_or_else(|| Err("nobody there".into())).map(|models| models[0].clone())
@@ -152,6 +160,23 @@ impl Setup {
         panic!("never {words:?}: {:?}", self.w.said());
     }
 
+    /// Long enough for whatever a slow machine was asked to have come, and to have been read.
+    fn after_all(&mut self) {
+        std::thread::sleep(std::time::Duration::from_millis(SLOW + 150));
+        for _ in 0..10 {
+            self.w.settled();
+        }
+    }
+
+    /// Ctrl V with `words` on the clipboard, as the window answers it.
+    fn paste(&mut self, words: &str) {
+        self.w.asked();
+        self.w.hands.dispatch(Input::Key("v", true, false, false));
+        assert!(self.w.asked().contains(&Ask::PasteWords), "nothing was asked of the clipboard");
+        self.w.hands.dispatch(Input::Query(words));
+        self.w.settled();
+    }
+
     fn write(&mut self, field: usize, words: &str) {
         let name = format!("ai:setup:field:{field}");
         self.w.click(&name);
@@ -195,6 +220,8 @@ impl Setup {
     }
 }
 
+/// How long a slow machine takes, in milliseconds.
+const SLOW: u64 = 250;
 const PLAN: &str = "I pay for Claude or ChatGPT";
 const BY_KEY: &str = "I have an API key";
 const LOCAL: &str = "Run it on my own machine";
@@ -881,4 +908,213 @@ fn the_picker_of_a_model_offers_what_the_provider_lists() {
     hands::open_settings(&mut s.w.hands.app);
     s.w.settled();
     assert!(s.asked().is_empty() && !s.w.mentions("asking OpenAI"));
+}
+
+#[test]
+fn a_key_is_pasted_with_ctrl_v_in_every_field_that_takes_one_as_dots_and_with_no_space_about_it() {
+    let dots = "\u{2022}".repeat(KEY.len());
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.w.click("ai:setup:field:2");
+    s.paste(&format!("  {KEY}\n"));
+    assert!(s.w.says(&dots), "{:?}", s.w.said());
+    s.nowhere(KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    assert_eq!(s.asked().last().expect("asked").split(' ').nth(2), Some(KEY));
+    let mut s = Setup::desk();
+    hands::open_settings(&mut s.w.hands.app);
+    s.w.settled();
+    s.w.click("ai:video:key");
+    s.paste(&format!("{KEY}\n"));
+    assert!(s.w.says(&dots), "{:?}", s.w.said());
+    s.nowhere(KEY);
+    s.press("Save the key");
+    s.until("Not saved");
+    assert_eq!(s.asked(), [format!("watches {KEY}")]);
+}
+
+#[test]
+fn only_the_key_for_videos_that_was_tried_is_ever_kept() {
+    let trying = || {
+        let mut s = Setup::desk();
+        hands::open_settings(&mut s.w.hands.app);
+        s.w.settled();
+        s.fake.has(|m| (m.models, m.slow) = (Some(Ok(vec!["gemini-9.9-flash".into()])), SLOW));
+        s.w.click("ai:video:key");
+        s.w.hands.dispatch(Input::Query(KEY));
+        s.w.settled();
+        s.press("Save the key");
+        assert!(s.w.says("Trying"));
+        s
+    };
+    let mut s = trying();
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query("another-never-tried"));
+    s.w.settled();
+    assert!(s.w.says("Save the key"), "nothing is being tried any more: {:?}", s.w.said());
+    s.after_all();
+    assert_eq!((s.secrets.get("video:gemini"), s.w.mentions("Saved: ")), (None, false));
+    s.press("Save the key");
+    s.until("Saved: ");
+    assert_eq!(s.secrets.get("video:gemini").as_deref(), Some("another-never-tried"));
+    // One removed while another is tried is not put back by it.
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query(KEY));
+    s.press("Save the key");
+    s.press("Remove the key");
+    s.after_all();
+    assert_eq!(s.secrets.get("video:gemini"), None);
+    // Left alone, it is kept.
+    let mut s = trying();
+    s.after_all();
+    assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
+}
+
+#[test]
+fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
+    let trying = || {
+        let mut s = Setup::desk();
+        s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
+        s.press("DeepSeek");
+        s.write(2, KEY);
+        s.fake.has(|m| (m.models, m.slow) = (Some(Ok(vec!["paper-lamp-2".into()])), SLOW));
+        s.press("Try the key");
+        s
+    };
+    // The key changed, the address changed, another service pressed, and the step left: none goes on by itself.
+    let changes: [fn(&mut Setup); 4] = [
+        |s| s.w.typed("-and-more"),
+        |s| s.write(4, "/more"),
+        |s| s.press("Groq"),
+        |s| {
+            s.w.click("ai:setup:step:1");
+            s.w.settled();
+        },
+    ];
+    for (at, change) in changes.into_iter().enumerate() {
+        let mut s = trying();
+        if at == 0 {
+            s.w.click("ai:setup:field:2");
+        }
+        change(&mut s);
+        let was = s.w.said();
+        s.after_all();
+        assert_eq!(s.w.said(), was, "{at}: nothing came of it");
+        assert!(!s.w.says("Choose a model"), "{at}");
+    }
+    let mut s = trying();
+    s.after_all();
+    s.on("Choose a model");
+}
+
+#[test]
+fn a_key_given_for_one_host_is_let_go_and_said_when_the_address_is_another_s() {
+    let given = |tried: bool| {
+        let mut s = Setup::desk();
+        s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
+        s.press("DeepSeek");
+        s.write(2, KEY);
+        s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
+        if tried {
+            s.press("Try the key");
+            s.until("Choose a model");
+            s.press("Back");
+        }
+        s
+    };
+    for tried in [false, true] {
+        let mut s = given(tried);
+        let before = s.asked().len();
+        // Another path of the same host is the same service.
+        s.write(4, "/beta");
+        assert!(s.w.why_not("ai:setup:check").is_none(), "{:?}", s.w.said());
+        s.press("Groq");
+        let said = "The key given was for api.deepseek.com, so it is not sent to api.groq.com. Paste the one for \
+                    api.groq.com.";
+        assert!(s.w.says(said), "{:?}", s.w.said());
+        assert!(!s.w.mentions("\u{2022}") && !s.w.mentions("in hand"));
+        assert_eq!(s.w.why_not("ai:setup:check").as_deref(), Some("Paste the key first"));
+        assert_eq!(s.asked().len(), before);
+    }
+    // Typed by hand, it is the same.
+    let mut s = given(true);
+    s.w.click("ai:setup:field:4");
+    s.w.hands.dispatch(Input::Query("https://lamps.example.com/v1"));
+    s.w.settled();
+    assert!(s.w.mentions("so it is not sent to lamps.example.com") && !s.w.mentions("in hand"), "{:?}", s.w.said());
+    // A key given before any address was there waits for the one typed, letter by letter.
+    let mut s = Setup::desk();
+    s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
+    s.write(2, KEY);
+    s.write(4, "https://lamps.example.com/v1");
+    assert!(s.w.why_not("ai:setup:check").is_none(), "{:?}", s.w.said());
+    // And then is that one's.
+    s.press("DeepSeek");
+    assert!(s.w.mentions("was for lamps.example.com") && s.w.why_not("ai:setup:check").is_some());
+}
+
+#[test]
+fn a_key_saved_with_one_service_is_never_used_for_another_of_the_person_s_own() {
+    let mut s = Setup::desk();
+    s.w.hands.app.update_settings(|set| {
+        set.ai.connections = vec![
+            saved("one", "compatible", "One", "a", Some("https://one.example.com/v1")),
+            saved("two", "compatible", "Two", "b", Some("https://two.example.com/v1")),
+        ];
+    });
+    s.secrets.put(&secret_name("one"), KEY).expect("kept");
+    hands::set_up(&mut s.w.hands.app, true);
+    s.w.settled();
+    s.press(BY_KEY);
+    s.press(neue_core::ai::providers::providers::COMPATIBLE.label);
+    s.press("One");
+    s.until("The key saved with \u{201c}One\u{201d} is used.");
+    s.press("Two");
+    assert!(!s.w.mentions("is used."), "{:?}", s.w.said());
+    assert_eq!(s.w.why_not("ai:setup:check").as_deref(), Some("Paste the key first"));
+}
+
+#[test]
+fn a_key_shown_is_dots_again_once_its_step_is_left() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    // The pool's own Hide is there too.
+    let hides = times(&s, "Hide");
+    s.press("Show");
+    assert_eq!(times(&s, "Hide"), hides + 1);
+    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Back");
+    s.write(2, KEY);
+    assert_eq!(times(&s, "Hide"), hides);
+    assert!(s.w.says("Show") && s.w.says(&"\u{2022}".repeat(KEY.len())), "{:?}", s.w.said());
+}
+
+#[test]
+fn a_service_set_up_again_keeps_the_limit_and_the_advisor_its_connection_had_and_deleting_is_asked() {
+    let mut s = Setup::desk();
+    let limit = TierCeiling { write: "ask".into(), outward: "off".into(), destructive: "off".into() };
+    s.w.hands.app.update_settings(|set| {
+        let one = saved("one", "openai", "OpenAI", "paper-lamp-2", None);
+        set.ai.connections = vec![AiConnection { ceiling: limit.clone(), advisor: "a-lamp".into(), ..one }];
+        set.ai.active = Some("one".into());
+    });
+    hands::set_up(&mut s.w.hands.app, true);
+    s.w.settled();
+    s.press(BY_KEY);
+    s.press("OpenAI");
+    s.write(2, KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.finishes();
+    let ai = &s.w.hands.app.settings().ai;
+    assert_eq!(ai.connections.len(), 1);
+    assert_eq!((&ai.connections[0].ceiling, ai.connections[0].advisor.as_str()), (&limit, "a-lamp"));
+    assert!(!ai.always_allow, "it was not asked for");
 }

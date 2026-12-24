@@ -110,13 +110,14 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 # After R7.8c: R7.8d taken in, and what Ai's panel lacked
 
-- **`rust-work/r710a-sync` (R7.8d, at `82d47d4f3`) is merged here**, so it meets the base with nothing left to settle. One store of
+- **`rust-work/r710a-sync` (R7.8d, at `d870db056`) is merged here**, so it meets the base with nothing left to settle. One store of
   keys (theirs), one way to find a program (the base's `neue_ai::programs`), one way to ask a provider (`neue-ai`'s `asking`), used
   by the desk and by Android. A program's path with a shell's characters in it opens no terminal.
 - **Pictures shown to Ai** (`ai/pictures.rs`; `tests/ai_pictures.rs`): attached, pasted, dropped and, on Android, photographed;
   made the size a model reads on a thread of its own, kept as a file of the conversation by its print before the message goes, drawn in
   the box and in the conversation, opened large. `winit` does not say where something is dropped, so a picture is Ai's while
   its conversation is on show with no dialog over it, and the panel's head says so as it is carried; Kotlin goes by the place.
+  A message waits, and says so, while a picture given to it is still being read; Kotlin sends the words without it.
   Not ported: a picture dragged from a browser by its address.
 - **Not now on a proposal** is kept in its deck's book, and a proposal stands as its book has it when its conversation comes back
   (`ai/proposed.rs`). A book that is there and does not read is not written over; Kotlin reads a broken one as empty and

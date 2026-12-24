@@ -39,6 +39,8 @@ pub struct Kept {
     /// What a stop gives back.
     pub left: Option<AiSession>,
     pub stops: usize,
+    /// How many times what waits to be kept was let go, and how many times it had been stopped by then.
+    pub forgets: Vec<usize>,
     /// Before which turns the results were cleared while it ran.
     pub cleared: Vec<i32>,
     /// Why it will not begin.
@@ -70,6 +72,12 @@ impl Run for Made {
         kept.stops += 1;
         kept.tells.clear();
         kept.left.take()
+    }
+
+    fn forget(&mut self) {
+        let mut kept = self.0.borrow_mut();
+        let stops = kept.stops;
+        kept.forgets.push(stops);
     }
 
     fn clear_results(&mut self, turn: i32) -> bool {

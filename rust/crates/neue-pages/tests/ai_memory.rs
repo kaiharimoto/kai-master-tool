@@ -6,6 +6,7 @@ mod common;
 
 use common::ai::{ai, window};
 use common::window::Window;
+use neue_core::ai::crew::schedules;
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -222,6 +223,20 @@ fn a_very_large_file_is_edited_a_page_of_entries_at_a_time_and_read_whole() {
     press(&mut w, "ai:memory:after");
     press(&mut w, "ai:memory:after");
     assert!(w.says("Entries 401\u{2013}450 of 450") && w.why_not("ai:memory:after").is_some());
+    // One between two others leaves every entry of theirs.
+    press(&mut w, "ai:memory:before");
+    press(&mut w, "ai:memory:text");
+    w.hands.dispatch(Input::Query("- the page between\n"));
+    press(&mut w, "ai:memory:save");
+    let of = |from: usize, to: usize| (from..=to).map(entry).collect::<Vec<_>>().concat();
+    assert_eq!(get(&w, "MEMORY.md"), format!("# Notes\n\n{}- the page between\n{}", of(1, 200), of(401, 450)));
+    put(&w, "MEMORY.md", &format!("# Notes\n\n{all}"));
+    press(&mut w, "ai:memory:close");
+    hands::open_brain(&mut w.hands.app, "MEMORY.md");
+    read(&mut w);
+    press(&mut w, "ai:memory:edit");
+    press(&mut w, "ai:memory:after");
+    press(&mut w, "ai:memory:after");
     press(&mut w, "ai:memory:text");
     w.hands.dispatch(Input::Query("- the last page\n"));
     press(&mut w, "ai:memory:save");
@@ -323,7 +338,14 @@ fn on_a_phone_the_files_stand_over_the_one_read_and_the_footer_is_on_screen() {
 #[test]
 fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     let files = [("USER.md", YOU), ("SOUL.md", "# Ai\n"), ("guides/d1.md", "- a\n"), ("skills/x/SKILL.md", "y\n")];
-    let (mut w, _) = window(DESK);
+    // What is no memory, no skill and no conversation of its own is not what was asked.
+    let others = [("credentials.json", "a login"), ("schedules.json", "[]"), ("swarm/c1/campaign.json", "{}")];
+    let (mut w, made) = common::ai::open(DESK);
+    for (path, text) in others {
+        put(&w, path, text);
+    }
+    common::ai::show(&mut w, common::ai::long(1));
+    common::ai::send(&mut w, "Go");
     for (path, text) in files {
         put(&w, path, text);
     }
@@ -338,4 +360,69 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     press(&mut w, "ai:forget:everything");
     assert_eq!((there(&w), w.hands.app.settings().ai.connections.len()), (0, 1));
     assert!(ai(&w).session().is_none() && w.says("Ai forgot everything"), "{:?}", w.said());
+    assert_eq!(made.0.borrow().forgets, [1], "stopped, and then nothing of it is kept any more");
+    for (path, text) in others {
+        assert_eq!(get(&w, path), text, "{path}");
+    }
+}
+
+#[test]
+fn forgetting_everything_takes_this_desk_s_schedules_out_of_the_shared_list_and_leaves_the_others() {
+    let list = |of: &[(&str, &str)]| {
+        let one = |(id, desk): &(&str, &str)| {
+            format!(r#"{{"id":"{id}","brief":"b","profile":{{}},"everyMinutes":60,"desk":"{desk}"}}"#)
+        };
+        format!("[{}]", of.iter().map(one).collect::<Vec<_>>().join(","))
+    };
+    let forget = |w: &mut Window| {
+        hands::ask_to_forget(&mut w.hands.app);
+        w.settled();
+        press(w, "ai:forget:everything");
+    };
+    let left =
+        |w: &Window| schedules::read(Some(&get(w, "schedules.json"))).into_iter().map(|s| s.id).collect::<Vec<_>>();
+    let (mut w, _) = window(DESK);
+    put(&w, "schedules.json", &list(&[("a", "here"), ("b", "there"), ("c", "here")]));
+    put(&w, "run/desk-id", "here\n");
+    forget(&mut w);
+    assert_eq!(left(&w), ["b"]);
+    assert!(!root(&w).file_path("ai/run/desk-id").expect("a path").exists(), "the next id is a new one");
+    // A desk that never had a schedule has no id, and takes nobody's.
+    let all = list(&[("a", "here"), ("b", "")]);
+    put(&w, "schedules.json", &all);
+    forget(&mut w);
+    assert_eq!(get(&w, "schedules.json"), all, "not written at all");
+    // One that does not read is left, and it is said that something was.
+    put(&w, "run/desk-id", "here");
+    root(&w).write("ai/schedules.json", &[0xff, 0xfe]).expect("written");
+    forget(&mut w);
+    assert!(w.says("Ai forgot everything but one file, which would not go"), "{:?}", w.said());
+}
+
+#[test]
+fn what_is_changed_above_the_first_entry_is_kept_beside_what_ai_wrote_meanwhile() {
+    let mut w = open(DESK, &[("USER.md", YOU)], "USER.md");
+    let theirs = format!("{YOU}- Owns two sleeves\n");
+    edit(&mut w, &YOU.replace("# About you", "# About me\n\nRead this first."));
+    put(&w, "USER.md", &theirs);
+    press(&mut w, "ai:memory:save");
+    assert_eq!(get(&w, "USER.md"), theirs.replace("# About you", "# About me\n\nRead this first."));
+    // What the person left as it was is as the file has it now.
+    let without = get(&w, "USER.md").replace("- Plays on Fridays\n", "");
+    edit(&mut w, &without);
+    put(&w, "USER.md", "# Ai's own title\n\n- Plays on Fridays\n");
+    press(&mut w, "ai:memory:save");
+    assert!(!get(&w, "USER.md").contains("Fridays"), "{}", get(&w, "USER.md"));
+}
+
+#[test]
+fn on_a_phone_lying_down_the_line_written_on_is_in_sight() {
+    let lines = (0..60).map(|n| format!("- line {n}\n")).collect::<Vec<_>>().concat();
+    let lying = (Form::Phone { tall: false }, (1_280, 720), 2.0);
+    let mut w = open(lying, &[("USER.md", &lines)], "USER.md");
+    w.tap("ai:memory:edit");
+    w.settled();
+    let words = w.hands.page.press_at("ai:memory:text").expect("the words");
+    let foot = w.hands.page.press_at("ai:memory:close").expect("its foot");
+    assert!(words[3] - words[1] >= 40.0 && words[3] <= foot[1], "{words:?} over {foot:?}");
 }

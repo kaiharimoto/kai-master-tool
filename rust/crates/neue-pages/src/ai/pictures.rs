@@ -30,6 +30,8 @@ use crate::work::{Came, Work};
 pub(super) const SHOWN: &str = "ai:shown:";
 pub(super) const WAITS: &str = "ai:waits:";
 pub(super) const OUT: &str = "ai:out:";
+/// Why a message waits: without its picture it would say something else.
+pub(super) const READING: &str = "A picture is still being read";
 const CLOSE: &str = "ai:shown-close";
 
 /// How high a picture is beside the box, in a message of one, and in one of several, in dp.
@@ -44,6 +46,9 @@ const HELD: usize = 24;
 /// One picture made ready: its number, and what it became, or none where it is no picture.
 type Ready = (u64, Option<Attached>);
 
+/// A conversation's picture by its file, what it is, and how long its file was.
+type Kept = (String, Option<Image>, Option<u64>);
+
 /// What of the pictures is known, and what is under way.
 #[derive(Default)]
 pub(super) struct Pictures {
@@ -52,9 +57,11 @@ pub(super) struct Pictures {
     last: u64,
     /// The conversation's own as pixels, by their files; none for one that is gone or does not read.
     held: HashMap<String, Option<Image>>,
+    /// How long the file of each that did not read was, none where there was none: another is read again (a sync brought it).
+    unread: HashMap<String, Option<u64>>,
     /// Which of them were drawn last, the latest at the end.
     seen: Vec<String>,
-    reading: Vec<Work<(String, Option<Image>)>>,
+    reading: Vec<Work<Kept>>,
 }
 
 impl Pictures {
@@ -117,7 +124,7 @@ pub fn keep(root: &DataRoot, session: &str, of: &Attached) -> Result<Sent, Strin
 
 /// Whether a picture given to the window now is Ai's: its panel is open on a conversation, and nothing stands over the page.
 pub fn takes(app: &App) -> bool {
-    hands::talking(app) && !app.dialog_open()
+    hands::talking(app) && !app.dialog_open() && app.desk.viewing.is_none()
 }
 
 /// `attach(file)`: a picture made ready for the next message. One too many is said, and so is what is no picture.
@@ -159,11 +166,14 @@ pub(super) fn hear(app: &mut App) -> bool {
         });
         // In the order they were given, whichever was ready first.
         ai.attached.sort_by_key(|of| of.id);
-        let Pictures { reading, held, .. } = &mut ai.pictures;
+        let Pictures { reading, held, unread, .. } = &mut ai.pictures;
         reading.retain(|work| {
             let Some(came) = work.next() else { return true };
             any = true;
-            if let Came::Found((file, image)) = came {
+            if let Came::Found((file, image, long)) = came {
+                if image.is_none() {
+                    unread.insert(file.clone(), long);
+                }
                 held.insert(file, image);
             }
             false
@@ -189,26 +199,35 @@ pub(super) fn settle(app: &mut App) -> bool {
         return many.is_some();
     }
     app.with(|ai: &mut AiState, app| {
-        let Pictures { held, seen, reading, .. } = &mut ai.pictures;
+        let Pictures { held, seen, reading, unread, .. } = &mut ai.pictures;
         for file in wanted {
             seen.retain(|of| *of != file);
             seen.push(file.clone());
-            if held.contains_key(&file) {
+            let Some(root) = app.folder.clone() else { continue };
+            let another = unread.get(&file).is_some_and(|long| *long != length(&root, &file));
+            if held.contains_key(&file) && !another {
                 continue;
             }
+            unread.remove(&file);
             held.insert(file.clone(), None);
-            let Some(root) = app.folder.clone() else { continue };
             let work = Work::begin("ai-picture-kept", app.waker.clone(), move |_, tell| {
+                let long = length(&root, &file);
                 let image = read(&root, &file);
-                tell.say((file, image));
+                tell.say((file, image, long));
             });
             reading.extend(work);
         }
         while seen.len() > HELD {
-            held.remove(&seen.remove(0));
+            let gone = seen.remove(0);
+            held.remove(&gone);
+            unread.remove(&gone);
         }
     });
     many.is_some()
+}
+
+fn length(root: &DataRoot, file: &str) -> Option<u64> {
+    root.size(&format!("ai/{file}")).ok()
 }
 
 /// A conversation's picture by its name in a message: a file inside the pictures' own folder, wherever a link leads.

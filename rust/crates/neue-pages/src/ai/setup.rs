@@ -169,6 +169,9 @@ pub(super) struct Wizard {
     /// The key being typed is shown as it is.
     shown: bool,
     held: Option<Key>,
+    /// The host the key given here is for: the one the address said as it was given, or the one it was sent to. It is let go
+    /// rather than sent to another.
+    key_for: Option<String>,
     key_page: Option<String>,
     models: Vec<String>,
     effort: String,
@@ -219,6 +222,29 @@ impl Wizard {
     /// The key as it would be used: the one being typed, else the one in hand.
     fn key(&self) -> &str {
         if self.key.text().is_empty() { self.held.as_ref().map_or("", |key| &key.value) } else { self.key.text() }
+    }
+
+    /// The host the address says, when it is one that may be asked.
+    fn host(&self) -> Option<String> {
+        self.provider.filter(|p| providers::typed_address(p))?;
+        let address = self.address.text();
+        if kotlin::is_blank(address) || providers::address_problem(address).is_some() {
+            return None;
+        }
+        Some(kotlin::lowercase(&withheld::host(address))).filter(|host| !kotlin::is_blank(host))
+    }
+
+    /// The address says another host now: a key given here for the one before is let go. Why, when it was.
+    ///
+    /// Kotlin sends it on to the new one.
+    fn moved(&mut self) -> Option<String> {
+        let given = !self.key.text().is_empty() || self.held.as_ref().is_some_and(|key| key.from.is_none());
+        let (now, was) = (self.host()?, self.key_for.clone()?);
+        if !given || now == was {
+            return None;
+        }
+        (self.key, self.held, self.key_for) = (no_key(), None, None);
+        Some(format!("The key given was for {was}, so it is not sent to {now}. Paste the one for {now}."))
     }
 
     /// `choose(p)`: everything of the provider before it, gone.
@@ -419,6 +445,7 @@ fn ask_signed_in(ai: &mut AiState, app: &App) {
 
 fn list_models(ai: &mut AiState, app: &App) {
     let Some(p) = ai.wizard.provider else { return };
+    ai.wizard.key_for = ai.wizard.host();
     let (key, typed) = (ai.wizard.key().to_string(), ai.wizard.address.text().to_string());
     let base = if providers::typed_address(p) { Some(typed) } else { p.base_url.map(str::to_string) };
     // A provider may say the key back, and this one is not the store's yet.
@@ -538,17 +565,30 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
     if kept != text {
         w.field_mut(line).cut_to(kept);
     }
+    if !matches!(line, Line::Name | Line::Label) {
+        // What was being looked for was for what the field said before.
+        w.work = None;
+    }
     match line {
-        Line::Key => w.held = None,
+        Line::Key => (w.held, w.key_for) = (None, w.host()),
         Line::Address => {
             let address = w.address.text().to_string();
             let known = providers::COMPATIBLE_PRESETS.iter().find(|p| p.base_url == address);
             w.key_page = known.and_then(|p| p.key_page).map(str::to_string);
+            let let_go = w.moved();
             if w.at() == SetupStep::Key {
                 offer_key(ai, app);
             }
+            say_let_go(ai, let_go);
         }
         _ => {}
+    }
+}
+
+/// Why a key given was let go, said unless one kept for the address stands in for it.
+fn say_let_go(ai: &mut AiState, why: Option<String>) {
+    if why.is_some() && ai.wizard.held.is_none() {
+        ai.wizard.message = why;
     }
 }
 
@@ -641,6 +681,8 @@ fn press(app: &mut App, name: &str) {
         FROM_ENV => app.with(|ai: &mut AiState, _| {
             if let Some((_, value)) = in_environment(ai) {
                 ai.wizard.held = Some(Key { value, from: None });
+                ai.wizard.key_for = ai.wizard.host();
+                ai.wizard.work = None;
             }
         }),
         SHOW => app.with(|ai: &mut AiState, _| {
@@ -712,17 +754,20 @@ fn pick(app: &mut App, name: &str) {
     } else if let Some(preset) = number(PRESET).and_then(|at| providers::COMPATIBLE_PRESETS.get(at)) {
         app.with(|ai: &mut AiState, app| {
             let w = &mut ai.wizard;
+            w.key_for = w.key_for.take().or_else(|| w.host());
             w.address = Field::new(preset.base_url);
             w.label = Field::new(preset.name);
             w.key_page = preset.key_page.map(str::to_string);
-            w.prefer = None;
-            w.message = None;
+            (w.prefer, w.message, w.work) = (None, None, None);
+            let let_go = w.moved();
             offer_key(ai, app);
+            say_let_go(ai, let_go);
         });
     } else if let Some(at) = number(MODEL) {
         app.with(|ai: &mut AiState, _| {
             if let Some(model) = ai.wizard.offered().get(at).cloned() {
                 ai.wizard.model = Field::new(model);
+                ai.wizard.work = None;
             }
         });
     } else if let Some(at) = number(COPY) {
@@ -739,16 +784,21 @@ fn fill_mine(ai: &mut AiState, app: &App, at: usize) {
     let w = &mut ai.wizard;
     let address = saved_connections::address(c.base_url.as_deref());
     let known = providers::COMPATIBLE_PRESETS.iter().find(|p| saved_connections::address(Some(p.base_url)) == address);
+    w.key_for = w.key_for.take().or_else(|| w.host());
     w.address = Field::new(c.base_url.clone().unwrap_or_default());
     w.label = Field::new(c.label.clone());
     w.key_page = known.and_then(|p| p.key_page).map(str::to_string);
     w.prefer = Some(c.model.clone()).filter(|model| !kotlin::is_blank(model));
-    w.message = None;
+    (w.message, w.work) = (None, None);
+    let let_go = w.moved();
     if let Some(value) = kept {
         let from = if kotlin::is_blank(&c.label) { "it".to_string() } else { c.label };
         w.key = no_key();
         w.held = Some(Key { value, from: Some(from) });
+    } else {
+        offer_key(ai, app);
     }
+    say_let_go(ai, let_go);
 }
 
 impl Wizard {
@@ -913,6 +963,14 @@ fn connect(app: &mut App) -> bool {
         ai.writing = Some(Writing::Box);
     });
     true
+}
+
+impl AiState {
+    /// Whether the setup holds a key, typed or in hand.
+    #[must_use]
+    pub fn setup_has_key(&self) -> bool {
+        !self.wizard.key().is_empty()
+    }
 }
 
 /// `TierCeiling()`: no limit of the connection's own.

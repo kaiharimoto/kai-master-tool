@@ -238,3 +238,21 @@ fn a_connection_with_a_key_is_answered_with_it_and_says_it_nowhere() {
         assert!(!String::from_utf8_lossy(&trace).contains(KEY), "{day}");
     }
 }
+
+#[test]
+fn a_conversation_forgotten_as_it_is_stopped_does_not_come_back() {
+    for _ in 0..5 {
+        let (at, _asked) = server("Three of", false);
+        let (_folder, root, mut desk) = desk();
+        desk.begin(begin(connection("custom", &at))).expect("begun");
+        told(&mut desk, |told| matches!(told, Told::Event(AgentEvent::Text(_))));
+        let _ = desk.stop();
+        desk.forget();
+        for file in root.files("ai/sessions").unwrap_or_default() {
+            root.remove_file(&file).expect("gone");
+        }
+        thread::sleep(Duration::from_millis(60));
+        desk.talker.talks().settle();
+        assert_eq!(root.files("ai/sessions").unwrap_or_default(), Vec::<String>::new(), "it came back");
+    }
+}

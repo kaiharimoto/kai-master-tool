@@ -115,8 +115,18 @@ impl Window {
         self.hands.clock += 1_000;
     }
 
+    /// Words typed a letter at a time as the window hands them over: each its key first, and the letter only where nothing took
+    /// the key.
     pub fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        for letter in words.chars() {
+            let mut own = [0; 4];
+            let own = &*letter.encode_utf8(&mut own);
+            let (key, shift) = key_of(letter);
+            let taken = key.is_some_and(|key| self.hands.dispatch(Input::Key(&key, false, shift, false)).handled);
+            if !taken {
+                self.hands.dispatch(Input::Typed(own));
+            }
+        }
     }
 
     pub fn key(&mut self, key: &str) {
@@ -325,5 +335,27 @@ impl Window {
             }
         }
         out
+    }
+}
+
+/// The key a letter is typed with on a US board, by the name the window gives it, and whether Shift is held; none for a letter
+/// that has no key there.
+fn key_of(letter: char) -> (Option<String>, bool) {
+    let named = |key: &str, shift| (Some(key.to_string()), shift);
+    match letter {
+        'a'..='z' | '0'..='9' => named(&letter.to_string(), false),
+        'A'..='Z' => named(&letter.to_ascii_lowercase().to_string(), true),
+        ' ' => named("space", false),
+        '/' | '?' => named("slash", letter == '?'),
+        ',' | '<' => named("comma", letter == '<'),
+        '.' | '>' => named("period", letter == '>'),
+        '-' | '_' => named("minus", letter == '_'),
+        '=' | '+' => named("equals", letter == '+'),
+        '!' => named("1", true),
+        ')' => named("0", true),
+        '(' => named("9", true),
+        '*' => named("8", true),
+        '&' => named("7", true),
+        _ => (None, false),
     }
 }

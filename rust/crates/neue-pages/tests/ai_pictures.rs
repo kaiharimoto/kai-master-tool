@@ -234,3 +234,58 @@ fn a_phones_camera_is_asked_for_and_a_desk_has_none() {
     assert!(matches!(&w.asked()[..], [Ask::TakePhoto]));
     let _ = Form::Desk;
 }
+
+#[test]
+fn a_message_waits_for_the_picture_it_is_about() {
+    let (mut w, made) = open(DESK);
+    w.click("ai:box");
+    w.typed("What is this?");
+    w.hands.app.given("large.png", &picture((3000, 2000), EncodedImageFormat::PNG));
+    w.hands.lay_out();
+    assert_eq!(w.why_not("ai:send").as_deref(), Some("A picture is still being read"));
+    w.key("enter");
+    assert!(begun(&made) == 0 && w.says("A picture is still being read"));
+    heard(&mut w);
+    assert_eq!(w.why_not("ai:send"), None);
+    w.key("enter");
+    let session = made.0.borrow().begun[0].session.clone();
+    assert_eq!((session.turns[0].text().as_str(), session.turns[0].images().len()), ("What is this?", 1));
+}
+
+#[test]
+fn a_picture_dropped_on_a_card_opened_large_is_not_ais() {
+    let (mut w, _made) = open(DESK);
+    assert!(pictures::takes(&w.hands.app));
+    let card = w.hands.app.builder.deck.main[0];
+    w.hands.app.desk.viewing = Some(card);
+    assert!(!pictures::takes(&w.hands.app));
+}
+
+#[test]
+fn a_picture_a_sync_brings_later_is_drawn_when_it_is_there() {
+    let (mut w, _made) = open(DESK);
+    give(&mut w, &small());
+    send(&mut w, "Look");
+    let session = ai(&w).session().expect("one").clone();
+    let file = format!("ai/{}", session.turns[0].images()[0].file);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let kept = root.read(&file).expect("its file");
+    root.remove_file(&file).expect("taken away");
+    // Another window's first sight of it: nothing is known of it yet.
+    let (mut w, _made) = open(DESK);
+    w.hands.app.folder = Some(root.clone());
+    w.hands.app.with(|ai: &mut neue_pages::ai::AiState, _| ai.show(Some(session)));
+    let opens = |w: &mut Window| {
+        for _ in 0..60 {
+            w.settled();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        w.click("ai:shown:0:0");
+        let opened = w.says("Close");
+        w.key("escape");
+        opened
+    };
+    assert!(!opens(&mut w), "it is not there");
+    root.write(&file, &kept).expect("brought");
+    assert!(opens(&mut w));
+}

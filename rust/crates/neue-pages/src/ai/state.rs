@@ -327,6 +327,16 @@ impl AiState {
         self.session = session;
     }
 
+    /// Forget everything: what runs is stopped, nothing that waits to be kept is written after this, and no conversation is
+    /// shown.
+    pub(super) fn forgets(&mut self) {
+        self.stop();
+        if let Some(run) = &mut self.run {
+            run.forget();
+        }
+        self.show(None);
+    }
+
     /// Whether an answer is on its way.
     pub fn running(&self) -> bool {
         self.answering.is_some()
@@ -378,6 +388,11 @@ impl AiState {
             return;
         }
         app.with(|ai: &mut AiState, app| {
+            // Kotlin sends the words without it, and leaves it in the box.
+            if ai.pictures.preparing() {
+                app.note(super::pictures::READING);
+                return;
+            }
             if !ai.running() {
                 ai.send(app);
                 return;

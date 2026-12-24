@@ -20,6 +20,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
+use super::pictures;
 use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
 use crate::shell::App;
@@ -276,7 +277,7 @@ impl Panel<'_> {
         let over = |name: &str| self.ai.over.as_deref() == Some(name);
         match self.line() {
             _ if self.ai.wizard_open => who.push(kit.label("Setting up", true)),
-            _ if self.app.dropping && super::pictures::takes(self.app) => {
+            _ if self.app.dropping && pictures::takes(self.app) => {
                 who.push(kit.label("Drop it: the picture goes with your next message", false));
             }
             Some(line) => {
@@ -495,7 +496,7 @@ impl Panel<'_> {
         let ai = self.ai;
         let mut parts = vec![self.face(compact)];
         parts.extend(self.queued());
-        parts.extend(super::pictures::waiting(kit, self.app, ai));
+        parts.extend(pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")
@@ -514,14 +515,20 @@ impl Panel<'_> {
         }
         let at = row.len();
         let holds = !kotlin::is_blank(ai.draft.text()) || !ai.attached.is_empty();
+        let reading = ai.pictures.preparing();
         if ai.running() {
             if holds {
-                row.push(self.action("Queue", QUEUE, ActionStyle { primary: true, ..plain }));
+                let press = Press::new(QUEUE).unless(reading, Some(pictures::READING));
+                row.push(
+                    kit.action("Queue", ActionStyle { primary: true, disabled: reading, ..plain }).pressing(press),
+                );
             }
             row.push(self.action("Stop", STOP, plain));
         } else {
-            let press = Press::new(SEND).unless(!holds, Some("Write something first"));
-            row.push(kit.action("Send", ActionStyle { primary: true, disabled: !holds, ..plain }).pressing(press));
+            let why = if reading { pictures::READING } else { "Write something first" };
+            let off = reading || !holds;
+            let press = Press::new(SEND).unless(off, Some(why));
+            row.push(kit.action("Send", ActionStyle { primary: true, disabled: off, ..plain }).pressing(press));
         }
         // A hint is shown whole or not at all.
         let between = self.unit(3);
