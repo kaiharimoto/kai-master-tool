@@ -13,6 +13,7 @@ pub mod scripts;
 mod socket;
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -161,9 +162,11 @@ fn ends(child: &Mutex<Child>) {
 }
 
 /// `flags(profile, start, visible)`: a profile of its own, a port only it knows, nothing on its first run.
-pub fn flags(profile: &Path, start: &str, visible: bool) -> Vec<String> {
-    let mut out: Vec<String> = vec![
-        format!("--user-data-dir={}", profile.display()),
+pub fn flags(profile: &Path, start: &str, visible: bool) -> Vec<OsString> {
+    let mut own = OsString::from("--user-data-dir=");
+    own.push(profile);
+    let mut out: Vec<OsString> = vec![
+        own,
         "--remote-debugging-port=0".into(),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
@@ -691,7 +694,8 @@ impl Browser {
     /// `takeSound()`: the sound recorded since it was last asked for, pieces of one webm file in order.
     pub fn take_sound(&self) -> Asked<Vec<Vec<u8>>> {
         let all = self.eval_json(scripts::TAKE_SOUND)?;
-        Ok(all.as_array().into_iter().flatten().filter_map(|piece| unbase64(piece.as_str()?)).collect())
+        let all: Option<Vec<_>> = all.as_array().into_iter().flatten().map(|piece| unbase64(piece.as_str()?)).collect();
+        all.ok_or_else(|| "The recorded sound cannot be read.".into())
     }
 
     /// `stopListening()`.

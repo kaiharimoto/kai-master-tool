@@ -302,3 +302,11 @@ fn one_that_is_not_a_browser_is_said() {
     assert_eq!(finder::find("/never/there"), None, "the person's own choice alone");
     assert_eq!(finder::find("/tmp"), None, "a folder is no program");
 }
+
+/// The study's own thread holds it, wherever it was begun.
+#[test]
+fn it_may_be_held_by_another_thread() {
+    fn goes<T: Send>() {}
+    goes::<Browser>();
+    goes::<browser::guided::Guided>();
+}

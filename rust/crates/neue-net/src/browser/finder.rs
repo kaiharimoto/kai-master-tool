@@ -54,7 +54,9 @@ fn candidates() -> Vec<PathBuf> {
 #[cfg(not(any(windows, target_os = "macos")))]
 fn candidates() -> Vec<PathBuf> {
     let path = env::var_os("PATH").unwrap_or_default();
-    let folders: Vec<PathBuf> = env::split_paths(&path).chain([PathBuf::from("/snap/bin")]).collect();
+    // A folder that is not named whole would be whichever the app stands in.
+    let whole = env::split_paths(&path).filter(|folder| folder.is_absolute());
+    let folders: Vec<PathBuf> = whole.chain([PathBuf::from("/snap/bin")]).collect();
     let names = [
         "google-chrome",
         "google-chrome-stable",

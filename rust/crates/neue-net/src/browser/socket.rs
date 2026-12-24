@@ -61,6 +61,8 @@ pub(super) fn connect(port: u16, path: &str) -> io::Result<(Says, Hears)> {
         return Err(odd("the browser did not take the connection"));
     }
     stream.set_read_timeout(None)?;
+    // A browser that takes nothing more is a fault, and holds nobody.
+    stream.set_write_timeout(Some(DIAL))?;
     Ok((Says(stream), Hears(hears)))
 }
 
