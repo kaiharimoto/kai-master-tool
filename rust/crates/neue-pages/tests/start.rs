@@ -624,7 +624,7 @@ fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
     Mouth::given(&mut window.hands.app);
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["Every device"]);
+    assert_eq!(listed(&window), ["Every device", "Ai", "Ai World", "Camera"], "what else came with 0.4.0");
     // A seminar's step is the same choice in its own words.
     let mut window = desk();
     let mouth = Mouth::given(&mut window.hands.app);

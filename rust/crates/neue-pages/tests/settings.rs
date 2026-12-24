@@ -300,10 +300,11 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
-    for (topic, many) in partly {
+    let found = partly.map(|(topic, _)| {
         turn(&mut window, topic);
-        assert_eq!(said(&window), many, "{}", topic.title());
-    }
+        (topic, said(&window))
+    });
+    assert_eq!(found, partly);
     // What Ai may spend at the rooms' tables stands at the foot of a long page.
     let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
     turn(&mut tall, SettingsTopic::Lounge);
