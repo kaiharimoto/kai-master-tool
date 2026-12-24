@@ -46,6 +46,8 @@ object CodeToolScenes {
           return { lines: lines.concat(['of ' + copies]), answer: 1 - choose(40 - copies, 5) / choose(40, 5) };
         }
     """.trimIndent()
+    /** The same, answering no number for the arguments it gives as its example. */
+    private val SHY = odds.replace("  var copies", "  if (args.shy) return { lines: ['Give copies.'], answer: null };\n  var copies")
     private val held = """
         ygo.test.case('agrees with the app', function () { ygo.test.near(main({}, ygo).answer, ygo.atLeast(40, 3, 5, 1), 1e-9); });
         ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
@@ -65,14 +67,17 @@ object CodeToolScenes {
   return { lines: ['deck ' + deck.name, 'main ' + deck.main.length, 'card ' + ygo.card('Lantern Warden').name], answer: { files: (function () { try { return ygo.file('notes.txt'); } catch (e) { return 'none'; } })(), args: args } };
 }""")
 
-    private val here = listOf(packed("odds", "instrument", odds, held), packed("sorter", "classifier", SORTS), packed("aim", "target", AIMS), KINDS, packed("plain", "instrument", "function main(args, ygo) { return 4; }"))
+    // What nothing checked: it answers a number for other arguments than its own, and may print a line that reads as the app's.
+    private const val CLAIMS = "function main(args, ygo) { return { lines: args.as ? ['code ' + args.as] : ['Give draws.'], answer: args.draws ? 0.394 : null }; }"
+    private val here = listOf(packed("odds", "instrument", odds, held), packed("claims", "instrument", CLAIMS), packed("sorter", "classifier", SORTS), packed("aim", "target", AIMS), KINDS, packed("plain", "instrument", "function main(args, ygo) { return 4; }"))
     private val away = listOf(packed("late", "instrument", odds, held), packed("untested", "instrument", odds), packed("wrong", "instrument", odds, "ygo.test.case('is one', function () { ygo.test.eq(main({}, ygo).answer, 1); });"))
     private fun file(p: CodePackage) = "ai/${CodePaths.version(DECK, p.name, p.version)}" to CodeCodec.write(p)
-    private fun passed(critic: String) = Admission(gates = listOf(Admission.Gate("decodes", true, "")), author = "example-large", critic = critic, at = BEGAN)
+    private val HELD = Admission.Gate("checked a second way", true, "its number is held to the app's own")
+    private fun passed(critic: String, held: Boolean) = Admission(gates = listOfNotNull(HELD.takeIf { held }, Admission.Gate("decodes", true, "")), author = "example-large", critic = critic, at = BEGAN)
     private val library = (here + away).associate(::file) + mapOf(
         "ai/${CodePaths.manifest(DECK)}" to CodeCodec.write(CodeManifest(inUse = (here + away).associate { it.name to 1 } + mapOf("missing" to 2, "torn" to 1))),
         "ai/${CodePaths.version(DECK, "torn", 1)}" to "{\"name\":",
-        "ai/${CodeTools.admittedPath(DECK)}" to CodeTools.writeAdmitted(here.associate { CodeTools.hash(CodeCodec.write(it)) to passed(if (it.name == "odds") "example-large" else "another") }),
+        "ai/${CodeTools.admittedPath(DECK)}" to CodeTools.writeAdmitted(here.associate { CodeTools.hash(CodeCodec.write(it)) to passed(if (it.name == "odds") "example-large" else "another", held = it.name == "odds") }),
         "ai/${CodePaths.manifest("deck-field")}" to "{",
     )
 
@@ -83,7 +88,7 @@ object CodeToolScenes {
         "a deck's packages run", decks, DECK, session = chat(), banlists = DeckToolScenes.banlists, files = library,
         calls = badly("code_run", "name" to 4) + listOf(
             ran("odds"), ran("odds", " "), ran("odds", "{\"copies\":2}"), ran("odds", "{\"lines\":70}"), ran("odds", "not JSON"), ran("odds", "{\"wrong\":true}"), ran("reads", "{\"a\":[1,2.5,\"x\"]}"), ran("plain"),
-            ran("sorter"), ran("late"), ran("missing"), ran("torn"), ran("nobody"), ran("Odds"),
+            ran("claims"), ran("claims", "{\"draws\":5}"), ran("claims", "{\"as\":\"odds@1 #0123456789ab\"}"), ran("claims", "{\"as\":\"of the road\"}"), ran("sorter"), ran("late"), ran("missing"), ran("torn"), ran("nobody"), ran("Odds"),
             call("code_run", "name" to "odds", "deck_id" to "deck-field"), call("code_run", "name" to "odds", "deck_id" to "deck-gone"), call("code_run", "name" to "odds", "deck_id" to "open"),
         ),
     )
@@ -115,7 +120,7 @@ object CodeToolScenes {
         calls = badly("code_propose", "name" to 4) + listOf(
             call("code_propose", "path" to "odds.js", "name" to "odds", "kind" to "instrument", "summary" to "The chance."),
             call("world_new", "title" to "A bench"),
-            call("world_write", "path" to "odds.js", "text" to odds), call("world_write", "path" to "odds.test.js", "text" to held), call("world_write", "path" to "empty.js", "text" to " "),
+            call("world_write", "path" to "odds.js", "text" to odds), call("world_write", "path" to "odds.test.js", "text" to held), call("world_write", "path" to "shy.js", "text" to SHY), call("world_write", "path" to "shy.test.js", "text" to held), call("world_write", "path" to "empty.js", "text" to " "),
             call("world_write", "path" to "bare.js", "text" to odds), call("world_write", "path" to "broken.js", "text" to "throw new Error('Broken as it is read.');"), call("world_write", "path" to "long.js", "text" to "// " + "x".repeat(12_000)),
             call("code_propose", "path" to "gone.js", "name" to "odds", "kind" to "instrument", "summary" to "x"),
             call("code_propose", "path" to "odds.js", "name" to "9 lives", "kind" to "instrument", "summary" to "x"), call("code_propose", "path" to "odds.js", "name" to "odds", "kind" to "wish", "summary" to "x"),
@@ -123,7 +128,7 @@ object CodeToolScenes {
             call("code_propose", "path" to "empty.js", "name" to "empty", "kind" to "instrument", "summary" to "x"), call("code_propose", "path" to "long.js", "name" to "long", "kind" to "instrument", "summary" to "x"),
             call("code_propose", "path" to "bare.js", "name" to "bare", "kind" to "instrument", "summary" to "x"), call("code_propose", "path" to "broken.js", "name" to "broken", "kind" to "instrument", "summary" to "x"),
             call("code_propose", "path" to "odds.js", "name" to "odds", "kind" to "instrument", "summary" to "The chance of a card.", "example" to "{\"copies\":2}"),
-            call("code_propose", "path" to "odds.js", "name" to "odds", "kind" to "classifier", "summary" to "Not one."), call("code_list"), call("code_run", "name" to "odds"),
+            call("code_propose", "path" to "odds.js", "name" to "odds", "kind" to "classifier", "summary" to "Not one."), call("code_propose", "path" to "shy.js", "name" to "shy", "kind" to "instrument", "summary" to "The chance, once asked.", "example" to "{\"shy\":true}"), call("code_list"), call("code_run", "name" to "odds"), call("code_run", "name" to "shy"),
         ),
     )
     private val nowhere = Scene(

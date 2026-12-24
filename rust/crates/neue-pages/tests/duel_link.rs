@@ -352,10 +352,17 @@ fn each_link_says_the_code_before_anything_else() {
 fn there_is_one_seat_across_the_table_and_one_link_to_it() {
     let (mut t, _) = seated(duel_wire::OFF);
     assert_eq!(links(), 1);
+    let guest = FAR.with_borrow(|far| far.said[0].clone());
+    guest.take();
     arrives(&mut t);
-    assert_eq!(links(), 1, "whoever else knocks is let go of");
+    arrives(&mut t);
+    assert_eq!(links(), 2, "one more is heard at the door, and whoever knocks after is let go of");
+    // With the code and no seat of its own, it is told so.
+    let other = hello(&t);
+    say(&mut t, &Wire::Hello(other));
+    assert_eq!(words(), rejected("A duel is in play at this table."));
     t.played("lp -100");
-    assert_eq!(update().lines.len(), 1, "and the one who sits there is heard still");
+    assert_eq!(updates(&guest.take()).len(), 1, "and the one who sits there is heard still");
     // No more will come, and one that could not be let in.
     FAR.with_borrow_mut(|far| far.door.as_mut().expect("a table")(Err("the port closed".into())));
     heard(&mut t);
@@ -369,9 +376,60 @@ fn there_is_one_seat_across_the_table_and_one_link_to_it() {
     t.duels(|d, _| d.leave_table());
     assert!(FAR.with_borrow(|far| far.shut.get()), "the table is closed");
     hosts(&mut t);
+    let before = links();
     old.expect("the old door")(Ok((Box::new(()), "192.0.2.9".into())));
     heard(&mut t);
-    assert_eq!(links(), 1);
+    assert_eq!(links(), before);
+}
+
+/// The guest joins again while its old link still stands, as when its network ended with no goodbye.
+#[test]
+fn a_guest_comes_back_over_its_own_old_link_and_nobody_else_does() {
+    let (mut t, token) = seated(duel_wire::OFF);
+    let id = t.duel().game.as_ref().expect("a duel").header.id.clone();
+    let old = FAR.with_borrow(|far| far.said[0].clone());
+    let ask = |t: &Table, token: Option<&str>, by: i32| {
+        Wire::Hello(Hello { token: token.map(str::to_string), secret: secret(t) + by, ..hello(t) })
+    };
+    let in_play = "A duel is in play at this table.";
+    let code = "The code is not this table's.";
+    for (first, why) in [
+        (ask(&t, None, 0), in_play),
+        (ask(&t, Some("another"), 0), in_play),
+        (ask(&t, Some(&token), 1), code),
+        (intent(1, lp(1, -100)), code),
+    ] {
+        arrives(&mut t);
+        let before = t.log();
+        say(&mut t, &first);
+        assert_eq!((words(), t.log()), (rejected(why).to_vec(), before));
+    }
+    assert!(old.take().is_empty(), "the guest hears nothing of them");
+    arrives(&mut t);
+    let back = ask(&t, Some(&token), 0);
+    say(&mut t, &back);
+    let heard = said();
+    assert_eq!((welcomed(&heard).token, updates(&heard).len()), (token, 1));
+    let left: Vec<_> = old.take().iter().map(|w| w.as_ref().map(spelt)).collect();
+    assert_eq!(left, rejected("This seat was taken up again from elsewhere."));
+    assert_eq!(t.duel().game.as_ref().expect("a duel").header.id, id);
+    assert_eq!(t.duel().net.status.as_deref(), Some("Playing Sam over the network"));
+    t.played("lp -100");
+    assert_eq!(update().lines.len(), 1, "it is heard on its new link");
+}
+
+/// A device that has not given the code holds no seat: whoever gives it sits down past it.
+#[test]
+fn a_silent_device_keeps_nobody_from_the_table() {
+    let mut t = hosted();
+    arrives(&mut t);
+    let silent = FAR.with_borrow(|far| far.said[0].clone());
+    arrives(&mut t);
+    let right = hello(&t);
+    say(&mut t, &Wire::Hello(right));
+    assert_eq!(updates(&said()).len(), 1);
+    assert_eq!(silent.take().len(), 2, "told, and let go of");
+    assert_eq!(t.duel().net.peer.as_deref(), Some("Sam"));
 }
 
 /// Wrong codes are counted for the address they come from.

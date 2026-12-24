@@ -36,6 +36,12 @@ out of what it writes, so the port would read its own.
 **Decided.** The switch is proposed as 2.0.0 on both tracks. The week's build is 1.90.n and is never published. A crash's words
 never go in a report. A copied crash is the report, where Kotlin copies the whole trace.
 
+**Ended at every write** (`neue-store/src/ends.rs`). A child process does the first start or the way back and ends itself at a given moment:
+after each folder, copy, date, name and removal, and with half of each file copied. That is 16 moments for the first start and 20 for
+the way back, one start or two ended at each, then one that runs to its end. The data is untouched, one whole copy is kept, and what the
+way back takes the place of is set aside. It is an ordinary test, so `rust.yml` runs it on Windows and both Macs. A power cut, which can lose what the
+system had not yet put on the disk, is not tried by it.
+
 **A data folder that is away** (B550's cousin, at the first start). A folder taken over that is not there stops the start before
 the lock: it says which folder and to bring the drive back, and makes nothing (`start::is_there`). Where the data
 folder is itself the place a drive is mounted on, and the system leaves that place empty, the app opens as for somebody new.

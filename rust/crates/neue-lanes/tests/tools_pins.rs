@@ -67,7 +67,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "../world/apps/DeskWords.kt",
         "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
     ),
-    ("tools::mapper", "AiMapper.kt", "4a46e42681b927b33b78998e9c643f57bee304adaba51ef5dde64ac2d5361409"),
+    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
     (
         "tools::helpers, neue-ai's helper",
         "AiHelpers.kt",
@@ -87,7 +87,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::code, tools::roles, neue-ai's helping (the critic)",
         "AiCodeTools.kt",
-        "9c6d1d5e30f9642f3024f2c91da90f9a8349be158a5bb731e6ede0dc7d6fa7f9",
+        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),

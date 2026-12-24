@@ -115,4 +115,8 @@ object CodeTools {
      */
     fun admittedHere(records: Map<String, Admission>, packageFile: String): Admission? =
         records[hash(packageFile)]?.takeIf { it.passed && !Admit.onNothing(it, CodeCodec.read(packageFile)?.kind) }
+
+    /** Whether a number [packageFile] answers may prove anything on this device: admitted here, and its own number checked. */
+    fun vouchesHere(records: Map<String, Admission>, packageFile: String): Boolean =
+        admittedHere(records, packageFile)?.let(Admit::vouches) == true
 }

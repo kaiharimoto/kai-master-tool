@@ -71,8 +71,8 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | The course study's browser (`browser_*`, `course_frames`, `course_pictures`, `course_page_save`, `watch_video`) | `hunt/duel`, built; read next |
 | `world_app` | `rust-work/r76b`, built; being read |
 | `delegate`, `consult` | `rust-work/r76b`, after the crews |
-| Present's (`present_state`, `present_edit`, `present_view`) | `rust-work/r67c`, on R7.7b |
-| `duel_ladder`, `value_propose`, `match_request`, `match_results` | `rust-work/r713`, with Test scores' own work |
+| Present's (`present_state`, `present_edit`, `present_view`), and `match_request`, `match_results` | `rust-work/r67c`, built; being read |
+| `duel_ladder`, `value_propose` | `rust-work/r713`, with Test scores' own work |
 | Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`) | `rust-work/r62-book` |
 | `tell_claude` | `rust-work/r68a`, with the operator |
 
@@ -133,7 +133,8 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | --- | --- |
 | Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice` |
 | High-resolution art, and a card's *Full screen* | R7.2c, `rust-work/r72a-decks` |
-| Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, the player's guide and the siding guide, Present built and restyled by Ai, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar, writing a card's effect | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
+| Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
+| The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c` |
 | The Mapper's page, the Effects app, saving a puzzle, one more copy on the same hands | R7.5 |
 | The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
 | A course studied, its exam and its copy; a replay added; seminars recorded and written out | R6.7e; recording with `rust-work/r712` |

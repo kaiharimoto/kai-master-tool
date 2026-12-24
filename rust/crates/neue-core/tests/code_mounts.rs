@@ -13,9 +13,10 @@ fn a_package_counts_where_its_exact_file_was_let_in_and_its_numbers_with_it() {
     let short = code_mounts::short(PACKAGE);
     assert_eq!((short.len(), code_tools::hash(PACKAGE).starts_with(&short)), (12, true));
     let code = format!("odds@1#{short}");
-    let admitted = |hash: &str, ok: bool| {
-        format!(r#"{{"{hash}":{{"gates":[{{"name":"tests pass twice","ok":{ok},"words":""}}]}}}}"#)
+    let judged = |hash: &str, ok: bool, words: &str| {
+        format!(r#"{{"{hash}":{{"gates":[{{"name":"checked a second way","ok":{ok},"words":"{words}"}}]}}}}"#)
     };
+    let admitted = |hash: &str, ok: bool| judged(hash, ok, "its number is held to the app's own");
     let proven = format!(
         r#"[{{"entry":"One in three.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"33%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
     );
@@ -40,6 +41,10 @@ fn a_package_counts_where_its_exact_file_was_let_in_and_its_numbers_with_it() {
         ("out of use", deck("{}", PACKAGE, admitted(&own, true))),
         ("a letter of its file changed", deck(r#"{"odds":1}"#, CHANGED, admitted(&own, true))),
         ("refused here", deck(r#"{"odds":1}"#, PACKAGE, admitted(&own, false))),
+        (
+            "let in with no number checked",
+            deck(r#"{"odds":1}"#, PACKAGE, judged(&own, true, "its answer is something else")),
+        ),
         ("let in elsewhere", deck(r#"{"odds":1}"#, PACKAGE, "{}".to_string())),
     ] {
         assert!(code_mounts::mounted("d", &gone).is_empty(), "{why}");

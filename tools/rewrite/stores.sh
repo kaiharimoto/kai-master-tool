@@ -34,6 +34,6 @@ export NEUE_STORES_HOME="$at/home"
 "$root/tools/rewrite/neue-tests.sh" '*EveryStoreTest'
 [ "$only" = no ] || exit 0
 export NEUE_STORES_BACK="$at/back"
-(cd "$root/rust" && cargo test -p neue-host --test every_store)
+(cd "$root/rust" && cargo test -p neue-app --test every_store)
 "$root/tools/rewrite/neue-tests.sh" '*EveryStoreTest.whatTheRustAppLeftIsAllThereAndReads'
 cat "$at/back.said.tsv"

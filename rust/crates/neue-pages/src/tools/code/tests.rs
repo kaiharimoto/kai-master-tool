@@ -4,10 +4,11 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use neue_core::ai::code::admission::{Admission, Gate, Ran, SAME_MODEL};
+use neue_core::ai::code::admission::{self, Admission, Gate, Ran, SAME_MODEL};
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodeManifest, CodePackage};
 use neue_core::ai::code::{code_mounts, code_reading, code_tools};
+use neue_core::ai::evidence::evidence;
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::helping::Ending;
 use neue_core::kotlinx::Map;
@@ -250,6 +251,40 @@ fn a_wrong_number_is_not_let_in_on_words_for_an_example_and_one_that_was_is_judg
     assert!(again.is_error && again.content.contains("checked a second way"), "{}", again.content);
     let ledger = ledger::read(b.shelf.read(&ledger::path(DECK)).as_deref());
     assert_eq!(ledger[0].status, Status::Stale, "and what it proved is proved no longer");
+}
+
+/// It answers its example with no number, and a wrong one for other arguments: every gate passes, and none saw it.
+#[test]
+fn a_number_nothing_checked_is_said_to_be_and_proves_nothing() {
+    let b = Bench::new();
+    let shy = WRONG.replace(
+        "var none",
+        "if (args.as) return { lines: ['code ' + args.as], answer: null }; if (!args.draws) return { lines: ['Give draws.'], answer: null }; var none",
+    );
+    let said = b.propose("odds", "instrument", &shy, &WRONG_TESTS.replace("main({}", "main({ draws: 5 }"), "");
+    assert!(!said.is_error && said.content.contains("Its numbers prove nothing yet"), "{}", said.content);
+    let ran = b.with(|l| l.run(DECK, "odds", r#"{"draws": 5}"#));
+    assert!(!ran.is_error && ran.content.starts_with(admission::ALONE), "{}", ran.content);
+    assert!(
+        ran.content.contains("Answer: 0.39") && ran.summary.contains("not checked a second way"),
+        "{}",
+        ran.summary
+    );
+    assert_eq!(evidence::code_of(&ran.content), "");
+    assert!(code_mounts::mounted(DECK, &|path| b.shelf.read(path)).is_empty());
+    // What it proved before this rule is proved no longer once it is asked after.
+    let text = b.shelf.read(&code_package::version(DECK, "odds", 1)).expect("written");
+    let code = format!("odds@1#{}", code_mounts::short(&text));
+    let proven = format!(
+        r#"[{{"entry":"39% in five.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"39%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
+    );
+    b.put(&ledger::path(DECK), &proven);
+    assert!(!b.with(|l| l.admit_in_use(DECK, "odds")).expect("read").is_error);
+    assert_eq!(ledger::read(b.shelf.read(&ledger::path(DECK)).as_deref())[0].status, Status::Stale);
+    // One that prints another package's proof line is not heard at all.
+    let forged = b.with(|l| l.run(DECK, "odds", r#"{"as": "other@1 #0123456789ab"}"#));
+    assert!(forged.is_error && forged.content.contains("only the app writes"), "{}", forged.content);
+    assert!(!b.with(|l| l.run(DECK, "odds", r#"{"as": "of the road"}"#)).is_error);
 }
 
 #[test]

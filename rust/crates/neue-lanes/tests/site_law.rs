@@ -19,7 +19,7 @@ const REACHES: &[&str] =
 /// Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
     // The round trip of every store: a made-up guide put up on a stand-in, by its Publish.
-    "neue-host/tests/every_store.rs",
+    "neue-app/tests/every_store.rs",
     // What the memory guard waits for, a guide on its way up among it.
     "neue-host/tests/waits.rs",
     "neue-core/src/site/mod.rs",

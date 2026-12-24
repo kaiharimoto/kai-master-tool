@@ -71,8 +71,13 @@ pub(super) fn apply(app: &mut App, row: usize) {
     let Some(p) = p else { return };
     let kept = app.folder.as_ref().and_then(|root| book(root, &p.deck_id)).and_then(|book| book.by_id(&p.id).cloned());
     if kept.as_ref().is_none_or(|kept| kept.state == OPEN) {
-        let said = tools::apply_proposal(app, &p);
-        app.with(|ai: &mut AiState, _| ai.applied.insert(p.id, said));
+        let tools::Decided { made, said } = tools::apply_proposal(app, &p);
+        app.with(|ai: &mut AiState, _| {
+            if made {
+                ai.made.insert(p.id.clone());
+            }
+            ai.applied.insert(p.id, said);
+        });
     }
     app.with(|ai: &mut AiState, _| ai.unsettled = true);
     settle(app);
@@ -116,8 +121,13 @@ pub(super) fn settle(app: &mut App) -> bool {
                 books.push((p.deck_id.clone(), book(root, &p.deck_id)));
             }
             let kept = books.iter().find(|(deck, _)| *deck == p.deck_id).and_then(|(_, book)| book.as_ref());
-            if let Some(kept) = kept.and_then(|book| book.by_id(&p.id)).filter(|kept| **kept != **p) {
-                now.push((row, kept.clone()));
+            let mut stands = kept.and_then(|book| book.by_id(&p.id)).unwrap_or(p).clone();
+            // Made, though its book could not be written: a second press would make it twice.
+            if stands.state == OPEN && ai.made.contains(&p.id) {
+                stands.state = APPLIED.to_string();
+            }
+            if stands != **p {
+                now.push((row, stands));
             }
         }
         let any = !now.is_empty();

@@ -278,7 +278,7 @@ internal object EveryStore {
         put("ai/cache/made-up.txt", "A made-up page.\n", hand)
         put("cli-run/made-up.txt", "made up", hand)
         put("browser/made-up.txt", "made up", hand)
-        put("duel/lines.txt", "draw\ns h2 m3\n", hand)
+        put("duel/lines.txt", "0\tdraw\n0\ts h2 m3", hand)
         put("duel/net/seat-made-up.txt", "a-made-up-seat", hand)
         put("effects/$CARD.js", "// A made-up effect.\n", hand)
         put("fxcache/made-up.txt", "made up", hand)
@@ -338,9 +338,16 @@ internal object EveryStore {
         doc("ai/replays/library.json", ListSerializer(ReplayLibrary.Added.serializer()))
         doc("ai/seminars/$DECK/one.json", Seminar.serializer(), named = mapOf("id" to s("one")))
         doc("ai/crews/made-up/log-$AT.jsonl", CrewEntry.serializer(), line = true)
-        doc("ai/crews/made-up/wrote.json", ListSerializer(CrewWrite.serializer()))
+        doc("ai/crews/made-up/wrote.json", ListSerializer(CrewWrite.serializer()), named = mapOf("state" to s(CrewWrite.PENDING)))
         doc("ai/crewhistory/made-up/one.json", CrewHistory.serializer())
-        doc("ai/schedules.json", ListSerializer(Schedule.serializer()))
+        // One the app may have written: what is no choice of its is read as the strictest there is.
+        doc(
+            "ai/schedules.json", ListSerializer(Schedule.serializer()),
+            named = mapOf(
+                "write" to s("ask"), "outward" to s("off"), "destructive" to s("ask"), "writeEffects" to s("ask"), "asks" to s("wait"),
+                "kind" to s("clock"), "minutes" to JsonPrimitive(60), "planPercent" to JsonPrimitive(0), "dollars" to JsonPrimitive(0.0), "everyMinutes" to JsonPrimitive(120),
+            ),
+        )
         put("ai/run/confirmed.json", """{"made-up":"up"}""", "the core's serializer")
         put("ai/run/routes-seen.json", """{"made-up":{"scout":"up"}}""", "the core's serializer")
         doc("ai/swarm/made-up/campaign.json", Campaign.serializer(), named = id)

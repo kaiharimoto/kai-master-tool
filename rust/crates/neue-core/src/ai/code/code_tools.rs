@@ -138,3 +138,10 @@ pub fn admitted_here<'a>(records: &'a Map<String, Admission>, package_file: &str
         a.passed() && !admission::on_nothing(a, kind().as_deref())
     })
 }
+
+/// `CodeTools.vouchesHere(records, packageFile)`: whether a number it answers may prove anything on this device: admitted here,
+/// and its own number checked.
+#[must_use]
+pub fn vouches_here(records: &Map<String, Admission>, package_file: &str) -> bool {
+    admitted_here(records, package_file).is_some_and(admission::vouches)
+}

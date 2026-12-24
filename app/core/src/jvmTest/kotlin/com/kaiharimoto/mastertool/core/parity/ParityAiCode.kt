@@ -107,11 +107,18 @@ internal object ParityAiCode {
             val r = files.associate { CodeTools.hash(it) to old[0] }
             listOf(r.keys.toList(), CodeTools.writeAdmitted(r), files.map { CodeTools.hash(it) }, files.map { f -> CodeTools.admittedHere(r, f)?.let(::text) })
         }
+        // Its number proves something only where its own example's was checked: never on any other gate's word, nor a refused one's.
+        val own = "its number is held to the app's own"
+        val may = old + listOf(judged("tests are real" to own), judged(Admit.EXAMPLE to "", twice to own), Admission(listOf(Admission.Gate(twice, true, own), Admission.Gate("its output decodes", false, ""))), Admission(emptyList()))
+        a.ask("whether its numbers may prove anything", "vouches", "of" to may.map(::text)) { may.map(Admit::vouches) }
+        a.ask("whether they may on this device", "vouches here", "of" to may.map(::text), "files" to files) {
+            may.map { m -> files.map { CodeTools.vouchesHere(mapOf(CodeTools.hash(files[0]) to m, CodeTools.hash(files[1]) to m), it) } }
+        }
         val both = listOf(gates(true), gates(true, false), Admission(emptyList()), gates(true).copy(author = "m1", critic = "m1"), gates(true).copy(author = " ", critic = " "), gates(true).copy(author = "m1", critic = "m2"), gates(true).copy(author = "m1"))
         a.ask("whether it passed, and who judged it", "passed", "of" to both.map(::text)) { both.map { listOf(it.passed, it.sameModel, it.sameModelWords) } }
         a.ask("the fixed words and numbers", "fixed") {
             listOf(
-                CodePackage.KINDS, CodePaths.FOLDER, Admission.SAME_MODEL, Admit.EXAMPLE, Admit.REFERENCES, Admit.MUTANTS_DESK, Admit.MUTANTS_PHONE, Admit.BUDGET_DESK_MS, Admit.BUDGET_PHONE_MS,
+                CodePackage.KINDS, CodePaths.FOLDER, Admission.SAME_MODEL, Admit.EXAMPLE, Admit.ALONE, Admit.REFERENCES, Admit.MUTANTS_DESK, Admit.MUTANTS_PHONE, Admit.BUDGET_DESK_MS, Admit.BUDGET_PHONE_MS,
                 CodeCritic.TOOL, CodeCritic.GATE, CodeCritic.MAX, PackageHarness.SEED, AgentRecipe.PREFIX, AgentRecipe.MOST_STEPS, AgentRecipe.ALLOW, Roles.TALK, PriorPackage.MOST,
                 Mutants.COMPARISON, Mutants.BOUND, Mutants.LOGIC, Mutants.CONSTANT, Mutants.BRANCH, Mutants.RETURN, GoldfishCodec.EXAMPLE, GoldfishCodec.MOST_CONDITIONS,
             )
