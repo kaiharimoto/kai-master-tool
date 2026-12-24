@@ -38,6 +38,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -96,6 +97,10 @@ public final class NeueActivity extends GameActivity {
     static final int LET_GO = 16;
     static final int READ = 17;
     static final int HUSH = 18;
+    /** A take's camera, microphone and encoder ({@link Takes}). */
+    static final int TAKES = 19;
+    /** A video to the share sheet: its name, and where it is. */
+    static final int SHARE_VIDEO = 20;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -141,6 +146,8 @@ public final class NeueActivity extends GameActivity {
     private Tilt tilt;
     /** The phone's recogniser and its voice. */
     private Hearing hearing;
+    /** What a take is recorded with. */
+    private Takes takes;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
@@ -174,6 +181,8 @@ public final class NeueActivity extends GameActivity {
         microphone = registerForActivityResult(new ActivityResultContracts.RequestPermission(),
                 allowed -> hearing.allowed(allowed));
         hearing = new Hearing(this, () -> microphone.launch(Manifest.permission.RECORD_AUDIO));
+        takes = new Takes(this, registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                allowed -> takes.allowed(allowed)));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -297,6 +306,9 @@ public final class NeueActivity extends GameActivity {
     protected void onDestroy() {
         if (hearing != null) {
             hearing.close();
+        }
+        if (takes != null) {
+            takes.close();
         }
         super.onDestroy();
     }
@@ -472,6 +484,12 @@ public final class NeueActivity extends GameActivity {
                     case HUSH:
                         hearing.hush();
                         break;
+                    case TAKES:
+                        takes.ask(first, second);
+                        break;
+                    case SHARE_VIDEO:
+                        off(() -> shareVideo(first, new File(second)));
+                        break;
                     case COPY:
                         clipboard().setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
                         Rust.answered(COPY, DONE, second, "");
@@ -605,6 +623,40 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(SHARE_FILE, DONE, name, uri.toString());
         } catch (Exception e) {
             Rust.answered(SHARE_FILE, FAILED, name, e.toString());
+        }
+    }
+
+    /** A take's video to the share sheet ({@code deliverCopy}): a copy of it, made off the main thread, for it is large. */
+    private void shareVideo(String name, File from) {
+        try {
+            File shared = new File(getCacheDir(), "shared");
+            if (!shared.isDirectory() && !shared.mkdirs()) {
+                throw new IOException("cannot make " + shared);
+            }
+            File file = new File(shared, name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "));
+            try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(file)) {
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, read);
+                }
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("video/mp4");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_TITLE, name);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(Intent.createChooser(send, name));
+                    Rust.answered(SHARE_VIDEO, DONE, name, "");
+                } catch (RuntimeException e) {
+                    Rust.answered(SHARE_VIDEO, FAILED, name, "nothing here can take a video");
+                }
+            });
+        } catch (Exception e) {
+            Rust.answered(SHARE_VIDEO, FAILED, name, e.toString());
         }
     }
 

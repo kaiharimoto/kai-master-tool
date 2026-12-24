@@ -8,6 +8,7 @@
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`voice`]: what the phone's recogniser and voice are asked, and what they tell (R7.12).
+//! - [`takes`]: the phone's camera, microphone and encoder, which a take is made with (R7.7d).
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
@@ -18,6 +19,7 @@ pub mod buttons;
 pub mod keys;
 pub mod lean;
 pub mod panics;
+pub mod takes;
 pub mod text;
 pub mod voice;
 pub mod whose;

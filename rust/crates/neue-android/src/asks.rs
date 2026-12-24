@@ -4,6 +4,7 @@
 //! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
 //! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
 
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use android_activity::AndroidApp;
@@ -49,6 +50,10 @@ pub mod what {
     pub const COPY: i32 = 12;
     /// The words on the clipboard, for the field that has the keys. They are never said in the log.
     pub const WORDS: i32 = 13;
+    /// A take's camera, microphone or encoder, after `voice::what`'s: what `neue_takes::phone` asks.
+    pub const TAKES: i32 = 19;
+    /// A video to the share sheet: its name, and where it is.
+    pub const SHARE_VIDEO: i32 = 20;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -165,13 +170,16 @@ impl Asks {
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
                 Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::KeepFile { name, from } => match from.to_str() {
+                    Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
+                    None => host.app.note(format!("{name} could not be shared")),
+                },
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 // A picture's bytes have no way through Java yet: words alone do.
                 Ask::ChoosePicture
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
-                | Ask::KeepFile { .. }
                 | Ask::ChooseTalk
                 | Ask::ChooseBackup
                 | Ask::ChooseArt
@@ -182,9 +190,12 @@ impl Asks {
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
                             "Saving a backup elsewhere"
                         }
-                        Ask::KeepDocument { name, .. } if !name.ends_with(".pdf") => "Saving a file elsewhere",
+                        Ask::KeepDocument { name, .. }
+                            if Path::new(name).extension().is_none_or(|kind| kind != "pdf") =>
+                        {
+                            "Saving a file elsewhere"
+                        }
                         Ask::KeepDocument { .. } => "Saving a document",
-                        Ask::KeepFile { .. } => "Sharing a video",
                         Ask::ChooseTalk => "Choosing a presentation's file",
                         Ask::ChooseBackup => "Choosing a backup's file",
                         Ask::ChooseFindings => "Choosing a file of findings",
@@ -219,10 +230,7 @@ impl Asks {
         match answer {
             Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => {
                 let asked = ended == outcome::DONE;
-                say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
-                if !text.is_empty() {
-                    say(ASK, &format!("shortcut: {text}"));
-                }
+                say(ASK, &format!("shortcut: {} {text}", if asked { "the launcher was asked" } else { "not asked" }));
                 host.pinned(asked);
             }
             Answer::Ended { ask: what::COPY, outcome: ended, name, text } => {
@@ -233,6 +241,9 @@ impl Asks {
                     true => host.app.note(name),
                     false => host.app.note(format!("It could not be copied: {text}")),
                 }
+            }
+            Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
+                video_shared(host, ended == outcome::DONE, &name, &text);
             }
             Answer::Ended { ask: what::WORDS, outcome: ended, text, .. } => {
                 say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
@@ -319,6 +330,14 @@ impl Asks {
     }
 }
 
+/// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.
+fn video_shared(host: &mut Host, shared: bool, name: &str, why: &str) {
+    say(ASK, &format!("video: {}", if shared { "to the share sheet" } else { why }));
+    if !shared {
+        host.app.note(format!("{name} could not be shared: {why}"));
+    }
+}
+
 /// What an ask is, in a word for the log.
 fn source(what: i32) -> &'static str {
     match what {
@@ -335,6 +354,8 @@ fn source(what: i32) -> &'static str {
         what::BROWSE => "page",
         what::COPY => "copy",
         what::WORDS => "clipboard",
+        what::TAKES => "a take's",
+        what::SHARE_VIDEO => "video",
         crate::voice::what::LISTEN => "listen",
         crate::voice::what::STOP => "stop listening",
         crate::voice::what::LET_GO => "let go of the microphone",

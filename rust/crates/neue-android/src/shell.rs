@@ -51,7 +51,7 @@ use crate::log::{
     say_walk,
 };
 use crate::panics::Provoked;
-use crate::{crashes, keys, platform, text, voice};
+use crate::{crashes, keys, platform, takes, text, voice};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -273,6 +273,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     let (phone, system) = voice::phone();
     phone.0.woken_by(platform::wake);
     neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));
+    // The camera, the microphone and the encoder a take is made with.
+    takes::phone().woken_by(platform::wake);
+    neue_pages::present::takes::recorded_with(&mut host.app, Arc::new(takes::device()));
     if let Some(root) = root {
         keep_match(host, root);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
@@ -377,7 +380,10 @@ impl Shell {
                 self.host.set_focused(false);
                 say(LIFE, "focus lost");
             }
-            MainEvent::Start => say(LIFE, "started"),
+            MainEvent::Start => {
+                neue_pages::present::takes::in_sight(&mut self.host.app);
+                say(LIFE, "started");
+            }
             MainEvent::Resume { .. } => say(LIFE, "resumed"),
             MainEvent::Pause => say(LIFE, "paused"),
             MainEvent::Stop => {
@@ -387,7 +393,7 @@ impl Shell {
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
-                self.host.closing();
+                self.host.out_of_sight();
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
@@ -829,6 +835,9 @@ impl Shell {
         // What a listening or a reading asked of Java from its own thread, which only this one may ask.
         for asked in voice::phone().0.0.take() {
             asks::ask(&self.app, asked.what, &asked.first, &asked.second);
+        }
+        for (first, second) in takes::phone().take() {
+            asks::ask(&self.app, what::TAKES, &first, &second);
         }
         // Nothing is asked of the screen before the form is known.
         if self.target.is_some() && self.host.window().is_some() {

@@ -328,6 +328,22 @@ fn a_take_deleted_or_an_app_closed_ends_its_video() {
 }
 
 #[test]
+fn a_video_goes_on_while_a_phone_is_put_away() {
+    let mut t = table(false);
+    let own = bench(&t);
+    let take = t.taken(2_000, &[]);
+    own.stalls.store(true, Ordering::SeqCst);
+    t.press("Render");
+    t.until("begun", |_| own.shape.lock().expect("free").is_some());
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    assert!(t.takes().rendering.is_some());
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    own.stalls.store(false, Ordering::SeqCst);
+    rendered(&mut t);
+    assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
+}
+
+#[test]
 fn a_half_made_video_is_swept_away_at_the_next_start() {
     let mut t = table(false);
     let take = t.taken(2_000, &[]);

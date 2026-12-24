@@ -34,7 +34,7 @@ pub trait Capture: Send + Sync {
     /// # Errors
     ///
     /// Why it could not be begun.
-    fn microphone(&self, name: Option<&str>, woken: Woken) -> Result<Microphone, String>;
+    fn microphone(&self, name: Option<&str>, woken: Woken, wanted: &dyn Fn() -> bool) -> Result<Microphone, String>;
 
     /// What makes a take's video here, where something does (`TakeVideo.canRender`).
     fn studio(&self) -> Option<Arc<dyn Studio>> {
@@ -76,7 +76,7 @@ impl Capture for Desk {
         self.ears.names()
     }
 
-    fn microphone(&self, name: Option<&str>, woken: Woken) -> Result<Microphone, String> {
+    fn microphone(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         Microphone::new(self.ears.listen(name), woken).map_err(|why| why.to_string())
     }
 

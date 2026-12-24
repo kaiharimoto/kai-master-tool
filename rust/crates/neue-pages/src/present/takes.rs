@@ -125,10 +125,6 @@ enum Done {
     Measured(String, Files),
     /// Words to be put on the clipboard, and what is said then.
     Copied(String, &'static str),
-    /// The cameras there are, or why they cannot be said.
-    Cameras(Result<Vec<String>, String>),
-    /// The microphones.
-    Microphones(Vec<String>),
     /// Something that failed, in words.
     Failed(String),
     /// The room left, asked while a take records.
@@ -169,6 +165,8 @@ pub struct Devices {
     /// Why none is.
     pub ear_problem: Option<String>,
     opening: Option<Work<Result<Microphone, String>>>,
+    /// Both looked for.
+    lists: Vec<Work<Listed>>,
     /// The camera and the microphone last asked for, by what the settings call them. One that fails is not asked for again.
     asked: (Wish, Wish),
     /// What was last drawn of them.
@@ -176,7 +174,27 @@ pub struct Devices {
     held: Weak<()>,
 }
 
+/// What there is to choose from.
+enum Listed {
+    Cameras(Result<Vec<String>, String>),
+    Microphones(Vec<String>),
+}
+
 impl Devices {
+    /// The names that came taken in. Whether any did.
+    fn listed(&mut self) -> bool {
+        let mut came = false;
+        for work in std::mem::take(&mut self.lists) {
+            match work.next() {
+                None => self.lists.push(work),
+                Some(Came::Found(Listed::Cameras(names))) => (self.cameras, came) = (Some(names), true),
+                Some(Came::Found(Listed::Microphones(names))) => (self.microphones, came) = (Some(names), true),
+                Some(Came::Died(_) | Came::Over) => {}
+            }
+        }
+        came
+    }
+
     /// How loud it is, in hundredths; none until the microphone is open.
     pub fn level(&self) -> Option<i32> {
         self.ear.as_ref().filter(|ear| ear.open()).map(|ear| (ear.level() * 100.0) as i32)
@@ -275,6 +293,8 @@ pub struct Takes {
     pub asked_for: Option<String>,
     /// The devices being chosen, while they are.
     pub devices: Option<Devices>,
+    /// Whether the app is out of sight, where it opens nothing.
+    away: bool,
 }
 
 impl Held for Takes {
@@ -299,6 +319,7 @@ impl Held for Takes {
             made: 0,
             asked_for: None,
             devices: None,
+            away: false,
         }
     }
 }
@@ -677,17 +698,26 @@ impl Takes {
 pub fn choose_devices(app: &mut App) -> Rc<()> {
     let token = Rc::new(());
     app.with(|takes: &mut Takes, app| {
-        takes.devices = Some(Devices { held: Rc::downgrade(&token), ..Devices::default() });
-        let Some(capture) = takes.capture.clone() else { return };
-        let (cameras, microphones) = (Arc::clone(&capture), capture);
-        takes.begin(app, "the cameras", move || Some(Done::Cameras(cameras.cameras(&|| true))));
-        takes.begin(app, "the microphones", move || Some(Done::Microphones(microphones.microphones())));
+        let mut lists = Vec::new();
+        if let Some(capture) = takes.capture.clone() {
+            let (cameras, microphones) = (Arc::clone(&capture), capture);
+            lists.extend(Work::begin("the cameras", app.waker.clone(), move |asked, tell| {
+                tell.say(Listed::Cameras(cameras.cameras(&|| !asked.stopped())));
+            }));
+            lists.extend(Work::begin("the microphones", app.waker.clone(), move |_, tell| {
+                tell.say(Listed::Microphones(microphones.microphones()));
+            }));
+        }
+        takes.devices = Some(Devices { held: Rc::downgrade(&token), lists, ..Devices::default() });
     });
     token
 }
 
 /// The devices chosen opened to be seen and heard, and let go of when nobody chooses any more. Whether anything drawn changed.
 fn follow_devices(takes: &mut Takes, app: &App) -> bool {
+    if takes.away {
+        return false;
+    }
     let Some(mut own) = takes.devices.take() else { return false };
     if own.held.strong_count() == 0 {
         takes.release_camera(app, "setup");
@@ -697,6 +727,7 @@ fn follow_devices(takes: &mut Takes, app: &App) -> bool {
         });
         return true;
     }
+    let listed = own.listed();
     let prefs = &app.settings().record;
     let some = matches!(&own.cameras, Some(Ok(names)) if !names.is_empty());
     let camera = Wish::of(prefs.camera.as_ref(), some);
@@ -706,12 +737,13 @@ fn follow_devices(takes: &mut Takes, app: &App) -> bool {
     }
     let some = own.microphones.as_ref().is_some_and(|names| !names.is_empty()) && !prefs.muted;
     let ear = Wish::of(prefs.microphone.as_ref(), some);
-    let mut changed = own.asked.1 != ear;
-    if changed {
+    let other = own.asked.1 != ear;
+    let mut changed = listed || other;
+    if other {
         own.asked.1.clone_from(&ear);
         own.ear_problem = None;
         let (old, waker, capture) = ((own.ear.take(), own.opening.take()), app.waker.clone(), takes.capture.clone());
-        let opens = Work::begin("a microphone opens", app.waker.clone(), move |_, tell| {
+        let opens = Work::begin("a microphone opens", app.waker.clone(), move |asked, tell| {
             drop(old);
             let name = match &ear {
                 Wish::None => return,
@@ -719,7 +751,7 @@ fn follow_devices(takes: &mut Takes, app: &App) -> bool {
                 Wish::Named(name) => Some(name.as_str()),
             };
             if let Some(capture) = capture {
-                tell.say(capture.microphone(name, Arc::new(move || waker.wake())));
+                tell.say(capture.microphone(name, Arc::new(move || waker.wake()), &|| !asked.stopped()));
             }
         });
         match opens {
@@ -841,7 +873,7 @@ fn begun(
     let mut microphone = None;
     if !prefs.muted {
         let waker = waker.clone();
-        microphone = capture.microphone(prefs.microphone.as_deref(), Arc::new(move || waker.wake())).ok();
+        microphone = capture.microphone(prefs.microphone.as_deref(), Arc::new(move || waker.wake()), wanted).ok();
         let since = Instant::now();
         let opens = |one: &Microphone| !one.open() && one.error().is_none();
         while microphone.as_ref().is_some_and(opens) && since.elapsed().as_millis() < OPENS_MS && wanted() {
@@ -1076,16 +1108,6 @@ impl Takes {
             }
             Done::Measured(id, files) => _ = self.files.insert(id, files),
             Done::Copied(text, said) => app.asked.push(Ask::Copy { text, said: said.into() }),
-            Done::Cameras(names) => {
-                if let Some(devices) = &mut self.devices {
-                    devices.cameras = Some(names);
-                }
-            }
-            Done::Microphones(names) => {
-                if let Some(devices) = &mut self.devices {
-                    devices.microphones = Some(names);
-                }
-            }
             Done::Kept(Ok(kept), then_show) => {
                 let (take, files) = *kept;
                 self.files.insert(take.id.clone(), files);
@@ -1181,18 +1203,51 @@ impl Takes {
 
 /// The app ends: a take under way is kept, and whatever was being written is written, before this returns.
 pub fn closing(app: &mut App) {
+    if app.held::<Takes>().is_some() {
+        app.with(|takes: &mut Takes, _| {
+            // A video that is not whole is none.
+            if let Some(over) = takes.rendering.take().map(Rendering::over) {
+                over();
+            }
+        });
+        out_of_sight(app);
+    }
+}
+
+/// The app out of sight on a phone: a take being recorded is over and kept, and the camera and the microphone are let go of,
+/// which no app may use from there. A video being made goes on.
+pub fn out_of_sight(app: &mut App) {
     if app.held::<Takes>().is_none() {
         return;
     }
     stop(app, false);
-    app.with(|takes: &mut Takes, _| {
-        // A video that is not whole is none.
-        if let Some(over) = takes.rendering.take().map(Rendering::over) {
-            over();
-        }
+    app.with(|takes: &mut Takes, app| {
+        let mut notes = Vec::new();
         for work in std::mem::take(&mut takes.busy) {
-            while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
+            while let Came::Found(done) = work.wait() {
+                takes.did(app, done, &mut notes);
+            }
         }
-        (takes.opening, takes.camera, takes.devices) = (None, None, None);
+        for note in notes {
+            app.notes.say(note);
+        }
+        (takes.opening, takes.camera, takes.away) = (None, None, true);
+        if let Some(own) = &mut takes.devices {
+            (own.ear, own.opening, own.asked) = (None, None, Default::default());
+        }
+    });
+}
+
+/// The app in sight again: the camera is opened for whoever still shows it, and the devices being chosen are.
+pub fn in_sight(app: &mut App) {
+    if app.held::<Takes>().is_none_or(|takes| !takes.away) {
+        return;
+    }
+    app.with(|takes: &mut Takes, app| {
+        takes.away = false;
+        if let Some(user) = takes.users.first().copied() {
+            let name = takes.camera_name.clone();
+            takes.want_camera(app, user, name.as_deref());
+        }
     });
 }

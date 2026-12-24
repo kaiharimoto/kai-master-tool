@@ -841,6 +841,16 @@ pub fn follow(app: &mut App) -> bool {
 /// The app ends: the last edit is in its file before this returns.
 pub fn closing(app: &mut App) {
     super::takes::closing(app);
+    flushed(app);
+}
+
+/// The app is out of sight on a phone, and may never be seen again.
+pub fn out_of_sight(app: &mut App) {
+    super::takes::out_of_sight(app);
+    flushed(app);
+}
+
+fn flushed(app: &mut App) {
     if app.held::<Presentations>().is_some() {
         app.with(|present: &mut Presentations, _| present.flush_now());
     }

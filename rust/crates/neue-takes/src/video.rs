@@ -21,6 +21,12 @@ use crate::store::Store;
 /// What makes videos on a system, and reads a take's camera back for them. Each of these takes as long as it takes, on a thread of
 /// the caller's, and ends within a tenth of a second or so once it is no longer `wanted`.
 pub trait Studio: Send + Sync {
+    /// How large the video is made here, that is to be `size`: no larger, and even both ways.
+    fn size(&self, size: (i32, i32), wanted: &dyn Fn() -> bool) -> (i32, i32) {
+        let _ = wanted;
+        size
+    }
+
     /// The camera of `take` in `store`, to be read from its start, or none where it has none.
     ///
     /// # Errors
@@ -88,7 +94,7 @@ impl Studio for Cutting {
 /// How long an encoder is given to show that it opens.
 const OPENS: Duration = Duration::from_secs(20);
 /// How long the program may take over what it was last given, a picture or the video's end, before it is said to hang.
-const HANGS: Duration = Duration::from_mins(2);
+pub(crate) const HANGS: Duration = Duration::from_mins(2);
 
 /// What a video is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

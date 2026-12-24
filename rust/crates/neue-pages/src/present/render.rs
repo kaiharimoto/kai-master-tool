@@ -274,11 +274,12 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
     let (take, store, wanted) = (&order.take, &order.store, || !asked.stopped());
     let p = store.frozen(take).ok_or("the presentation kept with it could not be read")?;
     let (p, total) = (Arc::new(p), render_plan::frames(take, take.fps));
-    let shape = Shape { size: order.size, fps: take.fps, frames: total };
+    let size = order.studio.size(order.size, &wanted);
+    let shape = Shape { size, fps: take.fps, frames: total };
     if total <= 0 || shape.fps <= 0 {
         return Err("nothing of this take was kept".into());
     }
-    let mut stage = Stage::new(&p, order.size)?;
+    let mut stage = Stage::new(&p, size)?;
     tell.say(Told::Far(Progress { total, stage: "Getting the art ready".into(), ..Progress::default() }));
     let arts = p.deck.as_ref().map_or_else(Vec::new, |deck| deck.arts.0.clone());
     let cards = stage.wants(take).into_iter().map(|id| (id, stand::printed(&arts, id)));
@@ -306,7 +307,7 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
     let place = |file: &str| store.place(&take.presentation_id, &take.id, file);
     let sound = take.audio.as_deref().filter(|file| store.size_of(take, file).is_some()).map(place).transpose()?;
     let (mut video, codec) = order.studio.video(&place(HALF)?, &shape, sound.as_deref(), &wanted)?;
-    let info = ImageInfo::new(order.size, ColorType::BGRA8888, AlphaType::Premul, None);
+    let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).ok_or("there is no room to draw it")?;
     let walk = render_plan::walk(take, take.fps, Cursor::new(0, 0)).map_err(|_| "it has no frames a second")?;
     let (begun, mut camera, mut last) = (Instant::now(), None, None::<(TakeState, i64)>);
@@ -329,7 +330,7 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
             held.faces.frame();
             // By way of a picture, as a window's are: Skia folds a picture's layers, and one drawn at once is a step of a colour off.
             let mut recorder = PictureRecorder::new();
-            let bounds = skia_safe::Rect::from_wh(order.size.0 as f32, order.size.1 as f32);
+            let bounds = skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32);
             stage.draw(recorder.begin_recording(bounds, false), &held, camera.as_ref(), frame.at_ms);
             let picture = recorder.finish_recording_as_picture(None).ok_or("a frame could not be drawn")?;
             surface.canvas().draw_picture(&picture, None, None);

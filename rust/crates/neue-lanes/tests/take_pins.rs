@@ -157,6 +157,76 @@ const PINS: &[(&str, &str, &[&str])] = &[
             r#"error("No video encoder would open here: ${tried.joinToString("; ")}")"#,
         ],
     ),
+    (
+        "androidMain",
+        "platform/Capture.android.kt",
+        &[
+            r#"error = "The camera was not allowed. Allow it in Settings › Apps › Neue Master Tool › Permissions to record yourself.""#,
+            r#"error = "The microphone was not allowed: takes record without sound. Allow it in Settings › Apps › Neue Master Tool › Permissions.""#,
+            "type = mime",
+        ],
+    ),
+    (
+        "androidMain",
+        "present/record/AndroidCameras.kt",
+        &[
+            "const val QUALITY = 82",
+            "val SIZE = Size(1280, 720)",
+            ".setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)",
+            ".setOutputImageRotationEnabled(true)",
+            ".setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)",
+            ".setResolutionStrategy(ResolutionStrategy(SIZE, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))",
+            r#"CameraSelector.LENS_FACING_FRONT -> "Front camera""#,
+            r#"CameraSelector.LENS_FACING_BACK -> "Back camera""#,
+            r#"else -> "External camera""#,
+            r#"(if (n == 1) base else "$base $n") to info"#,
+            r#"CameraState.ERROR_CAMERA_IN_USE -> "Another app is using the camera""#,
+            r#"CameraState.ERROR_MAX_CAMERAS_IN_USE -> "Too many cameras are open: close the other app using one""#,
+            r#"CameraState.ERROR_CAMERA_DISABLED -> "The camera is turned off on this device (its privacy setting, or the device's policy)""#,
+            r#"CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "Do Not Disturb keeps the camera closed""#,
+            r#"CameraState.ERROR_STREAM_CONFIG -> "The camera could not give pictures of this size""#,
+            r#"CameraState.ERROR_OTHER_RECOVERABLE_ERROR -> "The camera stopped for a moment; it comes back by itself""#,
+        ],
+    ),
+    (
+        "androidMain",
+        "present/record/PhoneMic.kt",
+        &[
+            r#"const val BUILT_IN = "This device's microphone""#,
+            "private val RATES = listOf(48_000, 44_100)",
+            "private fun recordable(type: Int) = type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_USB_DEVICE ||",
+            "AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(least * 2, rate / 5 * 2))",
+            "val buffer = ByteArray(rate / 25 * 2)",
+            r#""${d.productName?.toString()?.trim().orEmpty().ifBlank { "Microphone" }} · $kind" to d"#,
+        ],
+    ),
+    (
+        "androidMain",
+        "present/record/PhoneEncoder.kt",
+        &[
+            "val pts = n * 1_000_000L / fps",
+            "val endUs = frames * 1_000_000L / fps",
+            "private const val STALL_NS = 10_000_000_000L",
+            "for ((w, h) in listOf(wanted, 1280 to 720, 960 to 540, 640 to 360)) {",
+            ".sortedBy { info -> if (Build.VERSION.SDK_INT >= 29 && info.isHardwareAccelerated) 0 else 1 }",
+            "setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)",
+            "setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)",
+            "setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)",
+            "setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)",
+            "setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)",
+            "setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)",
+            "codec.releaseOutputBuffer(index, false)",
+        ],
+    ),
+    (
+        "androidMain",
+        "present/record/PhoneRender.kt",
+        &[
+            "val (w, h) = withContext(Dispatchers.Default) { PhoneEncoder.size(request.width, request.height) }",
+            "request.take.camera?.let { File(request.dir, it) }?.takeIf { it.isFile && it.length() > 0 && CameraFrames.isFrames(it) }",
+            "s?.let { enc.sound(it.take(RenderPlan.samplesThrough(f.n, fps, it.rate))) }",
+        ],
+    ),
 ];
 
 #[test]
@@ -174,5 +244,5 @@ fn the_kotlin_lines_recording_follows_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 97, "pinned lines were lost: {held}");
+    assert!(held >= 134, "pinned lines were lost: {held}");
 }

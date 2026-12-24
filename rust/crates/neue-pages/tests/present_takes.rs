@@ -389,3 +389,43 @@ fn a_camera_that_is_refused_is_said_and_not_asked_for_again_and_again() {
     t.pass(1_000);
     assert_eq!(t.devices.asked.lock().expect("free").len(), 1);
 }
+
+#[test]
+fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
+    let mut t = table(true);
+    t.window.key("f5");
+    t.record();
+    t.until("both open", |t| t.held() == (1, 1));
+    t.pass(2_500);
+    let app = &mut t.window.hands.app;
+    neue_pages::present::holder::out_of_sight(app);
+    assert_eq!(t.held(), (0, 0), "nothing is held where it may not be used");
+    t.pass(1_000);
+    assert_eq!(t.held(), (0, 0));
+    assert!(t.says("Take 1 kept: 0:02. Render it from Takes"), "{:?}", t.window.said());
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    // The show is where it was, with the camera in it.
+    t.until("the camera again", |t| t.held() == (1, 0));
+    let takes = t.kept();
+    assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 2_500, true));
+    t.window.key("escape");
+    t.until("the camera let go of", |t| t.held() == (0, 0));
+    // Nobody shows it now, so a phone seen again opens nothing.
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    t.pass(500);
+    assert_eq!(t.held(), (0, 0));
+}
+
+#[test]
+fn the_devices_being_chosen_are_opened_again_when_a_phone_is_seen_again() {
+    let mut t = table(true);
+    t.window.click("present:bar:ways");
+    t.window.click("menu:ways:devices");
+    t.until("both open", |t| t.held() == (1, 1) && t.says("Speak:"));
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    t.pass(500);
+    assert_eq!(t.held(), (0, 0));
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    t.until("both again", |t| t.held() == (1, 1));
+}

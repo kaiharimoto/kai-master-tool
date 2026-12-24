@@ -864,6 +864,14 @@ impl Host {
         self.keep_settings();
     }
 
+    /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
+    /// and a take being recorded is kept as it stands. A video being made goes on for as long as the phone lets it.
+    pub fn out_of_sight(&mut self) {
+        world::keep(&mut self.app);
+        present::holder::out_of_sight(&mut self.app);
+        self.keep_settings();
+    }
+
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,
     /// as Kotlin's writes them.
     /// A settings document this

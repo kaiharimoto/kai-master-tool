@@ -20,6 +20,8 @@ pub enum Next {
     Picture(Vec<u8>),
     /// Nothing yet.
     Waiting,
+    /// Nothing for now, and why: it may come back by itself.
+    Stalls(String),
     /// There will be no more, and why.
     Gone(String),
 }
@@ -164,6 +166,11 @@ impl Shared {
                     woken();
                 }
                 Next::Waiting => {}
+                Next::Stalls(why) => {
+                    stalled = true;
+                    self.say(Some(why));
+                    woken();
+                }
                 Next::Gone(why) => {
                     self.say(Some(format!("The camera stopped: {why}")));
                     woken();

@@ -47,7 +47,7 @@ impl Capture for NoDevices {
         Vec::new()
     }
 
-    fn microphone(&self, _: Option<&str>, _: Woken) -> Result<Microphone, String> {
+    fn microphone(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         Err("No microphone was found".into())
     }
 }
@@ -256,7 +256,7 @@ impl Capture for Still {
         vec!["Silence".into()]
     }
 
-    fn microphone(&self, _: Option<&str>, woken: Woken) -> Result<Microphone, String> {
+    fn microphone(&self, _: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         Microphone::new(microphone::silent(), woken).map_err(|why| why.to_string())
     }
 }

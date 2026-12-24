@@ -52,7 +52,7 @@ The brief: `docs/harness/briefs/r77b.md`. Reviewer improve-a, by the lead's word
 
 **Done**
 1. A slide drawn: `neue-pages/src/present/paint/`, `pictures.rs`, `type_check.rs`. Held to Kotlin's own pictures of a made-up
-   presentation (`fixtures/ui/present/kinds.json`, `SlideKindsPicturesTest`, `NEUE_SLIDES_WRITE=1`) in `tests/slides.rs`: at most
+   presentation (`fixtures/ui/present/kinds.json`, `SlideKindsPicturesTest`, `NEUE_SLIDES_WRITE=1`) in `tests/present_slides.rs`: at most
    two levels a point apart, in every theme.
 2. The holder: `files.rs`, `holder.rs`, `module_data.rs`. Written 400 ms after the last edit on a thread, and before the app
    closes or leaves a phone's screen.
@@ -167,5 +167,32 @@ loses is silence (`InStep`). A made-up hour stays within 16 ms after its first s
 - A camera that is wanted for a take is said to be missing as the take begins, once, and the take goes on.
 - Kotlin's shot `countdown` is drawn too late by the studio: it shows a take that already records. It is no reference for the count.
 
-**Next**: the Takes dialog and Camera and microphone (`fixtures/ui/takes/shots.json`; the nine are drawn, not committed yet); a take
-the app ended on, offered at the next start; then the render (Kotlin's `camera.mkv` read too) and Android.
+**The dialogs and the takes' list** (`src/pages/present/{taken,devices}.rs`): nine windows against the studio's (`fixtures/ui/takes/`,
+`tests/present_takes_shots.rs`). A take the app ended on is offered once at the next start (`Store::cut_off`).
+
+**The render**: `neue-pages/src/present/render.rs` draws every frame with the presenter's own drawing on a thread, and
+`neue-takes/src/video.rs` hands them to FFmpeg. `tests/present_render.rs`; by hand with `NEUE_FFMPEG` and `-- --ignored`: three
+seconds are an MP4 of 90 frames at 1920 by 1080, VP9 and Opus, 3.000 s long, made in 0.9 s. Kotlin's take is rendered here and ours
+by Kotlin (`TakeFixtureTest`, `fixtures/takes/`).
+- Drawn through a recorded picture, as a window is: drawn at once, a frame in mid-transition is a colour step off.
+- The moments in Kotlin's `camera.mkv` are rounded and a frame's are cut, so one picture in three stands a frame late. Kept: Kotlin's
+  own render does it.
+- A take renamed while it renders keeps its new name; Kotlin's loses it.
+
+**Android** (`neue-takes/src/phone.rs`, `neue-android/src/takes.rs`, `Takes.java`, `TakeCamera.java`, `TakeMicrophone.java`,
+`TakeVideo.java`): written, and **never built or run on Android**. The Rust half is tried over a made-up Java (`tests/phone.rs`)
+and type-checked for x86-64 Android with no SDK, its C left out; the four Java files were compiled against stubs of the calls they
+make. What only a device says: the picture's turn, the encoder's formats, the permission's dialog, how fast 1080p is.
+- Java's encoder comes for each picture (`Rust.nextOfVideo`), so no thread of Rust's asks Java. A picture is drawn off the window,
+  so a render goes on with Neue out of sight for as long as the phone lets it; Kotlin's waits.
+- Every picture of an open camera is made a JPEG once, in Java, and is both shown and written. Kotlin makes one only for the file.
+- Out of sight, a take is stopped and kept and both devices are let go of (`takes::out_of_sight`); in sight again, the show's camera
+  opens again. Kotlin leaves them open.
+- Android asks for one permission at a time, so the camera's and the microphone's wait in a line.
+- `androidx.camera` 1.5.3, Kotlin's own, is new to the preview's APK. The permissions were there already.
+- A video is shared by its path; a picture and other files are still not (`asks.rs`).
+
+**The merge of 24 December** (the lead's 87a223e9d). Android's voice numbers are 14 to 18. `props/mod.rs`'s row of tabs stands in a
+box of its own, as Kotlin's does: the kit now centres what is narrower than it may be. `ParityFixturesTest` needs
+`com.squareup.okio:okio` 3.6.0's POM, which `maven-files.tsv` does not name, and Maven Central answered 429: it was run with an
+init script that asks for 3.17.0, which it does name, and no other lane's file moved.

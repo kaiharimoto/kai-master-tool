@@ -80,7 +80,7 @@ impl Capture for MadeUp {
         vec!["Made-up ear".into(), "Second ear".into()]
     }
 
-    fn microphone(&self, name: Option<&str>, woken: Woken) -> Result<Microphone, String> {
+    fn microphone(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         self.heard.lock().expect("free").push(name.map(str::to_string));
         let (held, mut open) = (Held::new(&self.microphones), false);
         let ear = move || {

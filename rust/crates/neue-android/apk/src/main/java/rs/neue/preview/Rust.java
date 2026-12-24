@@ -60,6 +60,21 @@ final class Rust {
     /** What listening or reading {@code number} came to ({@code src/voice.rs}'s {@code told}). */
     static native void heard(long number, int kind, float value, String words);
 
+    /** What a thing asked for a take came to ({@link Takes}; {@code neue-takes/src/phone.rs}'s {@code told}). */
+    static native void takes(long number, int kind, int value, String words);
+
+    /** A camera's picture, a JPEG: the first {@code length} of {@code bytes}. */
+    static native void picture(long number, byte[] bytes, int length);
+
+    /** A piece of a microphone's sound: the first {@code count} of {@code samples}. */
+    static native void samples(long number, short[] samples, int count);
+
+    /**
+     * What is next of a video, written into {@code into}: -1 a picture, its Y, then its U, then its V; -2 its end; -3 it is not
+     * wanted any more; 0 nothing yet; else so many bytes of its sound. It waits a tenth of a second at the most.
+     */
+    static native int nextOfVideo(long number, byte[] into);
+
     /** The companion's shortcut was pressed. */
     static native void companion();
 
