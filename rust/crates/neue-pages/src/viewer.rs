@@ -19,6 +19,7 @@ use crate::faces::{self, Shown, Slot};
 use crate::inspector::{self, chose as read};
 use crate::own_art::Artwork;
 use crate::shell::{App, Drawn, Row};
+use crate::showcase;
 
 /// What everything pressed on it begins with.
 const OWN: &str = "viewer:";
@@ -216,7 +217,10 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     match name {
         CLOSE | OUTSIDE => close(app),
         coverage::WRITE => coverage::not_written(app),
-        FULL => app.missing("\u{201c}Full screen\u{201d}"),
+        FULL => {
+            close(app);
+            showcase::open(app, &card);
+        }
         _ => return read(app, drawn, (OWN, name), &card),
     }
     true

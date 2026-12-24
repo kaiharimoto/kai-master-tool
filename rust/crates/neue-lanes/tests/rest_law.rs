@@ -122,6 +122,12 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
     ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
+    (
+        "neue-pages/src/art_library.rs",
+        3,
+        "between two requests, no faster than the site allows; for a network that is away; and between two tellings of what \
+         came, while anything comes and somebody is there",
+    ),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
@@ -154,7 +160,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "between two savings of a recording the person began, until it is stopped",
     ),
-    ("neue-pages/src/shot.rs", 1, "for the sets a picture is drawn with, no longer than they are waited for"),
+    (
+        "neue-pages/src/shot.rs",
+        2,
+        "for the sets a picture is drawn with, no longer than they are waited for; and once, for its cards' own pictures",
+    ),
     (
         "neue-pages/src/study/halt.rs",
         1,
@@ -243,6 +253,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "a seminar's duel is on the table, and the page is to turn to it",
     ),
+    (
+        "wake(",
+        "neue-pages/src/art_library.rs",
+        2,
+        "pictures came, a few times a second at most and only where somebody is there",
+    ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
@@ -261,7 +277,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/shell/resting.rs", 3, "zen, by a key or a press"),
     ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
     ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
-    ("wake(", "neue-pages/src/shot.rs", 1, "the sets came, or did not"),
+    (
+        "wake(",
+        "neue-pages/src/shot.rs",
+        2,
+        "the sets came, or did not, or its cards' pictures were waited for long enough",
+    ),
     ("wake(", "neue-pages/src/site.rs", 1, "a guide went up, came down or did not"),
     ("wake(", "neue-pages/src/study/engine.rs", 4, "a study read, wrote or asked something"),
     ("wake(", "neue-pages/src/study/exams.rs", 3, "an exam's turn was answered or marked"),

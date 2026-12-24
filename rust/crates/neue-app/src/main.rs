@@ -777,6 +777,8 @@ fn hosted(
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     let runs = if own {
         keep_match(&mut host, proxy);
+        // Every card's original, in the preview's own folder.
+        host.opens_art(Arc::new(ways::Originals));
         reaching_out(&mut host.app, proxy, secrets.as_ref())
     } else {
         None

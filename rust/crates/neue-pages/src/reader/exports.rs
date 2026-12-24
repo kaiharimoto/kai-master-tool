@@ -567,7 +567,7 @@ fn need(app: &mut App) {
 
 /// What waited for pictures begun, once each is here or known to be nowhere. Whether any was.
 pub(crate) fn fetched(app: &mut App) -> bool {
-    if under_way(app, |_| true).is_none() || !app.faces.owed().is_empty() {
+    if under_way(app, |_| true).is_none() || !app.faces.all_here() {
         return false;
     }
     let ready = app.with(|exports: &mut Exports, _| {
