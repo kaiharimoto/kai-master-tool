@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"fe951a7fb13281010ab4b2cdbc6047a872ba7963","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"9da225331282666d72bc4c68dc8d1ce5fcd12465","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -41,8 +41,8 @@
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable","cases":152,"sha256":"ba7f2f497c2badd1dbf838c2b9b5c4fd530184bd3094bad4e710297429a7366c"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":27,"sha256":"cf9b39c2610dabd1117dfbd3f9c4740e6086515ed48575f137578eab2353362f"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
-"anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":336,"sha256":"82cf4d355ff2e5b3356570f0a546a79ae1eb416cab7a66680bf30dc1424dc059"},
-"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":1135,"sha256":"7b3c9627492a88707ba20b60166840a72e28f18691a19f5984b1077b3b633dba"},
+"anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":470,"sha256":"01fbdf0d6d229eef10ad1d8b8533dfa0d30bbae63e14ee2d4e9ef6aad510c51d"},
+"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":1375,"sha256":"02d97469d82768ba1e3b3c3b2665727e9a79d1bd58998c9ce03506fe97609625"},
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "art-crop":{"file":"art-crop.json","kotlin":"com.kaiharimoto.mastertool.core.layout: ArtWindow, ArtCrop, ContentBounds","cases":60,"sha256":"2be59b8c62707c87069a8feb500929344c84934507519b3520b6ee20f49f6b54"},
 "art-frame":{"file":"art-frame.json","kotlin":"com.kaiharimoto.mastertool.core.layout.ArtFrame (of, width, height, LINK_CORNER, LINK_EDGE_HALF)","cases":33,"sha256":"e0f6b695418931dbf0da629637bc3151bd00b5ceeb07a113b0b6dde2eccdf0ce"},
@@ -132,7 +132,7 @@
 "duel-words":{"file":"duel-words.json","kotlin":"DuelWords.say, opening, seatName, seatLabel, possessive, zoneName, placeName, untilWords, shortcutTag, pileProse","cases":32,"sha256":"98c5a2c75d2402d277b6428033802dd41650659ee38191846aae1465d5569639"},
 "effect-kinds":{"file":"effect-kinds.json","kotlin":"com.kaiharimoto.mastertool.core.search.EffectKinds: of, hasAll; EffectKind","cases":145,"sha256":"b003cae3551c186d18657fac7b315c5dddffba6a0a0263914ead4e3b3d3d72d2"},
 "effect-matching":{"file":"effect-matching.json","kotlin":"com.kaiharimoto.mastertool.core.search.EffectMatching: containsRun, score, PHRASE, TERMS, MIN_LENGTH","cases":85,"sha256":"0170eb87dc3627ba71517e915fec116fcd6e4e90a502ae521f332b634fbc54b7"},
-"fact-check":{"file":"fact-check.json","kotlin":"com.kaiharimoto.mastertool.core.ai.check.FactCheck","cases":158,"sha256":"ac2a2c4cc5494892616f2739ab4e742178cf818c050570400d27c49129f8e09d"},
+"fact-check":{"file":"fact-check.json","kotlin":"com.kaiharimoto.mastertool.core.ai.check.FactCheck","cases":163,"sha256":"4ecda3236452715913b6d709d2c1bd63b34a9b343617292b02232ee1ec9d0927"},
 "field-lists":{"file":"field-lists.json","kotlin":"com.kaiharimoto.mastertool.core.remote.TournamentDecks","cases":6,"sha256":"ad5d3c45870b55defbd9980337317b2ba69b1364be10b3615b25591114ee86f0"},
 "field-store":{"file":"field-store.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldSnapshot, StoredList, FieldArchive (day, whole, name)","cases":6,"sha256":"8a507f74b719abbd0bdbb6fd4a2edd17f8a33557910771ddc0d7869f3cc6befa"},
 "field-strategies":{"file":"field-strategies.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldBuilder, FieldShares.weigher, FieldLegality.check, FieldProfiles","cases":116,"sha256":"0e187cb6bd431064e5a9fae6739d68b68b5f606018869793cb1dd3d747d7c2d9"},
