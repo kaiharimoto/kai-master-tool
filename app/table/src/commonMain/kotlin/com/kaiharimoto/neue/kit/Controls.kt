@@ -258,7 +258,7 @@ fun MenuRow(
 ) {
     val c = Nu.colors
     val f = LocalNuFonts.current
-    Row(
+    NameAndHint(
         modifier
             .fillMaxWidth()
             .heightIn(min = lineHeight())
@@ -267,12 +267,9 @@ fun MenuRow(
             .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
             .explainsWhenDisabled(enabled, reason)
             .padding(horizontal = WORD_PAD),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
-    ) {
-        NuText(text, Modifier.weight(1f), if (selected) NuType.textMedium(f) else NuType.text(f), if (enabled) c.ink else c.quiet, maxLines = 1)
-        if (hint != null) Label(hint, quiet = true)
-    }
+        name = { NuText(text, style = if (selected) NuType.textMedium(f) else NuType.text(f), color = if (enabled) c.ink else c.quiet, maxLines = 1) },
+        hint = hint?.let { { Label(it, quiet = true) } },
+    )
 }
 
 /** A focusable no-op, so a click on empty chrome takes focus off a text field. */
