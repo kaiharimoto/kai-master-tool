@@ -181,7 +181,9 @@ impl Panel<'_> {
             return Node::column(0, Bias::START, parts);
         }
         if self.ai.history_open {
-            parts.push(super::directory::draw(self.kit, self.app, self.ai, self.width).weighted(1.0, true));
+            let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+            let room = height - measure(&parts[0], within).bounds.height;
+            parts.push(super::directory::draw(self.kit, self.app, self.ai, (self.width, room)).weighted(1.0, true));
             return Node::column(0, Bias::START, parts);
         }
         // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside.
@@ -197,6 +199,7 @@ impl Panel<'_> {
             pool: &self.app.builder.cards,
             names: &self.ai.names,
             faces: &self.app.faces,
+            corner: &|card| self.app.builder.listed(card),
             phone: self.app.builder.form.phone(),
         };
         let room = (height - taken).max(0);

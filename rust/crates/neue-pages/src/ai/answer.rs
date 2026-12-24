@@ -19,7 +19,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::cards::Names;
 use super::chart;
-use crate::faces::Faces;
+use crate::faces::{Corner, Faces};
 
 /// What a press on a card of an answer begins with, then its passcode.
 pub const CARD: &str = "ai:card:";
@@ -35,6 +35,8 @@ pub struct Sheet<'a> {
     pub names: &'a Names,
     /// The cards' pictures.
     pub faces: &'a Faces,
+    /// What a card wears in its corner: its limit on the list of the format played.
+    pub corner: &'a dyn Fn(&Card) -> Option<Corner>,
     /// Whether this is a phone.
     pub phone: bool,
 }

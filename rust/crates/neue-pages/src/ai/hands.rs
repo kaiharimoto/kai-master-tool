@@ -8,7 +8,7 @@ use neue_core::model::card::CardId;
 
 use super::answer::CARD;
 use super::context::Context;
-use super::directory::{self, Scope, Shown};
+use super::directory::{self, Read, Scope, Shown};
 use super::panel;
 use super::quick::Quick;
 use super::rows::Entry;
@@ -86,7 +86,8 @@ pub fn new_chat(app: &mut App) {
 
 /// What fills the model's window, opened.
 pub fn open_context(app: &mut App) {
-    app.open_dialog(Context::default());
+    let context = Context::new(app);
+    app.open_dialog(context);
 }
 
 /// Ai's tools and the conversations kept, in the panel (`openDirectory`).
@@ -95,7 +96,6 @@ pub fn open_more(app: &mut App) {
         ai.groups_shown = false;
         ai.directory = directory::Directory::default();
         ai.history_open = true;
-        app.scrolls.remove(directory::LIST);
         // A finger's keyboard stays down until the search is pressed.
         ai.writing = (!app.builder.form.touch()).then_some(Writing::Find);
         look(ai, app);
@@ -160,6 +160,12 @@ pub fn pointed(app: &mut App, name: Option<&str>) -> bool {
     let (told, now) = (loud(was) || loud(now), now.map(str::to_string));
     app.with(|ai: &mut AiState, _| ai.over = now);
     told
+}
+
+/// The card of an answer's that is called `name`, its art or its name, read in the side column while the pointer is on it.
+pub fn reads(app: &App, name: &str) -> Option<CardId> {
+    let id = name.strip_prefix(CARD).or_else(|| name.strip_prefix(talk::CHIP))?.parse().ok().map(CardId)?;
+    app.builder.cards.by_id(id).map(|card| card.id)
 }
 
 /// Whether what is called `name` is drawn louder under the pointer.
@@ -228,6 +234,7 @@ fn written(app: &mut App) {
     app.with(|ai: &mut AiState, app| {
         if ai.writing == Some(Writing::Find) {
             ai.directory.at = None;
+            ai.directory.list.to(0);
             look(ai, app);
         }
     });
@@ -235,7 +242,8 @@ fn written(app: &mut App) {
 
 fn look(ai: &mut AiState, app: &App) {
     let on = ai.session().cloned();
-    ai.directory.look(app, on.as_ref());
+    let listed = ai.listed.clone();
+    ai.directory.look(app, on.as_ref(), &listed);
 }
 
 /// A key pressed while a field of the panel's has the keys. Whether it was the field's.
@@ -266,6 +274,7 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
                 let at = ai.directory.at;
                 let to = if key == "down" { at.map_or(0, |at| (at + 1).min(last)) } else { at.unwrap_or(0).max(1) - 1 };
                 ai.directory.at = Some(to);
+                ai.directory.list.to(to);
             });
         }
         (Writing::Name, "enter") | (_, "escape") => {
@@ -349,9 +358,13 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         app.with(|ai: &mut AiState, _| {
             ai.directory.scope = [Scope::All, Scope::Tools, Scope::Conversations][at.min(2)];
             ai.directory.at = None;
+            ai.directory.list.to(0);
         });
     } else if let Some(at) = number(directory::ROW) {
-        app.with(|ai: &mut AiState, _| ai.directory.at = Some(at));
+        app.with(|ai: &mut AiState, _| {
+            ai.directory.at = Some(at);
+            ai.directory.list.to(at);
+        });
         choose_row(app, at);
     } else if let Some(at) = number(talk::DECLINE) {
         decline(app, at);
@@ -421,7 +434,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::MORE => open_more(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
-            app.with(|ai: &mut AiState, _| ai.directory.find = Field::default());
+            app.with(|ai: &mut AiState, _| {
+                ai.directory.find = Field::default();
+                ai.directory.at = None;
+            });
             app.with(|ai: &mut AiState, app| look(ai, app));
         }
         directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
@@ -481,7 +497,6 @@ fn choose_row(app: &mut App, at: usize) {
             let on = ai.session().cloned();
             ai.directory.read(app, on.as_ref(), &s.id);
             ai.writing = None;
-            app.scrolls.remove(directory::READING);
         }),
         Some(Shown::Tool(tool)) if !tool.off => match tool.name.as_str() {
             "New conversation" => app.with(|ai: &mut AiState, _| ai.new_chat()),
@@ -500,7 +515,10 @@ fn choose_row(app: &mut App, at: usize) {
 impl AiState {
     /// Back from what is behind More: from a conversation to the rows, and from them to the conversation on screen.
     pub(super) fn back(&mut self) {
-        if self.directory.preview.take().is_none() {
+        if self.directory.preview.take().is_some() {
+            // The rows stand again where the one read is among them.
+            self.directory.list.to(self.directory.at.unwrap_or(0));
+        } else {
             self.come_back();
             self.history_open = false;
             self.writing = Some(Writing::Box);
@@ -512,11 +530,21 @@ impl AiState {
         if self.running() {
             return;
         }
-        let Some((_, Some(session))) = self.directory.preview.take() else { return };
+        let Some((_, Read::Here(reading))) = self.directory.preview.take() else { return };
         self.problem = None;
-        self.show(Some(*session));
+        self.show(Some(reading.session));
         self.come_back();
         self.history_open = false;
+    }
+
+    /// One of the panel's own boxes, `list`, moved by `pixels`; none for a box that is not its own.
+    pub fn scrolls(&mut self, list: &str, pixels: f32) -> Option<bool> {
+        Some(match list {
+            talk::SCROLL => self.scrolled(pixels),
+            directory::LIST => self.directory.list.scrolled(pixels),
+            directory::READING => self.directory.turns.scrolled(pixels),
+            _ => return None,
+        })
     }
 
     /// The panel's conversation moved by `pixels` with a hand on it (`ChatFollow`): it is left where it is let go.

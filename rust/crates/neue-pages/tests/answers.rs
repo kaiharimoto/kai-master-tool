@@ -36,8 +36,14 @@ impl Desk {
 
     fn drawn_as(&self, blocks: &[Block], width: i32) -> Placed {
         let app = &self.app;
-        let sheet =
-            Sheet { kit: &self.kit, pool: &app.builder.cards, names: &self.names, faces: &app.faces, phone: false };
+        let sheet = Sheet {
+            kit: &self.kit,
+            pool: &app.builder.cards,
+            names: &self.names,
+            faces: &app.faces,
+            corner: &|_| None,
+            phone: false,
+        };
         measure(
             &sheet.blocks(blocks, width),
             Constraints { min_height: 0, max_height: 1 << 24, ..Constraints::fixed(width, 0) },

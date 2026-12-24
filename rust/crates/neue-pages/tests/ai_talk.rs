@@ -247,3 +247,36 @@ fn a_thought_folded_is_its_first_two_lines_that_say_anything() {
     w.settled();
     assert!(w.says("+") && !w.says("\u{2212}"));
 }
+
+#[test]
+fn two_answers_in_the_same_words_are_each_as_tall_as_their_own_check() {
+    let (mut w, _) = open((Form::Desk, (1920, 2200), 1.0));
+    let claim = |n: usize| json!({"claim": format!("Claim {n}"), "verdict": "OK"});
+    let checks = json!([
+        {"turn": 0, "claims": [claim(0)]},
+        {"turn": 1, "claims": (1..6).map(claim).collect::<Vec<_>>()},
+    ]);
+    put(&mut w, &json!([said("So."), said("So."), asked("And after?")]), &json!({"checks": checks}));
+    for name in called(&w, "ai:opens:") {
+        w.click(&name);
+    }
+    assert!(w.says("Claim 0") && top(&w, "And after?") > top(&w, "Claim 5"), "{:?}", w.said());
+}
+
+#[test]
+fn a_limited_card_of_an_answer_says_so_in_its_corner() {
+    use neue_core::model::card::BanStatus;
+    let drawn = |status: BanStatus| {
+        let (mut w, _) = open(DESK);
+        w.hands.app.update_settings(|s| s.limit_marks = true);
+        let mut cards = w.hands.app.builder.cards.cards().to_vec();
+        cards[1].tcg_ban_status = status;
+        let (id, name) = (cards[1].id.0, cards[1].name.clone());
+        w.hands.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+        put(&mut w, &json!([said(&format!("```cards\n1 {name}\n```"))]), &json!({}));
+        let at = w.hands.page.press_at(&format!("ai:card:{id}")).expect("the card").map(|v| v as i32);
+        w.dark([at[0], at[1], at[0] + 16, at[1] + 16])
+    };
+    let (free, limited) = (drawn(BanStatus::Unlimited), drawn(BanStatus::Limited));
+    assert!((limited - free).abs() > 5, "{free} {limited}");
+}

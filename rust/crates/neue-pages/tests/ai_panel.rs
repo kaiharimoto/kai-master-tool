@@ -9,7 +9,7 @@ use common::ai::{
 };
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::chat::{AiSession, ChatTurn, Role, StopReason, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
@@ -518,6 +518,7 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     assert!(!w.says("Kettles"));
     w.key("down");
     w.key("enter");
+    found(&mut w, "So it is.");
     assert!(w.has("ai:directory:open") && w.says("So it is."), "read before it is opened: {:?}", w.said());
     w.click("ai:directory:open");
     assert_eq!(ai(&w).session().map(|s| s.id.as_str()), Some("a"));
@@ -533,6 +534,7 @@ fn past_conversations_are_found_read_opened_and_deleted() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     w.key("enter");
+    found(&mut w, "Open conversation");
     w.click("ai:directory:delete");
     w.click("ai:directory:keep");
     assert!(w.has("ai:directory:delete"));
@@ -744,5 +746,78 @@ fn turned_back_a_long_conversation_has_no_gap_at_its_top() {
     for _ in 0..12 {
         wheel(&mut w, -1.0);
         assert!(first(&w) < top + 60.0, "{} {:?}", first(&w), questions(&w.hands.page));
+    }
+}
+
+#[test]
+fn what_was_chosen_for_a_question_that_is_gone_is_in_the_box_with_what_was_typed() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    w.typed("Mine");
+    tell(&mut w, &made, [asks(question(true))]);
+    let option = called(&w, "ai:option:")[0].clone();
+    let Asked::Question { options, .. } = question(true) else { panic!("a question") };
+    w.click(&option);
+    w.click("ai:own");
+    w.typed(" and the moon ");
+    w.click("ai:stop");
+    assert_eq!(draft(&w), format!("Mine\n{}; and the moon", options[0]));
+    assert!(w.says("Your answer was not sent before the question closed: it is in the box below, to send."));
+    w.typed("!");
+    assert!(draft(&w).ends_with("moon!"), "and the box has the keys");
+    // With nothing chosen or typed there is nothing to say.
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    tell(&mut w, &made, [asks(question(true))]);
+    w.click("ai:stop");
+    assert!(!w.mentions("Your answer was not sent") && draft(&w).is_empty());
+}
+
+#[test]
+fn a_thought_watched_as_it_came_stays_open_and_one_folded_stays_folded() {
+    let thought = "One.\nTwo.\nThree.\nFour.";
+    let kept = |made: &Made| {
+        let of = neue_core::ai::chat::Reasoning { text: thought.into() };
+        let turn = ChatTurn::new(Role::Assistant, vec![Part::Reasoning(of)], 0);
+        [Told::Event(AgentEvent::Appended(turn.clone())), session(grown(made, vec![turn]))]
+    };
+    for folds in [false, true] {
+        let (mut w, made) = open(DESK);
+        send(&mut w, "Go");
+        tell(&mut w, &made, [Told::Event(AgentEvent::Reasoning(thought.into()))]);
+        assert!(w.says("Thinking") && w.says("\u{2212}"));
+        if folds {
+            w.click("ai:thought:live");
+        }
+        let turns = kept(&made);
+        tell(&mut w, &made, turns);
+        assert!(w.says("How it thought") && w.says(thought) != folds, "{folds}: {:?}", w.said());
+    }
+}
+
+#[test]
+fn the_model_that_answered_is_the_run_s_whatever_is_chosen_meanwhile() {
+    let (mut w, made) = open(DESK);
+    w.hands.app.update_settings(|s| s.ai.connections.push(connection("two")));
+    send(&mut w, "Go");
+    w.hands.app.update_settings(|s| s.ai.active = Some("two".into()));
+    let served = "paper-lamp-2-mini".to_string();
+    tell(&mut w, &made, [Told::Event(AgentEvent::Round { usage: Usage::default(), measured: true, served })]);
+    assert!(!w.mentions("\u{2192}"), "the other connection answered nothing: {:?}", w.said());
+    w.hands.app.update_settings(|s| s.ai.active = Some("one".into()));
+    w.settled();
+    assert!(w.mentions("\u{2192} paper-lamp-2-mini"));
+}
+
+#[test]
+fn a_card_of_an_answer_under_the_pointer_is_read_beside_the_deck() {
+    let (mut w, _) = open(DESK);
+    show(&mut w, long(1));
+    for name in ["ai:card:900000002", "ai:chip:900000002"] {
+        w.point(w.at(name));
+        w.hands.lay_out();
+        assert_eq!(w.hands.app.builder.hovered, Some(CardId(900_000_002)), "{name}");
+        w.point(w.at("ai:box"));
+        assert_eq!(w.hands.app.builder.hovered, None, "{name}");
     }
 }

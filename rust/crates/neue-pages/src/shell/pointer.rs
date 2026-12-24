@@ -148,6 +148,15 @@ impl Shell {
             open.at = row;
             outcome.redraw = true;
         }
+        if let Some(card) = over.filter(|_| !app.covered()).and_then(|press| hands::reads(app, &press.name)) {
+            // The page has nothing under the pointer, and what is read beside it is the answer's card.
+            if app.builder.hovered != Some(card) {
+                outcome.with(self.shown_mut().input(app, drawn, Input::Left, time));
+                app.builder.hovered = Some(card);
+                outcome.redraw = true;
+            }
+            return outcome;
+        }
         let mine = over.is_some_and(|press| press.holds() || press.name.starts_with("shell:"));
         let input = if mine || app.covered() { Input::Left } else { Input::Moved(at.0, at.1) };
         outcome.with(self.shown_mut().input(app, drawn, input, time));
@@ -759,8 +768,10 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
 fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
-    if list == ai::SCROLL {
-        return app.with(|ai: &mut AiState, _| ai.scrolled(pixels));
+    if list.starts_with(ai::SCROLL)
+        && let Some(moved) = app.with(|ai: &mut AiState, _| ai.scrolls(list, pixels))
+    {
+        return moved;
     }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };
     if !pixels.is_finite() || pixels == 0.0 {

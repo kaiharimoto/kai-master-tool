@@ -1,7 +1,11 @@
 //! What is behind the panel's More (`AiDirectory.kt`): Ai's tools and the conversations kept, found by a word, each
 //! conversation read before it is opened, and deleted.
 
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, SystemTime};
 
 use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_MATCH, MODE_TUNE, Role, SESSION_JSON};
@@ -12,15 +16,16 @@ use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::prep::prep_plan;
 use neue_kit::kit::{ActionStyle, Kit, Role as Type};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
+use super::lazy::Lazy;
 use super::state::{AiState, Writing};
 use crate::shell::{App, Field};
-use crate::work::{Came, Work};
+use crate::work::{Asked, Came, Work};
 
 pub(super) const BACK: &str = "ai:directory:back";
 pub(super) const FIND: &str = "ai:directory:find";
@@ -39,6 +44,9 @@ pub(super) const READING: &str = "scroll:ai:reading";
 
 /// Where the conversations are kept, under the data folder (`AiFiles`).
 const SESSIONS: &str = "ai/sessions";
+
+/// How long words are left to be typed on before they are looked for, in milliseconds.
+const PAUSE: u64 = 140;
 
 /// The file a conversation is kept in.
 fn file(id: &str) -> String {
@@ -135,14 +143,76 @@ fn words_of(turn: &ChatTurn) -> String {
     }
 }
 
-fn speaker<'n>(turn: &ChatTurn, name: &'n str) -> &'n str {
-    match turn.by.as_str() {
-        _ if turn.role == Role::Assistant => name,
+/// Whose a turn is; none for Ai's own, which is called by its name.
+fn speaker(turn: &ChatTurn) -> Option<&'static str> {
+    Some(match turn.by.as_str() {
+        _ if turn.role == Role::Assistant => return None,
         by if by == operator_words::BY || operator_words::is_led(&turn.text()) => "Claude",
         schedules::BY => "Scheduled",
         crew_carry_on::BY => "The app",
         _ => "You",
+    })
+}
+
+/// The conversations' lines by their file, as long as each is the one that was read (`AiFiles.summary`): none for one that
+/// does not read.
+type Lines = HashMap<String, ((Option<SystemTime>, u64), Option<Summary>)>;
+
+/// The same, shared with the threads that look through them.
+#[derive(Clone, Default)]
+pub(super) struct Listed(Arc<Mutex<Lines>>);
+
+impl Listed {
+    /// The line of the conversation called `id`, its file read only where it has changed since.
+    fn line(&self, root: &DataRoot, id: &str) -> Option<Summary> {
+        let stat = std::fs::metadata(root.file_path(&file(id)).ok()?).ok()?;
+        let now = (stat.modified().ok(), stat.len());
+        let lines = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((was, line)) = lines().get(id).filter(|_| now.0.is_some())
+            && *was == now
+        {
+            return line.clone();
+        }
+        let line = load(root, id).map(|s| Summary::of(&s));
+        lines().insert(id.to_string(), (now, line.clone()));
+        line
     }
+}
+
+/// A conversation being read before it is opened.
+pub(super) struct Reading {
+    pub session: AiSession,
+    /// Whose each turn that says anything is, and its words.
+    turns: Vec<(Option<&'static str>, String)>,
+    /// The turn it opens at: the first that has what was looked for.
+    first: usize,
+}
+
+impl Reading {
+    fn of(session: AiSession, query: &Query) -> Self {
+        let said = |turn: &ChatTurn| {
+            let mut words = words_of(turn);
+            if kotlin::is_blank(&words) && !turn.images().is_empty() {
+                words = "Picture".into();
+            }
+            (!kotlin::is_blank(&words)).then(|| (speaker(turn), words))
+        };
+        let turns: Vec<_> = session.turns.iter().filter_map(said).collect();
+        let title = &session.title;
+        let has = |(_, words): &(_, String)| query.matches(&format!("{title} {words}"));
+        let first = if query.matches(title) { 0 } else { turns.iter().position(has).unwrap_or(0) };
+        Reading { session, turns, first }
+    }
+}
+
+/// How far along the reading of one is.
+pub(super) enum Read {
+    /// Its file is being read.
+    Opening(Work<Option<Box<Reading>>>),
+    /// It is no longer there.
+    Gone,
+    /// Here.
+    Here(Box<Reading>),
 }
 
 /// Which of the rows are shown.
@@ -231,8 +301,11 @@ pub(super) struct Directory {
     /// The conversations that match; none until they have been read.
     hits: Option<Rc<Vec<Summary>>>,
     reading: Option<Work<Vec<Summary>>>,
-    /// The conversation being read before it is opened: its id, and itself unless it is gone.
-    pub preview: Option<(String, Option<Box<AiSession>>)>,
+    /// The conversation being read before it is opened, by its id.
+    pub preview: Option<(String, Read)>,
+    /// Where the rows, and the conversation being read, are scrolled to.
+    pub list: Lazy,
+    pub turns: Lazy,
     pub confirming: bool,
 }
 
@@ -242,29 +315,49 @@ pub(super) enum Shown {
     Conversation(Summary),
 }
 
+impl Shown {
+    fn section(&self) -> &'static str {
+        match self {
+            Shown::Tool(tool) => tool.section,
+            Shown::Conversation(_) => "Conversations",
+        }
+    }
+}
+
 impl Directory {
     /// The conversations looked through again for what is asked (`findConversations`), away from the window: a blank query and
     /// a title that matches need only a conversation's line, and the rest are read one at a time.
-    pub fn look(&mut self, app: &App, on: Option<&AiSession>) {
+    pub fn look(&mut self, app: &App, on: Option<&AiSession>, listed: &Listed) {
         let query = Query::of(self.find.text());
+        let on = on.filter(|s| !s.turns.is_empty());
         let Some(root) = app.folder.clone() else {
-            let on = on.filter(|s| !s.turns.is_empty()).filter(|s| hit(s, &query).is_some());
-            self.hits = Some(Rc::new(on.map(Summary::of).into_iter().collect()));
+            self.hits =
+                Some(Rc::new(on.and_then(|s| hit(&Summary::of(s), &query, || Some(s.clone()))).into_iter().collect()));
             return;
         };
-        let on = on.filter(|s| !s.turns.is_empty()).cloned();
+        let (on, listed) = (on.cloned(), listed.clone());
         self.reading = Work::begin("ai-conversations", app.waker.clone(), move |asked, tell| {
+            if !query.is_empty() && waited(asked) {
+                return;
+            }
+            let mut lines: Vec<Summary> = on.iter().map(Summary::of).collect();
             let names = root.files(SESSIONS).unwrap_or_default();
-            let ids = names.iter().filter_map(|name| name.rsplit('/').next()?.strip_suffix(".json"));
-            let mut out: Vec<Summary> = on.iter().filter_map(|s| hit(s, &query)).collect();
-            for id in ids {
+            for id in names.iter().filter_map(|name| name.rsplit('/').next()?.strip_suffix(".json")) {
                 if asked.stopped() {
                     return;
                 }
-                let kept = load(&root, id).filter(|s| on.as_ref().is_none_or(|on| on.id != s.id));
-                out.extend(kept.and_then(|s| hit(&s, &query)));
+                let line = listed.line(&root, id);
+                lines.extend(line.filter(|line| on.as_ref().is_none_or(|on| on.id != line.id)));
             }
-            out.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
+            lines.sort_by_key(|line| std::cmp::Reverse(line.updated_at));
+            let mut out = Vec::new();
+            for line in &lines {
+                if asked.stopped() {
+                    return;
+                }
+                let whole = || on.clone().filter(|on| on.id == line.id).or_else(|| load(&root, &line.id));
+                out.extend(hit(line, &query, whole));
+            }
             tell.say(out);
         })
         .ok();
@@ -273,6 +366,19 @@ impl Directory {
     /// What was found since the last tick. Whether anything was.
     pub fn hear(&mut self) -> bool {
         let mut heard = false;
+        if let Some((_, read)) = &mut self.preview
+            && let Read::Opening(work) = read
+            && let Some(came) = work.next()
+        {
+            *read = match came {
+                Came::Found(Some(here)) => {
+                    self.turns.to(here.first);
+                    Read::Here(here)
+                }
+                Came::Found(None) | Came::Died(_) | Came::Over => Read::Gone,
+            };
+            heard = true;
+        }
         while let Some(came) = self.reading.as_ref().and_then(Work::next) {
             match came {
                 Came::Found(hits) => {
@@ -305,24 +411,41 @@ impl Directory {
         out
     }
 
-    /// The conversation called `id` read before it is opened.
+    /// The conversation called `id` read before it is opened: the one on screen as it is, and any other from its file.
     pub fn read(&mut self, app: &App, on: Option<&AiSession>, id: &str) {
-        let kept = on.filter(|s| s.id == id).cloned();
-        let kept = kept.or_else(|| load(app.folder.as_ref()?, id));
-        self.preview = Some((id.to_string(), kept.map(Box::new)));
+        let query = Query::of(self.find.text());
         self.confirming = false;
+        let read = if let Some(on) = on.filter(|s| s.id == id) {
+            let here = Reading::of(on.clone(), &query);
+            self.turns.to(here.first);
+            Read::Here(Box::new(here))
+        } else if let Some(root) = app.folder.clone() {
+            let of = id.to_string();
+            let work = Work::begin("ai-conversation", app.waker.clone(), move |_, tell| {
+                tell.say(load(&root, &of).map(|s| Box::new(Reading::of(s, &query))));
+            });
+            work.map_or(Read::Gone, Read::Opening)
+        } else {
+            Read::Gone
+        };
+        self.preview = Some((id.to_string(), read));
     }
 }
 
-/// A conversation that has what is asked for, with the words that do where its title does not.
-fn hit(s: &AiSession, query: &Query) -> Option<Summary> {
-    let summary = Summary::of(s);
-    if query.is_empty() || query.matches(summary.named()) {
-        return Some(summary);
+/// The pause before words are looked for. Whether it was asked to stop meanwhile, as more were typed.
+fn waited(asked: &Asked) -> bool {
+    thread::sleep(Duration::from_millis(PAUSE));
+    asked.stopped()
+}
+
+/// The conversation of `line` if it has what is asked for, with the words that do where its title does not.
+fn hit(line: &Summary, query: &Query, whole: impl FnOnce() -> Option<AiSession>) -> Option<Summary> {
+    if query.is_empty() || query.matches(line.named()) {
+        return Some(line.clone());
     }
-    let has = |words: &String| !kotlin::is_blank(words) && query.matches(&format!("{} {words}", s.title));
-    let words = s.turns.iter().map(words_of).find(has)?;
-    Some(Summary { excerpt: Some(query.excerpt(&words)), ..summary })
+    let has = |words: &String| !kotlin::is_blank(words) && query.matches(&format!("{} {words}", line.title));
+    let words = whole()?.turns.iter().map(words_of).find(has)?;
+    Some(Summary { excerpt: Some(query.excerpt(&words)), ..line.clone() })
 }
 
 /// The conversation called `id` deleted, and the pictures it was sent. Whether it could be.
@@ -346,77 +469,130 @@ fn action(kit: &Kit, words: &str, name: &str, style: ActionStyle) -> Node {
     kit.action(words, style).pressing(Press::new(name))
 }
 
-/// It drawn, `width` pixels wide, in what is left under the panel's head.
-pub(super) fn draw(kit: &Kit, app: &App, ai: &AiState, width: i32) -> Node {
-    let grid = tokens().grid;
-    let gutter = kit.px(grid.gutter as f32);
+/// What is behind More as it is drawn.
+struct Drawing<'a> {
+    kit: &'a Kit,
+    app: &'a App,
+    ai: &'a AiState,
+    /// How wide a row is, and how tall all of it, in pixels.
+    size: (i32, i32),
+}
+
+/// It drawn, `width` × `height` pixels, in what is left under the panel's head.
+pub(super) fn draw(kit: &Kit, app: &App, ai: &AiState, (width, height): (i32, i32)) -> Node {
+    let gutter = kit.px(tokens().grid.gutter as f32);
     let directory = &ai.directory;
     let back = if directory.preview.is_some() { "Back to results" } else { "Back to chat" };
     let head = vec![kit.title("More...", false).weighted(1.0, true), action(kit, back, BACK, ActionStyle::default())];
     let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+    let on = Drawing { kit, app, ai, size: (width - 2 * gutter, height) };
     match &directory.preview {
-        Some((_, Some(session))) => conversation(kit, app, ai, session, &mut parts),
-        Some((_, None)) => parts.push(kit.words("This conversation is no longer available.", false, true)),
-        None => list(kit, app, ai, &mut parts),
+        Some((_, Read::Here(reading))) => on.conversation(reading, &mut parts),
+        Some((_, Read::Gone)) => parts.push(kit.words("This conversation is no longer available.", false, true)),
+        Some((_, Read::Opening(_))) => parts.push(kit.words("Opening conversation\u{2026}", false, true)),
+        None => on.list(&mut parts),
     }
-    Node::column(kit.px(6.0), Bias::START, parts)
+    Node::column(kit.px(APART), Bias::START, parts)
         .outside(vec![Modifier::Width(width), Modifier::Padding(gutter, 0, gutter, 0)])
 }
 
-/// `parts`' last, scrolled in what is left.
-fn scrolled(kit: &Kit, app: &App, name: &str, of: Node) -> Node {
-    let by = Modifier::VerticalScrolled(kit.px(crate::builder::SCROLL_REACH), app.scrolled(name));
-    of.outside(vec![Modifier::Named(name.into()), Modifier::FillMaxSize, by]).weighted(1.0, true)
-}
+/// Between two of its parts, in dp.
+const APART: f32 = 6.0;
 
-fn list(kit: &Kit, app: &App, ai: &AiState, parts: &mut Vec<Node>) {
-    let directory = &ai.directory;
-    let query = Query::of(directory.find.text());
-    let caret = (ai.writing == Some(Writing::Find)).then(|| directory.find.caret());
-    let field = kit.field_typed(directory.find.text(), None, "Search tools and conversations", caret, None);
-    parts.push(field.pressing(Press::field(FIND)).outside(vec![Modifier::FillMaxWidth]));
-    let scopes = SCOPES.iter().enumerate().map(|(i, (scope, words))| {
-        let style = ActionStyle { toggled: Some(directory.scope == *scope), ..ActionStyle::default() };
-        action(kit, words, &format!("{SCOPE}{i}"), style)
-    });
-    parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
-    let rows = directory.rows(app, ai);
-    if rows.is_empty() {
-        let words = if directory.scope != Scope::Tools && directory.hits.is_none() {
-            "Looking for conversations\u{2026}"
-        } else if query.is_empty() && directory.scope == Scope::Conversations {
-            "No conversations yet."
-        } else {
-            "No results."
-        };
-        parts.push(kit.words(words, false, true));
-        if !query.is_empty() {
-            parts.push(action(kit, "Clear search", CLEAR, ActionStyle::default()));
-        }
-        return;
+impl Drawing<'_> {
+    /// How much height `parts` leave for one more.
+    fn left(&self, parts: &[Node]) -> i32 {
+        let within = Constraints { max_height: INFINITY, min_height: 0, ..Constraints::up_to(self.size.0, 0) };
+        let taken: i32 = parts.iter().map(|part| measure(part, within).bounds.height + self.kit.px(APART)).sum();
+        (self.size.1 - taken).max(0)
     }
-    let mut lines = Vec::new();
-    let mut section = "";
-    for (i, row) in rows.iter().enumerate() {
-        let (of, title, detail, off) = match row {
-            Shown::Tool(tool) => (tool.section, tool.name.as_str(), tool.detail.clone(), tool.off),
-            Shown::Conversation(s) => ("Conversations", s.named(), detail(app, s), false),
-        };
-        if of != section {
-            section = of;
-            let over = Modifier::Padding(0, kit.px(8.0), 0, 0);
-            lines.push(kit.label(section, true).outside(vec![over]));
+
+    fn list(&self, parts: &mut Vec<Node>) {
+        let (kit, app, ai) = (self.kit, self.app, self.ai);
+        let directory = &ai.directory;
+        let query = Query::of(directory.find.text());
+        let caret = (ai.writing == Some(Writing::Find)).then(|| directory.find.caret());
+        let field = kit.field_typed(directory.find.text(), None, "Search tools and conversations", caret, None);
+        parts.push(field.pressing(Press::field(FIND)).outside(vec![Modifier::FillMaxWidth]));
+        let scopes = SCOPES.iter().enumerate().map(|(i, (scope, words))| {
+            let style = ActionStyle { toggled: Some(directory.scope == *scope), ..ActionStyle::default() };
+            action(kit, words, &format!("{SCOPE}{i}"), style)
+        });
+        parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
+        let rows = directory.rows(app, ai);
+        if rows.is_empty() {
+            let words = if directory.scope != Scope::Tools && directory.hits.is_none() {
+                "Looking for conversations\u{2026}"
+            } else if query.is_empty() && directory.scope == Scope::Conversations {
+                "No conversations yet."
+            } else {
+                "No results."
+            };
+            parts.push(kit.words(words, false, true));
+            if !query.is_empty() {
+                parts.push(action(kit, "Clear search", CLEAR, ActionStyle::default()));
+            }
+            return;
         }
-        let said = vec![kit.words(title, directory.at == Some(i), off), kit.words(&detail, false, true)];
         let around = kit.px(6.0);
-        let press = Press::new(format!("{ROW}{i}")).caption(title).unless(off, None);
-        lines.push(Node::column(0, Bias::START, said).outside(vec![
-            Modifier::FillMaxWidth,
-            Modifier::Press(press),
-            Modifier::Padding(0, around, 0, around),
-        ]));
+        let line = |i: usize| {
+            let said = |row: &Shown| match row {
+                Shown::Tool(tool) => (tool.section, tool.name.clone(), tool.detail.clone(), tool.off),
+                Shown::Conversation(s) => ("Conversations", s.named().to_string(), detail(app, s), false),
+            };
+            let (section, title, detail, off) = said(&rows[i]);
+            let words = vec![kit.words(&title, directory.at == Some(i), off), kit.words(&detail, false, true)];
+            let press = Press::new(format!("{ROW}{i}")).caption(title).unless(off, None);
+            let row = Node::column(0, Bias::START, words).outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Press(press),
+                Modifier::Padding(0, around, 0, around),
+            ]);
+            if i > 0 && rows[i - 1].section() == section {
+                return row;
+            }
+            let over = Modifier::Padding(0, kit.px(8.0), 0, 0);
+            Node::column(0, Bias::START, vec![kit.label(section, true).outside(vec![over]), row])
+        };
+        let size = (self.size.0, self.left(parts));
+        parts.push(directory.list.draw((kit, LIST), size, (rows.len(), 0), line));
     }
-    parts.push(scrolled(kit, app, LIST, Node::column(0, Bias::START, lines)));
+
+    /// A conversation read before it is opened.
+    fn conversation(&self, reading: &Reading, parts: &mut Vec<Node>) {
+        let (kit, app, ai, s) = (self.kit, self.app, self.ai, &reading.session);
+        let title = if kotlin::is_blank(&s.title) { "Untitled" } else { &s.title };
+        parts.push(kit.nu_text(title, Type::Title, kit.colors.ink, Some(2), TextAlign::Left));
+        let connection = app.settings().ai.connection().map(|c| c.id.as_str());
+        if s.mode == MODE_MATCH {
+            parts.push(kit.words("Ai vs Ai. Sending a message starts a new conversation.", false, true));
+        } else if s.connection.as_deref() != connection {
+            let words = "Saved on another connection. Sending here starts a new conversation.";
+            parts.push(kit.words(words, false, true));
+        }
+        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+        let busy = ai.running();
+        let on = ai.session().is_some_and(|on| on.id == s.id);
+        let does = |words: &str, name: &str, off: bool, style: ActionStyle| {
+            let press = Press::new(name).unless(off, Some("Answering"));
+            kit.action(words, ActionStyle { disabled: off, ..style }).pressing(press)
+        };
+        let row = if ai.directory.confirming {
+            vec![action(kit, "Keep", KEEP, ActionStyle::default()), action(kit, "Delete", REALLY, primary)]
+        } else {
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            vec![does("Open conversation", OPEN, busy, primary), does("Delete", DELETE, on && busy, opens)]
+        };
+        parts.push(Node::row(0, Bias::CENTER, row));
+        let name = &app.settings().ai.name;
+        let turn = |i: usize| {
+            let (by, words) = &reading.turns[i];
+            Node::column(0, Bias::START, vec![kit.label(by.unwrap_or(name), true), kit.words(words, false, false)])
+        };
+        let size = (self.size.0, self.left(parts));
+        let turns = ai.directory.turns.draw((kit, READING), size, (reading.turns.len(), kit.px(8.0)), turn);
+        parts.push(turns);
+    }
 }
 
 fn detail(app: &App, s: &Summary) -> String {
@@ -430,41 +606,4 @@ fn detail(app: &App, s: &Summary) -> String {
     };
     let mode = mode.map(|mode| format!(" \u{b7} {mode}")).unwrap_or_default();
     format!("{}{mode} \u{b7} {} messages", day(app, s.updated_at), s.messages)
-}
-
-/// A conversation read before it is opened.
-fn conversation(kit: &Kit, app: &App, ai: &AiState, s: &AiSession, parts: &mut Vec<Node>) {
-    let title = if kotlin::is_blank(&s.title) { "Untitled" } else { &s.title };
-    parts.push(kit.nu_text(title, Type::Title, kit.colors.ink, Some(2), TextAlign::Left));
-    let connection = app.settings().ai.connection().map(|c| c.id.as_str());
-    if s.mode == MODE_MATCH {
-        parts.push(kit.words("Ai vs Ai. Sending a message starts a new conversation.", false, true));
-    } else if s.connection.as_deref() != connection {
-        let words = "Saved on another connection. Sending here starts a new conversation.";
-        parts.push(kit.words(words, false, true));
-    }
-    let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-    let busy = ai.running();
-    let on = ai.session().is_some_and(|on| on.id == s.id);
-    let does = |words: &str, name: &str, off: bool, style: ActionStyle| {
-        let press = Press::new(name).unless(off, Some("Answering"));
-        kit.action(words, ActionStyle { disabled: off, ..style }).pressing(press)
-    };
-    let row = if ai.directory.confirming {
-        vec![action(kit, "Keep", KEEP, ActionStyle::default()), action(kit, "Delete", REALLY, primary)]
-    } else {
-        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-        vec![does("Open conversation", OPEN, busy, primary), does("Delete", DELETE, on && busy, opens)]
-    };
-    parts.push(Node::row(0, Bias::CENTER, row));
-    let name = &app.settings().ai.name;
-    let turns = s.turns.iter().filter_map(|turn| {
-        let mut words = words_of(turn);
-        if kotlin::is_blank(&words) && !turn.images().is_empty() {
-            words = "Picture".into();
-        }
-        let said = vec![kit.label(speaker(turn, name), true), kit.words(&words, false, false)];
-        (!kotlin::is_blank(&words)).then(|| Node::column(0, Bias::START, said))
-    });
-    parts.push(scrolled(kit, app, READING, Node::column(kit.px(8.0), Bias::START, turns.collect())));
 }

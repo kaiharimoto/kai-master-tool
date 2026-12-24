@@ -7,6 +7,7 @@ pub mod chart;
 mod context;
 mod directory;
 pub mod hands;
+mod lazy;
 pub mod panel;
 pub mod queue;
 mod quick;

@@ -19,10 +19,11 @@ use neue_core::json::Element;
 use neue_core::kotlin;
 
 use super::cards::Names;
-use super::directory::Directory;
+use super::directory::{Directory, Listed};
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told};
+use super::talk::thought_key;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
 
@@ -145,6 +146,8 @@ pub struct AiState {
     pub(super) opened: HashSet<usize>,
     pub(super) history_open: bool,
     pub(super) directory: Directory,
+    /// The conversations' lines as they were last read.
+    pub(super) listed: Listed,
     /// Whether the builder's groups stand in the conversation's place (`builderAiGroups`).
     pub(super) groups_shown: bool,
     /// The cards whose effects the person has asked for, as they were kept when the panel was first shown.
@@ -156,6 +159,8 @@ pub struct AiState {
     run: Option<Box<dyn Run>>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
+    /// The connection it is answered on and its setting, as they were when it began.
+    answers_on: Option<(String, String)>,
     /// How many turns that hold queued words the conversation had when it was last told.
     queued_turns: usize,
     follow: Follow,
@@ -362,6 +367,7 @@ impl AiState {
         self.live = Live::default();
         self.follow.0.sent();
         let id = session.id.clone();
+        self.answers_on = Some((connection.id.clone(), connection.model.clone()));
         let inbox = std::sync::Arc::new(self.queue.clone());
         let with = Begin { session, connection, prefs: app.settings().ai.clone(), inbox, waker: app.waker.clone() };
         let begun = match &mut self.run {
@@ -391,9 +397,17 @@ impl AiState {
     /// Everything of a run that is only the run's, gone.
     fn over(&mut self) {
         self.live = Live::default();
-        if let Some(Ask { what: Asked::Question { .. }, own, .. }) = self.asks.take() {
-            // Words typed to a question that is gone go to the message box (`keepUnsent`).
-            self.back_in_box(&[own.text().to_string()], "\n");
+        if let Some(Ask { what: Asked::Question { .. }, picked, own, .. }) = self.asks.take() {
+            // What was chosen and typed for a question that is gone goes to the message box (`keepUnsent`).
+            let own = kotlin::trim(own.text()).to_string();
+            let unsent = picked.into_iter().chain((!own.is_empty()).then_some(own)).collect::<Vec<_>>().join("; ");
+            if !kotlin::is_blank(&unsent) {
+                self.back_in_box(&[unsent], "\n");
+                self.notice = Some(
+                    "Your answer was not sent before the question closed: it is in the box below, to send.".to_string(),
+                );
+                self.writing = Some(Writing::Box);
+            }
         }
     }
 
@@ -471,7 +485,13 @@ impl AiState {
         let live = &mut self.live;
         match event {
             AgentEvent::Text(words) => live.written.push_str(&words),
-            AgentEvent::Reasoning(words) => live.reasoning.push_str(&words),
+            AgentEvent::Reasoning(words) => {
+                live.reasoning.push_str(&words);
+                // One watched as it arrives stays open once it is filed.
+                if app.settings().ai.show_reasoning != "hidden" {
+                    self.thoughts.entry(thought_key(&live.reasoning)).or_insert(true);
+                }
+            }
             // One of nothing says that the last is over.
             AgentEvent::Status(words) => live.status = Some(words).filter(|words| !kotlin::is_blank(words)),
             AgentEvent::Notice(words) => self.notice = Some(words),
@@ -496,9 +516,8 @@ impl AiState {
                 live.activity.push(Activity { name, summary, is_error: false });
             }
             AgentEvent::Round { served, .. } | AgentEvent::Done { served, .. } => {
-                let connection = app.settings().ai.connection();
-                if let Some(connection) = connection.filter(|_| !kotlin::is_blank(&served)) {
-                    self.served = Some((connection.id.clone(), connection.model.clone(), served));
+                if let Some((id, model)) = self.answers_on.clone().filter(|_| !kotlin::is_blank(&served)) {
+                    self.served = Some((id, model, served));
                 }
             }
             // The session is told whole, and what went wrong with the run's end.

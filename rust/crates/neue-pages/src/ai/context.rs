@@ -30,8 +30,9 @@ const MEMORY: &str = "ai:context:memory:";
 const LEAST: usize = 4;
 
 /// The dialog.
-#[derive(Default)]
 pub(super) struct Context {
+    /// The memories by what they are called here, their kind, and how long each was as this opened, in UTF-16 units.
+    memories: Vec<(&'static str, MemoryKind, i64)>,
     focus: String,
     writing: Option<Writing>,
 }
@@ -54,6 +55,16 @@ pub(super) fn form(kit: &Kit, parts: Vec<Node>) -> Node {
 }
 
 impl Context {
+    /// It as it opens.
+    pub fn new(app: &App) -> Self {
+        let long = |path: &str| {
+            let text = app.folder.as_ref().and_then(|root| root.read(path).ok());
+            text.map_or(0, |text| String::from_utf8_lossy(&text).encode_utf16().count() as i64)
+        };
+        let memories = memories(app).into_iter().map(|(label, kind, path)| (label, kind, long(&path))).collect();
+        Context { memories, focus: String::new(), writing: None }
+    }
+
     fn takes(&mut self, input: &Input<'_>) -> bool {
         let Some(writing) = &mut self.writing else { return false };
         match writing.takes(input) {
@@ -100,11 +111,9 @@ impl Context {
         labelled(kit, "What fills it", rows.collect())
     }
 
-    fn remembers(kit: &Kit, app: &App) -> Node {
+    fn remembers(&self, kit: &Kit, app: &App) -> Node {
         let window = panel::window(app);
-        let rows = memories(app).into_iter().enumerate().map(|(i, (label, kind, path))| {
-            let text = app.folder.as_ref().and_then(|root| root.read(&path).ok());
-            let size = text.map_or(0, |text| String::from_utf8_lossy(&text).encode_utf16().count() as i64);
+        let rows = self.memories.iter().enumerate().map(|(i, &(label, kind, size))| {
             let read = size.min(i64::from(memory_budget::chars(kind, window)));
             let tokens = |chars: i64| context_windows::words(chars / 4);
             let words = match size {
@@ -204,7 +213,7 @@ impl Dialog for Context {
         if !done.is_empty() {
             parts.push(labelled(kit, "Already done", done.iter().map(|w| kit.words(w, false, false)).collect()));
         }
-        parts.push(Self::remembers(kit, app));
+        parts.push(self.remembers(kit, app));
         if !owns(app) {
             parts.push(self.room(kit, ai, s));
         }

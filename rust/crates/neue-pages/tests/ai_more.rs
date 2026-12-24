@@ -47,6 +47,17 @@ fn looked(w: &mut Window, until: impl Fn(&Window) -> bool) {
     panic!("never: {:?}", rows(w));
 }
 
+/// The row called `name` pressed, and its conversation waited for.
+fn read(w: &mut Window, name: &str) {
+    w.click(name);
+    here(w);
+}
+
+/// The conversation being read, waited for as its file is.
+fn here(w: &mut Window) {
+    looked(w, |w| w.has("ai:directory:back") && !w.says("Opening conversation\u{2026}"));
+}
+
 /// The panel's settings changed and the window drawn again.
 fn set(w: &mut Window, change: impl FnOnce(&mut neue_core::stored::generated::AiPrefs)) {
     w.hands.app.update_settings(|s| change(&mut s.ai));
@@ -119,6 +130,7 @@ fn a_conversation_is_not_left_for_another_while_it_is_answered() {
     w.typed("lanterns");
     looked(&mut w, |w| rows(w) == ["Lanterns"]);
     w.key("enter");
+    here(&mut w);
     assert_eq!(w.why_not("ai:directory:open").as_deref(), Some("Answering"));
     assert_eq!(w.why_not("ai:directory:delete"), None, "it is not the one being answered");
     w.click("ai:directory:back");
@@ -131,7 +143,7 @@ fn a_conversation_is_not_left_for_another_while_it_is_answered() {
     let going = |w: &Window| rows(w).iter().position(|row| row == "Go");
     looked(&mut w, |w| going(w).is_some());
     let at = going(&w).expect("it");
-    w.click(&format!("ai:directory:row:{at}"));
+    read(&mut w, &format!("ai:directory:row:{at}"));
     assert_eq!(w.why_not("ai:directory:delete").as_deref(), Some("Answering"));
 }
 
@@ -147,6 +159,7 @@ fn the_arrows_go_down_the_rows_and_back_and_no_further() {
     w.click("ai:directory:find");
     let opened = |w: &mut Window| {
         w.key("enter");
+        here(w);
         let title = ["Lanterns", "Kettles"].into_iter().find(|title| w.says(title)).expect("one").to_string();
         w.click("ai:directory:back");
         w.click("ai:directory:find");
@@ -217,7 +230,7 @@ fn a_conversation_says_what_it_was_and_where_it_was_kept() {
     let day = |w: &Window, more: &str| w.said().iter().any(|said| said.ends_with(more));
     assert!(w.says("2026-12-23 \u{b7} 2 messages") || w.says("2026-12-22 \u{b7} 2 messages"), "{:?}", w.said());
     assert!(day(&w, " \u{b7} Ai vs Ai \u{b7} 1 messages") && day(&w, " \u{b7} Fine Tuning \u{b7} 1 messages"));
-    w.click("ai:directory:row:0");
+    read(&mut w, "ai:directory:row:0");
     assert!(w.says("Delete") && w.says("Open conversation"));
     assert!(w.says("Saved on another connection. Sending here starts a new conversation."));
     assert!(w.says("Untitled") && w.says("Back to results") && w.says("You"));
@@ -227,12 +240,12 @@ fn a_conversation_says_what_it_was_and_where_it_was_kept() {
         "the turn's, and the box's own way to add one"
     );
     w.click("ai:directory:back");
-    w.click("ai:directory:row:1");
+    read(&mut w, "ai:directory:row:1");
     assert!(w.says("Ai vs Ai. Sending a message starts a new conversation."));
     // One gone since the rows were read says so, and cannot be opened.
     w.click("ai:directory:back");
     w.hands.app.folder.as_ref().expect("a folder").remove_file("ai/sessions/z.json").expect("gone");
-    w.click("ai:directory:row:2");
+    read(&mut w, "ai:directory:row:2");
     assert!(w.says("This conversation is no longer available.") && !w.has("ai:directory:open"));
 }
 
@@ -605,7 +618,7 @@ fn a_conversation_read_says_whose_each_turn_is() {
     w.click("ai:more");
     w.click("ai:directory:scope:2");
     looked(&mut w, |w| rows(w).len() == 1);
-    w.click("ai:directory:row:0");
+    read(&mut w, "ai:directory:row:0");
     let said = w.said();
     for (who, words) in
         [("Claude", "Look."), ("Scheduled", "Read the field."), ("The app", "Go on."), ("Ai", "So I will.")]
@@ -631,12 +644,14 @@ fn a_conversation_deleted_takes_its_pictures_and_no_other_s() {
     let row = |w: &Window, title: &str| {
         format!("ai:directory:row:{}", rows(w).iter().position(|row| row == title).expect("it"))
     };
-    w.click(&row(&w, "Lanterns"));
+    let at = row(&w, "Lanterns");
+    read(&mut w, &at);
     w.click("ai:directory:delete");
     w.click("ai:directory:really");
     looked(&mut w, |w| w.has("ai:directory:find") && rows(w) == ["Kettles"]);
     assert!(root.read("ai/images/a/p.png").is_err() && root.read("ai/images/b/p.png").is_ok());
-    w.click(&row(&w, "Kettles"));
+    let at = row(&w, "Kettles");
+    read(&mut w, &at);
     assert!(w.has("ai:directory:delete") && !w.has("ai:directory:really"), "each is asked of by itself");
     // One that cannot be deleted says so.
     root.remove_file("ai/sessions/b.json").expect("gone");
@@ -751,8 +766,10 @@ fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     assert!(!w.says("This deck's guide"), "the deck is in no library yet");
     w.click("ai:context:memory:0");
     assert!(w.mentions("Ai's brain is not in this version yet"));
+    w.click("ai:context:done");
     w.hands.app.builder.deck_id = Some("d".into());
     w.settled();
+    w.click("ai:context");
     assert!(w.says("This deck's guide") && w.has("ai:context:memory:2"));
 }
 
@@ -770,4 +787,105 @@ fn a_name_of_nothing_leaves_it_called_what_it_was() {
     w.key("backspace");
     w.click("ai:quick:done");
     assert_eq!(w.hands.app.settings().ai.name, "Ai");
+}
+
+#[test]
+fn the_row_the_arrows_are_on_is_always_in_sight() {
+    let (mut w, _) = open(DESK);
+    for i in 0..60 {
+        let mut s = long(1);
+        (s.id, s.title, s.updated_at) = (format!("s{i:02}"), format!("Talk {i:02}"), i64::from(100 - i));
+        keep(&w, &s);
+    }
+    w.click("ai:more");
+    w.click("ai:directory:scope:2");
+    looked(&mut w, |w| w.says("Talk 00"));
+    assert!(rows(&w).len() < 40, "only what is on show is laid out");
+    w.click("ai:directory:find");
+    for i in 0..60 {
+        w.key("down");
+        assert!(w.says(&format!("Talk {i:02}")), "{i}: {:?}", rows(&w));
+    }
+    w.key("up");
+    assert!(w.says("Talk 58"));
+    // Read and come back from, it is still in sight; asked for something else, the rows begin again from the top.
+    w.key("enter");
+    here(&mut w);
+    assert!(w.says("Talk 58"));
+    w.click("ai:directory:back");
+    assert!(w.says("Talk 58") && !w.says("Talk 00"));
+    w.click("ai:directory:find");
+    w.typed("talk");
+    looked(&mut w, |w| w.says("Talk 00"));
+    // The wheel moves them, held to both ends.
+    let list = w.hands.page.targets("scroll:ai:directory")[0].1;
+    let at = (f32::midpoint(list[0], list[2]), f32::midpoint(list[1], list[3]));
+    let wheel = |w: &mut Window, notches: f32| {
+        w.point(at);
+        let system = neue_pages::desk::WheelSystem::Linux;
+        w.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel { notches, shift: false, system, lines: 3.0 }));
+        w.hands.lay_out();
+    };
+    wheel(&mut w, 200.0);
+    assert!(w.says("Talk 59"));
+    let end = rows(&w);
+    wheel(&mut w, 1.0);
+    assert_eq!(rows(&w), end);
+    wheel(&mut w, -200.0);
+    assert!(w.says("Talk 00") && w.says("Conversations"));
+}
+
+#[test]
+fn a_conversation_found_by_its_words_opens_where_they_are() {
+    let (mut w, _) = open(DESK);
+    let mut s = long(300);
+    s.title = "Lanterns".into();
+    keep(&w, &s);
+    let mut end = long(300);
+    (end.id, end.title) = ("end".into(), "Kettles".into());
+    end.turns.push(ChatTurn::user("And the zebra?", None, 0, Vec::new()));
+    keep(&w, &end);
+    w.click("ai:more");
+    w.click("ai:directory:scope:2");
+    looked(&mut w, |w| rows(w).len() == 2);
+    w.click("ai:directory:find");
+    w.typed("question 150");
+    looked(&mut w, |w| rows(w).len() == 2);
+    read(&mut w, "ai:directory:row:0");
+    assert!(w.says("Question 150") && !w.says("Question 0"), "{:?}", w.said());
+    assert!(w.said().iter().filter(|said| said.starts_with("Question ")).count() < 20, "only what is on show");
+    w.click("ai:directory:back");
+    w.click("ai:directory:find");
+    (0..12).for_each(|_| w.key("backspace"));
+    w.typed("zebra");
+    looked(&mut w, |w| rows(w) == ["Kettles"]);
+    read(&mut w, "ai:directory:row:0");
+    assert!(w.says("And the zebra?") && w.says("Question 299"), "the last stands at the foot: {:?}", w.said());
+    w.click("ai:directory:back");
+    w.click("ai:directory:find");
+    (0..5).for_each(|_| w.key("backspace"));
+    w.typed("kettles");
+    looked(&mut w, |w| rows(w) == ["Kettles"]);
+    read(&mut w, "ai:directory:row:0");
+    assert!(w.says("Question 0"), "one found by its title opens at its beginning");
+}
+
+#[test]
+fn letters_typed_one_after_another_ask_once() {
+    let (mut w, _) = open(DESK);
+    kept(&w, "a", "Lanterns", "How many?");
+    w.click("ai:more");
+    w.click("ai:directory:scope:2");
+    looked(&mut w, |w| rows(w).len() == 1);
+    w.click("ai:directory:find");
+    let begun = std::time::Instant::now();
+    w.typed("zebra");
+    looked(&mut w, |w| w.says("No results."));
+    assert!(begun.elapsed().as_millis() >= 140, "the words are left a moment to be typed on");
+    // A conversation written again since is read again.
+    let mut s = long(1);
+    (s.id, s.title) = ("a".into(), "Zebras".into());
+    keep(&w, &s);
+    w.typed("s");
+    looked(&mut w, |w| rows(w) == ["Zebras"]);
 }

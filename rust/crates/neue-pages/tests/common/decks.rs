@@ -201,6 +201,7 @@ impl Shot {
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
             "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
+            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),

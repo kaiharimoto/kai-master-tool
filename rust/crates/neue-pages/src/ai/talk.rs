@@ -278,11 +278,16 @@ impl Talk<'_> {
         (look, self.app.text_scale().to_bits(), self.ai.opened.contains(&i)).hash(&mut key);
         match row {
             Entry::Person { text, images, who } => (0, text, images.len(), *who == Who::You).hash(&mut key),
-            Entry::Reply(reply) => (1, &reply.text, reply.check.is_some(), self.sheet.pool.size()).hash(&mut key),
+            Entry::Reply(reply) => {
+                (1, &reply.text, self.sheet.pool.size()).hash(&mut key);
+                if let Some(check) = &reply.check {
+                    format!("{check:?}").hash(&mut key);
+                }
+            }
             Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
             Entry::Proposed(p) => (4, &p.id, &p.state, &p.title).hash(&mut key),
-            Entry::Request(offer) => (6, &offer.id, self.ai.not_now.contains(&offer.id)).hash(&mut key),
+            Entry::Request(offer) => (6, &offer.id, self.became(offer)).hash(&mut key),
             Entry::Summarized { summary, carried } => (5, summary, carried).hash(&mut key),
         }
         let key = key.finish();
@@ -590,18 +595,8 @@ impl Talk<'_> {
         }
         parts.push(kit.words(&fx_asks::cost_words(&offer.estimate()), false, false));
         let to_write = offer.to_write();
-        let asked = &self.ai.asked;
-        if asked.requests.iter().any(|request| request.id == offer.id) {
-            let asks: Vec<&FxAsk> = to_write.iter().filter_map(|card| asked.of(*card)).collect();
-            let done = asks.iter().filter(|ask| ask.state == fx_asks::WRITTEN).count();
-            let tokens: i64 = asks.iter().map(|ask| ask.tokens).sum();
-            let mut words = format!("Asked \u{b7} {done} of {} written", to_write.len());
-            if tokens > 0 {
-                words += &format!(" \u{b7} {} tokens so far", fx_asks::tokens(tokens));
-            }
+        if let Some(words) = self.became(offer) {
             parts.push(kit.words(&words, false, false));
-        } else if self.ai.not_now.contains(&offer.id) {
-            parts.push(kit.words("Not now: nothing was asked.", false, false));
         } else if to_write.is_empty() {
             parts.push(kit.words("Nothing to write: every card here is already done.", false, false));
         } else {
@@ -612,6 +607,23 @@ impl Talk<'_> {
             parts.push(self.decides((&write, format!("{WRITE}{i}")), format!("{NOT_NOW}{i}")));
         }
         self.apart(kit.px(10.0), parts)
+    }
+
+    /// What became of an offer once it was answered; none while it waits.
+    fn became(&self, offer: &FxOffer) -> Option<String> {
+        let asked = &self.ai.asked;
+        if !asked.requests.iter().any(|request| request.id == offer.id) {
+            return self.ai.not_now.contains(&offer.id).then(|| "Not now: nothing was asked.".to_string());
+        }
+        let to_write = offer.to_write();
+        let asks: Vec<&FxAsk> = to_write.iter().filter_map(|card| asked.of(*card)).collect();
+        let done = asks.iter().filter(|ask| ask.state == fx_asks::WRITTEN).count();
+        let tokens: i64 = asks.iter().map(|ask| ask.tokens).sum();
+        let mut words = format!("Asked \u{b7} {done} of {} written", to_write.len());
+        if tokens > 0 {
+            words += &format!(" \u{b7} {} tokens so far", fx_asks::tokens(tokens));
+        }
+        Some(words)
     }
 
     /// Not now and what goes ahead, side by side; that waits while Ai answers.
