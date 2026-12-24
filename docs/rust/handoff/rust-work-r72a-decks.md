@@ -15,7 +15,7 @@ All that the lead and reviewer A sent is mended, each with a test; the last word
 - Files and pages are made on a thread (`exports.rs`, `work.rs`) from `Goods`, a copy of what they need. What is under way is let
   go of when the reader closes, as Kotlin's scope is. The copy holds the frame 13 to 24 ms with a pool of 13,500 cards (reviewer A).
 - A file or page first waits for the pictures it draws (`faces.need`, asked for by `Host::ask_pictures`), and a card nobody has a
-  picture of is drawn without. They are the small renders: Kotlin's full originals come with the art library's slice.
+  picture of is drawn without.
 - Pictures: 71 shots in `fixtures/ui/reader/shots.json`. The lead drew Kotlin's 68 (`68404a71e`), and `tests/reader_shots.rs`
   lays each beside ours, every word and the whole window. Three stay undrawn (`at-lookup`, `at-term`, `at-checklist`), for
   Kotlin's refusal of a lookup names a printed card there. Set aside: the ground under the note in `cover-material`, by a few
@@ -34,3 +34,29 @@ A card set face down shows its front in the reader, for Kotlin measures its back
 **Reviewed: R7.8a, Chessy's logic** (024b462cc, read again to 13a10ad6e). No fault found. Of 9,272 mistakes planted 8,592 were
 noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
 what came after 13a10ad6e.
+
+# R7.2c, every card's full-size picture
+
+**Done.** The library itself (`neue-pages/src/art_library.rs`: which first, the pace, what is kept, failures, resuming), cards
+drawn from it (`faces.rs`, `sharp`), "High-resolution art" and "Ready for offline" in Settings, the setup's Offline art, how far it is in
+the bar and the index, the deck's picture and a guide's files made from the originals, and *Full screen* from the card viewer.
+
+**What to know before touching it**
+
+- The app hands over its ways (`Ways`: may this address be asked, the picture, is the network free); a test hands over a made-up
+  server. `Host::opens_art` opens it, for the preview's own window alone: a scene has none, so no reference picture changes.
+- It is kept in the preview's own folder, `card-art-hd/<passcode>.jpg`, the names Kotlin gives them. Nothing opens Kotlin's.
+- A face asks for a decode as it is drawn (`Faces::sharp`); `settle` hands what the frame asked for to the library, whose own
+  thread decodes, and the window's tick (`art_library::hear`) puts what came. The decodes hold 160 MB at most, beside those on screen.
+- `faces.need` (a guide's files) and `faces.pose` (the deck's picture) wait for the whole original or for it to be nowhere.
+  The deck's picture waits 20 seconds for all of its cards; Kotlin waits as long for each, eight at a time.
+- Nobody there, the window is not told; the first tick of whoever comes back says all of it.
+- On Android it waits for a network that costs nothing (`Places.free`), looked at every half minute while the window ticks.
+
+**Kept apart from Kotlin on purpose**
+
+- One that failed is held by the thread that asked for it until its wait is over. In Kotlin another thread may ask for it at once.
+- What is on screen is known before the first picture is taken. Kotlin begins with the pool's first cards.
+
+**Not seen.** The Android part is written and has not been compiled: this session has no SDK. No real server was asked, the disk
+was never full (what the system says of it is held by a test), and nothing was run on Windows or a Mac.
