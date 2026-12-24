@@ -104,8 +104,8 @@ class Walk:
 
     # ---- the program ------------------------------------------------------------------------------------------------------
 
-    def start(self, folder=None, words=()):
-        env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data))
+    def start(self, folder=None, words=(), more=None):
+        env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data)) | (more or {})
         self.app = subprocess.Popen([PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
         wait("the page", lambda: len(self.things()) > 3, 30)
@@ -461,8 +461,11 @@ def zen(w):
     w.picture("zen")
     w.key("Escape")
     w.gone("Leave zen")
-    # It stood over the whole screen, which is left by the next.
-    w.key("Escape")
+    # It stood over the whole screen, which is left once nothing is picked out.
+    for _ in range(3):
+        if not w.find("Deck name", "entry"):
+            w.key("Escape")
+            time.sleep(0.7)
     w.shown("Deck name", "entry")
 
 
@@ -541,6 +544,37 @@ def closed_and_opened(w):
     wait(f"the window at {was} (it is at {w.place_of()})", lambda: w.place_of() == was, 5)
 
 
+def input_method(w):
+    """Korean made by an input method, in the middle of a field, and the keys plain again where no field has them."""
+    if not shutil.which("ibus-daemon"):
+        raise AssertionError("ibus and ibus-hangul are not here")
+    w.close()
+    run("gsettings", "set", "org.freedesktop.ibus.engine.hangul", "initial-input-mode", "hangul")
+    method = subprocess.Popen(["ibus-daemon", "--xim", "--panel=disable"], stdout=w.log, stderr=w.log)
+    try:
+        wait("ibus", lambda: subprocess.run(["ibus", "engine", "xkb:us::eng"], capture_output=True).returncode == 0, 20)
+        w.start(more={"XMODIFIERS": "@im=ibus"})
+        w.key("ctrl+f")
+        w.type("ab")
+        run("ibus", "engine", "hangul")
+        w.key("Left")
+        w.key("g", "k", "s")
+        # Half a word is drawn and is not the field's.
+        w.picture("made")
+        w.reads("Search 60 cards", "ab")
+        w.key("r", "m", "f", "space")
+        wait("\ud55c\uae00 made", lambda: "\ud55c\uae00 " in (w.shown("Search 60 cards", "entry").text() or ""))
+        w.key("ctrl+a", "BackSpace", "Escape")
+        was = w.cards()
+        w.key("Escape", "ctrl+7")
+        w.shown("Duel", "frame")
+        w.key("ctrl+1")
+        w.holds(was)
+    finally:
+        method.terminate()
+        method.wait(10)
+
+
 STEPS = [
     first_start,
     by_mouse,
@@ -560,6 +594,7 @@ STEPS = [
     settings,
     resized,
     closed_and_opened,
+    input_method,
 ]
 
 

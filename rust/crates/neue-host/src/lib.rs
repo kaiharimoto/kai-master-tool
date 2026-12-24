@@ -23,6 +23,7 @@
 pub mod awake;
 pub mod builder;
 pub mod companion;
+mod compose;
 pub mod crash;
 pub mod crash_report;
 pub mod crash_screen;
@@ -201,6 +202,8 @@ pub struct Host {
     /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
     heard_whole: bool,
+    /// What an input method is making at the caret.
+    making: Option<String>,
     /// What the field with the keys said as the page was last told, and what was chosen of it, the caret last.
     written: Option<(String, (usize, usize))>,
     /// Whether nothing is to move ([`Host::keep_still`]).
@@ -304,6 +307,7 @@ impl Host {
             laid: None,
             read: false,
             heard_whole: false,
+            making: None,
             written: None,
             still: false,
             ground,
@@ -867,6 +871,7 @@ impl Host {
             let (look, high) = self.app.look();
             let look = self.companion.as_ref().map_or(look, |open| open.look(look));
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+            let kit = Kit { making: self.making.clone(), ..kit };
             let (width, height) = (window.width as i32, window.height as i32);
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
