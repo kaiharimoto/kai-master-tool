@@ -72,9 +72,17 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
   for (let i = 0; i < 12; i++) {
     for (const one of [rin, ash]) await one.page.keyboard.press('Shift+R');
     await wait(3500);
-    for (const one of [rin, ash]) await one.page.mouse.click(648, 484);
+    // Said, not clicked: the panel stands wherever the dice did not land.
+    for (const one of [rin, ash]) {
+      await one.page.keyboard.press('/');
+      await wait(300);
+      await one.page.keyboard.type('go first');
+      await one.page.keyboard.press('Enter');
+      await wait(300);
+      await one.page.keyboard.press('Escape');
+    }
     await wait(1200);
-    if (rin.told.some(text => text.includes('goFirst') || /goes first/.test(text)) || i > 2) break;
+    if (rin.told.some(text => text.includes('goFirst') || /goes? first/.test(text)) || i > 2) break;
   }
   // A card drawn glides, so the watcher's page is drawn many times over.
   await kim.page.evaluate(() => { const frame = window.Module._frame; window.frames = 0; window.Module._frame = now => { const drawn = frame(now); if (drawn) window.frames++; return drawn; }; });
