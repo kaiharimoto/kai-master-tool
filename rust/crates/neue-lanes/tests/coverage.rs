@@ -2515,6 +2515,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",
+        "again",
+        "neue-host's tests/drive.rs takes the folder away and puts it back under the open library",
+    ),
+    ("store/lib.rs", "print", "neue-host's tests/drive.rs brings the folder back changed, which is told by it"),
+    (
+        "store/lib.rs",
+        "others",
+        "neue-host's tests/drive.rs has another thread of the app write the library, which is told by it",
+    ),
+    (
+        "store/lib.rs",
         "open",
         "the preview's door to its own file: file_path behind the wall, then bring_up; held by the store's own tests until the app opens it (R3)",
     ),
@@ -3380,6 +3391,8 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
+    ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
