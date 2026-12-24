@@ -35,6 +35,7 @@ pub mod playbook_series;
 mod proposed;
 pub mod queue;
 mod quick;
+pub mod recheck;
 pub(crate) mod review;
 pub mod rows;
 pub mod run;

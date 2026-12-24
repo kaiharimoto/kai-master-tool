@@ -96,6 +96,19 @@ data class BookNotes(
         return marks.filter { it.block !in ids }
     }
 
+    /**
+     * Whether a file made of [book], as it leaves the app, has a highlight or a note of the person's to leave out: what the
+     * switch beside the exports is shown for. A mark on a part a rewrite took out is on no
+     * file, and a stepper's frame goes with its stepper.
+     */
+    fun onFile(book: GuideBook): Boolean {
+        val ids = book.blockIds()
+        return marks.any { (it.highlight || it.note.isNotBlank()) && it.block.substringBefore("/frame/") in ids }
+    }
+
+    /** What a guide saved as a file carries of the person's: nothing unless they asked for it ([asked]). */
+    fun forFile(asked: Boolean): BookNotes = if (asked) this else BookNotes()
+
     companion object {
         /** The longest note kept: a margin, not a chapter. */
         const val NOTE_MAX = 2_000
