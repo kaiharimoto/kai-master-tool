@@ -1488,6 +1488,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "new",
         "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
     ),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",

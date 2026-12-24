@@ -32,13 +32,14 @@ use neue_core::ai::course::db_replay;
 use neue_core::ai::course::page_snapshot;
 use neue_core::ai::course::study_chunks;
 use neue_core::ai::course::study_queue;
+use neue_core::ai::course::web_surface::WebSurface;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::kotlin;
 
-use engine::{BLANK, Engine};
+use engine::{BLANK, Engine, asks_elsewhere};
 pub use engine::{Given, Review, Reviews, Shown, Trouble};
 pub use exams::Sat;
-use halt::{Halt, held};
+use halt::Halt;
 use monitor::Monitor;
 use ways::Ways;
 
@@ -124,7 +125,7 @@ pub fn shut(app: &mut App) {
             studies.after = Vec::new();
             studies.exams.stop();
             if let Some(engine) = &studies.engine {
-                held(&engine.halt).stop();
+                engine.halt().stop();
             }
         });
     }
@@ -276,12 +277,21 @@ impl Studies {
 
     /// The browser opened for the person, on a thread of its own.
     fn opens(&self, engine: &Arc<Engine>, start: &str) {
-        *held(&engine.halt) = Halt::default();
+        engine.runs_under(Halt::default());
         let (its, start) = (Arc::clone(engine), start.to_string());
         let opens = move || {
             if let Err(why) = its.open_browser(&start) {
                 let why = words(why);
-                its.show(|s| (s.problem, s.awaiting_login) = (Some(why), false));
+                return its.show(|s| (s.problem, s.awaiting_login) = (Some(why), false));
+            }
+            // Asked before the person types anything: the course's address may lead to another site's own page.
+            let Some(course) = its.shown().current else { return };
+            let Some(Ok(here)) = its.with_open(WebSurface::here) else { return };
+            if here.url != BLANK && browse_guard::landed_refusal(&here.url, &course, false).is_some() {
+                let site = browse_guard::host(&here.url);
+                let asks =
+                    format!("The browser is{}.", asks_elsewhere(if site.is_empty() { &here.url } else { &site }));
+                its.show(|s| s.problem = Some(asks));
             }
         };
         if let Err(why) = thread::Builder::new().name("the study's browser".into()).spawn(opens) {
@@ -343,7 +353,7 @@ impl Studies {
     /// every course left stopped, its review dropped.
     pub fn let_go(&mut self, forget: bool) {
         let Some(engine) = self.engine.clone() else { return };
-        held(&engine.halt).stop();
+        engine.halt().stop();
         self.after = Vec::new();
         engine.show(|s| s.awaiting_login = false);
         closes(&engine);
@@ -473,7 +483,7 @@ impl Studies {
             return self.says(words(why));
         }
         let (halt, over) = (Halt::default(), Arc::new(AtomicBool::new(false)));
-        *held(&engine.halt) = halt.clone();
+        engine.runs_under(halt.clone());
         let (ends, waker, id) = (Arc::clone(&over), app.waker.clone(), start.id.clone());
         let studies = move || {
             struct Over(Arc<AtomicBool>, crate::shell::Waker);
@@ -602,7 +612,7 @@ impl Studies {
         }
         give(app, &engine);
         let halt = Halt::default();
-        *held(&engine.halt) = halt.clone();
+        engine.runs_under(halt.clone());
         let (its, url) = (Arc::clone(&engine), url.to_string());
         let begun = Work::begin("a replay for the library", app.waker.clone(), move |_, tell| {
             struct Done(Arc<Engine>);
@@ -656,10 +666,20 @@ impl Drop for Receiving {
     }
 }
 
+/// What the replay's own page asks its record from, on its own site and over https: nothing else the page receives is one.
+fn replays_data(from: &str) -> bool {
+    let host = browse_guard::host(from);
+    let secure = from.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+    secure && host.strip_prefix("www.").unwrap_or(&host) == db_replay::HOST && from.contains(db_replay::DATA)
+}
+
 impl Engine {
     fn received(&self, url: &str) -> Result<String, Trouble> {
         self.open_browser(BLANK)?;
-        let got = self.paced(|| self.on(|b| b.open_receiving(url, db_replay::DATA, REPLAY_WAIT)))?;
+        let got = self.paced(|| self.on(|b| b.open_receiving(url, &replays_data, REPLAY_WAIT)))?;
+        if db_replay::id(&got.loaded.url) != db_replay::id(url) {
+            return Err("That address led to another page: nothing of it is kept.".into());
+        }
         let body = got.body.ok_or(NOT_SENT)?;
         if let Some(why) = db_replay::error(&body) {
             return Err(format!("DuelingBook: {why}").into());

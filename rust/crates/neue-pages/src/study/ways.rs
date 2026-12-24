@@ -52,18 +52,12 @@ pub trait Ways: Send + Sync + 'static {
     fn missing(&self, custom: &str) -> Option<String>;
 
     /// `WebSurfaces.launch`: a browser on `start`, in the app's own profile under `root`. Whatever it waits for ends when
-    /// `stops` says so.
+    /// `halt` stops, and it answers nothing after.
     ///
     /// # Errors
     ///
     /// Why it did not open.
-    fn launch(
-        &self,
-        root: &DataRoot,
-        start: &str,
-        custom: &str,
-        stops: Arc<dyn Fn() -> bool + Send + Sync>,
-    ) -> Result<Box<dyn WebSurface>, Fault>;
+    fn launch(&self, root: &DataRoot, start: &str, custom: &str, halt: &Halt) -> Result<Box<dyn WebSurface>, Fault>;
 
     /// A model of its own, for one piece of work.
     ///

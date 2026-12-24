@@ -94,7 +94,7 @@ impl Ways for Played {
         _: &DataRoot,
         _: &str,
         _: &str,
-        _: Arc<dyn Fn() -> bool + Send + Sync>,
+        _: &neue_pages::study::halt::Halt,
     ) -> Result<Box<dyn WebSurface>, Fault> {
         Err(Fault::Said("no browser here".into()))
     }

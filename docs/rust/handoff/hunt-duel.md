@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B220**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B224**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -16,6 +16,9 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   size, 1 by 1 included): about 90 seeds of 350 steps. A guest's messages, made up or spoiled: 2,300. A host's, spoiled: 140
   that read. A duel's file and a replay, spoiled: 160 that read. No panic, the kept file always level with the log, no name a
   seat had not seen.
+- **Known and left.** A practice game taken out of Prep by its note's Undo comes back when the app is started again while the
+  finished duel still stands on the table. What an Ai's seat of a room remembers of its turn (`RoomAiMemo`) is not lowered when a
+  move is taken back.
 - **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
 - **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
   match's score, the records and the ledger, the simulated series and their reading.
@@ -23,12 +26,15 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   which the log now says and which is shuffled after. A table that was left, and lines of several moves, are with reviewer B.
 - **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
-  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 are Kotlin's.
+  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 and B220 to B223 are Kotlin's.
 - **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is here,
   a commit a piece, all seven.
-  - *The browser over the DevTools Protocol* (`neue-net/src/browser.rs`). A download that cannot be refused is a fault; a click
-    with no place is refused; new tabs are closed only when the pages before were known; a browser that will not close is ended;
-    every wait ends on Stop.
+  - *The browser* is R7.2a's (`neue-net/src/browser/`), which was read by the security session, without its `guided.rs`: the
+    study itself judges and paces here. What it reads of a page is read between two looks at where the page is, a press is judged
+    again with the pointer over it, a page's pictures take the place of those kept before only once the page is known to be the
+    course's, and a login that stands on another site is named to the person (`Shown::problem`, a course's note). The browser is
+    closed and opened anew once the job that ran is stopped. Kept from the browser written here first: the proof its socket gives
+    is checked, and how a program that is no browser is said (`tests/browser_starts.rs`).
   - *A study a step at a time* (`neue-pages/src/study/`, `neue-app/src/study.rs`, `neue-ai/src/connect.rs`). `fixtures/study/`
     holds 14 made-up courses with the pages, the answers and what Kotlin did with them (`StudyFixtureTest`), one of them cut off at
     each of its 35 pages and answers and gone on with by an app opened again; `neue-pages/tests/study.rs` plays the same and leaves

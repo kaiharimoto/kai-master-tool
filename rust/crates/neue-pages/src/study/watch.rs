@@ -67,6 +67,25 @@ impl Engine {
         Ok(Transcript::of(&lines, LINE))
     }
 
+    /// Another site's player at `frame`, embedded by the chapter at `from`: opened once, from there, for this video alone.
+    fn player(&self, frame: &str, from: &str) -> Result<Result<Video, &'static str>, Trouble> {
+        // Its host, on https; empty when it is not.
+        let site = |url: &str| {
+            let secure = url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"));
+            let host = if secure { browse_guard::host(url) } else { String::new() };
+            host.strip_prefix("www.").unwrap_or(&host).to_string()
+        };
+        if kotlin::is_blank(&site(frame)) {
+            return Ok(Err("The video's player is not on https."));
+        }
+        let landed = self.paced(|| self.on(|b| b.open(frame, Some(from))))?;
+        if site(&landed.url) != site(frame) {
+            return Ok(Err("The video's player led to another site."));
+        }
+        let own = self.on(WebSurface::video)?.filter(|v| kotlin::is_blank(&v.frame));
+        Ok(own.ok_or("The video's player would not open by itself."))
+    }
+
     /// `watch(course, chapter, pageWords)`.
     pub(super) fn watch(&self, course: &Course, chapter: &Chapter, page_words: &str) -> Result<Watched, Trouble> {
         let n = chapter.n;
@@ -75,16 +94,9 @@ impl Engine {
             return Ok(Watched::Failed("The video would not load.".into()));
         };
         if !kotlin::is_blank(&video.frame) {
-            // Another site's player, embedded by the course: opened once, from the chapter, for this video alone.
-            let host = browse_guard::host(&video.frame);
-            let secure = video.frame.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"));
-            if kotlin::is_blank(host.strip_prefix("www.").unwrap_or(&host)) || !secure {
-                return Ok(Watched::Failed("The video's player is not on https.".into()));
-            }
-            self.paced(|| self.on(|b| b.open(&video.frame, Some(&chapter.url))))?;
-            match self.on(WebSurface::video)?.filter(|v| kotlin::is_blank(&v.frame)) {
-                Some(own) => video = own,
-                None => return Ok(Watched::Failed("The video's player would not open by itself.".into())),
+            match self.player(&video.frame, &chapter.url)? {
+                Ok(own) => video = own,
+                Err(why) => return Ok(Watched::Failed(why.into())),
             }
         }
         self.line(format!("Watching chapter {n}: {}", chapter.title));
@@ -129,7 +141,7 @@ impl Engine {
             self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", &place);
             let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
             self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
-            let halt = super::halt::held(&self.halt).clone();
+            let halt = self.halt();
             let model = self.given().prefs.voice_model;
             let lines = self.ways.transcribe(&played.sound, &model, WATCH_RATE, &halt);
             self.rest(0)?;
@@ -315,7 +327,7 @@ impl Engine {
             return self.save(&c.with_chapter(&none));
         }
         let snap = page_snapshot::read(self.read(&course::snapshot_path(&course.id, n)).as_deref());
-        let page = self.page_text(snap.as_ref())?;
+        let page = self.page_text(course, snap.as_ref())?;
         let watched = self.watch(course, chapter, &page)?;
         self.settle_video(course, n, &page, watched, false)
     }

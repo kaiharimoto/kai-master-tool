@@ -23,13 +23,14 @@ use neue_core::kotlin;
 
 use super::engine::{Engine, Review, Trouble, asks_the_app, logged_out};
 use super::halt::held;
+use super::replays_data;
 use super::step::Step;
 use crate::tools::{units, wrote};
 
 /// `ENOUGH_WORDS`: what a page must show to be kept as the chapter's text without asking Ai.
 pub(super) const ENOUGH_WORDS: usize = 150;
 /// `PAGE_CAP`.
-const PAGE_CAP: usize = 400_000;
+pub(super) const PAGE_CAP: usize = 400_000;
 /// `PART_STEPS`: a part's rounds.
 const PART_STEPS: usize = 48;
 /// `EFFORT`.
@@ -264,14 +265,14 @@ impl Engine {
             unit: unit.map(str::to_string),
             trace: "study",
         };
-        let halt = held(&self.halt).clone();
+        let halt = self.halt();
         let out = self.converse(step, &halt, Arc::new(asks_the_app))?;
         if let Some(c) = self.load(&course.id) {
             let used = out.usage;
             let spent = c.spent + used.input + used.output + used.cache_read + used.cache_write;
             self.save(&Course { spent, ..c })?;
         }
-        if self.logged_out.swap(false, Ordering::SeqCst) { Err(logged_out()) } else { Ok(out.cut) }
+        if self.logged_out.swap(false, Ordering::SeqCst) { Err(logged_out(None)) } else { Ok(out.cut) }
     }
 
     // ---- reading ---------------------------------------------------------------------------------------------------------
@@ -280,7 +281,7 @@ impl Engine {
     fn list(self: &Arc<Self>, course: &Course) -> Result<(), Trouble> {
         let page = self.visit(course, &course.start)?;
         // Read against the course's own address, never where it landed.
-        let links = self.on(WebSurface::links)?;
+        let (_, links) = self.reading(course, |b, _| b.links())?;
         let found = chapters::from_links(&links, &course.start);
         let titled = |c: &Course| if kotlin::is_blank(&c.title) { page.title.clone() } else { c.title.clone() };
         if !found.is_empty() {
@@ -307,10 +308,12 @@ impl Engine {
             return self.save(&study_queue::failed(start, n, why));
         }
         self.visit(start, &chapter.url)?;
-        let snap = self.keep_page(&start.id, n)?;
-        let text = self.page_text(snap.as_ref())?;
+        let snap = self.keep_page(start, n)?;
+        let text = self.page_text(start, snap.as_ref())?;
         self.reads(&format!("Reading chapter {n}: {}", chapter.title), &text, &format!("ch. {n}"));
-        if self.harvest(&start.id, n, &text)?.is_none() {
+        let links: Vec<(String, String)> =
+            snap.iter().flat_map(|s| &s.links).map(|l| (l.text.clone(), l.href.clone())).collect();
+        if self.harvest(&start.id, n, (&links, &text))?.is_none() {
             return Ok(());
         }
         let Some(c) = self.load(&start.id) else { return Ok(()) };
@@ -354,42 +357,46 @@ impl Engine {
     }
 
     /// `pageText(snap)`: the page's words, each picture marked where it stands; with a snapshot, only those it kept.
-    pub(super) fn page_text(&self, snap: Option<&PageSnapshot>) -> Result<String, Trouble> {
-        let mut hand = held(&self.hand);
-        let Some(browser) = hand.browser.as_mut() else { return Ok(String::new()) };
-        let text = html_text::text(&browser.marked_html()?, PAGE_CAP);
+    pub(super) fn page_text(&self, course: &Course, snap: Option<&PageSnapshot>) -> Result<String, Trouble> {
+        if held(&self.hand).browser.is_none() {
+            return Ok(String::new());
+        }
+        let (_, html) = self.reading(course, |b, _| b.marked_html())?;
+        let text = html_text::text(&html, PAGE_CAP);
         let Some(snap) = snap else { return Ok(text) };
         let kept: Vec<i32> = snap.pictures.iter().map(|p| p.n).collect();
         Ok(marked_only(&text, &kept))
     }
 
     /// `keepPage(id, n)`: the page that is open kept whole on this computer: its pictures from the browser's own copy, its
-    /// links and whether it holds a video. None when the browser is gone.
-    pub(super) fn keep_page(&self, id: &str, n: i32) -> Result<Option<PageSnapshot>, Trouble> {
-        let Some(Ok(here)) = self.with_open(WebSurface::here) else { return Ok(None) };
-        let images = self.with_open(WebSurface::pictures).unwrap_or_default();
-        let folder = course::pictures_path(id, n);
-        self.emptied(&folder);
-        let mut kept = Vec::new();
-        let mut first = None;
-        for img in page_snapshot::worth(&images) {
-            let bytes = self.with_open(|b| b.resource(&img.src)).and_then(Result::ok).flatten();
-            let whole = |b: &Vec<u8>| !b.is_empty() && count(b.len()) <= page_snapshot::MAX_BYTES;
-            let Some(bytes) = bytes.filter(whole) else { continue };
-            let Some(kind) = page_snapshot::extension(&bytes) else { continue };
-            let file = format!("{}.{kind}", img.n);
-            self.write_bytes(&format!("{folder}/{file}"), &bytes)?;
-            let (alt, src, near) = (img.alt.clone(), img.src.clone(), img.near.clone());
-            kept.push(SavedPicture { n: img.n, file, alt, src, near, w: img.w, h: img.h });
-            first.get_or_insert(bytes);
-        }
+    /// links and whether it holds a video. None when the browser is gone. Those kept before stay until these are known to be of a
+    /// page that may be kept.
+    pub(super) fn keep_page(&self, course: &Course, n: i32) -> Result<Option<PageSnapshot>, Trouble> {
+        let Some(Ok(_)) = self.with_open(WebSurface::here) else { return Ok(None) };
+        let (id, folder) = (&course.id, course::pictures_path(&course.id, n));
+        let beside = format!("{folder}.part");
+        self.emptied(&beside);
+        let read = self.reading(course, |b, _| {
+            let kept = self.pictures_of(b, &beside);
+            Ok((kept, b.links().unwrap_or_default(), b.has_video().unwrap_or(false)))
+        });
+        let put = read.and_then(|(here, (kept, links, video))| {
+            // What was asked of a browser stopped meanwhile came back empty: that is no page to keep.
+            self.rest(0)?;
+            let (kept, first) = kept?;
+            self.emptied(&folder);
+            for picture in &kept {
+                self.put_in_place(&format!("{beside}/{}", picture.file), &format!("{folder}/{}", picture.file))?;
+            }
+            Ok((here, kept, first, links, video))
+        });
+        self.emptied(&beside);
+        let (here, kept, first, links, video) = put?;
         if let Some(bytes) = first {
             let many = if kept.len() == 1 { "" } else { "s" };
             let caption = format!("Chapter {n}: {} picture{many} kept", kept.len());
             self.monitored(|m| m.sees(bytes, &caption));
         }
-        let links = self.with_open(WebSurface::links).and_then(Result::ok).unwrap_or_default();
-        let video = self.with_open(WebSurface::has_video).and_then(Result::ok).unwrap_or(false);
         let snap = PageSnapshot {
             url: here.url,
             title: here.title,
@@ -402,11 +409,31 @@ impl Engine {
         Ok(Some(snap))
     }
 
+    /// The page's pictures worth keeping, each written to `folder`, and the first one's bytes.
+    fn pictures_of(
+        &self,
+        b: &mut (dyn WebSurface + 'static),
+        folder: &str,
+    ) -> Result<(Vec<SavedPicture>, Option<Vec<u8>>), Trouble> {
+        let (mut kept, mut first) = (Vec::new(), None);
+        let images = b.pictures();
+        for img in page_snapshot::worth(&images) {
+            let whole = |b: &Vec<u8>| !b.is_empty() && count(b.len()) <= page_snapshot::MAX_BYTES;
+            let Some(bytes) = b.resource(&img.src).ok().flatten().filter(whole) else { continue };
+            let Some(kind) = page_snapshot::extension(&bytes) else { continue };
+            let file = format!("{}.{kind}", img.n);
+            self.write_bytes(&format!("{folder}/{file}"), &bytes)?;
+            let (alt, src, near) = (img.alt.clone(), img.src.clone(), img.near.clone());
+            kept.push(SavedPicture { n: img.n, file, alt, src, near, w: img.w, h: img.h });
+            first.get_or_insert(bytes);
+        }
+        Ok((kept, first))
+    }
+
     /// `harvest(id, n, text)`: the page that is open looked over for replays.
-    fn harvest(&self, id: &str, n: i32, text: &str) -> Result<Option<Course>, Trouble> {
-        let links = self.with_open(WebSurface::links).and_then(Result::ok).unwrap_or_default();
+    fn harvest(&self, id: &str, n: i32, (links, text): (&[(String, String)], &str)) -> Result<Option<Course>, Trouble> {
         let Some(c) = self.load(id) else { return Ok(None) };
-        let c = c.found(n, &db_replay::found(&links, text), &self.studied(&c));
+        let c = c.found(n, &db_replay::found(links, text), &self.studied(&c));
         self.save(&c)?;
         Ok(Some(c))
     }
@@ -418,8 +445,8 @@ impl Engine {
             return self.save(&course.with_chapter(&Chapter { saved: true, ..chapter.clone() }));
         }
         self.visit(course, &chapter.url)?;
-        let snap = self.keep_page(&course.id, n)?;
-        let text = self.page_text(snap.as_ref())?;
+        let snap = self.keep_page(course, n)?;
+        let text = self.page_text(course, snap.as_ref())?;
         let path = course::page_path(&course.id, n);
         let before = self.read(&path).unwrap_or_default();
         let Some(c) = self.load(&course.id) else { return Ok(()) };
@@ -461,8 +488,9 @@ impl Engine {
         }
         self.visit(course, &chapter.url)?;
         let kept = self.read(&course::page_path(&course.id, n)).unwrap_or_default();
-        let text = format!("{}\n{kept}", self.page_text(None)?);
-        self.harvest(&course.id, n, &text)?;
+        let text = format!("{}\n{kept}", self.page_text(course, None)?);
+        let (_, links) = self.reading(course, |b, _| b.links())?;
+        self.harvest(&course.id, n, (&links, &text))?;
         Ok(())
     }
 
@@ -482,7 +510,12 @@ impl Engine {
             }
             let of = course.replays.len();
             self.line(format!("Reading replay {n} of {of}: if DuelingBook asks to check the browser, tick its box in the browser window."));
-            let got = self.paced(|| self.on(|b| b.open_receiving(&r.url, db_replay::DATA, REPLAY_WAIT)))?;
+            let got = self.paced(|| self.on(|b| b.open_receiving(&r.url, &replays_data, REPLAY_WAIT)))?;
+            // Where it landed is asked, and not where it was sent: another replay may be one held out for an exam.
+            if db_replay::is_replay(&got.loaded.url) && db_replay::id(&got.loaded.url) != db_replay::id(&r.url) {
+                let after = self.load(&course.id).unwrap_or_else(|| course.clone());
+                return failed(&after, "Its address led to another replay.", true);
+            }
             self.arrived(course, got.loaded, true)?;
             let Some(after) = self.load(&course.id) else { return Ok(()) };
             let Some(raw) = got.body else {

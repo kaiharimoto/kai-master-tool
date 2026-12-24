@@ -20,8 +20,9 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiPrefs;
 use neue_profile::DataRoot;
 
-use super::halt::{Halt, held};
+use super::halt::{Also, Halt, held};
 use super::monitor::Monitor;
+use super::tools::place;
 use super::ways::Ways;
 use crate::shell::Waker;
 use crate::tools::{Calls, soul_of, unread};
@@ -69,9 +70,16 @@ impl From<Fault> for Trouble {
     }
 }
 
-/// `StepFailed(StudyRetry.LOGGED_OUT, auth = true)`.
-pub fn logged_out() -> Trouble {
-    Trouble::Failed { message: study_chunks::LOGGED_OUT.into(), auth: true, retryable: false }
+/// `StepFailed(StudyRetry.LOGGED_OUT, auth = true)`. A page that asks so on a site none of the course's is named: whoever logs in
+/// there gives that site what they type.
+pub fn logged_out(elsewhere: Option<&str>) -> Trouble {
+    let on = elsewhere.map(asks_elsewhere).unwrap_or_default();
+    Trouble::Failed { message: format!("{}{on}", study_chunks::LOGGED_OUT), auth: true, retryable: false }
+}
+
+/// What the person is told of a page that asks to log in on another site than the course's.
+pub(super) fn asks_elsewhere(site: &str) -> String {
+    format!(" on {site}, which is not the course's own site: log in there only if you know it")
 }
 
 /// What the app is as a study works: put anew by the window, which alone reads it.
@@ -148,7 +156,10 @@ pub struct Engine {
     given: Mutex<Given>,
     pub(super) hand: Mutex<Hand>,
     /// The job that runs, for the browser to stop with: it may outlive one, as from the login to the study.
-    pub(super) halt: Arc<Mutex<Halt>>,
+    halt: Mutex<Halt>,
+    /// The open browser's own, stopped with the job that runs: once it is, that browser answers nothing more.
+    its: Arc<Mutex<Halt>>,
+    follows: Mutex<Option<Also>>,
     closes: AtomicU64,
     /// Replays in a row nothing was sent for.
     pub(super) unsent: AtomicI32,
@@ -176,7 +187,9 @@ impl Engine {
             shown: Mutex::default(),
             given: Mutex::default(),
             hand: Mutex::default(),
-            halt: Arc::default(),
+            halt: Mutex::default(),
+            its: Arc::default(),
+            follows: Mutex::default(),
             closes: AtomicU64::new(0),
             unsent: AtomicI32::new(0),
             logged_out: AtomicBool::new(false),
@@ -274,6 +287,14 @@ impl Engine {
         kept.map_err(|why| why.to_string().into())
     }
 
+    /// A file put in another's place.
+    pub(super) fn put_in_place(&self, from: &str, to: &str) -> Result<(), Trouble> {
+        let (from, to) = (at(from), at(to));
+        let folder = to.rsplit_once('/').map_or("ai", |(folder, _)| folder);
+        let put = self.root.create_dir(folder).and_then(|()| self.root.put_in_place(&from, &to));
+        put.map_err(|why| why.to_string().into())
+    }
+
     pub(super) fn bytes(&self, path: &str) -> Option<Vec<u8>> {
         self.root.read(&at(path)).ok()
     }
@@ -352,6 +373,23 @@ impl Engine {
 
     // ---- the browser ---------------------------------------------------------------------------------------------------
 
+    /// The job that runs now, for the browser to stop with.
+    pub(super) fn runs_under(&self, halt: Halt) {
+        let its = Arc::clone(&self.its);
+        // Told on whichever thread stops it: the lock is let go of before the browser's own waits are ended.
+        let also = halt.also(Box::new(move || {
+            let its = held(&its).clone();
+            its.stop();
+        }));
+        *held(&self.follows) = Some(also);
+        *held(&self.halt) = halt;
+    }
+
+    /// The job that runs, or ran last.
+    pub(super) fn halt(&self) -> Halt {
+        held(&self.halt).clone()
+    }
+
     /// `openBrowser(course, start)`: opened on `start` when it is not open. A close while it was opening wins.
     pub(super) fn open_browser(&self, start: &str) -> Result<(), Trouble> {
         let mut hand = held(&self.hand);
@@ -359,15 +397,23 @@ impl Engine {
     }
 
     fn opened(&self, hand: &mut Hand, start: &str) -> Result<(), Trouble> {
-        if hand.browser.as_mut().is_some_and(|b| b.alive()) {
+        // One stopped with the job before answers nothing more: it is closed, and another opened on the same profile.
+        let over = held(&self.its).stopped();
+        if hand.browser.as_mut().is_some_and(|b| b.alive()) && !over {
             return Ok(());
+        }
+        if let Some(mut gone) = hand.browser.take() {
+            gone.close();
         }
         let asked = self.closes.load(Ordering::SeqCst);
         // The browser may outlive the job it was opened for, as from the login to the study: it stops with the one that runs.
-        let halt = Arc::clone(&self.halt);
-        let stops = Arc::new(move || held(&halt).stopped());
+        let its = Halt::default();
+        *held(&self.its) = its.clone();
+        if self.halt().stopped() {
+            its.stop();
+        }
         let custom = held(&self.given).prefs.course_browser.clone();
-        let mut browser = self.ways.launch(&self.root, start, &custom, stops)?;
+        let mut browser = self.ways.launch(&self.root, start, &custom, &its)?;
         if asked != self.closes.load(Ordering::SeqCst) {
             browser.close();
             return Err("The browser was closed as it opened.".into());
@@ -405,7 +451,7 @@ impl Engine {
 
     /// `delay(ms)`, for the study that runs now.
     pub(super) fn rest(&self, ms: i64) -> Result<(), Trouble> {
-        let halt = held(&self.halt).clone();
+        let halt = self.halt();
         if ms <= 0 {
             return if halt.stopped() { Err(Trouble::Halted) } else { Ok(()) };
         }
@@ -444,16 +490,19 @@ impl Engine {
         (day, parts.next().and_then(kotlin::to_int_or_null).unwrap_or(0))
     }
 
-    /// `arrived(course, landed, replay)`: where a load ended, looked at before anything of it is kept.
+    /// `arrived(course, landed, replay)`: where a load ended, looked at before anything of it is kept. A page that asks to log in
+    /// on another site is said with that site's name.
     pub(super) fn arrived(&self, course: &Course, landed: Loaded, replay: bool) -> Result<Loaded, Trouble> {
         // DuelingBook's own "Log in" is not the course's.
+        let off = browse_guard::landed_refusal(&landed.url, course, replay);
         if !replay {
-            let asks = self.on(|b| Ok(b.asks_login()))?;
+            let asks = self.on(WebSurface::asks_login)?;
             if browse_guard::login_page(&landed.url, asks) {
-                return Err(logged_out());
+                let elsewhere = off.map(|_| browse_guard::host(&landed.url));
+                return Err(logged_out(elsewhere.as_deref()));
             }
         }
-        match browse_guard::landed_refusal(&landed.url, course, replay) {
+        match off {
             Some(why) => Err(why.into()),
             None => Ok(landed),
         }
@@ -464,7 +513,28 @@ impl Engine {
         let landed = self.paced(|| self.on(|b| b.open(url, None)))?;
         self.arrived(course, landed, false)
     }
+
+    /// `read` of the page open now: one of the course's before and after it, and the same one. A page may leave by itself, and
+    /// the person may in its window; what was read meanwhile is let go of.
+    pub(super) fn reading<T>(
+        &self,
+        course: &Course,
+        read: impl FnOnce(&mut (dyn WebSurface + 'static), &Loaded) -> Result<T, Fault>,
+    ) -> Result<(Loaded, T), Trouble> {
+        let here = self.on(WebSurface::here)?;
+        let here = self.arrived(course, here, false)?;
+        let was = self.on(|b| Ok(read(b, &here)))?;
+        let after = self.on(WebSurface::here)?;
+        let after = self.arrived(course, after, false)?;
+        if place(&after.url) != place(&here.url) {
+            return Err(MOVED.into());
+        }
+        Ok((here, was?))
+    }
 }
+
+/// What was read of a page that was another by the time it was read.
+pub(super) const MOVED: &str = "The page changed while it was read: read it again.";
 
 /// A path of Ai's, in the app's folder.
 fn at(path: &str) -> String {

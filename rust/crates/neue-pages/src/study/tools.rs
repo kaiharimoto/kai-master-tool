@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use neue_core::ai::chat::Image;
-use neue_core::ai::course::browse_guard;
+use neue_core::ai::course::browse_guard::{self, PageElement};
 use neue_core::ai::course::chapters::{self, part};
 use neue_core::ai::course::course::{self, Chapter, ChapterKind, ChapterState, Course};
 use neue_core::ai::course::course_reading as reading;
@@ -16,17 +16,18 @@ use neue_core::ai::course::replay_stats;
 use neue_core::ai::course::study_chunks;
 use neue_core::ai::course::study_queue;
 use neue_core::ai::course::transcript;
-use neue_core::ai::course::web_surface::WebSurface;
+use neue_core::ai::course::web_surface::{Fault, Loaded, WebSurface};
 use neue_core::ai::course_tools;
 use neue_core::ai::tool_spec::{bool, int, ints, objects, string};
 use neue_core::ai::vision::sight::{self, Sight};
-use neue_core::ai::web::untrusted;
+use neue_core::ai::web::{html_text, untrusted};
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::search::card_index::CardIndex;
 
-use super::engine::{Engine, Trouble, logged_out};
+use super::engine::{Engine, MOVED, Trouble, logged_out};
 use super::pictures;
+use super::run::PAGE_CAP;
 use crate::tools::{Answer, Desk, Group, Reply, Study, away, units};
 
 /// `NOTES_CAP`: one chapter's or replay's notes, all told.
@@ -83,7 +84,7 @@ fn ranged(only: Option<(i32, i32)>) -> String {
 }
 
 /// `place(url)`: an address as a place to compare.
-fn place(url: &str) -> String {
+pub(super) fn place(url: &str) -> String {
     let after = url.split_once("://").map_or(url, |(_, after)| after);
     let lower = kotlin::lowercase(after);
     let bare = lower.strip_prefix("www.").unwrap_or(&lower);
@@ -151,8 +152,11 @@ impl Engine {
             "course_replays" => self.course_replays(course, string(i, "player")),
             "browser_open" => self.browser_open(course, string(i, "url").unwrap_or_default()),
             "browser_read" => {
-                let here = self.on(WebSurface::here)?;
-                let said = part(&self.page_text(None)?, from, PART);
+                let (here, html) = match self.looking(course, WebSurface::marked_html)? {
+                    Ok(read) => read,
+                    Err(no) => return Ok(no),
+                };
+                let said = part(&html_text::text(&html, PAGE_CAP), from, PART);
                 let titled = if kotlin::is_blank(&here.title) { "the page" } else { &here.title };
                 let words = untrusted::wrap(&here.url, &format!("{}\n{}\n\n{said}", here.title, here.url));
                 ok(words, format!("Read {titled}"))
@@ -164,7 +168,10 @@ impl Engine {
                 ok("Scrolled.", "Scrolled the page")
             }
             "browser_screenshot" => {
-                let png = self.on(WebSurface::screenshot)?;
+                let png = match self.looking(course, WebSurface::screenshot)? {
+                    Ok((_, png)) => png,
+                    Err(no) => return Ok(no),
+                };
                 let one = self.picture(course, &png, "image/png")?;
                 let words = format!(
                     "The page as the browser shows it is attached ({} \u{d7} {}); x and y for browser_click are in its pixels.",
@@ -275,8 +282,8 @@ impl Engine {
             return fail(format!("The page open is {open}, not chapter {n}'s ({its}): open it first."));
         }
         self.arrived(course, here, false)?;
-        let snap = self.keep_page(&course.id, n)?;
-        let text = self.page_text(snap.as_ref())?;
+        let snap = self.keep_page(course, n)?;
+        let text = self.page_text(course, snap.as_ref())?;
         let words = chapters::words(&text);
         if words < 30 {
             return fail("The page shows almost no words yet.");
@@ -541,6 +548,33 @@ impl Engine {
         self.paced(|| self.on(|b| b.open(&course.start, None))).map(drop)
     }
 
+    /// `read` of the page open now, which is one the study may read before it and after it, and the same one: else why not.
+    fn looking<T>(
+        &self,
+        course: &Course,
+        read: impl FnOnce(&mut (dyn WebSurface + 'static)) -> Result<T, Fault>,
+    ) -> Result<Result<(Loaded, T), Answer>, Trouble> {
+        let here = self.on(WebSurface::here)?;
+        if let Some(no) = self.led(course, &here.url, db_replay::is_replay(&here.url))? {
+            return Ok(Err(no));
+        }
+        let was = self.on(|b| Ok(read(b)))?;
+        let after = self.on(WebSurface::here)?;
+        if let Some(no) = self.led(course, &after.url, db_replay::is_replay(&after.url))? {
+            return Ok(Err(no));
+        }
+        if place(&after.url) != place(&here.url) {
+            return Ok(Err(Answer::fail(MOVED)));
+        }
+        Ok(Ok((here, was?)))
+    }
+
+    /// Why something that can be pressed never is by this study, or nothing.
+    fn never(&self, course: &Course, e: &PageElement) -> Option<String> {
+        let held = || (!kotlin::is_blank(&e.href) && self.held_out(course, &e.href)).then(|| HELD_OUT.to_string());
+        browse_guard::click_refusal(e, course).or_else(held)
+    }
+
     /// Where a load or a press led, looked at: why it may not be there, having gone back to the course's start.
     fn led(&self, course: &Course, url: &str, replay: bool) -> Result<Option<Answer>, Trouble> {
         if self.held_out(course, url) {
@@ -552,8 +586,8 @@ impl Engine {
             return Ok(Some(Answer::fail(format!("That led off the course ({why}); went back to its start."))));
         }
         let own = !db_replay::is_replay(url);
-        if own && browse_guard::login_page(url, self.on(|b| Ok(b.asks_login()))?) {
-            return Err(logged_out());
+        if own && browse_guard::login_page(url, self.on(WebSurface::asks_login)?) {
+            return Err(logged_out(None));
         }
         Ok(None)
     }
@@ -575,11 +609,14 @@ impl Engine {
     }
 
     fn browser_elements(&self, course: &Course, near: Option<&str>) -> Said {
-        let all = self.on(WebSurface::elements)?;
+        let (here, all) = match self.looking(course, WebSurface::elements)? {
+            Ok(read) => read,
+            Err(no) => return Ok(no),
+        };
         super::halt::held(&self.hand).listed.clone_from(&all);
         let near = near.filter(|n| !kotlin::is_blank(n));
         let some = all.iter().filter(|e| near.is_none_or(|n| kotlin::contains_ignore_case(&e.text, n)));
-        let one = |e: &browse_guard::PageElement| {
+        let one = |e: &PageElement| {
             let kind = if kotlin::is_blank(&e.kind) { String::new() } else { format!("({})", e.kind) };
             let to = if kotlin::is_blank(&e.href) { String::new() } else { format!(" \u{2192} {}", e.href) };
             let why = browse_guard::click_refusal(e, course);
@@ -593,11 +630,15 @@ impl Engine {
         } else {
             lines.join("\n")
         };
-        let here = self.on(WebSurface::here)?;
         ok(untrusted::wrap(&here.url, &text), "Looked at what can be pressed")
     }
 
     fn browser_click(&self, course: &Course, (handle, x, y): (Option<i32>, Option<i32>, Option<i32>)) -> Said {
+        // Where the page is comes first: it may have left by itself since it was listed.
+        let open = self.on(WebSurface::here)?;
+        if let Some(no) = self.led(course, &open.url, db_replay::is_replay(&open.url))? {
+            return Ok(no);
+        }
         let e = match (handle, x, y) {
             (Some(n), ..) => {
                 let listed = super::halt::held(&self.hand).listed.iter().find(|e| e.handle == n).cloned();
@@ -612,17 +653,19 @@ impl Engine {
             },
             _ => return fail("Name a ref, or an x and a y."),
         };
-        if let Some(why) = browse_guard::click_refusal(&e, course) {
+        if let Some(why) = self.never(course, &e) {
             return fail(why);
         }
-        if !kotlin::is_blank(&e.href) && self.held_out(course, &e.href) {
-            return fail(HELD_OUT);
-        }
-        let pressed = |b: &mut (dyn WebSurface + 'static)| {
-            b.click(e.handle)?;
-            b.here()
+        // Asked again with the pointer over it: what stands there then, all it is in, and the page itself.
+        let judge = |all: &[PageElement], here: &Loaded| {
+            let of = || browse_guard::landed_refusal(&here.url, course, db_replay::is_replay(&here.url));
+            let held = || self.held_out(course, &here.url).then(|| HELD_OUT.to_string());
+            all.iter().find_map(|e| self.never(course, e)).or_else(of).or_else(held)
         };
-        let here = self.paced(|| self.on(pressed))?;
+        if let Some(why) = self.paced(|| self.on(|b| b.press(e.handle, &judge)))? {
+            return fail(why);
+        }
+        let here = self.on(WebSurface::here)?;
         super::halt::held(&self.hand).listed = Vec::new();
         // The study never stays where it may not be.
         if let Some(no) = self.led(course, &here.url, db_replay::is_replay(&here.url))? {

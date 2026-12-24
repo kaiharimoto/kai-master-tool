@@ -17,7 +17,7 @@ use neue_core::ai::course::browse_guard::PageElement;
 use neue_core::ai::course::course::CourseState;
 use neue_core::ai::course::page_snapshot::PageImage;
 use neue_core::ai::course::transcript::Line;
-use neue_core::ai::course::web_surface::{Fault, Loaded, Received, Video, WebSurface};
+use neue_core::ai::course::web_surface::{Fault, Judge, Loaded, Received, Video, WebSurface};
 use neue_core::ai::queued::Queued;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
@@ -130,17 +130,11 @@ impl Ways for Played {
         None
     }
 
-    fn launch(
-        &self,
-        _: &DataRoot,
-        start: &str,
-        _: &str,
-        stops: Arc<dyn Fn() -> bool + Send + Sync>,
-    ) -> Result<Box<dyn WebSurface>, Fault> {
+    fn launch(&self, _: &DataRoot, start: &str, _: &str, halt: &Halt) -> Result<Box<dyn WebSurface>, Fault> {
         self.0.note("opened the browser", vec![one("on", start)]);
         let mut made = Made {
             scene: Arc::clone(&self.0),
-            stops,
+            halt: halt.clone(),
             at: String::new(),
             page: Value::Null,
             time: 0.0,
@@ -311,7 +305,7 @@ impl ModelBackend for Scripted {
 /// A browser over the scene's own pages.
 struct Made {
     scene: Arc<Scene>,
-    stops: Arc<dyn Fn() -> bool + Send + Sync>,
+    halt: Halt,
     at: String,
     page: Value,
     time: f64,
@@ -327,6 +321,13 @@ impl Made {
         self.stands()
     }
 
+    /// A page that is another as soon as it was asked for `what`.
+    fn flees(&mut self, what: &str) {
+        if let Some(to) = self.page["flees"][what].as_str().map(str::to_string) {
+            self.show(&to);
+        }
+    }
+
     fn stands(&self) -> Loaded {
         Loaded { url: self.at.clone(), title: text(&self.page, "title").into() }
     }
@@ -334,7 +335,7 @@ impl Made {
     fn visit(&self, what: &str, url: &str, referrer: Option<&str>) -> Result<(), Fault> {
         self.scene.note(what, vec![one("url", url), one("from", referrer)]);
         if self.scene.cut_here() {
-            while !(self.stops)() {
+            while !self.halt.stopped() {
                 std::thread::yield_now();
             }
             return Err(Fault::Stopped);
@@ -381,14 +382,18 @@ impl WebSurface for Made {
         Ok(self.stands())
     }
 
-    fn asks_login(&mut self) -> bool {
-        !self.page["login"].is_null() && self.scene.times(&self.at) <= whole(&self.page["login"])
+    fn asks_login(&mut self) -> Result<bool, Fault> {
+        Ok(!self.page["login"].is_null() && self.scene.times(&self.at) <= whole(&self.page["login"]))
     }
 
-    fn open_receiving(&mut self, url: &str, _: &str, _: Duration) -> Result<Received, Fault> {
+    fn open_receiving(&mut self, url: &str, wanted: &dyn Fn(&str) -> bool, _: Duration) -> Result<Received, Fault> {
         self.visit("received", url, None)?;
         let sent = self.scene.times(url) > whole(&self.scene.page(url)["unsent"]);
         let loaded = self.show(url);
+        assert!(
+            wanted("https://www.duelingbook.com/view-replay?id=1")
+                && !wanted("https://duelingbook.example/view-replay")
+        );
         Ok(Received { loaded, body: self.page["sent"].as_str().filter(|_| sent).map(String::from) })
     }
 
@@ -402,14 +407,23 @@ impl WebSurface for Made {
     }
 
     fn elements(&mut self) -> Result<Vec<PageElement>, Fault> {
-        Ok(self.list("elements").iter().map(|e| stored(&e.to_string())).collect())
+        let all = self.list("elements").iter().map(|e| stored(&e.to_string())).collect();
+        self.flees("elements");
+        Ok(all)
     }
 
     fn element_at(&mut self, x: i32, _: i32) -> Result<Option<PageElement>, Fault> {
-        Ok(self.elements()?.into_iter().find(|e| e.handle == x))
+        Ok(self.list("elements").iter().map(|e| stored::<PageElement>(&e.to_string())).find(|e| e.handle == x))
     }
 
-    fn click(&mut self, handle: i32) -> Result<(), Fault> {
+    fn press(&mut self, handle: i32, judge: Judge<'_>) -> Result<Option<String>, Fault> {
+        // What stands there by then, which may be more than was listed.
+        self.flees("press");
+        let mut all: Vec<PageElement> = self.elements()?.into_iter().filter(|e| e.handle == handle).collect();
+        all.extend(self.list("reaches").iter().map(|e| stored(&e.to_string())));
+        if let Some(why) = judge(&all, &self.stands()) {
+            return Ok(Some(why));
+        }
         self.scene.note("pressed", vec![one("ref", handle)]);
         let to = self.page["press"][handle.to_string()].clone();
         if let Some(url) = to["goes"].as_str() {
@@ -418,7 +432,7 @@ impl WebSurface for Made {
         if let Some(shows) = to["shows"].as_str() {
             self.page = self.scene.page(shows);
         }
-        Ok(())
+        Ok(None)
     }
 
     fn scroll(&mut self, down: bool) -> Result<(), Fault> {
@@ -427,6 +441,7 @@ impl WebSurface for Made {
     }
 
     fn screenshot(&mut self) -> Result<Vec<u8>, Fault> {
+        self.flees("screenshot");
         Ok(b"a picture of the page".to_vec())
     }
 
@@ -435,12 +450,16 @@ impl WebSurface for Made {
     }
 
     fn pictures(&mut self) -> Vec<PageImage> {
-        self.list("pictures").iter().map(|p| stored(&p.to_string())).collect()
+        let all = self.list("pictures").iter().map(|p| stored(&p.to_string())).collect();
+        self.flees("pictures");
+        all
     }
 
     fn marked_html(&mut self) -> Result<String, Fault> {
         let marked = self.page["marked"].as_str().map(String::from);
-        marked.map_or_else(|| self.html(), Ok)
+        let text = marked.map_or_else(|| self.html(), Ok);
+        self.flees("text");
+        text
     }
 
     fn resource(&mut self, url: &str) -> Result<Option<Vec<u8>>, Fault> {
@@ -874,6 +893,15 @@ fn a_course_is_studied_as_kotlin_studied_it() {
     let (cards, scenes) = scenes();
     let mut wrong = Vec::new();
     for (given, theirs) in &scenes {
+        let mut theirs = theirs.clone();
+        if given["name"] == "logged out under a tool" {
+            // Kotlin still reads the page that asked to log in, when it is asked again: here it is not one the study may read.
+            let after = theirs["log"].as_array_mut().unwrap().iter_mut().filter(|l| l["did"] == "answered").nth(1);
+            after.expect("a read after it")["0"] =
+                "Error: browser_read failed: The course asked to log in again. Stop here: \
+                                                    the study waits for the person."
+                    .into();
+        }
         let ours = play(&cards, given, None);
         let mut found = differ(theirs["log"].as_array().unwrap(), &ours.log);
         found.extend(files_differ(&left(&theirs["left"]), &ours.left));
@@ -1281,4 +1309,111 @@ fn a_guide_that_cannot_be_read_begins_no_study() {
     assert!(said.starts_with("ai/guides/lantern-deck.md could not be read just now"), "{said}");
     let courses = root.files("ai/courses").unwrap_or_default();
     assert!(played.0.seen.lock().unwrap().log.is_empty() && courses.is_empty(), "{courses:?}");
+}
+
+const TWO: &str = "https://guides.example/ben/short/two";
+const ELSEWHERE: &str = "https://elsewhere.example/shop";
+
+/// The short course studied with its second page as `with` makes it, whose step asks `calls` a round each: what that step was
+/// answered, all that was done, and the window.
+fn read_two(with: &Value, calls: &[Value]) -> (Vec<String>, Vec<Value>, Window) {
+    let (cards, mut given, _) = short(&[]);
+    for (key, value) in with.as_object().expect("a page") {
+        given["site"][TWO][key] = value.clone();
+    }
+    given["site"][ELSEWHERE] = json!({ "title": "A shop", "html": "<p>Buy the whole guide here.</p>" });
+    let rule = given["model"].as_array_mut().unwrap().iter_mut().find(|m| m["when"][0] == "Step: chapter 2");
+    let open = json!([{ "name": "browser_open", "input": { "url": TWO } }]);
+    let rounds = std::iter::once(open).chain(calls.iter().map(|call| json!([call]))).collect();
+    rule.expect("its step")["rounds"] = Value::Array(rounds);
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let log = played.0.seen.lock().unwrap().log.clone();
+    let asks = |l: &Value| l["did"] == "a step" && l["brief"].as_str().is_some_and(|b| b.contains("Step: chapter 2"));
+    let at = log.iter().position(asks).expect("the step");
+    let its = log[at + 1..].iter().take_while(|l| l["did"] != "a step").filter(|l| l["did"] == "answered");
+    let said = its.map(|l| l["0"].as_str().unwrap_or_default().to_string()).collect();
+    (said, log, w)
+}
+
+fn call(name: &str, input: &Value) -> Value {
+    json!({ "name": name, "input": input })
+}
+
+/// Whatever is read of a page is let go of when the page had left the course by the time it was read, and the study goes back.
+#[test]
+fn a_page_that_leaves_as_it_is_read_is_not_read() {
+    let link = json!([{ "ref": 1, "tag": "a", "text": "The hidden words", "href": TWO }]);
+    for (what, tool) in [("elements", "browser_elements"), ("screenshot", "browser_screenshot")] {
+        let with = json!({ "elements": link, "flees": { what: ELSEWHERE } });
+        let (said, ..) = read_two(&with, &[call(tool, &json!({}))]);
+        assert!(said[1].contains("That led off the course") && !said[1].contains("hidden words"), "{tool}: {said:?}");
+        // Another page of the course's own is not the one that was asked for either.
+        let with = json!({ "elements": link, "flees": { what: "https://guides.example/ben/short/one" } });
+        let (said, ..) = read_two(&with, &[call(tool, &json!({}))]);
+        assert!(said[1].contains("The page changed while it was read"), "{tool}: {said:?}");
+    }
+}
+
+/// What a press would reach is judged with the pointer over it: the page as it is then, and all that hears it.
+#[test]
+fn a_press_is_judged_by_what_stands_there_then() {
+    let button = json!([{ "ref": 1, "tag": "button", "text": "Show more" }]);
+    let press = [call("browser_elements", &json!({})), call("browser_click", &json!({ "ref": 1 }))];
+    let pressed = |log: &[Value]| log.iter().filter(|l| l["did"] == "pressed").count();
+    let (said, log, _) = read_two(&json!({ "elements": button }), &press);
+    assert_eq!(pressed(&log), 1, "{said:?}");
+    let (said, log, _) = read_two(&json!({ "elements": button, "flees": { "press": ELSEWHERE } }), &press);
+    assert!(pressed(&log) == 0 && said[2].contains("elsewhere.example"), "{said:?}");
+    let buys = json!([{ "ref": 9, "tag": "button", "text": "Buy now" }]);
+    let (said, log, _) = read_two(&json!({ "elements": button, "reaches": buys }), &press);
+    assert!(pressed(&log) == 0 && !said[2].contains("Pressed"), "{said:?}");
+}
+
+/// The pictures a chapter was kept with stay until its page is known to be one that may be kept.
+#[test]
+fn a_page_that_leaves_as_it_is_kept_takes_the_place_of_nothing() {
+    let (cards, mut given, _) = short(&[]);
+    given["site"][TWO]["flees"] = json!({ "pictures": ELSEWHERE });
+    given["site"][ELSEWHERE] = json!({ "title": "A shop", "html": "<p>Buy the whole guide here.</p>" });
+    let (played, mut w) = begun(&cards, &given, None);
+    let made = studies(&mut w, |s, app| s.prepare(app, text(&given, "start"))).expect("prepared");
+    let root = w.hands.app.folder.clone().unwrap();
+    let before = format!("ai/{}", neue_core::ai::course::course::pictures_path(&made.id, 2));
+    root.create_dir(&before).unwrap();
+    root.write(&format!("{before}/7.png"), b"kept before").unwrap();
+    settle(&mut w, &played, "the login", |w| studies(w, |s, _| s.shown().awaiting_login));
+    studies(&mut w, Studies::begin);
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(root.files(&before).unwrap(), [format!("{before}/7.png")]);
+    assert_eq!(root.files(&format!("{before}.part")).unwrap_or_default(), Vec::<String>::new());
+    let two = course(&mut w).chapter(2).cloned().unwrap();
+    assert!(!two.saved && two.error.contains("elsewhere.example"), "{two:?}");
+    assert!(!played.0.seen.lock().unwrap().told.iter().any(|t| t.contains("Buy the whole guide")));
+}
+
+/// A page that asks to log in on a site that is none of the course's is named, before anything is typed there: as the browser is
+/// opened for the login, and when the course asks again.
+#[test]
+fn a_login_on_another_site_is_named_to_the_person() {
+    let says = "elsewhere.example, which is not the course's own site: log in there only if you know it";
+    let (cards, mut given, _) = short(&[]);
+    given["site"][TWO]["lands"] = ELSEWHERE.into();
+    given["site"][TWO]["login"] = 9.into();
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the login asked for", |w| !runs(w));
+    let c = course(&mut w);
+    let shown = studies(&mut w, |s, _| s.shown());
+    assert!(c.state == CourseState::Blocked && c.note.contains(says), "{}", c.note);
+    assert!(shown.problem.as_deref().is_some_and(|why| why.contains(says)), "{shown:?}");
+
+    let start = text(&given, "start").to_string();
+    given["site"][start.as_str()]["lands"] = ELSEWHERE.into();
+    let (played, mut w) = begun(&cards, &given, None);
+    assert!(studies(&mut w, |s, app| s.prepare(app, &start)).is_some());
+    settle(&mut w, &played, "it is said", |w| studies(w, |s, _| s.shown().problem.is_some()));
+    let shown = studies(&mut w, |s, _| s.shown());
+    assert!(shown.awaiting_login && shown.problem.as_deref().is_some_and(|why| why.contains(says)), "{shown:?}");
 }
