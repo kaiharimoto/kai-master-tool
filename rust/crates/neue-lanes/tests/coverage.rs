@@ -583,6 +583,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/duel_input.rs", "duel_input"),
     ("input/mapper_input.rs", "mapper_input"),
     ("input/present_input.rs", "present_input"),
+    ("input/present_input.rs", "PresentPress"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
     ("look/material/cadence.rs", "cadence"),
@@ -670,6 +671,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("layout/group_rows.rs", "group_rows"),
     ("layout/group_rows.rs", "RowInput"),
     ("layout/pane_budget.rs", "pane_budget"),
+    ("layout/tool_fold.rs", "tool_fold"),
     ("deck/card_marks.rs", "CardFailures"),
     ("deck/card_marks.rs", "CardMarks"),
     ("deck/deck_counts.rs", "deck_counts"),
@@ -1058,6 +1060,13 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R7.3a, the duel's words.
     ("ai/vision/name_match.rs", "name_match"),
     ("ai/voice/hints.rs", "hints"),
+    ("ai/voice/command_clip.rs", "command_clip"),
+    ("ai/voice/command_tuning.rs", "command_tuning"),
+    ("ai/voice/pcm.rs", "pcm"),
+    ("ai/voice/speech_gate.rs", "speech_gate"),
+    ("ai/voice/speech_gate.rs", "SpeechGate"),
+    ("ai/voice/spoken.rs", "spoken"),
+    ("ai/voice/voice_model.rs", "VoiceModel"),
     ("duel/selection.rs", "selection"),
     ("duel/shortcut_asking.rs", "ReplayChooser"),
     ("duel/shortcut_asking.rs", "ShortcutAsking"),
@@ -1500,6 +1509,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
+    ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
+    ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
+    // R7.8d, the documents Ai keeps.
+    ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
+    ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
     // R6.7b, reaching a model and the web.
     ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
     ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
@@ -1695,6 +1710,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     (
         "store/guide_art.rs",
         "export",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "export_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install_synced",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
     (
@@ -2522,6 +2547,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "cargo xtask exchange reads every database Kotlin wrote through it, held to the fixture",
     ),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section with it"),
+    ("present/profile_plan.rs", "pictures", "make asks for every picture of a page through it"),
+    ("present/profile_reasons.rs", "explanation", "field is it, for a card's slide"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("kotlin.rs", "contains_ignore_case", "Card's category, Extra Deck and playability are read through it"),
     ("json.rs", "parse_stream", "card_dto::decode reads a card through it"),
@@ -3401,6 +3429,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
+    ("store/trial.rs", "trial", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
@@ -3410,6 +3439,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
     ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
     ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("sha1.rs", "sha1", "../neue-core/tests/sha1.rs"),
+    ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
@@ -3572,15 +3603,18 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, the backups its window makes and restores, the library it opens on, and a guide's artwork.
+    // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
+    // keeps, and a guide's artwork.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "ai/setup.rs"),
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
+        ("neue-pages/src", "sync/art.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

@@ -3,7 +3,8 @@
 # Macs, Linux and an Android emulator, with made-up data. It releases nothing: the installers are kept as artifacts.
 #
 # The Rust program in them still keeps to a data folder of its own (the wall in neue-profile), so nobody's decks are opened by
-# one of these builds, and the operator's update is expected to be put back until the Rust app says it is alive as Kotlin does.
+# one of these builds. On Windows and the Macs the operator's update runs twice: put back where the new app does not say it is
+# alive, and kept where it does.
 name: Try the switch to the Rust app
 
 on:
@@ -97,9 +98,15 @@ jobs:
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --no-self-update
 
-      - name: Skia's Linux link libraries
+      - name: Skia's Linux link libraries, and what sound is built with
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: The program's icon and version
         if: matrix.name == 'windows'
@@ -116,7 +123,7 @@ jobs:
       - name: Build the app
         working-directory: rust
         run: |
-          cargo build --locked --release --package neue-app
+          NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
           cargo xtask exchange --write "$RUNNER_TEMP/exchange"
 
       - name: Package it
@@ -156,7 +163,13 @@ jobs:
           { echo "## ${{ matrix.name }}: ${{ needs.kotlin.outputs.desk }} to $VERSION and back"; } > "$report"
           ended=0
           case ${{ matrix.name }} in
-            linux) sudo NEUE_THROWAWAY=1 tools/rewrite/switch-linux.sh "$kotlin" "$rust" "$report" || ended=$? ;;
+            linux)
+              # The Kotlin package asks for libraries by the names Ubuntu 24.04 gave them, so it goes on nothing older. The Rust one
+              # is tried alone on this older system, and the two against each other on that one.
+              { sudo apt-get install -y -q "$rust" > /dev/null && test -x /opt/neue-master-tool/bin/NeueMasterTool && ! ldd /opt/neue-master-tool/bin/NeueMasterTool | grep 'not found' &&
+                sudo apt-get remove -y -q neue-master-tool > /dev/null && echo "- The Rust package alone on Ubuntu 22.04: installed, every library there, removed" >> "$report"; } || ended=1
+              docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" ubuntu:24.04 \
+                bash -c 'apt-get update -q > /dev/null && exec tools/rewrite/switch-linux.sh "$@"' switch "$kotlin" "$rust" "$report" || ended=$? ;;
             macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$report" || ended=$? ;;
             windows) pwsh tools/rewrite/switch-windows.ps1 -Kotlin "$(cygpath -w "$kotlin")" -Rust "$(cygpath -w "$rust")" -Scripts "$(cygpath -w "$RUNNER_TEMP/scripts/windows-scripts")" -Database "$(cygpath -w "$RUNNER_TEMP/exchange/rust-wrote.db")" -Report "$(cygpath -w "$report")" || ended=$? ;;
           esac

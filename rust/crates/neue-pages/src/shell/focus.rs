@@ -58,14 +58,19 @@ impl Focus {
     }
 }
 
+/// Whether `name` is what lies under something open and closes it: the window's own, or a page's drawer's.
+fn veils(name: &str) -> bool {
+    name == VEIL || name.ends_with(":veil")
+}
+
 /// The controls the keys may stand on, in the order the page is laid out: what can be pressed, of the newest thing open
 /// over the page alone.
 pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
     let presses = placed.presses();
-    let from = presses.iter().rposition(|(press, _)| press.name == VEIL).map_or(0, |at| at + 1);
+    let from = presses.iter().rposition(|(press, _)| veils(&press.name)).map_or(0, |at| at + 1);
     let mut out: Vec<&Press> = Vec::new();
     for (press, _) in &presses[from..] {
-        let stop = !press.holds() && !press.off && press.name != VEIL;
+        let stop = !press.holds() && !press.off && !veils(&press.name);
         if stop && !out.iter().any(|own| own.name == press.name) {
             out.push(press);
         }

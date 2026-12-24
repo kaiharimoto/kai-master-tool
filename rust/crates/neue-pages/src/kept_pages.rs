@@ -9,7 +9,7 @@ use crate::pages::duel::duels::Duels;
 use crate::reader::shelf;
 use crate::shell::App;
 use crate::world::Worlds;
-use crate::{effects, mapper, shootout};
+use crate::{effects, mapper, present, shootout};
 
 /// Where the files came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +35,9 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
     if came("effects") {
         effects::read_again(app);
         mapper::read_again(app);
+    }
+    if came("present") {
+        present::holder::read_again(app);
     }
     if came("world") && app.held::<Worlds>().is_some() {
         app.with(|worlds: &mut Worlds, app| worlds.reload(app));

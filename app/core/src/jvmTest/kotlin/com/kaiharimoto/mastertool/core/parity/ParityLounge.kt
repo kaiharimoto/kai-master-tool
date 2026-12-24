@@ -389,8 +389,9 @@ internal object ParityLounge {
                 is Done.Ask -> RoomTable.Made(t.askTakeBack(step.seat))
                 is Done.Answer -> t.answerTakeBack(step.seat, step.yes)
             }
+            val same = made.table.game.sharedWith(t.game)
             t = made.table
-            list(word(made.refused), word("${t.windows[0]} ${t.windows[1]} ${t.takeBackFrom} ${t.game.cursor} ${t.game.state.window?.responder}"), T.words(viewers.map { v -> N.sha(WireCodec.encode(t.update(v, from, A.catalog))).take(16) }))
+            list(word(made.refused), word("$same ${t.game.lastMove?.i} ${t.windows[0]} ${t.windows[1]} ${t.takeBackFrom} ${t.game.cursor} ${t.game.state.window?.responder}"), T.words(viewers.map { v -> N.sha(WireCodec.encode(t.update(v, from, A.catalog))).take(16) }))
         }
         return ParityCase(name, buildJsonObject {
             put("op", "session"); put("game", ParityDuelMatch.stateOf(start)); put("catalog", T.catalogJson(A.rich))

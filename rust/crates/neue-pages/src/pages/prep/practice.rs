@@ -503,7 +503,12 @@ fn recent(sheet: &Sheet<'_>, games: &[TestGame]) -> Node {
         let said: Vec<String> = said.into_iter().flatten().collect();
         let said = said.join(" \u{b7} ");
         let cells = vec![result(sheet, &g.result), sheet.words(&said).weighted(1.0, true)];
-        row(sheet, cells, &g.id, &format!("{} \u{b7} {said}", g.result))
+        let ended = match g.result.as_str() {
+            WIN => "won",
+            LOSS => "lost",
+            _ => "drawn",
+        };
+        row(sheet, cells, &g.id, &format!("{said} \u{b7} {ended}"))
     }));
     sheet.column(4.0, lines)
 }

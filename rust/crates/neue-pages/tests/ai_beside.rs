@@ -107,7 +107,7 @@ fn the_message_is_chosen_copied_and_pasted_into_and_nothing_is_sent() {
     let copied = asked.iter().any(|ask| matches!(ask, Ask::Copy { text, .. } if text == "herd"));
     assert!(copied, "{} asked", asked.len());
     chord(&mut w, "v", true, false);
-    assert!(matches!(w.hands.app.asked.pop(), Some(Ask::PasteWords)));
+    assert!(matches!(w.hands.app.asked.pop(), Some(Ask::PasteForAi)));
     for part in pasting("one\ntwo", true) {
         w.hands.dispatch(part.input_with(true));
     }
@@ -135,4 +135,17 @@ fn a_press_in_the_message_puts_the_caret_where_it_is() {
     w.click_at(at, Button::Primary);
     w.typed("the ");
     assert_eq!(draft(&w), "the lanterns");
+}
+
+/// `B332`: the page under a message being written hears none of its keys: a space opens no card, and a slash is no search.
+#[test]
+fn what_is_typed_in_the_message_is_none_of_the_page_s() {
+    let (mut w, _) = open(WIDE);
+    let at = w.hands.middle("card:main:0");
+    w.click_at(at, Button::Primary);
+    w.click("ai:box");
+    let words = "is 3 + 2 / 5 [so], or not?";
+    w.typed(words);
+    assert_eq!(draft(&w), words);
+    assert!(w.hands.app.desk.viewing.is_none() && !w.hands.app.builder.search_focused);
 }

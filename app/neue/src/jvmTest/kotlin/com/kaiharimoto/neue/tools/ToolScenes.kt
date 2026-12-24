@@ -172,7 +172,7 @@ private class Said(private val whole: File?, private val near: Boolean) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(TOOK.replace(named, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(MAPPED.replace(TOOK.replace(named, "$1<n>"), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -185,9 +185,11 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|(?:[cdr]|ai)1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
         /** How long a run in a World took. */
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
+        /** And how long the Mapper did. */
+        val MAPPED = Regex("""(engine moves in )[\d.]+(?= s\b)""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -449,6 +451,8 @@ private fun card(c: Card): JsonObject = buildJsonObject {
     put("link", c.linkValue); put("archetype", c.archetype); put("tcg", c.tcgBanStatus.name); put("ocg", c.ocgBanStatus.name)
     put("alternates", element(c.alternateIds.map { it.value })); put("konami", c.konamiId); put("tcgDate", c.tcgDate); put("ocgDate", c.ocgDate)
     put("formats", element(c.formats)); put("points", c.genesysPoints)
+    if (c.linkMarkers.isNotEmpty()) put("arrows", element(c.linkMarkers))
+    c.pendulumScale?.let { put("scale", it) }
 }
 
 private fun codes(ids: List<CardId>) = element(ids.map { it.value })

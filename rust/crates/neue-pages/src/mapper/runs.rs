@@ -96,6 +96,25 @@ impl Kind {
     }
 }
 
+/// What a run is begun with beside the deck: the page's side and seed and the runs' own sizes, unless a tool says others.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Sizes {
+    /// Whether pairs are mapped beside the starters alone.
+    pub pairs: bool,
+    /// The most hands two versions are compared on.
+    pub compared: i32,
+    /// The hands each card is measured on.
+    pub without: i32,
+    /// What of a card is cut to measure it.
+    pub copies: Copies,
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        Sizes { pairs: true, compared: COMPARE_HANDS, without: WITHOUT_HANDS, copies: Copies::One }
+    }
+}
+
 /// The run under way (`Mappers.Running`).
 #[derive(Debug, Clone)]
 pub struct Running {
@@ -341,6 +360,29 @@ impl Mappers {
         self.running.as_ref()
     }
 
+    /// Whether `run` is still the one under way.
+    pub(crate) fn still(&self, run: &Running) -> bool {
+        self.running.as_ref().is_some_and(|now| Arc::ptr_eq(&now.gone, &run.gone))
+    }
+
+    /// `begins`, with another side, seed and sizes than the page's, which stand again after: a run asked for by a tool. The run
+    /// it began, or none and why in [`Mappers::said`].
+    pub(crate) fn asked_as(
+        &mut self,
+        (first, seed): (bool, Option<i64>),
+        sizes: Sizes,
+        begins: impl FnOnce(&mut Self) -> bool,
+    ) -> Option<Running> {
+        let page = (self.first, self.seed_text.clone(), self.sizes);
+        (self.first, self.sizes) = (first, sizes);
+        if let Some(seed) = seed {
+            self.seed_text = seed.to_string();
+        }
+        let begun = begins(self);
+        (self.first, self.seed_text, self.sizes) = page;
+        self.running.clone().filter(|_| begun)
+    }
+
     /// Whether one is.
     pub fn busy(&self) -> bool {
         self.running.is_some()
@@ -451,7 +493,8 @@ impl Mappers {
     /// `startStarters(deck, kit, first)`: the starter table mapped into the library; both written when it is done or stopped.
     pub fn start_starters(&mut self, app: &mut App, deck: &GoldfishDeck, first: bool) -> bool {
         let Some((kit, recipe, id)) = self.starting(app, deck, first) else { return false };
-        let total = starter_table::starters(&canonical(&deck.main, &kit), &kit, true).len();
+        let pairs = self.sizes.pairs;
+        let total = starter_table::starters(&canonical(&deck.main, &kit), &kit, pairs).len();
         let (side, seed, priors, deck) =
             (self.files.sides[at(first)].clone(), self.seed(), self.priors.clone(), deck.clone());
         self.launch(app, (Kind::Starters, id.clone(), first, total), move |run| {
@@ -462,7 +505,7 @@ impl Mappers {
             let (prior, how) = order_of(priors.as_ref(), &deck, &kit);
             let (at, crew) = (now(), ordered(&crew(&recipe), &prior, priors.as_ref(), &deck));
             let cancelled = run.stop();
-            let set = starter_table::Settings { first, seed, prior, at, cancelled, crew, ..Default::default() };
+            let set = starter_table::Settings { first, seed, pairs, prior, at, cancelled, crew, ..Default::default() };
             let table = starter_table::run_telling(&deck.main, &deck.extra, &kit, &from, &set, &mut |done, all| {
                 run.posted(done, all);
             })?;
@@ -474,7 +517,7 @@ impl Mappers {
                 first,
                 seed,
                 budget: map_search::DEFAULT_BUDGET,
-                pairs: true,
+                pairs,
                 moves: table.rows.iter().map(|row| i64::from(row.moves)).sum(),
                 rows: table.rows,
                 ms: i64::try_from(run.ms()).unwrap_or(i64::MAX),
@@ -606,6 +649,11 @@ impl Mappers {
         self.compared = None;
     }
 
+    /// What runs now, in words.
+    pub(crate) fn at_work(&self) -> Option<&'static str> {
+        self.running.as_ref().map(|running| running.kind.words())
+    }
+
     fn already(&mut self) -> bool {
         if let Some(running) = &self.running {
             self.said = Some(format!("{} already.", running.kind.words()));
@@ -620,7 +668,7 @@ impl Mappers {
             return false;
         }
         let (kit, recipe) = kits(app);
-        let (first, seed) = (self.first, self.seed());
+        let (first, seed, most) = (self.first, self.seed(), self.sizes.compared);
         let guard = version_compare::check(a, b, &kit);
         let refused = (!guard.ok()).then(|| {
             let setup = CompareSetup::new(a.clone(), b.clone(), ask.read());
@@ -642,13 +690,13 @@ impl Mappers {
         }
         let (a, b, ask, cache) = (a.clone(), b.clone(), ask.clone(), self.cache.clone());
         let id = a.id.clone().unwrap_or_default();
-        self.launch(app, (Kind::Compare, id, first, COMPARE_HANDS as usize), move |run| {
+        self.launch(app, (Kind::Compare, id, first, usize::try_from(most).unwrap_or(1)), move |run| {
             let kit = recipe.kit();
             let setup = CompareSetup {
                 first,
                 seed,
                 batch: COMPARE_BATCH,
-                most: COMPARE_HANDS,
+                most,
                 budget: RUN_BUDGET,
                 crew: crew(&recipe),
                 ..CompareSetup::new(a, b, ask.read())
@@ -684,36 +732,21 @@ impl Mappers {
             return false;
         }
         let (first, seed, cache) = (self.first, self.seed(), self.cache.clone());
-        self.without = Some(Without {
-            print: deck.fingerprint.clone(),
-            first,
-            ask: ask.name(),
-            rows: Vec::new(),
-            hands: WITHOUT_HANDS,
-        });
+        let Sizes { without: hands, copies, .. } = self.sizes;
+        self.without =
+            Some(Without { print: deck.fingerprint.clone(), first, ask: ask.name(), rows: Vec::new(), hands });
         let (deck, ask) = (deck.clone(), ask.clone());
         self.launch(app, (Kind::Without, deck.id.clone().unwrap_or_default(), first, total), move |run| {
             let kit = recipe.kit();
             let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
             let (stop, crew) = (run.stop(), crew(&recipe));
-            let set = ablation::Settings { first, seed, hands: WITHOUT_HANDS, budget: RUN_BUDGET, stop, crew };
-            let rows = ablation::engine_telling(
-                &deck,
-                Copies::One,
-                &ask.read(),
-                &kit,
-                &mut cache,
-                &set,
-                &mut |row, n, all| {
+            let set = ablation::Settings { first, seed, hands, budget: RUN_BUDGET, stop, crew };
+            let rows =
+                ablation::engine_telling(&deck, copies, &ask.read(), &kit, &mut cache, &set, &mut |row, n, all| {
                     run.posted(n, all);
                     run.tell.say(Doing::Without(Box::new(row.clone())));
-                },
-            );
-            Ok(format!(
-                "Measured {} of {total} cards without them, on {} hands each.",
-                rows.len(),
-                count(WITHOUT_HANDS)
-            ))
+                });
+            Ok(format!("Measured {} of {total} cards without them, on {} hands each.", rows.len(), count(hands)))
         })
     }
 

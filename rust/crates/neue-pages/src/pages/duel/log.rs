@@ -287,14 +287,17 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let guests = guests(v.duels);
     let played = v.duels.shown().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
     let played = if guests { v.duels.net.lines.len() } else { played };
+    // A match's log is read, not written: no box to type in, and nothing to do with a line of it.
+    let watching = v.duels.spectating();
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
-        vec![
-            kit.section("Log"),
-            kit.label(&played.to_string(), true).weighted(1.0, true),
-            action(kit, COMBOS, "Combos", ActionStyle { opens: true, ..ActionStyle::default() }, None),
-        ],
+        vec![kit.section("Log"), kit.label(&played.to_string(), true).weighted(1.0, true)]
+            .into_iter()
+            // Combos are played at the person's own table, never into a match being watched.
+            .chain([if watching { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])
+            .collect(),
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
     let mut inside = Vec::new();
@@ -314,7 +317,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     ]);
     inside.push(list.weighted(1.0, true));
     inside.push(Node::space().with(Modifier::Height(y)));
-    if !v.duels.log_pick.is_empty() && !guests {
+    if !v.duels.log_pick.is_empty() && !guests && !watching {
         inside.push(pick_bar(v));
     }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);
@@ -322,7 +325,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let empty = if v.duels.networked() { online } else { "Say something \u{b7} Enter" };
     let field = kit.dense_typed(said, empty, caret);
     let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
-    inside.push(field);
+    if !watching {
+        inside.push(field);
+    }
     if covered > 0 {
         inside.push(Node::space().with(Modifier::Height(covered)));
     }

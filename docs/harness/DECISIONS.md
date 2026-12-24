@@ -807,3 +807,30 @@ decisions are at the top of each section, each with its date (UTC).
   R6.7d and the platform hunter's mends had passed. One run on the sum costs less than two.
 - **B699**: the walk over every page's fields leaves the pool's search out by name until its caret is made. The first run of two joined
   branches met it; neither alone had.
+- **1.3.3 and 1.5.9 are out** (24 December, 07:44 and 08:32 UTC). The Apple silicon installer's job never got a machine and was run
+  once more, by the rule. A second Rust run on `main` for the commit CI had passed was stopped.
+- **`key_scrub`'s speed is judged by two lengths**, not by a clock: the time may grow with the length and no faster. The work itself is
+  to be cut by improve-a, the answers unchanged.
+- **Three more files of Kotlin's build are listed with their checksums** in `tools/rewrite/maven-files.tsv`, and come by the same mirror.
+- **R7.3f joined in two halves.** Matches, watching one and the paired series stand by themselves; Ai's own seat, cues and watches need
+  the panel's run with its tools and come after it.
+- **The panel's run gets the app's tools once, on `rust-work/r64b-studying`.** `rust-work/r78a` was asked for the same an hour later,
+  takes it from there and writes its tests.
+- **What stands under a field typed in hears nothing** (B332): a key no field takes comes again as its letter, and tests type a key and
+  then its letter, as a hand does.
+- **R6.7c's two later commits were taken by themselves** from a branch that has R7.5 under it, once r72a-decks had read both.
+- **`neue-ai` had two modules called `asking`.** What a provider is asked while it is set up is `offers` now.
+- **Opening one's own Deck in a duel** is to be a copy handed out once, and no take-back or replay may reach behind the look or the
+  shuffle after it; else Kotlin stays as it is and Rust alone gets it, after the Lounge.
+- **The six wordings of Ai's setup** a newcomer stumbles on (`docs/usability/first-connection.md`) go into both apps after the rewrite.
+- **The deck Auto save still owes is saved as the app closes**, in Rust now and in Kotlin with the next release (B702): a change made
+  in the last second and a half was lost by closing.
+- **The study's browser gets two readers**, since its fault is in the app people use now. The release after 1.3.3 waits for it; it
+  does not wait for B440, B441 or B443, which came in time all the same, nor for B444.
+- **Who has each tool of Ai's that nobody answers yet** is a table in `docs/rust/REMAINING.md`; a slice that joins takes its names out.
+- **The base `fe9810249` was green but for three things**: Windows' clippy did not compile (an import only a Unix test used), three
+  lists of Kotlin's lines were behind Kotlin's own mends, and the slow computer's drawing was ten times over (B703). The first two are
+  mended; B703 goes to the session that brought the foil, with the same pixels asked for and no budget raised.
+- **No strangers are asked to walk the app until Ai's tools, sound and recording have joined.** The usability session's own walk of
+  `fe9810249` is not a stranger's evidence and says so.
+- **The old data's kept copy is deleted only by the person's own click.** It is put to kai with R8's other decisions.

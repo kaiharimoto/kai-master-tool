@@ -296,6 +296,11 @@ impl Host<'_> {
     fn waited(&mut self, who: &str, step: &Value) -> Waits {
         let now = self.at();
         match self.engine.wait(&words(&step[1]), step[2] == true, ms(&step[3]), Some(who), now) {
+            // Kotlin's wait hears that its task was stopped before it looks whether it is over; the engine says what it knows.
+            Waiting::Over(views) if self.engine.is_stopped(who) && !views.is_empty() && ms(&step[3]) > 0 => {
+                self.end(who, End::Cancelled);
+                Waits::Nothing
+            }
             Waiting::Over(views) => {
                 self.views(who, &views);
                 Waits::Nothing

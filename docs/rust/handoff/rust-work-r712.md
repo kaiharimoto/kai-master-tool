@@ -1,0 +1,220 @@
+# R7.12, hearing and sounding (`rust-work/r712`)
+
+The brief: `docs/harness/briefs/r712.md`. Reviewer B.
+
+**Done**
+- `neue-core/src/ai/voice`: the rest of `Voice.kt` (only `Hints` was ported), lane `voice`.
+- `neue-sound`: the seam (`lib.rs`), who holds the microphone (`mic.rs`), listening on a desk (`desk.rs`) and on a phone
+  (`recognised.rs`), the models (`models.rs`), reading aloud (`aloud.rs`), the speaker (`speaker.rs`). No device in it.
+- `neue-devices`: `cpal` and `whisper-rs`. Only the apps bring it in.
+- `neue-pages/src/sound.rs`: what a page calls. `neue-net/src/speech.rs`: the one way a model is fetched.
+- Android: `Hearing.java`, `neue-android/src/voice.rs`. Kotlin's lines are pinned in `neue-lanes/tests/sound_pins.rs`.
+
+**Left out**: every page that listens, speaks or plays (R7.3's *Speaking a command*, R7.8b, R7.8c); a seminar's own recording.
+
+**CI needs** (`.github/` is the lead's)
+- Linux: `libasound2-dev`, `clang`, `cmake`. Windows: LLVM's `libclang`, or whisper.cpp's bindings do not compile. Macs: Xcode's.
+- `rust-android.yml` is to be `neue-android/workflow.yml` again: a third permission, `RECORD_AUDIO`.
+- `rust.yml` watches `app/neue/src/*Main/kotlin/com/kaiharimoto/neue/platform/{Voice,Mic,Speaker}*.kt`.
+
+**Decided**
+- A microphone pulled out mid-word: a message keeps its words, a command is refused. One that gives nothing for eight seconds is
+  given up on. On a phone nobody listens once the app is out of sight. Kotlin has none of the three.
+- A device that stops giving sound in the middle of a command has gone: half a command could be another one. A message keeps
+  its words. Whoever takes the microphone waits for everyone who has not shut it, not only for the one before.
+- A download that does not end well leaves no part behind; Kotlin leaves it, unless it came wrong. In both, more than the model's
+  own size is not the model, and is stopped at once (B600).
+- whisper.cpp ends the app at a damaged model. One is read only once it has its length and, looked at once while the app runs, its
+  sum; one that has not is needed again. Kotlin looks at the length alone, and hands a cut one over.
+- `Mic::stop` never stops a seminar: that is its own hold's. A download has a part of its own while another still has the first.
+- Not mended: a speaker that opens and never asks for a sample is never over, so a page that follows `Playing::heard` keeps a
+  clock of its own beside it.
+- For the pages: `Voice::can_listen` asks the system for its devices, so never in a draw, and `stop_speaking` may take 50 ms on a
+  Linux desk.
+- What only the app's thread may ask Java waits for it (`voice.rs`): the activity's pointer is that thread's.
+- whisper.cpp is never built for the machine that builds it (`rust/.cargo/config.toml`); an x86 without AVX2 and a Mac before
+  13.3 are told so instead of ending.
+- *Any language* wrote nothing in either app (B195). Mended in both, in one commit: the language is `auto`, and detection, which
+  stops after naming it, is never asked for. Tried by hand on 23 December with `ggml-tiny.bin` and a synthesised German
+  sentence: Kotlin's `transcribe` and `segments`, and Rust's two, all wrote it out.
+
+**By hand**: `neue-devices/tests/by_hand.rs`. Tried here with a synthesised voice and a pretend sound card, never a real one.
+
+**Checked on the merged tree**: clippy (workspace; Android x86-64), the tests of every crate touched but `neue-pages`' own test
+files, `deps`, `stale`, `coverage`, lanes `voice` and `duel-speech`. Before the last merge: every lane, 30 of 30 wrong ports,
+3,510 random cases, `ulp.sh`, both phone libraries linked, the sound crates' types for Windows and an Apple Mac. **Not run**:
+Kotlin's whole `:core:jvmTest`, the pages' picture tests to their end, the APK packed (its verifier is in a GitHub repository
+this session may not read) or walked, anything on a real Windows, Mac or phone.
+
+# R7.7b, Present's page, its slides and the show (the same branch)
+
+The brief: `docs/harness/briefs/r77b.md`. Reviewer improve-a, by the lead's word. R7.12 ends at `af069df14`; what follows it here is R7.7b.
+
+**Done**
+1. A slide drawn: `neue-pages/src/present/paint/`, `pictures.rs`, `type_check.rs`. Held to Kotlin's own pictures of a made-up
+   presentation (`fixtures/ui/present/kinds.json`, `SlideKindsPicturesTest`, `NEUE_SLIDES_WRITE=1`) in `tests/present_slides.rs`: at most
+   two levels a point apart, in every theme.
+2. The holder: `files.rs`, `holder.rs`, `module_data.rs`. Written 400 ms after the last edit on a thread, and before the app
+   closes or leaves a phone's screen.
+
+3. The page and the editor: `src/pages/present/` (`editor`, `canvas`, `sorter`, `props/`, the dialogs over `asked.rs` and
+   `form.rs`), `src/present/actions.rs`, `marks.rs`.
+4. The show: `src/present/show.rs`, `stand.rs`, `paint/show.rs`, `src/pages/present/show.rs`, `console.rs`; the slides' own
+   window is `neue-app/src/beside.rs`.
+5. Out of the app: `out.rs`, `offline/`, `archive.rs`, `service.rs`, `export.rs`, `review.rs`, `reasons.rs`.
+
+**The proof**: twenty-six windows against the studio's (`fixtures/ui/present/shots.json`, `tests/present_shots.rs`), presses in
+`present_page.rs`, `present_show.rs` and `present_out.rs`, 28 Kotlin files pinned in `neue-lanes/tests/present_page_pins.rs`.
+Everything in the panel and in every dialog and menu is pressed, a line for each in `tests/present_panel.txt` and
+`present_asked.txt`, which were read against Kotlin when they were written: a line that moves is read against Kotlin again
+before it is kept (`NEUE_PANEL_WRITE=1`, `NEUE_ASKED_WRITE=1`). What a dialog makes is there as a sum when it is long.
+The PDF of the studio's talk has Kotlin's eleven pages at Kotlin's size, and the same pictures.
+
+**The shell got**: `App.{time, screens, beside_changed, taking, shut}`, `Page::{fills, pointer, beside, beside_drawn,
+beside_input, beside_closed, leaves}`, `Shell::{wears, beside, lay_out_beside, beside_input}`, `Ask::ChooseTalk`,
+`Opens::Talk`. A page with nothing of its own to say leaves them alone.
+
+**Not here, and a press says so**: a take and what is recorded, Build with Ai and Restyle, the player's guide opened at a
+chapter, sync's word on another device.
+
+**Decided**
+- A show's moves are timed from the press. Kotlin times them from the last frame drawn (below).
+- Esc puts away a menu, the palette or a dialog before the show; Kotlin ends the show under it. Another page turned to by the
+  palette ends the show; Kotlin keeps it over that page.
+- A held laser asks for no frame. The show's prints are those already on this computer: nothing is fetched for a slide.
+- A repair says in a note, not a dialog, how many pictures are still missing.
+- A slide is one thing to a screen reader, by its title: its words are not read one by one.
+- Ctrl+Z while words are written on a slide undoes what was typed, and nothing done before it (Kotlin's text field does it by
+  itself). The other fields here have no Undo of their own yet: nothing in the kit or the pages answers the key in one.
+- An amount steps and is typed; Kotlin's scrub by dragging its number is not here.
+- What an empty place on a slide is called is in the theme's face; Kotlin's is in whatever the system falls back on.
+- A zip with a name twice is read by its directory's order.
+- A picture added is measured by its head and refused in words over 16 MB, 8,192 pixels a side or 24 megapixels, which is what
+  a talk may travel with; Kotlin takes any. It is decoded on a thread, so it is seen a moment after its frame is.
+- A talk that could not be written is tried again when another's own write goes, and when the app closes; it is said once.
+
+**Faults of Kotlin's**, not ported
+- `Presentations.kt`, `Playing.moveTo` and `toggleOverview`: `since = now`, and `now` is the last frame drawn
+  (`PresentStage.kt:113`), which after a rest is long ago. Every transition, build and overview is over before its first
+  frame. The studio shows it: `--present-frames=4,6` writes four stills alike of a half-second fade.
+- `SlideColors.kt:126-129`: the shades of "Any colour" keep the hue the picker was opened on when one of the ready colours is
+  chosen. This one is ported as it is.
+- `Presentations.kt`, `save` and `delete`: a write that failed is said once and dropped when another talk is edited; a delete
+  while the folder is being read is undone by what the read found. Mended here (`holder.rs`), with a write for each talk.
+- `PresentFiles`: a file it cannot read is written over by the next save.
+- `PresentPage.kt`, `LibraryTile`: `deckKeys = emptyList()`, so a first slide that is a deck stands in the library without cards.
+- `PresentPage.kt` and the dialogs under it stand in the page's column, not over the window: the bar stays bright and
+  pressable, and on a phone lying down there is room for two of the form's lines.
+
+**Decided in the drawing**
+- Compose lays every line of a slide's words over an unseen line 14 units tall in the system's own face. Every slide ever made
+  breaks by it, so it is kept, with `DejaVu Sans`' numbers on every system (`words.rs`, `strut`).
+- A size that is no number makes Skia look for ever in its own cache of paragraphs. `words.rs` lets none through.
+- A slide's code is any words: `qr.rs` writes digits and bytes too, held to `ZXing`'s modules (`fixtures/ui/qr/words.txt`).
+- A presentation's file this version cannot read is never written over: the save says so and is kept. Kotlin writes over it.
+
+# R7.7d, recording a take (the same branch)
+
+The brief: `docs/harness/briefs/r77d.md`. R7.7b ends at `9fab575e6`; what follows is this slice, and answers to R7.7b's reader.
+
+**FFmpeg.** bytedeco's 8.1.2-1.5.14, the files Kotlin ships, run as a program beside the app and spoken to over pipes: no crate
+and no `unsafe`. Each system's jar (`org/bytedeco/ffmpeg/<system>/`) holds `ffmpeg`, `ffprobe` and their libraries. LGPL v3,
+`--enable-version3`, and neither `--enable-gpl` nor `--enable-nonfree` in any of the four. Ten seconds of 1920 by 1080 were made
+from Rust on Linux in 6.9 s, 300 frames, picture and sound together at every second. Not run anywhere else. The installers need
+the jar's files beside the app and Kotlin's notices (`app/neue/packaged/common/licenses`); the workflow is the lead's. SHA-256:
+- linux-x86_64 `6d0f000c4ddede3b669aa7c5c585e9b71f69b7f621fed7ab28ec01045dc336d0`
+- windows-x86_64 `67ebc3e6940add83b1b8a9dfd337a5c67556f2b72cb3225efe91a26874445c8e`
+- macosx-arm64 `af57468c0bb7b2e9c8c93547e6d599e2b4faa4117118555be92675850972420c`
+- macosx-x86_64 `b5a8f5124fb2d04412bd01eb5ca469d153d1c396fd0c67a33d3f9a1501c94c0c`
+
+The Linux sum is the one in `tools/rewrite/maven-files.tsv`. The other three were taken here from the same mirror and agree with
+the SHA-1 it gives beside them, but nothing in the repository vouched for them before: check them against Maven Central's own.
+
+**Decided.** The desk writes `camera.frames`, not `camera.mkv`: FFmpeg hands each picture over as a JPEG with its length
+(`-f mpjpeg`), and Kotlin's desk reads that file already. Kotlin's `camera.mkv` still has to be read.
+
+**What the installers fetch, and where it goes** (the workflow is the lead's; agreed 24 December). One jar a system, from Maven
+Central: `org/bytedeco/ffmpeg/8.1.2-1.5.14/ffmpeg-8.1.2-1.5.14-<system>.jar`, held to the sums above and thrown away when it is
+another. Out of it, of `org/bytedeco/ffmpeg/<system>/`: the files that stand in that folder itself, but for the bridges to Java
+(`*jni*`), all in one folder, since each finds the rest beside itself. `ffmpeg` and `ffprobe` are to be allowed to run (`chmod
+755`: a jar does not say). The folder is named `ffmpeg`:
+- Windows: `ffmpeg\` in the install folder, beside `neue-preview.exe`;
+- macOS: `Contents/Resources/ffmpeg/`; the files ask for nothing the system has not;
+- Linux: `/opt/neue-rs-preview/ffmpeg/`; it wants `libpulse0`, `libudev1` and `libxcb-shm0`, which `packaging/linux/control` does not
+  name yet, beside what it does.
+With it goes `rust/packaging/licenses/`: Kotlin's two licences, and its notice made this app's.
+
+**Android's SDK.** Its licence was accepted on this machine on 23 December, before kai was asked. It was used for R7.7b: Kotlin's 26
+pictures of Present, `SlideKindsPicturesTest` and `VoiceDownloadTest`. It has not been used since the lead's word of 24 December,
+and is left where it is. Wanted from CI: the shots of `fixtures/ui/takes/shots.json`.
+
+**Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), FFmpeg
+found, run, and asked for a system's cameras and their pictures (`program.rs`), and the microphone (`microphone.rs`; the machine's
+own by `cpal` in `neue-devices/src/sound.rs`). `tests/by_hand.rs` asks the real FFmpeg:
+`NEUE_FFMPEG=<its folder> cargo test -p neue-takes --test by_hand -- --ignored`.
+**The sound keeps the take's clock**, which Kotlin's does not: `DeskMic` writes what the card gives, and a card's clock a hundred
+parts in a million off is a third of a second in an hour. Here a sample is given twice or left out now and then, and what a card
+loses is silence (`InStep`). A made-up hour stays within 16 ms after its first seconds. The WAV is at the microphone's own rate.
+**A take over a show**: `neue-pages/src/present/takes.rs` (the takes, the one being recorded, the camera and who wants it),
+`src/pages/present/recording.rs` (the bar, the count-in, the keys), `neue-takes/src/{store,capture}.rs`. Tried in
+`tests/present_takes.rs` over made-up devices and a clock of the test's own. The real ones are handed in by `neue-app` (`Desk`).
+
+**Decided**
+- A take is not begun with less than 500 MB free, and is stopped and kept under 150 MB: the brief asks for it, Kotlin does neither.
+  `fs4` says how much there is.
+- The word of a take so far is never written over its last, nor after it was deleted (`Store`'s `over`).
+- Deleting a presentation deletes its takes, as its question says and Kotlin does.
+- A camera that is wanted for a take is said to be missing as the take begins, once, and the take goes on.
+- Kotlin's shot `countdown` is drawn too late by the studio: it shows a take that already records. It is no reference for the count.
+
+**The dialogs and the takes' list** (`src/pages/present/{taken,devices}.rs`): nine windows against the studio's (`fixtures/ui/takes/`,
+`tests/present_takes_shots.rs`). A take the app ended on is offered once at the next start (`Store::cut_off`).
+
+**The render**: `neue-pages/src/present/render.rs` draws every frame with the presenter's own drawing on a thread, and
+`neue-takes/src/video.rs` hands them to FFmpeg. `tests/present_render.rs`; by hand with `NEUE_FFMPEG` and `-- --ignored`: three
+seconds are an MP4 of 90 frames at 1920 by 1080, VP9 and Opus, 3.000 s long, made in 0.9 s. Kotlin's take is rendered here and ours
+by Kotlin (`TakeFixtureTest`, `fixtures/takes/`).
+- Drawn through a recorded picture, as a window is: drawn at once, a frame in mid-transition is a colour step off.
+- The moments in Kotlin's `camera.mkv` are rounded and a frame's are cut, so one picture in three stands a frame late. Kept: Kotlin's
+  own render does it.
+- A take renamed while it renders keeps its new name; Kotlin's loses it.
+
+**Android** (`neue-takes/src/phone.rs`, `neue-android/src/takes.rs`, `Takes.java`, `TakeCamera.java`, `TakeMicrophone.java`,
+`TakeVideo.java`): written, and **never built or run on Android**. The Rust half is tried over a made-up Java (`tests/phone.rs`)
+and type-checked for x86-64 Android with no SDK, its C left out; the four Java files were compiled against stubs of the calls they
+make. What only a device says: the picture's turn, the encoder's formats, the permission's dialog, how fast 1080p is.
+- Java's encoder comes for each picture (`Rust.nextOfVideo`), so no thread of Rust's asks Java. A picture is drawn off the window,
+  so a render goes on with Neue out of sight for as long as the phone lets it; Kotlin's waits.
+- Every picture of an open camera is made a JPEG once, in Java, and is both shown and written. Kotlin makes one only for the file.
+- Out of sight, a take is stopped and kept and both devices are let go of (`takes::out_of_sight`); in sight again, the show's camera
+  opens again. Kotlin leaves them open.
+- Android asks for one permission at a time, so the camera's and the microphone's wait in a line.
+- `androidx.camera` 1.5.3, Kotlin's own, is new to the preview's APK. The permissions were there already.
+- A video is shared by its path; a picture and other files are still not (`asks.rs`).
+
+**What improve-a found, mended**
+- A take called "rendering" lost its video at the next start: a half-made one is `rendering.part` now, which no whole one is called.
+- A take's microphone woke the window for every piece of its sound. It does so now only where its level is shown
+  (`Microphone::metered`), and a take has the window drawn when what the bar says changes.
+- A render waits for the one before it to end. A video a player holds open is kept as "Take 1 (2).mp4".
+- The devices are listed on threads that closing does not wait for. A microphone that does not open is said, as a camera is. What
+  FFmpeg says is cut to 200 letters.
+
+**What hunt/platform found, mended**
+- On a phone the count-in waits while the person is asked whether the camera may be used: the first take began without it.
+- A phone's screen stays on while a video is made. A video that will not fit is not begun, and a full disk is said to be why.
+- Leaving the app does not wait for an encoder that was told to stop (`Takes::ending`).
+- Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
+
+- The memory guard waits for a take recording or rendering: a row of `WORK` in `neue-host/src/guard.rs`, with both its beginnings
+  in `tests/waits.rs`. Its lines for the microphone, talk mode, speaking aloud and the speech model's download are still "not
+  here": no page speaks to Ai yet. Voice's dialog keeps its Download off, since in Kotlin what follows it is the microphone opening
+  into the message box; a model fetched before then would be of no use. The slice that joins `Sound` to the message box puts on
+  all four, and the dialog's own words go with them.
+
+**Merges of 24 December** (the lead's 87a223e9d, e734f4010, 6bb918979, then fe9810249). Android's voice numbers are 20 to 24, a take's
+25, a video's sharing 26. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
+may be. The tests' `dispatch` never turns the clock back.
+`colour.rs` has an allowance in the kit's law for `hsb::from_rgb`, which makes numbers, not a colour. "The disk was full" is
+forgotten as a take begins and when one cannot be kept. A dialog standing by what it names tells a screen reader it is one.
+Known on fe9810249 itself: `ai_panel_pins` and `ai_setup_pins` name lines its Kotlin no longer holds.

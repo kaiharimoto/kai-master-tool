@@ -448,7 +448,7 @@ fn scrolled(kit: &Kit, inside: Node, size: (i32, i32), by: i32, name: &str) -> N
 }
 
 /// `GuideSync`: whether another device has `deck`'s guide as it is here, as wide as there is room, and Sync now beside it, or
-/// under it where that is too little. Its Review copies are still to come.
+/// under it where that is too little; and Review copies where a sync kept the originals of two edits that met.
 pub(super) fn sync_status(kit: &Kit, app: &App, deck: &str) -> Node {
     let (own, said) = (kit.clone(), sync::guide_status(app, deck));
     let (on, running) = (sync::on(app), sync::running(app));
@@ -469,7 +469,13 @@ pub(super) fn sync_status(kit: &Kit, app: &App, deck: &str) -> Node {
             }
         }
     };
-    Node::build((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth)
+    let status = Node::build((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth);
+    if sync::guide_recoveries(app, deck).is_empty() {
+        return status;
+    }
+    let review = kit.action("Review copies", ActionStyle { opens: true, ..ActionStyle::default() });
+    let review = review.pressing(Press::new(tools::COPIES)).outside(vec![kit.flush_start()]);
+    Node::column(kit.px(8.0), Bias::START, vec![status, review]).with(Modifier::FillMaxWidth)
 }
 
 /// What a name rested on is, at the side of the window it is not on.

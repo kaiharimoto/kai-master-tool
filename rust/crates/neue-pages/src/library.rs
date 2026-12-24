@@ -416,6 +416,14 @@ pub fn set_covers(app: &mut App, id: &str, cards: Option<Vec<i32>>) {
 pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     let library = app.library.as_ref().ok_or("there is no library")?;
     decks::delete(library, id).map_err(|why| why.to_string())?;
+    gone(app, id);
+    Ok(())
+}
+
+/// `deckGone`: the deck called `id` is out of the library, whichever way it left: deleted there, by Ai at the person's word, out
+/// of its web or with it (B426). Everything kept for it goes too, and the builder never stays on it, where the next save would
+/// bring it back.
+pub(crate) fn gone(app: &mut App, id: &str) {
     forget(app, id);
     let settings = app.settings();
     if settings.default_deck_id.as_deref() == Some(id) || settings.covers.0.iter().any(|(deck, _)| deck == id) {
@@ -433,7 +441,6 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
             app.builder.new_deck();
         }
     }
-    Ok(())
 }
 
 /// Everything kept for a deck deleted with it: its Shootout's hands, the Mapper's boards, the goldfish's, its versions, and all

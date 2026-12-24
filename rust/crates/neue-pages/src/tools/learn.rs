@@ -32,6 +32,7 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, brain, files, units};
 use crate::effects;
 use crate::library::now;
+use crate::mapper::Mappers;
 use crate::pages::duel::Duels;
 use crate::playbooks::{UNREADABLE, save};
 use crate::shell::App;
@@ -457,6 +458,12 @@ pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
 /// The lines of `asked` made ready to be followed; or why they cannot be, in words.
 pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+    if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {
+        let does = kotlin::lowercase(does);
+        return Ok(Err(format!(
+            "The Mapper is busy on page 10 ({does}): check the lines once it is done, or the person stops it."
+        )));
+    }
     let Some(d) = deck_of(app, deck)? else {
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
@@ -697,8 +704,8 @@ fn course_search(app: &App, deck: &str, i: &Object) -> Answer {
     let limit = tool_spec::int(i, "limit").unwrap_or(20);
     let hits = course_reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
     if hits.is_empty() {
-        let names = courses.iter().map(Course::label).collect::<Vec<_>>().join(", ");
-        return Answer::ok(format!("Nothing in {names} matches \u{201c}{query}\u{201d}."), "Searched the course");
+        let said = format!("Nothing in the courses studied for this deck matches \u{201c}{query}\u{201d}.");
+        return Answer::ok(said, "Searched the course");
     }
     let mut out = String::new();
     for hit in &hits {
@@ -721,7 +728,8 @@ fn contents(c: &Course) -> Answer {
     for r in studied {
         out += &format!("replay {} (ch. {}) {}\n", r.n, r.chapter, r.players);
     }
-    Answer::ok(kotlin::trim(&out), "Read the course's contents")
+    let of = format!("{}, its contents", c.label());
+    Answer::ok(untrusted::wrap(&of, kotlin::trim(&out)), "Read the course's contents")
 }
 
 fn course_open(app: &App, deck: &str, i: &Object) -> Answer {

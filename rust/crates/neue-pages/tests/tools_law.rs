@@ -42,15 +42,6 @@ const NOT_YET: &[&str] = &[
     "fx_check",
     "fx_request",
     "fx_target",
-    "mapper_library",
-    "mapper_starters",
-    "mapper_map",
-    "mapper_preset",
-    "deck_compare",
-    "mapper_ablate",
-    "mapper_stress",
-    "deck_ratios",
-    "mapper_solve",
     "train_status",
     "train_start",
     "train_pause",
@@ -158,6 +149,7 @@ fn run_action_never_does_what_is_the_persons_alone() {
         assert!(result.is_error && result.content.contains("the person's own"), "{name}: {}", result.content);
         let told = match name {
             "WORLD_RUN" => "world_run",
+            "PRESENT_RECORD" | "SEMINAR_RECORD" | "SEMINAR_MARK" => "Only they start a recording",
             n if n.starts_with("SHOOTOUT_") => "Shootout asks you",
             _ => "duel_act",
         };
@@ -246,14 +238,26 @@ impl Crews for OneClaim {
             Poll::Ready(None)
         })
     }
-    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
-        Vec::new()
+    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Result<Before, String> {
+        Ok(Vec::new())
     }
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What a file of Ai's says.

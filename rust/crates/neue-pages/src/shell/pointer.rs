@@ -11,6 +11,7 @@ use neue_kit::layout::Placed;
 use neue_kit::tokens::tokens;
 
 use super::app::App;
+use super::choosing;
 use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
@@ -38,6 +39,10 @@ const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 /// A box in which a finger that strays from what it came down on is the page's, and not only the thing's it left.
 pub const SWIPE: &str = "swipe:";
 
+/// The same for the mouse: a press that strays from what it is on in such a box is the page's, told where it came down.
+pub const CARRY: &str = "carry:";
+/// How far a mouse goes before it drags, in dp (Compose's `touchSlop` on a desktop).
+pub const MOUSE_SLOP: f32 = 18.0;
 /// A box that stands over the lists under it: the wheel and a finger on it reach none of them.
 pub const WALL: &str = "scroll:wall:";
 
@@ -50,6 +55,8 @@ pub(super) struct Hands {
     pub(super) caption: Option<Caption>,
     /// The press on the window's chrome, until it comes up.
     pub(super) down: Option<Down>,
+    /// Where the mouse came down on it.
+    came: (f32, f32),
     /// Whether a press is the page's: everything is, until it comes up.
     pub(super) page: bool,
     /// What the middle button went down on, until it comes up.
@@ -223,11 +230,23 @@ impl Shell {
             return outcome;
         }
         if self.hands.down.is_some() {
+            let from = self.hands.came;
+            let strayed = (at.0 - from.0).hypot(at.1 - from.1) > MOUSE_SLOP * drawn.density;
+            if strayed && !app.overlaid() && drawn.placed.hit(CARRY, from.0, from.1).is_some() {
+                (self.hands.down, self.hands.page) = (None, true);
+                let began = Input::Pressed(from.0, from.1, Button::Primary, false);
+                outcome.with(self.shown_mut().input(app, drawn, began, time));
+                outcome.with(self.shown_mut().input(app, drawn, Input::Moved(at.0, at.1), time));
+            }
             outcome.handled = true;
             return outcome;
         }
         if let Some(chosen) = self.drag_field(app, drawn, at) {
             outcome.with(chosen);
+            return outcome;
+        }
+        if let Some(further) = choosing::dragged(app, drawn, at) {
+            outcome.with(Outcome { redraw: further, ..Outcome::taken() });
             return outcome;
         }
         outcome.redraw |= self.point(app, drawn);
@@ -357,6 +376,12 @@ impl Shell {
         self.hands.pointer = Some(at);
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
+        if self.press_words(app, drawn, (at, button, shift), time) {
+            return Outcome::done();
+        }
+        if button == Button::Primary && app.menu.is_none() {
+            outcome.redraw |= choosing::let_go(app);
+        }
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
         // What has a menu and no press of its own: a group's line.
@@ -408,8 +433,29 @@ impl Shell {
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
             app.tapped = Tapped { down: time, up: time, at };
+            self.hands.came = at;
         }
         outcome
+    }
+
+    /// A press on words that may be chosen, which is theirs. Whether it was one.
+    fn press_words(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        (at, button, shift): ((f32, f32), Button, bool),
+        time: i64,
+    ) -> bool {
+        match button {
+            // What a menu of them does is to what is chosen.
+            _ if app.menu.is_some() => false,
+            Button::Primary if choosing::pressed(app, drawn, at, shift, time) => {
+                self.focus.pressed(None);
+                true
+            }
+            Button::Secondary => choosing::menu(app, drawn, at),
+            Button::Primary | Button::Middle => false,
+        }
     }
 
     /// The index held out folds at a press past it, and the bar's own field lets go at one under the bar that is out over
@@ -436,7 +482,7 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
-        if button == Button::Primary && self.release_field() {
+        if button == Button::Primary && (self.release_field() || choosing::released(app)) {
             return Outcome::taken();
         }
         if button == Button::Middle {
@@ -698,7 +744,8 @@ impl Shell {
         }
         let handed = found.is_some_and(|press| press.handed && !press.off) && !app.overlaid();
         let hold = time + desk_touch::hold_ms(LONG_PRESS_MS);
-        let opens = menu_at(app, drawn, at);
+        let words = drawn.placed.chooses_at(at.0, at.1).filter(|_| app.menu.is_none()).map(str::to_string);
+        let opens = words.or_else(|| menu_at(app, drawn, at));
         let found = found.filter(|_| !handed);
         if found.is_none() && (handed || opens.is_none()) {
             self.hands.page = true;
@@ -831,6 +878,10 @@ impl Shell {
 
     /// The menu of what is called `name`: the newest dialog's to open, else the page's.
     fn menu_of(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        if drawn.placed.chooses_at(at.0, at.1) == Some(name) {
+            choosing::menu(app, drawn, at);
+            return Outcome::done();
+        }
         match app.with_dialog(|dialog, app| (After::Stays, dialog.opens_menu(app, drawn, name, at))) {
             Some(()) => Outcome::done(),
             None => self.shown_mut().menu(app, drawn, name, at),
@@ -843,6 +894,10 @@ impl Shell {
         let mine = |down: &mut Down| down.run.as_ref().is_some_and(|run| run.finger == finger.id);
         if let Some(down) = self.hands.down.take_if(mine) {
             outcome = Outcome::taken();
+            let still = down.run.as_ref().is_some_and(|run| !run.strayed && !run.running);
+            if still && app.menu.is_none() {
+                outcome.redraw |= choosing::let_go(app);
+            }
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();

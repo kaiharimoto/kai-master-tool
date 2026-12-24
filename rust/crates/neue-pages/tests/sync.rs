@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 use common::window::Window;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::mapper_files::MapperPresets;
+use neue_core::model::card::CardId;
 use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::siding::deck_siding;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
@@ -24,11 +26,14 @@ use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
+use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
+use neue_store::guide_art;
 use neue_store::secrets::Secrets;
 
 const FIRST: i64 = 1_797_893_759_000;
@@ -57,6 +62,8 @@ struct Kept {
     /// Drive's: how often a new token was asked for, and whether the old ones are let go of.
     tokens: u32,
     signed_out: bool,
+    /// What happens while a token is asked for.
+    meanwhile: Option<Box<dyn FnOnce() + Send>>,
 }
 
 #[derive(Clone, Default)]
@@ -108,6 +115,9 @@ impl Http for Google {
         if request.url == "https://oauth2.googleapis.com/token" {
             if kept.signed_out {
                 return say(400, r#"{"error":"invalid_grant"}"#.into());
+            }
+            if let Some(meanwhile) = kept.meanwhile.take() {
+                meanwhile();
             }
             kept.tokens += 1;
             let n = kept.tokens;
@@ -165,9 +175,13 @@ struct Test {
     back: Arc<Mutex<Option<String>>>,
     /// A folder's place says nothing until this is let go of.
     held: Arc<AtomicBool>,
+    /// It takes nothing until this is let go of: a sync that has taken in what came, and not ended.
+    ending: Arc<AtomicBool>,
+    /// A phone's: what it was kept awake with, and the page its browser was shown.
+    said: Arc<Mutex<Vec<String>>>,
 }
 
-struct Slow(FolderPlace, Arc<AtomicBool>);
+struct Slow(FolderPlace, Arc<AtomicBool>, Arc<AtomicBool>);
 
 impl SyncStore for Slow {
     fn label(&self) -> String {
@@ -183,6 +197,9 @@ impl SyncStore for Slow {
         self.0.read(name)
     }
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        while self.2.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         self.0.write(name, bytes)
     }
     fn delete(&self, name: &str) -> Result<(), SyncError> {
@@ -195,7 +212,7 @@ impl Ways for Test {
         if folder == "falls" {
             return Ok(Box::new(Falls));
         }
-        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held))))
+        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held), Arc::clone(&self.ending))))
     }
     fn folder_label(&self, folder: &str) -> String {
         format!("~{folder}")
@@ -207,7 +224,17 @@ impl Ways for Test {
         let http = || Box::new(Google(self.made.clone()));
         self.drive.then(|| Drive { http: http(), id: "an id".into(), secret: String::new() })
     }
-    fn come_back(&self, _page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn way_back(&self) -> Option<&'static str> {
+        Some("made-up://back")
+    }
+    fn wait_awake(&self, waiting: Option<(&str, &str)>) {
+        self.said
+            .lock()
+            .expect("a list")
+            .push(waiting.map_or("let go".into(), |(title, line)| format!("{title}. {line}")));
+    }
+    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        self.said.lock().expect("a list").push(page.to_string());
         let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until && !stopped() {
             if let Some(query) = self.back.lock().expect("its answer").take() {
@@ -227,6 +254,8 @@ struct Device {
     made: Made,
     back: Arc<Mutex<Option<String>>>,
     held: Arc<AtomicBool>,
+    ending: Arc<AtomicBool>,
+    said: Arc<Mutex<Vec<String>>>,
 }
 
 impl Device {
@@ -235,8 +264,8 @@ impl Device {
         window.hands.app.device = name.into();
         window.hands.app.zone = |_| 0;
         window.hands.app.version = "0.4.0".into();
-        let (back, held) = (Arc::default(), Arc::default());
-        let mut device = Device { window, made: made.clone(), back, held };
+        let (back, held, ending, said) = (Arc::default(), Arc::default(), Arc::default(), Arc::default());
+        let mut device = Device { window, made: made.clone(), back, held, ending, said };
         sync::timed(device.app(), now);
         device.reached(false);
         device
@@ -247,7 +276,9 @@ impl Device {
     }
 
     fn reached(&mut self, drive: bool) {
-        let ways = Test { made: self.made.clone(), drive, back: Arc::clone(&self.back), held: Arc::clone(&self.held) };
+        let (back, held, ending, said) =
+            (Arc::clone(&self.back), Arc::clone(&self.held), Arc::clone(&self.ending), Arc::clone(&self.said));
+        let ways = Test { made: self.made.clone(), drive, back, held, ending, said };
         let secrets = Secrets::new(self.app().folder.clone().expect("a folder"), None);
         sync::reached_by(self.app(), Arc::new(ways), secrets);
     }
@@ -505,12 +536,12 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let made = Made::default();
     let mut desk = Device::new("Desk", &made);
     assert!(!sync::has_drive(desk.app()));
-    sync::sign_in(desk.app(), None);
+    sync::sign_in(desk.app());
     assert!(!sync::signing_in(desk.app()), "a build with no registration signs in to nothing");
     desk.reached(true);
     let state = "r".repeat(24);
     let begin = |desk: &mut Device| {
-        sync::sign_in(desk.app(), None);
+        sync::sign_in(desk.app());
         let until = Instant::now() + Duration::from_secs(20);
         loop {
             sync::follow(desk.app());
@@ -587,6 +618,47 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     assert_eq!((desk.status(), &*desk.app().settings().sync.account), ("Off.".into(), ""));
     let root = desk.app().folder.clone().expect("a folder");
     assert_eq!(Secrets::new(root, None).get("sync:gdrive"), None);
+}
+
+#[test]
+fn a_phone_is_kept_awake_while_its_browser_is_out_and_led_back() {
+    let made = Made::default();
+    let mut phone = Device::new("Phone", &made);
+    sync::sign_in(phone.app());
+    assert!(phone.said.lock().expect("a list").is_empty(), "nothing waits in a build with no registration");
+    phone.reached(true);
+    sync::sign_in(phone.app());
+    assert_eq!(phone.said.lock().expect("a list")[0], "Signing in to Google Drive. Waiting for the browser");
+    // However it ends: here with another app's answer.
+    *phone.back.lock().expect("its answer") = Some("state=other&code=c".into());
+    phone.rest();
+    let said = phone.said.lock().expect("a list").clone();
+    assert!(said[1].contains("<a href=\"made-up://back\">Back to Neue Master Tool</a>"), "{}", said[1]);
+    assert_eq!((said.len(), &*said[2]), (3, "let go"));
+}
+
+#[test]
+fn another_account_signed_in_to_during_a_sync_is_the_one_kept() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    desk.reached(true);
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    let ran_out = r#"{"refresh":"first","access":"","expiresAt":0}"#;
+    for other in [Some(r#"{"refresh":"second","access":"new","expiresAt":9000000000000000}"#), None] {
+        secrets.put("sync:gdrive", ran_out).expect("kept");
+        // One sync alone, the person's own.
+        desk.app().update_settings(|settings| (settings.sync.service, settings.sync.auto) = ("gdrive".into(), false));
+        desk.reached(true);
+        let theirs = secrets.clone();
+        made.0.lock().expect("kept").meanwhile = Some(Box::new(move || match other {
+            Some(tokens) => theirs.put("sync:gdrive", tokens).expect("kept"),
+            None => theirs.remove("sync:gdrive").expect("gone"),
+        }));
+        sync::sync_now(desk.app());
+        desk.rest();
+        assert_eq!(secrets.get("sync:gdrive").as_deref(), other, "the first account's is never put over it");
+        assert_eq!(desk.status(), "The sync account changed. Sync again.");
+    }
 }
 
 #[test]
@@ -671,7 +743,192 @@ fn a_guide_written_on_both_is_one_and_its_originals_are_kept() {
         assert!(sync::guide_recoveries(device.app(), "d2").is_empty());
         let root = device.app().folder.clone().expect("a folder");
         assert!(kept.iter().all(|path| root.read(path).is_ok()));
+        // Read, copied from and kept as they were from the reader, where nothing can change them.
+        desk_reads(device, &kept);
     }
+}
+
+#[test]
+fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    let root = |device: &mut Device| device.app().folder.clone().expect("a folder");
+    let (here, there) = (root(&mut desk), root(&mut phone));
+    let id = guide_art::install(&here, b"<p>A made-up cover</p>", "cover.html").expect("taken");
+    let write = |of: &str, id: &str| {
+        here.create_dir("ai/guides").expect("made");
+        let home = format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#);
+        let text = format!(r#"{{"deckId":"{of}","title":"A guide","home":{home}}}"#);
+        here.write(&format!("ai/guides/{of}.book.json"), text.as_bytes()).expect("written");
+    };
+    write("d1", &id);
+    desk.folder(folder.path());
+    let blob = folder.path().join("NeueMasterTool/blobs").join(&id);
+    let blob = if blob.exists() { blob } else { folder.path().join("blobs").join(&id) };
+    assert_eq!(std::fs::read(&blob).expect("sent"), guide_art::export(&here, &id).expect("here"));
+    let says = |device: &mut Device, words: &str| assert!(device.status().ends_with(words), "{}", device.status());
+    says(&mut desk, " Guide artwork this session \u{b7} 1 sent \u{b7} 0 received.");
+    // Another file under its name is not taken for it, and the words come all the same.
+    let good = std::fs::read(&blob).expect("read");
+    std::fs::write(&blob, b"another").expect("changed");
+    phone.folder(folder.path());
+    assert!(there.read("ai/guides/d1.book.json").is_ok() && !guide_art::installed(&there, &id));
+    says(&mut phone, " Guide artwork pending. Sync the device with the original, then try again.");
+    assert_eq!(sync::guide_status(phone.app(), "d1"), "Matched Desk at 22:55. Artwork pending.");
+    std::fs::write(&blob, good).expect("mended");
+    let books = |device: &mut Device| {
+        sync::sync_now(device.app());
+        device.rest();
+        device.status()
+    };
+    books(&mut phone);
+    assert!(guide_art::installed(&there, &id));
+    says(&mut phone, " \u{b7} 0 sent \u{b7} 1 received.");
+    assert_eq!(sync::guide_status(phone.app(), "d1"), "Matched Desk at 22:55.");
+    // What is on both sides is carried no more; and a book that names a pack nobody has waits, whatever its name.
+    books(&mut desk);
+    says(&mut desk, " \u{b7} 1 sent \u{b7} 0 received.");
+    write("d2", &"a".repeat(64));
+    write("d3", "../../elsewhere");
+    books(&mut desk);
+    says(&mut desk, " Guide artwork pending. Sync the device with the original, then try again.");
+    assert_eq!(here.list(guide_art::DIR).expect("the folder"), [format!("{id}.zip")]);
+}
+
+#[test]
+fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    let text = r#"{"id":"p1","name":"A made-up show","cardMedia":{"900000001":"one.png"}}"#;
+    let show = neue_core::present::present_codec::decode(Some(text)).expect("one");
+    let said = |device: &mut Device| sync::presentation_status(device.app(), &show, None);
+    assert_eq!(
+        said(&mut desk),
+        "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy."
+    );
+    assert_eq!(sync::presentation_status(desk.app(), &show, Some("Saving here\u{2026}")), "Saving here\u{2026}");
+    let root = desk.app().folder.clone().expect("a folder");
+    root.create_dir("present/media").expect("made");
+    root.write("present/p1.json", text.as_bytes()).expect("written");
+    desk.folder(folder.path());
+    assert_eq!(said(&mut desk), "Some files have not synced. Check pictures and sync again.");
+    root.write("present/media/one.png", b"a picture").expect("written");
+    sync::present_changed(desk.app());
+    assert_eq!(said(&mut desk), "Waiting for sync.");
+    let sync_now = |device: &mut Device| {
+        sync::sync_now(device.app());
+        device.rest();
+    };
+    sync_now(&mut desk);
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    phone.folder(folder.path());
+    sync_now(&mut desk);
+    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    desk.app().update_settings(|settings| settings.sync.auto = false);
+    sync::present_changed(desk.app());
+    assert_eq!(said(&mut desk), "Saved here. Tap Sync now.");
+    // The folder gone, what is wrong is said, and nothing of what was.
+    drop(folder);
+    sync_now(&mut desk);
+    assert!(said(&mut desk).starts_with("The sync folder is not there any more."), "{}", said(&mut desk));
+}
+
+/// An edit still on its way to its file goes with the sync that begins before it is there, the page on the other device shows it
+/// without being opened again, and one that cannot be written stops the sync, which says why.
+#[test]
+fn a_presentation_changed_a_moment_ago_goes_with_the_sync_and_is_read_where_it_came() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    let with = |device: &mut Device, does: &mut dyn FnMut(&mut Presentations)| {
+        device.app().with(|present: &mut Presentations, _| does(present));
+    };
+    let show = neue_core::present::present_codec::decode(Some(r#"{"id":"p1","name":"First"}"#)).expect("one");
+    with(&mut phone, &mut |present| present.ensure_loaded());
+    with(&mut desk, &mut |present| present.create(show.clone()));
+    desk.folder(folder.path());
+    assert!(!desk.app().held::<Presentations>().expect("held").saving());
+    phone.folder(folder.path());
+    let shown = |device: &mut Device| {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            neue_pages::present::holder::follow(device.app());
+            let names: Vec<String> =
+                device.app().held::<Presentations>().expect("held").library.iter().map(|p| p.name.clone()).collect();
+            if !names.is_empty() || Instant::now() > until {
+                return names;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    assert_eq!(shown(&mut phone), ["First"]);
+    let status = |device: &mut Device| {
+        let show = device.app().held::<Presentations>().and_then(|present| present.library.first().cloned());
+        sync::presentation_status(device.app(), &show.expect("one"), None)
+    };
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert_eq!(status(&mut desk), "Matched Phone at 22:55.");
+    // Another edit: what was matched is no longer all there is.
+    with(&mut desk, &mut |present| {
+        present.rename("Second");
+        present.flush();
+    });
+    let until = Instant::now() + Duration::from_secs(20);
+    while desk.app().held::<Presentations>().expect("held").saving() {
+        assert!(Instant::now() < until, "it is never written");
+        neue_pages::present::holder::follow(desk.app());
+    }
+    assert_eq!(status(&mut desk), "Waiting for sync.");
+    // One that cannot be written.
+    let there = desk.window.dir.path().join("data/present");
+    std::fs::remove_dir_all(&there).expect("gone");
+    std::fs::write(&there, "in the way").expect("written");
+    with(&mut desk, &mut |present| present.rename("Third"));
+    sync::sync_now(desk.app());
+    assert!(!sync::running(desk.app()));
+    assert!(status(&mut desk).starts_with("Presentation could not be saved."), "{}", status(&mut desk));
+}
+
+fn desk_reads(device: &mut Device, kept: &[String]) {
+    neue_pages::reader::page::open(device.app(), Some("d1"));
+    device.window.settled();
+    device.window.click("reader:tools");
+    device.window.click("reader:copies");
+    device.window.settled();
+    assert!(!device.window.says("Guide tools") && device.window.says("Recovered copies"));
+    let root = device.app().folder.clone().expect("a folder");
+    let source = |path: &str| String::from_utf8(root.read(path).expect("read")).expect("words");
+    device.app().asked.clear();
+    device.window.click("recovered:copy");
+    device.window.click(&format!("recovered:file:{}", kept[1]));
+    assert!(!device.window.says("Source copied."), "said of the other");
+    device.window.click("recovered:copy");
+    device.window.click("recovered:save");
+    device.window.settled();
+    assert!(device.window.says("Source copied."));
+    let asked = std::mem::take(&mut device.app().asked);
+    let copied =
+        |ask: &Ask| matches!(ask, Ask::Copy { text, .. } if [source(&kept[0]), source(&kept[1])].contains(text));
+    assert!(asked.len() == 3 && asked[..2].iter().all(copied), "{}", asked.len());
+    let name = format!("recovered-{}", kept[1].rsplit('/').next().expect("its name"));
+    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes } if *n == name && *bytes == source(&kept[1]).into_bytes());
+    assert!(same(&asked[2]));
+    // A long one a page at a time.
+    let long = "ab\u{1F0A1}".repeat(1_600);
+    root.write(&kept[0], long.as_bytes()).expect("written");
+    device.window.click(&format!("recovered:file:{}", kept[0]));
+    device.window.settled();
+    assert!(device.window.says("1 / 3") && !device.window.says("Source copied."));
+    assert!(device.window.why_not("recovered:back").is_some() && device.window.why_not("recovered:next").is_none());
+    device.window.click("recovered:next");
+    device.window.click("recovered:copy-page");
+    device.window.settled();
+    assert!(device.window.says("2 / 3") && device.window.says("Page copied."));
+    let asked = std::mem::take(&mut device.app().asked);
+    assert!(matches!(&asked[..], [Ask::Copy { text, .. }] if *text == "ab\u{1F0A1}".repeat(750)));
+    device.window.click("recovered:close");
+    device.window.settled();
+    assert!(!device.window.says("Recovered copies"));
 }
 
 #[test]
@@ -778,6 +1035,88 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     waits(&mut phone, "the effects", &|app| app.held::<Effects>().is_some_and(|e| !e.shelf().unread.is_empty()));
 }
 
+/// `d1` open on the phone, a newer one sent from the desk, and the phone's sync held once that has come and before it ends.
+fn held_as_it_came(folder: &Path, edited: bool) -> Device {
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder);
+    phone.folder(folder);
+    assert!(library::load(phone.app(), "d1"));
+    if edited {
+        phone.app().builder.prefs.auto_save = false;
+        phone.app().builder.deck.main.push(CardId(900_000_002));
+        phone.app().builder.dirty = true;
+    }
+    later(1_000);
+    let theirs = r#"{"siding":{"matchups":[{"name":"Theirs"}]}}"#;
+    desk.window.keep("d1", "Lantern Parade", &[0, 1, 2], Some(theirs));
+    sync::sync_now(desk.app());
+    desk.rest();
+    phone.ending.store(true, Ordering::SeqCst);
+    sync::sync_now(phone.app());
+    let until = Instant::now() + Duration::from_mins(1);
+    while kept(&mut phone).iter().all(|(_, cards, _)| *cards != 3) {
+        assert!(Instant::now() < until && sync::running(phone.app()), "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+        sync::follow(phone.app());
+    }
+    assert!(sync::running(phone.app()));
+    phone
+}
+
+/// Every deck kept, by its name: how many cards its Main Deck has, and whether it is the desk's plan it carries.
+fn kept(device: &mut Device) -> Vec<(String, usize, bool)> {
+    let all = neue_store::decks::all(device.app().library.as_ref().expect("a library")).expect("read");
+    let planned = |deck: &StoredDeck| {
+        let siding = deck_siding::read(deck.extended.as_ref());
+        siding.matchups.iter().any(|m| m.name == "Theirs")
+    };
+    let mut all: Vec<_> = all.iter().map(|d| (d.entry.name.clone(), d.entry.deck.main.len(), planned(d))).collect();
+    all.sort();
+    all
+}
+
+/// `B330`: a deck that came while it is open is on the builder at once, before the sync it came with has ended, so an edit made
+/// meanwhile is of the deck that came, its plans with it, and is never saved over it.
+#[test]
+fn an_edit_made_before_the_sync_has_ended_is_of_the_deck_that_came() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut phone = held_as_it_came(folder.path(), false);
+    let builder = &mut phone.app().builder;
+    builder.deck.main.push(builder.deck.main[0]);
+    builder.dirty = true;
+    library::save_builder(phone.app()).expect("saved");
+    assert_eq!(kept(&mut phone), [("Lantern Parade".to_string(), 4, true)]);
+    phone.ending.store(false, Ordering::SeqCst);
+    phone.rest();
+    assert_eq!(
+        kept(&mut phone),
+        [("Lantern Parade".to_string(), 4, true)],
+        "what the other device did is under the edit"
+    );
+}
+
+/// `B330`: one that came under edits not saved yet is kept beside them, the person is told, and saving writes over neither.
+#[test]
+fn a_deck_that_came_under_edits_not_saved_is_kept_beside_them() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut phone = held_as_it_came(folder.path(), true);
+    library::save_builder(phone.app()).expect("saved");
+    let both =
+        [("Lantern Parade".to_string(), 2, false), ("Lantern Parade (from another device)".to_string(), 3, true)];
+    assert_eq!(kept(&mut phone), both);
+    phone.ending.store(false, Ordering::SeqCst);
+    phone.rest();
+    phone.window.settled();
+    assert!(phone.window.mentions("Both are kept"), "{:?}", phone.window.said());
+    for _ in 0..3 {
+        later(1_000);
+        sync::sync_now(phone.app());
+        phone.rest();
+    }
+    assert_eq!(kept(&mut phone), both, "and no sync after makes another");
+}
+
 /// The table's rulings, a world's file in the editor and the hands judged for a deck are read again when a sync puts others in
 /// their place, so what is done here next is not written over them.
 #[test]
@@ -793,7 +1132,7 @@ fn a_page_that_is_open_goes_on_from_what_came() {
         later(1_000);
         device.app().with(|duels: &mut Duels, _| {
             duels.clock = now;
-            duels.keep_ruling(None, None, text);
+            duels.keep_ruling(None, None, text).expect("kept");
         });
     };
     let at = |device: &Device, file: &str| device.window.dir.path().join("data").join(file);

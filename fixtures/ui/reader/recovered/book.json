@@ -1,0 +1,153 @@
+{
+ "deckId": "d1",
+ "title": "Rowing upstream",
+ "subtitle": "As it stood on the other device",
+ "chapters": [
+  {
+   "id": "c0",
+   "title": "Before the start",
+   "sections": [
+    {
+     "id": "s0",
+     "title": "What to do",
+     "blocks": [
+      {
+       "type": "text",
+       "id": "b00",
+       "text": "Set the lantern in the bow and count the oars twice."
+      },
+      {
+       "type": "text",
+       "id": "b01",
+       "text": "The first turn is slow, and it is meant to be. Nothing on the water hurries, and a boat that does is a boat turned round."
+      },
+      {
+       "type": "text",
+       "id": "b02",
+       "text": "Keep one oar back for the bend, where the stream is strongest."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "c1",
+   "title": "The bend",
+   "sections": [
+    {
+     "id": "s1",
+     "title": "What to do",
+     "blocks": [
+      {
+       "type": "text",
+       "id": "b10",
+       "text": "Row on the inside. The outside looks shorter and is not."
+      },
+      {
+       "type": "text",
+       "id": "b11",
+       "text": "When the other boat waits, wait longer. It has more to lose by the dark than you have."
+      },
+      {
+       "type": "text",
+       "id": "b12",
+       "text": "A rope thrown early is a rope lost; thrown late, it is a rope nobody needed."
+      },
+      {
+       "type": "text",
+       "id": "m1800",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m1936",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2072",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2208",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2344",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2480",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2616",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2752",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m2888",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m3024",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m3160",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m3296",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m3432",
+       "text": "What is said twice is meant twice: count the oars again."
+      },
+      {
+       "type": "text",
+       "id": "m3568",
+       "text": "What is said twice is meant twice: count the oars again."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "c2",
+   "title": "After the bridge",
+   "sections": [
+    {
+     "id": "s2",
+     "title": "What to do",
+     "blocks": [
+      {
+       "type": "text",
+       "id": "b20",
+       "text": "Past the bridge the stream widens and slows. Rest there, and nowhere before it."
+      },
+      {
+       "type": "text",
+       "id": "b21",
+       "text": "Look back once, for the lantern on the bank, and then not again."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

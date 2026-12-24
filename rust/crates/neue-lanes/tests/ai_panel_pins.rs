@@ -12,6 +12,72 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "ai::pictures",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/Attachments.kt",
+        &[
+            "val (w, h) = PictureFit.size(image.width, image.height)",
+            "val fitted = if (w == image.width && h == image.height) image else scaled(image, w, h)",
+            "val wasPng = PictureFit.mime(file.name, file.bytes) == \"image/png\"",
+            "val png = if (wasPng) encodePng(fitted) else null",
+            "val (bytes, mime) = if (PictureFit.keepsPng(wasPng, png?.size)) {",
+            "(encodeJpeg(fitted, PictureFit.JPEG_QUALITY) ?: return@runCatching null) to \"image/jpeg\"",
+            "filterQuality = FilterQuality.High,",
+        ],
+    ),
+    (
+        "ai::pictures",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PictureViews.kt",
+        &[
+            "bitmap = withContext(Dispatchers.IO) { ai.files.imageBytes(image.file)?.let(::decodePicture) }",
+            "val ratio = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.coerceIn(0.4f, 2.5f) ?: 1f",
+            ".width(tall * ratio)",
+            "Thumb(bitmap, if (images.size == 1) 160.dp else 96.dp) { ai.pictureOpen = bitmap }",
+            "Thumb(a.preview, 56.dp) { ai.pictureOpen = a.preview }",
+            "Glyph(\"×\", { ai.detach(a) }, label = \"Remove the picture\")",
+            "if (ai.attaching) Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Label(\"Reading\", quiet = true) }",
+            "if (ai.attached.isNotEmpty() && ai.sight == Vision.Sight.NO) {",
+            "Words(\"This model may not see pictures. Pick one that can in quick settings.\", medium = true)",
+            "Platform.pick(\"Choose a picture for ${ai.name}\", PICTURE_EXTENSIONS)?.let(ai::attach)",
+            "return this.dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = target)",
+            "title = \"Picture\",",
+            "width = 960.dp,",
+            "modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp).height(maxWidth / ratio),",
+        ],
+    ),
+    (
+        "ai::proposed",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiProposals.kt",
+        &[
+            "fun AiState.proposalBook(deckId: String): ProposalBook = ProposalCodec.decode(files.read(ProposalPaths.of(deckId)))",
+            "files.write(ProposalPaths.of(p.deckId), ProposalCodec.encode(book.copy(deckId = p.deckId).put(p)))",
+            "fun AiState.proposalNow(p: Proposal): Proposal = proposalBook(p.deckId).byId(p.id) ?: p",
+        ],
+    ),
+    (
+        "ai::offered",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/SetupWizard.kt",
+        &[
+            "Wire.ANTHROPIC -> AnthropicBackend(key, null).let { b -> b.models().also { b.close() } }",
+            ".map { Providers.chatModels(it) }",
+        ],
+    ),
+    (
+        "ai::talk",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt",
+        &[
+            "if (text.isNotBlank()) SelectionContainer { Words(text) }",
+            "SelectionContainer { Words(summary) }",
+            "SelectionContainer {",
+        ],
+    ),
+    (
+        "ai::talk",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/ProposalCard.kt",
+        &[
+            "val p by produceState(shown, shown.id, ai.proposalsRevision) { value = withContext(Dispatchers.IO) { ai.proposalNow(shown) } }",
+        ],
+    ),
+    (
         "ai::{cards}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/CardLayouts.kt",
         &[

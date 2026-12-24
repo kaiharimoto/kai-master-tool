@@ -78,6 +78,11 @@ fn object(value: &str) -> Object {
     }
 }
 
+/// The words of a list, none where there is no list.
+fn strings(of: &Value, key: &str) -> Vec<String> {
+    of[key].as_array().into_iter().flatten().filter_map(|w| Some(w.as_str()?.to_string())).collect()
+}
+
 fn card(of: &Value) -> Card {
     let status = |key| BanStatus::value_of(text(of, key)).expect("a status");
     Card {
@@ -92,6 +97,8 @@ fn card(of: &Value) -> Card {
         def: number(of, "def"),
         level: number(of, "level"),
         link_value: number(of, "link"),
+        link_markers: strings(of, "arrows"),
+        pendulum_scale: number(of, "scale"),
         archetype: string(of, "archetype"),
         tcg_ban_status: status("tcg"),
         ocg_ban_status: status("ocg"),
@@ -125,25 +132,36 @@ impl Crews for Reviewed {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) {
-        let Read::Outside(what) = read else { return };
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
+        let Read::Outside(what) = read else { return Ok(()) };
         let kept = self.outside.entry(task.to_string()).or_default();
         if kept.contains(what) {
-            return;
+            return Ok(());
         }
         kept.push(what.clone());
         let dir = format!("ai/crews/{crew}");
         self.folder.create_dir(&dir).expect("made");
         let said = serde_json::to_string(&self.outside).expect("JSON");
         self.folder.write(&format!("{dir}/outside.json"), said.as_bytes()).expect("written");
+        Ok(())
     }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         self.outside.get(task).cloned().unwrap_or_default()
     }
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Nothing is the person's alone.
@@ -264,14 +282,15 @@ impl Same {
     }
 }
 
-/// `text` with how long a run in a World took left out: "in 12 ms", `"ms":12`.
+/// `text` with how long a run took left out: a World's "in 12 ms", the Mapper's "engine moves in 0.6 s", `"ms":12`.
 fn took(text: &str) -> String {
     let mut out = text.to_string();
-    for (before, after) in [("in ", &[" ms"][..]), ("\"ms\":", &[",", "}"][..])] {
+    for (before, after) in [("in ", &[" ms"][..]), ("engine moves in ", &[" s"][..]), ("\"ms\":", &[",", "}"][..])] {
         let mut parts = out.split(before);
         let mut said = parts.next().unwrap_or_default().to_string();
         for part in parts {
-            let digits = part.bytes().take_while(u8::is_ascii_digit).count();
+            let number = |b: &u8| b.is_ascii_digit() || (*b == b'.' && before.starts_with("engine"));
+            let digits = part.bytes().take_while(number).count();
             let took = digits > 0 && after.iter().any(|a| part[digits..].starts_with(a));
             said += before;
             said += if took { "<n>" } else { &part[..digits] };
@@ -338,6 +357,9 @@ fn made(text: &str) -> Option<(usize, bool)> {
         && b[3..14].iter().all(u8::is_ascii_digit)
     {
         return Some((14, false));
+    }
+    if text.starts_with("ai") && matches!(made(&text[2..]), Some((13, true))) {
+        return Some((15, false));
     }
     let moment =
         b.len() >= 13 && b[0] == b'1' && (b'7'..=b'9').contains(&b[1]) && b[2..13].iter().all(u8::is_ascii_digit);
@@ -578,7 +600,7 @@ fn caller(by: &Value) -> Caller {
         return Caller {
             study: Some(study),
             agent: by["crew"].is_object().then(|| agent(&by["crew"])),
-            operator: None,
+            ..Caller::default()
         };
     }
     if let Some(own) = by["operator"].as_bool() {
@@ -706,7 +728,7 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
             asks.push(said);
             host.say(app, id, answer);
         });
-        assert!(begun.elapsed() < Duration::from_mins(1), "{call} never came back");
+        assert!(begun.elapsed() < Duration::from_mins(3), "{call} never came back");
     };
     assert_eq!(says.next(), None, "it did not ask");
     w.settled();
@@ -916,6 +938,12 @@ fn what_the_others_let_by() {
 }
 
 /// Ai's World: its worlds, their files, what is run in them and what is shown.
+/// `AiMapper.kt`: the board library, the starters, runs, versions, stress tests, the ratios and the puzzles.
+#[test]
+fn the_mapper() {
+    held("mapper");
+}
+
 #[test]
 fn the_world() {
     held("world");

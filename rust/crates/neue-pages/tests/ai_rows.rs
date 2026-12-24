@@ -1,5 +1,7 @@
 //! A conversation read as its rows, the line under a checked answer, and the messages that wait: all of it without a window.
 
+use std::sync::Arc;
+
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::check::fact_check::Check;
 use neue_core::kotlinx;
@@ -180,7 +182,7 @@ fn the_line_under_an_answer_says_what_the_check_found() {
 }
 
 fn picture(n: usize) -> Attached {
-    Attached { file: format!("{n}.png"), mime: "image/png".into(), size: (1, 1) }
+    Attached { id: n as u64, bytes: Arc::default(), mime: "image/png".into(), size: (1, 1), shown: None }
 }
 
 fn pictures(n: usize) -> Vec<Attached> {

@@ -91,7 +91,7 @@ fn parts(kit: &Kit, state: &BuilderState, stands: Stands) -> Vec<Node> {
     }
     let sets = &state.groups.sets;
     let title = if sets.is_plain() { "Groups".to_string() } else { format!("Groups \u{b7} {}", sets.current().name) };
-    let mut head = vec![kit.label(&title, false).weighted(1.0, true)];
+    let mut head = vec![kit.section(&title).weighted(1.0, true)];
     if !groups.is_empty() {
         head.push(figure(kit, "1st", Role::Label, true));
         head.push(figure(kit, "2nd", Role::Label, true));

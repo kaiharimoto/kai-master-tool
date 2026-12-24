@@ -249,10 +249,8 @@ fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Result<Appli
 fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), String> {
     let string = |key: &str| tool_spec::string(op, key);
     let Some((kind, word)) = string("op").zip(string("card")) else {
-        {
-            out.problems.push("An op needs op and card.".into());
-            return Ok(());
-        };
+        out.problems.push("An op needs op and card.".into());
+        return Ok(());
     };
     let (card, written) = match card_words::resolve(word, &state.cards) {
         Resolved::Unknown { text, suggestions } => {
@@ -318,10 +316,8 @@ fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), Str
         }
         "move" => {
             let Some(to) = string("to_section").map(|to| section_of(Some(to), card)) else {
-                {
-                    out.problems.push(format!("A move of {name} needs to_section."));
-                    return Ok(());
-                };
+                out.problems.push(format!("A move of {name} needs to_section."));
+                return Ok(());
             };
             let held = |s: &DeckSection| *s != to && out.deck.section(*s).contains(&card.id);
             let from = string("section").map(|from| section_of(Some(from), card));
@@ -415,7 +411,7 @@ fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec
 /// `keepProposal`: kept, or put in place of the one with its id.
 fn keep_proposal(app: &App, p: &Proposal) -> Result<(), String> {
     let path = proposals::path(&p.deck_id);
-    let mut book = proposals::decode(files::read(app, &path).as_deref());
+    let mut book = proposals::decode(files::known(app, &path)?.as_deref());
     book.deck_id.clone_from(&p.deck_id);
     let text = proposals::encode(&book.put(p.clone())).map_err(|why| why.what)?;
     files::write(app, &path, &text)
@@ -555,6 +551,10 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
 /// `applyProposal`: the person's Apply on a proposal's card: its deck opened on the builder if it is not, the ops made as one
 /// step of undo, and the proposal kept as applied with the print it made. What the card says of it.
 pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
+    // Asked before the deck is touched: an Apply nothing remembers would be offered again.
+    if let Err(why) = files::known(app, &proposals::path(&p.deck_id)) {
+        return why;
+    }
     if app.builder.deck_id.as_deref() != Some(&p.deck_id) {
         let Ok(Some(target)) = stored(app, &p.deck_id) else {
             return "That deck is no longer kept: nothing changed.".into();

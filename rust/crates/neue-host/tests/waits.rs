@@ -1,0 +1,601 @@
+//! What the memory guard waits for before it starts the app again ([`neue_host::guard::waits_for`]): each of it tried while it
+//! goes on, over the line and with nobody there, and the list held to Kotlin's (`perf/AppWork.kt`).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::effects::fx_codec::FxCodec;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
+use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
+use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::mapper::train::trainer::Found;
+use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_table::MatchSeat;
+use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::matches::series::series_compare::SeriesOpponent;
+use neue_core::duel::search::ladder::bench;
+use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
+use neue_core::present::present_model::{Presentation, Slide};
+use neue_core::present::record::take::Take;
+use neue_core::search::card_index::CardIndex;
+use neue_core::site::site_publish;
+use neue_core::stored::generated::AiConnection;
+use neue_core::sync::http::{Answer as Back, Http, Request, Unreached};
+use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_core::update::release_track::{Release, ReleaseAsset, Update};
+use neue_core::world::world::YOU;
+use neue_host::guard::{Guard, blockers, waits_for};
+use neue_host::health::Memory;
+use neue_host::log::Log;
+use neue_host::{Host, builder, seed};
+use neue_kit::fonts::Fonts;
+use neue_pages::ai::course::Studies;
+use neue_pages::ai::run::{Answer, Begin, Run, Told};
+use neue_pages::ai::{AiState, hands};
+use neue_pages::desk::{Button, Input};
+use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::effects::{Effects, goldfish_deck};
+use neue_pages::mapper::Mappers;
+use neue_pages::mapper::series::{Field, Series};
+use neue_pages::mapper::training::Training;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::matches::{self, MatchChoice};
+use neue_pages::pages::duel::net::Role;
+use neue_pages::present::holder::Presentations;
+use neue_pages::present::render::Progress;
+use neue_pages::present::takes::{self, Rendering, Takes};
+use neue_pages::shell::{App, PageId};
+use neue_pages::shootout::Shootouts;
+use neue_pages::site::{self, Reach};
+use neue_pages::sync::{self, Drive, Ways};
+use neue_pages::world::Worlds;
+use neue_pages::{backups, updates};
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+use neue_takes::camera::{Camera, Woken};
+use neue_takes::capture::Capture;
+use neue_takes::microphone::Microphone;
+
+struct Desk {
+    _dir: tempfile::TempDir,
+    root: Arc<DataRoot>,
+    host: Host,
+    guard: Guard,
+    /// Let go of with the desk: what a thread waits at.
+    gates: Vec<Sender<()>>,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+        seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
+        host.set_window(1600, 900, 1.0);
+        let guard = Guard::new(Log::started(Arc::clone(&root), "Neue 1.2.3"), "1.2.3", "Neue 1.2.3 \u{b7} here");
+        Self { _dir: dir, root, host, guard, gates: Vec::new() }
+    }
+
+    fn app(&mut self) -> &mut App {
+        &mut self.host.app
+    }
+
+    fn press(&mut self, name: &str) {
+        // A page asked for is turned to as the window next hears something.
+        self.host.dispatch(Input::Tick);
+        self.host.lay_out().expect("a page");
+        let laid = self.host.laid().expect("a page");
+        let at = laid.placed.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+        let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
+        self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        self.host.dispatch(Input::Released(x, y, Button::Primary));
+    }
+
+    /// The window hears a tick, as a thread that found something wakes it, until `done`.
+    fn until(&mut self, done: impl Fn(&App) -> bool) {
+        let begun = Instant::now();
+        while !done(&self.host.app) {
+            assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+            self.host.dispatch(Input::Tick);
+        }
+    }
+
+    /// Something a thread waits at for as long as the desk stands.
+    fn gate(&mut self) -> Gate {
+        let (open, waits) = channel();
+        self.gates.push(open);
+        Gate(Arc::new(Mutex::new(waits)))
+    }
+
+    /// Ten minutes with nobody there, and the memory over the line: whether the app starts again.
+    fn left_alone(&mut self) -> bool {
+        let now = self.host.now();
+        self.host.app.ambient.input(now - 600_000);
+        let memory =
+            Memory { own: Some(9_000), resident: Some(1), free: Some(8_000), total: Some(16_384), commit: None };
+        self.host.guard(&mut self.guard, &memory)
+    }
+
+    fn log(&self) -> String {
+        String::from_utf8(self.root.read("logs/neue.log").expect("a log")).expect("words")
+    }
+}
+
+#[derive(Clone)]
+struct Gate(Arc<Mutex<Receiver<()>>>);
+
+impl Gate {
+    fn wait(&self) {
+        let _ = self.0.lock().expect("the gate").recv();
+    }
+}
+
+/// An answer that never comes.
+struct Silent;
+
+impl Run for Silent {
+    fn begin(&mut self, _: Begin) -> Result<(), String> {
+        Ok(())
+    }
+    fn next(&mut self) -> Option<Told> {
+        None
+    }
+    fn answer(&mut self, _: u64, _: Answer) {}
+    fn stop(&mut self) -> Option<AiSession> {
+        None
+    }
+    fn clear_results(&mut self, _: i32) -> bool {
+        false
+    }
+    fn forget(&mut self) {}
+    fn reads_queue(&self) -> bool {
+        true
+    }
+}
+
+/// A folder, and a GitHub, that say nothing.
+impl SyncStore for Gate {
+    fn label(&self) -> String {
+        "a folder".into()
+    }
+    fn list(&self, _: &str) -> Result<Vec<String>, SyncError> {
+        self.wait();
+        Err(SyncError::said("Let go."))
+    }
+    fn read(&self, _: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.wait();
+        Err(SyncError::said("Let go."))
+    }
+    fn write(&self, _: &str, _: &[u8]) -> Result<(), SyncError> {
+        self.wait();
+        Err(SyncError::said("Let go."))
+    }
+    fn delete(&self, _: &str) -> Result<(), SyncError> {
+        self.wait();
+        Err(SyncError::said("Let go."))
+    }
+}
+
+impl Ways for Gate {
+    fn folder(&self, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(self.clone()))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.into()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("None here.".into())
+    }
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
+
+impl Http for Gate {
+    fn send(&self, _: &Request) -> Result<Back, Unreached> {
+        self.wait();
+        Ok(Back { status: 404, body: Vec::new() })
+    }
+}
+
+impl Reach for Gate {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(self.clone())
+    }
+    fn picture(&self, _: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+fn answers(desk: &mut Desk) {
+    let connection = r#"{"id":"one","provider":"local","model":"a-model"}"#;
+    let connection: AiConnection = kotlinx::decode(connection, &SESSION_JSON).expect("a connection");
+    desk.app().update_settings(|s| {
+        s.ai.enabled = true;
+        s.ai.connections = vec![connection];
+        s.ai.active = Some("one".into());
+    });
+    desk.app().with(|ai: &mut AiState, _| ai.runs_on(Box::new(Silent)));
+    hands::set_open(desk.app(), true);
+    desk.press("ai:box");
+    desk.host.dispatch(Input::Typed("Look."));
+    desk.press("ai:send");
+}
+
+/// The ladder's first deck open, a card of it written, and whatever thread is called `thread` waiting at its first word.
+fn written(desk: &mut Desk, thread: &'static str) -> i32 {
+    let opened = &bench::decks()[0];
+    let script = fx_ref::all_scripts().into_iter().find(|s| opened.main.contains(&s.card)).expect("one of them");
+    desk.root.create_dir("effects").expect("a folder");
+    desk.root.write(&format!("effects/{}.json", script.card), FxCodec::encode(&script).as_bytes()).expect("written");
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let b = &mut desk.app().builder;
+    b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
+    b.deck = Deck { main: ids(&opened.main), extra: ids(&opened.extra), ..Deck::default() };
+    desk.app().with(|_: &mut Effects, _| ());
+    desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some(thread) {
+            gate.wait();
+        }
+    });
+    script.card
+}
+
+fn maps(desk: &mut Desk) {
+    written(desk, "the Mapper");
+    let opened = goldfish_deck(desk.app());
+    desk.app().with(|m: &mut Mappers, app| m.open(app, opened.id.as_deref()));
+    desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
+    desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &opened, true), "{:?}", m.said));
+}
+
+fn deals(desk: &mut Desk) {
+    let card = written(desk, "the goldfish");
+    let opened = goldfish_deck(desk.app());
+    let draft = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(card));
+    let target = draft.board("t1", "made-up", "person", 5, &|_| "One of them".into());
+    let setup = GoldfishSetup { hands: 5, ..GoldfishSetup::new(opened, target) };
+    desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup), "{:?}", g.refusal));
+}
+
+fn plays_versions(desk: &mut Desk) {
+    written(desk, "simulated series");
+    let opened = desk.app().builder.deck.clone();
+    let of = |id: &str| SeriesDeck { id: id.into(), name: id.into(), deck: opened.clone(), ..SeriesDeck::default() };
+    let other = SeriesOpponent { deck: of("theirs"), share: 1.0, ..SeriesOpponent::default() };
+    let field = Field { web: None, opponents: vec![other], coverage: Vec::new() };
+    let versions = [of("one"), of("two")];
+    desk.app().with(|s: &mut Series, app| assert!(s.start(app, versions, "a cut", &field, 1).is_some()));
+}
+
+fn reviews(desk: &mut Desk) {
+    let main = desk.host.app.builder.cards.cards().iter().map(|c| c.id.0).cycle().take(40).collect::<Vec<_>>();
+    let seat = |name: &str| SeatSetup { name: name.into(), main: main.clone(), ..SeatSetup::default() };
+    let header =
+        DuelHeader { id: "made-up".into(), seed: 7, seats: vec![seat("One"), seat("Two")], ..DuelHeader::default() };
+    desk.app().go(PageId::Duel, None);
+    desk.app().with(|d: &mut Duels, app| {
+        d.start(app, &header);
+        assert!(d.act(app, &[DuelAction::EndTurn], Some(0)) && d.save_replay(app, "Reviewed"));
+    });
+    let kept = desk.root.files("duel/replays").expect("the replays");
+    let id = kept[0].rsplit('/').next().and_then(|name| name.strip_suffix(".json")).expect("a name").to_string();
+    desk.app().with(|d: &mut Duels, _| assert!(d.open_replay(&id, Some(usize::MAX)), "{kept:?}"));
+    // The review waits at its first word.
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some("a review") {
+            gate.wait();
+        }
+    });
+    desk.press("duel:replay:review");
+}
+
+/// Two of the app's own searches, whose first move stands for an hour.
+fn plays_itself(desk: &mut Desk) {
+    desk.app().update_settings(|s| s.ai.enabled = true);
+    let seat = |name: &str| MatchSeat { name: name.into(), main: vec![900_000_001; 40], ..MatchSeat::default() };
+    let choice = MatchChoice {
+        seats: [seat("Search A"), seat("Search B")],
+        connections: [matches::search(), matches::search()],
+        seed: Some(41),
+        rules: MatchRules { pace_ms: 3_600_000, ..MatchRules::default() },
+        series: None,
+    };
+    assert_eq!(matches::start(desk.app(), &choice), None);
+}
+
+fn syncs(desk: &mut Desk) {
+    let gate = desk.gate();
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    sync::reached_by(desk.app(), Arc::new(gate), secrets);
+    sync::folder_chosen(desk.app(), "a folder");
+    sync::sync_now(desk.app());
+    sync::follow(desk.app());
+}
+
+fn takes_the_site_down(desk: &mut Desk) {
+    let state = r#"{"repo":"rowan/reeds","deck":"d1","title":"Rowing"}"#;
+    desk.root.create_dir("site").expect("a folder");
+    desk.root.write(site_publish::STATE, state.as_bytes()).expect("kept");
+    let gate = desk.gate();
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    secrets.put(site_publish::TOKEN, "a-made-up-token").expect("kept");
+    site::reached_by(desk.app(), Arc::new(gate), secrets);
+    site::forget_deck(desk.app(), "d1");
+}
+
+fn updates_itself(desk: &mut Desk) {
+    let gate = desk.gate();
+    let fetch = move |_: &str, _: u64, _: neue_pages::installers::OnPiece<'_>| {
+        gate.wait();
+        Err("let go".to_string())
+    };
+    updates::installers_by(desk.app(), Arc::new(fetch));
+    let installer = ReleaseAsset {
+        name: "neue-rs-preview-9.0.0.msi".into(),
+        url: "https://example.invalid/9.0.0.msi".into(),
+        size_bytes: 100_000,
+        digest: Some(format!("sha256:{}", "0".repeat(64))),
+    };
+    let release = Release {
+        version_name: "9.0.0".into(),
+        tag_name: "v9.0.0".into(),
+        notes: "One line.".into(),
+        html_url: "https://example.invalid/releases/9.0.0".into(),
+        pre_release: true,
+        assets: Vec::new(),
+    };
+    let newer = Update { version_name: "9.0.0".into(), release, installer: Some(installer) };
+    updates::offer(desk.app(), newer);
+    desk.press("update:install");
+}
+
+/// A computer with no camera and no microphone: a take records the slides.
+struct Slides;
+
+impl Capture for Slides {
+    fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    fn camera(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
+        Err("none".into())
+    }
+    fn microphones(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn microphone(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
+        Err("none".into())
+    }
+}
+
+fn records(desk: &mut Desk) {
+    takes::recorded_with(desk.app(), Arc::new(Slides));
+    desk.app().with(|present: &mut Presentations, _| {
+        present.create(Presentation { slides: vec![Slide::new("one")], ..Presentation::new("p", "A made-up talk") });
+    });
+    desk.app().go(PageId::Present, None);
+    desk.host.dispatch(Input::Tick);
+    desk.host.lay_out();
+    for key in ["f5", "r"] {
+        assert!(blockers(desk.app()).is_empty(), "a show alone is not waited for, as in Kotlin");
+        desk.host.dispatch(Input::Key(key, false, false, false));
+    }
+}
+
+fn renders(desk: &mut Desk) {
+    let video = Rendering::standing(desk.app(), Take::new("t", "p"), Progress::default()).expect("one on its way");
+    desk.app().with(|takes: &mut Takes, _| takes.rendering = Some(video));
+    assert!(desk.host.keeps_screen_on(), "nor does a phone's screen sleep under it");
+}
+
+type Begins = fn(&mut Desk);
+
+/// Each of it, and how it is begun here.
+const BEGUN: [(&str, Begins); 21] = [
+    ("Ai is answering in the panel", answers),
+    // The study and its exam are not here yet, and the panel shows these two already.
+    ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
+    ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
+    ("a Gameplay Mapper run", maps),
+    // A round itself needs the person's Python: this is one made up for a picture, and it goes on as a real one does.
+    ("the Mapper's training", |desk| {
+        desk.app().with(|t: &mut Training, app| {
+            let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
+            t.demo(app, python, true);
+        });
+    }),
+    ("a goldfish run", deals),
+    ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
+    // Card against card is Shootout's too.
+    ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
+    ("a script of Ai World", |desk| {
+        desk.app().go(PageId::World, None);
+        desk.app().with(|w: &mut Worlds, app| {
+            assert!(w.create(app, "One", None, YOU));
+            w.run(app, None, Some("while (true) {}"), None, 60, YOU).expect("begun");
+        });
+    }),
+    ("a duel over the network", |desk| {
+        desk.app().go(PageId::Duel, None);
+        desk.app().with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    }),
+    ("an Ai vs Ai match", plays_itself),
+    ("a review of a duel", reviews),
+    ("simulated matches", plays_versions),
+    // Between two of its matches, when no match goes on.
+    ("a series with the brain and without", |desk| {
+        desk.app().go(PageId::Duel, None);
+        desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
+    }),
+    ("a take recording or rendering", records),
+    ("a take recording or rendering", renders),
+    ("a backup", |desk| backups::back_up(desk.app())),
+    ("a sync", syncs),
+    ("your site being updated", takes_the_site_down),
+    ("an update downloading", updates_itself),
+    ("unsaved changes to the deck", |desk| {
+        desk.app().builder.prefs.auto_save = false;
+        desk.app().builder.dirty = true;
+    }),
+];
+
+#[test]
+fn nothing_that_goes_on_is_cut_short() {
+    let mut tried: Vec<&str> = Vec::new();
+    for (name, begins) in BEGUN {
+        let mut desk = Desk::new();
+        assert!(blockers(desk.app()).is_empty(), "{name}: nothing goes on");
+        begins(&mut desk);
+        assert_eq!(blockers(desk.app()), [name]);
+        assert!(!desk.left_alone(), "{name}: it would be lost");
+        assert!(desk.log().contains(&format!("not restarted: {name}")), "{name}: {}", desk.log());
+        tried.push(name);
+    }
+    tried.dedup();
+    assert_eq!(tried, waits_for().collect::<Vec<_>>(), "each of the list, in its order");
+    assert!(Desk::new().left_alone(), "with nothing going on it starts again");
+}
+
+// ---- held to Kotlin's list ---------------------------------------------------------------------------------------------
+
+/// What shows that something of Kotlin's is not here yet.
+enum Not {
+    /// The file says so to the person, with these words.
+    Said(&'static str, &'static str),
+    /// Nothing that a window is made of names the Kotlin file it is ported from.
+    Named(&'static str),
+}
+
+/// Whether `text` names the file `name`, and not one whose name ends as it does.
+fn names(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(at, _)| !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()))
+}
+
+/// Kotlin's sources of the app's own pages, by their paths.
+fn kotlin_sources() -> BTreeMap<PathBuf, String> {
+    read(vec![crates().join("../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue")], "kt")
+}
+
+/// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
+/// told of it here, and the test then asks for its line in `guard.rs`.
+const NOT_HERE: [(&str, Not); 14] = [
+    ("swarm ", Not::Said("ai/crew/start.rs", r#"app.missing("A swarm")"#)),
+    ("Heavy Swarm: ", Not::Said("ai/swarm/start.rs", r#"app.missing("A campaign of Heavy Swarm")"#)),
+    ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
+    ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
+    ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
+    ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
+    ("Ai's test scores", Not::Said("ai/trust.rs", r#"app.missing("Asking a model the questions")"#)),
+    ("a trial of the lab", Not::Named("Labs.kt")),
+    (
+        "Ai's exam on Shootout's hands",
+        Not::Said("shootout/teach.rs", "judge_problem(app).unwrap_or_else(|| not_here(&what))"),
+    ),
+    (
+        "Ai judging Shootout's hands again",
+        Not::Said("ai/ablation.rs", r#"app.missing("Judging your Shootout hands again")"#),
+    ),
+    ("the playbook's series", Not::Named("PlaybookSeries.kt")),
+    ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
+    ("the Lounge is open", Not::Named("LoungeCenter.kt")),
+    ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
+];
+
+fn crates() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+/// Every source file of the crates a window is made of, by its path.
+fn sources() -> BTreeMap<PathBuf, String> {
+    read(["neue-pages/src", "neue-host/src", "neue-app/src"].iter().map(|f| crates().join(f)).collect(), "rs")
+}
+
+/// Every file of a kind under `folders`.
+fn read(mut folders: Vec<PathBuf>, kind: &str) -> BTreeMap<PathBuf, String> {
+    let mut all = BTreeMap::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("a folder of sources") {
+            let path = entry.expect("a file").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == kind) {
+                let text = std::fs::read_to_string(&path).expect("words");
+                all.insert(path, text);
+            }
+        }
+    }
+    all
+}
+
+/// Kotlin's words for each, up to the first thing put into them.
+fn kotlins() -> Vec<String> {
+    let file = "../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/AppWork.kt";
+    let text = std::fs::read_to_string(crates().join(file)).expect("Kotlin's list");
+    let until = |rest: &str| rest.split(['"', '$']).next().unwrap_or_default().to_string();
+    let words: Vec<String> = text.split("add(\"").skip(1).map(until).collect();
+    assert_eq!(words.len(), text.matches("add(").count(), "each is said in words of its own");
+    words
+}
+
+#[test]
+fn the_list_is_kotlins_but_for_what_is_not_here_yet() {
+    let here: Vec<&str> = waits_for().collect();
+    let kotlin = kotlins();
+    let waited: Vec<&String> = kotlin.iter().filter(|k| !NOT_HERE.iter().any(|(name, _)| name == k)).collect();
+    assert_eq!(here, waited, "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
+    let excepted: Vec<&str> = NOT_HERE.iter().map(|(name, _)| *name).collect();
+    let known: Vec<&String> = kotlin.iter().filter(|k| excepted.contains(&k.as_str())).collect();
+    assert_eq!(excepted, known, "what is excepted is of Kotlin's list, in its order");
+}
+
+#[test]
+fn what_is_excepted_is_still_not_here() {
+    let (sources, kotlin) = (sources(), kotlin_sources());
+    for (name, not) in NOT_HERE {
+        let came = match not {
+            Not::Said(file, words) => {
+                let path = crates().join("neue-pages/src").join(file);
+                sources.get(&path).is_none_or(|text| !text.contains(words)).then(|| format!("{file} no longer says it"))
+            }
+            Not::Named(file) => {
+                // A sign that names nothing would never show anything.
+                assert!(kotlin.keys().any(|path| path.ends_with(file)), "{name}: Kotlin has no {file}");
+                let ported = sources.iter().find(|(_, text)| names(text, file));
+                ported.map(|(path, _)| format!("{} is ported from {file}", path.display()))
+            }
+        };
+        assert_eq!(
+            came, None,
+            "\u{201c}{name}\u{201d} is here: give it its line in guard.rs and its beginning in BEGUN"
+        );
+    }
+}
+
+#[test]
+fn a_file_is_named_by_its_own_name_alone() {
+    assert!(
+        names("(`Series.kt`)", "Series.kt")
+            && names("`duel/Series.kt`", "Series.kt")
+            && names("Series.kt", "Series.kt")
+    );
+    assert!(!names("(`ai/PlaybookSeries.kt`)", "Series.kt") && !names("MatchSeries.kt", "Series.kt"));
+}

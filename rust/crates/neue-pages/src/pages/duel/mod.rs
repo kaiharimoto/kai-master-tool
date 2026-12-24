@@ -29,6 +29,7 @@ use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Ro
 
 mod around;
 mod bar;
+pub mod brain_pairs;
 mod charts;
 mod chrome;
 mod combos;
@@ -44,6 +45,9 @@ pub mod line;
 mod log;
 mod marks;
 pub(crate) use marks::set_tag;
+mod match_bar;
+mod match_dialog;
+pub mod matches;
 pub mod net;
 mod online;
 mod opening;
@@ -70,7 +74,7 @@ pub(crate) mod with_ai;
 
 use dice::Dice;
 use duels::Drawer;
-pub(crate) use duels::Duels;
+pub use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::{Hit, Scene};
@@ -685,6 +689,7 @@ impl Duel {
             }
             bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
             bar::FULL => app.run(DeskAction::Immersive),
+            _ if match_bar::chose(app, duels, name) => {}
             around::TEST => setup::test_hand(app, duels),
             _ => return false,
         }
@@ -746,8 +751,7 @@ impl Page for Duel {
             rows.push(bar);
         } else if app.builder.form.phone() {
             rows = bar::phone_rows(kit, app, duels);
-            let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
-            used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
+            used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         // On a phone the networked table has a row of its own.
         let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
@@ -915,7 +919,7 @@ impl Page for Duel {
     }
 
     fn stands(&self, app: &App) -> Option<String> {
-        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys())?;
+        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys() && d.drawer.is_none())?;
         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
             return Some(format!("{}{at}", chrome::VERB));
         }
