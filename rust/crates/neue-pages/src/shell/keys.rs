@@ -132,7 +132,8 @@ impl Shell {
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.covered() {
+        // What is typed in Ai's panel is none of the page's under it.
+        if app.covered() || hands::field(app).is_some() {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)
