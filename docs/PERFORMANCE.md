@@ -1052,3 +1052,36 @@ runtime causes:**
 2. **The window.** With F1, F2 and Settings fixed, *Show frame times* puts Compose's own work above **one frame of kai's
    display** (4.2 ms at 240 Hz) at the 95th percentile while hovering or carrying.
 3. **Memory.** With the rest proposal shipped, private bytes **still rise for days** at rest.
+
+## 4. A night of the Rust app
+
+What the rewrite is for is a night like the one of §1 that ends as it began. `tools/soak/night.py` gives the Rust app one: the program
+as it ships, opened on a folder of its own with a made-up pool of 14,000 cards, every card's picture kept there, a deck, and no network.
+
+- **In every quarter of an hour** the pages are turned for five minutes with the system's own keys, pointer and wheel, each moved over,
+  scrolled and searched, and then nobody is there. Chessy is in Ai's panel in one round, Ai in the next, and the panel is shut in the third.
+- **For the third hour** a crew works against a made-up model on the same computer (`tools/soak/model.py`), begun through Claude's door,
+  and another where one ends.
+- **For the last hour** the app stands behind another window and nothing is done at all. Then it is closed.
+
+A night is 300 minutes, and a shorter one is the same made smaller. Everything is read from the app's own minute lines, and it **fails**:
+
+| When | Why so |
+| --- | --- |
+| Private memory rises more than 30 MB over the second half, by a line through the minutes at rest | On Linux it rose by nothing there once a crew had run, and a crew brings about 10 MB once. Kotlin's leak at rest was 6 MB a second: 54,000 MB. One of 12 MB an hour is found |
+| It rises more than 10 MB in the last part | Nothing is done then, so nothing should be kept |
+| A frame is drawn at rest | From 130 seconds after the last touch: the app is awake for a minute, and a line counts the minute before it. While a crew works its words are drawn, so those minutes are not counted. World is never left on show, for its clock is drawn as each minute begins |
+| The log does not end in "closed", or the app ended by itself | |
+| No page was turned, no crew worked, or nothing stood in front of it | A night in which nothing happened proves nothing |
+
+`tools/soak/night-linux.sh` runs it here, and `rust-soak.yml` on Windows or Linux, started by hand. `tools/soak/test_night.py` has what the
+reading passes and refuses.
+
+**Linux, 24 December 2026** (four processors, 1600 by 900, drawn by the processor):
+
+| Minutes | Private MB: first, most, last | Rise in the second half, and in the last part | Frames at rest | Frames in the busiest minute |
+| --- | --- | --- | --- | --- |
+| 30 | 180, 192, 192 | 0 and 0 MB | 0 in 5 minutes | 3,722 |
+
+Windows has not run it yet, and a runner has no graphics card. The Rust app draws by the processor on every desk, so that is how it draws
+on kai's too.

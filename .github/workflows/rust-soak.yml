@@ -1,0 +1,131 @@
+# A night of the Rust app (docs/PERFORMANCE.md §4, docs/rust/R8.md row 12): the program as it ships, used for a while in every
+# quarter of an hour, a crew at work for an hour and the last hour behind another window, on made-up data and with no network.
+# tools/soak/night.py says what it does and what fails it. Started by hand alone: a night is five hours of a Windows machine.
+name: A night of the Rust app
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'How long, in minutes: 30 to 300'
+        default: '300'
+        type: string
+      system:
+        description: 'Which system'
+        type: choice
+        options: [windows, linux]
+        default: windows
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-soak-${{ github.ref }}-${{ inputs.system }}
+  cancel-in-progress: false
+
+env:
+  MINUTES: ${{ inputs.minutes }}
+  # Windows' console is not UTF-8 by itself, and the app's log is.
+  PYTHONUTF8: '1'
+
+jobs:
+  build:
+    name: Build (${{ inputs.system }})
+    runs-on: ${{ inputs.system == 'linux' && 'ubuntu-22.04' || 'windows-2022' }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: A night is 30 to 300 minutes
+        run: '[[ "$MINUTES" =~ ^[0-9]{2,3}$ ]] && [ "$MINUTES" -ge 30 ] && [ "$MINUTES" -le 300 ]'
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: What the reading passes and refuses
+        working-directory: tools/soak
+        run: ${{ inputs.system == 'windows' && 'python' || 'python3' }} test_night.py
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: Skia's Linux link libraries, and what sound is built with
+        if: inputs.system == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+
+      - name: Where Windows keeps libclang
+        if: inputs.system == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      # The preview, never the app itself (`switched`): it keeps to a folder of its own.
+      - name: Build the app, and what fills its folder
+        working-directory: rust
+        run: |
+          cargo build --locked --release --package neue-app
+          cargo build --locked --release --package neue-host --example night
+          mkdir -p "$RUNNER_TEMP/night"
+          end=${{ inputs.system == 'windows' && '.exe' || '' }}
+          cp "target/release/neue-preview$end" "target/release/examples/night$end" "$RUNNER_TEMP/night/"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rust-soak-app-${{ inputs.system }}
+          path: ${{ runner.temp }}/night
+          if-no-files-found: error
+          retention-days: 3
+
+  night:
+    name: ${{ inputs.minutes }} minutes (${{ inputs.system }})
+    needs: build
+    runs-on: ${{ inputs.system == 'linux' && 'ubuntu-22.04' || 'windows-2022' }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rust-soak-app-${{ inputs.system }}
+          path: ${{ runner.temp }}/night
+
+      # The made-up library would be replaced by the real one. Windows' firewall lets a program reach its own computer still,
+      # where the made-up model is.
+      - name: The app kept from the network (Windows)
+        if: inputs.system == 'windows'
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "$env:RUNNER_TEMP/night/neue-preview.exe").Path
+          Set-NetFirewallProfile -All -Enabled True
+          New-NetFirewallRule -DisplayName 'The night has no network' -Direction Outbound -Program $exe -Action Block | Out-Null
+
+      - name: The night (Windows)
+        if: inputs.system == 'windows'
+        run: python tools/soak/night.py run "$RUNNER_TEMP/night/neue-preview.exe" "$RUNNER_TEMP/night/night.exe" "$RUNNER_TEMP/out" "$MINUTES"
+
+      - name: The night (Linux)
+        if: inputs.system == 'linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox xdotool python3-tk libfreetype6 libfontconfig1 libasound2
+          chmod +x "$RUNNER_TEMP"/night/*
+          tools/soak/night-linux.sh "$RUNNER_TEMP/night/neue-preview" "$RUNNER_TEMP/night/night" "$RUNNER_TEMP/out" "$MINUTES"
+
+      - name: What was measured
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/out/summary.md" ]; then cat "$RUNNER_TEMP/out/summary.md" >> "$GITHUB_STEP_SUMMARY"; else echo "The night left no reading." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: rust-soak-${{ inputs.system }}-${{ inputs.minutes }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
