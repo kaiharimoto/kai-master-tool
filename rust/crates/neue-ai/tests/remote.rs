@@ -461,6 +461,21 @@ fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
     assert!(!sending.join().expect("answered"));
     let seen = one.phone.seen();
     assert!(!seen.connected && !seen.busy && one.applied() == 0);
+    assert!(!one.phone.send(&stop(), now(), "") && one.note() == "Not connected to the desk.", "it is not taken back");
+    // Opened anew while they think: the old line's end is not the new one's.
+    one.phone.connect().expect("a line again");
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&one.keys.0.waits) = Some(waits);
+    let sends = one.phone.clone();
+    let asked = one.shown().len();
+    let sending = thread::spawn(move || sends.send(&start(), now(), ""));
+    eventually("the prompt", || one.shown().len() > asked);
+    one.phone.connect().expect("a new line");
+    go.send(()).expect("a yes, too late");
+    assert!(!sending.join().expect("answered") && one.applied() == 0);
+    assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+    assert_eq!(held(&one.told.applied).drain(..).len(), 1);
+    one.phone.disconnect();
     one.phone.connect().expect("a line again");
     assert!(one.phone.send(&stop(), now(), ""));
 }

@@ -372,7 +372,8 @@ impl PhoneRemote {
             signed
         });
         let broken = sent.is_err() && !declined;
-        if broken {
+        // The line this went over, and never one opened since, as Kotlin's might.
+        if broken && self.state().turn == turn {
             self.disconnect();
         }
         self.change(|s| {

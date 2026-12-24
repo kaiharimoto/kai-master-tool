@@ -32,6 +32,7 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - Through the door, TLS goes inside the WebSocket's frames themselves, with no port on the phone as Kotlin's has.
   - `if-addrs` lists the desk's networks, since the standard library lists none. On Windows it says "Wi-Fi", where Java says
     the adapter's description.
+  - A line opened anew while the owner still thinks is not closed by the old one's end, which Kotlin's may be.
   - On Android an activity that goes while its prompt waits answers no; in Kotlin the wait goes with the screen.
 - **Not tried**: Android's Keystore and its prompt on a device (the Java compiles against Android 36 and the Rust with the
   NDK); Windows and the Macs, which CI has yet to run.
