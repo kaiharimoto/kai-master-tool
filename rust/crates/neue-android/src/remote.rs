@@ -1,13 +1,14 @@
 //! This phone as a remote of the person's desk (`PhoneRemote` as `NeueRoot` makes it), handed to the window's settings: its
 //! desk and its keys, the scan of a desk's code asked for, and what the scan came to. Nothing calls out until a code was read.
-//! The page that follows the desk's crews is not here yet, so nothing is sent, and there is nothing to notify of.
+//! No notice is shown yet, nor is the phone held awake, so a line followed with the page closed goes with the app.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::phone_remote::{self, Keys, PhoneRemote};
+use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::ai::remote::remote_notices::Notice;
-use neue_pages::remote::{self, Phone};
+use neue_pages::remote::{self, Letters, Live, Phone};
 use neue_pages::shell::{App, Waker};
 use neue_profile::DataRoot;
 
@@ -86,6 +87,41 @@ impl Phone for Pocket {
 
     fn unpair(&self) {
         self.remote.unpair();
+    }
+
+    fn live(&self) -> Live {
+        let seen = self.remote.seen();
+        Live { connected: seen.connected, busy: seen.busy, note: seen.note, feed: seen.feed }
+    }
+
+    fn watched(&self) {
+        self.remote.watched();
+    }
+
+    fn closed(&self) {
+        self.remote.closed();
+    }
+
+    fn connect(&self) {
+        // Why not is the note.
+        let _ = self.remote.connect();
+    }
+
+    fn send(&self, message: &RemoteMessage, now: i64, asked: &str) {
+        self.remote.send(message, now, asked);
+    }
+
+    fn send_by_sync(&self, message: &RemoteMessage, now: i64, asked: &str) {
+        self.remote.send_by_sync(message, now, asked);
+    }
+
+    fn letters(&self) -> Letters {
+        let (feed, problem) = match self.remote.synced() {
+            Ok(feed) => (feed, None),
+            Err(why) => (None, Some(why.to_string())),
+        };
+        let said = self.remote.synced_replies().into_iter().map(|r| (r.seq, r.said)).collect();
+        Letters { feed, problem, said }
     }
 }
 
