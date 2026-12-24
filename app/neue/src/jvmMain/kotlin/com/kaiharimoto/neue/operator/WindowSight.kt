@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.operator.ShotBox
 import com.kaiharimoto.mastertool.core.operator.SightNode
 import com.kaiharimoto.neue.platform.MinimisedStop
@@ -23,6 +24,10 @@ object WindowSight {
     /** Nodes read at most, and how deep: a pool of thousands of cards is counted past it, never walked whole. */
     const val NODES = 6_000
     const val DEPTH = 60
+    /** From this many characters a key is looked for inside other words too. */
+    private const val PART = 4
+    /** What a password is drawn as. */
+    private const val DOT = '\u2022'
     private const val WAIT_MS = 5_000L
     /** How long a minimised window is given to draw what changed while it drew nothing, before it is read. */
     private const val CATCH_UP_MS = 250L
@@ -47,10 +52,11 @@ object WindowSight {
         val windows = Window.getWindows().filter { it.isShowing && ((it === phone) == phoneOnly) }
         if (windows.isEmpty()) error("No window is open")
         val budget = intArrayOf(NODES)
+        val keys = (WindowGrab.keys.spots() + PhoneGrab.keys.spots()).map { it.words }
         val read = windows.map { w ->
             val t = w.graphicsConfiguration?.defaultTransform
             val origin = runCatching { w.locationOnScreen }.getOrNull() ?: java.awt.Point(0, 0)
-            node(w.accessibleContext, Frame(origin.x, origin.y, t?.scaleX ?: 1.0, t?.scaleY ?: 1.0), 0, budget)
+            node(w.accessibleContext, Frame(origin.x, origin.y, t?.scaleX ?: 1.0, t?.scaleY ?: 1.0), 0, budget, keys)
         }
         return if (read.size == 1) read.single() else SightNode("windows", children = read)
     }
@@ -58,12 +64,18 @@ object WindowSight {
     /** The window a node is measured against: its corner on the screen and its pixels to a point. */
     private class Frame(val x: Int, val y: Int, val sx: Double, val sy: Double)
 
-    private fun node(c: AccessibleContext?, f: Frame, depth: Int, budget: IntArray): SightNode {
+    /** [text] of a node, or that it is withheld: one of [keys] on the screen, as it is or as dots, whose number tells its length. */
+    internal fun seen(text: String, keys: List<String>): String {
+        val holds = keys.any { k -> text == k || (k.length >= PART && k in text) || (text.length == k.length && text.all { it == DOT }) }
+        return if (holds) Withheld.KEY else text
+    }
+
+    private fun node(c: AccessibleContext?, f: Frame, depth: Int, budget: IntArray, keys: List<String>): SightNode {
         if (c == null) return SightNode("unknown")
         budget[0]--
         val role = runCatching { c.accessibleRole?.toDisplayString(Locale.ENGLISH) }.getOrNull().orEmpty()
-        val name = runCatching { c.accessibleName }.getOrNull().orEmpty()
-        val description = runCatching { c.accessibleDescription }.getOrNull().orEmpty()
+        val name = seen(runCatching { c.accessibleName }.getOrNull().orEmpty(), keys)
+        val description = seen(runCatching { c.accessibleDescription }.getOrNull().orEmpty(), keys)
         val set = runCatching { c.accessibleStateSet }.getOrNull()
         val states = runCatching { set?.toArray()?.map { it.toDisplayString(Locale.ENGLISH) } }.getOrNull().orEmpty() +
             (if (set != null && !set.contains(AccessibleState.ENABLED)) listOf("disabled") else emptyList())
@@ -76,7 +88,7 @@ object WindowSight {
         val count = runCatching { c.accessibleChildrenCount }.getOrDefault(0)
         val children = if (depth >= DEPTH) emptyList() else (0 until count).mapNotNull { i ->
             if (budget[0] <= 0) return@mapNotNull null
-            runCatching { c.getAccessibleChild(i)?.accessibleContext }.getOrNull()?.let { node(it, f, depth + 1, budget) }
+            runCatching { c.getAccessibleChild(i)?.accessibleContext }.getOrNull()?.let { node(it, f, depth + 1, budget, keys) }
         }
         val cut = if (count > children.size && budget[0] <= 0) listOf(SightNode("note", "${count - children.size} more not read: the tree is larger than ${NODES} nodes")) else emptyList()
         return SightNode(role, name, description, states, bounds, children + cut)

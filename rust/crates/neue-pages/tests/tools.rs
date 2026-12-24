@@ -35,6 +35,7 @@ use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Law, Operator, Study, apply_proposal, read_by};
 use neue_pages::webs::Webs;
+use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
@@ -165,8 +166,9 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
     out.insert("prep".into(), app.with(|prep: &mut Prep, _| encoded(prep.doc())));
     let root = app.folder.as_ref().expect("a folder");
     for file in WATCHED.iter().flat_map(|dir| root.files(dir).expect("listed")) {
-        // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if file.ends_with("/desk.json") {
+        // Where a World's windows stand is held by its own fixture, and is written a while after they move; so is an app's state,
+        // which a tool of its own reads.
+        if file.ends_with("/desk.json") || file.ends_with("/state.json") {
             continue;
         }
         let said = String::from_utf8(root.read(&file).expect("read")).expect("text");
@@ -386,7 +388,7 @@ fn applied(w: &mut Window, call: &Value, same: &mut Same, before: &mut BTreeMap<
     let kept = app.folder.as_ref().expect("a folder").read(&path).expect("proposals");
     let kept = proposals::decode(Some(&String::from_utf8(kept).expect("text")));
     let p = kept.proposals.iter().find(|p| p.id == id).expect("the proposal").clone();
-    let said = apply_proposal(app, &p);
+    let said = apply_proposal(app, &p).said;
     w.settled();
     let mut line = serde_json::Map::new();
     for key in ["tool", "input"] {
@@ -461,6 +463,17 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
     };
     assert_eq!(says.next(), None, "it did not ask");
     w.settled();
+    // An app whose window came up has begun by the next call.
+    while w
+        .hands
+        .app
+        .held::<Worlds>()
+        .is_some_and(|x| x.desk.apps.iter().any(|m| x.apps.live(&m.slug).is_some_and(|h| !h.idle())))
+    {
+        assert!(begun.elapsed() < Duration::from_mins(1), "an app never drew");
+        std::thread::yield_now();
+        w.settled();
+    }
     let mut line = serde_json::Map::new();
     line.insert("tool".into(), call["tool"].clone());
     for key in ["by", "input", "says"] {

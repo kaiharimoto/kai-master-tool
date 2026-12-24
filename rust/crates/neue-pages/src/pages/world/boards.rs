@@ -3,8 +3,7 @@
 //! ink and paper, square and flat. A payload is read back through the types it was checked with, and one that no longer reads
 //! says why in words; nothing in one is ever more than words, numbers and marks.
 //!
-//! The boards that are words, cards, a field or a line of play are drawn by the chat's own blocks, which come with Ai (R7.8);
-//! they stand in the Browser, which is R7.6c's.
+//! The boards that are words, cards, a field or a line of play are drawn as an answer of Ai's is ([`super::words`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -29,11 +28,13 @@ use neue_kit::tokens::{Look, TypeRole, tokens};
 use skia_safe::textlayout::{Paragraph, TextAlign};
 use skia_safe::{Canvas, Color, Data, Image, Paint, PaintStyle, PathBuilder, Point as At};
 
+use super::words;
+use crate::ai::cards::Names;
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::shares;
 use crate::reader::drawing::{between, linear};
-use crate::shell::{App, not_here};
+use crate::shell::App;
 use crate::world::Worlds;
 
 /// The series and the groups, in order: middle tones that read on paper and on ink alike.
@@ -100,14 +101,17 @@ pub fn numeric(cell: &str) -> bool {
     after.is_empty() || after == "%"
 }
 
-/// The pictures of a world's boards, read once each and again when the file is another.
+/// The pictures of a world's boards, read once each and again when the file is another, and the cards its words have named.
 #[derive(Default)]
-pub struct Pictures(RefCell<HashMap<String, (u64, Option<Image>)>>);
+pub struct Pictures {
+    read: RefCell<HashMap<String, (u64, Option<Image>)>>,
+    pub(super) names: Names,
+}
 
 impl Pictures {
     fn of(&self, worlds: &Worlds, path: &str) -> Option<Image> {
         let size = worlds.size_of(path).unwrap_or(0);
-        let mut kept = self.0.borrow_mut();
+        let mut kept = self.read.borrow_mut();
         if let Some((read, image)) = kept.get(path)
             && *read == size
         {
@@ -279,6 +283,16 @@ fn why(unread: &Unread) -> &str {
     }
 }
 
+/// A board of words as the chat writes one: cards, a field and a line of play in their own fences.
+pub(super) fn written(kind: BoardKind, payload: &str) -> String {
+    match kind {
+        BoardKind::Cards => format!("```cards\n{payload}\n```"),
+        BoardKind::Board => format!("```board\n{payload}\n```"),
+        BoardKind::Line => format!("```line\n{payload}\n```"),
+        _ => payload.to_string(),
+    }
+}
+
 impl Paints<'_> {
     fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
@@ -355,9 +369,10 @@ impl Paints<'_> {
             Some(BoardKind::Table) => WorldTable::parse(text).map(|table| self.table(&board.id, &table, size)),
             Some(BoardKind::Stat) => WorldStat::parse(text).map(|stat| self.stat(&stat, size)),
             Some(BoardKind::Image) => Ok(self.image(text, size)),
-            Some(BoardKind::Markdown | BoardKind::Cards | BoardKind::Board | BoardKind::Line) => {
-                let words = not_here("A board of words, cards or a line of play");
-                Ok(self.padded(size, Node::stack((Bias::START, Bias::START), vec![self.small(&words)])))
+            Some(kind @ (BoardKind::Markdown | BoardKind::Cards | BoardKind::Board | BoardKind::Line)) => {
+                let width = size.0 - 2 * self.px(12.0);
+                let said = words::markdown((self.kit, self.app, &self.pictures.names), &written(kind, text), width);
+                Ok(self.padded(size, said).with(Modifier::Clip))
             }
         };
         drawn.unwrap_or_else(|unread| {

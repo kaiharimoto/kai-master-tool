@@ -68,6 +68,11 @@ const WAITING: usize = 16;
 const AT_ONCE: usize = 32;
 /// `DuelNet.HELLO_MS`: how long a device that found the table has to give its code.
 const HELLO: Duration = Duration::from_secs(10);
+/// Why whoever is at the seat, or at the door, is turned away.
+const SILENT: &str = "The table heard nothing. Join again with its code.";
+const TAKEN: &str = "A duel is in play at this table.";
+const NO_CODE: &str = "The code is not this table's.";
+const ELSEWHERE: &str = "This seat was taken up again from elsewhere.";
 /// The header of a guest's table, which has no log of its own.
 const REMOTE: &str = "remote";
 
@@ -130,6 +135,9 @@ pub struct Net {
     /// The table open on this device: its number, its secret and what holds it open.
     table: Option<(u64, i32, Holds)>,
     link: Option<(u64, Says)>,
+    /// Somebody at the door while the link is taken, and its address: heard no further than what it says first
+    /// ([`Duels::at_the_door`]).
+    door: Option<(u64, Says, String)>,
     /// Whoever is on the link gave the table's code: until then nothing is sent there, and nothing it asks is done.
     greeted: bool,
     /// The address of the device on the link, which its wrong codes are counted under.
@@ -179,6 +187,7 @@ impl Default for Net {
             number: 0,
             table: None,
             link: None,
+            door: None,
             greeted: false,
             from: String::new(),
             gate: HelloGate::default(),
@@ -215,10 +224,8 @@ impl Net {
         if let Some(room) = &mut self.room {
             return room.asks(wire.clone());
         }
-        if let Some((_, says)) = &self.link
-            && let Ok(text) = duel_wire::encode(wire)
-        {
-            says(Some(text));
+        if let Some((_, says)) = &self.link {
+            tell(says, wire);
         }
     }
 
@@ -250,21 +257,36 @@ impl Net {
     }
 
     /// A socket made a link, heard from now on.
-    fn connect(&mut self, app: &App, socket: Socket) -> Result<(), String> {
+    fn heard_from(&mut self, app: &App, socket: Socket) -> Result<(u64, Says), String> {
         let network = self.network.ok_or("There is no network here")?;
         let (number, mut tell) = self.teller(app);
         let says = (network.talk)(socket, Box::new(move |message| tell(Told::Message(message))))?;
-        self.link = Some((number, says));
+        Ok((number, says))
+    }
+
+    /// The link the table has from now on: whoever is on it has not given its code.
+    fn sits(&mut self, link: (u64, Says)) {
+        self.link = Some(link);
         self.greeted = false;
         self.gone = false;
-        Ok(())
     }
 }
 
+/// `wire` said on a link.
+fn tell(says: &Says, wire: &Wire) {
+    if let Ok(text) = duel_wire::encode(wire) {
+        says(Some(text));
+    }
+}
+
+fn rejected(reason: impl Into<String>) -> Wire {
+    Wire::Rejected(Rejected { reason: reason.into() })
+}
+
 impl Net {
-    /// The one seat is not held by a device that never says who it is: told of [`HELLO`] after it came.
-    fn lets_go(&self, app: &App) -> Result<(), String> {
-        let Some((number, _)) = self.link else { return Ok(()) };
+    /// The one seat, and the place at its door, are not held by a device that never says who it is: told of [`HELLO`] after
+    /// it came.
+    fn lets_go(&self, app: &App, number: u64) -> Result<(), String> {
         let (tells, waker) = (self.tells.clone(), app.waker.clone());
         let wait = move || {
             thread::sleep(HELLO);
@@ -451,11 +473,18 @@ impl Duels {
 
     fn guest_arrived(&mut self, app: &App, came: Result<(Socket, String), String>) {
         match came {
-            // There is one seat across the table: whoever else comes is let go of.
-            Ok(_) if self.net.link.is_some() => {}
+            // There is one seat across the table, and one place at its door: whoever else comes is let go of.
+            Ok(_) if self.net.link.is_some() && self.net.door.is_some() => {}
             Ok((socket, from)) => {
-                self.net.from = from;
-                let let_in = self.net.connect(app, socket).and_then(|()| self.net.lets_go(app));
+                let let_in = self.net.heard_from(app, socket).and_then(|(number, says)| {
+                    if self.net.link.is_none() {
+                        self.net.from = from;
+                        self.net.sits((number, says));
+                    } else {
+                        self.net.door = Some((number, says, from));
+                    }
+                    self.net.lets_go(app, number)
+                });
                 if let Err(why) = let_in {
                     self.unsaid.push(format!("A player could not be let in: {why}"));
                 }
@@ -464,12 +493,42 @@ impl Duels {
         }
     }
 
+    /// What the device at the door says first. The guest itself comes back this way while its old link still stands: it joined
+    /// again before its goodbye was heard, or its network ended with none. The seat is its token's, so the old link is let go
+    /// of. A link that has not given the code holds no seat, and gives way to one that has. Nobody else is let in.
+    fn at_the_door(&mut self, app: &App, wire: &Wire) {
+        let Some((number, says, from)) = self.net.door.take() else { return };
+        let Some((_, secret, _)) = &self.net.table else { return says(None) };
+        let secret = *secret;
+        let why = if let Wire::Hello(hello) = wire {
+            let sits = self.net.link.is_none() || !self.net.greeted || self.is_the_guest(hello);
+            let at = self.now();
+            self.net.gate.judge(hello, secret, &from, at).or_else(|| (!sits).then(|| TAKEN.to_string()))
+        } else {
+            Some(NO_CODE.to_string())
+        };
+        if let Some(why) = why {
+            tell(&says, &rejected(why));
+            return says(None);
+        }
+        self.net.hang_up(Some(&rejected(ELSEWHERE)));
+        self.net.from = from;
+        self.net.sits((number, says));
+        self.host_hears(app, wire);
+    }
+
+    /// Whether a device holds the token of the seat at the duel in play here.
+    fn is_the_guest(&self, hello: &Hello) -> bool {
+        let duel = self.game.as_ref().map(|g| &g.header.id);
+        let seated = self.net.guest_token.is_some() && duel.is_some() && duel == self.net.guest_duel.as_ref();
+        seated && hello.token == self.net.guest_token
+    }
+
     fn host_hears(&mut self, app: &App, wire: &Wire) {
         match wire {
             Wire::Hello(hello) => self.greet(app, hello),
             _ if !self.net.greeted => {
-                let reason = "The code is not this table's.".to_string();
-                self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
+                self.net.hang_up(Some(&rejected(NO_CODE)));
             }
             Wire::Intent(intent) => {
                 if let Err(reason) = self.guest_moves(app, intent) {
@@ -508,15 +567,14 @@ impl Duels {
     fn greet(&mut self, app: &App, hello: &Hello) {
         let Some((_, secret, _)) = &self.net.table else { return };
         if let Some(reason) = self.net.gate.judge(hello, *secret, &self.net.from, self.now()) {
-            return self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
+            return self.net.hang_up(Some(&rejected(reason)));
         }
         // Never a new deal over a duel a guest is in.
         let duel = self.game.as_ref().map(|g| g.header.id.clone());
         let seated = self.net.guest_token.is_some() && duel.is_some() && duel == self.net.guest_duel;
-        let back = seated && hello.token.is_some() && hello.token == self.net.guest_token;
+        let back = self.is_the_guest(hello);
         if seated && !back {
-            let reason = "A duel is in play at this table.".to_string();
-            return self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
+            return self.net.hang_up(Some(&rejected(TAKEN)));
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);
@@ -756,7 +814,7 @@ impl Duels {
             Came::Died(why) => Err(why),
             Came::Over => Err(String::new()),
         };
-        if let Err(_why) = socket.and_then(|socket| self.net.connect(app, socket)) {
+        if let Err(_why) = socket.and_then(|socket| self.net.heard_from(app, socket)).map(|link| self.net.sits(link)) {
             self.leave_table();
             let host = &table.host;
             self.problem =
@@ -901,6 +959,9 @@ impl Duels {
             return room.leaves();
         }
         self.net.hang_up(Some(&Wire::Bye));
+        if let Some((_, says, _)) = self.net.door.take() {
+            says(None);
+        }
         self.net.table = None;
         self.net.joining = None;
         if self.net.guest() {
@@ -945,6 +1006,7 @@ impl Duels {
             let Ok((number, told)) = self.net.told.try_recv() else { break };
             heard = true;
             let of_link = self.net.link.as_ref().is_some_and(|(n, _)| *n == number);
+            let of_door = self.net.door.as_ref().is_some_and(|(n, ..)| *n == number);
             match told {
                 Told::Guest(came) => {
                     if self.net.table.as_ref().is_some_and(|(n, ..)| *n == number) {
@@ -957,10 +1019,21 @@ impl Duels {
                     // What is no message says nothing.
                     None => {}
                 },
+                Told::Message(Ok(text)) if of_door => {
+                    if let Some(wire) = duel_wire::decode(&text) {
+                        self.at_the_door(app, &wire);
+                    }
+                }
                 Told::Message(Err(_)) if of_link => self.link_ended(),
+                Told::Message(Err(_)) if of_door => self.net.door = None,
                 Told::Late if of_link && !self.net.greeted && !self.net.guest() => {
-                    let reason = "The table heard nothing. Join again with its code.".to_string();
-                    self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
+                    self.net.hang_up(Some(&rejected(SILENT)));
+                }
+                Told::Late if of_door => {
+                    if let Some((_, says, _)) = self.net.door.take() {
+                        tell(&says, &rejected(SILENT));
+                        says(None);
+                    }
                 }
                 Told::Message(_) | Told::Late => {}
             }

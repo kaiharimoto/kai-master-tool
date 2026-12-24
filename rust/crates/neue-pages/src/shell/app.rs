@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
@@ -84,6 +85,8 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
+    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
     /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
@@ -252,6 +255,7 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            models: None,
             folder: None,
             unread: RefCell::default(),
             books: BookLock::default(),

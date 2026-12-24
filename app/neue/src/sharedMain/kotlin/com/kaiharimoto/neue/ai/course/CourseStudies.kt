@@ -627,7 +627,15 @@ class CourseStudies(private val ai: AiState) {
             val cues = s.captions()
             return Transcript.of(cues.firstOrNull { it.first < 0 }?.let { CaptionCues.parse(it.second) } ?: cues.map { (sec, words) -> Transcript.Line((sec * 1000).toLong(), words) })
         }
-        suspend fun stayed() = s.here().let { if (player.isEmpty()) StudyPage.same(it.url, page.url) else StudyPage.playerAt(it, player) }
+        val length = video.duration
+        suspend fun stayed(): Boolean {
+            // A page that is loading may not say where it is for a moment.
+            val at = runCatching { s.here() }.getOrElse { delay(1_000); s.here() }
+            if (player.isNotEmpty()) return StudyPage.playerAt(at, player)
+            // A player may write how far it is in the address under a name of its own: the same video is on the same page.
+            return StudyPage.same(at.url, page.url) ||
+                (place(at.url) == place(page.url) && length > 0 && s.video()?.let { kotlin.math.abs(it.duration - length) < 0.5 } == true)
+        }
         var transcript = caption()
         if (!stayed()) error(StudyPage.CHANGED)
         if (transcript.words > 0) monitor.reading("Watching chapter $n: ${chapter.title}", transcript.render(chapter.title), "ch. $n")
@@ -680,6 +688,8 @@ class CourseStudies(private val ai: AiState) {
             if (heard.words > transcript.words) transcript = heard
         }
         DiagnosticLog.note("video", null)
+        // Gone before anything was heard or seen: tried again, and not taken for watched.
+        if (played.left && transcript.words == 0 && thumbs.isEmpty()) error(StudyPage.CHANGED)
         val kept = keepFrames(c.id, n, shots, thumbs)
         if (transcript.words == 0 && kept.isEmpty()) {
             return Watched.Failed(if (started != "ok") "The video would not play: $started" else "Nothing could be heard or seen in the video.")

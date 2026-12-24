@@ -529,7 +529,34 @@ fn a_study_as_a_crew_runs_past_the_stall_watch_and_a_stop_is_never_success() {
     });
     until("under way", || began.load(Ordering::SeqCst));
     room.crews.of(&study_crew("course-L")).cancel_all();
-    assert_eq!(studying.join().expect("over"), Studied::Stopped);
+    let from_its_crew = "The study was stopped from its swarm.".to_string();
+    assert_eq!(studying.join().expect("over"), Studied::Failed(from_its_crew));
+}
+
+/// What its crew ended it for is said as the crew's doing, and what it broke off for itself in its own words.
+#[test]
+fn a_study_its_crew_ended_is_not_said_to_have_failed_by_itself() {
+    let room = Room::new();
+    room.crews.bound(CrewBounds { stall_ms: 200, ..CrewBounds::default() });
+    let (began, over) = (Arc::new(AtomicBool::new(false)), Stop::new());
+    let (crews, b, o) = (room.crews.clone(), began.clone(), over.clone());
+    let studies = move |by: &CrewRun| {
+        b.store(true, Ordering::SeqCst);
+        while !o.stopped() && !by.stop.wait(Duration::from_millis(3)) {}
+        Err("logged out".to_string())
+    };
+    let first = thread::spawn(move || {
+        let of = ("course-A", &study_claims::profile("d-a", "course-A"));
+        crews.study_task(of, study_claims::study("d-a"), "Study A", studies, &Stop::new())
+    });
+    until("the first has the browser", || began.load(Ordering::SeqCst));
+    // The second waits for the browser, does nothing, and its crew's watch ends it.
+    let of = ("course-B", &study_claims::profile("d-b", "course-B"));
+    let never = |_: &CrewRun| panic!("it has no browser");
+    let ended = room.crews.study_task(of, study_claims::study("d-b"), "Study B", never, &Stop::new());
+    assert!(matches!(&ended, Studied::Failed(why) if why.starts_with("The study's swarm ended it: ")), "{ended:?}");
+    over.stop();
+    assert_eq!(first.join().expect("over"), Studied::Failed("logged out".into()));
 }
 
 /// `aCrewsQuestionIsAskedAsItsProfileSaysOnEveryPath`.

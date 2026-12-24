@@ -16,6 +16,7 @@ mod crew_tools;
 mod crews;
 mod icon;
 mod keys;
+mod learning;
 mod lounge;
 mod machine;
 mod memory;
@@ -38,7 +39,6 @@ mod soak;
 mod study;
 mod system;
 mod talk;
-mod videos;
 mod ways;
 mod zone;
 
@@ -854,7 +854,6 @@ fn reaching_out(
         let door = lounge::Desk::new(root.clone(), secrets.clone());
         neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
         // A course studied in the person's own browser, once they ask for it.
-        neue_pages::tools::video::watched_by(app, Arc::new(videos::Desk(secrets.clone())));
         let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
         neue_pages::study::opened_by(app, desk.clone());
         // Its trials, once the person allows them.

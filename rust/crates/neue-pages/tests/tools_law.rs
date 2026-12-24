@@ -25,7 +25,8 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
-/// Tools whose group is not here yet, each to go from this list with the slice that brings it.
+/// Tools whose group is not here yet, each to go from this list with the slice that brings it. The first three and
+/// `code_*` run a model: `tools::helpers` answers them once whoever can reach one has joined it.
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
@@ -36,7 +37,6 @@ const NOT_YET: &[&str] = &[
     "value_propose",
     "match_request",
     "match_results",
-    "world_app",
     "fx_state",
     "fx_check",
     "fx_request",

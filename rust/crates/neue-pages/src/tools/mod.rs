@@ -12,6 +12,7 @@
 mod banlist;
 pub(crate) mod brain;
 pub(crate) mod brains;
+mod code;
 pub mod crews;
 mod decks;
 mod duel;
@@ -20,6 +21,7 @@ mod edits;
 mod files;
 mod guide;
 pub mod held;
+pub mod helpers;
 pub(crate) mod learn;
 pub(crate) mod measure;
 mod memory;
@@ -37,13 +39,13 @@ mod seminars;
 mod settings;
 mod shootout;
 mod usage;
-pub mod video;
 mod webs;
 mod world;
+mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub use edits::apply_proposal;
+pub use edits::{Decided, apply_proposal};
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
 pub(crate) use guide::stats;
@@ -242,8 +244,6 @@ pub struct Talk {
     pub tool: Option<String>,
     /// Whether something was found just now, which lights up the face.
     pub found: bool,
-    /// `videoKeyAsked`: the box for a Gemini key stands in the chat, since a video was to be watched and there is none.
-    pub video_key_asked: bool,
     /// What the tools did, for a model that runs its own loop.
     pub activity: Vec<Activity>,
     /// `compactNow`: that the start is to be summed up once the answer is done, and what the summary must keep.
@@ -262,6 +262,10 @@ pub struct Talk {
     pub face: Option<(String, i32)>,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
+    /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
+    pub consults: i32,
+    /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
+    pub video_key_asked: Arc<AtomicBool>,
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
     /// (`swarmWritesOnDesk`).
     pub desk_writes: Vec<String>,
@@ -532,7 +536,6 @@ impl Held for Host {
             Box::new(world::WorldTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
-            Box::new(video::Video),
             Box::new(roles::Roles),
         ]);
         host.calls.waker = app.waker.clone();

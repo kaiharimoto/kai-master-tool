@@ -148,7 +148,8 @@ class StudyPageTest {
         // Two lessons may differ after the "?" alone; where the page is scrolled to, and how far a player is, is no other page.
         page.open(on("first?lesson=1"))
         assertEquals(StudyPage.CHANGED, off { page.reading { s.open(on("first?lesson=2")) } })
-        assertEquals(1, page.reading { s.open(on("first?lesson=2&t=90#notes")); 1 })
+        assertEquals(1, page.reading { s.open(on("first?lesson=2&t=90")); 1 })
+        assertTrue(StudyPage.same(on("first?lesson=2"), on("first?lesson=2#notes")) && !StudyPage.same(on("first"), on("second")))
     }
 
     /** What the study opens by itself, a chapter to keep: only a page of the course's, and the same one to the end. */
@@ -194,6 +195,11 @@ class StudyPageTest {
             assertTrue(s.here().title != "Bought")
         }
         page.open(on("swaps"))
+        // A tab opened some time after a press does not keep the page from being seen.
+        page.press(named("Later"))
+        delay(6_000)
+        assertEquals(2, s.pages().size, "the tab came, and stayed")
+        assertTrue(page.reading { s.screenshot() }.size > 1_000)
         // One that only moves under the pointer is pressed where it is.
         assertEquals("Shown", page.press(named("Lifts")).title)
     }
@@ -252,6 +258,7 @@ and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, 
 <script>document.getElementById('over').addEventListener('click', () => { document.title = 'Bought' })</script>
 <button onmousedown="history.pushState('', '', '/course/buy'); document.title = 'Turned'">Turns</button>
 <button onmousedown="location = '/course/buy'; const t = Date.now(); while (Date.now() - t < 300) {}">Loads</button>
+<button onclick="setTimeout(() => window.open('/course/first'), 4500)">Later</button>
 <button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">Lifts</button>
 </body></html>"""
         const val WANDERS = """<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>

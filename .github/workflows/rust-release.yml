@@ -65,6 +65,8 @@ jobs:
   page:
     name: The Lounge's page
     needs: version
+    outputs:
+      sum: ${{ steps.sum.outputs.page }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -75,7 +77,10 @@ jobs:
           test -x tools/lounge/page.sh || exit 0
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
-          git clone --quiet --depth 1 --branch 4.0.23 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          # 4.0.23, by its commit: a tag can be moved.
+          git init --quiet "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet FETCH_HEAD
           "$RUNNER_TEMP/emsdk/emsdk" install 4.0.23
           "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.23
       - name: Build it
@@ -85,6 +90,9 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           tools/lounge/page.sh
           test -s rust/target/lounge-page/index.html
+      # What a job kept can be put in another's place by any job of the same run; what it handed on as its output cannot.
+      - id: sum
+        run: echo "page=$(tools/release/sums.sh page rust/target/lounge-page)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: lounge-page
@@ -95,6 +103,11 @@ jobs:
   desk:
     name: Desk (${{ matrix.name }})
     needs: [version, page]
+    outputs:
+      linux: ${{ steps.sum.outputs.linux }}
+      windows: ${{ steps.sum.outputs.windows }}
+      macos-arm64: ${{ steps.sum.outputs.macos-arm64 }}
+      macos-x64: ${{ steps.sum.outputs.macos-x64 }}
     strategy:
       fail-fast: false
       matrix:
@@ -161,6 +174,8 @@ jobs:
         with:
           name: lounge-page
           path: ${{ runner.temp }}/lounge-page
+      - name: It is the page that was built
+        run: test "$(tools/release/sums.sh page "$RUNNER_TEMP/lounge-page")" = "${{ needs.page.outputs.sum }}"
 
       # Google's registration is given to this step and no other.
       - name: Build the app
@@ -192,6 +207,11 @@ jobs:
           esac
           test "$(ls "$RUNNER_TEMP/out" | wc -l)" -eq 1
 
+      - id: sum
+        run: |
+          sums="$PWD/tools/release/sums.sh"
+          cd "$RUNNER_TEMP/out"
+          echo "${{ matrix.name }}=$("$sums" file *)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.name }}
@@ -202,6 +222,8 @@ jobs:
   apk:
     name: The APK
     needs: version
+    outputs:
+      apk: ${{ steps.sum.outputs.apk }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -211,10 +233,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       # The versions rust-android.yml builds the preview with.
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: '8.14.3'
       - name: Install the pinned toolchain and cargo-ndk
@@ -247,6 +269,8 @@ jobs:
           grep -q "^package: name='com.kaiharimoto.mastertool' versionCode='$code' versionName='$VERSION'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
           "$tools/apksigner" verify --print-certs "$apk" | grep -q 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c'
+      - id: sum
+        run: echo "apk=$(tools/release/sums.sh file "$RUNNER_TEMP"/out/*.apk)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: package-android
@@ -312,7 +336,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           NEUE_THROWAWAY: '1'
         with:
@@ -327,7 +351,9 @@ jobs:
   # A trial ends here.
   collect:
     name: The five files and their sums
-    needs: [version, start-desk, start-apk]
+    needs: [version, desk, apk, start-desk, start-apk]
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -336,13 +362,23 @@ jobs:
           pattern: package-*
           path: out
           merge-multiple: true
-      - name: Five files by name, and their sums
+      - name: Five files by name, each with the sum the job that built it handed on
+        id: sums
         working-directory: out
+        env:
+          BUILT: |
+            ${{ needs.desk.outputs.linux }}
+            ${{ needs.desk.outputs.windows }}
+            ${{ needs.desk.outputs.macos-arm64 }}
+            ${{ needs.desk.outputs.macos-x64 }}
+            ${{ needs.apk.outputs.apk }}
         run: |
           set -euo pipefail
           for name in "neue-master-tool-$VERSION.msi" "neue-master-tool-$VERSION-arm64.dmg" "neue-master-tool-$VERSION-x64.dmg" "neue-master-tool-$VERSION.deb" "kai-master-tool-$VERSION.apk"; do test -s "$name"; done
           test "$(ls | wc -l)" -eq 5
-          sha256sum -- * | tee "$RUNNER_TEMP/sums.txt"
+          sha256sum -- * | sort | tee "$RUNNER_TEMP/sums.txt"
+          sed '/^$/d' <<< "$BUILT" | sort | diff - "$RUNNER_TEMP/sums.txt"
+          { echo 'sums<<END'; cat "$RUNNER_TEMP/sums.txt"; echo END; } >> "$GITHUB_OUTPUT"
           { echo '```'; cat "$RUNNER_TEMP/sums.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -364,6 +400,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      SUMS: ${{ needs.collect.outputs.sums }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -373,13 +410,9 @@ jobs:
           pattern: package-*
           path: out
           merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: sums
-          path: sums
-      - name: They are the files that were started
+      - name: They are the files that were built and started
         working-directory: out
-        run: test "$(ls | wc -l)" -eq 5 && sha256sum --check ../sums/sums.txt
+        run: test "$(ls | wc -l)" -eq 5 && test "$(wc -l <<< "$SUMS")" -eq 5 && sha256sum --check --strict <<< "$SUMS"
 
       # Nobody's app sees a draft. Both stand whole before either is shown.
       - name: Both as drafts
@@ -396,7 +429,7 @@ jobs:
           for tag in "neue-v$VERSION" "v$VERSION"; do
             gh release view "$tag" --json assets --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
           done | sort > "$RUNNER_TEMP/held.txt"
-          sort sums/sums.txt | diff - "$RUNNER_TEMP/held.txt"
+          sort <<< "$SUMS" | diff - "$RUNNER_TEMP/held.txt"
 
       # The desk first. If the second fails, phones and tablets are merely not offered it yet.
       - name: Published
