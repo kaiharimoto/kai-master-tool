@@ -110,8 +110,8 @@ pub trait App: Send + Sync {
     /// The deck open in the builder, when it is a saved one.
     fn deck(&self) -> Option<OpenDeck>;
 
-    /// The person's own address (the Lounge's), while phones may come through it.
-    fn address(&self) -> Option<String>;
+    /// The person's own address (the Lounge's); empty for none.
+    fn address(&self) -> String;
 
     /// `Crews.stop(conversation)`.
     fn stop(&self, conversation: &str);
@@ -219,6 +219,7 @@ pub enum Go {
 pub struct RemoteDesk<'a> {
     app: &'a dyn App,
     files: &'a dyn Files,
+    through: bool,
 }
 
 /// `RemoteDesk.profiles`: the ones the desk's own start dialog offers.
@@ -299,7 +300,14 @@ impl<'a> RemoteDesk<'a> {
     /// The desk of `app`, its own files with it.
     #[must_use]
     pub fn new(app: &'a dyn App, files: &'a dyn Files) -> Self {
-        Self { app, files }
+        Self { app, files, through: false }
+    }
+
+    /// Whether phones may come through the person's own door too (`RemoteDoor.doorEnd != null`), whose address they are told
+    /// then and not otherwise.
+    #[must_use]
+    pub fn through(self, through: bool) -> Self {
+        Self { through, ..self }
     }
 
     /// `feed()`: the desk now, as the phone is shown it.
@@ -334,7 +342,7 @@ impl<'a> RemoteDesk<'a> {
                     name,
                 })
                 .collect(),
-            door: self.app.address().and_then(|at| door_throttle::url(&at)).unwrap_or_default(),
+            door: self.through.then(|| door_throttle::url(&self.app.address())).flatten().unwrap_or_default(),
             deck: deck.as_ref().map(|d| d.id.clone()).unwrap_or_default(),
             deck_name: deck.map(|d| d.name).unwrap_or_default(),
             swarm: self.app.swarm().and_then(|s| fitted(&s.shown())),

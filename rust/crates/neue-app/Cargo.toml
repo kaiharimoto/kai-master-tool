@@ -13,6 +13,7 @@ name = "neue-preview"
 path = "src/main.rs"
 
 [dependencies]
+neue-ai = { workspace = true }
 neue-core = { workspace = true }
 neue-host = { workspace = true }
 neue-kit = { workspace = true }
@@ -43,6 +44,9 @@ gethostname = "1"
 # The menu bar at the top of a Mac's screen (`src/menu.rs`), by the menus' own library beside winit's.
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21", default-features = false }
+
+[dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

@@ -1,10 +1,12 @@
 //! The phone remote's state at both ends (`neue/remote`): the phone's ([`phone_remote`]), and the desk's mail for a phone
 //! that has no line to it ([`mail_desk`]). Their line is `neue-net`'s, and what each may do the core's.
 
+pub mod ai_files;
 pub mod desk;
 pub mod mail_desk;
 pub mod phone_remote;
 pub mod remote_door;
+pub mod standing;
 
 /// The files under Ai's folder the remote keeps, by their path there (`AiFiles`).
 pub trait Files: Send + Sync {
@@ -17,6 +19,15 @@ pub trait Files: Send + Sync {
     ///
     /// It is as it was: why.
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String>;
+
+    /// `appendText(line)`: `line` put at the end of a file, made when it is not there.
+    ///
+    /// # Errors
+    ///
+    /// It was not: why.
+    fn append(&self, path: &str, line: &str) -> Result<(), String> {
+        self.write(path, Some(&(self.read(path).unwrap_or_default() + line)))
+    }
 
     /// How long a file is, asked before it is read.
     fn size(&self, path: &str) -> Option<u64>;

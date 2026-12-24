@@ -2,6 +2,7 @@
 //! person keeps it open, and nothing listening otherwise. A phone has none: it is the remote.
 
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
@@ -49,6 +50,8 @@ struct Its {
     app: Arc<dyn App>,
     files: Arc<dyn Files>,
     around: Arc<dyn Around>,
+    /// Whether the door end is open, by which a phone is told where the person's own door is.
+    through: Arc<AtomicBool>,
 }
 
 impl remote_server::Desk for Its {
@@ -74,7 +77,10 @@ impl remote_server::Desk for Its {
     }
 
     fn feed(&self) -> String {
-        remote_feed::encode(&RemoteDesk::new(&*self.app, &*self.files).feed()).unwrap_or_default()
+        remote_feed::encode(
+            &RemoteDesk::new(&*self.app, &*self.files).through(self.through.load(Ordering::SeqCst)).feed(),
+        )
+        .unwrap_or_default()
     }
 
     fn now(&self) -> i64 {
@@ -92,7 +98,7 @@ impl RemoteDoor {
     /// One that is shut.
     #[must_use]
     pub fn new(app: Arc<dyn App>, files: Arc<dyn Files>, around: Arc<dyn Around>) -> Self {
-        Self { its: Its { app, files, around }, open: Mutex::default() }
+        Self { its: Its { app, files, around, through: Arc::default() }, open: Mutex::default() }
     }
 
     fn held(&self) -> MutexGuard<'_, Option<(RemoteServer, IpAddr)>> {
@@ -103,6 +109,12 @@ impl RemoteDoor {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.held().is_some()
+    }
+
+    /// `addresses()`: each network's words, and its address.
+    #[must_use]
+    pub fn addresses(&self) -> Vec<(String, String)> {
+        self.its.around.addresses().into_iter().map(|(words, at)| (words, at.to_string())).collect()
     }
 
     /// `chosen(ai)`: the address the person picked.
@@ -129,6 +141,7 @@ impl RemoteDoor {
     pub fn open(&self) -> Result<(), String> {
         let mut open = self.held();
         *open = None;
+        self.its.through.store(false, Ordering::SeqCst);
         if !self.its.app.ai_on() {
             return Err(desk::AI_OFF.to_string());
         }
@@ -155,6 +168,7 @@ impl RemoteDoor {
         server.start(at, 0).map_err(not)?;
         if self.through_door() {
             server.start_door_end().map_err(not)?;
+            self.its.through.store(true, Ordering::SeqCst);
         }
         *open = Some((server, at));
         Ok(())
@@ -184,6 +198,7 @@ impl RemoteDoor {
             let Some((server, _)) = &*open else { return Ok(()) };
             if on {
                 let end = server.start_door_end();
+                self.its.through.store(end.is_ok(), Ordering::SeqCst);
                 return end.map(drop).map_err(|why| format!("The door end could not open: {why}"));
             }
         }
@@ -199,6 +214,7 @@ impl RemoteDoor {
     /// `close()`: nothing listens and nobody is left in. Called too as Ai is turned off.
     pub fn close(&self) {
         *self.held() = None;
+        self.its.through.store(false, Ordering::SeqCst);
     }
 
     /// `pairingCode()`: a window for one phone, and its code's words.

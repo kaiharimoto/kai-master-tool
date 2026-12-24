@@ -72,7 +72,7 @@ struct Desk {
     schedules: Mutex<Vec<(Schedule, bool)>>,
     deck: Mutex<Option<OpenDeck>>,
     started: Mutex<Option<RunProfile>>,
-    address: Mutex<Option<String>>,
+    address: Mutex<String>,
     busy: AtomicBool,
     swarm: Option<Campaigns>,
 }
@@ -143,7 +143,7 @@ impl App for Desk {
         held(&self.deck).clone()
     }
 
-    fn address(&self) -> Option<String> {
+    fn address(&self) -> String {
         held(&self.address).clone()
     }
 
@@ -579,8 +579,9 @@ fn a_phone_is_shown_the_desk_as_it_is() {
     desk::remember(&files, &ran("overnight", RunBudget::of_dollars(4.0)));
     assert_eq!(files.read(desk::LAST_MINUTES).as_deref(), Some(r#"{"study":75,"overnight":480}"#));
     *held(&desk.deck) = Some(OpenDeck { id: "d1".into(), name: "A made-up deck".into(), web: None });
-    *held(&desk.address) = Some("https://made-up.example/".into());
-    let feed = RemoteDesk::new(&desk, &files).feed();
+    *held(&desk.address) = "https://made-up.example/".into();
+    assert_eq!(RemoteDesk::new(&desk, &files).feed().door, "", "told only while phones may come through it");
+    let feed = RemoteDesk::new(&desk, &files).through(true).feed();
     assert_eq!(minutes(&feed)[1..], [("study".to_string(), 75), ("free-hand".into(), 30), ("overnight".into(), 480)]);
     assert_eq!((feed.deck.as_str(), feed.deck_name.as_str()), ("d1", "A made-up deck"));
     assert_eq!(feed.door, "wss://made-up.example/remote");
