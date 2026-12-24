@@ -1,12 +1,11 @@
 //! Test scores' Shootout section (`ShootoutAblationSection.kt`): what each thing Ai is handed with a hand is worth, on the deck
 //! and the target Shootout is on. The person's newest blind answers are held out, and Ai judges each with everything and
 //! without each piece. It says what it will spend and waits for the person's own press; its answers are never trials. The
-//! asking is another part's, not here yet: a run kept already is read, and Run says so.
+//! asking is Shootout's (`shootout/ablation.rs`).
 
-use neue_core::shootout::bench::shootout_words;
+use neue_core::kotlin;
 use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::teach::judge_ablation::{self, AblationLog, HANDS, TOKENS_EACH, Variant};
-use neue_core::{ai::blind_work, kotlin};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -18,6 +17,7 @@ use crate::shootout::{self, Shootouts};
 
 const RUN: &str = "ai:ablation:run";
 const REALLY: &str = "ai:ablation:really";
+const STOP: &str = "ai:ablation:stop";
 const CANCEL: &str = "ai:ablation:cancel";
 
 /// The section, over whatever Shootout is on.
@@ -44,22 +44,19 @@ fn target(app: &App) -> Option<(String, Option<String>)> {
 
 /// Why a run cannot begin now, in words; none when it could.
 fn problem(app: &App) -> Option<String> {
-    if let Some(why) = shootout::judge_problem(app) {
-        return Some(why);
+    match app.held::<Shootouts>() {
+        Some(s) => s.compare_problem(app),
+        None => shootout::judge_problem(app).or_else(|| Some("Open Shootout on a saved deck.".to_string())),
     }
-    let provider = app.settings().ai.connection().map(|connection| connection.provider.as_str());
-    if let Some(why) = blind_work::refusal(provider, "Is it better?") {
-        return Some(why);
-    }
-    if target(app).is_none() {
-        return Some("Open Shootout on a saved deck.".to_string());
-    }
-    let trials = app.held::<Shootouts>().and_then(|s| s.log.as_ref()).map_or(&[][..], |log| &log.trials);
-    let short = judge_ablation::short(trials, HANDS);
-    (short > 0).then(|| {
-        let more = shootout_words::hands(short);
-        format!("It needs {more} more of your blind answers on this deck and target first.")
-    })
+}
+
+/// The runs kept at `path` as they were just written, for the section when it is over them.
+pub(crate) fn kept(app: &mut App, path: &str, log: AblationLog) {
+    app.with(|section: &mut Ablation, _| {
+        if section.kept.as_ref().is_some_and(|(of, _)| of == path) {
+            section.kept = Some((path.to_string(), Some(log)));
+        }
+    });
 }
 
 /// The runs kept for what Shootout is on, read again as Test scores opens.
@@ -118,7 +115,12 @@ impl Ablation {
             parts.push(kit.words("Not run yet.", false, true));
         }
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-        if self.asking {
+        let shootouts = app.held::<Shootouts>();
+        if let Some((done, of)) = shootouts.and_then(Shootouts::compared) {
+            let stop = kit.action("Stop", ActionStyle::default()).pressing(Press::new(STOP));
+            let row = vec![kit.working("Judging", Some(&format!("{done} of {of} answers"))), stop];
+            parts.push(Node::row(kit.px(10.0), Bias::CENTER, row));
+        } else if self.asking {
             let judged = HANDS * Variant::ENTRIES.len();
             let tokens = judged * usize::try_from(TOKENS_EACH).unwrap_or(0) / 1000;
             let row = vec![
@@ -132,6 +134,7 @@ impl Ablation {
             let style = ActionStyle { disabled: why.is_some(), ..ActionStyle::default() };
             parts.push(kit.action("Run", style).pressing(Press::new(RUN).unless(why.is_some(), why.as_deref())));
         }
+        parts.extend(shootouts.and_then(Shootouts::compare_trouble).map(|why| kit.words(why, false, true)));
         let about = "Only when you press Run. Its answers are kept apart from your trials: they move no rating and no trust. A \
                      piece is worth keeping where leaving it out loses hands, and the p says how likely that split is by \
                      chance.";
@@ -143,12 +146,14 @@ impl Ablation {
 pub fn chose(app: &mut App, name: &str) -> bool {
     let asks = match name {
         RUN => problem(app).is_none(),
-        REALLY | CANCEL => false,
+        REALLY | CANCEL | STOP => false,
         _ => return false,
     };
     app.with(|section: &mut Ablation, _| section.asking = asks);
     if name == REALLY {
-        app.missing("Judging your Shootout hands again");
+        app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    } else if name == STOP {
+        app.with(|s: &mut Shootouts, _| s.stop_comparing());
     }
     true
 }

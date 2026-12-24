@@ -22,6 +22,7 @@ use neue_core::kotlinx::{self, Config};
 use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
 use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::store::shootout_priors::{self, ShootoutPriors};
+use neue_core::shootout::teach::judge_ablation::{self, Run};
 use neue_core::shootout::teach::teach_steps::TeachAction;
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
@@ -171,6 +172,10 @@ fn taught(made: &Arc<Made>, provider: &str, ask: &Ask) -> Window {
     window.hands.app.models = Some(models);
     window.hands.app.with(|s: &mut Shootouts, _| s.clock = ticks);
     window
+}
+
+fn log(window: &Window) -> ShootoutLog {
+    s(window).log.clone().expect("hands")
 }
 
 fn data(window: &Window, path: &str) -> PathBuf {
@@ -556,4 +561,66 @@ fn with_nobody_to_ask_a_session_goes_on_and_says_why() {
     answers(&mut window);
     assert_eq!(of(&window, PERSON, "supervised").len(), 1);
     assert!(of(&window, AI, "supervised").is_empty());
+}
+
+fn runs(window: &Window) -> Vec<Run> {
+    let ids = window.ids();
+    let text = fs::read_to_string(data(window, &shootout_paths::ablation(&ids[0], Some(&ids[1])))).ok();
+    judge_ablation::decode(text.as_deref()).map(|log| log.runs).unwrap_or_default()
+}
+
+#[test]
+fn is_it_better_leaves_out_a_piece_at_a_time_and_makes_no_trial() {
+    let made = Made::new(|_, at| if at == 5 { Err("It fell over.".into()) } else { Ok(vec![SAYS.into()]) });
+    let mut window = taught(&made, "codex", &Ask::of(60, View::Setup));
+    window.hands.app.with(|s: &mut Shootouts, app| {
+        s.rule(app, "A made-up rule of mine about lanterns.", true);
+        assert!(s.compare_problem(app).expect("refused").contains("Codex"));
+        s.compare_judging(app);
+    });
+    settle(&mut window);
+    assert_eq!((made.count(), s(&window).compared()), (0, None));
+    connect(&mut window, "anthropic");
+    // The rubric is older than every hand held out.
+    let ids = window.ids();
+    let file = data(&window, &shootout_paths::rubric(&ids[0], Some(&ids[1])));
+    let when = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    fs::File::options().write(true).open(file).expect("a rubric").set_modified(when).expect("set");
+    let before = log(&window);
+    window.hands.app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    until(&mut window, "the run", |w| s(w).compared().is_none());
+    let run = runs(&window).pop().expect("kept");
+    assert_eq!((made.count(), run.hands.len(), run.said.len(), run.failed), (80, 20, 79, 1));
+    assert_eq!(s(&window).compare_trouble(), Some("It fell over."));
+    let asked = made.asked.lock().unwrap();
+    let picked = judge_ablation::pick(&before.trials, judge_ablation::HANDS).expect("enough");
+    assert_eq!(run.hands, picked.iter().map(|t| t.id.clone()).collect::<Vec<_>>());
+    for four in asked.chunks(4) {
+        let says: Vec<&str> = four.iter().map(|(_, asks)| asks.words.as_str()).collect();
+        let rubric: Vec<bool> = says.iter().map(|w| w.contains("about lanterns")).collect();
+        assert_eq!(rubric, [true, false, true, true]);
+        assert!(says[2].len() < says[0].len() && says[3].len() < says[0].len());
+        assert!((1..4).all(|i| says[i] != says[0]));
+    }
+    assert_eq!(log(&window), before, "no trial of anybody's is made or changed");
+}
+
+#[test]
+fn a_comparison_stopped_keeps_the_hands_it_has_whole() {
+    let made = Made::new(|_, at| if at == 9 { Err("hang".into()) } else { Ok(vec![SAYS.into()]) });
+    let mut window = taught(&made, "anthropic", &Ask::of(60, View::Setup));
+    window.hands.app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    until(&mut window, "the tenth", |_| made.count() == 10);
+    assert_eq!(s(&window).compared(), Some((9, 80)));
+    window.hands.app.with(|s: &mut Shootouts, _| s.stop_comparing());
+    until(&mut window, "its end", |_| made.told.lock().unwrap().len() == 1);
+    assert_eq!(runs(&window).pop().expect("kept").said.len(), 8);
+    // Runs that do not read are left as they are.
+    let ids = window.ids();
+    let file = data(&window, &shootout_paths::ablation(&ids[0], Some(&ids[1])));
+    fs::write(&file, "{torn").expect("torn");
+    window.hands.app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    settle(&mut window);
+    assert!(note(&window).contains("could not be read") && s(&window).compared().is_none());
+    assert_eq!(fs::read_to_string(file).expect("there"), "{torn");
 }

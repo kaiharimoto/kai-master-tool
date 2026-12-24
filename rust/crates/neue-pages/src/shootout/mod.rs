@@ -8,6 +8,7 @@
 //! What Ai is asked is [`asks`]': to read the deck, to sit its exam on a calibration set, and to judge a hand beside the person or
 //! alone ([`judging`]). Whatever it answers is a trial of its own, never the person's.
 
+mod ablation;
 mod asks;
 mod judging;
 mod reading;
@@ -369,6 +370,8 @@ pub struct Shootouts {
     session: Option<Session>,
     /// What Ai was asked and has not answered.
     asks: asks::Asks,
+    /// The run of "Is it better?" under way.
+    ablation: ablation::Ablation,
     /// Its part of the session.
     judging: judging::Judging,
     line: Option<Line>,
@@ -419,6 +422,7 @@ impl Held for Shootouts {
             rates: HashMap::new(),
             session: None,
             asks: asks::Asks::default(),
+            ablation: ablation::Ablation::default(),
             judging: judging::Judging::default(),
             line: None,
             elsewhere: (Tally::default(), false),
@@ -594,6 +598,7 @@ impl Shootouts {
             || self.versus.thinking
             || self.is_sitting()
             || self.owes_answers()
+            || self.is_comparing()
         {
             return false;
         }
@@ -626,6 +631,7 @@ impl Shootouts {
         self.follows.clone_from(&app.builder.deck_id);
         self.leave_exam();
         self.judging_forgets();
+        self.ablation = ablation::Ablation::default();
         self.line = None;
         self.thinking = false;
         (self.deck_id, self.opponent_id) = (deck, opponent);

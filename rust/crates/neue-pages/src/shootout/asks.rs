@@ -66,11 +66,12 @@ struct Reading {
     opponent: Option<String>,
 }
 
-/// A hand of the exam: the person's answer to it, and what the model that knew nothing of the set makes of it.
-struct Sat {
-    of: StoredTrial,
-    p: Proposal,
-    prediction: Prediction,
+/// A hand held out: the person's answer to it, and what the model that knew nothing of it or of those after it makes of it.
+#[derive(Clone)]
+pub(super) struct Sat {
+    pub of: StoredTrial,
+    pub p: Proposal,
+    pub prediction: Prediction,
 }
 
 /// Ai's exam under way.
@@ -192,18 +193,29 @@ fn last_set(trials: &[StoredTrial]) -> Option<String> {
 }
 
 /// The hands of the exam on `session`, with what the model made of each as it stood before the set began.
-fn hands(bench: &Bench<'_>, trials: &[StoredTrial], t: &Table<'_, '_>, session: &str) -> Result<Vec<Sat>, Thrown> {
+fn hands(t: &Table<'_, '_>, session: &str) -> Result<Vec<Sat>, Thrown> {
+    let trials = &t.kept().trials;
     let of_set = |t: &&StoredTrial| t.judge == PERSON && calibrates(t) && t.session.as_deref() == Some(session);
     let start = trials.iter().filter(of_set).map(|t| t.at).min().unwrap_or(0);
+    let todo: Vec<StoredTrial> = unsat(trials, session).1.into_iter().cloned().collect();
+    known_before(t, &todo, start)
+}
+
+/// `held` with what the model made of each as it stood before the first of them was answered.
+pub(super) fn sat_before(t: &Table<'_, '_>, held: &[StoredTrial]) -> Result<Vec<Sat>, Thrown> {
+    known_before(t, held, held.iter().map(|t| t.at).min().unwrap_or(0))
+}
+
+fn known_before(t: &Table<'_, '_>, held: &[StoredTrial], start: i64) -> Result<Vec<Sat>, Thrown> {
+    let bench = t.bench;
     let mut log = t.kept().clone();
     log.trials.retain(|t| t.at < start);
     let before = ShootoutRun::new(bench, log, None, BEFORE, true)?;
-    let (_, todo) = unsat(trials, session);
     let hand = |of: &StoredTrial| {
         let p = bench.proposal(of)?;
         Some(Sat { prediction: before.predict(&p, 0.0), p, of: of.clone() })
     };
-    Ok(todo.into_iter().filter_map(hand).collect())
+    Ok(held.iter().filter_map(hand).collect())
 }
 
 /// The seed of the run that knows nothing of the set.
@@ -226,6 +238,9 @@ pub(super) struct Hand<'a> {
     pub as_of: i64,
     /// Their answer to it.
     pub exclude: Option<&'a str>,
+    /// Whether the rubric is handed, and the person's similar hands: "Is it better?" leaves one out at a time.
+    pub rubric: bool,
+    pub examples: bool,
 }
 
 /// `briefFor`: the person's examples given before the hand was answered, never the answer itself; and for one answered already,
@@ -237,10 +252,14 @@ pub(super) fn brief(t: &Table<'_, '_>, hand: &Hand<'_>, known: &Known) -> Result
     let exclude: Vec<&str> = hand.exclude.into_iter().collect();
     let target = bench.situation(hand.p);
     let k = example_bank::K;
-    let examples = example_bank::nearest(&target, &log.trials, &similarity, &log.notes, k, hand.as_of, &exclude);
+    let examples = if hand.examples {
+        example_bank::nearest(&target, &log.trials, &similarity, &log.notes, k, hand.as_of, &exclude)
+    } else {
+        Vec::new()
+    };
     let (text, at) = &known.rubric;
-    let handed = hand.as_of == i64::MAX || rubric::before(*at, hand.as_of);
-    let fitted = t.read(|run| Ok(run.fitted()))?;
+    let handed = hand.rubric && (hand.as_of == i64::MAX || rubric::before(*at, hand.as_of));
+    let fitted = if hand.prediction.is_some() { t.read(|run| Ok(run.fitted()))? } else { 0 };
     let about = Handed {
         prediction: hand.prediction,
         rubric: text.as_deref().filter(|_| handed),
@@ -377,7 +396,7 @@ impl Shootouts {
         let of = session.clone();
         self.asks.sitting = Some(Sitting { session, hands: Vec::new(), at: 0, began, asked: None });
         self.ask(Box::new(move |t| {
-            let read = hands(t.bench, &t.kept().trials.clone(), t, &of);
+            let read = hands(t, &of);
             then(move |s, app| match read {
                 Ok(hands) => {
                     if let Some(sitting) = &mut s.asks.sitting {
@@ -396,11 +415,15 @@ impl Shootouts {
     /// Why Ai cannot sit its exam now (`examProblem`): as for any hand, and never on a connection that could read the person's
     /// answers on the disk.
     pub fn exam_problem(&self, app: &App) -> Option<String> {
-        let ai = &app.settings().ai;
-        let what = format!("{}'s exam", ai.name);
-        judge_problem(app)
-            .or_else(|| blind_work::refusal(ai.connection().map(|c| c.provider.as_str()), &what))
-            .or_else(|| app.models.is_none().then(|| not_here(&what)))
+        let what = format!("{}'s exam", app.settings().ai.name);
+        self.held_out_problem(app, &what).or_else(|| app.models.is_none().then(|| not_here(&what)))
+    }
+
+    /// `heldOutProblem`: the same of `what`, a test on answers the person has given.
+    #[allow(clippy::unused_self)] // Asked beside the rest of what stands in the way.
+    pub(super) fn held_out_problem(&self, app: &App, what: &str) -> Option<String> {
+        let provider = app.settings().ai.connection().map(|c| c.provider.as_str());
+        judge_problem(app).or_else(|| blind_work::refusal(provider, what))
     }
 
     /// What a brief is made from now, beside the hands.
@@ -421,7 +444,11 @@ impl Shootouts {
         let Some(known) = self.known(app) else { return };
         self.ask(Box::new(move |t| {
             let (p, exclude) = (&sat.p, Some(sat.of.id.as_str()));
-            let made = brief(t, &Hand { p, prediction: Some(&sat.prediction), as_of: sat.of.at, exclude }, &known);
+            let made = brief(
+                t,
+                &Hand { p, prediction: Some(&sat.prediction), as_of: sat.of.at, exclude, rubric: true, examples: true },
+                &known,
+            );
             then(move |s, app| match made {
                 Ok(brief) => s.ask_of_exam(app, brief),
                 Err(thrown) => s.exam_failed(app, why(&thrown).to_string()),
@@ -527,6 +554,7 @@ impl Shootouts {
     pub(super) fn hear(&mut self, app: &mut App) -> bool {
         let read = self.hear_reading(app);
         let sat = self.hear_exam(app);
-        self.hear_judging(app) || read || sat
+        let compared = self.hear_comparing(app);
+        self.hear_judging(app) || read || sat || compared
     }
 }

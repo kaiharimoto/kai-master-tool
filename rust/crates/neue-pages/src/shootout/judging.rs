@@ -465,7 +465,11 @@ impl Shootouts {
 /// A hand nobody has answered yet, as Ai is handed it: everything known now.
 fn live(t: &Table<'_, '_>, p: &Proposal, known: &Known) -> Said<JudgeBrief> {
     let made = t.read(|run| Ok(run.predict(p, 0.0))).and_then(|prediction| {
-        brief(t, &Hand { p, prediction: Some(&prediction), as_of: i64::MAX, exclude: None }, known)
+        brief(
+            t,
+            &Hand { p, prediction: Some(&prediction), as_of: i64::MAX, exclude: None, rubric: true, examples: true },
+            known,
+        )
     });
     made.map_err(|thrown| why(&thrown).to_string())
 }

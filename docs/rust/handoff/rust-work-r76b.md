@@ -186,7 +186,9 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
   An answer owed to a deck the page has left is let go of, where Kotlin still keeps it.
 - **Pictures**: four new ones of the studio's (`ai-supervised`, `-phone`, `ai-judging`, `ai-sitting`), as they are but for Ai's
   mark (R7.8). The apprentice's question has none: Kotlin's demo writes a real card's short name in it. Its words are tested.
-- **Left to R7.8**: "Is it better?" and the interview.
+- **"Is it better?"** (`shootout/ablation.rs`): begun by the second press alone, refused on Codex; its answers go to a file of their own
+  and make no trial. Runs that cannot be read are not written over, where Kotlin does. Another deck ends it.
+- **Still to come here**: the rubric interview, and `delegate` and `consult` answered by the crews on the desk.
 - **Not done**: on the desk a crew answers `delegate` and `consult` (`Crews::delegate`, `Crews::consult` in `neue-ai`): to be put
   into `Reaching` with the crews (R6.7d).
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
