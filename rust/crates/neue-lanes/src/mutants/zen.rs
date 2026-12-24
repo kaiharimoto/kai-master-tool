@@ -78,7 +78,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "name-ink",
         file: INK,
         from: "fold(1.0, |m, i| min(m, of(i)))",
-        to: "fold(0.0, |m, i| max(m, of(i)))",
+        to: "fold(0.0, |m: f32, i| m.max(of(i)))",
         what: "the letters grown and not pulled in",
     },
     Mutant {
