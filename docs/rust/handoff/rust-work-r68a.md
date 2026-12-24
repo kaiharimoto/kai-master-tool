@@ -50,6 +50,14 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words say what this version does: it reads and changes nothing.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
+- **Where it stands, 24 December, 04:00 UTC**: the lead joins `6342a1450` with R7.14; merge that push before anything else
+  here. Since then, on this branch alone: `3125c0dcc` (pieces of a key, for critic A), `6927921a4` (R6.7b's newest taken in) and
+  `b2267dda1` (`rest_law.rs`). Look for three things in the lead's join, and mend what is missing:
+  - `Host::hidden` and `covered` belong to each window, and are swapped with the phone's preview (`swap_windows`);
+  - an open Lounge is one of `guard.rs`'s `blockers`, as Kotlin's list has it;
+  - the duel's log lays out only the lines in view, so `follow` counts what is out of sight from the last line seen.
+- **Next**: R6.7c's tools are on `rust-work/r67c`. `neue-net`'s `Tunnel`, the Lounge's, is to take the place of
+  `neue-operator/src/tunnel.rs`: one program for both doors.
 - **Reviewed**: critic A said yes at `6342a1450`; the pieces of a cut key came after, by their word.
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
