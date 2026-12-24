@@ -131,12 +131,20 @@ as Kotlin's does; that is a fault of both, left as it is.
 ## The lab after its review by improve-a (24 December)
 
 - **Keep never leaves a guide with no way back (B731).** What it said before is written down first, then the guide. A line half written is
-  cut off again (`DataRoot::cut`). Kotlin's mend, with the same words, is `b5c793ebf` on `improve/a`: once it is on the base, `Labs.kt`'s
-  pins want bringing up to date.
+  cut off again (`DataRoot::cut`). An Undo of what the guide never got only clears the line. Kotlin's two commits are in, with the
+  lab's fixture.
 - **The books that open are the pair asked about.** A pair asked for takes the place of one still being made, and a pick lets its pair's go.
   Kotlin opens every pair asked for, one after the other.
 - **One `guideEntries`**: `recheck::read` and `said`; `told.rs` had one of its own, which never asked a number again.
-- **Not held by a test**: a guide changed between the read and the write, and the right book's pictures.
+- **All seven mistakes that got through** improve-a's review have a test now.
+
+## One pixel of the foil on Apple silicon (24 December)
+
+- `the_processors_foil_is_the_shaders` was 165 of 255 off there, at one pixel: (524, 500) of the card held. arm64's arithmetic, copied here,
+  gives the same pixel and the same 165. The point lies 0.00002 of a pixel from the edge of the artwork's frame, and Skia rounds its place
+  otherwise on that processor (one rounding for a product and a sum, a reciprocal from an estimate).
+- Nothing drawn is changed: either side is right. The test keeps its bound of 2, and leaves out a pixel only where its middle is less than
+  1/4096 of a pixel from such a line, three a picture at most. **Not run on a Mac.**
 
 ## B169: a guide's file without the person's marks (24 December)
 

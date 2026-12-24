@@ -173,6 +173,14 @@ fn what_was_worked_out_for_a_list_that_changed_meanwhile_is_not_written_down() {
     w.hands.app.builder.deck.main.pop();
     settled(&mut w);
     assert_eq!(of(&w, entry).status, Status::Stale);
+    // Nor for another deck opened meanwhile, though its list is the same.
+    let library = w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, DECK, "Lanterns", &w.hands.app.builder.deck, None, "", 1).expect("kept");
+    recheck::read(&mut w.hands.app, DECK);
+    w.hands.app.builder.deck_id = Some("another".into());
+    settled(&mut w);
+    assert_eq!(of(&w, entry).status, Status::Stale);
+    w.hands.app.builder.deck_id = Some(DECK.into());
     // An entry written over while it was asked is left as it is now.
     recheck::read(&mut w.hands.app, DECK);
     let other = proven("Rewritten.", Status::Quoted, Vec::new());
