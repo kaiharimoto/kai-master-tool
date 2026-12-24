@@ -6,8 +6,10 @@
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and a course study reads
+//! in the person's own browser, which the app runs and speaks to on this computer alone ([`browser`]).
 
+pub mod browser;
 pub mod live;
 pub mod releases;
 pub mod table;

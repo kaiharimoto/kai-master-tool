@@ -1,6 +1,6 @@
 [package]
 name = "neue-net"
-description = "The preview's one way out: GET requests to YGOPRODeck for the card pool and its pictures, and to Yugipedia for the banlists, and nothing else."
+description = "The preview's one way out: GET requests to YGOPRODeck for the card pool and its pictures, and to Yugipedia for the banlists, a table for two on their own network, and the browser a course study reads in."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,9 @@ serde_json = { workspace = true }
 # are the ones used: no bundled roots (Mozilla's list is under a data licence).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Android's own trust, asked through the platform verifier's Java component, which needs the JVM and the app's context

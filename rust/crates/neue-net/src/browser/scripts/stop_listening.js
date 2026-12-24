@@ -1,0 +1,1 @@
+(async () => { const r = window.__nmtRecorder; if (r && r.state !== 'inactive') { r.stop(); await new Promise(x => setTimeout(x, 800)); } const v = window.__nmtVideo || document.querySelector('video'); if (v) v.pause(); return true; })()

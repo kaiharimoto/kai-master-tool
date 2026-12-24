@@ -84,3 +84,38 @@ fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
         assert_eq!(code.matches(kept).count(), 1, "{kept}");
     }
 }
+
+/// The study's browser is spoken to on this computer alone, in one place, and whatever it loads the browser itself loads.
+#[test]
+fn the_studys_browser_is_reached_on_this_computer_alone() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser");
+    let read = |name: &str| fs::read_to_string(folder.join(name)).expect("readable");
+    let code = |name: &str| read(name).split("#[cfg(test)]").next().expect("the code").to_string();
+    let mut files: Vec<String> = fs::read_dir(&folder)
+        .expect("the browser's source")
+        .map(|f| f.expect("a file").file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "scripts" && name != "guided_tests.rs")
+        .collect();
+    files.sort();
+    assert_eq!(files, ["finder.rs", "guided.rs", "mod.rs", "scripts.rs", "socket.rs"]);
+    let socket = code("socket.rs");
+    assert_eq!(socket.matches("TcpStream::connect").count(), 1);
+    assert!(socket.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port))"));
+    for name in &files {
+        let code = code(name);
+        for word in ["ureq", "UdpSocket", "TcpListener", "ToSocketAddrs", "println", "eprintln"] {
+            assert!(!code.contains(word), "{name}: {word}");
+        }
+        assert!(name == "socket.rs" || !code.contains("TcpStream"), "{name} opens a connection");
+    }
+    assert!(!socket.contains("Origin:"), "it is no page's");
+    // Every load and press of a study is judged and paced in one place: the pace is a person's, and nothing else is said.
+    let guided = code("guided.rs");
+    assert_eq!(guided.matches("gap: human_pace::wait ").count(), 1);
+    assert!(!guided.contains(".gap = "), "the pace is never changed");
+    for made in ["b.open(", "b.open_receiving(", "b.click("] {
+        for (at, _) in guided.match_indices(made) {
+            assert!(guided[..at].ends_with("|b| "), "{made} is made at a person's pace");
+        }
+    }
+}
