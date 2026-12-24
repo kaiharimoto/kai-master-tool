@@ -9,18 +9,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use neue_ai::remote::Files;
 use neue_ai::remote::desk::{self, AI_OFF, App, Go, Live, OpenDeck, RemoteDesk, Reversed, Swarm, Waiting};
 use neue_ai::remote::remote_door::{self, Around, RemoteDoor};
+use neue_ai::remote::{Files, mail_desk};
 use neue_core::ai::crew::crew_fold;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange, KEPT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::remote::remote_devices::RemoteDevice;
-use neue_core::ai::remote::remote_feed::RemoteFeed;
+use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
 use neue_core::ai::remote::remote_pairing;
+use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, ClassCard, SwarmFeed};
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::kotlinx::{self, Config, Typed};
@@ -73,6 +75,9 @@ struct Desk {
 #[derive(Default)]
 struct Campaigns {
     now: SwarmFeed,
+    /// What the phone's line last read, when that is something else.
+    before: Option<SwarmFeed>,
+    journal: Vec<JournalEntry>,
     did: Mutex<Vec<String>>,
 }
 
@@ -185,11 +190,15 @@ impl Campaigns {
 
 impl Swarm for Campaigns {
     fn shown(&self) -> SwarmFeed {
-        self.now.clone()
+        self.before.clone().unwrap_or_else(|| self.now.clone())
     }
 
     fn feed(&self) -> SwarmFeed {
         self.now.clone()
+    }
+
+    fn journals(&self) -> Vec<(String, Vec<JournalEntry>)> {
+        vec![("c/1".into(), self.journal.clone())]
     }
 
     fn has(&self, campaign: &str) -> bool {
@@ -560,6 +569,41 @@ fn a_phone_is_shown_the_desk_as_it_is() {
     assert_eq!(feed.door, "wss://made-up.example/remote");
     files.write(desk::LAST_MINUTES, Some("{"));
     assert!(desk::last_minutes(&files).0.is_empty());
+}
+
+/// What the desk's mail holds for a phone with no line: Heavy Swarm read now, and its journal a page at a time.
+#[test]
+fn the_desks_mail_holds_the_feed_and_the_journals_pages() {
+    let entry = |n: i32, draft: &str, reverses: Option<i32>| JournalEntry {
+        title: format!("Entry {n}"),
+        reverses,
+        ..JournalEntry::new(n, 5, "c/1", draft, JournalOutcome::Kept)
+    };
+    let mut journal: Vec<JournalEntry> = (1..=59).map(|n| entry(n, &format!("d{n}"), None)).collect();
+    journal.push(JournalEntry { outcome: JournalOutcome::Undone, ..entry(60, "d3", Some(3)) });
+    let now = SwarmFeed { at: 9, ..SwarmFeed::default() };
+    let campaigns = Campaigns { now: now.clone(), before: Some(SwarmFeed::default()), journal, ..Campaigns::default() };
+    let desk = Desk { swarm: Some(campaigns), ..Desk::default() };
+    let files = Kept::default();
+    let mut its = RemoteDesk::new(&desk, &files);
+    let shown = mail_desk::Desk::shown(&mut its);
+    let paths: Vec<_> = shown.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, [remote_mail::FEED, "mail/desk/swarm/c1/page-0.json", "mail/desk/swarm/c1/page-1.json"]);
+    assert_eq!(remote_feed::decode(&shown[0].1).expect("a feed").swarm, Some(now));
+    assert_eq!(its.feed().swarm, Some(SwarmFeed::default()), "a line waits for no read");
+    let page = |k: usize| swarm_feed::decode_page(Some(&shown[k].1));
+    let (newest, rest) = (page(1), page(2));
+    assert_eq!((newest.len(), newest[0].n, rest.len(), rest[9].n), (50, 60, 10, 1));
+    let third = rest.iter().find(|r| r.n == 3).expect("the third");
+    assert_eq!((third.reversed, third.standing, third.standing_outcome.as_str()), (true, 60, "undone"));
+    let fourth = rest.iter().find(|r| r.n == 4).expect("the fourth");
+    assert_eq!((fourth.reversed, fourth.standing, fourth.title.as_str()), (false, 4, "Entry 4"));
+    assert_eq!(mail_desk::Desk::profiles(&its), desk::profiles());
+
+    desk.off.store(true, Ordering::SeqCst);
+    assert!(mail_desk::Desk::shown(&mut its).is_empty(), "off, the phone is shown nothing");
+    let stop = m(r#"{"type":"stop","conversation":"s1"}"#);
+    assert_eq!(mail_desk::Desk::apply(&mut its, &phone(), &stop), no(AI_OFF));
 }
 
 // ---- The switch ----

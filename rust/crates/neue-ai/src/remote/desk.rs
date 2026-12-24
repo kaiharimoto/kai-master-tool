@@ -3,6 +3,8 @@
 //! pressed at the desk. Nothing here widens a tier or edits a profile, and whatever a phone signed is worked out again from
 //! what stands now before it is done.
 
+use std::collections::HashSet;
+
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::{self, Fields};
 use neue_core::ai::crew::crew_review::CrewWrite;
@@ -11,14 +13,17 @@ use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::feedback;
 use neue_core::ai::remote::door_throttle;
 use neue_core::ai::remote::remote_devices::RemoteDevice;
-use neue_core::ai::remote::remote_feed::{Change, Crew, Profile, Question, RemoteFeed, Sched, Task};
+use neue_core::ai::remote::remote_feed::{self, Change, Crew, Profile, Question, RemoteFeed, Sched, Task};
+use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
-use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, SwarmFeed};
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
+use neue_core::ai::swarm::keep::keeper_calibration;
+use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, Row, SwarmFeed};
 use neue_core::ai::tool_tiers::ASK;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Map};
 
-use super::Files;
+use super::{Files, mail_desk};
 
 /// `RemoteDesk.AI_OFF`: said to a phone while the desk's assistant is off.
 pub const AI_OFF: &str = "Ai is off on the desk: turn it on there, then try again.";
@@ -138,6 +143,9 @@ pub trait Swarm {
 
     /// `feed()`: read now.
     fn feed(&self) -> SwarmFeed;
+
+    /// `campaignIds()`, each with its `journal(id)`, whole.
+    fn journals(&self) -> Vec<(String, Vec<JournalEntry>)>;
 
     /// `campaigns.campaign(id) != null`.
     fn has(&self, campaign: &str) -> bool;
@@ -314,10 +322,7 @@ impl<'a> RemoteDesk<'a> {
             door: self.app.address().and_then(|at| door_throttle::url(&at)).unwrap_or_default(),
             deck: deck.as_ref().map(|d| d.id.clone()).unwrap_or_default(),
             deck_name: deck.map(|d| d.name).unwrap_or_default(),
-            swarm: self.app.swarm().and_then(|s| {
-                let text = swarm_feed::encode(&s.shown()).ok()?;
-                swarm_feed::decode(Some(&text))
-            }),
+            swarm: self.app.swarm().and_then(|s| fitted(&s.shown())),
         }
     }
 
@@ -438,6 +443,53 @@ impl<'a> RemoteDesk<'a> {
 /// `take(n)`: a name's or a fingerprint's first `n` units, as the JVM writes them.
 fn taken(text: &str, n: usize) -> String {
     char::decode_utf16(text.encode_utf16().take(n)).map(|c| c.unwrap_or('?')).collect()
+}
+
+/// What Heavy Swarm's feed is once it is made to fit.
+fn fitted(feed: &SwarmFeed) -> Option<SwarmFeed> {
+    swarm_feed::decode(Some(&swarm_feed::encode(feed).ok()?))
+}
+
+/// A journal in pages, the newest first.
+fn journal(all: &[JournalEntry]) -> Vec<Vec<Row>> {
+    let reversed: HashSet<i32> = all.iter().filter_map(|e| e.reverses).collect();
+    let standing = keep_journal::standing(all);
+    let rows: Vec<Row> = keep_journal::decisions(all)
+        .map(|e| {
+            let stands = standing.iter().find(|s| s.draft == e.draft).copied();
+            swarm_feed::row(e, &keeper_calibration::of(e).id(), reversed.contains(&e.n), stands)
+        })
+        .collect();
+    swarm_feed::pages(&rows)
+}
+
+/// The desk as its phones have it through sync: `remoteMailDesk`'s own part.
+impl mail_desk::Desk for RemoteDesk<'_> {
+    fn profiles(&self) -> Vec<String> {
+        profiles()
+    }
+
+    fn apply(&mut self, device: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
+        RemoteDesk::apply(self, device, message)
+    }
+
+    /// The feed, Heavy Swarm's part read now: what the phone's line last read is empty at the first sync after a start.
+    fn shown(&mut self) -> Vec<(String, String)> {
+        if !self.app.ai_on() {
+            return Vec::new();
+        }
+        let swarm = self.app.swarm();
+        let mut feed = self.feed();
+        feed.swarm = swarm.and_then(|s| fitted(&s.feed()));
+        let mut out: Vec<_> =
+            remote_feed::encode(&feed).ok().map(|text| (remote_mail::FEED.to_string(), text)).into_iter().collect();
+        for (campaign, all) in swarm.map(Swarm::journals).unwrap_or_default() {
+            for (k, page) in journal(&all).iter().enumerate() {
+                out.extend(swarm_feed::encode_page(page).ok().map(|text| (swarm_feed::page_path(&campaign, k), text)));
+            }
+        }
+        out
+    }
 }
 
 fn crew(live: &Live) -> Crew {

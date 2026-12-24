@@ -1193,6 +1193,7 @@ dependencies = [
  "glutin",
  "jni",
  "libc",
+ "neue-ai",
  "neue-core",
  "neue-host",
  "neue-kit",
