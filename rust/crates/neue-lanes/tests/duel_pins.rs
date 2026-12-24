@@ -1622,7 +1622,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Labelled(\"Pass by myself after\") { Choice.row(prefs.autoPass, listOf(0, 5, 10, 20), { if (it == 0) \"Never\" else \"$it s\" }, { v -> h.neue.update { it.copy(duel = it.duel.copy(autoPass = v)) } }, Modifier.flushStart()) }",
             "if (duels.role == Duels.NetRole.HOST && shared != null) {",
             "Labelled(\"The table's code\") {",
-            "if (matrix != null) QrPicture(matrix, Modifier.size(120.dp))",
+            "if (matrix != null) QrPicture(matrix, Modifier.size(120.dp).holdsKey(shared))",
             "Words(\"Read it out, or show the QR. The other player joins from New duel › Join, on the same Wi-Fi.\", quiet = true)",
             "Words(\"Opens this device to the local network for one other player. Your deck sits at your seat; theirs comes with them.\", quiet = true)",
             "Action(\"Open the table\", { duels.host(mine()) }, Modifier.flushStart(), primary = true)",
