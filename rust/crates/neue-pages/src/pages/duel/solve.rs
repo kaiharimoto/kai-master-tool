@@ -127,7 +127,7 @@ impl Duels {
             return Some("A table with another player is theirs and yours: nothing is solved there.".to_string());
         }
         let seat = g.state.active;
-        if self.replay.is_none() && self.searched_seat(app) == Some(seat) {
+        if self.replay.is_none() && self.ai_engaged(app) == Some(seat) {
             return Some(format!("It is {}'s turn, and its hand is its own.", super::library::ai_name(app)));
         }
         if !self.viewers(app).contains(&seat) {

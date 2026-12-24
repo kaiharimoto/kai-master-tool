@@ -13,7 +13,7 @@ use neue_sound::mic::{Hold, Mic, Owner};
 use neue_sound::speaker::{self, NoSpeaker, Playing, Speaker};
 use neue_sound::{Ask, Heard, Voice};
 
-use crate::chessy::sounds::{self, Fill, Speakers, Stream};
+use crate::chessy::sounds::{ByTheApp, Speakers};
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 
@@ -30,33 +30,13 @@ impl Held for Sound {
     }
 }
 
-/// From now on pages hear and speak by `voice`, and sound by `speaker`.
+/// From now on pages hear and speak by `voice`, and sound by `speaker`: Chessy too.
 pub fn sound_over(app: &mut App, voice: Arc<dyn Voice>, speaker: Arc<dyn Speaker>) {
+    app.with(|speakers: &mut Speakers, _| speakers.0 = Some(Rc::new(ByTheApp(speaker.clone()))));
     app.with(|sound: &mut Sound, _| {
         sound.voice = Some(voice);
-        sound.speaker = Arc::clone(&speaker);
+        sound.speaker = speaker;
     });
-    app.with(|speakers: &mut Speakers, _| speakers.0 = Some(Rc::new(Through(speaker))));
-}
-
-/// The same speaker as Chessy sounds by.
-struct Through(Arc<dyn Speaker>);
-
-impl sounds::Speaker for Through {
-    fn stream(&self, rate: u32, fill: Fill) -> Box<dyn Stream> {
-        Box::new(speaker::stream(self.0.as_ref(), rate, fill))
-    }
-}
-
-impl Stream for Playing {
-    fn stop(&self) {
-        Playing::stop(self);
-    }
-
-    fn heard(&self) -> Option<i64> {
-        let heard = i64::try_from(Playing::heard(self).as_millis()).ok();
-        heard.filter(|_| !self.over())
-    }
 }
 
 /// The app ends: whoever listens is let go of, and nothing more is read aloud.
@@ -387,6 +367,38 @@ mod tests {
         sound.prewarm(VoiceModel::Base);
         until(|| (voice.read.lock().expect("a list").len() == 3).then_some(()));
         assert_eq!(*voice.read.lock().expect("a list"), ["short at 1.5", "long at 1", "base"]);
+    }
+
+    /// A device that keeps what it is to play.
+    #[derive(Default)]
+    struct Kept(Mutex<Vec<speaker::Feed>>);
+
+    impl Speaker for Kept {
+        fn open(&self, feed: speaker::Feed) {
+            self.0.lock().expect("a list").push(feed);
+        }
+    }
+
+    #[test]
+    fn chessy_sounds_by_the_speaker_the_app_hands_in() {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let device = Arc::new(Kept::default());
+        sound_over(&mut app, Arc::new(MadeUp::default()), device.clone());
+        let hers = app.held::<Speakers>().and_then(|speakers| speakers.0.clone()).expect("her speaker");
+        let playing = hers.stream(32_000, Box::new(|out| out.fill(16_384)));
+        let mut feed = device.0.lock().expect("a list").pop().expect("the machine's own speaker is asked");
+        let mut out = [0.0; 64];
+        assert!(feed.draw(&mut out, 1, 32_000, Duration::ZERO));
+        assert_eq!((feed.rate(), out), (32_000, [0.5; 64]));
+        assert!(feed.draw(&mut out, 1, 32_000, Duration::ZERO));
+        assert_eq!(playing.heard(), Some(2));
+        playing.stop();
+        assert!(!feed.draw(&mut out, 1, 32_000, Duration::ZERO), "stopped with her");
+        // Where there is no device nothing plays, and nobody waits for it.
+        sound_over(&mut app, Arc::new(MadeUp::default()), Arc::new(NoSpeaker));
+        let hers = app.held::<Speakers>().and_then(|speakers| speakers.0.clone()).expect("her speaker");
+        assert_eq!(hers.stream(32_000, Box::new(|_| ())).heard(), None);
     }
 
     #[test]

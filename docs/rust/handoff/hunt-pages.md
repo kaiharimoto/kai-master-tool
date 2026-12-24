@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B340.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B341.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -78,3 +78,5 @@
 - **Kotlin's studio ran here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
   answers 429, and `--scene=fixtures/ui/builder` with every page, or its cards are unknown.
 - **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
+- **The sound pages**: `sound.rs`, Chessy's sounds and the duel's voice are read beside Kotlin's. B340 (she was never heard) is mended.
+  Speaking to Ai and the duel's microphone in the app are `rust-work/r712`'s, not yet in the base, and so not looked at.

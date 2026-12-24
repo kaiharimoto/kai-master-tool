@@ -513,7 +513,9 @@ fn a_name_given_in_the_middle_of_a_conversation_is_said_with_the_next_message_on
             Part::Context(context) => Some(context.text.clone()),
             _ => None,
         });
-        said.collect::<Vec<_>>()
+        said.flat_map(|text| text.lines().map(String::from).collect::<Vec<_>>())
+            .filter(|line| line.contains("renamed you"))
+            .collect::<Vec<_>>()
     };
     // Before anything is said there is nothing it was called by.
     hands::rename(&mut w.hands.app, "Lamp");

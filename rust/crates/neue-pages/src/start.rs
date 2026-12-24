@@ -18,6 +18,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::hands;
+use crate::art_library;
 use crate::desk::Input;
 use crate::legality;
 use crate::menus::Ask;
@@ -47,6 +48,8 @@ const PYTHON: &str = "start:python";
 const RECORDS: &str = "start:record";
 /// The same as Next, in a step's own words.
 const NEXT_TOO: &str = "start:enough";
+const ART_ALL: &str = "start:art:all";
+const ART_NONE: &str = "start:art:none";
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
@@ -60,6 +63,7 @@ fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
         StartStep::Sync | StartStep::Ai | StartStep::World | StartStep::Record => Some("0.4.0"),
+        StartStep::Art => Some("0.5.0"),
         _ => None,
     }
 }
@@ -79,7 +83,7 @@ fn state(app: &App) -> StartState {
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
-        art_settled: !settings.hd_art,
+        art_settled: !settings.hd_art || art_library::told(app).is_some_and(|art| art.count.complete()),
         voice_ready: hand_held,
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
@@ -410,6 +414,14 @@ impl Sheet<'_> {
             StartStep::Ai => self.assistant(),
             StartStep::World => self.world(),
             StartStep::Record => self.record(),
+            StartStep::Art => {
+                let mut said = self.told(step);
+                said.push(self.actions(vec![
+                    self.action(ART_ALL, "Download them", false),
+                    self.action(ART_NONE, "Not on this device", false),
+                ]));
+                self.column(16.0, said)
+            }
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -662,6 +674,14 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                ART_ALL => {
+                    art_library::download_all(app);
+                    return self.next(app);
+                }
+                ART_NONE => {
+                    app.update_settings(|s| s.hd_art = false);
+                    return self.next(app);
+                }
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
                 _ => {}
             }

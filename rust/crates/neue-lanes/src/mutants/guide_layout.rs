@@ -7,6 +7,7 @@ const CARDART: &str = "crates/neue-core/src/ai/report/book/guide_card_art.rs";
 const CHARTS: &str = "crates/neue-core/src/ai/report/book/book_charts.rs";
 const CSS: &str = "crates/neue-core/src/ai/report/book/book_html.css";
 const DECK: &str = "crates/neue-core/src/ai/report/book/book_flow/deck.rs";
+const SGUIDE: &str = "crates/neue-core/src/siding/siding_guide.rs";
 const DPAGE: &str = "crates/neue-core/src/pdf/decklist_page.rs";
 const ENGINE: &str = "crates/neue-core/src/ai/report/book/engine_layout.rs";
 const FIT: &str = "crates/neue-core/src/ai/report/book/guide_deck_fit.rs";
@@ -1105,5 +1106,83 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if self.width(face, text, size) <= width {",
         to: "if self.width(face, text, size) < width - 40.0 {",
         what: "a name cut that fits",
+    },
+    // ---- siding-guide --------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "pages.last().is_some_and(|page| !page.is_empty())",
+        to: "true",
+        what: "a first block past its page leaving the first page empty",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "            y = CONTENT_TOP;\n        }\n        if let",
+        to: "            y = 0.0;\n        }\n        if let",
+        what: "a new page filled from its very top",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "kept.borrow_mut().entry(id).or_insert_with(|| image(id)).clone()",
+        to: "image(id)",
+        what: "a card printed twice carried twice",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "while out.last().is_some_and(String::is_empty) {",
+        to: "while false {",
+        what: "an empty last line that takes room",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "/ (card_width + BESIDE)",
+        to: "/ card_width",
+        what: "a run a card past its room",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "self.turn.theirs() == Turn::First",
+        to: "self.turn == Turn::First",
+        what: "their turn said as yours",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "left: row(\"THEY BRING\", &p.into",
+        to: "left: row(\"THEY BRING\", &p.out",
+        what: "what they drop said to be brought",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: ".fold(0.0, at_least)",
+        to: ".sum()",
+        what: "two boxes as tall as both together",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: ".iter().take(3)",
+        to: ".iter()",
+        what: "every face over the words",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "6.0 + count(self.quote.len()) * 10.5 + 6.0 }",
+        to: "6.0 + count(self.quote.len()) * 10.5 }",
+        what: "their words past the foot of the box",
+    },
+    Mutant {
+        lane: "siding-guide",
+        file: SGUIDE,
+        from: "lines * (self.card_width * RATIO) + (lines - 1.0) * BESIDE + 2.0",
+        to: "lines * (self.card_width * RATIO) + lines * BESIDE + 2.0",
+        what: "a gap under the last row",
     },
 ];

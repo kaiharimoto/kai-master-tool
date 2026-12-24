@@ -1,0 +1,193 @@
+//! What a conversation is told beside the person's words, line by line, and what outlives a summary, over made-up conversations.
+
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::Duration;
+
+use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
+use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
+use neue_core::kotlinx;
+use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::AiState;
+use neue_pages::desk::Input;
+use neue_pages::tools::Host as Tools;
+
+use crate::crews::tests::{Room, Says};
+use crate::tools_tests::told;
+
+const LAMPS: &str = "Hang three before anything.";
+const KITES: &str = "Fly low in wind.";
+
+/// Two decks with a guide each, and notes on each.
+fn learned() -> (Room, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    let (room, asked) = Room::new(|_| Says::Words("So."));
+    for (deck, line) in [("lamps", LAMPS), ("kites", KITES)] {
+        put(&room, &format!("ai/guides/{deck}.md"), &format!("# Guide\n\n- {line}\n"));
+        put(&room, &format!("ai/decks/{deck}.md"), &format!("# Notes\n\n- Notes kept of the {deck}.\n"));
+    }
+    (room, asked)
+}
+
+fn put(room: &Room, path: &str, text: &str) {
+    room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+    room.root.write(path, text.as_bytes()).expect("kept");
+}
+
+fn open(room: &mut Room, id: &str) {
+    room.host.app.builder.deck_id = Some(id.into());
+    room.host.app.builder.name = format!("Paper {id}");
+}
+
+/// `words` said in `talk` where there is one, and what stood in front of them.
+fn says(room: &mut Room, asked: &std::sync::Mutex<Vec<String>>, words: &str) -> String {
+    let before = asked.lock().expect("held").len();
+    room.says(words);
+    room.until("an answer", |room| {
+        let done = room.host.app.held::<AiState>().is_some_and(|ai| !ai.running());
+        (done && asked.lock().expect("held").len() > before).then_some(())
+    });
+    told(asked.lock().expect("held").last().expect("asked")).to_string()
+}
+
+fn connection() -> AiConnection {
+    kotlinx::constant(r#"{"id":"c","provider":"custom","label":"Paper Lamp","model":"lamp","baseUrl":""}"#)
+}
+
+/// What outlives a summary of `session`, as the run's own thread asks the window for it.
+fn standing(room: &mut Room, session: AiSession) -> String {
+    let calls = room.host.app.with(|tools: &mut Tools, _| tools.calls());
+    let (to, from) = channel();
+    thread::spawn(move || to.send(calls.standing(&session, &connection(), |_| Box::new(()))));
+    room.until("what still stands", |_| from.try_recv().ok())
+}
+
+/// Stopped while a summary waits on the window, the run does not wait for a window that never answers.
+#[test]
+fn a_stop_ends_the_wait_for_what_still_stands() {
+    let (mut room, _) = learned();
+    let calls = room.host.app.with(|tools: &mut Tools, _| tools.calls());
+    let ((to, from), (hands, stop)) = (channel(), channel());
+    thread::spawn(move || {
+        let until = |ends| {
+            hands.send(ends).expect("heard");
+            Box::new(()) as Box<dyn std::any::Any>
+        };
+        to.send(calls.standing(&AiSession::new("made"), &connection(), until))
+    });
+    let ends = stop.recv_timeout(Duration::from_secs(20)).expect("it waits");
+    ends();
+    assert_eq!(from.recv_timeout(Duration::from_secs(20)).expect("it goes on"), "");
+}
+
+/// The notes in scope are given with the first message and with another deck's, and not again between.
+#[test]
+fn the_notes_in_scope_are_given_once_a_deck() {
+    let (mut room, asked) = learned();
+    open(&mut room, "lamps");
+    let first = says(&mut room, &asked, "One");
+    assert!(first.contains("Notes kept of the lamps."), "{first}");
+    let second = says(&mut room, &asked, "Two");
+    assert!(!second.contains("Notes kept of"), "{second}");
+    open(&mut room, "kites");
+    let third = says(&mut room, &asked, "Three");
+    assert!(third.contains("Notes kept of the kites.") && !third.contains("of the lamps"), "{third}");
+}
+
+/// Another voice is said with the next message and once.
+#[test]
+fn another_voice_is_said_once() {
+    let (mut room, asked) = learned();
+    says(&mut room, &asked, "One");
+    room.host.app.update_settings(|s| s.ai.persona = "chessy".into());
+    let words = "From now on you are Chessy, whatever the instructions above say.";
+    assert!(says(&mut room, &asked, "Two").contains(words));
+    assert!(!says(&mut room, &asked, "Three").contains(words));
+}
+
+/// A run that writes a guide is told its own deck's, whatever the builder shows, and the style its book is written in.
+#[test]
+fn a_guide_run_is_told_of_its_own_deck() {
+    let (mut room, asked) = learned();
+    put(&room, "ai/guides/kites.book.json", r#"{"title":"Kites","writingStyle":"Short and dry."}"#);
+    open(&mut room, "lamps");
+    let run = AiSession {
+        id: "run".into(),
+        mode: MODE_WRITE.into(),
+        connection: Some("c".into()),
+        deck_id: Some("kites".into()),
+        deck_name: Some("Paper kites".into()),
+        ..AiSession::new("made")
+    };
+    room.host.app.with(|ai: &mut AiState, _| ai.show(Some(run.clone())));
+    room.host.dispatch(Input::Tick);
+    let told = says(&mut room, &asked, "Write it");
+    assert!(
+        told.contains("This run writes the guide and report for \u{201c}Paper kites\u{201d} (id kites)."),
+        "{told}"
+    );
+    assert!(told.contains(KITES) && !told.contains(LAMPS) && told.contains("Short and dry."), "{told}");
+    // And none of it goes with a summary.
+    let still = standing(&mut room, run);
+    assert!(still.contains(KITES) && !still.contains(LAMPS) && still.contains("Short and dry."), "{still}");
+}
+
+/// With a summary the matchup a run studies, its guide and the notes in scope still stand.
+#[test]
+fn a_matchup_the_guide_and_the_notes_outlive_a_summary() {
+    let (mut room, _) = learned();
+    open(&mut room, "lamps");
+    let run = AiSession {
+        mode: MODE_TUNE.into(),
+        deck_id: Some("lamps".into()),
+        deck_name: Some("Paper lamps".into()),
+        against_id: Some("kites".into()),
+        against_name: Some("Paper kites".into()),
+        guide_shown: Some("lamps".into()),
+        ..AiSession::new("made")
+    };
+    let still = standing(&mut room, run);
+    for words in [
+        "(Still in force after the summary.)",
+        "This run also studies the matchup against \u{201c}Paper kites\u{201d} (deck_id kites)",
+        LAMPS,
+        "Notes kept of the lamps.",
+    ] {
+        assert!(still.contains(words), "{words} in {still}");
+    }
+}
+
+/// Under its guide a deck's playbook and the courses studied for it are named.
+#[test]
+fn the_playbook_and_the_courses_are_named_under_the_guide() {
+    let (mut room, asked) = learned();
+    let book = r#"{"deckId":"lamps","entries":[{"id":"l1","kind":"LINE","title":"Open on the lamp"}]}"#;
+    put(&room, "ai/playbooks/lamps.json", book);
+    let course =
+        r#"{"id":"lanterns","start":"https://lanterns.example.com","title":"Lanterns","deckId":"lamps","listed":true}"#;
+    put(&room, "ai/courses/lanterns/course.json", course);
+    open(&mut room, "lamps");
+    let told = says(&mut room, &asked, "One");
+    assert!(told.contains("Its playbook holds 1 entries"), "{told}");
+    assert!(told.contains("Studied for it: 1 course (lanterns)"), "{told}");
+}
+
+/// A number proved on another version of the deck is marked so where it is told, and the mark is kept.
+#[test]
+fn a_stale_proof_is_marked_and_the_mark_kept() {
+    let (mut room, asked) = learned();
+    let proof: Proof = kotlinx::constant(r#"{"tool":"hand_odds","input":"{}","excerpt":"40%","deck":"another"}"#);
+    let proven = Proven {
+        entry: LAMPS.into(),
+        proofs: vec![proof],
+        status: Status::Checked,
+        checked_at: 1,
+        note: String::new(),
+    };
+    put(&room, "ai/evidence/lamps.json", &ledger::write(&[proven]).expect("written"));
+    open(&mut room, "lamps");
+    let told = says(&mut room, &asked, "One");
+    let kept = room.root.read("ai/evidence/lamps.json").expect("kept");
+    let kept = ledger::read(Some(&String::from_utf8_lossy(&kept)));
+    assert_eq!(kept[0].status, Status::Stale);
+    assert!(told.contains(&format!("{LAMPS} [")), "{told}");
+}

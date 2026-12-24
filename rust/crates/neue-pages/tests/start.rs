@@ -102,7 +102,9 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
         let absent = window.says("Not in this version yet. The app you have now has it.");
-        let here = ["Meet Ai", "Ai's own computer", "Record deck profiles with your camera"].contains(&title);
+        let here =
+            ["Every card's picture, offline", "Meet Ai", "Ai's own computer", "Record deck profiles with your camera"]
+                .contains(&title);
         assert_eq!(absent, at > 4 && !here, "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
@@ -114,7 +116,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
     assert!(window.says("Done") && !window.says("Next"));
     assert_eq!(
         done(&window),
-        ["look", "play", "decks", "sync", "ai", "world", "record"],
+        ["look", "play", "decks", "sync", "art", "ai", "world", "record"],
         "one that is not here is offered when it comes"
     );
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
@@ -588,4 +590,38 @@ fn a_place_to_sync_with_is_chosen_in_its_step() {
     window.click("start:back");
     window.click("settings:sync:place:2");
     assert!(!window.says("rowan") && window.says("User name"));
+}
+
+#[test]
+fn the_pictures_are_downloaded_or_not_as_the_person_says() {
+    for (chosen, on) in [("start:art:all", true), ("start:art:none", false)] {
+        let mut window = desk();
+        window.hands.app.version = "0.5.0".into();
+        window.hands.app.update_settings(|s| {
+            s.start.seen = "0.4.0".into();
+        });
+        offered(&mut window, on);
+        while listed(&window).len() > 1 && !window.has(chosen) {
+            window.click("start:next");
+        }
+        window.click(chosen);
+        assert_eq!(window.hands.app.settings().hd_art, on);
+        assert!(!window.has(chosen), "it goes on to the next");
+    }
+}
+
+#[test]
+fn someone_updating_to_the_pictures_hears_of_them_once_and_not_when_they_are_turned_off() {
+    let mut window = desk();
+    window.hands.app.version = "0.5.0".into();
+    window.hands.app.update_settings(|s| s.start.seen = "0.4.0".into());
+    offered(&mut window, false);
+    assert_eq!(listed(&window), ["Offline art"]);
+    window.click("start:skip");
+    assert_eq!((done(&window), seen(&window).as_str()), (vec!["art".to_string()], "0.5.0"));
+    let mut window = desk();
+    window.hands.app.version = "0.5.0".into();
+    window.hands.app.update_settings(|s| (s.start.seen, s.hd_art) = ("0.4.0".into(), false));
+    offered(&mut window, false);
+    assert!(!start::open(&window.hands.app));
 }

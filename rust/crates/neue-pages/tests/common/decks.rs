@@ -200,14 +200,12 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            // Ai's face, what it is asked and "Thinking" stand in the log and a phone's bar, and are R7.8's: the table it was
-            // played on is judged, the keys and the moves in the log. The card just drawn has the last half of a pixel to go in
+            // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
-                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938], [1540, 108, 1920, 280]];
+                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938], [1540, 48, 1920, 1080]];
                 Some(table.map(still).into())
             }
-            "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
             // Over a show: the bar of a take, and the camera in its zone but for its edge. The slide is other shots'. The studio is too slow
             // for its own count-in, so that one records already.
             "countdown" | "bar" | "paused" if self.page == "takes" => {
@@ -238,13 +236,6 @@ impl Shot {
             "join" if self.page == "duel" => dialog(&[[644, 300, 1276, 830]], -24),
             "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], 0),
             "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
-            // It stands from its page's bar down to the tabs, where ours has the window's height; and the combos under it are
-            // R7.3d's.
-            "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
-            "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
-            // Its page's bar stands clear of it there too, and on a phone what it holds is cut off by the tabs.
-            "match-dialog" => dialog(&[[636, 268, 1284, 850]], -24),
-            "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Present's own dialogs stand in its page's column as well.
@@ -263,9 +254,6 @@ impl Shot {
             // shows eight seconds.
             "console" | "console-pen" => Some(vec![still([0, 0, 1750, 1080]), still([1750, 56, 1920, 1080])]),
             "console-narrow" => Some(vec![still([0, 0, 1110, 720]), still([1110, 56, 1280, 720])]),
-            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
-            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
-            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
             _ => self.mapper_parts(),
         }
     }

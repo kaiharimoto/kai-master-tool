@@ -47,6 +47,7 @@ use crate::present::service::Made;
 use crate::present::{actions, archive, service};
 use crate::shell::{App, Beside, Drawn, Field, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
+pub(crate) use export::under_way as exporting;
 pub(crate) use taken::follow as show_takes;
 
 /// How a show is begun.
