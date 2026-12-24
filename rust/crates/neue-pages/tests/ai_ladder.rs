@@ -49,6 +49,11 @@ fn until(w: &mut Window, what: &str, is: impl Fn(&Window) -> bool) {
     panic!("never {what}: {:?}", w.said());
 }
 
+/// All of it read: what comes meanwhile moves the page, and a press with it.
+fn read(w: &mut Window) {
+    until(w, "read", |w| w.has("ai:trust:open:0") && !w.mentions("Reading the"));
+}
+
 fn open(at: (Form, (i32, i32), f32), book: Option<&LadderBook>, versions: &[SearchVersion]) -> Window {
     let (mut w, _) = window(at);
     if let Some(book) = book {
@@ -58,7 +63,7 @@ fn open(at: (Form, (i32, i32), f32), book: Option<&LadderBook>, versions: &[Sear
         put(&w, &format!("duel/search/value-{}.json", v.n), &search_version::encode(v));
     }
     hands::open_scores(&mut w.hands.app);
-    until(&mut w, "read", |w| w.has("ai:trust:open:0") && !w.mentions("Reading the"));
+    read(&mut w);
     w
 }
 
@@ -156,7 +161,7 @@ fn a_ladder_that_cannot_be_read_is_never_played_over() {
     put(&w, BOOK, "a newer ladder");
     put(&w, "duel/search/value-2.json", "a newer version");
     hands::open_scores(&mut w.hands.app);
-    until(&mut w, "read", |w| w.has("ai:ladder:play"));
+    read(&mut w);
     press(&mut w, "ai:ladder:play");
     until(&mut w, "said", |w| w.mentions("could not be read just now, so nothing was played"));
     until(&mut w, "over", |w| !is_running(w));
