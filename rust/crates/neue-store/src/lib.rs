@@ -105,6 +105,10 @@ pub fn changes(library: &Database) -> u64 {
 pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
+    if root.taken() && schema::version(&connection)? == 0 {
+        // Made here, and so never the Kotlin app's that was away ([`start::Began::Gone`]).
+        connection.pragma_update(None, "application_id", start::OURS)?;
+    }
     schema::bring_up(&mut connection)?;
     Ok(connection)
 }

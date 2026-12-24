@@ -334,3 +334,31 @@ fn an_empty_place_opens_as_new_and_the_data_that_comes_back_is_kept_whole() {
     fs::rename(&away, &own).expect("back");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.files == 2));
 }
+
+/// The same, and the app was used in between: it made an empty library in the place, was opened on it again, and wrote down its own
+/// version. The one that comes back is Kotlin's still, and is kept under the version that made it.
+#[test]
+fn a_database_that_comes_back_after_the_app_made_an_empty_one_is_kept_too() {
+    for (last, place) in [("1.3.3", "backups/before-1.3.3"), ("", "backups/before-earlier")] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = home(dir.path(), last, 2);
+        let elsewhere = tempfile::tempdir().expect("a folder");
+        let (db, away) = (dir.path().join(check::DATABASE), elsewhere.path().join("away"));
+        fs::rename(&db, &away).expect("away");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Gone)), "{last}");
+        used(&root, "2.0.0");
+        for version in ["2.0.0", "2.0.0", "2.0.1"] {
+            // The window, after the start: it makes the library and writes its version down.
+            drop(neue_store::open(&root).expect("an empty library"));
+            let again = start::begin(&root, version);
+            assert!(matches!(again, Ok(Began::AsEver)), "{last}: an empty library is nothing to keep: {again:?}");
+            used(&root, version);
+        }
+        fs::rename(&away, &db).expect("back");
+        let began = start::begin(&root, "2.0.1");
+        assert!(matches!(&began, Ok(Began::Kept(kept)) if kept.place == place), "{last}: {began:?}");
+        assert_eq!(names(dir.path()), ["First"]);
+        used(&root, "2.0.1");
+        assert!(matches!(start::begin(&root, "2.0.1"), Ok(Began::AsEver)), "{last}: once");
+    }
+}

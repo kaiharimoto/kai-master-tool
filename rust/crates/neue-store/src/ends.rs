@@ -179,6 +179,29 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
     }
 }
 
+/// The library away at one start and back at the next, each ended at every moment: kept whole, under the version that made it.
+#[test]
+fn a_library_that_was_away_is_kept_when_it_is_back_wherever_a_start_ended() {
+    let (db, away) = (|folder: &Path| folder.join(DATABASE), |folder: &Path| folder.join("logs/away"));
+    for at in 1..30 {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path();
+        home(folder);
+        fs::create_dir_all(folder.join("logs")).expect("made");
+        fs::rename(db(folder), away(folder)).expect("away");
+        ended(folder, at);
+        assert!(!ended(folder, usize::MAX), "moment {at}");
+        let root = DataRoot::open_taken_at(folder).expect("the folder");
+        drop(crate::open(&root).expect("an empty library"));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        fs::rename(away(folder), db(folder)).expect("back");
+        ended(folder, at);
+        ended(folder, usize::MAX);
+        assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "moment {at}");
+        assert!(root.read("backups/gone.txt").is_err(), "moment {at}");
+    }
+}
+
 #[test]
 fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
     let made = |folder: &Path| {
