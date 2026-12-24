@@ -105,7 +105,7 @@ enum Line<'a> {
 }
 
 impl View<'_> {
-    fn quiet(&self, words: &str) -> Node {
+    pub(super) fn quiet(&self, words: &str) -> Node {
         self.kit.words(words, false, true)
     }
 
@@ -116,8 +116,12 @@ impl View<'_> {
     }
 
     /// `readingMeasure()`, pixels.
+    pub(super) fn reading(&self) -> i32 {
+        self.kit.width_of(SAMPLE, Role::Text)
+    }
+
     fn measure(&self) -> Modifier {
-        Modifier::WidthIn(0, self.kit.width_of(SAMPLE, Role::Text))
+        Modifier::WidthIn(0, self.reading())
     }
 
     /// `LibraryApp`.

@@ -4,18 +4,22 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
 use neue_core::ai::report::session_report;
 use neue_core::duel::ai::combos::{self as book, Combo, ComboBook};
 use neue_core::json::Element;
 use neue_core::kotlin::random::Random;
+use neue_core::kotlinx;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::apps::ui_node::{CHANGE, PRESS};
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::avatar_target::{Anchor, stand};
+use neue_core::world::desk::browser_tabs::Tab;
 use neue_core::world::desk::desk_model::{DeskOp, Edge};
 use neue_core::world::desk::geometry::{DeskPoint, DeskSize};
+use neue_core::world::desk::world_address::{self, WorldAddress};
 use neue_core::world::desk::world_notices;
 use neue_core::world::world::{AI, Board, SCOPE_DECK, World, YOU, slot};
 use neue_core::world::world_show;
@@ -179,6 +183,15 @@ pub fn more_boards(app: &App, first: usize) -> Vec<Board> {
     all.as_array().expect("a list").iter().enumerate().map(board).collect()
 }
 
+/// What Ai said of a board of `kind`, in the studio's words.
+fn note(kind: &str) -> &'static str {
+    match kind {
+        "stat" => "Seeded so it can be run again and agree.",
+        "graph" => "Arrows are what a card does to reach the next.",
+        _ => "",
+    }
+}
+
 /// `studioWorld`: a world put on the page at once.
 pub fn seed(app: &mut App, fresh: bool) {
     app.update_settings(|s| s.ai.enabled = false);
@@ -204,11 +217,18 @@ pub fn seed(app: &mut App, fresh: bool) {
         let mut world = World::new("wstudio", &title);
         world.scope = scope;
         world.open = Some("openings.js".into());
+        let now = w.now();
         for ((kind, title), i) in BOARDS.iter().zip(0..) {
             let (x, y) = slot(i);
             let mut board = Board::new(&format!("b{}", i + 1));
             (board.kind, board.title, board.x, board.y) = ((*kind).into(), (*title).into(), x, y);
             board.payload = payload(i as usize, &names);
+            board.updated = now;
+            if i < 14 {
+                // The last two are a newer build's and one half written, which nothing says the source of.
+                board.source = Some("openings.js".into());
+                board.note = note(kind).into();
+            }
             world.boards.push(board);
         }
         let readme = format!("# {title}\n\nHow often the deck opens, and what it opens into.\n");
@@ -237,6 +257,11 @@ pub fn seed(app: &mut App, fresh: bool) {
         ];
         w.seed(app, world, &files, lines, Vec::new(), Some("openings.js"));
         w.selected_board = Some("b1".into());
+        // What Ai said last, which a phone's list of what is open has a line of.
+        let said = format!(
+            "**63 %** of hands open a starter. {third} is the hub of the engine \u{2014} every line passes through it."
+        );
+        w.talk.session = Some(conversation(&name, "chat", vec![ChatTurn::assistant(&said, 0)]));
     });
 }
 
@@ -393,10 +418,9 @@ impl Shot {
     /// `studioWorldApps`: one of the desktop's own programs, or an app of Ai's, in a window as large as the desktop.
     pub(super) fn in_the_app(&self, framed: &mut Framed) {
         let Some(which) = self.arg("world-app") else { return };
+        framed.app.update_settings(|s| s.ai.enabled = self.arg("ai-off") == Some("false"));
         framed.app.go(PageId::World, None);
         settle(framed);
-        let file = |name: &str| super::folder().join("../../..").join(name);
-        let source = std::fs::read_to_string(file(STUDIO)).expect("the studio's apps");
         let foes = ["Pond", "Marsh", "Kiln"];
         framed.app.with(|w: &mut Worlds, app| {
             let index = &app.builder.cards;
@@ -412,47 +436,19 @@ impl Shot {
             knows(&root, &deck, &app.builder.name.clone(), self.arg("world-library-files").is_some());
             let world = format!("world/{}", w.open.as_ref().expect("a world").id);
             let store = AppStore::new(&root, &world);
-            let at = moments();
-            let make = |slug: &str, of: [&str; 4], size: (f64, f64), code: &str| {
-                let [name, kind, glyph, monogram] = of.map(str::to_string);
-                let (glyph, monogram) = (Some(glyph), Some(monogram));
-                let about = match slug {
-                    "hand-odds" => "The odds of seeing a card in the opening hand",
-                    "combo-lines" => "The deck's saved combos, a step at a time",
-                    "matchups" => "Games against the field, with how sure each rate is",
-                    _ => "One of each",
-                };
-                let size = DeskSize { w: size.0, h: size.1 };
-                let m = AppManifest {
-                    name,
-                    kind,
-                    glyph,
-                    monogram,
-                    description: about.into(),
-                    size,
-                    ..AppManifest::new(slug)
-                };
-                store.make(&m, code, at).expect("made");
-            };
-            let tracker = kotlin_text(&source, "MATCHUP_TRACKER");
-            let (from, to) = (tracker.find("covers: {").expect("covers"), tracker.find("} };").expect("their end") + 1);
-            let covers: Vec<String> = foes
-                .iter()
-                .zip(&names)
-                .map(|(foe, name)| format!("'{foe}': '{}'", name.replace('\'', "\\'")))
-                .collect();
-            let tracker = format!("{}covers: {{ {} }}{}", &tracker[..from], covers.join(", "), &tracker[to..]);
-            let tracker = ["Snake-Eye", "Tenpai", "Yubel"].iter().zip(foes).fold(tracker, |t, (a, b)| t.replace(a, b));
-            let own = |name: &str| kotlin_text(&source, name);
-            make("hand-odds", ["Hand odds", "calculator", "odds", "HO"], (520.0, 620.0), &own("HAND_ODDS"));
-            make("combo-lines", ["Combo lines", "explorer", "line", "CL"], (640.0, 640.0), &own("COMBO_LINES"));
-            make("matchups", ["Matchup tracker", "tracker", "versus", "MT"], (720.0, 640.0), &tracker);
-            if let Some(code) = self.arg("world-app-code") {
-                let code =
-                    std::fs::read_to_string(code.replace("<repo>/", &file("").to_string_lossy())).expect("the app");
-                make(which, ["Every widget", "other", "gear", "EW"], (720.0, 640.0), &code);
-            }
+            self.makes(which, &store, &foes, &names);
             w.reload(app);
+            if self.arg("world-boards").is_some() {
+                let world = w.open.as_mut().expect("a world");
+                let now = moments();
+                let more = more_boards(app, BOARDS.len()).into_iter();
+                world.boards.extend(more.map(|b| Board { updated: now, ..b }));
+            }
+            // Saved after the files were listed, as the studio saves it.
+            let out = format!("{world}/files/out");
+            root.create_dir(&out).expect("the folder a script saves in");
+            root.write(&format!("{out}/hands.png"), &picture().encode().expect("a picture")).expect("saved");
+            w.talk.session = Some(conversation(&w.open.as_ref().expect("a world").title, "world", Vec::new()));
             let study = neue_core::json::parse(r#"{"trials":5000}"#).expect("json");
             w.tool(app, "openings", study.as_object().expect("an object"), YOU).expect("it begins");
         });
@@ -463,6 +459,7 @@ impl Shot {
             framed.dispatch(Input::Tick);
         }
         settle(framed);
+        self.browses(framed);
         let app = BuiltInApp::of(which).map_or_else(|| AppRef::Made(which.into()), BuiltInApp::app);
         framed.app.with(|w: &mut Worlds, _| {
             w.desk.open(&app);
@@ -478,6 +475,7 @@ impl Shot {
         if which == "library" {
             self.read(framed);
         }
+        self.over_the_page(framed);
         if let Some(study) = self.arg("world-study") {
             // As the form's own menu says it.
             framed.app.with(|w: &mut Worlds, _| w.chosen_in_menu = Some(format!("\n{study}")));
@@ -489,6 +487,78 @@ impl Shot {
             framed.app.with(|w: &mut Worlds, _| w.desk.notices = w.desk.notices.dismiss());
         }
         settle(framed);
+    }
+
+    /// The apps of Ai's the studio seeds, and one the shot has the code of, called `which`.
+    fn makes(&self, which: &str, store: &AppStore, foes: &[&str; 3], names: &[String]) {
+        let file = |name: &str| super::folder().join("../../..").join(name);
+        let source = std::fs::read_to_string(file(STUDIO)).expect("the studio's apps");
+        let at = moments();
+        let make = |slug: &str, of: [&str; 4], size: (f64, f64), code: &str| {
+            let [name, kind, glyph, monogram] = of.map(str::to_string);
+            let (glyph, monogram) = (Some(glyph), Some(monogram));
+            let about = match slug {
+                "hand-odds" => "The odds of seeing a card in the opening hand",
+                "combo-lines" => "The deck's saved combos, a step at a time",
+                "matchups" => "Games against the field, with how sure each rate is",
+                _ => "One of each",
+            };
+            let size = DeskSize { w: size.0, h: size.1 };
+            let m =
+                AppManifest { name, kind, glyph, monogram, description: about.into(), size, ..AppManifest::new(slug) };
+            store.make(&m, code, at).expect("made");
+        };
+        let tracker = kotlin_text(&source, "MATCHUP_TRACKER");
+        let (from, to) = (tracker.find("covers: {").expect("covers"), tracker.find("} };").expect("their end") + 1);
+        let covers: Vec<String> =
+            foes.iter().zip(names).map(|(foe, name)| format!("'{foe}': '{}'", name.replace('\'', "\\'"))).collect();
+        let tracker = format!("{}covers: {{ {} }}{}", &tracker[..from], covers.join(", "), &tracker[to..]);
+        let tracker = ["Snake-Eye", "Tenpai", "Yubel"].iter().zip(foes).fold(tracker, |t, (a, b)| t.replace(a, b));
+        let own = |name: &str| kotlin_text(&source, name);
+        make("hand-odds", ["Hand odds", "calculator", "odds", "HO"], (520.0, 620.0), &own("HAND_ODDS"));
+        make("combo-lines", ["Combo lines", "explorer", "line", "CL"], (640.0, 640.0), &own("COMBO_LINES"));
+        make("matchups", ["Matchup tracker", "tracker", "versus", "MT"], (720.0, 640.0), &tracker);
+        if let Some(code) = self.arg("world-app-code") {
+            let code = std::fs::read_to_string(code.replace("<repo>/", &file("").to_string_lossy())).expect("the app");
+            make(which, ["Every widget", "other", "gear", "EW"], (720.0, 640.0), &code);
+        }
+    }
+
+    /// The Browser's tabs, and the page the shot asks for in view.
+    fn browses(&self, framed: &mut Framed) {
+        framed.app.with(|w: &mut Worlds, _| {
+            for id in ["b1", "b2", "b5", "b6", "b7", "b14"] {
+                w.new_tab(&format!("world://boards/{id}"), false);
+            }
+            let run = w.activity.iter().rev().find(|e| e.run.is_some()).expect("a run").clone();
+            // Which of a run's pages were pinned in one millisecond is another each time: the first was the studio's first.
+            let pinned = run.run.map(|r| r.boards).unwrap_or_default();
+            let boards = &mut w.open.as_mut().expect("a world").boards;
+            for b in boards.iter_mut().filter(|b| pinned.contains(&b.id)) {
+                b.updated = run.t - i64::from(b.id == pinned[0]);
+            }
+            let run = run.t;
+            let page = match self.arg("world-page").unwrap_or("b2") {
+                "home" => world_address::HOME.to_string(),
+                "run" => WorldAddress::Run(run).format(),
+                page if page.contains('/') => page.to_string(),
+                board => format!("world://boards/{board}"),
+            };
+            w.new_tab(&page, true);
+        });
+    }
+
+    /// What of the Browser's stands over the page.
+    fn over_the_page(&self, framed: &mut Framed) {
+        match self.arg("world-tabs") {
+            Some("peek") => framed.app.with(|w: &mut Worlds, _| {
+                let on = w.tabs().selected.clone();
+                let board = |t: &&Tab| Some(&t.id) != on.as_ref() && matches!(t.parsed(), WorldAddress::Board(_));
+                w.browser.peek = w.tabs().tabs.iter().find(board).map(|t| t.id.clone());
+            }),
+            Some("overview") => framed.app.with(|w: &mut Worlds, _| w.browser.overview = true),
+            _ => {}
+        }
     }
 
     /// The Library on what the shot asks it for.
@@ -678,6 +748,60 @@ impl Shot {
             || super::semantics_at(&file).iter().any(|r| r.0 == "Text" && r.1.contains(" \u{b7} 0:"))
     }
 
+    /// Where the Browser says when something was, or how long it took, which is another each time, with room for a longer one;
+    /// and the body of a page whose words, cards or line of play are set as an answer of Ai's is (R7.8b).
+    pub(super) fn pages(&self) -> Vec<[i32; 4]> {
+        if self.arg("world-app") != Some("browser") || self.studio(&self.name).is_none() {
+            return Vec::new();
+        }
+        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        let (width, height) = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
+        let timed = |words: &str| {
+            let figures = |s: &[u8]| s.iter().all(u8::is_ascii_digit);
+            words.ends_with(" ms")
+                || words.as_bytes().windows(5).any(|w| w[2] == b':' && figures(&w[..2]) && figures(&w[3..]))
+        };
+        let read = super::semantics_at(&file).into_iter().filter(|r| r.0 == "Text" && timed(&r.1));
+        let mut aside: Vec<[i32; 4]> = read
+            .map(|r| {
+                let [left, top, right, foot] = super::covering(r.2);
+                [(left - 2).max(0), (top - 2).max(0), (right + 24).min(width), (foot + 2).min(height)]
+            })
+            .collect();
+        if self.arg("world-page") == Some("run") {
+            // Its address is when it ran.
+            let read = super::semantics_at(&file).into_iter();
+            aside.extend(read.filter(|r| r.1.starts_with("world://runs/")).map(|r| super::covering(r.2)));
+        }
+        // A tile of the pictures of every tab is a page of words, and another of cards.
+        aside.extend(match self.name.as_str() {
+            "tabs-all" | "tabs-all-dark" => {
+                // And the slivers of a row cut at the foot of a page of a table, and a word of two letters a quarter its size.
+                vec![
+                    [262, 488, 508, 628],
+                    [1018, 756, 1264, 896],
+                    [262, 616, 1000, 624],
+                    [262, 882, 1012, 890],
+                    [46, 517, 58, 529],
+                    [1306, 517, 1318, 529],
+                ]
+            }
+            // An icon's name lies under what says when a page was made.
+            "tabs-all-tablet" => vec![[648, 1080, 1140, 1370], [150, 1018, 314, 1068]],
+            "page-run" => vec![[118, 216, 194, 240]],
+            // A card's picture made smaller, a pixel of its edge the other way: judged with its board alone.
+            "board-5" | "board-5-dark" => vec![[150, 690, 210, 764]],
+            _ => Vec::new(),
+        });
+        // The words on the picture a script saved are Java's own font's: judged with its board alone.
+        if let Some("b10" | "b11" | "b12" | "b13" | "b14" | "b16" | "files/out/hands.png") = self.arg("world-page") {
+            let foot = (if self.arg("form") == Some("phone") { 104.0 } else { 44.0 }) * self.number("density", 1.0);
+            let top = aside.iter().filter(|a| a[1] < height / 3).map(|a| a[3]).max().unwrap_or(height / 5 + 20);
+            aside.push([0, top, width, height - foot as i32]);
+        }
+        aside
+    }
+
     /// Where the studio has Ai's face, which comes with Ai (R7.8), with the room its frame may differ by.
     pub(super) fn face(&self) -> Option<[i32; 4]> {
         self.studio(&self.name)?;
@@ -823,4 +947,35 @@ pub fn picture() -> neue_specimen::picture::Picture {
         fill([left, 340 - value * 7, left + 60, 340], [70, 110, 180]);
     }
     out
+}
+
+/// A conversation in `mode`: `turns`, or with none the studio's in Thoughts about the world called `title`, its own words.
+fn conversation(title: &str, mode: &str, turns: Vec<ChatTurn>) -> AiSession {
+    let said = turns;
+    let turns = format!(
+        r#"[{{"role":"USER","parts":[{{"type":"text","text":"In Ai World, in the world “{title}”: study my deck's openings."}}]}},
+        {{"role":"ASSISTANT","parts":[
+          {{"type":"reasoning","text":"The question is how often a hand has a starter, and how often that starter survives a hand trap. A seeded simulation answers the first; the engine map answers which cards the second depends on."}},
+          {{"type":"text","text":"I'll count first, then map who finds whom."}},
+          {{"type":"tool_use","id":"s1","name":"world_write","input":{{"path":"openings.js"}}}},
+          {{"type":"tool_use","id":"s2","name":"world_run","input":{{"path":"openings.js"}}}}]}},
+        {{"role":"USER","parts":[
+          {{"type":"tool_result","id":"s1","name":"world_write","content":"{{}}","summary":"Wrote openings.js (19 lines)"}},
+          {{"type":"tool_result","id":"s2","name":"world_run","content":"{{}}","summary":"Ran openings.js · 412 ms · opens 63.4%"}}]}},
+        {{"role":"ASSISTANT","parts":[
+          {{"type":"reasoning","text":"63% is fine but the two-starter rate is low. The engine map should show whether the hub carries every line."}},
+          {{"type":"tool_use","id":"s3","name":"world_show","input":{{"id":"b5"}}}},
+          {{"type":"tool_use","id":"s4","name":"world_app","input":{{"slug":"hand-odds"}}}}]}},
+        {{"role":"USER","parts":[
+          {{"type":"tool_result","id":"s3","name":"world_show","content":"{{}}","summary":"Pinned “Who finds whom”"}},
+          {{"type":"tool_result","id":"s4","name":"world_app","content":"{{}}","summary":"Made Hand odds"}}]}},
+        {{"role":"ASSISTANT","parts":[{{"type":"text","text":"**63 %** of hands open a starter. The web shows one card every line passes through: see *Who finds whom*. I made **Hand odds** for you to try other cards."}}]}}]"#
+    );
+    let text = format!(r#"{{"id":"studio-world-thoughts","title":"Openings","mode":"{mode}","turns":{turns}}}"#);
+    let text = neue_core::json::parse(&text).expect("json");
+    let mut session: AiSession = kotlinx::from_tree(&text, &SESSION_JSON).expect("a conversation");
+    if !said.is_empty() {
+        session.turns = said;
+    }
+    session
 }

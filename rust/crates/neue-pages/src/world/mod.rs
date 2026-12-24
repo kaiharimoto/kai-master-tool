@@ -7,6 +7,7 @@
 //! and cannot be read is left as it is, said, and never written over.
 
 mod apps;
+mod browser;
 pub mod desk;
 mod files;
 mod known;
@@ -14,6 +15,7 @@ mod mount;
 mod opening;
 mod runs;
 mod snapshot;
+mod talk;
 mod ui_words;
 
 use std::collections::{HashMap, HashSet};
@@ -33,7 +35,9 @@ use neue_script::Host;
 use neue_script::store::AppStore;
 
 pub use apps::{AppHost, Apps};
+pub use browser::Browser;
 pub use desk::WorldDesk;
+pub use files::Stamp;
 use files::{Kept, WorldFiles};
 pub(crate) use known::day;
 pub use known::{Library, Opened};
@@ -41,6 +45,7 @@ pub use mount::WorldMount;
 pub use opening::opens_as_page;
 pub use runs::{RunOutcome, Running};
 use snapshot::{Mounted, Reaches, SharedPool};
+pub use talk::{Talk, WorldAi};
 
 use crate::library::{self, base36};
 use crate::shell::{App, Held};
@@ -148,6 +153,12 @@ pub struct Worlds {
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
     pub typed: Option<Result<String, String>>,
+    /// What the Browser shows besides the page in view.
+    pub browser: Browser,
+    /// Ai's conversation.
+    pub talk: Talk,
+    /// Who answers what is asked here.
+    pub ai: Option<Box<dyn WorldAi>>,
     /// What was chosen in a menu of the page's, for the page to take.
     pub chosen_in_menu: Option<String>,
     /// The Library: everything Ai knows.
@@ -245,6 +256,9 @@ impl Worlds {
             unsaid: Vec::new(),
             outcome: None,
             typed: None,
+            browser: Browser::default(),
+            talk: Talk::default(),
+            ai: None,
             chosen_in_menu: None,
             library: Library::new(app.folder.clone()),
             disk: WorldFiles::new(app.folder.clone()),
@@ -431,6 +445,11 @@ impl Worlds {
     /// `sizeOf(path)`: a file's bytes.
     pub fn size_of(&self, path: &str) -> Option<u64> {
         self.disk.size(&self.place(&safe(path)?)?)
+    }
+
+    /// What tells the file at `path` from what it was when it was last read.
+    pub fn stamp(&self, path: &str) -> Option<files::Stamp> {
+        self.disk.stamp(&self.place(&safe(path)?)?)
     }
 
     /// The bytes of a file of the world open: a picture a run saved.

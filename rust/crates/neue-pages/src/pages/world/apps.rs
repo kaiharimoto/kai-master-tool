@@ -19,6 +19,8 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
             AppRef::BuiltIn(BuiltInApp::Library) => self.library(size),
             AppRef::BuiltIn(BuiltInApp::Instruments) => self.instruments(size),
+            AppRef::BuiltIn(BuiltInApp::Thoughts) => self.thoughts(size),
+            AppRef::BuiltIn(BuiltInApp::Browser) => self.browser(size),
             AppRef::Made(slug) => self.app_window(slug, size),
             AppRef::BuiltIn(_) => {
                 let name = self.worlds.desk.title(&app.key());
@@ -48,6 +50,7 @@ impl View<'_> {
                 let last = worlds.terminal.iter().rev().find(|line| line.kind == LineKind::Command)?;
                 Some(last.text.split_once(' ').map_or(last.text.as_str(), |(_, rest)| rest).to_string())
             }),
+            AppRef::BuiltIn(BuiltInApp::Browser) => super::browser::context(worlds),
             AppRef::BuiltIn(BuiltInApp::Files) => worlds.open.as_ref().map(|w| w.title.clone()),
             AppRef::BuiltIn(BuiltInApp::Library) => worlds.library.opened.as_ref().map(|o| o.doc.title.clone()),
             AppRef::BuiltIn(BuiltInApp::Effects) => {
@@ -65,12 +68,13 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Editor) => super::editor::summary(worlds),
             AppRef::BuiltIn(BuiltInApp::Terminal) => super::terminal::summary(worlds),
             AppRef::BuiltIn(BuiltInApp::Files) => format!("{} files", worlds.files.len()),
-            AppRef::BuiltIn(BuiltInApp::Browser) => format!("{} tabs", worlds.desk.desk.tabs.tabs.len()),
+            AppRef::BuiltIn(BuiltInApp::Browser) => super::browser::summary(worlds),
             AppRef::BuiltIn(BuiltInApp::Library) => {
                 worlds.library.opened.as_ref().map_or_else(|| "Everything Ai knows".into(), |o| o.doc.title.clone())
             }
             AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
-            AppRef::BuiltIn(BuiltInApp::Thoughts | BuiltInApp::Effects) => not_here(&worlds.desk.title(&app.key())),
+            AppRef::BuiltIn(BuiltInApp::Thoughts) => super::thoughts::summary(&worlds.talk),
+            AppRef::BuiltIn(BuiltInApp::Effects) => not_here(&worlds.desk.title(&app.key())),
             AppRef::Made(slug) => {
                 worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| a.description.clone()).unwrap_or_default()
             }

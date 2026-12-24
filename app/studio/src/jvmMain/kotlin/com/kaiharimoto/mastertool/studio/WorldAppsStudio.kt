@@ -25,7 +25,7 @@ import java.io.File
  * What runs inside the World's windows, photographed one app at a time (agent C, `docs/world/DESKTOP.md` §12.4), on the
  * `--world=demo` world: `--world-app=browser|thoughts|instruments|library|hand-odds|combo-lines|matchups` opens that app's
  * window on the desktop, maximised (`--world-app-window=normal` keeps its comfort size); `--world-page=b5` is the Browser's selected page
- * (`home` for the new-tab page); `--world-library=search:<words>` searches the Library; `--world-app-fail=true` makes the
+ * (`home` for the new-tab page, `run` for the last run's, `files/notes.md` and the like as they are); `--world-library=search:<words>` searches the Library; `--world-app-fail=true` makes the
  * app's next press throw, to show the error line; `--world-tabs=peek|overview` shows a tab's picture under the strip, or
  * every tab as pictures.
  */
@@ -86,7 +86,14 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
     world.tool("openings", JsonObject(mapOf("trials" to JsonPrimitive(5_000))), WorldEvent.YOU)
     listOf("b1", "b2", "b5", "b6", "b7", "b14").forEach { world.browser.open(WorldAddress.Board(it).format(), select = false) }
     val page = map["world-page"] ?: "b2"
-    world.browser.open(if (page == "home") WorldAddress.HOME else WorldAddress.Board(page).format())
+    world.browser.open(
+        when {
+            page == "home" -> WorldAddress.HOME
+            page == "run" -> WorldAddress.Run(world.activity.last { it.kind == WorldEvent.Kind.RUN }.t).format()
+            '/' in page -> page
+            else -> WorldAddress.Board(page).format()
+        },
+    )
     // The Library: what Ai knows about the builder's deck and itself.
     seedLibrary(h, if (madeUp) MADE_UP_DAY else now, madeUp, map["world-library-files"])
     val app = BuiltInApp.of(which)?.ref ?: AppRef.Made(which)

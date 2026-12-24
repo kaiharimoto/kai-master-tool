@@ -6,6 +6,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::kotlin;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::world::YOU;
@@ -23,7 +24,7 @@ fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
 }
 
 fn ended(w: &mut Window) {
-    let end = Instant::now() + Duration::from_secs(60);
+    let end = Instant::now() + Duration::from_mins(1);
     while on(w, |x, _| x.running().is_some()) {
         assert!(Instant::now() < end, "it never ended");
         std::thread::sleep(Duration::from_millis(2));
@@ -116,9 +117,9 @@ fn a_study_runs_away_from_the_frame_and_answers_under_its_form() {
     assert!(w.why_not(RUN).is_none() && w.says("The answer") && w.says("Last runs"), "{:?}", w.said());
     let run = on(&mut w, |x, _| x.activity.iter().rev().find_map(|e| e.run.clone()).expect("a run"));
     assert_eq!((run.lang.as_str(), run.path.as_deref()), ("instrument", Some("openings")));
-    let first = run.out.lines().find(|l| !l.trim().is_empty()).expect("a line").trim().to_string();
+    let first = kotlin::trim(run.out.lines().find(|l| !kotlin::is_blank(l)).expect("a line")).to_string();
     assert!(w.says(&first), "{first}: {:?}", w.said());
-    assert!(printed(&mut w).iter().any(|l| l.trim() == first), "the Terminal has it too");
+    assert!(printed(&mut w).iter().any(|l| kotlin::trim(l) == first), "the Terminal has it too");
     assert!(run.boards.len() > 1 && w.mentions(&format!("{} pages", run.boards.len())));
 
     // Its pages open in tabs of its own, the first in front; the run itself in the page about it.

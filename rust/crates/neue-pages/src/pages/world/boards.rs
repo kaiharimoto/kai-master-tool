@@ -532,7 +532,12 @@ impl Paints<'_> {
 
     /// `CardChip`: a card's art, small; the room it would take for a name the pool does not know.
     fn chip(&self, name: &str, at: usize) -> Node {
-        let (width, height) = self.chip_size();
+        self.chip_of(name, at, CHIP)
+    }
+
+    /// The same, `width` dp wide.
+    pub(super) fn chip_of(&self, name: &str, at: usize, width: f32) -> Node {
+        let (width, height) = (self.px(width), self.px(width / CARD_RATIO));
         match self.card(name) {
             Some(card) => self.face(card, at, (width, height)),
             None => Node::space().with(Modifier::Width(width)),

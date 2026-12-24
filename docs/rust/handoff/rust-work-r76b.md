@@ -1,13 +1,14 @@
 # Handoff: `rust-work/r76b`
 
-Slice R7.6b, the World's scripts, desktop and programs ([the brief](../../harness/briefs/r76b.md)).
+Slices R7.6b, the World's scripts, desktop and programs ([the brief](../../harness/briefs/r76b.md)), and R7.6c, the programs
+that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Browser
+([its brief](../../harness/briefs/r76c.md)). R7.6c has its own part at the end.
 
 - **Done**: all six pieces. `neue-script` runs JavaScript (QuickJS) and the desk's Python. `neue-pages/src/world` is the holder:
   files, runs, Ai's arrivals and its avatar's loop. `neue-pages/src/pages/world` is what is drawn: the desktop, its windows, the
   launcher, the taskbar, the phone, Files, the Editor, the Terminal and the boards.
-- **Not here, and said so in its window** (R7.6c): the Browser, the Library, Thoughts, Instruments, the Effects app and the apps
-  Ai makes. They come in at one place, `pages/world/apps.rs`. The boards of words, cards, a field and a line are the chat's
-  blocks and Ai's face is Ai's (R7.8). The place for the face is kept.
+- **Not here, and said so in its window**: the Effects app. The boards of cards, a field and a line are the chat's blocks and
+  Ai's face is Ai's (R7.8). The place for the face is kept.
 - **Python stays off**: its switch is a row of Settings › Agents, which is R7.8's. A World's Python says so.
 
 ## Decided
@@ -74,9 +75,55 @@ error, and look-behind and named groups are read.
 - The Terminal stops following its end once it holds its most lines, since its size stops changing (`FollowEnd`).
 - A heat map with a gap in it says its scale runs from NaN to NaN, and all its squares are one colour (`WorldPaint.kt`).
 
+## R7.6c
+
+**Done**: all four pieces, on the desk, a tablet and a phone.
+
+- The apps Ai makes: `world/apps.rs` is their holder (an engine each, off the frame's thread), `pages/world/app_window.rs` the
+  tree as it is drawn, `app_hands.rs` what a hand does to it. A tree is untrusted: a press is looked up again in the tree as it
+  stands and checked by its id.
+- The Library: `world/known.rs`, `pages/world/library.rs`. `lazy.rs` lays out only the rows near the view, for it, the
+  Terminal, Thoughts and a file's page.
+- Instruments: `studies.rs`. A study runs off the frame's thread, and Stop gives it up at once.
+- Thoughts: `thoughts.rs` draws what `world/talk.rs` holds (`Talk`).
+- The Browser: `world/browser.rs`, `pages/world/{browser,pages,tabs}.rs`.
+
+**Where Ai comes in** (R7.8): it fills `Worlds::talk` as it works and gives `Worlds::ai` something that answers `WorldAi` (`ask`,
+`new_topic`). Until then a question says Ai is not here, and its words stay in the line. An answer's words are set plainly by
+`pages/world/words.rs`; `rust-work/r713`'s `Sheet::blocks` takes its place, and with it the asides in
+`tests/common/{decks,worlds}.rs` that say R7.8b go. Until then a conversation that is under way is asked on the plain line and not
+on the panel's composer, and the cards an answer names are words.
+
+**Decided**
+
+- The Browser reaches nothing outside the world, as Kotlin's does not: `world://` is all that opens, and any other address is a
+  page that says so. So there is no address for `UrlGuard` to judge. `tests/world_browser.rs` tries nine that lead out.
+- A file's page is read again when the file is another. Kotlin's shows the text it opened with.
+- Words that are Ai's or a file's are drawn plainly on a page of kind Markdown, not left out.
+- A picker's open list is let go when its value is changed from elsewhere, and a line half typed goes with a closed window.
+- Edit in the Library, and the way from it to the reader, say what is not here yet.
+- The studio draws scenes made for this: `--world-study=<name>`, `--world-app-code=<file>`, and `--world-page=run` or any
+  address. `siding`'s form is not photographed, because its hint names a real card.
+
+**Kotlin's faults found by R7.6c, kept as they are but where it says so**
+
+- `WorldApps.closed(slug)` is never called, so a closed app's engine stays (`apps/WorldApps.kt`).
+- A line an app follows as it is typed loses letters typed before the app has answered (`apps/AppWindow.kt`, `AppInput`).
+- The Library shows a document's old text after the file is another (`library/WorldLibrary.kt`, its cache is by path alone), and
+  so does a file's page in the Browser (`browser/BrowserPages.kt`, `FilePage`). Here both are read again.
+- Stop never reaches an instrument (`Worlds.kt:638-669`). Here it is given up at once, and its thread runs out by itself.
+- The small page under a tab cannot be clicked with a mouse: it goes as the pointer leaves the tab (`browser/TabStripView.kt`,
+  `TabCell`). A finger can tap it.
+- A page is never held to the 1,120 dp it is meant to be at the most (`browser/BrowserPages.kt`, `PageColumn` and `HomePage`):
+  `fillMaxSize` comes before `widthIn`.
+- A thought read as it comes stays open once it is kept, where Thoughts says it folds (`ai/AiChat.kt`, `ReasoningView`).
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
 | | In a World, renaming the file open in the Editor loses what was typed and not yet saved: the new file is written from the disk and the Editor then reads that. Read from the code. | `neue/world/Worlds.kt:425`, `:433` | Open in Kotlin. Rust keeps what was typed |
 | | An app's state written after the app was deleted makes its folder again, with the state alone in it. The next app made under that name begins with the old one's state. It needs a write that is late: one already under way as the app is deleted, or its window closed after a sync took the app away. Read from the code. | `app/core/src/jvmMain/.../core/world/apps/AppStore.kt:99-102`; called at `neue/world/apps/WorldApps.kt:369`, `:377` | Open in Kotlin. Rust refuses the write |
+| | Stop does nothing to an instrument that is running in a World: it runs to its end, and nothing else can run until then. Read from the code. | `neue/world/Worlds.kt:638-669` | Open in Kotlin. Rust gives it up at once |
+| | A page of a file in the World's Browser, and a document in its Library, go on showing the old text after the file was changed. Leaving the tab and coming back mends the first. Read from the code. | `neue/world/browser/BrowserPages.kt` (`FilePage`), `neue/world/library/WorldLibrary.kt` | Open in Kotlin. Rust reads both again |
+| | Letters typed quickly into a line an app of Ai's follows are lost, when its answer to an earlier one arrives after them. Read from the code. | `neue/world/apps/AppWindow.kt` (`AppInput`) | Open in both |

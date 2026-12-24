@@ -10,7 +10,7 @@ use neue_core::world::desk::desk_model::{DeskOp, Edge};
 use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
 use neue_core::world::desk::snap_zones;
 
-use super::{AVATAR, DESKTOP, EDGE, FILE, ICON, ROW, TITLE, desktop, files, phone};
+use super::{AVATAR, DESKTOP, EDGE, FILE, ICON, ROW, TITLE, desktop, files, phone, tabs};
 use crate::desk::Outcome;
 use crate::fingers::{LONG_PRESS_MS, SLOP_DP};
 use crate::shell::{App, Drawn};
@@ -42,6 +42,8 @@ enum On {
     Dock,
     /// The figure of an amount in an app's window, scrubbed.
     Amount(String),
+    /// A picture of a tab, among the others.
+    Picture(String),
     /// Anything else of the page's.
     Nothing,
 }
@@ -60,6 +62,13 @@ struct Press {
     dragging: bool,
 }
 
+/// The picture of a tab under a hand: which, where it stood in its window, in pixels, and how far it has come, dp.
+pub(super) struct Carried<'a> {
+    pub id: &'a str,
+    pub from: (f32, f32),
+    pub by: (f32, f32),
+}
+
 /// The page's hands.
 #[derive(Default)]
 pub(super) struct Hands {
@@ -72,6 +81,9 @@ pub(super) struct Hands {
     pub snap: Option<DeskRect>,
     /// The last click: on what, when and where.
     clicked: Option<(String, i64, (f32, f32))>,
+    /// Where the pictures of the tabs stood as one was taken up, and the corner of the window they are in.
+    pictures: Vec<(String, [f32; 4])>,
+    pictures_in: (f32, f32),
 }
 
 /// The page's corner in the window and the pixels to a dp.
@@ -101,6 +113,15 @@ impl Hands {
     /// The same of an icon.
     pub(super) fn icon_drag(&self, app: &str) -> (f32, f32) {
         self.dragged(&On::Icon(app.to_string()))
+    }
+
+    /// The picture of a tab that is carried.
+    pub(super) fn picture(&self) -> Option<Carried<'_>> {
+        let p = self.press.as_ref().filter(|p| p.dragging)?;
+        let On::Picture(id) = &p.on else { return None };
+        let (_, r) = self.pictures.iter().find(|(there, _)| there == id)?;
+        let from = (r[0] - self.pictures_in.0, r[1] - self.pictures_in.1);
+        Some(Carried { id, from, by: self.by })
     }
 
     /// The amount a hand is on, and how far across it has scrubbed it, pixels, once it has.
@@ -135,6 +156,13 @@ impl Hands {
             On::Icon(app.into())
         } else if let Some(path) = name.strip_prefix(FILE) {
             On::File(path.into())
+        } else if let Some(id) = name.strip_prefix(tabs::PICTURE) {
+            let all = drawn.placed.presses().into_iter();
+            let all = all.filter_map(|(p, r)| Some((p.name.strip_prefix(tabs::PICTURE)?.to_string(), r)));
+            let window = format!("world:body:{}", BuiltInApp::Browser.id());
+            let window = drawn.placed.targets(&window).first().map_or((0.0, 0.0), |(_, r)| (r[0], r[1]));
+            (self.pictures, self.pictures_in) = (all.collect(), window);
+            On::Picture(id.into())
         } else if name == AVATAR {
             On::Avatar
         } else if let Some(app) = name.strip_prefix(ROW) {
@@ -186,7 +214,7 @@ impl Hands {
             }
             // A finger moves a window by its bar, and Ai; an icon and an edge are the mouse's.
             let drags = match p.on {
-                On::Title(_) | On::Avatar => true,
+                On::Title(_) | On::Avatar | On::Picture(_) => true,
                 On::Icon(_) | On::Edge(..) => p.finger.is_none(),
                 On::Row(_) => {
                     self.slop = slop;
@@ -218,7 +246,7 @@ impl Hands {
                 let full = w.desk.area.full;
                 self.snap = snap_zones::zone(place.point(at), &full).map(|zone| snap_zones::frame(zone, &full));
             }
-            On::Icon(_) => self.by = (self.by.0 + step.0, self.by.1 + step.1),
+            On::Icon(_) | On::Picture(_) => self.by = (self.by.0 + step.0, self.by.1 + step.1),
             On::Edge(app, edge) => {
                 let (dx, dy) = (f64::from(step.0), f64::from(step.1));
                 w.desk.apply(&DeskOp::Resize { app: app.clone(), edge: *edge, dx, dy });
@@ -298,6 +326,7 @@ impl Hands {
             }
             On::File(path) => files::clicked(app, w, path, twice || finger),
             On::Avatar => w.desk.open(&BuiltInApp::Thoughts.app()),
+            On::Picture(id) => w.show_tab(id),
             _ => {}
         }
     }
@@ -322,6 +351,21 @@ impl Hands {
                 w.desk.apply(&DeskOp::MoveIcon { app, col, row });
             }
             On::Avatar => w.desk.avatar.let_go(),
+            On::Picture(id) => {
+                // It takes the place of the one it was let go nearest to, itself among them.
+                let middle = |r: &[f32; 4]| (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+                let stood = &self.pictures;
+                let Some(from) = stood.iter().find(|(there, _)| *there == id).map(|(_, r)| middle(r)) else { return };
+                let let_go = (from.0 + dx * place.density, from.1 + dy * place.density);
+                let far = |r: &[f32; 4]| (middle(r).0 - let_go.0).hypot(middle(r).1 - let_go.1);
+                let near = stood.iter().min_by(|a, b| far(&a.1).total_cmp(&far(&b.1))).map(|(there, _)| there);
+                let to = near.filter(|there| **there != id);
+                let to = to.and_then(|there| w.tabs().tabs.iter().position(|t| t.id == *there));
+                if let Some(to) = to.and_then(|to| i32::try_from(to).ok()) {
+                    let next = w.tabs().move_to(&id, to);
+                    w.set_tabs(next);
+                }
+            }
             _ => {}
         }
     }

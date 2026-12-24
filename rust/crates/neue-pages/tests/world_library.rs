@@ -150,8 +150,8 @@ fn a_document_is_read_from_its_top_and_its_contents_lead_into_it() {
     let heading = |w: &Window, words: &str| {
         let all = w.hands.page.readings();
         let page = w.hands.page.targets(PAGE)[0].1;
-        let inside = |r: &&neue_kit::layout::Reading| r.value == words && (r.exact[0] as f32) < page[2] - 230.0;
-        all.iter().filter(inside).map(|r| r.exact[1] as f32 - page[1]).next()
+        let inside = |r: &&neue_kit::layout::Reading| r.value == words && r.exact[0] < page[2] - 230.0;
+        all.iter().filter(inside).map(|r| r.exact[1] - page[1]).next()
     };
     let down = heading(&w, "Part 10").expect("in sight");
     assert!((20.0..40.0).contains(&down), "{down}: its top, after the room over the page and over a heading");
@@ -194,7 +194,7 @@ fn everything_is_searched_the_shelf_in_view_first_and_a_line_leads_to_its_place(
 #[test]
 fn a_search_stops_at_five_hundred_and_goes_on_when_asked() {
     let mut w = desk(1);
-    let lines: String = (0..1_200).map(|i| format!("- lantern {i}\n")).collect();
+    let lines: String = (0..1_200).map(|i| format!("- lantern {i}")).collect::<Vec<_>>().join("\n");
     put(&w, "ai/decks/d-b.md", lines.as_bytes());
     on(&mut w, |x, app| x.library.search(app, "lantern"));
     found(&mut w);
