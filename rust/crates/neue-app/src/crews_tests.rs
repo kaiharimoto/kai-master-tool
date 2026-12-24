@@ -39,6 +39,11 @@ enum Says {
     Calls(&'static str, &'static str),
 }
 
+/// A thread of the test's own.
+fn begun<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> thread::JoinHandle<T> {
+    thread::Builder::new().name("a test's".into()).spawn(does).expect("a thread")
+}
+
 type Mind = Arc<dyn Fn(&str) -> Says + Send + Sync>;
 
 /// A model of the test's own: each request's body is thought over by `mind`, at once with the others.
@@ -47,10 +52,10 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
     let at = format!("http://{}/v1", door.local_addr().expect("its address"));
     let asked: Arc<Mutex<Vec<String>>> = Arc::default();
     let heard = asked.clone();
-    thread::spawn(move || {
+    begun(move || {
         for who in door.incoming() {
             let (Ok(mut who), mind, heard) = (who, mind.clone(), heard.clone()) else { return };
-            thread::spawn(move || {
+            begun(move || {
                 let (mut said, mut chunk) = (Vec::new(), [0; 4096]);
                 let body = loop {
                     let text = String::from_utf8_lossy(&said).into_owned();
@@ -215,7 +220,7 @@ fn a_swarm_begins_under_its_profile_and_its_writes_wait_for_the_person() {
         _ => Says::Words("Written."),
     });
     let runs = room.runs.clone();
-    let start = thread::spawn(move || runs.start(&form("Learn the lanterns")));
+    let start = begun(move || runs.start(&form("Learn the lanterns")));
     let talk = room.answered();
     start.join().expect("ended").expect("begun");
     assert!(talk.turns[0].text().starts_with("Learn the lanterns\n\n(A swarm run the person started, under '"));
@@ -251,7 +256,7 @@ fn a_swarm_waits_for_no_answer_under_way() {
     room.until("an answer under way", |room| room.host.app.held::<AiState>()?.running().then_some(()));
     let first = room.talk().expect("a conversation").id;
     let runs = room.runs.clone();
-    let start = thread::spawn(move || runs.start(&form("Learn the lanterns")));
+    let start = begun(move || runs.start(&form("Learn the lanterns")));
     room.until("a refusal", |_| start.is_finished().then_some(()));
     assert_eq!(start.join().expect("ended"), Err("Wait for the answer under way.".to_string()));
     assert_eq!(room.answered().id, first, "and the panel stays where it was");
@@ -317,12 +322,12 @@ fn stop_reaches_an_agent_at_work() {
     });
     let waits = [format!("swarm {id}: 1 task at work")];
     assert_eq!(crews::at_work(&room.host.app), waits, "the app is not to be started again now");
-    let begun = Instant::now();
+    let pressed = Instant::now();
     room.press("ai:crew:stop");
     room.until("it stopped", |room| (room.crew(&id).active().count() == 0).then_some(()));
     hands::stops(&mut room.host.app);
     room.until("the answer ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
-    assert!(begun.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", begun.elapsed());
+    assert!(pressed.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", pressed.elapsed());
     assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);
     assert!(crews::at_work(&room.host.app).is_empty());
 }
@@ -340,7 +345,7 @@ fn a_campaign_lives_as_the_person_says() {
     let steps = || vec![RouteStep::new("c", "")];
     let (to, from) = std::sync::mpsc::channel();
     let own = swarm.clone();
-    thread::spawn(move || {
+    begun(move || {
         let _ = to.send(own.start("deck-1", "Lanterns", steps(), steps()));
     });
     room.until("it began", |_| from.try_recv().ok()).expect("begun");
@@ -355,7 +360,7 @@ fn a_campaign_lives_as_the_person_says() {
         [(|s, id| s.pause(id), "paused"), (|s, id| s.go_on(id), "resumed"), (|s, id| s.stop(id), "stopped")];
     for (does, kind) in ways {
         let (own, of) = (swarm.clone(), id.clone());
-        let done = thread::spawn(move || does(&*own, &of));
+        let done = begun(move || does(&*own, &of));
         room.until(kind, |_| done.is_finished().then_some(()));
         done.join().expect("ended").expect("done");
         let said = logs().remove(0).1;

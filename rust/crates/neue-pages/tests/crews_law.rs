@@ -20,7 +20,7 @@ const RUNS: &str = "pages/settings/running.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's Keep and Undo join by the brain's pane.
-const LAW: [(&str, &[&str]); 16] = [
+const LAW: [(&str, &[&str]); 17] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -29,6 +29,8 @@ const LAW: [(&str, &[&str]); 16] = [
     ("engine.confirm(", &[RUNS]),
     ("engine.pause(", &[RUNS]),
     ("engine.delete(", &[RUNS]),
+    // Forget everything, asked on a card of its own.
+    ("engine.forget(", &["ai/memory.rs"]),
     ("swarm.start(", &["ai/swarm/start.rs"]),
     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
     ("swarm.study_line(", &[SWARM]),
@@ -40,12 +42,13 @@ const LAW: [(&str, &[&str]); 16] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 10] = [
+const HOLDS: [&str; 11] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
     "ai/crews/mod.rs",
     "ai/hands.rs",
+    "ai/memory.rs",
     "ai/swarm/journal.rs",
     "ai/swarm/start.rs",
     BLOCK,
