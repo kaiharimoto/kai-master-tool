@@ -15,6 +15,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_pages::art_library::{self, FOLDER, Library, Manners, Told, Ways};
 use neue_pages::builder::{Form, Selection};
+use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{PageId, Waker};
 use neue_pages::{shot, showcase};
@@ -347,6 +348,7 @@ fn an_app_closed_in_the_middle_goes_on_with_what_is_not_here() {
         std::fs::write(folder.join(format!("{FIRST}.jpg")), vec![1; 5_000]).unwrap();
         // Written by an app that is gone; and what is no picture of a card's.
         std::fs::write(folder.join(format!("{}.jpg.writing-1-7", FIRST + 1)), vec![1; 700]).unwrap();
+        std::fs::write(folder.join(format!("{}.jpg.part", FIRST + 2)), vec![1; 700]).unwrap();
         std::fs::write(folder.join("words.txt"), "kept").unwrap();
         std::fs::write(folder.join("x.jpg"), "kept").unwrap();
     });
@@ -509,6 +511,60 @@ fn offline(w: &mut Window) {
     let place = SettingsTopic::ENTRIES.iter().position(|topic| *topic == SettingsTopic::Offline).expect("a topic");
     w.click(&format!("settings:family:{}", SettingsTopic::Offline.family().ordinal()));
     w.click(&format!("settings:topic:{place}"));
+}
+
+#[test]
+fn an_original_of_a_card_on_screen_has_the_window_drawn_again_by_itself() {
+    // One picture of a large pool: no figure changes with it.
+    let mut one = Drawn::over(DESK, |w, server| {
+        let first = w.hands.app.builder.deck.main[0];
+        let alone =
+            |card: &Card| Card { image_url: card.image_url.clone().filter(|_| card.id == first), ..card.clone() };
+        let cards: Vec<Card> = w.hands.app.builder.cards.cards().iter().map(alone).collect();
+        let more = (0..1_000).map(|i| Card { id: CardId(FIRST + 1_000 + i), image_url: None, ..cards[1].clone() });
+        w.hands.app.builder.renew_pool(CardIndex::build(cards.iter().cloned().chain(more).collect()));
+        server.shut(true);
+    });
+    one.settled();
+    let library = Arc::clone(one.library());
+    let id = one.w.hands.app.builder.deck.main[0].0;
+    // The tick as the window has it, with nothing drawn that it does not ask for.
+    let quiet = |one: &mut Drawn| {
+        one.w.hands.clock += 20;
+        let drawn = one.w.hands.dispatch(Input::Tick).redraw;
+        if drawn {
+            one.w.hands.app.faces.settle();
+        }
+        drawn
+    };
+    until("begun", || (one.server.asked().len() == 1).then_some(()));
+    quiet(&mut one);
+    assert!(!quiet(&mut one), "nothing came");
+    let folder = one.w.dir.path().join("data").join(FOLDER);
+    assert!(!folder.join(format!("{id}.jpg")).exists());
+    one.server.shut(false);
+    until("here", || library.has(id).then_some(()));
+    until("drawn from it", || {
+        quiet(&mut one);
+        one.w.hands.app.faces.has_sharp(id).then_some(())
+    });
+}
+
+#[test]
+fn a_card_whose_original_could_not_be_had_is_drawn_from_it_once_it_comes() {
+    let mut one = Drawn::over(DESK, |w, server| {
+        w.hands.app.update_settings(|s| s.hd_art = false);
+        for card in w.hands.app.builder.cards.cards() {
+            server.answers(card.id.0, Answer::Refuses);
+        }
+    });
+    let deck: Vec<i32> = one.w.hands.app.builder.deck.main.iter().map(|id| id.0).collect();
+    one.w.hands.app.faces.pose(deck.clone());
+    one.until("known to be nowhere", |one| one.w.hands.app.faces.all_posed());
+    one.w.hands.app.faces.pose(Vec::new());
+    one.server.kept.lock().unwrap().answers.clear();
+    one.w.hands.app.update_settings(|s| s.hd_art = true);
+    one.until("sharp", |one| deck.iter().all(|id| one.w.hands.app.faces.has_sharp(*id)));
 }
 
 /// The window as it is painted.

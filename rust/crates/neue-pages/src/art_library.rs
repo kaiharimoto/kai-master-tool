@@ -127,6 +127,8 @@ struct State {
     /// When the last request began.
     asked: Option<Instant>,
     fault: Option<&'static str>,
+    /// Those that came to be here since the window last looked.
+    came: Vec<i32>,
     /// Something changed since the window was last told, and whether nobody is there to be.
     news: bool,
     resting: bool,
@@ -150,6 +152,7 @@ impl State {
     fn is_here(&mut self, id: i32) {
         if self.present.insert(id) {
             self.have += self.times.get(&id).copied().unwrap_or(0);
+            self.came.push(id);
         }
         self.news = true;
     }
@@ -244,7 +247,10 @@ impl Library {
         let (mut here, mut bytes) = (Vec::new(), 0_i64);
         for name in self.root.list(FOLDER).unwrap_or_default() {
             let path = format!("{FOLDER}/{name}");
-            if let Some((_, whose)) = name.split_once(".writing-") {
+            if name.ends_with(".part") {
+                // As the Kotlin app writes one, in a folder that was its own.
+                let _ = self.root.remove_file(&path);
+            } else if let Some((_, whose)) = name.split_once(".writing-") {
                 // One half written by an app before this one; this one's own may be on its way in.
                 if !whose.starts_with(&format!("{}-", std::process::id())) {
                     let _ = self.root.remove_file(&path);
@@ -703,16 +709,18 @@ pub(crate) fn hear(app: &mut App, time: i64) -> bool {
             if !awake {
                 return false;
             }
-            let told = {
+            let (told, came) = {
                 let mut state = library.held();
                 (state.news, state.unheard) = (false, false);
-                state.told()
+                (state.told(), std::mem::take(&mut state.came))
             };
             library.woken.notify_all();
             let before = (work_of(&art.told), art.told.clone());
             art.told = told;
-            // The bar's figure, or everything of it where its row stands.
-            before.0 != work_of(&art.told) || (app.page() == PageId::Settings && before.1 != art.told)
+            // One that is on screen (`version`), the bar's figure, or everything of it where its row stands.
+            app.faces.arrived(&came)
+                || before.0 != work_of(&art.told)
+                || (app.page() == PageId::Settings && before.1 != art.told)
         })
 }
 

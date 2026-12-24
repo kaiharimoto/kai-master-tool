@@ -436,6 +436,17 @@ impl Faces {
         self.on.contains(&passcode) || self.beside.contains(&passcode) || self.waited(passcode)
     }
 
+    /// The originals of `came` are on the disk now: one that could not be had before is tried again. Whether any of them is a
+    /// card on screen, or one that something being made waits for.
+    pub(crate) fn arrived(&mut self, came: &[i32]) -> bool {
+        let mut drawn = false;
+        for id in came {
+            self.blurred.remove(id);
+            drawn |= self.on.contains(id) || self.beside.contains(id) || self.waited(*id);
+        }
+        drawn
+    }
+
     /// The decodes the frames since this was last asked have wanted, and the whole of what something being made waits for.
     fn asks_sharp(&mut self) {
         let Some(library) = &self.library else { return };

@@ -57,6 +57,7 @@ the bar and the index, the deck's picture and a guide's files made from the orig
 
 - One that failed is held by the thread that asked for it until its wait is over. In Kotlin another thread may ask for it at once.
 - What is on screen is known before the first picture is taken. Kotlin begins with the pool's first cards.
+- A card drawn large has its original fetched though the setting is off, or the network costs; Kotlin puts it in the queue, which waits.
 
 **Not seen.** The Android part is written and has not been compiled: this session has no SDK. No real server was asked, the disk
 was never full (what the system says of it is held by a test), and nothing was run on Windows or a Mac.
