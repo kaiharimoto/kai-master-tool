@@ -10,7 +10,6 @@ import android.provider.DocumentsContract.Document;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 
-import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -111,18 +110,7 @@ final class Places {
             if (in == null) {
                 throw new IOException("no stream");
             }
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[65536];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                if (out.size() + (long) n > most) {
-                    return null;
-                }
-                out.write(buffer, 0, n);
-            }
-            return out.toByteArray();
-        } catch (OutOfMemoryError e) {
-            return null;
+            return Whole.read(in, most);
         }
     }
 

@@ -764,3 +764,14 @@ decisions are at the top of each section, each with its date (UTC).
 - **`bab2efbeb` did not compile, by the lead's fault** (04:55 to 05:05 UTC): Chessy's slice and the large letters had both changed
   how a text's size is asked, and the merge had no clash to show it. The four calls are as Chessy's builder has them. From now on
   the lead pushes no base before clippy has built every target of it.
+- **The Kotlin job of `rust.yml` may take an hour** (24 December, 05:25 UTC). The patch's run 51511103324 was cut off at that job's own
+  limit of 30 minutes, on a machine 1.6 times slower than the one before: 19 minutes at `b555d87a5`, the same steps not done after
+  30 at `ee28050cb`, and no test had failed. It was started again, which the rule on re-runs did not foresee: nothing had been
+  judged yet, so no answer was thrown away. The longer limit changes no test.
+- **What the batch's checks said** (24 December, 05:33 UTC). At `32d569900`, on this machine: every Rust test of the workspace passed
+  but one law, whose list did not name four files of Chessy's (named at `437609614`, and it passes); all lanes 0 differing, "negative
+  controls: 1160 of 1160 changed folders and 2122507 of 2122507 changed answers noticed". At `efe9e6d6a`, Kotlin's own answers and
+  `:neue`'s laws passed. At `497df0fdd`: fmt and clippy over every target clean. Not run here: Windows, the Macs, Android and the
+  browser build, which are CI's. The batch goes on as the other sessions' base first, and to CI once Android's lint is mended.
+- **The failed walk of 51502680801 was the walk's own fault, mended since.** It ran at `d37d78bae`, before `c3fe6234f` taught the walk to
+  put away the card a phone's tap opens.

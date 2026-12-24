@@ -409,9 +409,10 @@ class RemoteServer(
         while (true) {
             val line = try {
                 lineOf(reader, RemoteMessages.MOST) ?: return
-            } catch (e: SocketTimeoutException) {
-                if (quietMs() < idleMs) continue
-                return
+            } catch (e: Silent) {
+                // Words cut off half way are no silence, and a phone let go of is kept no longer.
+                if (e.begun || quietMs() >= idleMs || synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
+                continue
             }
             // Revoked while connected: nothing more is read from it.
             if (synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
@@ -476,13 +477,16 @@ class RemoteServer(
         fun lineOf(r: Reader, most: Int): String? {
             val b = StringBuilder()
             while (true) {
-                val c = r.read()
+                val c = try { r.read() } catch (e: SocketTimeoutException) { throw Silent(begun = b.isNotEmpty(), e) }
                 if (c < 0) return if (b.isEmpty()) null else b.toString()
                 if (c == '\n'.code) return b.toString()
                 if (b.length >= most) throw IOException("a line past $most characters")
                 b.append(c.toChar())
             }
         }
+
+        /** Nothing came for as long as the socket waits: [begun] when a line had been. */
+        class Silent(val begun: Boolean, cause: SocketTimeoutException) : IOException(cause)
 
         val PROTOCOLS = listOf("TLSv1.3", "TLSv1.2")
 

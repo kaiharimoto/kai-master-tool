@@ -35,7 +35,6 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -97,6 +96,8 @@ public final class NeueActivity extends GameActivity {
     static final int NO_CAMERA = 2;
     static final int NOT_FOUND = 3;
     static final int FAILED = 4;
+    /** A file larger than its kind may be ({@link Rust#most}), or than this device can hold. */
+    static final int TOO_LARGE = 5;
 
     /** What a debug build's walk provokes ({@code src/panics.rs}'s {@code Provoked}). */
     private static final int PANIC = 1;
@@ -480,13 +481,19 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(what, CANCELLED, "", "");
             return;
         }
-        byte[] bytes = bytes(uri);
-        if (bytes == null) {
+        try {
+            byte[] bytes = bytes(uri, Rust.most(false));
+            if (bytes == null) {
+                Rust.answered(what, TOO_LARGE, "", "");
+                return;
+            }
+            String name = displayName(uri);
+            Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+        } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
-            return;
+        } catch (OutOfMemoryError e) {
+            Rust.answered(what, TOO_LARGE, "", "");
         }
-        String name = displayName(uri);
-        Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
     }
 
     /** The folder the picker granted, the app's to read and write after a restart ({@code pickTree}); none, put away. */
@@ -511,9 +518,19 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(SCAN_PICTURE, CANCELLED, "", "");
             return;
         }
-        byte[] bytes = bytes(uri);
-        List<String> texts = bytes != null ? Codes.inPicture(bytes) : java.util.Collections.emptyList();
-        Say.line(ASK, "picture: " + (bytes != null ? bytes.length : 0) + " bytes, " + texts.size() + " codes in it");
+        byte[] bytes;
+        try {
+            bytes = bytes(uri, Rust.most(true));
+        } catch (IOException e) {
+            Rust.answered(SCAN_PICTURE, FAILED, "", "the picture could not be read");
+            return;
+        }
+        if (bytes == null) {
+            Rust.answered(SCAN_PICTURE, TOO_LARGE, "", "");
+            return;
+        }
+        List<String> texts = Codes.inPicture(bytes);
+        Say.line(ASK, "picture: " + bytes.length + " bytes, " + texts.size() + " codes in it");
         if (texts.isEmpty()) {
             Rust.answered(SCAN_PICTURE, NOT_FOUND, "", "");
         } else {
@@ -537,8 +554,15 @@ public final class NeueActivity extends GameActivity {
     }
 
     private String keptExport() {
-        byte[] kept = exportFile().isFile() ? bytes(Uri.fromFile(exportFile())) : null;
-        return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
+        if (!exportFile().isFile()) {
+            return null;
+        }
+        try {
+            byte[] kept = bytes(Uri.fromFile(exportFile()), Long.MAX_VALUE);
+            return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** The export written where the picker answered; none, put away. */
@@ -599,20 +623,16 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    private byte[] bytes(Uri uri) {
+    /** What {@code uri} holds; null where that is more than {@code most} bytes, or than this device can hold. */
+    private byte[] bytes(Uri uri, long most) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {
-                return null;
+                throw new IOException("no stream");
             }
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                out.write(buffer, 0, n);
-            }
-            return out.toByteArray();
-        } catch (Exception e) {
-            return null;
+            return Whole.read(in, most);
+        } catch (RuntimeException e) {
+            // A provider that refuses, or that failed inside.
+            throw new IOException(e);
         }
     }
 
