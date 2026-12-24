@@ -260,3 +260,4 @@ security session's.
 - **Installs**, run 51520575117: Windows green; macos-arm64 cancelled, GitHub gave it no runner, so it needs a re-run; macos-x64 building.
 - **06:32 UTC.** `rust-work/r67c` at `2b416fb1e`: not yet. Its `tools/` is as at `69bacb48d`; its builder had not read the messages,
   has told the lead so and is mending. With the next hash: the six points, and `tests/common/hands.rs`, where it loosened a check on scroll positions.
+- **06:36 UTC.** `4b52b582e` on `hunt/ai` (the site in Rust, B426 and B678): yes, sent to its builder. The site's 12 tests and the law's 4 pass at `9f22116aa`.
