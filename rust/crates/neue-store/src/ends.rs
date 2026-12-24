@@ -115,6 +115,15 @@ fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
     assert_eq!(all.keys().find(half), None, "{at}");
 }
 
+/// What Kotlin agreed with its place before the switch, and what was agreed after it, with a library set aside in between.
+const KEPT_AGREED: [(&str, &[u8]); 2] = [("sync/place.txt", b"folder:kept"), ("sync/state.json", b"{\"kept\":1}")];
+const SINCE: [(&str, &[u8]); 4] = [
+    ("sync/aside.txt", b"made-up"),
+    ("sync/library.txt", b"mark"),
+    ("sync/place.txt", b"folder:since"),
+    ("sync/state.json", b"{\"since\":1}"),
+];
+
 /// What a person has: all but `backups`.
 fn data(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     everything(folder).into_iter().filter(|(path, _)| !path.starts_with("backups")).collect()
@@ -182,6 +191,9 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
         drop(library);
         put(folder, "ai/decks/d1.md", b"- written since\n");
         put(folder, "ai/decks/d2.md", b"- made since\n");
+        for (name, bytes) in SINCE {
+            put(folder, name, bytes);
+        }
         start::ask_back(&root, "backups/before-1.3.3").expect("asked");
     };
     // What stood here is in its place or set aside, at every moment.
@@ -190,12 +202,29 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
         assert!(all.values().any(|bytes| bytes == b"- written since\n"), "{at}: what stood here is lost");
         assert_eq!(all[Path::new("ai/decks/d2.md")], b"- made since\n", "{at}");
         assert!(folder.join(DATABASE).exists(), "{at}: no library");
+        // What was agreed since never lies beside the older library: its decks would be deleted everywhere.
+        let place = all.get(Path::new("sync/place.txt")).map(Vec::as_slice);
+        let older = decks_of(&folder.join(DATABASE)) == ["First"];
+        assert!(place != Some(b"folder:since") || !older, "{at}: the older library has the newer agreement");
+        let whole = |of: &[(&str, &[u8])]| {
+            of.iter().all(|(name, bytes)| all.get(Path::new(name)).is_some_and(|is| is == bytes))
+        };
+        assert!(place.is_none() || whole(if older { &KEPT_AGREED } else { &SINCE }), "{at}: half an agreement");
     };
-    for times in [1, 2] {
+    // Somebody who synced before the switch, and somebody who first did after it.
+    for (times, synced) in [(1, true), (2, true), (1, false), (2, false)] {
+        let made = |folder: &Path| {
+            if synced {
+                KEPT_AGREED.iter().for_each(|(name, bytes)| put(folder, name, bytes));
+            }
+            made(folder);
+        };
         at_every_moment(times, made, somewhere, |folder, at| {
             somewhere(folder, at);
             let all = everything(folder);
             tidy(&all, at);
+            let agreed = all.keys().filter(|path| path.starts_with("sync")).count();
+            assert_eq!(agreed, if synced { KEPT_AGREED.len() } else { 0 }, "{at}: what was agreed");
             assert_eq!(decks_of(&folder.join(DATABASE)), ["First"], "{at}");
             assert_eq!(all[Path::new("ai/decks/d1.md")], b"- a made-up note\n", "{at}");
             let replaced = |path: &&PathBuf| path.to_string_lossy().contains("replaced") && path.ends_with(DATABASE);

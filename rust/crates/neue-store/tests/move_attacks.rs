@@ -243,6 +243,9 @@ fn a_way_back_refused_in_the_middle_is_undone() {
     drop(db);
     put(dir.path(), "ai/decks/f0.md", b"since");
     fs::remove_file(dir.path().join("ai/decks/f1.md")).expect("removed");
+    // What was agreed with a place since is taken out before the library goes in, and has to come back too.
+    put(dir.path(), "sync/state.json", b"{}");
+    put(dir.path(), "sync/place.txt", b"folder:made-up");
     // A folder where SQLite's third file goes cannot be removed as a file.
     put(dir.path(), &format!("{}-shm/inside", check::DATABASE), b"in the way");
     let own = |all: BTreeMap<PathBuf, Vec<u8>>| {
