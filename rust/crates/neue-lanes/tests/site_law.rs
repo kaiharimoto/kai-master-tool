@@ -18,6 +18,8 @@ const REACHES: &[&str] =
 /// down, the lane that asks it and that lane's lists, and the memory guard's test, which waits for a made-up site taken down.
 /// Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
+    // What the memory guard waits for, a guide on its way up among it.
+    "neue-host/tests/waits.rs",
     "neue-core/src/site/mod.rs",
     "neue-core/src/site/git_blob.rs",
     "neue-core/src/site/site_commit.rs",

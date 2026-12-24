@@ -13,6 +13,7 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::lab::lab_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::tool_spec::{self, ToolSpec};
@@ -97,6 +98,9 @@ pub(super) struct Judged {
     /// The guide's book as `reader_guide` read and left it, when that is reviewed.
     pub book: Option<BookWrite>,
 }
+
+/// The tools an agent's report comes back through: what the agent read from outside comes with it.
+const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
@@ -195,6 +199,11 @@ impl Host {
 
     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
         let name = spec.name.as_str();
+        // A run of the lab reads the app by its handlers as they are: the lab offered it what it may ask.
+        if j.caller.lab {
+            let reads = lab_tools::PASS_THROUGH.contains(&name);
+            return if reads { Next::Step(self.dispatched(app, j)) } else { no(lab_tools::NOT_HERE) };
+        }
         // Claude at the person's desk, answered as the person: no card, the tiers read as Allow, every handler's own refusal
         // held. For the one call it was made for.
         if j.caller.operator.as_ref().is_some_and(|o| o.own) {
@@ -571,7 +580,7 @@ impl Host {
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
             Some(Read::Outside(taint::source(name, &j.input)))
-        } else if matches!(name, "agent_wait" | "agent_inbox" | "consult") {
+        } else if REPORTS.contains(&name) {
             Some(Read::Reports)
         } else {
             None
@@ -707,7 +716,7 @@ pub(super) fn held_now(on: &AiConnection, prefs: &AiPrefs) -> AiConnection {
 }
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show.
-pub(super) fn scope(app: &mut App) -> Option<MemoryScope> {
+pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     let page = app.page();
     // On Prep, the web in view is the event's field.
     let field = if page == PageId::Prep {

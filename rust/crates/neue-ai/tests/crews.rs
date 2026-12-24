@@ -16,7 +16,7 @@ use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::study_crew;
 use neue_ai::remote::on_desk::Begins;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
-use neue_core::ai::chat::{self, ChatTurn, Part, Role, ToolResult};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::{self, TaskState};
@@ -149,6 +149,11 @@ fn turns(text: &str) -> Vec<ChatTurn> {
 
 /// What a killed run leaves: its log, with the task begun and never ended, and its transcript.
 fn killed(room: &Room, conversation: &str, transcript: &str) {
+    killed_on(room, "c-made", conversation, transcript);
+}
+
+/// The same, its task on the connection `on`.
+fn killed_on(room: &Room, on: &str, conversation: &str, transcript: &str) {
     let spawned = CrewEntry {
         seq: 1,
         to: ROOT.into(),
@@ -156,7 +161,7 @@ fn killed(room: &Room, conversation: &str, transcript: &str) {
         role: Some("scout".into()),
         parent: Some(ROOT.into()),
         steps: Some(12),
-        lane: Some("api:c-made".into()),
+        lane: Some(format!("api:{on}")),
         ..CrewEntry::new(1_000, "t1", crew_log::SPAWNED)
     };
     let started = CrewEntry { seq: 2, ..CrewEntry::new(1_001, "t1", crew_log::STARTED) };
@@ -213,6 +218,68 @@ fn a_stopped_scout_goes_on_from_its_transcript_and_never_repeats_a_call() {
     let after = turns(&room.read("s-res/t1/session.json").expect("kept"));
     let ids: Vec<&str> = after.iter().flat_map(ChatTurn::tool_uses).map(|c| c.id.as_str()).collect();
     assert_eq!(ids, ["r1", "r2", "r3"], "each call asked once");
+}
+
+/// `aTaskTakenUpAgainKeepsTheLimitItsSwarmBeganOn`: judged as it was, by its route's limit and by that of the connection its
+/// conversation is held on.
+#[test]
+fn a_task_taken_up_again_keeps_the_limit_its_swarm_began_on() {
+    for (limit, open) in [(OFF, false), (ALLOW, true)] {
+        let room = Room::new();
+        let panel = AiConnection {
+            ceiling: TierCeiling { outward: limit.into(), ..connection("c-p").ceiling },
+            ..connection("c-p")
+        };
+        {
+            let mut prefs = held(&room.desk.prefs);
+            prefs.connections = vec![panel, connection("c-r")];
+            prefs.tiers.outward = ALLOW.into();
+        }
+        held(&room.desk.sessions).push(AiSession { connection: Some("c-p".into()), ..AiSession::new("s-again") });
+        let offered: Arc<Mutex<Vec<(bool, bool)>>> = Arc::default();
+        let o = offered.clone();
+        room.mind(move |_, request, _| {
+            let web = request.tools.iter().any(|t| t.name == "web_search" || t.name == "web_fetch");
+            o.lock().expect("held").push((web, request.server_web));
+            vec![answers("Report")]
+        });
+        killed_on(&room, "c-r", "s-again", &write(&[ChatTurn::user("read three", None, 0, Vec::new())]));
+        room.crews.restore("s-again");
+        assert_eq!(room.crews.resume("s-again", "t1"), None);
+        let crew = room.crews.of("s-again");
+        let view = crew.wait(&["t1".into()], true, 30_000, None, &Stop::new()).expect("over").remove(0);
+        assert_eq!(view.state, TaskState::Done, "{}", view.why);
+        let offered = offered.lock().expect("held").clone();
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].0 || offered[0].1, open, "outward {limit}: {offered:?}");
+    }
+}
+
+/// `aNoteWrittenWhileItsReaderWaitsIsHandedOver`: read once, and never lost.
+#[test]
+fn a_note_written_while_its_reader_waits_is_handed_over() {
+    let room = Room::new();
+    room.mind(|_, request, _| {
+        vec![if answered(request).is_empty() {
+            let note = call("n", "agent_send", &[("to", "root"), ("text", "Which of the two lists?")]);
+            round(vec![note], used(10, 10, None))
+        } else {
+            answers("Read the first.")
+        }]
+    });
+    let crews = room.crews.clone();
+    room.hand(move |call, run| {
+        let text = neue_core::ai::tool_spec::string(&call.input, "text").expect("words");
+        assert_eq!(crews.of("s-note").send(&run.task, ROOT, text), None);
+        Ok(ToolResult::new(&call.id, &call.name, "Sent to root."))
+    });
+    room.crews.begin("s-note", &preset(run_profile::LOOK_ONLY)).expect("begun");
+    assert!(!room.tool("s-note", "agent_spawn", r#"{"role":"scout","brief":"read"}"#).is_error);
+    let waited = room.tool("s-note", "agent_wait", r#"{"seconds":60}"#).content;
+    let (report, note) = waited.split_once("Read the first.").expect("its report");
+    assert!(!report.contains("Which of the two lists?") && note.contains("note from t1: Which of the two lists?"));
+    assert!(waited.matches("<untrusted").count() >= 2, "in an envelope of its own: {waited}");
+    assert_eq!(room.tool("s-note", "agent_inbox", "{}").content, "No new messages.", "and once");
 }
 
 /// `aTaskWhoseConnectionIsGoneStaysStopped`.
@@ -462,7 +529,34 @@ fn a_study_as_a_crew_runs_past_the_stall_watch_and_a_stop_is_never_success() {
     });
     until("under way", || began.load(Ordering::SeqCst));
     room.crews.of(&study_crew("course-L")).cancel_all();
-    assert_eq!(studying.join().expect("over"), Studied::Stopped);
+    let from_its_crew = "The study was stopped from its swarm.".to_string();
+    assert_eq!(studying.join().expect("over"), Studied::Failed(from_its_crew));
+}
+
+/// What its crew ended it for is said as the crew's doing, and what it broke off for itself in its own words.
+#[test]
+fn a_study_its_crew_ended_is_not_said_to_have_failed_by_itself() {
+    let room = Room::new();
+    room.crews.bound(CrewBounds { stall_ms: 200, ..CrewBounds::default() });
+    let (began, over) = (Arc::new(AtomicBool::new(false)), Stop::new());
+    let (crews, b, o) = (room.crews.clone(), began.clone(), over.clone());
+    let studies = move |by: &CrewRun| {
+        b.store(true, Ordering::SeqCst);
+        while !o.stopped() && !by.stop.wait(Duration::from_millis(3)) {}
+        Err("logged out".to_string())
+    };
+    let first = thread::spawn(move || {
+        let of = ("course-A", &study_claims::profile("d-a", "course-A"));
+        crews.study_task(of, study_claims::study("d-a"), "Study A", studies, &Stop::new())
+    });
+    until("the first has the browser", || began.load(Ordering::SeqCst));
+    // The second waits for the browser, does nothing, and its crew's watch ends it.
+    let of = ("course-B", &study_claims::profile("d-b", "course-B"));
+    let never = |_: &CrewRun| panic!("it has no browser");
+    let ended = room.crews.study_task(of, study_claims::study("d-b"), "Study B", never, &Stop::new());
+    assert!(matches!(&ended, Studied::Failed(why) if why.starts_with("The study's swarm ended it: ")), "{ended:?}");
+    over.stop();
+    assert_eq!(first.join().expect("over"), Studied::Failed("logged out".into()));
 }
 
 /// `aCrewsQuestionIsAskedAsItsProfileSaysOnEveryPath`.

@@ -53,7 +53,9 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     if over_table.is_some() && !asked && waiting.is_none() {
         return None;
     }
-    let them = duels.net.them();
+    // In a Lounge room the table is named for the room, and whoever asks is the other seat's player.
+    let other = duels.state().filter(|_| duels.in_room()).and_then(|s| s.seats.get(usize::from(me == 0)));
+    let them = other.map_or_else(|| duels.net.them(), |seat| seat.name.as_str());
     let plain = ActionStyle::default;
     let primary = || ActionStyle { primary: true, ..ActionStyle::default() };
     let status = duels.net.status.as_deref().unwrap_or_default();

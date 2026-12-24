@@ -4,8 +4,9 @@
 use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
@@ -84,6 +85,8 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
+    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
     /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
@@ -95,6 +98,9 @@ pub struct App {
     pub holding: Holding,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
+    /// Whether this is the Lounge's page in a friend's browser ([`crate::lounge::guest`]): one page, its bar its own, and no
+    /// keys but the duel's.
+    pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
@@ -142,6 +148,9 @@ pub struct App {
     pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
+    /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
+    /// save of the person's never write over each other.
+    pub books: BookLock,
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
     /// turned from.
     pub(crate) taking: Option<Takes>,
@@ -193,6 +202,18 @@ pub(crate) struct Own {
     pub zen: Zen,
 }
 
+/// One writer of guide books at a time, on any thread (`BookLocks`).
+#[derive(Debug, Clone, Default)]
+pub struct BookLock(Arc<Mutex<()>>);
+
+impl BookLock {
+    /// `step`, while nobody else writes one.
+    pub fn with<R>(&self, step: impl FnOnce() -> R) -> R {
+        let _held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        step()
+    }
+}
+
 impl App {
     /// What is this window's own put away in `other`, and the other window's in its place.
     pub(crate) fn swap_own(&mut self, other: &mut Own) {
@@ -234,11 +255,14 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            models: None,
             folder: None,
             unread: RefCell::default(),
+            books: BookLock::default(),
             shares: false,
             dropping: false,
             holding: Holding::default(),
+            guest: false,
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
@@ -452,6 +476,9 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let ruled = rules::follow(self);
         let read = field::follow(self);
@@ -491,6 +518,9 @@ impl App {
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
     /// take, else the card's that is read; a deck's file is the builder's next deck.
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.dropping = false;
         if own_art::is_picture(bytes) {
             // Ai's panel takes it where it stands open: its head says so while one is carried over the window.

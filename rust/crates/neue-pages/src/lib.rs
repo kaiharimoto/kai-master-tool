@@ -47,12 +47,17 @@
 //! - [`tools`]: what each of Ai's tools does in the app, and whether it may (`ai/AiHost.kt` and its groups).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
+/// Whether this build is the Lounge's page in a friend's browser and nothing more (docs/rust/LOUNGE-PAGE.md). What a guest never
+/// comes to asks this first, where it would begin, so none of it is in what they fetch.
+pub(crate) const GUESTS_ALONE: bool = cfg!(target_family = "wasm");
+
 pub mod ai;
 pub mod ai_face;
 pub mod art_crop;
 pub mod assistant;
 pub mod backups;
 pub mod banlists;
+pub mod brain_work;
 pub mod builder;
 mod card_back;
 mod card_menu;
@@ -71,6 +76,7 @@ pub mod dock;
 pub mod drafting;
 pub mod edits;
 pub mod effects;
+pub mod eval_pictures;
 pub mod faces;
 pub mod field;
 pub mod filters;
@@ -84,11 +90,13 @@ pub mod imports;
 pub mod inspector;
 pub mod installers;
 mod kept_pages;
+pub mod lab;
 mod lean;
 pub mod legality;
 pub mod library;
 pub mod light;
 pub mod lists;
+pub mod lounge;
 pub mod markers;
 pub mod menus;
 pub mod motion;
@@ -101,7 +109,8 @@ pub mod panes;
 mod parts;
 pub mod phone;
 pub mod phone_preview;
-mod playbooks;
+pub mod playbook_series;
+pub mod playbooks;
 pub mod prep;
 pub mod present;
 pub mod qr;
@@ -111,6 +120,7 @@ pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
 pub mod scene;
+pub mod seminars;
 pub mod sets;
 pub mod shell;
 pub mod shootout;
@@ -121,6 +131,7 @@ pub mod slides;
 pub mod sound;
 pub mod start;
 pub mod studio;
+pub mod study;
 pub mod sync;
 pub mod tools;
 pub mod tournaments;

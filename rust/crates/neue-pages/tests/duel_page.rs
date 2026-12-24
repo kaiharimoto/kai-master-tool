@@ -5,7 +5,7 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
@@ -82,6 +82,34 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
         let game = t.duel().game.as_ref().expect("a duel");
         let names: Vec<&str> = game.header.seats.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, named);
+    }
+}
+
+/// Another duel dealt over one for two stands where it was dealt at once, with nobody's hand on the mouse to have it drawn.
+#[test]
+fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+    let mut hands = Vec::new();
+    for deal in 0..4 {
+        t.click("duel:bar:new");
+        for seat in ["duel:setup:mine", "duel:setup:theirs"] {
+            t.click(seat);
+            t.choose("Made-up One");
+        }
+        // Pressed with a finger: no pointer is left over the table for it to be drawn again under.
+        t.window.tap("duel:setup:deal");
+        let hand = t.duel().game.as_ref().expect("a duel").state.seats[0].hand.clone();
+        assert!(!hands.contains(&hand), "another hand each time");
+        hands.push(hand.clone());
+        let places = |t: &Table| -> Vec<[f32; 4]> {
+            let of = |uid: &i32| t.window.hands.page.whole(&format!("duel:card:{uid}")).expect("the card");
+            hand.iter().map(of).collect()
+        };
+        let drawn = places(&t);
+        t.pass(1_000);
+        t.window.hands.lay_out();
+        assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
     }
 }
 
@@ -267,6 +295,26 @@ fn conceding_is_asked_first_and_ends_the_duel() {
     assert!(t.window.says("New duel starts another; Undo takes it back."));
     t.click("duel:bar:undo");
     assert!(t.state().conceded.is_none() && !t.window.mentions("Sam wins"));
+}
+
+/// Who won, and what comes after, stand over the table's top edge and leave the table in sight, however narrow it is.
+#[test]
+fn a_duel_that_has_ended_leaves_its_table_in_sight_on_a_phone() {
+    for wide in [720, 822, 960] {
+        let mut t = Table::new(Form::Phone { tall: true }, (wide, 1600), 2.0);
+        t.duels(|d, app| d.do_one(app, DuelAction::Concede(Concede { seat: 0 })));
+        t.window.settled();
+        let page = t.window.hands.page.said();
+        let tall = |words: &str| {
+            let all = page.all();
+            let said =
+                all.iter().find(|said| said.name.contains(words)).unwrap_or_else(|| panic!("{:?}", t.window.said()));
+            said.at[3] - said.at[1]
+        };
+        // Two lines of twenty at the most.
+        let both = [tall("wins the duel"), tall("New duel starts another")];
+        assert!(both.iter().all(|tall| *tall <= 80.0), "{wide}: {both:?}");
+    }
 }
 
 // ---- the log

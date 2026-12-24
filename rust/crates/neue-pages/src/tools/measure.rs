@@ -39,7 +39,7 @@ use crate::work::Asked;
 
 /// What entries were found to be: the words said of each, and the records to keep.
 #[derive(Default)]
-pub(super) struct Measured {
+pub(crate) struct Measured {
     pub said: Vec<String>,
     pub records: Vec<BrainCheck>,
 }
@@ -58,7 +58,7 @@ impl Measured {
     }
 }
 
-pub(super) fn record(p: &Play, kind: &str, on: &str, state: BrainState, why: String) -> BrainCheck {
+pub(crate) fn record(p: &Play, kind: &str, on: &str, state: BrainState, why: String) -> BrainCheck {
     BrainCheck {
         item: format!("p:{}", p.id),
         kind: kind.into(),
@@ -76,7 +76,7 @@ pub(super) fn record(p: &Play, kind: &str, on: &str, state: BrainState, why: Str
 }
 
 /// What entries are measured with, handed to the thread.
-pub(super) struct Bench {
+pub(crate) struct Bench {
     pub root: Option<DataRoot>,
     /// The deck by its id, its cards, and those as the goldfish takes them; none when no deck of that id is kept.
     pub id: String,
@@ -321,7 +321,7 @@ fn boards(text: &str) -> Option<BoardLibrary> {
 }
 
 /// The person's kept replays, by their ids.
-pub(super) fn replays(root: Option<&DataRoot>) -> Vec<(String, DuelRecord)> {
+pub(crate) fn replays(root: Option<&DataRoot>) -> Vec<(String, DuelRecord)> {
     let Some(root) = root else { return Vec::new() };
     let mut names = root.list("duel/replays").unwrap_or_default();
     names.sort();

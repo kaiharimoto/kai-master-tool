@@ -769,6 +769,9 @@ impl Zen {
 
     /// When it next wants a tick at `time`; none while nothing of it moves.
     pub(crate) fn wakes(app: &App, page: PageId, time: i64) -> Option<i64> {
+        if crate::GUESTS_ALONE {
+            return None;
+        }
         let zen = &app.zen;
         let floats = zen.layer.deep.get() > 0.0 && Self::may_float(app, time);
         if zen.moving() || floats || zen.dreamt.is_some() || !zen.dream.settled() {
@@ -784,6 +787,9 @@ impl Zen {
 
 /// A tick at `time`. Whether the page is to be laid out again: a phase came or went. What only moves is painted again.
 pub(crate) fn tick(app: &mut App, page: PageId, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let mut zen = std::mem::take(&mut app.zen);
     let was = (zen.phase, zen.layer.groups.get(), zen.layer.deep.get() > 0.0);
     let (may, auto) = (eligible(app, page), by_itself(app));
@@ -1144,6 +1150,9 @@ fn row(kit: &Kit, app: &App) -> Node {
 
 /// What zen puts over the whole window: the box being dragged, and the corner's buttons.
 pub(crate) fn over(kit: &Kit, app: &App) -> Vec<Node> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     let zen = &app.zen;
     if !zen.stands() {
         return Vec::new();

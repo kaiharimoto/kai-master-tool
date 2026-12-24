@@ -12,6 +12,7 @@ use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
+use neue_store::start::{self, Began};
 use neue_store::{check, decks, prefs, schema};
 use rusqlite::Connection;
 
@@ -327,9 +328,9 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
         let database = home(dir.path(), version);
         let before = everything(dir.path());
         let kept = adopt::keep(dir.path(), "1.3.0", NOW).unwrap_or_else(|why| panic!("version {version}: {why:?}"));
-        assert!(kept.place.starts_with(adopt::KEPT), "{}", kept.place);
-        assert_eq!((kept.version, name_in(&kept.held)), (version, "Made up"));
-        let copy = dir.path().join(&kept.place).join(check::DATABASE);
+        assert!(kept.copy.place.starts_with(adopt::KEPT), "{}", kept.copy.place);
+        assert_eq!((kept.copy.version, name_in(&kept.copy.held)), (version, "Made up"));
+        let copy = dir.path().join(&kept.copy.place).join(check::DATABASE);
         assert_eq!(fs::read(&copy).expect("kept"), before[&database], "byte for byte");
         drop(kept);
         let mut after = everything(dir.path());
@@ -337,7 +338,7 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
         assert_eq!(after, before, "nothing else changed");
 
         // Started again with nothing changed, it is the same copy.
-        let again = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").place;
+        let again = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").copy.place;
         assert_eq!(again, format!("{}1.3.0", adopt::KEPT));
 
         // The app before this one is used again, then this one: that is kept too, and the first stays as it was.
@@ -346,11 +347,14 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
         drop(app);
         for _ in 0..2 {
             let later = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
-            assert_eq!((later.place, name_in(&later.held)), (format!("{}1.3.0-2", adopt::KEPT), "Later"));
+            assert_eq!(
+                (later.copy.place.clone(), name_in(&later.copy.held)),
+                (format!("{}1.3.0-2", adopt::KEPT), "Later")
+            );
         }
         assert_eq!(fs::read(&copy).expect("kept"), before[&database], "the first as it was");
         assert_eq!(fs::read_dir(dir.path().join("backups")).expect("kept").count(), 2);
-        assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.1", NOW).expect("kept").held), "Later");
+        assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.1", NOW).expect("kept").copy.held), "Later");
     }
 }
 
@@ -417,8 +421,8 @@ fn a_write_that_was_cut_off_is_settled_on_the_copy_and_never_on_the_original() {
         assert!(fs::metadata(&journal).is_ok_and(|meta| meta.len() > 0), "{beside}");
         let before = everything(dir.path());
         let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
-        assert_eq!(name_in(&kept.held), name, "{beside}");
-        assert!(!kept.held.prefs.iter().any(|(_, value)| value == "half"), "{beside}");
+        assert_eq!(name_in(&kept.copy.held), name, "{beside}");
+        assert!(!kept.copy.held.prefs.iter().any(|(_, value)| value == "half"), "{beside}");
         let after = everything(dir.path());
         assert!(
             before.iter().all(|(path, bytes)| after.get(path) == Some(bytes)),
@@ -555,10 +559,11 @@ fn a_copy_that_was_cut_off_is_begun_again() {
     put(dir.path(), &format!("{part}/{}-wal", check::DATABASE), b"of another");
     put(dir.path(), &format!("{part}/left"), b"by an older build");
     let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
-    assert_eq!(name_in(&kept.held), "Made up");
-    let mut there: Vec<_> = everything(&dir.path().join(&kept.place)).into_keys().collect();
-    there.retain(|path| !path.starts_with(dir.path().join(&kept.place).join("files")));
-    assert_eq!(there, [dir.path().join(&kept.place).join(check::DATABASE)]);
+    assert_eq!(name_in(&kept.copy.held), "Made up");
+    let mut there: Vec<_> = everything(&dir.path().join(&kept.copy.place)).into_keys().collect();
+    let own = [dir.path().join(&kept.copy.place).join("files"), dir.path().join(&kept.copy.place).join("sums.txt")];
+    there.retain(|path| !own.iter().any(|own| path.starts_with(own)));
+    assert_eq!(there, [dir.path().join(&kept.copy.place).join(check::DATABASE)]);
     assert!(!dir.path().join(part).exists());
 }
 
@@ -631,9 +636,9 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
     assert!(stores.len() > 90, "the list may be written another way: {stores:?}");
     let before = everything(dir.path());
     let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
-    let place = dir.path().join(&kept.place);
+    let place = dir.path().join(&kept.copy.place);
     let there: Vec<PathBuf> = everything(&place.join("files")).into_keys().collect();
-    assert_eq!(kept.files, there.len());
+    assert_eq!(kept.copy.files, there.len());
     drop(kept);
     let kept_too = |path: &str| there.contains(&place.join("files").join(path));
 
@@ -709,7 +714,7 @@ fn the_way_back_keeps_times_leaves_no_log_and_takes_only_a_whole_copy() {
     let file = dir.path().join("ai/MEMORY.md");
     let long_ago = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
     fs::File::options().write(true).open(&file).expect("it").set_modified(long_ago).expect("set");
-    let place = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").place;
+    let place = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").copy.place;
 
     put(dir.path(), "ai/MEMORY.md", b"later");
     let app = Connection::open(&database).expect("opened");
@@ -759,4 +764,122 @@ fn the_move_is_tried_without_a_byte_of_the_copy_written() {
     let said = neue_store::trial::verdict(dir.path()).expect_err("stopped").join("\n");
     assert!(said.contains("could not be read"), "{said}");
     assert_eq!(everything(dir.path()), before);
+}
+
+/// A made-up folder of the Kotlin app's, opened as the switch will open the real one.
+fn taken(folder: &Path, last: &str) -> DataRoot {
+    home(folder, schema::VERSION);
+    if !last.is_empty() {
+        put(folder, "backups/last-version.txt", last.as_bytes());
+    }
+    DataRoot::open_taken_at(folder).expect("a made-up one")
+}
+
+/// This app has been here: it says so as it opens (`backups::opened`).
+fn used(root: &DataRoot, version: &str) {
+    root.write("backups/last-version.txt", version.as_bytes()).expect("written");
+}
+
+#[test]
+fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = taken(dir.path(), "1.3.3");
+    start::is_there(&root).expect("there");
+    let began = |version: &str| start::begin(&root, version).expect("begun");
+    let Began::Kept(kept) = began("2.0.0") else { panic!("the first start") };
+    assert_eq!((kept.place.as_str(), kept.held.decks.len()), ("backups/before-1.3.3", 1));
+    // Ended before it said which version it is: the same copy is found again, and no other made.
+    assert!(matches!(began("2.0.0"), Began::Kept(again) if again.place == kept.place));
+    used(&root, "2.0.0");
+    assert!(matches!(began("2.0.0"), Began::AsEver));
+    // A newer one of this app's, then the Kotlin app again with a change made in it, then this one.
+    assert!(matches!(began("2.0.1"), Began::AsEver));
+    used(&root, "2.0.1");
+    used(&root, "1.3.3");
+    put(dir.path(), "ai/MEMORY.md", b"in the Kotlin app\n");
+    assert!(matches!(began("2.0.1"), Began::Kept(second) if second.place == "backups/before-1.3.3-2"));
+    assert_eq!(start::kept(&root).len(), 2);
+    assert!(start::kept(&root).iter().all(|place| start::version_of(place) == "1.3.3"));
+
+    // The library is the Kotlin app's own file, so that it finds what this app made.
+    let library = neue_store::open(&root).expect("opened");
+    neue_store::decks::save(&library, "d2", "Made since", &Deck::default(), None, "", 9).expect("saved");
+    drop(library);
+    let kotlins = neue_store::read_copy(&dir.path().join(check::DATABASE)).expect("read");
+    assert_eq!(decks::all(&kotlins).expect("decks").len(), 2);
+    assert!(!dir.path().join(neue_store::FILE).exists());
+}
+
+#[test]
+fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = taken(dir.path(), "");
+    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    assert_eq!((kept.place.as_str(), start::version_of(&kept.place)), ("backups/before-earlier", "earlier"));
+    used(&root, "2.0.0");
+    put(dir.path(), "ai/MEMORY.md", b"later");
+
+    assert_eq!(start::ask_back(&root, "backups/before-9"), Err(Stops::Nothing));
+    start::ask_back(&root, &kept.place).expect("asked");
+    assert!(start::is_asked(&root));
+    start::ask_no_more(&root).expect("taken back");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    start::ask_back(&root, &kept.place).expect("asked");
+    let Ok(Began::PutBack(back)) = start::begin(&root, "2.0.0") else { panic!("put back") };
+    assert_eq!(back.put, 1, "only what had changed");
+    assert_eq!(fs::read(dir.path().join("ai/MEMORY.md")).expect("it"), b"- made up\n");
+    assert!(!start::is_asked(&root) && matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "once");
+
+    // A copy that a disk spoilt since is not put over what is there, and the app opens on that.
+    put(dir.path(), "ai/MEMORY.md", b"later");
+    fs::write(dir.path().join(&kept.place).join("files/ai/MEMORY.md"), b"\0\0\0").expect("spoilt");
+    start::ask_back(&root, &kept.place).expect("asked");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::NotPutBack(Stops::Damaged(_)))));
+    assert_eq!(fs::read(dir.path().join("ai/MEMORY.md")).expect("it"), b"later");
+    assert!(!start::is_asked(&root));
+}
+
+#[test]
+fn a_start_that_cannot_keep_the_data_stops_and_leaves_it() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = taken(dir.path(), "1.3.3");
+    fs::write(dir.path().join(check::DATABASE), [0; 8192]).expect("spoilt");
+    let before = everything(dir.path());
+    assert!(matches!(start::begin(&root, "2.0.0"), Err(Stops::Damaged(_))));
+    assert_eq!(everything(dir.path()), before);
+    put(dir.path(), "duel/replays/broken.json", b"{\"header\":{");
+    assert_eq!(start::unread(&root), [("duel".to_string(), 1)]);
+
+    // The preview's own folder has none of this, whatever is written in it.
+    let elsewhere = tempfile::tempdir().expect("a scratch folder");
+    let own = DataRoot::open_at(&elsewhere.path().join("own")).expect("its own");
+    own.create_dir("backups/before-1.3.3").expect("a folder");
+    own.write("backups/put-back.txt", b"backups/before-1.3.3").expect("written");
+    assert!(matches!(start::begin(&own, "2.0.0"), Ok(Began::AsEver)));
+    assert!(!start::is_asked(&own) && start::kept(&own).is_empty());
+
+    // Somebody new has nothing to keep.
+    let new = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_taken_at(new.path()).expect("a made-up one");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+}
+
+/// What the check said was lost of a folder with everything in it, and was not: an app of a World, which is read by its folder's
+/// name, and a pool with no word of when it was saved.
+#[test]
+fn an_app_s_file_and_a_pool_saved_at_no_time_are_not_lost() {
+    let app =
+        |slug: &str| format!(r#"{{"slug":"{slug}","name":"Tally","kind":"js","version":2,"created":5,"updated":6}}"#);
+    let path = "world/w1/apps/tally/app.json";
+    assert_eq!(files::read(path, &app("tally")), Reading::Whole);
+    assert_eq!(files::read(path, &app("Not A Slug")), Reading::Moved(vec!["slug".to_string()]));
+    assert_eq!(files::read(path, "{\"slug\":"), Reading::Unread);
+
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let library = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    let card =
+        "INSERT INTO cardEntity(id, name, type, frameType) VALUES (900000001, 'Made up', 'Normal Monster', 'normal')";
+    library.execute(card, []).expect("a card");
+    drop(library);
+    assert_eq!(check::check_copy(dir.path()).expect("run").lost, Vec::<String>::new());
 }

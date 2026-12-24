@@ -593,10 +593,10 @@ class NeueState(
         }
     }
 
-    /** The last write before the window closes is the one the user quit to keep. */
-    fun flush() {
+    /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */
+    fun flush(): Job {
         val last = prefs
-        flushScope.launch { repository.saveNeue(last) }
+        return flushScope.launch { repository.saveNeue(last) }
     }
 
     /** Card [card]'s artwork, [by] along from the one showing, wrapping; its own art is stored as no choice. */

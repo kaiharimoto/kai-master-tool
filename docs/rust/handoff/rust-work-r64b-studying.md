@@ -218,3 +218,36 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - `Follows`, `Files`, `Runs` and `desk::Swarm` changed with it: `Swarm::go` answers; `Reviews::snapshot`, `settle`, `launder` and
   `Outside`'s writers answer. **R6.7c's host must not run a tool whose snapshot failed, nor give an answer whose taint did.**
 
+
+# R6.7d’s second half: the crews, schedules, Sleep and Heavy Swarm behind the page
+
+- **Where.** `neue-pages/src/ai/crews/`: the traits a page asks (`Engine`, `Sleeps`, `Campaigns`), what runs asks of the
+  window (`wishes.rs`), each tick (`hears.rs`), the panel's rows (`block.rs`). `ai/joined.rs` joins the panel's conversation to
+  the tools. `ai/crew/{listed,schedules,route,start}.rs`, `pages/settings/{running,swarm}.rs`, `ai/swarm/`. In `neue-app`:
+  `crews.rs` (the window's side and `Engine`), `brains.rs` (Sleep and Heavy Swarm), `crew_tools.rs` (the tools that wait),
+  `model.rs` (a connection's model; a command-line app gets a server of the run's own).
+- **How it holds.** The page knows no engine: it is tested over a made-up one (`tests/common/crews.rs`). What is decided is the
+  person's press: `neue-ai/tests/person_law.rs` holds who may call the engine, `neue-pages/tests/crews_law.rs` who may ask
+  it from the page. Files are read off the window's thread, and again when `Beat` says that something is another.
+- **Whole-app tests**, over a model of the test's own on this machine (`neue-app/src/crews_tests.rs`): an agent started and its
+  report joined, a swarm under its profile with its writes kept and taken back, a schedule's Yes and No, Stop while an agent's
+  model has not answered, a campaign begun, paused, gone on with and stopped, and a planted key in nothing that is left.
+- **Unlike Kotlin, on purpose.** A write in the review is shown whole with its actions under it, not cut at four lines. A
+  question asked while the conversation is empty stands in place of the greeting: in Kotlin the greeting hides it, so a
+  schedule confirmed from Settings in a new conversation waits for ever. A connection's models are asked for as an editor
+  opens, never at an address the setup would refuse a key.
+- **Presses go one after the other** in a lane of their own (`crews::does`, `crews::swarms`), so Pause and then Go on come
+  out as they were pressed.
+- **Studies as swarms** is a switch now (`rows/assistant.rs`). `ai/crews/learns.rs` is what a study or an exam asks, and
+  `neue-app/src/learning.rs` holds a deck to one study, exam or sleep at a time and runs a study as its crew's task. Nothing
+  asks it yet: once the studies (`neue-pages/src/study`, R6.7e) are on the base, `mod.rs`, `exams.rs` and `step.rs` there join it
+  (`studies` round the loop, `sits` round the exam, `Works.agent` into the caller beside `study`, each round's use into `spent`).
+- **Where it stands, 24 December**: joined to the lead's branch as far as `61349e505`; the rest, to `461a54242`, waits to be
+  read. After its last merge of the lead's branch clippy and `neue-lanes`' laws were run, and not the pages' whole suite again.
+- **Not here yet**, and said where a person would look: "Start when you log in" (the operator's session has the keeper in hand;
+  `login_start` in `brains.rs` is its place); an agent that runs Ai's own code (R7.6b); a paired series for Heavy Swarm's
+  gates (`Home::series` in `brains.rs`, once the match page's series are on the base, with a test that the deals a gate named
+  are the ones played); `engine_busy` once the Mapper is on the base.
+- **Next**: Claude at the desk starting, opening, resuming and answering a crew, and deciding a draft (`neue-operator`'s
+  `operate/crew.rs`), once that branch is on the base: its builder was offered the join. `begin` waits on the window, so it
+  is never called from inside the window's own turn.

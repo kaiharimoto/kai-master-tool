@@ -1,8 +1,8 @@
 //! What is asked of the crews (`Crews.kt`): an agent started, waited for, taken up again or stopped; the app's own work run as
 //! a task; a question that needs the person; and all of them let go of.
 
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
@@ -79,9 +79,10 @@ pub enum Studied {
     Ran,
     /// It did not begin: what it claims is another's.
     Refused(String),
-    /// It threw, or its crew ended it (stalled, its budget, its limits): never read as a study that ran.
+    /// It threw, or its crew stopped it or ended it (stalled, its budget, its limits), in words to say: never read as a study
+    /// that ran.
     Failed(String),
-    /// It was stopped, by the person or from its crew.
+    /// Whoever asked for it stopped it, and knows why.
     Stopped,
 }
 
@@ -293,10 +294,16 @@ impl Crews {
         }
         let model = if kotlin::is_blank(&view.model) { connection.model.clone() } else { view.model.clone() };
         let connection = AiConnection { model, ..connection };
+        let session = self.0.app.session(conversation);
+        // Judged as it was when it began: its route's limit never loosens that of the connection its conversation is held on.
+        let held = session.as_ref().and_then(|s| s.connection.clone());
+        let limit =
+            self.0.app.prefs().connections.into_iter().find(|c| Some(&c.id) == held.as_ref()).map(|c| c.ceiling);
+        let no_more = limit.map_or_else(|| connection.ceiling.clone(), |limit| tighter(&connection.ceiling, &limit));
         let agent = Agent {
-            judged_on: connection.clone(),
+            judged_on: AiConnection { ceiling: no_more, ..connection.clone() },
             connection,
-            mode: self.0.app.session(conversation).map_or_else(chat_mode, |s| s.mode),
+            mode: session.map_or_else(chat_mode, |s| s.mode),
             effort: None,
             resumed: true,
             inherits: None,
@@ -441,6 +448,9 @@ impl Crews {
             wait_claims: false,
         };
         let role = student.clone();
+        // What the study itself said as it broke off, as Kotlin throws it again: told from what its crew says of it.
+        let threw = Arc::new(Mutex::new(None));
+        let said = Arc::clone(&threw);
         let job = Job::Code(Box::new(move |task| {
             let _holding = Holding::new(&crews, (&of, &task.work.task));
             crews.take(claims::BROWSER, (&of, &task.work.task), &task.stop).map_err(|Stopped| STUDY_STOPPED)?;
@@ -449,10 +459,13 @@ impl Crews {
             by.spent = Some(Arc::new(move |used| own.spent(used, "").is_ok()));
             // The whole study is the task's one long call: it waits between its steps, and the stall watch never ends a task
             // while a call of it works. Its own Stop and limits bound it.
-            let ran = task.tool(|| body(&by)).map_err(|why| why.message.unwrap_or(why.kind))?;
+            let ran = task.tool(|| body(&by)).unwrap_or_else(|why| Err(why.message.unwrap_or(why.kind)));
             Ok(match ran {
                 Ok(()) => Outcome { report: "The study's run ended.".to_string(), ..Outcome::default() },
-                Err(why) => Outcome { failed: Some(why), ..Outcome::default() },
+                Err(why) => {
+                    *held(&said) = Some(why.clone());
+                    Outcome { failed: Some(why), ..Outcome::default() }
+                }
             })
         }));
         let (crew, spawned) = self.start(&conversation, ask, job);
@@ -464,10 +477,15 @@ impl Crews {
             crew.cancel(&ids);
             return Studied::Stopped;
         };
+        let threw = held(&threw).take();
         match views.into_iter().next() {
             Some(view) if view.state == TaskState::Done => Studied::Ran,
-            Some(view) if view.state == TaskState::Failed => Studied::Failed(or(&view.why, "it failed")),
-            _ => Studied::Stopped,
+            _ if stop.stopped() => Studied::Stopped,
+            Some(view) if view.state == TaskState::Failed => Studied::Failed(threw.unwrap_or_else(|| {
+                // Ended by the crew itself: said so, never as what the study broke off for.
+                format!("The study's swarm ended it: {}", or(&view.why, "it failed"))
+            })),
+            _ => Studied::Failed(STUDY_STOPPED.to_string()),
         }
     }
 

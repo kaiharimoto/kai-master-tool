@@ -57,7 +57,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | [R6.7b](R6.md#r67b-reaching-a-model) Reaching a model: keys, streamed requests, every provider, the command-line apps, the MCP server, and a conversation that runs | `neue/ai` | R6.7a |
 | ☑ | [R6.7c](R6.md#r67c-ais-tools-answered) Every tool answered: `AiHost` and its groups, the tiers and asking first | `neue/ai` | R6.7b, and the holders of the pages below |
 | ☑ | [R6.7d](R6.md#r67d-crews-schedules-sleep-and-heavy-swarm-running) Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
-| ☐ | R6.7e Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
+| ☑ | [R6.7e](R6.md#r67e-courses-exams-the-lab-and-seminars-running) Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
 | ☑ | [R6.7f](R6.md#r67f-the-phone-remote) The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
 | ☐ | R6.8b The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
 
@@ -69,11 +69,10 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | --- | --- |
 | The Mapper's, the Effects' and training's (`mapper_*`, `deck_compare`, `deck_ratios`, `fx_*`, `train_*`, `eval_heldout`) | `rust-work/r67c`, built; joined with R7.5 |
 | The course study's browser (`browser_*`, `course_frames`, `course_pictures`, `course_page_save`, `watch_video`) | `hunt/duel`, built; read next |
-| The crews' (`agent_*`, `profile_propose`, `schedule_run`) | `rust-work/r64b-studying`, built; being read |
 | `world_app` | `rust-work/r76b`, built; being read |
 | `delegate`, `consult` | `rust-work/r76b`, after the crews |
-| Present's (`present_state`, `present_edit`, `present_view`) | `rust-work/r67c`, on R7.7b |
-| `duel_ladder`, `value_propose`, `match_request`, `match_results` | `rust-work/r713`, with Test scores' own work |
+| Present's (`present_state`, `present_edit`, `present_view`), and `match_request`, `match_results` | `rust-work/r67c`, built; being read |
+| `duel_ladder`, `value_propose` | `rust-work/r713`, with Test scores' own work |
 | Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`) | `rust-work/r62-book` |
 | `tell_claude` | `rust-work/r68a`, with the operator |
 
@@ -122,13 +121,42 @@ Then the pages.
 | ☑ | [R7.12](R7.md#r712-hearing-and-sounding) Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
 | ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
+| ☐ | R7.2c The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
+| ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
+| ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
+| ☐ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
+| ☐ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
+| ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
+
+**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d` from the app's own words ("is not in this
+version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
+
+| What says so | With |
+| --- | --- |
+| Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice` |
+| High-resolution art, and a card's *Full screen* | R7.2c, `rust-work/r72a-decks` |
+| Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
+| The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c` |
+| The Mapper's page, the Effects app, saving a puzzle, one more copy on the same hands | R7.5 |
+| The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
+| A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
+| Seminars recorded, learnt from and written out | `rust-work/r712` |
+| The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
+| "Start when you log in" | R6.8b with `rust-work/r68a` |
+| The ladder's own section, and agents together against one | `rust-work/r713` |
+| Any answer of Ai's on a phone or a tablet, Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
+| The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
+| Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
+| The operator's door: its hostname, its test, its address | R6.8b |
+| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 
 ## R8, the switch
 
 1. ☑ The speed pass on the engine and search ([R4](R4.md)). Whether to add the allocator it tried is still to be decided.
-2. Every item each stage's page leaves "for later", closed or decided.
+2. Every item each stage's page leaves "for later", closed or decided, and "not in this version yet" said nowhere in the app, which a
+   test holds.
 3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
 4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.
 5. kai's week with every page in use, and kai's devices for what an emulator cannot show ([R5](R5.md)).

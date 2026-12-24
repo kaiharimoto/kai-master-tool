@@ -1585,6 +1585,8 @@ fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
     assert_eq!(shown, [link.split_once("|link:").expect("a link").1]);
 }
 
+// ---- what mistakes got past ------------------------------------------------------------------------------------------
+
 #[test]
 fn the_words_stay_where_they_are_when_what_is_over_them_grows() {
     let mut reading = Reading::desk();

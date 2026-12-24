@@ -25,7 +25,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, operator, remote, seminar, site, swarm, sync};
+use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -51,6 +51,8 @@ const CHECK_POOL: &str = "settings:pool:check";
 const UPDATE_POOL: &str = "settings:pool:update";
 const BACK_UP: &str = "settings:backup";
 const EXPORT: &str = "settings:backup:export";
+const BEFORE: &str = "settings:backup:before";
+const NOT_BEFORE: &str = "settings:backup:not-before";
 const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
@@ -108,7 +110,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 11] = [
+const SWITCHES: [Switch; 12] = [
     TILT,
     MARKS,
     EFFECTS,
@@ -118,6 +120,7 @@ const SWITCHES: [Switch; 11] = [
     operator::ON,
     remote::THROUGH,
     swarm::HEAVY,
+    swarm::AWAKE,
     lab::ALLOW,
     seminar::SOUND,
 ];
@@ -245,11 +248,12 @@ pub(super) fn listed(
         SettingsTopic::Sync => sheet.sync(),
         SettingsTopic::Site => sheet.site(),
         SettingsTopic::Offline => sheet.offline(),
+        SettingsTopic::Lounge => sheet.lounge(),
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
         SettingsTopic::Operator if sheet.operator() => {}
-        _ => sheet.absent(topic),
+        SettingsTopic::Operator => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
     Listed { rows: sheet.rows, missing }
@@ -340,7 +344,7 @@ impl Sheet<'_> {
     }
 
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
-    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
+    pub(super) fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
             let press = Press::new(format!("{prefix}{at}"));
@@ -518,6 +522,14 @@ impl Sheet<'_> {
         ];
         let does = Node::row(self.px(8.0), Bias::CENTER, does);
         self.row("Backups", &backups::help(self.app), None, does);
+        if let Some((words, asked)) = backups::before_words(self.app) {
+            let does = if asked {
+                self.action(NOT_BEFORE, "Leave it", asks, None)
+            } else {
+                self.action(BEFORE, "Put back", asks, None)
+            };
+            self.row("Before this Neue", &words, None, does);
+        }
     }
 
     fn offline(&mut self) {
@@ -670,7 +682,7 @@ fn wear(settings: &mut NeuePreferences, word: &str) {
 }
 
 /// The settings changed, if that changes them: a press on the choice in force does nothing.
-fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
+pub(super) fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
     let mut next = app.settings().clone();
     change(&mut next);
     if next != *app.settings() {
@@ -680,6 +692,9 @@ fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 
 /// What pressing `name` does.
 pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    if lounge::chose(app, name) {
+        return Outcome::done();
+    }
     if let Some(took) = sync::chose(app, forms, name).or_else(|| site::chose(app, forms, name)) {
         return took;
     }
@@ -696,7 +711,10 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         }
         return Outcome::done();
     }
-    if assistant::chose(app, forms, drawn, name) || operator::chose(app, drawn, name) || remote::chose(app, drawn, name)
+    if running::chose(app, drawn, name)
+        || assistant::chose(app, forms, drawn, name)
+        || operator::chose(app, drawn, name)
+        || remote::chose(app, drawn, name)
     {
         return Outcome::done();
     }
@@ -731,6 +749,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             UPDATE_POOL => offline::update(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            BEFORE => backups::ask_before(app),
+            NOT_BEFORE => backups::not_before(app),
             DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),
@@ -777,6 +797,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    lounge::opened(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
     crate::site::refresh(app);
@@ -786,6 +807,7 @@ pub(super) fn opened(app: &mut App) {
 /// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
 pub(super) fn turned(app: &mut App) {
     crate::ai::usage::forget(app);
+    running::opened(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }

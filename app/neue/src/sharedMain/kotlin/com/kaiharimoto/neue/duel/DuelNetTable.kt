@@ -130,25 +130,58 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** The address of the device on [link], which [helloGate] counts its codes under. */
     private var linkFrom = ""
 
+    /** Somebody at the door while [link] is taken, and its address: heard no further than what it says first ([atTheDoor]). */
+    private class Door(val link: DuelLink, val from: String)
+    private var door: Door? = null
+
     private fun guestArrived(socket: java.net.Socket) {
-        if (link != null) { runCatching { socket.close() }; return }
-        linkFrom = socket.inetAddress?.hostAddress.orEmpty()
-        greeted = false
+        // One at the table and one at its door; whoever else comes is let go of.
+        if (link != null && door != null) { runCatching { socket.close() }; return }
+        val from = socket.inetAddress?.hostAddress.orEmpty()
         lateinit var l: DuelLink
-        l = DuelLink(socket, ::hostHears) { _ ->
+        l = DuelLink(socket, { w -> if (link === l) hostHears(w) else if (door?.link === l) atTheDoor(w) }) { _ ->
+            if (door?.link === l) door = null
             if (link !== l) return@DuelLink
             link = null
             if (greeted) says("${peer ?: "The other player"} left. They can join again with the same code.")
             greeted = false
         }
-        link = l
+        if (link == null) sits(l, from) else door = Door(l, from)
         l.start()
-        // The one seat is not held by a device that never says who it is.
+        // The one seat, and the place at the door, are not held by a device that never says who it is.
         d.scope.launch {
             delay(HELLO_MS)
-            if (link === l && !greeted) turnAway("The table heard nothing. Join again with its code.")
+            if (link === l && !greeted) turnAway(SILENT)
+            if (door?.link === l) { door = null; l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(SILENT)); l.close() }
         }
     }
+
+    private fun sits(l: DuelLink, from: String) {
+        link = l
+        linkFrom = from
+        greeted = false
+    }
+
+    /**
+     * What the device at the door says first (B712). The guest itself comes back this way while its old link still stands: it
+     * joined again before its goodbye was heard, or its network ended with none. The seat is its token's, so the old link is let
+     * go of. A link that has not given the code holds no seat, and gives way to one that has. Nobody else is let in.
+     */
+    private fun atTheDoor(w: com.kaiharimoto.mastertool.core.duel.net.Wire) {
+        val (l, from) = door?.let { it.link to it.from } ?: return
+        val h = hosting ?: return
+        door = null
+        val why = if (w !is com.kaiharimoto.mastertool.core.duel.net.Wire.Hello) "The code is not this table's."
+        else helloGate.judge(w, h.secret, from, Duels.now()) ?: TAKEN.takeUnless { link == null || !greeted || isTheGuest(w) }
+        if (why != null) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(why)); l.close(); return }
+        turnAway("This seat was taken up again from elsewhere.")
+        sits(l, from)
+        hostHears(w)
+    }
+
+    /** Whether [w] holds the token of the seat at the duel in play here. */
+    private fun isTheGuest(w: com.kaiharimoto.mastertool.core.duel.net.Wire.Hello): Boolean =
+        guestToken != null && w.token == guestToken && d.game != null && d.game?.header?.id == guestDuel
 
     /** The other player is gone: said on the page too, since the table's own row is not on a desk's. */
     private fun says(words: String) {
@@ -180,9 +213,9 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 // A guest who sat down before comes back to the duel in play — by its token, or, when its app
                 // restarted and lost it, by its name. Never a new deal over a duel a guest is in (1.0.85).
                 val seated = guestToken != null && d.game != null && d.game?.header?.id == guestDuel && role == NetRole.HOST
-                val back = seated && w.token != null && w.token == guestToken
+                val back = seated && isTheGuest(w)
                 if (seated && !back) {
-                    l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected("A duel is in play at this table.")); l.close(); link = null; return
+                    l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(TAKEN)); l.close(); link = null; return
                 }
                 greeted = true
                 guestWindows = w.windows
@@ -369,6 +402,8 @@ internal class DuelNet(private val d: Duels) : TableNet {
         link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Bye)
         link?.close()
         link = null
+        door?.link?.close()
+        door = null
         hosting?.close()
         hosting = null
         if (role == NetRole.GUEST) { remote = null; remoteLines = emptyList(); d.bottom = 0 }
@@ -390,5 +425,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     companion object {
         /** How long a device that found the table has to give its code. */
         const val HELLO_MS = 10_000L
+        private const val SILENT = "The table heard nothing. Join again with its code."
+        private const val TAKEN = "A duel is in play at this table."
     }
 }

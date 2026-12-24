@@ -10,6 +10,7 @@
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`limits`]: how large a file may be that is handed to the app.
 //! - [`voice`]: what the phone's recogniser and voice are asked, and what they tell (R7.12).
+//! - [`spoken`]: what stands on Present's page called by its words, for the walk.
 //! - [`takes`]: the phone's camera, microphone and encoder, which a take is made with (R7.7d).
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
@@ -26,6 +27,7 @@ pub mod lean;
 pub mod limits;
 pub mod panics;
 pub mod remote;
+pub mod spoken;
 pub mod takes;
 pub mod text;
 pub mod voice;

@@ -169,8 +169,14 @@ pub fn encode(b: &ProposalBook) -> Result<String, Failure> {
 /// `ProposalCodec.decode(text)`: a broken or missing file reads as an empty book.
 #[must_use]
 pub fn decode(text: Option<&str>) -> ProposalBook {
-    text.and_then(|t| kotlinx::decode(t, &JSON).ok())
-        .unwrap_or_else(|| ProposalBook { deck_id: String::new(), proposals: Vec::new() })
+    text.and_then(read_book).unwrap_or_else(|| ProposalBook { deck_id: String::new(), proposals: Vec::new() })
+}
+
+/// `ProposalCodec.read(text)`: none where it says nothing this version can read, for whoever must not take that for an empty
+/// book.
+#[must_use]
+pub fn read_book(text: &str) -> Option<ProposalBook> {
+    kotlinx::decode(text, &JSON).ok()
 }
 
 /// `Proposals.MARK`: the line that carries a proposal in `deck_propose`'s result.

@@ -193,6 +193,7 @@ pub fn duel_wire(input: &Value) -> Value {
                 hello_gate::FREE.to_string(),
                 hello_gate::FIRST_WAIT_MS.to_string(),
                 net_replay::REFUSED.to_string(),
+                duel_host::LOOKS.to_string(),
             ];
             out.extend(duel_wire::ALL.map(str::to_string));
             json!(out)

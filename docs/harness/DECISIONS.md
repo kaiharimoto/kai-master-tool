@@ -834,3 +834,46 @@ decisions are at the top of each section, each with its date (UTC).
 - **No strangers are asked to walk the app until Ai's tools, sound and recording have joined.** The usability session's own walk of
   `fe9810249` is not a stranger's evidence and says so.
 - **The old data's kept copy is deleted only by the person's own click.** It is put to kai with R8's other decisions.
+- **The next Kotlin release goes out as soon as the study's browser is mended** (24 December): critic A and the second reader have both
+  said yes to `78501eae6`, each from a page of their own that moves under the press. What the security session mends after it goes
+  into the release after.
+- **B703 was split between the two sessions that had both begun it**: keeping a foiled card's picture through a scroll is the installs'
+  and is joined; what shading one card costs is `rust-work/r710a-sync`'s. The pixels stay the same in both.
+- **Windows is linted by a job of its own**, which does not wait for Kotlin's answers: twice a base passed here and did not compile there,
+  and the word came three quarters of an hour late. The job that tests goes on linting too.
+- **CI holds the notices to what is carried** (`cargo xtask notices --check`), since they had fallen a hundred crates behind.
+- **The Rust release's workflow stands in `.github/workflows/`**, started by hand alone. Without `publish` it releases nothing, and it
+  reaches `main`, from where it can be started, with the next Kotlin release.
+- **Every deletion of a deck goes through `deckGone`**, in CLAUDE.md now that it ships.
+- **A small slice is read by the lead when the reviewers have a queue** (24 December): Test scores' questions, B446's mend. Whoever
+  reads it says so to the reviewer who had it next.
+- **B447, B448 and B449 go into the Kotlin release after 1.3.4**, once critic A has read them: Ai's late answer on a new duel, its first
+  turn in one, and the open deck its cues name.
+- **A drive that comes back changed by another computer stands as it is** (B550): the deck on the builder is kept beside it, and
+  settings and events changed here meanwhile are let go of, and said. Writing over the other computer's work was the fault.
+- **The redesigns' commits are not read with R7.8f.** Reviewer B reads its own commit, and the lead takes that one by itself; what
+  stands before it on `usability/practice` waits on its branch until the rewrite is complete.
+- **A record the 30-day law judges by that is there and does not read refuses the change**, in both apps, as the inbox's lock holds
+  in that case. A crew's write that is not found is refused at Keep.
+- **The rules the last Kotlin release needs go into the next one** (24 December): no offer of 2.0.0 to a device that cannot run it, and
+  what such a person reads. The two weeks R8 asks for then run while the rest is finished. The note that a new build is coming stays
+  for the last one.
+- **A package of Ai's code whose example does not run is refused** (B717), in both apps, before that slice joins.
+- **`duel_opponent` never refuses the person's own deck** (B449): refusing would tell Ai which deck is on the table. It answers the
+  same of every deck, and the search does not read the list.
+- **What Kotlin's sync has agreed is taken over at the first start.** Left behind, every desk would come back as a new device and decks
+  deleted on it since would return.
+- **Every Rust build is held to what the newest Kotlin releases store** (`cargo xtask stored --against`), in `rust.yml` and in the
+  release's own workflow.
+- **`watch_video` is answered once**, by the World's builder's way (`tools/helpers.rs`), which a stop can end. The study's session had
+  written its own; it is not in the tree.
+- **The host's look through their own Deck in the Lounge goes in switched on**, as a commit of its own, and the log tells the other
+  player. Reviewer A holds it to be right.
+- **A number vouches only where the package's own example answered a number** that a test holds to the app's own maths. Else the guide
+  says it was not checked a second way.
+- **No tag of somebody else's is trusted in what builds a release**: the outside actions and Emscripten's tools stand by their commit,
+  each compared with the commit CI's logs name for the tag, and every installer is held to the sum its own job handed on.
+- **Nothing answered Ai's panel on a phone in Rust**, and no session had it. It is R7.8h now. The windows of the study and of the lab
+  stood apart from what they begin: R7.8i and R7.8j.
+- **Zen on a very large screen without a graphics card stays slow for now** (B703, 5 to 6 frames a second at 3840 by 2160). Buttons
+  with nothing behind them come first.

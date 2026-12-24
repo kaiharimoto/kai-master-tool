@@ -17,6 +17,10 @@
 # frame drawn for ten seconds; the shortcut asked of the launcher; the screen turned and turned back; a deck file another
 # app opens, into a running app and from nothing, and never a second time; and the crash reports' frames named.
 #
+# R7.7d's step at the end of those: a take recorded over a show with the emulator's camera and microphone, each allowed by the
+# walk on Android's own dialog, a chapter marked and the take stopped; made into a video by the phone's encoder; and the video
+# handed to the share sheet. The take and its video are kept beside the pictures.
+#
 # Every step is judged by the app's own log lines (src/log.rs: fixed tags, each line numbered), read after a mark taken
 # before it, so a line from an earlier step never counts for a later one; where the app's controls and cards stand is
 # read from its NeueLayout lines, in pixels of the screen, never worked out here. Fails at the end when a step's line
@@ -39,7 +43,7 @@ codes_counts="${4:-} ${5:-} ${6:-}"
 pkg=rs.neue.preview
 # The front door: a crash kept from last time is shown there, else it opens the builder with the launch's extras.
 activity=$pkg/.StartActivity
-tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt"
+tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt NeueTakes"
 mkdir -p "$out"
 summary="$out/summary.md"
 : > "$summary"
@@ -860,6 +864,132 @@ if grep -q -E 'SecurityException|Error' "$out/lent.txt"; then
 else
   cexpect "$n" NeueAsk 'handed over: walk-lent.ydk read, .*Imported 4 cards' 20 "a file lent by another app read through the front door"
 fi
+sleep 2
+
+# 20b. A take (R7.7d), as `the_walk_on_android_finds_its_way_to_a_take` (neue-pages) goes it: a blank presentation with its camera
+# on, Record, the camera and then the microphone allowed on Android's own dialogs, some seconds and a chapter, Stop, the show
+# ended, and its take made into a video and shared. Taking a permission away ends the process, so the app is opened again.
+# A press on what says <words> on Present's page or its dialogs, drawn up to where a dialog is longer than the screen.
+draw_to() {
+  local x
+  for _ in 1 2 3 4 5 6 7 8; do
+    if [ "$(tall "$1")" -ge 40 ]; then return 0; fi
+    x=$(layout | sed -n 's/.* ends: form .* page \([0-9]*\)x.*/\1/p' | awk '{ printf "%d", $1 / 2 }')
+    adb shell input swipe "$x" "$(page_at 2 3)" "$x" "$(page_at 2 5)" 600
+    sleep 1
+  done
+  return 1
+}
+# Waits up to <seconds> for the box <name> to be on the page.
+wait_named() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(tall "$1")" -ge 20 ] && return 0
+    sleep 1
+  done
+  return 1
+}
+# Android's own dialog, the <first|second> of the two, answered with yes.
+allow() {
+  local n=$1 which=$2 ax ay
+  for _ in 1 2 3 4 5 6 7 8; do
+    read -r ax ay <<< "$(ui_centre permission_allow_foreground_only_button)"
+    [ -n "${ax:-}" ] || read -r ax ay <<< "$(ui_centre permission_allow_button)"
+    [ -n "${ax:-}" ] && break
+    sleep 1
+  done
+  shot "33-asks-$which"
+  if [ -z "${ax:-}" ]; then fail "Android's $which dialog was not found to answer (on top: $(top | cut -c1-160))"; return 1; fi
+  adb shell input tap "$ax" "$ay"
+  cexpect "$n" NeueTakes "android\.permission\.[A-Z_]+ was allowed" 15 "the walk's yes on Android's $which dialog"
+}
+# The take's folder, as the app's own files have it (the star is the app's own user's to read), and how many bytes <file> in it holds.
+take_folder() { adb shell "run-as $pkg sh -c 'ls -d files/neue-rs-preview/present/*/takes/*'" 2>/dev/null | tr -d '\r' | tail -1; }
+taken() { adb shell run-as "$pkg" stat -c %s "$(take_folder)/$1" 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+$' || echo 0; }
+
+adb shell pm revoke "$pkg" android.permission.CAMERA > /dev/null 2>&1
+adb shell pm revoke "$pkg" android.permission.RECORD_AUDIO > /dev/null 2>&1
+adb shell am force-stop "$pkg"
+sleep 1
+fresh before-take
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened again after the camera and the microphone were taken away"
+sleep 2
+adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_6
+if wait_named present:new 20; then pass "Present opened by its key, laid out as $(form_now)"; else fail "Present did not open (layout: $(layout | cut -c1-200 | tr '\n' ' '))"; fi
+# Its slides are 16:9, so a phone lies down on it whatever was chosen.
+if [ "$form" != tablet ]; then turned "phone lying down" "a phone lies down on Present"; fi
+sleep 2
+shot 33-present
+tap_name present:new
+sleep 2
+draw_to presentnew:camera || fail "the new presentation's camera is not to be reached"
+tap_name presentnew:camera
+sleep 1
+shot 33-new-presentation
+tap_name presentnew:blank
+wait_named present:bar:back 15 || fail "the editor did not open"
+sleep 2
+shot 33-editor
+n=$(count NeueTakes)
+adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_SHIFT_LEFT KEYCODE_R
+sleep 2
+# The two are asked for one after the other, whichever thread was first.
+allow "$n" first
+sleep 2
+allow "$(count NeueTakes)" second
+cexpect "$n" NeueTakes 'camera [0-9]+ is open' 30 "the take's camera open"
+cexpect "$n" NeueTakes 'microphone [0-9]+ is open' 30 "the take's microphone open"
+# The count-in waits for both, then counts three.
+if wait_named present:take:stop 30; then pass "the take records: $(layout | tr ' ' '\n' | grep -E '^say:(Rec|Paus|Mark|Stop)' | sed 's/=.*//' | tr '\n' ' ')"; else fail "no take records"; fi
+sleep 8
+shot 34-recording
+tap_name present:take:mark
+sleep 3
+tap_name present:take:stop
+cexpect "$n" NeueTakes '[0-9]+ was let go of' 15 "the camera and the microphone let go of"
+sleep 3
+back_says 'put away what was on top' "Back ends the show"
+if wait_named say:Render 20; then pass "the show's end shows its take, to be rendered"; else fail "the take is not shown (layout: $(layout | tr ' ' '\n' | grep '^say:' | sed 's/=.*//' | tr '\n' ' '))"; fi
+shot 35-takes
+adb shell run-as "$pkg" cat "$(take_folder)/take.json" > "$out/take.json" 2>/dev/null
+note "- the take: camera.frames $(taken camera.frames) bytes, audio.wav $(taken audio.wav) bytes; $(tr -d '\n ' < "$out/take.json" | cut -c1-300)"
+if [ "$(taken camera.frames)" -gt 20000 ]; then pass "the camera's pictures are in the take"; else fail "the take has no pictures of the camera"; fi
+if [ "$(taken audio.wav)" -gt 200000 ]; then pass "the microphone's sound is in the take"; else fail "the take has no sound, or too little of eleven seconds"; fi
+# A finished take says nothing of it, as Kotlin's writer leaves out what is the default; one that was cut off says false.
+if ! grep -q '"finished": *false' "$out/take.json" && grep -q '"MARK"' "$out/take.json"; then pass "the take is finished, its chapter in it"; else fail "the take is not finished, or has no chapter"; fi
+
+n=$(count NeueTakes)
+tap_name say:Render
+cexpect "$n" NeueTakes 'video [0-9]+ is written by ' 60 "the phone's encoder writes the video"
+sleep 2
+shot 36-rendering
+# Every frame is drawn and encoded by the emulator's processor.
+cexpect "$n" NeueTakes 'video [0-9]+ ended: [1-9][0-9]* pictures *$' 600 "the video is whole"
+if wait_named say:Share 30; then pass "the take offers its video"; else fail "no Share on the take"; fi
+shot 37-rendered
+video=$(adb shell run-as "$pkg" ls "$(take_folder)" 2>/dev/null | tr -d '\r' | grep '\.mp4$' | head -1)
+# Named by the shell on the phone: a name with a space in it does not come through `run-as` in quotes.
+adb exec-out "run-as $pkg sh -c 'cat $(take_folder)/*.mp4'" > "$out/take.mp4" 2>/dev/null
+if [ "$(stat -c %s "$out/take.mp4")" -gt 20000 ] && head -c 12 "$out/take.mp4" | grep -q ftyp; then
+  pass "the video is an MP4 of $(stat -c %s "$out/take.mp4") bytes"
+else
+  fail "the video is no MP4: '$video', $(stat -c %s "$out/take.mp4") bytes"
+fi
+if command -v ffprobe > /dev/null; then
+  ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of compact "$out/take.mp4" > "$out/take-probe.txt" 2>&1
+  if grep -q 'codec_name=h264' "$out/take-probe.txt" && grep -q 'codec_name=aac' "$out/take-probe.txt"; then pass "it holds pictures and sound: $(tr '\n' ' ' < "$out/take-probe.txt")"; else fail "it does not hold both pictures and sound: $(tr '\n' ' ' < "$out/take-probe.txt")"; fi
+else
+  note "- not checked: no ffprobe on this computer to read the video with"
+fi
+n=$(count NeueAsk)
+tap_name say:Share
+cexpect "$n" NeueAsk 'video: to the share sheet' 20 "the video handed to the share sheet"
+if wait_top 'intentresolver|ChooserActivity|ResolverActivity' 15; then pass "the share sheet is on top: $(top | cut -c1-160)"; else fail "no share sheet on top: $(top | cut -c1-160)"; fi
+shot 38-share-video
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+adb shell input keyevent KEYCODE_BACK
 sleep 2
 
 # The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.

@@ -53,6 +53,9 @@
 - **The Kotlin patch** (B519, B156, B157, B505) is with reviewer B, a commit a mend.
 - **What the memory guard waits for** (B548): a slice that brings a run, a recording or a download ends its line in `NOT_HERE`
   (`neue-host/tests/waits.rs`), which then asks for its line in `guard.rs` and how it is begun in `BEGUN`.
+- **B549 to B551**: a phone lies down on Present; a library whose drive went and came back is opened again, and one changed elsewhere
+  meanwhile is read and never written over; what came in a sync that is cut off is remembered. Tried by killing the app at random in
+  80 syncs. The walk's take (`walk.sh` 20b) has not run yet: read it on the next base's CI.
 
 ## R6.7a reviewed, for `docs/rust/R6.md`
 

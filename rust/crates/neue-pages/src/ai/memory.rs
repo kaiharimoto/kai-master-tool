@@ -6,6 +6,7 @@
 
 mod brain;
 mod read;
+mod sleep;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -16,6 +17,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
 use neue_core::kotlin;
+use neue_core::shootout::store::shootout_paths;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
@@ -28,6 +30,7 @@ use self::read::File;
 use super::answer::{CARD, Sheet};
 use super::cards::Names;
 use super::lazy::Lazy;
+use super::review;
 use super::state::AiState;
 use crate::ai::hands;
 use crate::desk::Input;
@@ -38,6 +41,8 @@ use crate::work::{Came, Work};
 
 /// The folder of the data folder's Ai keeps its files in.
 const FOLDER: &str = "ai";
+/// What a file reviewed with Ai's begins with when it is not in its folder: a rubric, kept with its trials.
+pub(super) const OUT: &str = "../";
 /// The folder there is none of: what is known of a deck, worked out as it is opened (`BRAIN`).
 const KNOWN: &str = "brain/";
 /// What a file's row begins with, then its place down the list; and what is done with the one open.
@@ -70,7 +75,7 @@ const BESIDE: f32 = 600.0;
 ///
 /// It is there and does not read.
 pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, String> {
-    let name = format!("{FOLDER}/{path}");
+    let name = place(path);
     if !root.file_path(&name).is_ok_and(|at| at.exists()) {
         return Ok(None);
     }
@@ -78,13 +83,23 @@ pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, Str
     String::from_utf8(bytes).map(Some).map_err(|_| "it does not hold words".to_string())
 }
 
+/// Where a path of Ai's folder is, from the app's: one that begins with [`OUT`] is beside Ai's folder and not in it.
+pub(super) fn place(path: &str) -> String {
+    path.strip_prefix(OUT).map_or_else(|| format!("{FOLDER}/{path}"), String::from)
+}
+
 /// A file of Ai's written, its folder made where there is none yet.
 pub(super) fn to_disk(root: &DataRoot, path: &str, text: &str) -> Result<(), String> {
-    let name = format!("{FOLDER}/{path}");
+    let name = place(path);
     if let Some((folder, _)) = name.rsplit_once('/') {
         root.create_dir(folder).map_err(|why| why.to_string())?;
     }
     root.write(&name, text.as_bytes()).map_err(|why| why.to_string())
+}
+
+/// Whether a file is a memory's: entries, each a line that starts with a dash.
+pub(super) fn is_entries(path: &str) -> bool {
+    path.strip_suffix(".md").is_some() && !skills::is_path(path)
 }
 
 /// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
@@ -94,20 +109,54 @@ pub(super) fn to_disk(root: &DataRoot, path: &str, text: &str) -> Result<(), Str
 /// It could not be read or written, and why. Nothing has been written then.
 pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
-    let entries = path.strip_suffix(".md").is_some() && !skills::is_path(path);
-    let next = if entries { merged(loaded, now.as_deref(), text) } else { text.to_string() };
+    let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     to_disk(root, path, &next)
 }
 
 /// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
 /// Kotlin's lets it go when the file was written meanwhile.
-fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
+pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
     let next = memory_review::merge(loaded, now, text);
     let above = |text: &str| ai_memory::parse(text).preamble;
     if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
         return next;
     }
     MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
+}
+
+/// A deck's name, from the builder and the library's `names`.
+fn deck(app: &App, names: &HashMap<String, String>, id: &str) -> String {
+    if app.builder.deck_id.as_deref() == Some(id) {
+        return app.builder.name.clone();
+    }
+    let gone = || format!("Deleted deck \u{b7} {}", id.chars().take(4).collect::<String>());
+    names.get(id).cloned().unwrap_or_else(gone)
+}
+
+/// A file's name as a person reads it (`label`).
+pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> String {
+    let deck = |id: &str| deck(app, names, id.strip_suffix(".md").unwrap_or(id));
+    if path == persona::FILE {
+        return "Voice".to_string();
+    }
+    if path == MemoryKind::User.file() {
+        return "About you (your profile)".to_string();
+    }
+    if path == MemoryKind::Agent.file() {
+        return "Its own notes".to_string();
+    }
+    match path.split_once('/') {
+        Some(("webs", name)) => {
+            let id = name.strip_suffix(".md").unwrap_or(name);
+            let webs = app.held::<Webs>();
+            let web = webs.and_then(|webs| webs.library().webs.iter().find(|web| web.id == id));
+            format!("Web: {}", web.map_or(name, |web| &web.name))
+        }
+        Some(("decks" | "guides" | "brain", name)) => deck(name),
+        Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
+        _ if path.ends_with(shootout_paths::RUBRIC) => "Shootout rubric".to_string(),
+        _ => path.to_string(),
+    }
 }
 
 /// The dialog.
@@ -246,38 +295,12 @@ impl Memory {
         app.builder.deck_id.as_deref() == Some(id) || self.names.contains_key(id)
     }
 
-    /// A deck's name, from the builder and the library.
     fn deck(&self, app: &App, id: &str) -> String {
-        if app.builder.deck_id.as_deref() == Some(id) {
-            return app.builder.name.clone();
-        }
-        let gone = || format!("Deleted deck \u{b7} {}", id.chars().take(4).collect::<String>());
-        self.names.get(id).cloned().unwrap_or_else(gone)
+        deck(app, &self.names, id)
     }
 
-    /// A file's name as a person reads it (`label`).
     fn called(&self, app: &App, path: &str) -> String {
-        let deck = |id: &str| self.deck(app, id.strip_suffix(".md").unwrap_or(id));
-        if path == persona::FILE {
-            return "Voice".to_string();
-        }
-        if path == MemoryKind::User.file() {
-            return "About you (your profile)".to_string();
-        }
-        if path == MemoryKind::Agent.file() {
-            return "Its own notes".to_string();
-        }
-        match path.split_once('/') {
-            Some(("webs", name)) => {
-                let id = name.strip_suffix(".md").unwrap_or(name);
-                let webs = app.held::<Webs>();
-                let web = webs.and_then(|webs| webs.library().webs.iter().find(|web| web.id == id));
-                format!("Web: {}", web.map_or(name, |web| &web.name))
-            }
-            Some(("decks" | "guides" | "brain", name)) => deck(name),
-            Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
-            _ => path.to_string(),
-        }
+        called(app, &self.names, path)
     }
 
     /// What the words being edited say.
@@ -295,6 +318,7 @@ impl Memory {
             app.note(format!("{} was not saved: {why}", self.called(app, &self.path)));
             return false;
         }
+        review::by_hand(app, &self.path, file.raw.as_deref(), &next);
         let (page, editing) = (self.page, self.editing);
         self.look(app);
         (self.page, self.editing) = (page, editing);
@@ -324,6 +348,12 @@ impl Memory {
         match writing.takes(input) {
             Wrote::Nothing => return false,
             Wrote::Moved | Wrote::Done => {}
+            Wrote::Changed if writing.name == sleep::MINUTES => {
+                let sleep = self.brain.as_mut().and_then(|brain| brain.sleep.as_mut());
+                let kept = sleep.map(|sleep| sleep.typed(writing.field.text()).to_string());
+                writing.field.cut_to(kept.unwrap_or_default());
+                return true;
+            }
             Wrote::Changed => (self.typed, self.warned) = (Some(writing.field.text().to_string()), false),
         }
         self.follow.set(true);
@@ -465,7 +495,7 @@ impl Memory {
         let tall = (height - taken).min(kit.px(PANE)).max(kit.px(tokens().grid.line as f32));
         let size = (width, tall);
         parts.push(match (&self.brain, &self.file, &self.unread) {
-            (Some(brain), ..) => brain.draw(kit, app, size),
+            (Some(brain), ..) => brain.draw(kit, app, size, self.writing.as_ref()),
             (_, _, Some(why)) => {
                 kit.words(&format!("This file cannot be read, and nothing is written over it: {why}"), false, false)
             }
@@ -564,6 +594,16 @@ impl Dialog for Memory {
             }
             return After::Stays;
         }
+        if name.starts_with(sleep::OWN) {
+            if let Some(sleep) = self.brain.as_mut().and_then(|brain| brain.sleep.as_mut()) {
+                if name == sleep::MINUTES {
+                    self.writing = Some(sleep.write());
+                } else {
+                    sleep.chose(name);
+                }
+            }
+            return After::Stays;
+        }
         match name {
             READ if self.save(app) => self.editing = false,
             EDIT => {
@@ -634,8 +674,8 @@ impl Dialog for Memory {
         }
     }
 
-    fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
-        let brain = self.brain.as_mut().is_some_and(Brain::hears);
+    fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
+        let brain = self.brain.as_mut().is_some_and(|brain| brain.hears(app));
         let Some(work) = &self.work else { return brain };
         match work.next() {
             None => return brain,
@@ -707,6 +747,10 @@ impl Dialog for Forgetting {
 /// synced list, and every file of its memory, its skills and its conversations is deleted. How many would not go.
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
+    // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
+    if let Some(engine) = super::crews::engine(app) {
+        engine.forget();
+    }
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let unkept = usize::from(forget_schedules(&root).is_err());

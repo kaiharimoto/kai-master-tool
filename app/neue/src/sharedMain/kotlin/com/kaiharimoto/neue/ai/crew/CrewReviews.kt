@@ -246,10 +246,17 @@ class CrewReviews(private val ai: AiState) {
 
     fun of(conversation: String): List<CrewWrite> = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
 
+    /** Write [n], to judge a Keep of it: null when there is none; [UnreadableFile] when the record is there and does not read. */
+    fun toJudge(conversation: String, n: Int): CrewWrite? =
+        CrewReview.read(ai.files.readToChange(CrewReview.path(conversation))).firstOrNull { it.n == n }
+
     fun waiting(conversation: String): Int = of(conversation).count { it.pending }
 
-    /** Write [n] kept; [why] is who kept it and on what, when it was not the person's own hand (K6: Claude's, with its proofs). */
-    fun keep(conversation: String, n: Int, why: String = "") = decide(conversation, n, CrewWrite.KEPT, why)
+    /**
+     * Write [n] kept, or why not; [why] is who kept it and on what, when it was not the person's own hand (K6: Claude's, with
+     * its proofs).
+     */
+    fun keep(conversation: String, n: Int, why: String = ""): String? = decide(conversation, n, CrewWrite.KEPT, why)
 
     /** Undoes write [n]: its own change taken back, or why not (what changed since is never written over). */
     fun undo(conversation: String, n: Int): String? = synchronized(lock) {
@@ -292,10 +299,14 @@ class CrewReviews(private val ai: AiState) {
         refused
     }
 
-    private fun decide(conversation: String, n: Int, state: String, why: String) = synchronized(lock) {
+    private fun decide(conversation: String, n: Int, state: String, why: String): String? = synchronized(lock) {
         val path = CrewReview.path(conversation)
-        ai.files.write(path, CrewReview.write(CrewReview.decide(CrewReview.read(ai.files.readToChange(path)), n, state, why)))
+        val all = CrewReview.read(ai.files.readToChange(path))
+        val w = all.firstOrNull { it.n == n } ?: return@synchronized "This crew has no write $n."
+        if (!w.pending) return@synchronized "That write is decided already."
+        ai.files.write(path, CrewReview.write(CrewReview.decide(all, n, state, why)))
         revision++
+        null
     }
 
     /** The conversation's next crew begins: what still waits is kept as it stands, and said so. */

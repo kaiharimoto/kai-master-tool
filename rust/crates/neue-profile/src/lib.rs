@@ -893,6 +893,8 @@ pub struct DataRoot {
     real: Lexical,
     roots: Vec<Lexical>,
     identified: Vec<Known>,
+    /// Whether it is the Kotlin app's folder, taken over ([`DataRoot::open_taken_at`]).
+    taken: bool,
 }
 
 /// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
@@ -1057,7 +1059,31 @@ impl DataRoot {
             Err(error) => return Err(io(&marker, &error)),
         }
         close_to_others(&made_path);
-        Ok(Self { path: made_path, real: made, roots, identified: known })
+        Ok(Self { path: made_path, real: made, roots, identified: known, taken: false })
+    }
+
+    /// A made-up folder of the Kotlin app's at `dir`, taken over as the switch will take the real one (`docs/rust/R8.md`):
+    /// its own files keep their names. **Only in a test** (the `testing` feature), and only inside this system's temporary
+    /// folder: no build that is given to anybody has this door.
+    #[cfg(feature = "testing")]
+    pub fn open_taken_at(dir: &Path) -> Result<Self, Refusal> {
+        let env = Env::of_process()?;
+        let roots = with_real(env.os, production_roots(&env)?)?;
+        let real = resolved(env.os, dir)?;
+        if !Self::scratch_folder(env.os, &real)?
+            || roots.iter().any(|root| real.is_within(root) || root.is_within(&real))
+        {
+            return Err(Refusal::Outside { path: real.text() });
+        }
+        let known = identities(&roots);
+        identified(&real, &known)?;
+        Ok(Self { path: PathBuf::from(real.text()), real, roots, identified: known, taken: true })
+    }
+
+    /// Whether this is the Kotlin app's folder, taken over, and not the preview's own.
+    #[must_use]
+    pub fn taken(&self) -> bool {
+        self.taken
     }
 
     /// The folder, for this crate's tests. Code that keeps files reaches them through the methods below.
@@ -1100,7 +1126,9 @@ impl DataRoot {
             lexical = lexical.child(part);
             path.push(part);
         }
-        named(&lexical)?;
+        if !self.taken {
+            named(&lexical)?;
+        }
         let real = resolved(self.real.os(), &path)?;
         if !real.is_within_exact(&self.real) || self.real.is_within_exact(&real) {
             return Err(outside());
@@ -1125,7 +1153,7 @@ impl DataRoot {
     ///
     /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
     pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
-        let path = self.inside(lock::FILE)?;
+        let path = self.inside(if self.taken { lock::KOTLINS } else { lock::FILE })?;
         lock::take(&path, wait).map_err(|error| io(&path, &error))
     }
 
@@ -1199,6 +1227,13 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// A file inside the folder put in another's place in one step, the other gone: what [`DataRoot::write`] ends with, for a
+    /// file too long to be held whole, which was gathered beside it with [`DataRoot::append`].
+    pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        fs::rename(&from, &to).map_err(|error| io(&to, &error))
+    }
+
     /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
     /// is added is on the disk before this returns.
     pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
@@ -1252,6 +1287,17 @@ impl DataRoot {
             self.inside(&so_far)?;
         }
         Ok(())
+    }
+
+    /// The names at the top of the folder: an error where the folder is not there, as when its drive went.
+    pub fn list_top(&self) -> Result<Vec<String>, Refusal> {
+        let entries = fs::read_dir(&self.path).map_err(|error| io(&self.path, &error))?;
+        entries
+            .map(|entry| {
+                let entry = entry.map_err(|error| io(&self.path, &error))?;
+                Ok(entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect()
     }
 
     /// The names in a folder inside the folder, in no particular order.
