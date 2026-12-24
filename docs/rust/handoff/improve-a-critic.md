@@ -193,3 +193,17 @@ played beside `DeckToolScenes` in `ToolsFixtureTest`: give the scenes that ask f
 
 **Next, in the lead's order**: what comes back on the above, then R6.7c on `rust-work/r67c` when it reports; 5 of pair A when it is merged with `hunt/ai`; R6.7b's owed web items.
 The disk here fills: delete `rust/target/debug/incremental` of the worktrees, and build with `CARGO_INCREMENTAL=0`.
+
+**State, 02:30 UTC 24 December.** The lead's order: hunt/platform, R6.7c, r64b-studying, hunt/ai's Rust halves, R6.8b. R6.7f is the
+security session's.
+- **Yes, told to the lead**: hunt/platform's B528 to B536 at `fdb79c284` (B621 only with B536); hunt/ai's seven Kotlin halves to
+  `c66d1c01`; r64b-studying to `9da225331`. The log's Rust half after `114c9a20b` is still to come.
+- **R6.7c**, `rust-work/r67c` read to `617cb280b` (not `policy.rs`). Open with its session: the panic in `edits.rs` for a move of a
+  card that is not there; `hand_odds`' `deck_size` with no top (Kotlin too); a line of Ai's that is let go of stays "playing", so
+  Esc does nothing on Duel; "Sept"; a stratum's name in a pattern's id; a replay another deck's course holds out for its exam.
+- **Written twice**: r67c and r72a-decks both answered the playbook, courses, replays, brain, seminars, usage and a study's tools.
+  r67c's answers all 189 of r72a's calls and 19 of its 20 tests. The lead was told and has yet to say which stands.
+- **`tools/rewrite/neue-tests.sh`**: `:neue`'s desktop tests with no Android SDK. `tools/rust/page_shots.py` draws without one too.
+- **For whoever takes them**: `fixtures/tools/` has Kotlin's answers to r72a's four scenes, `tools/improve/r72a-hold.patch` the
+  tests that hold them, and `tools/improve/Attack*Scenes.kt` the odd calls asked of both apps.
+- **Next**: the mends above, hunt/ai's Rust halves when they are built, then R6.8b's first four pieces.
