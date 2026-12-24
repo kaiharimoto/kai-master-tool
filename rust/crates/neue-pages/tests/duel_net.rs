@@ -11,9 +11,11 @@ use std::net::Ipv4Addr;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use common::lounge::Door;
 use common::table::{Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
+use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, TakeBack, Wire};
 use neue_core::duel::net::{net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
@@ -22,9 +24,12 @@ use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::lounge::center::{self, Center, PASSCODE};
+use neue_pages::lounge::client::Client;
 use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
+use neue_store::secrets::Secrets;
 
 /// A window with a way to the network, as the app gives it one: this machine's own.
 fn app() -> Table {
@@ -868,4 +873,22 @@ fn a_guest_moves_only_what_is_its_own() {
     until(&mut [&mut host], "the end", |two| two[0].state().conceded.is_some());
     assert_eq!(host.state().conceded, Some(1), "it gives up its own duel, never the host's");
     assert!(host.duel().net.status.as_deref().is_some_and(|s| s.starts_with("Playing")), "and the table goes on");
+}
+
+#[test]
+fn a_table_of_two_devices_waits_while_a_room_is_looked_at() {
+    let mut t = app();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().expect("a folder"), None);
+    secrets.put(PASSCODE, "a hash").expect("kept");
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
+    t.window.hands.app.with(|center: &mut Center, app| center.open(app));
+    let code = hosted(&mut t);
+    let asks = |t: &mut Table, wire| t.window.hands.app.with(|client: &mut Client, _| client.ask(wire));
+    asks(&mut t, LoungeWire::Create(Create { name: "Locals".into() }));
+    t.window.hands.dispatch(Input::Tick);
+    assert!(t.duel().in_room() && t.duel().net.code.is_none(), "the page's table is the room's");
+    asks(&mut t, LoungeWire::Enter(Enter { room: None }));
+    t.window.hands.dispatch(Input::Tick);
+    assert!(!t.duel().in_room());
+    assert_eq!(t.duel().net.code.as_ref(), Some(&code), "it still waits");
 }

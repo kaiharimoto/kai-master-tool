@@ -24,9 +24,14 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
   B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 are Kotlin's.
-- **Checked on the last tree.** The workspace's tests (1,353, none failing), clippy, `deps`, `stored --check`, the committed
-  fixtures both ways, and every lane that takes random inputs, 0-199 (92,759 cases). Not run: Kotlin's `:core` tests outside
-  the parity folder, which this branch does not touch, `cargo mutants`, and the workflows.
+- **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,
+  `lounge-rules` and `duel-wire` here and with `ulp.sh`, the five pictures of the Lounge, and `tools/lounge/walk-rust.sh`. Every lane
+  answers as Kotlin does. The other crates' tests pass but for `webs_shots`, which was stopped after eight minutes: in a build
+  not optimised it fits Shootout's whole model for each picture, and it was as slow before this slice.
+  44 mistakes were planted over the slice: 28 were caught at first, 11 more after tests were added for them. Five change nothing
+  anybody sees: a held seat and an absence end together; only the host's saves name a library deck; a connection's number is
+  never used twice; a refused token is refused again; a seat said again is the same seat.
+  Not run: Android's clippy (no NDK on this machine), the browser's build in CI, the whole set of wrong ports.
 - **Stopped.** The last pass, over the twins' differences, brought nothing new.
 - **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs. A debug build of the
   workspace's tests fills the container's disk: build with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
