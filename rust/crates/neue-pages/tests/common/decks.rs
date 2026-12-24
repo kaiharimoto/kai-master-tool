@@ -226,10 +226,14 @@ impl Shot {
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
-            "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
+            "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" | "ai-judging" => {
                 Some(vec![still([0, 48, 1920, 1080])])
             }
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            // Nor has the line that begins with its name its mark yet (R7.8), which moves the words after it.
+            "ai-sitting" => Some(vec![still([0, 100, 1920, 1080])]),
+            "ai-supervised" => Some(vec![still([0, 48, 1920, 816]), still([0, 842, 1920, 1080])]),
+            "ai-supervised-phone" => Some(vec![still([0, 126, 1080, 1488]), still([0, 1548, 1080, 2400])]),
             "combos" => dialog(&[[640, 314, 1280, 814]], -24),
             "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
             "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),

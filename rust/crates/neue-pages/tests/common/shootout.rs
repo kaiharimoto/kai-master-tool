@@ -16,7 +16,7 @@ use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::store::shootout_priors::{self, PairPick, RoleLean, ShootoutPriors};
 use neue_core::shootout::teach::agreement::{APPRENTICE, AUDIT, CALIBRATION, EXAM, SOLO, SUPERVISED};
 use neue_pages::shell::App;
-use neue_pages::shootout::{Shootouts, View, WhyAsk};
+use neue_pages::shootout::{Exam, Mode, Shootouts, View, WhyAsk};
 
 /// When the demo's first hand was answered.
 const BEGAN: i64 = 1_760_000_000_000;
@@ -277,6 +277,24 @@ fn dressed(app: &mut App, ask: &Ask) {
             }
             Some("solo") => {
                 s.teach.last_answered = s.log.as_ref().and_then(|log| log.trials.last()).map(|t| t.id.clone());
+            }
+            Some("supervised") => {
+                s.teach.mode = Mode::Supervised;
+                s.teach.verdict = Some(AiVerdict {
+                    // The likeliest by the model, on the hand the studio deals.
+                    answer: Some(Answer::LeanWin.name().to_string()),
+                    sure: Some(0.82),
+                    why: Some(
+                        "A starter with a searcher behind it, and only one of their hand traps to play through."
+                            .to_string(),
+                    ),
+                    ..AiVerdict::default()
+                });
+            }
+            Some("judging") => (s.teach.mode, s.teach.judging) = (Mode::Supervised, true),
+            Some("exam-running") => {
+                let exam = Exam { done: 13, of: 32, running: true, left_ms: Some(95_000), ..Exam::default() };
+                (s.teach.exam, s.view) = (Some(exam), View::Exam);
             }
             Some("exam") => {
                 s.show_exam("cal-demo");

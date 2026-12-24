@@ -143,7 +143,7 @@ impl Shootouts {
     /// Another deck or target: nothing more is put beside this one's.
     pub(super) fn judging_forgets(&mut self) {
         self.judging_ends();
-        self.judging.owed.clear();
+        self.judging.owed = Vec::new();
     }
 
     // ---- beside the person ---------------------------------------------------------------------------------------

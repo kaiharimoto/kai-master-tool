@@ -180,7 +180,13 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
   leaves out `state.json`, whose moment is the clock's.
 - **The World's conversation is R7.8's**: whoever runs the assistant fills `world::Talk` and answers `WorldAi`; nothing runs a
   conversation in a window yet.
-- **Left to R7.8**: Ai judging beside the person (apprentice, supervised) and alone, "Is it better?" and the interview.
+- **Judging** (`shootout/judging.rs`): beside the person (apprentice, supervised), Ai is asked as the hand is shown, from what was
+  known then; an answer that comes after theirs is still put beside it. Alone, it takes at most twelve hands of the kinds it
+  earned between two of theirs, and gives a share back blind. Each answer is a trial of Ai's own kind, never the person's.
+  An answer owed to a deck the page has left is let go of, where Kotlin still keeps it.
+- **Pictures**: four new ones of the studio's (`ai-supervised`, `-phone`, `ai-judging`, `ai-sitting`), as they are but for Ai's
+  mark (R7.8). The apprentice's question has none: Kotlin's demo writes a real card's short name in it. Its words are tested.
+- **Left to R7.8**: "Is it better?" and the interview.
 - **Not done**: on the desk a crew answers `delegate` and `consult` (`Crews::delegate`, `Crews::consult` in `neue-ai`): to be put
   into `Reaching` with the crews (R6.7d).
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
@@ -190,6 +196,8 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| | In a Shootout session, after Ai judged hands alone, the short question about a surprising answer does not show: the page says "Choosing a hand" until Enter or Esc closes the question nobody saw. Read from the code. | `neue/shootout/Shootouts.kt:461`, `:662`; `ShootoutPage.kt:283` | Open in Kotlin. Rust shows the question |
+| | While Ai judges Shootout hands alone, the session cannot be stopped: Esc and Stop do nothing for up to twelve of its requests. Read from the code. | `neue/shootout/Shootouts.kt:457-468`, `:924` | Open in Kotlin. Rust stops, and lets go of the request |
 | | In a World, renaming the file open in the Editor loses what was typed and not yet saved: the new file is written from the disk and the Editor then reads that. Read from the code. | `neue/world/Worlds.kt:425`, `:433` | Open in Kotlin. Rust keeps what was typed |
 | | An app's state written after the app was deleted makes its folder again, with the state alone in it. The next app made under that name begins with the old one's state. It needs a write that is late: one already under way as the app is deleted, or its window closed after a sync took the app away. Read from the code. | `app/core/src/jvmMain/.../core/world/apps/AppStore.kt:99-102`; called at `neue/world/apps/WorldApps.kt:369`, `:377` | Open in Kotlin. Rust refuses the write |
 | | Stop does nothing to an instrument that is running in a World: it runs to its end, and nothing else can run until then. Read from the code. | `neue/world/Worlds.kt:638-669` | Open in Kotlin. Rust gives it up at once |
