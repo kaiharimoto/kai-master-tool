@@ -65,6 +65,7 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
@@ -101,7 +102,7 @@ fun ShootoutPage(h: NeueHolders) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             when {
-                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s)) { HeaderActions(h, phone) }
+                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
                 phone -> PhoneSessionRow(h)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -121,6 +122,9 @@ fun ShootoutPage(h: NeueHolders) {
         s.deckReading.writeUp?.let { WriteUpDialog(h, it) }
     }
 }
+
+/** The page's width under which its deck, its opponent, Results and Trust stand on the page and not in the bar. */
+private val BAR_ROOM = 1000.dp
 
 /** The deck, the target and the hands judged: the header's line, and the bar's while a session runs. */
 internal fun subtitle(s: Shootouts): String {
@@ -370,7 +374,7 @@ private fun WhyRow(h: NeueHolders, tags: List<String>, decisive: Int?, alone: Bo
         }
         val named = decisive?.let { h.shootout.card(it)?.name ?: it.toString() }
         Words(
-            if (named != null) "Decided by $named" else if (phone) "Tap the card that decided it" else "Click the card that decided it",
+            if (named != null) "Decided by $named" else if (LocalTouchFirst.current) "Tap the card that decided it" else "Click the card that decided it",
             Modifier.align(Alignment.CenterVertically).padding(start = 6.dp),
             quiet = named == null,
             maxLines = 1,
@@ -804,7 +808,14 @@ internal fun ReadingStrip(card: Card?) {
                 Words(card.description.replace('\n', ' '), maxLines = 2)
             }
         } else {
-            Words(if (LocalPhone.current) "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip." else "Hover a card to read it.", quiet = true)
+            Words(
+                when {
+                    LocalPhone.current -> "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip."
+                    LocalTouchFirst.current -> "Hold a card to read it."
+                    else -> "Hover a card to read it."
+                },
+                quiet = true,
+            )
         }
     }
 }

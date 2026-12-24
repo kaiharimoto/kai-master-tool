@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
 use neue_core::input::triangle_cursor::{self, Pointer};
-use neue_kit::kit::Kit;
+use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Modifier, Node, Painter};
 use neue_kit::press::Press;
 use neue_kit::text;
@@ -155,8 +155,8 @@ pub fn draw_caption(canvas: &Canvas, kit: &Kit, caption: &Caption, size: (i32, i
         (kit.colors.paper, if caption.quiet { kit.colors.quiet } else { kit.colors.ink })
     };
     let width = 2.0 * s * if caption.over_art { triangle_cursor::EDGE } else { triangle_cursor::HALO };
-    let stroked = text::outlined(&kit.fonts, role, edge, kit.sp(), kit.raster, (&caption.words, width));
-    let filled = text::words(&kit.fonts, role, fill, kit.sp(), kit.raster, &caption.words);
+    let stroked = text::outlined(&kit.fonts, role, edge, kit.sp(Role::Label), kit.raster, (&caption.words, width));
+    let filled = text::words(&kit.fonts, role, fill, kit.sp(Role::Label), kit.raster, &caption.words);
     let (cap_w, cap_h) = (filled.max_width().ceil(), filled.height().ceil());
     let foot = caption.foot.map(|b| CursorBox { x: b[0] / s, y: b[1] / s, w: (b[2] - b[0]) / s, h: (b[3] - b[1]) / s });
     let Ok((left, top)) = triangle_cursor::caption_at(

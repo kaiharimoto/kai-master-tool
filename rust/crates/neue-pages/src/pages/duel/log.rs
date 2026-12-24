@@ -14,7 +14,7 @@ use neue_core::duel::text::words;
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::kotlin;
 use neue_kit::kit::ActionStyle;
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::chrome::action;
@@ -35,7 +35,7 @@ const COMBO: &str = "duel:log:combo";
 const CLEAR: &str = "duel:log:clear";
 const COMBOS: &str = "duel:combos";
 /// A log with no more lines than this out of sight below follows its end.
-const FOLLOWS: usize = 3;
+const FOLLOWS: i32 = 3;
 /// Each line of it, by its place.
 const ROW: &str = "duel:log:row:";
 
@@ -66,6 +66,62 @@ pub(super) struct Kept {
     of: Option<Of>,
     known: Known,
     folds: Option<DuelFolds<Read>>,
+    heights: Heights,
+}
+
+/// How tall each line of the log is, measured as it comes and kept: only the lines in view are laid out again in a frame.
+#[derive(Default)]
+struct Heights {
+    /// What they were measured for: the rail's width, and the pixels a dp and the size words are set at, as bits.
+    at: (i32, u32, u32),
+    /// Each line as it was measured, and whether it was picked, which sets it in medium.
+    of: Vec<(Line, bool, i32)>,
+}
+
+impl Heights {
+    /// The heights of `lines` in a rail `width` pixels wide, each with whether it is picked.
+    fn of(&mut self, v: &View<'_>, lines: &[Line], width: i32) -> Vec<i32> {
+        let at = (width, v.kit.density.to_bits(), v.kit.text_scale.to_bits());
+        if self.at != at {
+            *self = Heights { at, of: Vec::new() };
+        }
+        self.of.truncate(lines.len());
+        for (i, line) in lines.iter().enumerate() {
+            let picked = is_picked(v, line);
+            if self.of.get(i).is_some_and(|(was, had, _)| was == line && *had == picked) {
+                continue;
+            }
+            let tall = measure(&row(v, line), Constraints::up_to(width, INFINITY)).bounds.height;
+            let now = (line.clone(), picked, tall);
+            if let Some(kept) = self.of.get_mut(i) { *kept = now } else { self.of.push(now) }
+        }
+        self.of.iter().map(|(_, _, tall)| *tall).collect()
+    }
+}
+
+/// A column of rows this tall, as a lazy list lays them out: the ones a box no taller than `most` can show once it is scrolled
+/// `by` down them, and nothing but their room for the rest. Where the box stops is not known here, so what it could show at
+/// either is laid out.
+fn in_view(heights: &[i32], by: i32, most: i32, row: impl Fn(usize) -> Node) -> Node {
+    let whole: i32 = heights.iter().sum();
+    let from = by.min(whole - most).max(0);
+    let to = by.max(0).saturating_add(most);
+    let (mut above, mut below, mut top) = (0, 0, 0);
+    let mut inside = vec![];
+    for (i, tall) in heights.iter().enumerate() {
+        if top + tall <= from {
+            above += tall;
+        } else if top >= to {
+            below += tall;
+        } else {
+            inside.push(row(i));
+        }
+        top += tall;
+    }
+    let room = |tall: i32| Node::space().with(Modifier::Height(tall));
+    inside.insert(0, room(above));
+    inside.push(room(below));
+    Node::column(0, Bias::START, inside)
 }
 
 impl Kept {
@@ -246,13 +302,15 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         inside.push(head);
         inside.extend(turn_tally(v, viewer));
     }
-    let named = |(i, line): (usize, &Line)| row(v, line).outside(vec![Modifier::Named(format!("{ROW}{i}"))]);
-    let rows: Vec<Node> = lines(v, viewer).iter().enumerate().map(named).collect();
-    v.duels.log_lines.set(i32::try_from(rows.len()).unwrap_or(i32::MAX));
-    let list = Node::column(0, Bias::START, rows).outside(vec![
+    let lines = lines(v, viewer);
+    v.duels.log_lines.set(i32::try_from(lines.len()).unwrap_or(i32::MAX));
+    let heights = v.log.borrow_mut().heights.of(v, &lines, width);
+    let by = v.app.scrolled(LIST);
+    let named = |i: usize| row(v, &lines[i]).outside(vec![Modifier::Named(format!("{ROW}{i}"))]);
+    let list = in_view(&heights, by, height, named).outside(vec![
         Modifier::Named(LIST.into()),
         Modifier::FillMaxWidth,
-        Modifier::VerticalScrolled(0, v.app.scrolled(LIST)),
+        Modifier::VerticalScrolled(0, by),
     ]);
     inside.push(list.weighted(1.0, true));
     inside.push(Node::space().with(Modifier::Height(y)));
@@ -271,6 +329,11 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     Node::column(0, Bias::START, inside).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
+/// Whether a line is one picked.
+fn is_picked(v: &View<'_>, line: &Line) -> bool {
+    matches!(line, Line::Done { entry: Some(i), .. } if v.duels.log_pick.contains(i))
+}
+
 fn row(v: &View<'_>, line: &Line) -> Node {
     let kit = v.kit;
     let x = kit.px(12.0);
@@ -282,7 +345,7 @@ fn row(v: &View<'_>, line: &Line) -> Node {
         Line::Said(text) => spaced(kit.words(text, false, false), 2.0, 2.0),
         Line::Noted(text) => spaced(kit.words(text, true, false), 4.0, 4.0),
         Line::Done { text, mine, struck, entry } => {
-            let picked = entry.is_some_and(|i| v.duels.log_pick.contains(&i));
+            let picked = is_picked(v, line);
             let said = if *struck { format!("{text}, no longer fits") } else { text.clone() };
             let row = spaced(kit.words(&said, picked, *struck || (!mine && !picked)), 2.0, 2.0);
             let Some(i) = entry else { return row };
@@ -376,11 +439,59 @@ pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, read: &mut Option<i32>) -
     if read.replace(lines) == Some(lines) {
         return false;
     }
+    // Only the lines round what is in view are laid out: how many are under it is told by the number of the last one seen.
     let rows = drawn.placed.targets(ROW);
-    let below = rows.iter().rev().take_while(|(_, [_, top, _, foot])| foot <= top).count();
-    if below > FOLLOWS || at >= most {
+    let seen = rows.iter().filter(|(_, [_, top, _, foot])| foot > top);
+    let last = seen.filter_map(|(name, _)| name.strip_prefix(ROW)?.parse::<i32>().ok()).max();
+    if lines - last.map_or(0, |last| last + 1) > FOLLOWS || at >= most {
         return false;
     }
     app.scrolls.insert(LIST.into(), most as f32);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::kotlin::random::Random;
+
+    /// How far a list is scrolled and may be, and its rows.
+    type Stands = (Option<(i32, i32)>, Vec<(String, [f32; 4])>);
+
+    /// Where every row that is seen stands, of a column in a box `most` high at the most, scrolled `by`.
+    fn stands(column: Node, most: i32, by: i32) -> Stands {
+        let list = column.outside(vec![Modifier::Named("list".into()), Modifier::VerticalScrolled(0, by)]);
+        let placed = measure(&list, Constraints::up_to(50, most));
+        let seen = |r: &[f32; 4]| r[2] > r[0] && r[3] > r[1];
+        (placed.scroll("list"), placed.targets("row").into_iter().filter(|(_, r)| seen(r)).collect())
+    }
+
+    /// Whatever the lines' heights, the box's and the scroll, past its end too: what can be seen stands where a column laid
+    /// out whole has it, and it scrolls as far.
+    #[test]
+    fn what_is_in_view_stands_as_it_does_in_the_whole_list() {
+        let (mut random, mut seen) = (Random::new(7), 0);
+        for _ in 0..400 {
+            let mut below = |n: i32| random.next_int_until(n);
+            let heights: Vec<i32> = (0..below(60)).map(|_| below(5) * 9).collect();
+            let (most, by) = (1 + below(120), below(1_600) - 100);
+            // The box may be lower than the most it could be.
+            let boxed = (most - below(20)).max(1);
+            let row = |i: usize| {
+                let one = Node::space().with(Modifier::Height(heights[i]));
+                one.outside(vec![Modifier::Named(format!("row{i}")), Modifier::FillMaxWidth])
+            };
+            let laid = std::cell::Cell::new(0);
+            let some = in_view(&heights, by, most, |i| {
+                laid.set(laid.get() + heights[i]);
+                row(i)
+            });
+            let whole = Node::column(0, Bias::START, (0..heights.len()).map(row).collect());
+            let (some, whole) = (stands(some, boxed, by), stands(whole, boxed, by));
+            assert_eq!(some, whole, "{heights:?} {boxed} {by}");
+            seen += whole.1.len();
+            assert!(laid.get() <= 2 * most + 2 * 36, "{} of {most}", laid.get());
+        }
+        assert!(seen > 400, "{seen} rows were seen");
+    }
 }
