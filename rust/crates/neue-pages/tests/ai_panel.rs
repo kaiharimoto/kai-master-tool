@@ -252,6 +252,8 @@ fn the_plan_and_what_it_does_are_said_as_it_works() {
     };
     tell(&mut w, &made, [happens(AgentEvent::Status("Asking once more".into()))]);
     assert!(w.mentions("asking once more"), "{:?}", w.said());
+    tell(&mut w, &made, [happens(AgentEvent::Status(String::new()))]);
+    assert!(w.mentions("thinking") && !w.mentions("asking once more"), "that is over: {:?}", w.said());
     tell(&mut w, &made, [happens(call("hand_odds", "{}"))]);
     assert!(w.mentions("hand odds") && !w.mentions("asking once more"), "{:?}", w.said());
     let steps = r#"{"items":["[x] Read the deck","[>] Work out the odds","[ ] Suggest cuts"]}"#;

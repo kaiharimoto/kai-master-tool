@@ -66,6 +66,10 @@ const AT_REST: &str = "(\u{30fb}_\u{30fb})";
 /// The tools this build's phase offers (`AiState.PHASE`).
 const PHASE: i32 = 3;
 
+/// The panel and the face at its box, by the names the assistant's copies stand clear of them by (`ChessyPoint`).
+const SPOT: &str = "spot:chessy.panel";
+const FACE_SPOT: &str = "spot:chessy.chat";
+
 /// Where the panel stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -115,6 +119,7 @@ pub fn draw(kit: &Kit, app: &App, (width, height): (i32, i32), place: Place) -> 
     let edge = if place == Place::Beside { kit.px(EDGE_DP) } else { 0 };
     let panel = Panel { kit, app, ai, place, width: width - edge };
     let whole = panel.whole(height).outside(vec![
+        Modifier::Named(SPOT.into()),
         Modifier::Width(width - edge),
         Modifier::Height(height),
         // The panel is a surface, not a window onto the page: paper, and a press anywhere on it is its own.
@@ -385,6 +390,7 @@ impl Panel<'_> {
         let says = format!("{}, idle", self.name());
         let face =
             Node::space().with(Modifier::Width(size)).with(Modifier::Height(size)).with(Modifier::Describes(says));
+        let face = face.outside(vec![Modifier::Named(FACE_SPOT.into())]);
         let status = self.status().map(|status| {
             let mut letters = status.chars();
             let first: String = letters.next().into_iter().flat_map(char::to_lowercase).collect();

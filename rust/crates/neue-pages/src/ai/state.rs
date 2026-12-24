@@ -472,7 +472,8 @@ impl AiState {
         match event {
             AgentEvent::Text(words) => live.written.push_str(&words),
             AgentEvent::Reasoning(words) => live.reasoning.push_str(&words),
-            AgentEvent::Status(words) => live.status = Some(words),
+            // One of nothing says that the last is over.
+            AgentEvent::Status(words) => live.status = Some(words).filter(|words| !kotlin::is_blank(words)),
             AgentEvent::Notice(words) => self.notice = Some(words),
             AgentEvent::Retrying => live.reasoning = String::new(),
             AgentEvent::Appended(turn) => {
