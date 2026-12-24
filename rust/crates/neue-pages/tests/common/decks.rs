@@ -282,6 +282,9 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // The plan's words say the one thread a round maps on here, where Kotlin's names its fifteen (`training.rs` holds
+            // ours).
+            "training" | "training-paused-dark" | "training-first" => vec![[20, 584, 300, 644]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
@@ -361,6 +364,7 @@ impl Shot {
         self.name.starts_with("drills")
             || self.page == "world"
             || self.page == "effects"
+            || self.name.starts_with("training")
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }
