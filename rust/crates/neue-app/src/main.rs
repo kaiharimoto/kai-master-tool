@@ -99,8 +99,8 @@ enum AppEvent {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The look and the scale the triangle was last drawn in.
-    worn: Option<(Look, bool, f32)>,
+    /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -130,9 +130,10 @@ struct App {
 /// The other window: what of [`App`] is one window's own.
 struct Beside {
     shown: Option<Shown>,
-    worn: Option<(Look, bool, f32)>,
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     modifiers: ModifiersState,
     full: FullScreen,
+    covered: bool,
     stands_at: Option<Instant>,
     scale: f32,
     /// What the preview was last made for.
@@ -271,12 +272,17 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
-        if self.worn == Some((look, high, scale)) {
+        let paw = self.host.shell.paw(&self.host.app);
+        if self.worn == Some((look, high, scale, paw)) {
             return;
         }
-        self.worn = Some((look, high, scale));
+        self.worn = Some((look, high, scale, paw));
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
-        if let Some(image) = cursor::triangle_image(&kit) {
+        let image = match paw {
+            Some(pressed) => cursor::paw_image(&kit, pressed),
+            None => cursor::triangle_image(&kit),
+        };
+        if let Some(image) = image {
             pointer::wear(&shown.window, event_loop, image);
         }
     }
@@ -302,6 +308,7 @@ impl App {
         std::mem::swap(&mut self.worn, &mut beside.worn);
         std::mem::swap(&mut self.modifiers, &mut beside.modifiers);
         std::mem::swap(&mut self.full, &mut beside.full);
+        std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
         self.host.swap_windows()
@@ -350,6 +357,7 @@ impl App {
             worn: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
+            covered: false,
             stands_at: None,
             scale,
             view,
@@ -493,7 +501,7 @@ impl App {
             operator.follow(&mut self.host);
         }
         if let Some(guard) = &mut self.guard {
-            self.again |= self.host.start_again(guard, &memory::read());
+            self.again |= self.host.start_again(guard, memory::read);
         }
         if self.again {
             event_loop.exit();
@@ -503,6 +511,7 @@ impl App {
         self.wear_triangle(event_loop);
         self.ask_frame();
         self.in_preview(|phone| {
+            phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
             phone.ask_frame();
@@ -936,8 +945,11 @@ mod tests {
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
-            "self.again |= self.host.start_again(guard, &memory::read());",
+            "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // The phone's preview is covered or not by itself.
+            "std::mem::swap(&mut self.covered, &mut beside.covered);",
+            "self.in_preview(|phone| {\n            phone.follow_hidden();",
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }

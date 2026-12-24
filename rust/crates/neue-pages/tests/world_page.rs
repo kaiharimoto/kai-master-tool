@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
@@ -44,6 +45,13 @@ fn world<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R 
     let done = w.hands.app.with(does);
     w.hands.lay_out();
     done
+}
+
+/// A clock that says a later moment each time it is asked. The walk goes by when each window was last in front, and two opened
+/// within one millisecond of the real clock would be as recent as each other.
+fn ticking() -> i64 {
+    static NOW: AtomicI64 = AtomicI64::new(5_000_000);
+    NOW.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Opened by their icons' keys, the last in front.
@@ -414,6 +422,7 @@ fn a_notice_stays_while_the_pointer_is_on_it_and_goes_in_its_time_without_it() {
 #[test]
 fn the_desk_s_keys_open_walk_and_place_the_windows() {
     let mut w = desk();
+    world(&mut w, |x, _| x.desk.clock = ticking);
     w.alt("1");
     w.alt("2");
     w.alt("3");
@@ -2348,4 +2357,37 @@ fn a_click_on_one_icon_and_then_another_opens_neither() {
     }
     assert_eq!(front(&mut w), None);
     assert_eq!(world(&mut w, |x, _| x.desk.selected_icon.clone()).as_deref(), Some("editor"));
+}
+
+/// The file in the editor written in, and nothing let go of yet.
+fn typed_into(w: &mut Window) -> (String, String) {
+    open(w, &[BuiltInApp::Editor]);
+    world(w, |x, app| x.open_in_editor(app, "long.js"));
+    w.click("world:field:code");
+    w.typed("// mine ");
+    let id = world(w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    (id, world(w, |x, _| x.editor_text.clone()))
+}
+
+fn on_disk(w: &Window, id: &str) -> String {
+    let at = w.dir.path().join("data").join("world").join(id).join("files").join("long.js");
+    std::fs::read_to_string(at).expect("the file")
+}
+
+/// `B323`: the window is asked to keep the deck (`Outcome::save`) from another page alone.
+#[test]
+fn ctrl_s_saves_the_file_and_not_the_deck() {
+    let mut w = desk();
+    long(&mut w);
+    let (id, text) = typed_into(&mut w);
+    let save = |w: &mut Window| w.hands.dispatch(Input::Key("s", true, false, false));
+    assert!(!save(&mut w).save, "the deck is not what is being written");
+    w.settled();
+    assert_eq!(on_disk(&w, &id), text);
+    assert!(!world(&mut w, |x, _| x.edited));
+    // The keys stay in the file.
+    w.typed("more ");
+    assert!(world(&mut w, |x, _| x.editor_text.contains("// mine more ")));
+    w.go(PageId::Decks);
+    assert!(save(&mut w).save);
 }

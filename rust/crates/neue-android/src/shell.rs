@@ -47,11 +47,12 @@ use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
-    self, ASK, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
 };
 use crate::panics::Provoked;
-use crate::{crashes, keys, platform, text, ways};
+use crate::remote::Follows;
+use crate::{crashes, keys, platform, remote_keys, text, ways};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -271,8 +272,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     if let Some(root) = root {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.
-        let keys = Box::new(crate::remote_keys::PhoneKeys);
-        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, |words| say(ASK, words));
+        let keys = Box::new(remote_keys::PhoneKeys);
+        let follows = Follows { follow: remote_keys::follow, notice: remote_keys::notice };
+        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, follows);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));

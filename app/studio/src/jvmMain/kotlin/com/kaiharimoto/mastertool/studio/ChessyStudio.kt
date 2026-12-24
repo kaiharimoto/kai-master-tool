@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.chessy.ChessyMouth
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyRig
 import com.kaiharimoto.neue.ai.chessy.ChessyAssets
 import com.kaiharimoto.neue.ai.chessy.ChessyAvatar
+import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.neue.ai.chessy.drawChessy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -44,6 +46,7 @@ fun chessyShot(map: Map<String, String>, out: File, name: String) {
     if (map["chessy"] == "eyes") return chessyEyes(map, out, name)
     if (map["chessy"] == "marks") return aiMarks(map, out, name)
     if (map["chessy"] == "stills") return chessyStills(out, name)
+    if (map["chessy"] == "copies") return chessyCopies(map, out, name)
     val assets = runBlocking { ChessyAssets.load() } ?: error("Chessy's pack did not load")
     // a pose: a rig stepped toward an aim for a while, then a mouth, a blink or a swing set by hand
     fun pose(ax: Float, ay: Float, mouth: ChessyMouth = ChessyMouth.OWN, blink: Boolean = false, swing: Float = 0f): ChessyFrame {
@@ -181,6 +184,43 @@ private fun chessyStills(out: File, name: String) {
             } finally {
                 scene.close()
             }
+        }
+    }
+}
+
+/**
+ * `tools/shoot.sh --chessy=copies` (the Rust rewrite, R7.8e): three of her copies over a blank window of 900 by 640 dp, each
+ * beside a place of its own, blinked in whole: the marks round what each works on, the line to it, and her words in one
+ * line, in three, and under her where there is no room above. Their faces are live, so only they differ from run to run.
+ */
+private fun chessyCopies(map: Map<String, String>, out: File, name: String) {
+    runBlocking { ChessyAssets.load() } ?: error("Chessy's pack did not load")
+    val density = (map["density"] ?: "1").toFloat()
+    val crew = com.kaiharimoto.neue.ai.chessy.ChessyCrew()
+    runBlocking(Dispatchers.Swing) {
+        val scene = ImageComposeScene((900 * density).toInt(), (640 * density).toInt(), Density(density), coroutineContext = coroutineContext) {
+            com.kaiharimoto.neue.theme.NuTheme(com.kaiharimoto.neue.theme.NuLook.LIGHT) {
+                Box(Modifier.fillMaxSize().background(com.kaiharimoto.neue.theme.Nu.colors.paper)) {
+                    for ((spot, at) in listOf("deck" to listOf(300, 300, 160, 90), "pool" to listOf(40, 20, 120, 60), "undo" to listOf(760, 600, 60, 24))) {
+                        Box(Modifier.offset(at[0].dp, at[1].dp).size(at[2].dp, at[3].dp).chessySpot(spot))
+                    }
+                    com.kaiharimoto.neue.ai.chessy.ChessyCrewLayer(crew)
+                }
+            }
+        }
+        try {
+            var nanos = 0L
+            suspend fun run(frames: Int) = repeat(frames) { scene.render(nanos); nanos += 16_666_667L; kotlinx.coroutines.delay(10) }
+            run(4)
+            crew.act("edit_deck", null, "Editing the deck")
+            crew.act("search_cards", null, "Looking through every card there is for one that answers a banisher and is not a hand trap, which is not a short list at all")
+            crew.act("undo", null, "Taking that back")
+            run(60)
+            val png = scene.render(nanos).encodeToData(EncodedImageFormat.PNG) ?: error("no encode")
+            File(out, "$name.png").writeBytes(png.bytes)
+            for (c in crew.copies) println("[neue-studio] copy ${c.id}: ${c.side} at ${c.at}")
+        } finally {
+            scene.close()
         }
     }
 }

@@ -139,6 +139,8 @@ struct Other {
     laid: Option<Laid>,
     ground: WindowGround,
     redraw: bool,
+    /// Whether nobody can see it: one may be covered while the other is looked at.
+    hidden: bool,
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
@@ -270,6 +272,7 @@ impl Host {
         std::mem::swap(&mut self.laid, &mut other.laid);
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
+        std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
@@ -300,6 +303,7 @@ impl Host {
                     laid: None,
                     ground: WindowGround::default(),
                     redraw: true,
+                    hidden: false,
                     companion: None,
                     pressed: None,
                     shown: None,
@@ -323,6 +327,9 @@ impl Host {
                     phone.shell.go(&mut phone.app, PageId::Builder, None);
                 });
                 self.other = None;
+                if self.hidden {
+                    self.app.ambient.gone();
+                }
                 self.app.faces.alone();
                 self.invalidate();
             }
@@ -375,7 +382,10 @@ impl Host {
             return;
         }
         if hidden {
-            self.app.ambient.gone();
+            // What moves by itself keeps one clock for both windows: it stops when neither can be seen.
+            if self.other.as_ref().is_none_or(|other| other.hidden) {
+                self.app.ambient.gone();
+            }
         } else {
             self.app.ambient.input(self.now());
             self.redraw = true;
