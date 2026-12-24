@@ -841,3 +841,52 @@ fn the_editor_shows_what_ai_is_at() {
     assert_eq!(shows(&u), file("lab/c.js", "print('typed')\nprint('out')"));
     done(&mut u, "world_read", r#"{"path":"lab/c.js"}"#);
 }
+
+/// `UnreadFileTest`: a file of Ai's that is there and could not be read is not an absent one. What would have been made of
+/// nothing is not written over it, and it is written again once it has been read.
+#[test]
+fn a_file_that_cannot_be_read_is_not_written_over() {
+    let mut u = real(Double::default()).free();
+    let root = u.w.hands.app.folder.as_ref().expect("a folder").file_path("ai").expect("Ai's");
+    let kept = "# Guide\n\n- The person's line\n";
+    // A folder stands where a file was: it is there, and it does not read.
+    let hold = |path: &str| {
+        let (file, aside) = (root.join(path), root.join("aside"));
+        std::fs::rename(&file, &aside).expect("aside");
+        std::fs::create_dir(&file).expect("held");
+    };
+    let let_go = |path: &str| {
+        let (file, aside) = (root.join(path), root.join("aside"));
+        std::fs::remove_dir(&file).expect("let go");
+        std::fs::rename(&aside, &file).expect("back");
+    };
+    let refused =
+        |path: &str| format!("ai/{path} could not be read just now, so nothing is written over it. Try again.");
+    std::fs::create_dir_all(root.join("guides")).expect("a folder");
+    let (guide, ledger) = ("guides/deck-1.md", "evidence/deck-1.json");
+    std::fs::write(root.join(guide), kept).expect("a guide");
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-1", "One", &Deck::default(), None, "", 1).expect("saved");
+    u.w.hands.app.builder.deck_id = Some("deck-1".into());
+    let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
+    hold(guide);
+    let said = u.panel("memory", add);
+    assert_eq!((said.is_error, said.content), (true, format!("memory failed: {}", refused(guide))));
+    let_go(guide);
+    assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), kept);
+    let said = u.panel("memory", add);
+    assert!(!said.is_error, "{}", said.content);
+    let now = std::fs::read_to_string(root.join(guide)).expect("there");
+    assert!(now.contains("The person's line") && now.contains("Open with the warden."), "{now}");
+    // Its proofs are read before it is written, so neither is where they cannot be.
+    std::fs::create_dir_all(root.join("evidence")).expect("a folder");
+    std::fs::write(root.join(ledger), "[]").expect("a ledger");
+    hold(ledger);
+    let said = u.panel("memory", r#"{"scope":"guide","action":"add","text":"Then the keeper."}"#);
+    assert_eq!((said.is_error, said.content), (true, refused(ledger)));
+    // Nor is the brain, which is read whole or not at all.
+    let whole = u.panel("brain_state", "{}");
+    let_go(ledger);
+    assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), now);
+    assert_ne!(whole.content, u.panel("brain_state", "{}").content);
+}

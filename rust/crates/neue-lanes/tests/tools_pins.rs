@@ -18,16 +18,16 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "e8c8ce566670459fe0985e9541ff1b6a60dff1f833bc55fad924662241fe4bf9",
+        "a673c6ceab2597dc5eb1c8a9db59219626aeec725eab757bc151b873bb321f52",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "1feeb1f2c562f250f5703a7c2934670a825d99ad47dc7f353c56a7a53776e9a7",
+        "ec1f47b867e0a95d63f8366803db90d85d7d6d7898ac2ae386ff08b1c6b57255",
     ),
-    ("tools::files", "AiFiles.kt", "bc2052ec638fb2a5a8f986088540d6367ae34084f35cfd4614610b72908f8d03"),
+    ("tools::files", "AiFiles.kt", "78eb592b25c3ce6987cbfd870d4812102d9c53ac6fdc58d68d10c99bf01128fa"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
@@ -67,7 +67,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::courses, tools::learn (courses)",
         "course/CourseStudies.kt",
-        "37a6a026dc5ee71743e128c4aaf61aa4a8e2db53b955a49cf36b37e158792d3b",
+        "632799d4760195ebbc83c348447ce87c7c55913600690994a40cf9cedfc20f6e",
     ),
     ("tools::roles", "AiCodeTools.kt", "0bb9e81ad6045622d3935fd9c6f3a0f34087eb37dd492f67291c13845c2bc596"),
     ("tools::roles", "crew/AiCrewTools.kt", "f54b438ded1f175c325e6031df087dd8b3dfcfb0296b691c34dc25a56dfa5903"),
@@ -75,17 +75,17 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "d3d72501c0b8c5d5dd4cbdf87770de0135424f22d98ac106628e04d63057fb9e",
+        "dafb9ac666ab2aad585311d57abb62c0c8320aa79f6d8135070a53b637dd75c9",
     ),
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
+        "d229201c77077ffc3d18815464e1154d50a015f2480eabcc22a7fce209dd6218",
     ),
     (
         "tools::learn (replays)",
         "course/ReplayShelf.kt",
-        "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
+        "84ff549b49991a1faaf54ffc74b21090ea8e88e91a0e14bc22ad9f208901a249",
     ),
     (
         "tools::duel_words",

@@ -268,8 +268,9 @@ fn write(app: &App, c: &Course, run: &Study, unit: Unit, notes: &str, append: bo
     }
     // A part going: its notes add to the parts before, whatever it asks.
     let path = unit.notes(&c.id);
-    let had = if append || mark >= 0 {
-        format!("{}\n\n", kotlin::trim_end(&files::read(app, &path).unwrap_or_default()))
+    let adds = append || mark >= 0;
+    let had = if adds {
+        format!("{}\n\n", kotlin::trim_end(&files::known(app, &path)?.unwrap_or_default()))
     } else {
         String::new()
     };
@@ -277,7 +278,8 @@ fn write(app: &App, c: &Course, run: &Study, unit: Unit, notes: &str, append: bo
     if all.encode_utf16().count() > NOTES_CAP {
         return no(NOTES_FULL.into());
     }
-    files::write(app, &path, &format!("{}\n", kotlin::trim(&all)))?;
+    let kept = format!("{}\n", kotlin::trim(&all));
+    if adds { files::write(app, &path, &kept) } else { files::overwrite(app, &path, &kept) }?;
     let text = files::read(app, &unit.text(&c.id)).unwrap_or_default();
     let (named, of) = course_reading::coverage(&text, &all, Some(&cited));
     let words = chapters::words(&all);
@@ -326,10 +328,10 @@ fn cards(app: &App, c: &Course, unit: Option<Unit>, i: &Object) -> Answer {
     Answer::ok(format!("{label} names {of} cards:\n\n{body}{more}"), format!("Read the {of} cards {label} names"))
 }
 
-fn coverage(app: &App, c: &Course, unit: Option<Unit>, i: &Object) -> Answer {
-    let Some(unit) = unit else { return Answer::fail("Name a chapter or a replay.") };
+fn coverage(app: &App, c: &Course, unit: Option<Unit>, i: &Object) -> Said {
+    let Some(unit) = unit else { return Ok(Answer::fail("Name a chapter or a replay.")) };
     let (text, name) = unit_text(app, c, unit);
-    let notes = files::read(app, &unit.notes(&c.id)).unwrap_or_default();
+    let notes = files::known(app, &unit.notes(&c.id))?.unwrap_or_default();
     let only = sections(i);
     let asked = |s: &Section| only.is_none_or(|(first, last)| (first..=last).contains(&s.n));
     let worth = |s: &&Section| s.words() >= course_reading::MIN_WORDS && asked(s);
@@ -346,7 +348,7 @@ fn coverage(app: &App, c: &Course, unit: Option<Unit>, i: &Object) -> Answer {
         format!(" Not yet:\n{}", untrusted::wrap(&format!("{label}'s section headings"), &each))
     };
     let did = format!("Checked the notes on {label}: {cites} of {of} sections");
-    Answer::ok(format!("{label}: the notes cite {cites} of {of} sections.{rest}"), did)
+    Ok(Answer::ok(format!("{label}: the notes cite {cites} of {of} sections.{rest}"), did))
 }
 
 /// `courseReplays(course, player)`: its replays counted, the exam's never among them.

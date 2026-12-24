@@ -11,9 +11,7 @@ use neue_core::ai::course::{chapters, db_replay};
 use neue_core::ai::evidence::evidence::{self, Verdict as Judged};
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::line_check::{self, Verdict};
-use neue_core::ai::playbook::playbook::{
-    self, Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print,
-};
+use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_search::{self, Asked};
@@ -122,7 +120,7 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
 }
 
 fn kept(app: &App, deck: &str) -> Option<Playbook> {
-    playbook::read(files::read(app, &playbook::path(deck)).as_deref(), deck)
+    files::playbook(app, deck)
 }
 
 /// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.

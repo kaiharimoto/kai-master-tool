@@ -574,7 +574,8 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         to_print: Some(print(cards, &a.deck)),
         ..p.clone()
     };
-    if let Err(why) = keep_proposal(app, &applied) {
+    let kept = keep_proposal(app, &applied);
+    if let Err(why) = files::or_say(app, &proposals::path(&p.deck_id), kept) {
         return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
