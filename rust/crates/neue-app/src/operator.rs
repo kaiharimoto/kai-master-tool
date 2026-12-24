@@ -31,13 +31,16 @@ fn now() -> i64 {
     since.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// What the operator shares with the page and the phones; none where nothing of it runs.
+type Shared<T> = Option<Arc<T>>;
+
 /// The app's operator, on its own folder; none where it has none. Nothing is opened until [`Operator::follow`].
 /// `crews` keeps the crews' writes for the whole app, and `runs` is the crews themselves.
 pub fn begin(
     app: &mut App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Secrets,
-    (crews, runs): (Option<Arc<dyn CrewWrites>>, Option<Arc<dyn CrewRuns>>),
+    (crews, runs): (Shared<dyn CrewWrites>, Shared<dyn CrewRuns>),
 ) -> Option<Operator> {
     let root = app.folder.clone()?;
     let waker = Waker::default();

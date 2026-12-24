@@ -775,9 +775,9 @@ fn hosted(
         None
     };
     let (runs, writes) = reached.unzip();
-    let at_desk = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
-    let begun = |secrets| operator::begin(&mut host.app, proxy, secrets, (writes, at_desk));
-    let operator = secrets.filter(|_| own).and_then(begun);
+    let crews_there = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
+    let operator = secrets.filter(|_| own);
+    let operator = operator.and_then(|secrets| operator::begin(&mut host.app, proxy, secrets, (writes, crews_there)));
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();

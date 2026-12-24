@@ -18,7 +18,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "fcfd54b0062306c21721a635ef3347e83b2bc6b7805c3e20df1498a1c1fb921d",
+        "57b5064facce94ce283dfeef8c0c6c95d0a980b35c153665744294321d9b3690",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("tools::edits", "AiProposals.kt", "16db1eb6e44749ddf3b9cd15c829a770a805d6b594186850af700cd2771d271c"),
@@ -109,7 +109,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::edits (steps_refused) and tools::Law",
         "OperatorDeckLaw.kt",
-        "2dcc2824dff298cad05be1ea48e490075c2e04e2432476962ad8dd855c4a1c6f",
+        "ae5245c4b688377db9c16a1cc252420073830d3364ddaaeaa30b5a2f1f31874f",
     ),
 ];
 

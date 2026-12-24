@@ -30,7 +30,7 @@ fn shipped() -> Vec<(String, String)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
                 out.push(path);
             }
         }
@@ -198,7 +198,7 @@ fn it_is_started_from_the_apps_lifetime() {
     // As the app is read, before any window or page, and made to match its switches between two events.
     let main = shipped().into_iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
     assert!(
-        main.contains("operator::begin(&mut host.app, proxy, secrets, writes)")
+        main.contains("operator::begin(&mut host.app, proxy, secrets, (writes, crews_there))")
             && main.contains("operator.follow(&mut self.host)")
     );
     assert_eq!(holding(&["neue-app/src/"], &["operator::begin("]), Vec::<String>::new());

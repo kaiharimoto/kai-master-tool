@@ -112,7 +112,8 @@ impl CrewRuns for Crew {
         if task == "t9" {
             Err("There is no task t9 in this swarm.".to_string())
         } else {
-            Ok(self.did(format!("{conversation} {task}")))
+            self.did(format!("{conversation} {task}"));
+            Ok(())
         }
     }
     fn answer(&self, row: &str, yes: bool) -> Option<Asks> {
@@ -1158,7 +1159,7 @@ fn a_write_with_its_proofs_is_kept_on_them() {
 
 /// A draft of Heavy Swarm's that read `outside`.
 fn draft(id: &str, outside: &str) -> String {
-    format!(r#"{{"id":"{id}","campaign":"camp1","deck":"{DECK}","outside":[{outside}]}}"#)
+    format!(r#"{{"id":"{id}","campaign":"camp1","resource":"playbook:{DECK}","deck":"{DECK}","outside":[{outside}]}}"#)
 }
 
 /// A crew worked in the person's name: begun as their own dialog reads it and said to be Claude's, never over an answer or a
@@ -1387,7 +1388,11 @@ fn a_write_that_is_not_there_is_not_said_to_be_kept() {
     let mut h = Seat::new();
     let why = h.no(names::CREW, r#"{"op":"keep","conversation":"s-none","n":7}"#);
     assert!(why.starts_with("This crew has no write 7") && h.read("ai/crews/s-none/wrote.json").is_none(), "{why}");
-    // Nor is one kept unjudged whose record does not read just then.
+}
+
+#[test]
+fn a_crews_write_whose_record_did_not_read_is_never_kept_unjudged() {
+    let mut h = Seat::new();
     let tainted = CrewWrite { outside: vec!["web: made up".to_string()], ..written(1, "memory", "guides/d.md") };
     h.write("ai/crews/c1/wrote.json", &crew_review::write(&[tainted]).expect("text"));
     h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
@@ -1400,7 +1405,7 @@ fn a_write_that_is_not_there_is_not_said_to_be_kept() {
 }
 
 #[test]
-fn what_the_person_decided_that_does_not_read_holds_what_may_take_it_back() {
+fn a_record_that_is_there_and_does_not_read_holds_what_it_would_judge() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
     saved(&mut h);
