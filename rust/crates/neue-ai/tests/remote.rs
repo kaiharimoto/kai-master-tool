@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -146,6 +146,7 @@ impl Keys for Prompt {
 struct Pocket {
     noticed: Arc<Mutex<Vec<Notice>>>,
     awake: Arc<AtomicBool>,
+    changes: Arc<AtomicUsize>,
 }
 
 impl Phone for Pocket {
@@ -157,7 +158,9 @@ impl Phone for Pocket {
         self.awake.store(following.is_some(), Ordering::SeqCst);
     }
 
-    fn changed(&self) {}
+    fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 #[derive(Default)]
@@ -302,6 +305,10 @@ fn a_phone_pairs_keeps_the_desk_and_approves_what_it_was_shown() {
     assert!(one.phone.send(&yes, now(), "Allow Ai to write to a made-up deck"));
     assert_eq!(one.shown().last().map(String::as_str), Some("Allow Ai to write to a made-up deck?"));
     assert_eq!((one.applied(), one.note().as_str(), one.phone.seen().busy), (3, "done", false));
+    // The page is told of each change, and clears what it was told.
+    let changes = one.pocket.changes.load(Ordering::SeqCst);
+    one.phone.note(None);
+    assert!(one.phone.seen().note.is_none() && one.pocket.changes.load(Ordering::SeqCst) > changes);
     eventually("the feed", || one.phone.seen().feed.is_some_and(|f| f.profiles[0].name == "study"));
     // Another start of the app finds the same desk.
     let (.., again) = a_phone(&one.files);
@@ -440,6 +447,9 @@ fn a_desk_paired_before_the_door_reads() {
     );
     let desk = a_phone(&files).2.seen().desk.expect("it reads");
     assert_eq!((desk.door.as_str(), desk.port, desk.paired_at), ("", 41000, 1_760_000_000_000));
+    // And one a later version wrote more of.
+    files.put(phone_remote::PATH, r#"{"address":"192.168.1.20","port":41000,"fingerprint":"ab","later":[1]}"#);
+    assert_eq!(a_phone(&files).2.seen().desk.map(|d| (d.port, d.paired_at)), Some((41000, 0)));
     files.put(phone_remote::PATH, "{");
     assert!(a_phone(&files).2.seen().desk.is_none());
 

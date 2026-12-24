@@ -557,6 +557,22 @@ fn words_that_come_with_the_handshakes_end_are_heard() {
     assert_eq!(raw.line().as_deref(), Some(r#"{"paired":true}"#));
 }
 
+/// The longest feed a desk sends is read whole.
+#[test]
+fn the_longest_feed_is_shown() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let empty = feed(&[""]);
+    let name = "n".repeat(remote_feed::BYTES_MOST - empty.len());
+    *one.desk.feed.lock().expect("mine") = empty.replacen("\"\"", &format!("\"{name}\""), 1);
+    let (to, shown) = std::sync::mpsc::channel();
+    let shows = Box::new(move |f: RemoteFeed| drop(to.send(f)));
+    let _line = PhoneLink::open("127.0.0.1", one.port(), &phone.tls, shows).expect("a line");
+    let got = shown.recv_timeout(Duration::from_secs(10)).expect("a feed");
+    assert_eq!(got.profiles[0].name.len(), name.len());
+}
+
 /// `aRevokedPhoneIsCutOffLive`.
 #[test]
 fn a_revoked_phone_is_cut_off_live() {
