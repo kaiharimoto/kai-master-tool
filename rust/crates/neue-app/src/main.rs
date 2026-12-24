@@ -15,6 +15,7 @@ mod keys;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
+mod operator;
 mod pictures;
 mod place;
 mod pointer;
@@ -111,6 +112,8 @@ struct App {
     full: FullScreen,
     /// Whether the system says nothing of the window is seen: covered whole, or the screen locked or asleep.
     covered: bool,
+    /// Claude at the person's desk; none for a scene.
+    operator: Option<operator::Operator>,
     /// The memory guard; none for a scene.
     guard: Option<Guard>,
     /// Whether the app is to end now and start again.
@@ -376,6 +379,9 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         self.host.closing();
+        if let Some(operator) = &self.operator {
+            operator.close();
+        }
     }
 
     /// One of the window's events.
@@ -482,6 +488,9 @@ impl App {
         let next = if !waits && self.measure() { self.host.tick() } else { None };
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
+        if let Some(operator) = &mut self.operator {
+            operator.follow(&mut self.host);
+        }
         if let Some(guard) = &mut self.guard {
             self.again |= self.host.start_again(guard, &memory::read());
         }
@@ -595,10 +604,13 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));
     }
+    // One store of keys for all that ask: two would each write the file over the other's.
+    let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     if own {
         keep_match(&mut host, proxy);
-        reaching_out(&mut host.app, proxy);
+        reaching_out(&mut host.app, proxy, secrets.as_ref());
     }
+    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
@@ -613,6 +625,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
         full: FullScreen::default(),
         covered: false,
+        operator,
         guard,
         again: false,
         stands_at: None,
@@ -635,7 +648,7 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
 /// scene asks nothing.
-fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>) {
+fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>, secrets: Option<&Secrets>) {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -644,8 +657,8 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // The door for the person's paired phones: it is here, and listens to nothing until they open it.
-    if let Some(root) = app.folder.clone() {
-        let door = remote::Door::new(root.clone(), Secrets::new(root, None), crashes::event);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        let door = remote::Door::new(root, secrets.clone(), crashes::event);
         neue_pages::remote::desk_by(app, Arc::new(door));
     }
     let asked = std::sync::Mutex::new(proxy.clone());
@@ -917,16 +930,30 @@ mod tests {
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, &memory::read());",
+            "operator.follow(&mut self.host);",
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }
     }
 
     #[test]
-    fn closing_keeps_what_is_owed() {
+    fn the_keys_have_one_store() {
+        // Two stores on one folder each read the file and write it whole: a key kept through one could be lost to the other.
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let files = std::fs::read_dir(here).expect("the sources").map(|file| file.expect("a file").path());
+        let of = |text: &str| {
+            text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default().matches("Secrets::new(").count()
+        };
+        let made: usize = files.filter_map(|path| std::fs::read_to_string(path).ok()).map(|text| of(&text)).sum();
+        assert_eq!(made, 1);
+    }
+
+    #[test]
+    fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
         assert!(closing.starts_with("        self.host.keep_settings();"), "{closing}");
+        assert!(closing.contains("operator.close();"));
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"

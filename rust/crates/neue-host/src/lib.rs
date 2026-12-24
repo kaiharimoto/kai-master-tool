@@ -58,7 +58,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Beside, Viewport};
 use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, prep, updates, webs, world};
+use neue_pages::{backups, diagnostics, operator, prep, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -962,10 +962,12 @@ impl Host {
             self.invalidate();
         }
         if open && woken {
-            // What the threads of the backups, the updates and the diagnostics file ended with; each may ask the window for
+            // What the operator says of itself, and what the threads of the backups, the updates and the diagnostics file ended
+            // with; each may ask the window for
             // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
-            if diagnostics::follow(&mut self.app) || backed_up || checked {
+            let at_desk = operator::follow(&mut self.app);
+            if diagnostics::follow(&mut self.app) || backed_up || checked || at_desk {
                 self.follow();
                 self.invalidate();
             }

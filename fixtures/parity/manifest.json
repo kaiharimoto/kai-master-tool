@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"df590731187b8de1a40bd71d7907f015f22da241","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"13528f0f3bd5bd54fccee4b5a561fcfc7a0f8546","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -36,13 +36,13 @@
 "ai-trace":{"file":"ai-trace.json","kotlin":"com.kaiharimoto.mastertool.core.ai.trace.RunTrace, RunTracer, TraceBook, TraceWords, traced; providers.Prices","cases":241,"sha256":"24f7afae98611f5647eaa52eab601a2ec4af70e1c1cb4a1a95bb9ff6dab40296"},
 "ai-trials":{"file":"ai-trials.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: AdvisorTrial, CrewTrial","cases":67,"sha256":"6a256c9a0b948e4f46eeb02c9771f8e53e90cc861005aa15bacabb894b4555d9"},
 "ai-trust":{"file":"ai-trust.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval.TrustWords","cases":807,"sha256":"530a9e94254c609da2a14efc3a8a7ab375b963b1baa515c06de7753097837526"},
-"ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":9,"sha256":"c2122b92382b9e52dedfbdc74110fc132ee9f1269e51953dbba4559313503603"},
+"ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":9,"sha256":"616904539766dbaeb385e29e2404cccf7d139164a85ce4f83d24f4d534f84894"},
 "ai-windows":{"file":"ai-windows.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ContextWindows, ContextBreakdown; memory.MemoryBudget.tagged, taggedChars","cases":47,"sha256":"ff4ad1b7f3a80cf66b963290173db0e7c94d63865724946491d6dbeb76ae24a8"},
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":202,"sha256":"c2e11fe503f173b19ba4fb73e39b593602a035275f98d8e94e4d2ac9c5cbd521"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":27,"sha256":"cf9b39c2610dabd1117dfbd3f9c4740e6086515ed48575f137578eab2353362f"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
 "anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":114,"sha256":"40690c54c38acc020ecc5a7e50e68a4cde918eb7ca100aecb8a29a77493079c6"},
-"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":935,"sha256":"a402d6a5faf09630e8f61e7b7b4f88beca6ef984f393f80425366c4d0a4b0933"},
+"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":935,"sha256":"0da67cde162e66558eb5aff404c97fe1c4b6388e56a48f9ab42b1f7c63e225ac"},
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "art-crop":{"file":"art-crop.json","kotlin":"com.kaiharimoto.mastertool.core.layout: ArtWindow, ArtCrop, ContentBounds","cases":60,"sha256":"2be59b8c62707c87069a8feb500929344c84934507519b3520b6ee20f49f6b54"},
 "art-frame":{"file":"art-frame.json","kotlin":"com.kaiharimoto.mastertool.core.layout.ArtFrame (of, width, height, LINK_CORNER, LINK_EDGE_HALF)","cases":33,"sha256":"e0f6b695418931dbf0da629637bc3151bd00b5ceeb07a113b0b6dde2eccdf0ce"},

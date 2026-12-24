@@ -1,0 +1,265 @@
+//! `OperatorLawTest`, held over Rust's own sources: the operator's tools are not Ai's, Ai's code never reaches it, its switches
+//! are the person's and this device's, nothing but Settings' own rows turns it on, and keys never leave.
+
+mod desk;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use desk::{FakeDesk, SECRET, ask, tools};
+use neue_core::ai::{ai_settings, ai_tools};
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::operator::operator_tools as names;
+use neue_core::sync::synced_prefs;
+use neue_operator::desk::Desk;
+use neue_operator::files::Files;
+use neue_operator::keys::{Keys, WITHHELD};
+use neue_operator::tools::served;
+
+fn crates() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
+}
+
+/// The sources of every crate that ships, by their names from the crates' folder, without comments and what is theirs only
+/// under test.
+fn shipped() -> Vec<(String, String)> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).expect("a folder of sources").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(crates()).expect("the crates").flatten() {
+        let src = entry.path().join("src");
+        // The parity lanes and the build's own tools never run with the app.
+        let tool = ["neue-lanes", "neue-parity", "neue-specimen", "xtask"].iter().any(|t| entry.file_name() == *t);
+        if src.is_dir() && !tool {
+            walk(&src, &mut files);
+        }
+    }
+    let read = |path: PathBuf| {
+        let name = path.strip_prefix(crates()).expect("inside").to_string_lossy().replace('\\', "/");
+        let text = fs::read_to_string(&path).expect("a source");
+        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        let code: Vec<&str> = text.lines().filter(|l| !l.trim_start_matches(' ').starts_with("//")).collect();
+        (name, code.join("\n"))
+    };
+    let all: Vec<_> = files.into_iter().map(read).collect();
+    assert!(all.len() > 700, "read {} files: looking in the wrong place", all.len());
+    all
+}
+
+/// The files outside `here` that hold one of `words`.
+fn holding(here: &[&str], words: &[&str]) -> Vec<String> {
+    shipped()
+        .into_iter()
+        .filter(|(name, code)| !here.iter().any(|h| name.starts_with(h)) && words.iter().any(|w| code.contains(w)))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[test]
+fn its_tools_are_not_ais() {
+    let ai: Vec<&str> = ai_tools::all().iter().map(|t| t.name.as_str()).collect();
+    assert!(ai.len() > 100);
+    assert!(names::served().iter().all(|t| !ai.contains(&t.name.as_str())), "an operator tool is one of Ai's");
+    assert!(names::all().iter().all(|t| t.read_only && !t.destructive), "the read side only reads");
+    assert!(
+        names::operate().iter().all(|t| t.destructive && !t.read_only),
+        "every operate tool says it changes things"
+    );
+    // And none that operates is served by this version.
+    let operate: Vec<String> = names::operate().into_iter().map(|t| t.name).collect();
+    assert!(served().iter().all(|t| t.read_only && !operate.contains(&t.name)));
+}
+
+#[test]
+fn only_the_operator_makes_an_operator_run() {
+    let made = holding(&["neue-operator/src/"], &["OperatorRun {", "OperatorRun::new(", "OperatorRun("]);
+    assert_eq!(made, Vec::<String>::new(), "an OperatorRun is made outside the operator");
+}
+
+#[test]
+fn ais_code_never_reaches_the_operator() {
+    // The operator's own crate, and the window that begins it, are the only ones that name it.
+    let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
+    assert_eq!(named, Vec::<String>::new());
+    let ai: Vec<String> = holding(&[], &["operator_tools", "OperatorTools", "operator_server"])
+        .into_iter()
+        .filter(|name| name.starts_with("neue-ai/") || name.starts_with("neue-pages/src/pages/ai"))
+        .collect();
+    assert_eq!(ai, Vec::<String>::new(), "Ai's code names the operator's tools");
+    for entry in fs::read_dir(crates()).expect("the crates").flatten() {
+        let Ok(cargo) = fs::read_to_string(entry.path().join("Cargo.toml")) else { continue };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let takes = cargo.lines().any(|l| l.starts_with("neue-operator"));
+        assert_eq!(takes, name == "neue-app", "{name}");
+    }
+}
+
+#[test]
+fn its_switches_are_this_devices_and_the_persons() {
+    assert!(synced_prefs::DEVICE.contains(&"operator") && !synced_prefs::SYNCED.contains(&"operator"));
+    assert!(ai_settings::INTERNAL.contains(&"operator"));
+}
+
+#[test]
+fn no_action_palette_or_command_turns_it_on() {
+    assert!(DeskAction::ENTRIES.iter().all(|a| {
+        let name = a.name();
+        !name.contains("OPERATOR") && !name.contains("CLAUDE")
+    }));
+    // Its switches are written in Settings' own rows and nowhere else, but for the bar's Disconnect.
+    let of = |field: &str| [format!("operator.{field} = "), format!("operator.{field}=")];
+    let writes: Vec<String> = ["on", "door", "port", "hostname", "only_claude", "keep_running"]
+        .iter()
+        .flat_map(|f| of(f))
+        .chain([".operator = ".to_string(), "&mut s.operator".to_string(), "operator: OperatorPrefs".to_string()])
+        .collect();
+    let writes: Vec<&str> = writes.iter().map(String::as_str).collect();
+    // (The stored settings' own sources only say what they are.)
+    let stored = ["neue-core/src/stored/"];
+    assert_eq!(holding(&stored, &writes), ["neue-pages/src/operator.rs", "neue-pages/src/pages/settings/operator.rs"]);
+    // The bar's only ever turns it off.
+    let all = shipped();
+    let bar = &all.iter().find(|(name, _)| name == "neue-pages/src/operator.rs").expect("the bar's").1;
+    assert_eq!(bar.matches("operator.on = ").count(), 1);
+    assert!(bar.contains("s.operator.on = false"));
+    // Nor does the keyboard's table, the palette or what the window does by name say a word of it.
+    for file in ["neue-core/src/input/desk_shortcuts.rs", "neue-pages/src/shell/palette.rs"] {
+        let code = &all.iter().find(|(name, _)| name == file).expect(file).1;
+        assert!(!code.to_ascii_lowercase().contains("claude at your desk") && !code.contains("operator::"), "{file}");
+    }
+}
+
+#[test]
+fn it_is_started_from_the_apps_lifetime() {
+    // As the app is read, before any window or page, and made to match its switches between two events.
+    let main = shipped().into_iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
+    assert!(
+        main.contains("operator::begin(&mut host.app, proxy, secrets)")
+            && main.contains("operator.follow(&mut self.host)")
+    );
+    assert_eq!(holding(&["neue-app/src/"], &["operator::begin("]), Vec::<String>::new());
+}
+
+#[test]
+fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
+    let own: Vec<_> = shipped().into_iter().filter(|(name, _)| name.starts_with("neue-operator/")).collect();
+    assert!(own.len() > 12);
+    for (name, code) in &own {
+        for word in
+            ["process::Command", "Command::new", "TcpListener", "TcpStream", "UNSPECIFIED", "0.0.0.0", "unattended"]
+        {
+            assert!(!code.contains(word), "{name} holds {word}");
+        }
+        let opens = code.contains("door::open(");
+        assert_eq!(opens, name == "neue-operator/src/server.rs", "{name}");
+        assert!(!opens || code.contains("SocketAddr::from((Ipv4Addr::LOCALHOST, port))"));
+        // The shipping app's own names: its port only to be told from this one's, and its lock never.
+        assert!(!code.contains("neue.lock"), "{name}");
+        assert!(!code.contains("47_617") || name == "neue-operator/src/center.rs", "{name}");
+    }
+}
+
+#[test]
+fn refused_paths_are_refused() {
+    let desk = FakeDesk::new();
+    let files = Files::new(desk.data(), Keys::default()).expect("the folder");
+    for path in [
+        "..",
+        "../x",
+        "ai/../../etc",
+        "/etc/passwd",
+        "C:/Windows/win.ini",
+        "secrets",
+        "Secrets",
+        "secrets/credentials.json",
+        "secrets/x",
+        "browser",
+        "browser/Default/Cookies",
+        "cli-run/mcp-1.json",
+        "ai/credentials.json",
+        #[cfg(unix)]
+        "ai/out",
+        #[cfg(unix)]
+        "ai/keys/credentials.json",
+        #[cfg(unix)]
+        "ai/keys",
+        "not/there",
+    ] {
+        assert!(files.resolve(path).is_err(), "{path}");
+    }
+    // Refused by its name, so that nothing is told of what is there.
+    let why = |path: &str| files.resolve(path).expect_err(path);
+    assert_eq!(why("secrets/credentials.json"), why("secrets/no-such-file"));
+    for path in ["logs/neue.log", "ai/crews/c1/log-1000.jsonl", "", "ai", "logs//neue.log"] {
+        assert!(files.resolve(path).is_ok(), "{path}: {:?}", files.resolve(path));
+    }
+    // A file with a second name elsewhere may be anybody's.
+    #[cfg(unix)]
+    {
+        fs::hard_link(desk.path("secrets/credentials.json"), desk.path("ai/innocent.txt")).expect("a second name");
+        assert!(files.resolve("ai/innocent.txt").is_err());
+    }
+}
+
+#[test]
+fn no_answer_carries_a_planted_secret() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let asked = |name: &str, input: &str| ask(&tools, name, input).content;
+    let answers = [
+        asked(names::STATUS, "{}"),
+        asked(names::FILES, r#"{"depth":4}"#),
+        asked(names::FILES, r#"{"path":"secrets"}"#),
+        asked(names::FILES, r#"{"path":"ai","depth":4}"#),
+        asked(names::READ, r#"{"path":"ai/notes.md"}"#),
+        asked(names::READ, r#"{"path":"secrets/credentials.json"}"#),
+        asked(names::READ, r#"{"path":"ai/credentials.json"}"#),
+        asked(names::READ, r#"{"path":"ai/keys/credentials.json"}"#),
+        asked(names::READ, r#"{"path":"browser/Default/Cookies"}"#),
+        asked(names::READ, r#"{"path":"cli-run/mcp-1.json"}"#),
+        asked(names::LOG, "{}"),
+        asked(names::RUNS, "{}"),
+        asked(names::RUNS, r#"{"id":"c1"}"#),
+        asked(names::RUNS, r#"{"id":"camp1"}"#),
+        asked(names::RUNS, r#"{"id":"study1"}"#),
+        asked(names::PREFS, "{}"),
+    ];
+    for a in &answers {
+        assert!(!a.contains(SECRET) && !a.contains(&desk.token()), "{a}");
+    }
+    // The leaked copy is withheld in place, the rest of the file read.
+    assert!(answers[4].contains("written by mistake") && answers[4].contains(WITHHELD), "{}", answers[4]);
+    // The refused folder is named, never opened, and a link never followed.
+    let listed = &answers[1];
+    assert!(listed.contains("secrets/  [refused: keys or logins]"), "{listed}");
+    assert!(!listed.contains("Cookies") && !listed.contains("mcp-1.json"), "{listed}");
+    #[cfg(unix)]
+    assert!(listed.contains("out  [a link, not followed]"), "{listed}");
+}
+
+#[test]
+fn the_measures_read_only_what_the_apps_code_wrote() {
+    let all = shipped();
+    let measures = &all.iter().find(|(name, _)| name == "neue-core/src/operator/paired_measures.rs").expect("them").1;
+    for field in [".failure", ".headline", ".why", ".note", ".answer", ".trace", ".log", ".running", ".words"] {
+        let read = measures.match_indices(field).any(|(at, _)| {
+            let after = measures[at + field.len()..].chars().next();
+            after.is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_')
+        });
+        assert!(!read, "the measures read {field}");
+    }
+    let writers: Vec<&str> = all
+        .iter()
+        .filter(|(_, code)| code.contains("RunHours::read(") && code.contains("hours.write()"))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(writers, ["neue-host/src/health.rs"], "who writes the hours");
+}

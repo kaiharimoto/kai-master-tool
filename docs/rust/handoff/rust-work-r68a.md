@@ -1,6 +1,82 @@
-# rust-work/r68a: the app's own health (R7.14), on top of the operator's logic (R6.8a)
+# rust-work/r68a: the operator, running (R6.8b), the app's own health (R7.14) and the operator's logic (R6.8a)
 
-Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u. R7.14 begins after `115e434e5`.
+R6.8b's reviewer is critic A, session_01Sk61mTTQeAcP6kqnk8NKru. It begins after `c02cf4d9`. R7.14 begins after `115e434e5`.
+
+## R6.8b, the operator, running: its first four pieces
+
+Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operator`; only `neue-app` takes it.
+
+- **Done**:
+  - **The server** (`server.rs`), on `neue-net`'s door (R6.7b's): 127.0.0.1 alone, `/mcp`, the token, `Origin`,
+    `CF-Connecting-IP`, the two budgets, the lockout, refusals counted a minute at a time, sessions and their tool list.
+  - **Its life** (`life.rs`, `tunnel.rs`, `center.rs`): opened from the app's lifetime at every launch while its switch is
+    on, never from a window; a port in use tried again after 5 s, 30 s, 2 min, then every 5 min; `alive.json` at launch and
+    when it opens; its token made once, and never over a keys file that does not read; missed check-ins; a crash of the last
+    week told in the inbox. One app on one folder (`neue-rs-preview.lock`).
+  - **The read side** (`tools/`, `files.rs`, `decisions.rs`, `inbox.rs`): all seventeen reading tools.
+  - **The sight of the window** (`sight.rs`, `window.rs`): the picture, a part of it, what moved, and its tree. The window
+    answers between two events, hidden or not, and owes the screen no frame for it.
+  - **Settings' section and the bar's Claude** (`neue-pages/src/operator.rs`, `pages/settings/operator.rs`).
+- **One store of keys**: the phone's door (R6.7b) and Claude's each made one of their own over the same file, and two that write
+  could lose a key. `neue-app/src/main.rs` makes the one and a test there counts it. R6.7c takes the same.
+- **The preview never takes the shipping app's place**: Kotlin's port, 47617, becomes 47619 (`port_here`); a client keeps it as
+  `neue-desk-preview`; its folder, lock and keys are the preview's own. Two apps can be on at once.
+- **Next, once R6.7c and R6.7d are in**, and where each joins:
+  - *Operating*: `tools::served()` serves the reading tools alone. `operator_tools::served()` takes its place, with an arm in
+    `Tools::run`. A call that acts is to be written down before it acts: Kotlin writes a call after it, and so does this
+    today, since what is here only reads. `Center::called` is where `because` is taken.
+  - *Ai's word to Claude and the lock*: the inbox and `delivered.json` are kept already (`center.rs`, `delivered`); what
+    posts for Ai and what asks the lock are not.
+  - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
+    the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
+    request, which the door says since `d673ca6cb` (`Head.query`).
+  - *Updating, and Keep Neue running*: nothing of either is run or reached from here, and a law test says so.
+  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here.
+- **The window's tree is not Kotlin's**. Kotlin reads what the window tells Java's accessibility. This app tells no system anything
+  yet, so what is read is the page's own list of presses and words.
+  - It says what Kotlin's does not: why a control is off, what its tip says, that a second button opens a menu, and that
+    something stands over it.
+  - It does not say what Kotlin's does: the window's own bars, what holds the focus, what is selected or checked, and which
+    part stands in which. The builder's own drawn controls (its cards, Filters, the groups' names) are words and pictures, not
+    buttons, since they are found by their place.
+- **Decided**:
+  - A header said twice (`Origin`, `Authorization`, `CF-Connecting-IP`) is refused. Kotlin believes the first.
+  - Every key read in this run is withheld until the app closes, one that was changed since too, and all of them when the
+    keys file stops reading. Kotlin withholds nothing then.
+  - A key is taken out in the forms JSON writes it in, out of what is written down of a call (its input, its client's name,
+    a reader's name) and out of the inbox. Kotlin's log keeps it when Claude typed it.
+  - A file with a second name on the disk is not read, as the preview's wall has it.
+  - Settings offers five ports to choose from; Kotlin's is typed.
+  - Settings' words say what this version does: it reads and changes nothing.
+  - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
+    pictures' pixels, in memory.
+- **Mended since**, from critic A's first round at `5357868ad`:
+  - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
+  - A file's words leave `files.rs` with every key withheld, so no cut, search or end of a file comes before it. The
+    window's tree is made clean before its names are cut.
+  - `keys.rs` finds a key as JSON or an address writes it, however many times over. Ten keys in 32 MB take
+    about a second, optimised, and no memory for each letter. A key cut short before it was written down is not found.
+  - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50
+    million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
+  - Kept: `REFUSED_FOLDERS` compares case as Kotlin's does, since the real path is what is judged.
+- **Left out, and why**: the phone window of Kotlin's `desk_screenshot` and `desk_tree` (there is no phone preview here); typing
+  a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
+  held to leave `operator/` out instead).
+- **Checks run**:
+  - Kotlin's tests of what is here, by their names: 48 of `OperatorServerTest`, `OperatorLifeTest`, `OperatorTokenTest`,
+    `OperatorSightTest`, `OperatorCrashesTest`, `OperatorDigestHostTest`, `OperatorIconsTest`, `OperatorLawTest` and
+    `TunnelHolderTest`. `neue-lanes/tests/operator_pins.rs` names each, pins 91 Kotlin lines, and fails when Kotlin has one more.
+  - Four keys planted where the app keeps them, in files that should hold none, in the window and in the settings, one of them
+    with characters JSON writes another way: every tool asked six ways, with nothing and with wrong types among them, twice
+    each, over HTTP with a real window behind it. None is in an answer, the operator's own files or the log.
+  - Seventy-six small mistakes planted by a script. What got through at first and has a test now: a HEAD let through, waits that
+    outlived the server, how many are answered at once, a key in a client's name, whether a refused file is there, a large
+    log's first line, a key that begins another, a key at a page's edge, a crew's older log, the days of decisions and of a
+    digest, a guide's id, a picture without paper, a token changed, calls kept and crashes told twice. What still gets through
+    changes nothing: which messages are kept as read (the app's own are let go of again), and a call that comes as the
+    server stops.
+  - The real app under Xvfb with its switch on: every tool that was tried answers in under a tenth of a second, and a second
+    start leaves with a word.
 
 ## R7.14, the app's own health
 
@@ -16,7 +92,15 @@ Brief: `docs/harness/briefs/r714.md`.
   - `guard.rs`, the memory guard: warns, tells the person, starts the app again. `awake.rs`, keeping the computer awake.
   - `neue-app/src/soak.rs`, the soak. `neue-lanes/tests/rest_law.rs` names all that may wake the app at rest, and
     `health_pins.rs` pins the Kotlin.
-- **Next**: the reviewer's findings. Nothing else is in hand.
+- **Mended since**, from improve-a's reading: a deck Auto save could not write is tried again and, where it fails, keeps the app from
+  starting again; minutes that waited together end it once; a dialog that stands is somebody there; `rest_law.rs` counts every
+  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on. An empty deck that was
+  never saved holds nothing up.
+- **Reviewed**: improve-a said yes at `0b936bc1e`.
+- **To merge without the operator**: `934bf6c4e`, which this branch holds too. It has the lead's branch of 24 December in it.
+- **Joins with `hunt/platform`'s `key_scrub.rs`** (Kotlin's `KeyScrub`, on the lead's branch since; pinned here as it stands):
+  `Log::event` is to scrub keys, then what stands in quotes, then folders; and `diagnostics::zip` keys kept here
+  (`withheld::keys`), then what reads as one, then folders. Neither leaves a key out by its look until then.
 - **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
   page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
   `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.

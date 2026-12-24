@@ -7,6 +7,7 @@
 //! - [`rows`]: every topic's settings, and what choosing one does.
 //! - [`remote`]: the phone remote's.
 
+mod operator;
 mod remote;
 mod rows;
 

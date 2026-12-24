@@ -51,6 +51,7 @@ pub use waker::Waker;
 
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
+use crate::operator;
 use crate::pages;
 use pointer::Hands;
 
@@ -372,6 +373,7 @@ impl Shell {
         let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
         let rested = on.is_some_and(|(press, _)| press.name != VEIL);
         outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
+        outcome.redraw |= operator::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -464,7 +466,8 @@ impl Shell {
         let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
         let over = app.top_dialog().and_then(Dialog::wakes);
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over]
+        let claude = operator::next(app);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over, claude]
             .into_iter()
             .flatten()
             .min()
