@@ -38,7 +38,9 @@ choose, each device writing only its own list.
 4. A value with a range: `sanitise.rs`.
 5. Its row on the page: [builder](builder.md#add-a-setting). It is read by `app.settings().deck_ages` and changed by
    `app.update_settings(|s| s.deck_ages = on)`, which saves it.
-6. `cargo test -p neue-core --test sync --test ai_tools`, then the kept answers it moves (below).
+6. `cargo test -p neue-core --test sync --test ai_tools`, then the
+   [kept answers](../CLAUDE.md#the-kept-answers): `stored-docs` (some nine hundred, each a sum), `stored-schema`, `sync-items`, and for one
+   that Ai is told of, `ai-settings` and `settings-catalogue`. `--test tools` of `neue-pages` moves by `get_settings`, which says them all.
 
 ## Add a file
 

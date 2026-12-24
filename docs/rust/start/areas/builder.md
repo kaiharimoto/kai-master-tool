@@ -24,15 +24,18 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
 
 ## Add a key
 
-1. `neue-core/src/input/desk_shortcuts.rs`: the action in `DeskAction` with its name in capitals, and its row in `ALL`: the chord, the
-   scope it lives in, its words. `.typing()` lets it work while somebody types, which a chord with Ctrl may and a bare letter never.
+1. `neue-core/src/input/desk_shortcuts.rs`: the action at the end of `DeskAction` with its name in capitals, and its row at the end of
+   `ALL`: the chord, the scope it lives in, its words. `.typing()` lets it work while somebody types, which a
+   chord with Ctrl may and a bare letter never.
    The same file says who may run it: if it answers or decides for the person, put it in `PERSON_ONLY_LISTED`, or Ai can.
 2. What it does: in the page's `run` when it is a page's (`neue-pages/src/pages/builder.rs` for the deck), in `shell/keys.rs` when it is the
    window's.
 3. Its palette row in `neue-pages/src/shell/commands.rs`: `act("Deck", "Copy the decklist as text", DeskAction::CopyText)`. The palette
    shows the key beside it by itself. The help and Ai's `run_action` take it from the table.
-4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways`, then
-   `cargo xtask parity --lane desk-shortcuts,ai-catalogue,command-help`; if only what you meant differs, the same with `--write`.
+   An action that already has a palette row gains its key there, so the row's words have less room.
+4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
+   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `ai-catalogue` move, and `desk-menu-bar` when it stands in the
+   Mac's menus. `frame` holds a picture of the palette: it fails when your row is among those it shows.
 
 Goes wrong when: two rows of one scope share a chord (the first wins, silently: search the table for yours first); a bare letter has
 `.typing()`; the words in the palette and the table say different things.
@@ -46,7 +49,9 @@ The field and whether it syncs are in [storage](storage.md#add-a-setting). Its r
 2. `neue-pages/src/pages/settings/rows.rs`: a `Switch` for on and off, listed in `SWITCHES`, and `self.row(label, help, …)` in the topic's
    function, at the same place and with the same label. Choices are `self.choice(…)` and a branch in `chose`. `WHEN` says on which device
    a row stands.
-3. `cargo test -p neue-pages --test settings`: its list of every topic's rows takes the new one, and says so when it is missing.
+3. `cargo test -p neue-pages --test settings`. Two lists in the test take the new row: every topic's rows
+   (`every_topic_holds_its_settings_in_kotlins_order`) and, for one that stands on a phone or tablet,
+   `a_tablet_and_a_phone_have_what_is_theirs`. Then `--test settings_shots`: every row under yours has moved down in its topic's picture.
 
 ## Add a page
 

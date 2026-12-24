@@ -24,9 +24,9 @@ left on screen.
 
 1. **Its words**: a function in `neue-core/src/ai/ai_tools.rs` (or the `*_tools.rs` of its subject) that returns a `ToolSpec`: name, what it
    is for, the input's schema, its `ToolGroup`. Set `spec.phase = 2` unless it is part of the first release's harness; a build offers up
-   to 3. Add it to the list in `ALL`, where it should stand when it is offered.
+   to 3. Add it at the end of the list in `ALL`.
 2. **What it is allowed as**:
-   - it only looks: `READ_ONLY_LISTED` in the same file. Helpers and look-only agents then have it;
+   - it only looks: at the end of `READ_ONLY_LISTED` in the same file. Helpers and look-only agents then have it;
    - it reaches outside the app: `OUTWARD` in `tool_tiers.rs`, and `reads_outside` in `crew/taint.rs` when it brings words in;
    - it deletes: `spec.destructive = true`;
    - it changes a deck: `DECK_CHANGING`; and what it changes, for a crew's scope, in `crew/scope_targets.rs`;
@@ -34,14 +34,17 @@ left on screen.
 3. **What it does**: a line in the `answer` of its group in `neue-pages/src/tools/`, returning `Answer::ok(what the model reads, one line for
    the chat)` or `Err(words that teach)`. Long work is done off the window's thread and answered as `Reply::Waits`. A new group is one line in
    `Host::new`.
-4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then
-   `cargo xtask parity --lane ai-catalogue,ai-tiers`. The catalogue's words are kept answers: `--write` once the diff is only your tool.
+4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then the
+   [kept answers](../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
+   `ai-tiers` says what it is allowed as.
+   `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
+   has, and `context_status` says how much of the conversation the tools take.
 5. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
 
 ## Add a kind of conversation
 
-A `MODE_…` constant in `neue-core/src/ai/chat.rs` and its row in `ai_modes.rs`, which says what it may not touch. `every_mode_of_a_conversation_has_its_row` in
-`neue-core --test ai_tools` fails without one. An older build reads an unknown mode as a chat.
+A `MODE_…` constant in `neue-core/src/ai/chat.rs` and its row in `ai_modes.rs`, which says what it may not touch.
+`every_mode_of_a_conversation_has_its_row` in `neue-core --test ai_tools` fails without one. An older build reads an unknown mode as a chat.
 
 ## Add a provider
 

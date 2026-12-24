@@ -69,12 +69,26 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
 
 ## The kept answers
 
-`fixtures/parity/` holds some four hundred files of questions and answers, a **lane** each, and `rust/crates/neue-lanes` asks them of the code. They were
-written from the Kotlin app; now they are what the app does today. A lane that differs means one of two things:
+`fixtures/parity/` holds some four hundred files of questions and answers, a **lane** each, and `rust/crates/neue-lanes` asks them of the
+code. They were written from the Kotlin app; now they are what the app does today. A lane that differs means one of two things:
 
 - **You did not mean it.** The code is wrong. This is why they are kept.
-- **You meant it.** `cargo xtask parity --write --lane <name>` writes the new answers. Read the diff of `fixtures/parity/`: every changed
-  line is a changed behaviour, and the commit says why. `--write` with no differing lane does nothing.
+- **You meant it.** `cargo xtask parity --write --lane <name>,<name>` writes the new answers, and prints each kind of change once with how
+  many answers it moved. Read that, then the diff of `fixtures/parity/`: every changed line is a changed behaviour, and the commit says why.
+  A lane that agrees is left as it is.
+
+**Run the whole of `cargo xtask parity` once your change is written**: it names the lanes that moved, and they are seldom the ones you would
+guess. One setting moves five, one key two or three, one tool of Ai's three. Then write those, by name.
+
+- **Put a new row at the end of its list** (a key, a tool). Some lanes ask by place in the list, so a row in the middle moves every answer
+  after it, and nobody can read what changed.
+- **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. The diff shows
+  that they changed and not how. A test of your own says what you meant.
+- **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write` it.
+
+**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept answers too, and nothing writes them yet: a page or a
+tool's words changed on purpose cannot be made green. [What must be built before the switch](switch.md#what-has-to-be-built-before-the-switch)
+names it, and this paragraph goes when it is. Never widen a bound or drop a state to pass.
 
 A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
 (`neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
@@ -84,7 +98,7 @@ A new public function of `neue-core` or `neue-store` is asked by a lane or stand
 ## How a change is made
 
 1. Write the rule in `neue-core` with a test, then what draws it or calls it.
-2. Run fmt, clippy over the workspace, the tests of the crates you touched, `cargo xtask parity`, and
+2. Run fmt, clippy over the workspace, the tests your area's page names, the whole of `cargo xtask parity`, and
    `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
 4. Commit in British spelling: one plain sentence for a subject. No model's name anywhere in the repository.
