@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.measureTime
 
 /** What a log leaves out ([KeyScrub]). Every key here is made up. */
 class KeyScrubTest {
@@ -81,6 +82,8 @@ class KeyScrubTest {
             "Cookie: session=$made; b=2\nnext" to "Cookie: $p\nnext", "set-cookie: s=$made; Path=/" to "set-cookie: $p", """{"cookie":"s=$made"}""" to """{"cookie":"$p"}""",
             "tunnel run --token $made --url x" to "tunnel run --token $p --url x", """["--token","$made","x"]""" to """["--token","$p","x"]""",
             "--api-key '$made'" to "--api-key '$p'", "GET /?state=$made&code=4/$made&x=1" to "GET /?state=$p&code=$p&x=1",
+            "authorization=Token $made x" to "authorization=$p x", "grant=a&code_verifier=$made&x=1" to "grant=a&code_verifier=$p&x=1",
+            "/a?X-Amz-Date=1&X-Amz-Signature=$made" to "/a?X-Amz-Date=1&X-Amz-Signature=$p", "--${"my-".repeat(12)}token $made" to "--${"my-".repeat(12)}token $p",
             "Incorrect API key provided: abcd****wxyz." to "Incorrect API key provided: $p",
         )) {
             assertEquals(left, KeyScrub.scrub(text))
@@ -93,6 +96,14 @@ class KeyScrubTest {
         val long = "a\\\\b\\n ".repeat(40_000)
         for (text in listOf("{\"password\":\"$long", "{\\\"token\\\":\\\"$long", "password=$long", "https://$long", "JSON input: $long", long))
             assertTrue(KeyScrub.scrub(text).isNotEmpty())
+        // A line that begins the same thing over and over is not read again from each beginning.
+        for (piece in listOf("-", "--a", "--key", "://", "://a:", "://a:b", "https://a:b/c?d=", "Bearer ", "authorization=a ", "key ", "token:", "JSON input:", "for input '", "\"a:", "\\\"", "eyJ", "eyJaaaaaa.", "sk-", "1//", "?code=", "cookie:", " ")) {
+            val line = piece.repeat(100_000 / piece.length)
+            val took = measureTime { KeyScrub.scrub(line) }
+            assertTrue(took.inWholeMilliseconds < 3_000, "$piece took $took")
+        }
+        // A name or password past the bounds, with nothing in it an address could not hold.
+        for (text in listOf("https://${"n".repeat(300)}:$made@page.example", "https://me:${"p".repeat(1_500)}$made@page.example")) gone(text)
     }
 
     @Test
