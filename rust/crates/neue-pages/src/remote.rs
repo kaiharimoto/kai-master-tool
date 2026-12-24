@@ -10,6 +10,7 @@ use std::sync::Arc;
 use neue_core::kotlin;
 
 use crate::library::now;
+use crate::pages::duel::ai_name;
 use crate::qr::QrMatrix;
 use crate::shell::{App, Held};
 use crate::webs::Webs;
@@ -92,6 +93,8 @@ pub trait Desk: Send + Sync {
 
 /// The phone's side (`PhoneRemote`), as Settings shows it.
 pub trait Phone: Send + Sync {
+    /// What Ai is called here from now on: the owner's prompt says it.
+    fn called(&self, ai: &str);
     /// `desk`: where the paired desk is, and since when.
     fn desk(&self) -> Option<(String, i64)>;
     /// `refusal()`: why this phone cannot be a remote.
@@ -157,6 +160,7 @@ pub fn desk_by(app: &mut App, desk: Arc<dyn Desk>) {
 /// `phone` is this device's side of a remote from now on.
 pub fn phone_by(app: &mut App, phone: Arc<dyn Phone>) {
     app.with(|remote: &mut Remote, _| remote.phone = Some(phone));
+    follow(app);
 }
 
 pub(crate) fn held(app: &App) -> Option<&Remote> {
@@ -175,6 +179,9 @@ pub(crate) fn phone(app: &App) -> Option<Arc<dyn Phone>> {
 
 /// The window told to its door when it is another than it was: first of all whether Ai is on, without which nothing listens.
 pub(crate) fn follow(app: &mut App) {
+    if let Some(phone) = phone(app) {
+        phone.called(ai_name(app));
+    }
     let Some(door) = desk(app) else { return };
     let builder = &app.builder;
     let deck = builder.deck_id.as_ref().map(|id| {

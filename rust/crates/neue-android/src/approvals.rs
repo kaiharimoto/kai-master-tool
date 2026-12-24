@@ -43,6 +43,8 @@ pub fn answer(outcome: i32, said: &str, signature: Option<Vec<u8>>) -> Result<Ve
 
 #[cfg(test)]
 mod tests {
+    use neue_core::ai::remote::approval_key_plan::{ApprovalKeyPlan as Plan, VALIDITY_SECONDS};
+
     use super::*;
 
     #[test]
@@ -86,7 +88,6 @@ mod tests {
         for (name, number) in numbers {
             assert!(java.contains(&format!("private static final int {name} = {number};")), "{name}");
         }
-        use neue_core::ai::remote::approval_key_plan::{ApprovalKeyPlan as Plan, VALIDITY_SECONDS};
         for plan in [Plan::PerUseAny, Plan::PerUseBiometric, Plan::CredentialWindow] {
             let name = plan.name();
             assert!(java.contains(&format!("private static final String {name} = \"{name}\";")), "{name}");

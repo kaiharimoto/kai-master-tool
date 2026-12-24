@@ -44,7 +44,7 @@ use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
-    self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    self, ASK, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
 };
 use crate::panics::Provoked;
 use crate::{crashes, keys, platform, text};
@@ -256,6 +256,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
     if let Some(root) = root {
         keep_match(host, root);
+        // This phone as a remote of the person's desk, once they scan its code in Settings.
+        let keys = Box::new(crate::remote_keys::PhoneKeys);
+        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, |words| say(ASK, words));
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read

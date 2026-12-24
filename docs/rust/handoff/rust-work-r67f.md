@@ -21,6 +21,8 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - Ai turned off shuts the door at once, wherever it is turned off: `remote::follow` is called as any settings are taken on.
   - `neue-ai/src/remote/standing.rs` is `desk::App` over the files: schedules and a crew's writes
     (`neue-ai/src/crews/`), and the person's taps.
+  - `neue-android/src/remote.rs` is the phone's side: `PhoneRemote` over the app's files and `PhoneKeys.java`, its scan of a
+    desk's code asked through `asks.rs` as a deck's is, and read for no deck.
 - **Waits for others.**
   - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
     Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
@@ -30,8 +32,8 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - The Lounge's door, on `hunt/duel`: it hands a phone's upgrade at `/remote` to `door_relay::carry` once `Doorman` in
     `neue-app/src/lounge.rs` tells it the port (`Behind::remote`), which is `RemoteDoor::door_end` while the person has it on.
     A few lines, for whoever joins the two branches. Until then the switch is kept, and nobody comes that way.
-  - Android: a `Phone` handed to `remote::phone_by`, over `PhoneRemote`, `PhoneKeys.java` and the camera. It is not written,
-    since nothing for Android can be built here until kai answers. The page's own half is tested on a made-up phone.
+  - The phone's page that follows the desk (`RemotePage.kt`): nothing calls `connect`, `send` or `send_by_sync` yet, no notice is
+    shown and nothing is kept awake, and Settings has no "Open the desk".
   - R7.8d: the switch that turns Ai off.
 - **Kotlin and Rust talk both ways**: `tools/rewrite/remote-talk.sh`, every kind of message.
   `fixtures/remote/kotlin.json` is what `RemoteExchangeTest` writes; every key in it is made up.
