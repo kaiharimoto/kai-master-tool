@@ -10,6 +10,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -53,6 +54,12 @@ const TICK: Duration = Duration::from_secs(5);
 const LOOKS: Duration = Duration::from_secs(5);
 /// How long the first cards are waited for.
 const WRITING: Duration = Duration::from_secs(10);
+
+/// How long the app has run, by a clock that is never set.
+fn running() -> Duration {
+    static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+    BEGAN.elapsed()
+}
 
 /// What a browser is told with, a message by its text; none lets it go.
 pub type Says = Box<dyn Fn(Option<String>) + Send>;
@@ -219,6 +226,8 @@ pub struct Center {
     checking: Option<Work<Probe>>,
     /// What the last check of the address came to.
     pub check: Option<Probe>,
+    /// The clock a frame's hearing is held to.
+    pub clock: fn() -> Duration,
 }
 
 impl Held for Center {
@@ -240,6 +249,7 @@ impl Held for Center {
             hashing: None,
             checking: None,
             check: None,
+            clock: running,
         }
     }
 }
@@ -367,6 +377,22 @@ impl Center {
             secrets.put(TUNNEL, &token)?;
             self.has_token = true;
         }
+        Ok(())
+    }
+
+    /// The tunnel's token kept no longer, on the person's own press; the Lounge's hold on a tunnel that runs with it is let go of.
+    ///
+    /// # Errors
+    ///
+    /// Why it is kept still, in words.
+    pub fn forget_token(&mut self) -> Result<(), String> {
+        let Some(secrets) = &self.secrets else { return Err("There is no Lounge on this device".into()) };
+        secrets.remove(TUNNEL)?;
+        self.has_token = false;
+        if let Some(ways) = self.ways.as_ref().filter(|_| self.open.is_some()) {
+            ways.release();
+        }
+        self.tunnel = None;
         Ok(())
     }
 
@@ -516,7 +542,7 @@ impl Center {
     /// What was told since, answered. Whether anything is another thing to look at.
     fn hear(&mut self, app: &mut App) -> bool {
         let mut heard = self.hear_the_work();
-        let begun = Instant::now();
+        let begun = (self.clock)();
         for k in 1..=AT_ONCE {
             let Ok((number, told)) = self.told.try_recv() else { break };
             let Some(open) = self.open.as_mut().filter(|open| open.number == number) else { continue };
@@ -545,7 +571,7 @@ impl Center {
                     heard = true;
                 }
             }
-            if k == AT_ONCE || begun.elapsed() >= HEARS_FOR {
+            if k == AT_ONCE || (self.clock)().saturating_sub(begun) >= HEARS_FOR {
                 app.waker.wake();
                 break;
             }
