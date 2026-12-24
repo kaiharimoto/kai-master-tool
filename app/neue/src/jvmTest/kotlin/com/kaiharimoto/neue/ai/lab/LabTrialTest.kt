@@ -364,6 +364,27 @@ class LabTrialTest {
         // The other draft of the same chapter is never written over kai's edited one.
         val second = labs.runs(plan.id).last().first.let { "${it.seq.toString().padStart(2, '0')}-${it.arm}" }
         assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("changed since this trial"))
+        // B731: what the guide said before is written down before the guide is changed. Where it cannot be, nothing is.
+        val guide = GuideBook.path(deckId)
+        val before = h.ai.files.read(guide)
+        val takenOut = GuideBook.write(mine.copy(chapters = mine.chapters.filterNot { it.title == "Lines" }))
+        h.ai.files.write(guide, takenOut)
+        val lines = labs.file(LabPaths.KEPT)
+        val aside = File(lines.parentFile, "kept.aside")
+        assertTrue(lines.renameTo(aside) && lines.mkdirs())
+        assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("could not be written"))
+        assertEquals(takenOut, h.ai.files.read(guide), "the guide as it was")
+        assertTrue(lines.delete() && aside.renameTo(lines))
+        assertFalse(labs.adopted(plan.id, second, "Lines"))
+        // A guide that cannot be written is not said to hold the chapter: a folder stands where it is first put.
+        val temp = File(h.ai.files.file(guide).parentFile, "." + File(guide).name + ".tmp").apply { assertTrue(mkdirs()) }
+        assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("could not be written"))
+        assertFalse(labs.adopted(plan.id, second, "Lines"))
+        assertTrue(temp.delete())
+        assertNull(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id))
+        assertNull(labs.undoDraft(plan.id, second, "Lines"))
+        assertTrue(GuideBook.read(h.ai.files.read(guide))!!.chapters.none { it.title == "Lines" })
+        h.ai.files.write(guide, before!!)
         // Never on a deck changed since the trial.
         h.deps.deckRepository.save(deckId, "Lab deck", Deck(List(3) { pot } + List(3) { raigeki } + List(33) { ash } + listOf(pot), emptyList(), List(3) { ash }))
         assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("deck changed"))
