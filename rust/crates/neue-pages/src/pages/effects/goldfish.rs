@@ -274,7 +274,7 @@ impl Sheet<'_> {
         let named = if on { self.medium(&t.name, Some(2)) } else { self.lines(&t.name, false, 2) };
         let mut head = vec![named.weighted(1.0, true)];
         if t.by == "ai" {
-            head.push(self.faint(&format!("{}'s", self.app.settings().ai.name)));
+            head.push(self.faint(&format!("{}'s", self.app.assistant())));
         }
         let reads = end_board::words(t, &|c| self.name(c));
         let mut parts = vec![self.line(8.0, head), self.words(&reads)];

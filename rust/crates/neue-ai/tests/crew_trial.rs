@@ -98,7 +98,7 @@ fn lead(questions: usize, usage: Usage) -> Round {
 }
 
 struct Bench {
-    _folder: Scratch,
+    folder: Scratch,
     room: Room,
     traces: Traces,
 }
@@ -107,7 +107,7 @@ impl Bench {
     fn new() -> Self {
         let folder = DataRoot::scratch().expect("a folder");
         let traces = Traces::new(folder.root().clone(), Arc::new(Ticking(Mutex::new(1_000))));
-        Self { _folder: folder, room: Room::default(), traces }
+        Self { folder, room: Room::default(), traces }
     }
 
     /// `model` the priced or unpriced one it is asked of; the first loop made is the lead's, the second the one alone.
@@ -206,6 +206,13 @@ fn the_scouts_reports_cross_and_the_arms_are_read_as_pairs() {
     let r = trials::read(&crew, &alone);
     assert_eq!(r.only, (i32::try_from(n / 2).expect("a few"), 0));
     assert!(!r.crew_words().is_empty());
+    // Each is traced as what it is, so that what the trial spent can be told from Test scores' own.
+    let root = bench.folder.root();
+    let days = root.files("ai/traces").expect("listed");
+    let traced: String =
+        days.iter().map(|day| String::from_utf8(root.read(day).expect("a day")).expect("text")).collect();
+    let of = |words: &str| traced.lines().filter(|line| line.contains(words)).count();
+    assert_eq!((of("\"crew-trial\""), of("\"scout\""), of("\"test-scores\"")), (2 * n, 2 * n, 2 * n), "{traced}");
     // A scout is told who sent it and what it is, and its question alone.
     let scouts = bench.room.scouts.lock().expect("asked");
     assert!(scouts[0].system.contains(SOUL) && scouts[0].system.contains("## Your role: scout"));

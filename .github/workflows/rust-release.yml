@@ -118,7 +118,7 @@ jobs:
           - { name: macos-arm64, os: macos-15, ends: -arm64.dmg, cpu: arm64, ffmpeg: macosx-arm64 }
           - { name: macos-x64, os: macos-15-intel, ends: -x64.dmg, cpu: x86_64, ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 135
     defaults:
       run:
         shell: bash
@@ -217,6 +217,27 @@ jobs:
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
           retention-days: 7
+
+      # The very FFmpeg that was packed, with this system's own encoders. No camera or microphone is asked for: a made-up take stands
+      # in for one. Each says which encoder it used.
+      - name: That FFmpeg makes a take into a video here, and keeps an hour's sound and pictures together
+        working-directory: rust
+        timeout-minutes: 45
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          export NEUE_FFMPEG="$RUNNER_TEMP/ffmpeg"
+          if [ "${{ matrix.name }}" = windows ]; then NEUE_FFMPEG=$(cygpath -w "$NEUE_FFMPEG"); fi
+          ran() { # <how many there are to be> <what cargo is to test>...
+            local wanted=$1; shift
+            cargo test --locked "$@" -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/said.txt"
+            # A test that is not there on this system would pass by not being run.
+            grep -q "^test result: ok. $wanted passed" "$RUNNER_TEMP/said.txt" || { echo "::error::not $wanted tests"; exit 1; }
+          }
+          ran ${{ matrix.name == 'windows' && 1 || 2 }} -p neue-takes --test by_hand
+          ran 2 -p neue-pages --test present_ffmpeg
 
   apk:
     name: The APK

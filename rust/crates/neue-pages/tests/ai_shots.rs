@@ -1,5 +1,5 @@
-//! Ai's panel against the studio's (`fixtures/ui/ai/`), from the same made-up conversations. Its face and the marks beside its
-//! name are another part's (R7.8e) and are set aside. Linux only: the references are Linux's text.
+//! Ai's panel against the studio's (`fixtures/ui/ai/`), from the same made-up conversations. Its live faces
+//! move by themselves and are set aside. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
 mod common;

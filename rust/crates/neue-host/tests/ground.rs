@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
+use neue_pages::ai::face::hold_still;
 use neue_pages::desk::Input;
 
 fn material() -> Host {
@@ -13,6 +14,7 @@ fn material() -> Host {
     let loaded =
         builder::load(&builder::Source::Scene(folder.display().to_string())).unwrap_or_else(|why| panic!("{why}"));
     let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
     host.set_window(800, 600, 1.0);
     host.set_focused(true);
     host.app.update_settings(|s| s.look = Some("material".to_string()));

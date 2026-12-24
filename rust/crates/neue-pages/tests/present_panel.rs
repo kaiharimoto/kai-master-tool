@@ -14,7 +14,8 @@ use common::sweep::{changes, talk};
 use common::window::Window;
 use neue_core::present::present_model::Presentation;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::present::holder::{Presentations, Tab};
 use neue_pages::shell::PageId;
 
@@ -119,7 +120,8 @@ fn things_to_press(window: &Window) -> Vec<Thing> {
     let readings = page.readings();
     let mut out = Vec::new();
     for (press, b) in page.presses() {
-        if !press.name.starts_with(PANEL) || b[2] <= b[0] || b[3] <= b[1] {
+        // An amount's figure is dragged, not pressed.
+        if !press.name.starts_with(PANEL) || press.handed || b[2] <= b[0] || b[3] <= b[1] {
             continue;
         }
         let inside =
@@ -252,4 +254,50 @@ fn everything_in_the_panel_does_what_kotlins_does() {
     let moved = kept.lines().zip(said.lines()).find(|(kept, said)| kept != said);
     assert_eq!(moved, None, "kept, and pressed now");
     assert_eq!(kept.lines().count(), said.lines().count());
+}
+
+#[test]
+fn an_amount_is_dragged_by_its_number_as_one_step_to_undo() {
+    let (mut window, p) = begun();
+    put(&mut window, &p, STATES.iter().find(|state| state.called == "faded").expect("the state"));
+    // The figure of the angle: a whole turn in steps of fifteen degrees.
+    let figure = |window: &Window| {
+        let all = window.hands.page.presses();
+        let own = all.into_iter().find(|(press, _)| press.handed && press.caption.as_deref() == Some("Angle"));
+        own.map(|(_, r)| r).expect("the angle's figure")
+    };
+    let angle = |window: &Window| changes(&p, present(window).open().expect("one"));
+    let r = figure(&window);
+    let (y, wide) = (f32::midpoint(r[1], r[3]), r[2] - r[0]);
+    let x = r[0] + 2.0;
+    let turned = |degrees: f32| x + degrees / 360.0 * wide;
+    let to = |window: &mut Window, x: f32, y: f32| _ = window.hands.dispatch(Input::Moved(x, y));
+    to(&mut window, x, y);
+    window.hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
+    to(&mut window, x, y + 30.0);
+    assert_eq!(angle(&window), "", "only what is across counts");
+    to(&mut window, turned(46.0) + 0.125, y);
+    assert_eq!(angle(&window), "one.elements/faded.fill.angle nothing > 135.0");
+    to(&mut window, turned(3_600.0), y);
+    assert_eq!(angle(&window), "one.elements/faded.fill.angle nothing > 360.0", "no further than its end");
+    to(&mut window, turned(-31.0) - 0.125, y);
+    assert_eq!(
+        angle(&window),
+        "one.elements/faded.fill.angle nothing > 60.0",
+        "from where it was, not from where it is"
+    );
+    window.hands.dispatch(Input::Released(x, y, Button::Primary));
+    to(&mut window, turned(90.0), y);
+    assert_eq!(angle(&window), "one.elements/faded.fill.angle nothing > 60.0", "let go of");
+    window.hands.app.with(|present: &mut Presentations, _| assert!(present.undo()));
+    window.settled();
+    assert_eq!(angle(&window), "", "all of it one step");
+    // A finger's is past its slop first, and that is no part of it.
+    let slop = 8.0;
+    window.hands.finger(1, FingerPhase::Down, (x, y));
+    window.hands.finger(1, FingerPhase::Moved, (x + slop - 1.0, y));
+    assert_eq!(angle(&window), "");
+    window.hands.finger(1, FingerPhase::Moved, (turned(46.0) + slop, y));
+    assert_eq!(angle(&window), "one.elements/faded.fill.angle nothing > 135.0");
+    window.hands.finger(1, FingerPhase::Up, (turned(46.0) + slop, y));
 }

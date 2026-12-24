@@ -14,6 +14,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::form::{AT_THE_LEAST, AT_THE_MOST, amount};
 use super::recording;
+use super::scrub::{self, Scrub, Scrubbed};
 use super::show::{clock, cue, on, scroll, stop, titled, unsaid};
 use crate::desk::{Button, Input};
 use crate::fingers::{FingerPhase, SLOP_DP};
@@ -32,6 +33,7 @@ const CHAPTER: &str = "present:show:chapter";
 const JUMP: &str = "present:show:jump";
 const LESS: &str = "present:show:less";
 const MORE: &str = "present:show:more";
+const SIZE: &str = "present:show:size";
 
 /// The notes' size, in sp, and how it steps.
 const SIZES: (f32, f32, f32) = (16.0, 48.0, 2.0);
@@ -278,7 +280,7 @@ fn size_of(kit: &Kit, size: f32) -> Node {
         step("\u{2212}", size <= SIZES.0, LESS, "Less", AT_THE_LEAST),
         step("+", size >= SIZES.1, MORE, "More", AT_THE_MOST),
     ];
-    amount(kit, "Text size", &(size as i32).to_string(), steps)
+    amount(kit, "Text size", (&(size as i32).to_string(), SIZE), steps)
 }
 
 /// The menu of the slides `at`, each going to its own.
@@ -336,11 +338,23 @@ pub(super) struct Hand {
     /// Where it came down, and whether it draws yet.
     down: Option<((f32, f32), bool)>,
     finger: Option<i32>,
+    /// The size of the notes, dragged.
+    scrub: Option<Scrub>,
 }
 
 impl Hand {
     /// A pointer or a finger over the presenter's view. Whether it did anything.
     pub(super) fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>) -> bool {
+        let size = |_: &str| Some((app.held::<Presentations>()?.notes_size, SIZES.1 - SIZES.0));
+        match scrub::follow(&mut self.scrub, drawn, input, |name| name == SIZE, size) {
+            Scrubbed::Nothing => {}
+            Scrubbed::Held => return true,
+            Scrubbed::To(to) => {
+                let size = SIZES.0 + ((to - SIZES.0) / SIZES.2).round_ties_even() * SIZES.2;
+                app.with(|present: &mut Presentations, _| present.notes_size = size.clamp(SIZES.0, SIZES.1));
+                return true;
+            }
+        }
         let (at, phase, touch) = match input {
             Input::Moved(x, y) => ((x, y), FingerPhase::Moved, false),
             Input::Pressed(x, y, Button::Primary, _) => ((x, y), FingerPhase::Down, false),

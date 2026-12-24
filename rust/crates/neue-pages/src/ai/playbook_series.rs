@@ -65,6 +65,13 @@ struct Offer {
     why: String,
 }
 
+/// Seats a player as it is made, in the order they are.
+type Sits = dyn Fn(SearchPlayer) -> Box<dyn DoorPlayer>;
+
+fn sat(player: SearchPlayer) -> Box<dyn DoorPlayer> {
+    Box::new(player)
+}
+
 /// What a thread of its own tells.
 enum Told {
     Planned(Result<Plan, String>),
@@ -181,7 +188,13 @@ impl Input {
     }
 
     /// Every deal played by both, and the verdict kept, with the version of the deck it is of; none for a run that was stopped.
-    fn played(self, plan: &Plan, asked: &Asked, tell: &Tell<Told>) -> Result<Option<(Verdict, String)>, String> {
+    fn played(
+        self,
+        plan: &Plan,
+        asked: &Asked,
+        tell: &Tell<Told>,
+        sits: &Sits,
+    ) -> Result<Option<(Verdict, String)>, String> {
         let was = kept(self.root.as_ref(), &self.deck)?;
         let (kit, pool) = (effects::kit(self.root.as_ref(), &self.cards), Arc::clone(&self.cards));
         let lines = self.lines(&kit, &pool);
@@ -194,8 +207,8 @@ impl Input {
             let version = self.version.clone();
             SearchPlayer::new(prior, Strength::Fast, Rc::new(move || stop.stopped()), version, Box::new(|_, _| {}))
         };
-        let as_it_is = |against: &Deck| -> Box<dyn DoorPlayer> { Box::new(player(against)) };
-        let reads = |against: &Deck| -> Box<dyn DoorPlayer> { Box::new(player(against).reading_lines()) };
+        let as_it_is = |against: &Deck| -> Box<dyn DoorPlayer> { sits(player(against)) };
+        let reads = |against: &Deck| -> Box<dyn DoorPlayer> { sits(player(against).reading_lines()) };
         let seats = Seats { base: &as_it_is, candidate: &reads, field: &as_it_is };
         let mut watch = |dealt: Option<&_>| {
             // A deal that was being played as it was stopped counts for nothing, as the run does.
@@ -392,7 +405,7 @@ fn begun(app: &mut App, runs: bool) {
         series.begins(plan.deals.len());
         let work = Work::begin("the playbook's series", waker, move |asked, tell| {
             let same = input.clone().planned().and_then(|now| if now == plan { Ok(()) } else { Err(CHANGED.into()) });
-            tell.say(Told::Over(same.and_then(|()| input.played(&plan, asked, tell))));
+            tell.say(Told::Over(same.and_then(|()| input.played(&plan, asked, tell, &sat))));
         });
         match work {
             Ok(work) => series.runs = Some(work),
@@ -475,7 +488,7 @@ pub fn declared(app: &mut App, deck: &str, declared: Vec<i64>, hears: Hears) -> 
                 let same = seeds(&plan) == declared;
                 same.then_some(plan).ok_or("the deals declared are not the ones there are now.".to_string())
             });
-            let over = planned.and_then(|plan| input.played(&plan, asked, tell));
+            let over = planned.and_then(|plan| input.played(&plan, asked, tell, &sat));
             waits.hears(over.as_ref().ok().cloned().flatten());
             tell.say(Told::Over(over));
         });
@@ -589,11 +602,15 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use neue_core::ai::playbook::playbook;
     use neue_core::model::card::{Card, CardId};
     use neue_core::model::deck::Deck;
 
-    use super::{Arc, Came, CardIndex, Input, Opponent, SeriesDeck, Told, Work, kept, player_series, record};
+    use super::{
+        Arc, Came, CardIndex, Input, Opponent, SearchPlayer, SeriesDeck, Told, Work, kept, player_series, record, sat,
+    };
     use crate::shell::Waker;
 
     fn card(n: i32) -> Card {
@@ -638,8 +655,14 @@ mod tests {
             let plan = player_series::plan(&input().field, 1, tries, "itself").expect("a plan");
             let input = input();
             let of = plan.clone();
+            let read = Arc::new(Mutex::new(Vec::new()));
+            let sees = Arc::clone(&read);
             let work = Work::begin("a test", Waker::default(), move |asked, tell| {
-                tell.say(Told::Over(input.played(&of, asked, tell)));
+                let sits = move |player: SearchPlayer| {
+                    sees.lock().expect("seen").push(player.lines);
+                    sat(player)
+                };
+                tell.say(Told::Over(input.played(&of, asked, tell, &sits)));
             });
             let work = work.expect("begun");
             let mut dealt = 0;
@@ -651,6 +674,10 @@ mod tests {
                 }
             };
             assert_eq!((dealt, verdict.ahead + verdict.behind + verdict.even), (2, 2));
+            // The one that plays as it is goes first; then the other reads the lines, and its opponent never does.
+            let read = read.lock().expect("seen");
+            assert!(!read[0] && !read[1] && read.contains(&true), "{read:?}");
+            assert!(read.chunks(2).all(|two| two != [true, true]), "{read:?}");
             let r = kept(Some(&root), "d").expect("read").expect("kept");
             assert_eq!((r.at, r.pass, r.in_use, &r.words), (77, verdict.pass, false, &verdict.words));
             assert_eq!(r.print, print);

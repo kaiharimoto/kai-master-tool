@@ -536,6 +536,70 @@ mod tests {
         surface.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
     }
 
+    /// How far one processor may put a point of the card from where another does, in pixels: four of the least steps between two
+    /// numbers near 614, the card's longest side here. That is the most by which arm64's own steps (Skia's `mad` fused into one
+    /// rounding, and a reciprocal found by two steps from an estimate) part from the ones here over these drawings.
+    const STEP: f64 = 4.0 / 16_384.0;
+
+    /// The lines a card's foil ends at all at once: foil on the one side of each, ink or the print on the other.
+    struct Lines {
+        /// Pixels a row of what is drawn on.
+        row: usize,
+        /// From a place on it to one on the card.
+        back: [f64; 9],
+        across: Vec<f64>,
+        down: Vec<f64>,
+    }
+
+    impl Lines {
+        /// Those of a card drawn by [`stamped`].
+        fn of(size: (i32, i32), on: &M44, frame: &str, light: (f32, f32)) -> Self {
+            let (w, h) = (size.0 as f32, size.1 as f32);
+            let there = Matrix::concat(&Matrix::translate((w / 4.0, h / 4.0)), &on.to_m33());
+            let mut back = [0.0f32; 9];
+            there.invert().expect("a way back").get_9(&mut back);
+            let u = uniforms((w, h), light, ArtFrame::of(frame).as_ref(), false);
+            let of = |side: f32, from: f32, to: f32| {
+                let mut all = vec![u.band, side - u.band];
+                if u.art_bevel > 0.0 {
+                    all.extend([from, to, from + u.art_bevel, to - u.art_bevel]);
+                }
+                if u.link {
+                    let (middle, deep) = (f32::midpoint(from, to), 2.0 * u.art_bevel);
+                    all.extend([from + u.corner, to - u.corner, middle - u.edge, middle + u.edge]);
+                    all.extend([from + deep, to - deep]);
+                }
+                all.into_iter().map(f64::from).collect()
+            };
+            let [left, top, right, bottom] = u.art;
+            let row = (size.0 * 3 / 2) as usize;
+            Lines { row, back: back.map(f64::from), across: of(w, left, right), down: of(h, top, bottom) }
+        }
+
+        /// How far the middle of the pixel at `at` lies from the nearest of them, on the card.
+        fn nearest(&self, at: (usize, usize)) -> f64 {
+            let (x, y, b) = (at.0 as f64 + 0.5, at.1 as f64 + 0.5, &self.back);
+            let whole = b[6] * x + b[7] * y + b[8];
+            let on = [(b[0] * x + b[1] * y + b[2]) / whole, (b[3] * x + b[4] * y + b[5]) / whole];
+            let from = |p: f64, lines: &[f64]| lines.iter().map(|line| (p - line).abs()).fold(f64::MAX, f64::min);
+            from(on[0], &self.across).min(from(on[1], &self.down))
+        }
+    }
+
+    /// Apple silicon put this one pixel on the other side of the frame's edge from here (165 of 255 off). It is left out for lying
+    /// on the line, and hardly any other is.
+    #[test]
+    fn only_a_point_on_a_line_is_left_to_either_side_of_it() {
+        let size = (421, 614);
+        let held = lean(&LeanPose { rotation_x: -11.0, rotation_y: 9.0, lift: 0.12, ..LeanPose::REST }, (421.0, 614.0));
+        let lines = Lines::of(size, &held, "effect_pendulum", (0.0, 0.0));
+        assert!(lines.nearest((524, 500)) < STEP);
+        assert!(lines.nearest((525, 500)) > 0.1);
+        let all = (0..921).flat_map(|y| (0..lines.row).map(move |x| (x, y)));
+        let left_out = all.filter(|at| lines.nearest(*at) < STEP).count();
+        assert!(left_out < 20, "{left_out} of them");
+    }
+
     type Stands = Box<dyn Fn((f32, f32)) -> M44>;
 
     #[test]
@@ -566,8 +630,19 @@ mod tests {
                         let on = on((size.0 as f32, size.1 as f32));
                         let shader = stamped(size, &on, frame, light, true);
                         let here = stamped(size, &on, frame, light, false);
-                        let most = shader.iter().zip(&here).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
-                        assert!(most <= 2, "{size:?} {frame} {light:?} {way}: {most} of 255");
+                        let lines = Lines::of(size, &on, frame, light);
+                        let off = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max();
+                        let mut either = 0;
+                        for (i, most) in shader.chunks(4).zip(here.chunks(4)).map(off).enumerate() {
+                            let (at, most) = ((i % lines.row, i / lines.row), most.unwrap_or(0));
+                            // Two processors round a point on a line to either side of it, and each is right.
+                            assert!(
+                                most <= 2 || lines.nearest(at) < STEP,
+                                "{size:?} {frame} {light:?} {way}, {at:?}: {most} of 255"
+                            );
+                            either += usize::from(most > 2);
+                        }
+                        assert!(either <= 3, "{size:?} {frame} {light:?} {way}: {either} on a line");
                         drawn += 1;
                     }
                 }

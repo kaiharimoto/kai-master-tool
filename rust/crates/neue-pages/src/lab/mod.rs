@@ -8,11 +8,13 @@
 //! - The runs are a thread's ([`run`]); what only the window knows is asked of it ([`bench::Main`]), at its tick.
 
 mod bench;
+pub mod desk;
 mod files;
 mod guide;
 mod host;
 mod judged;
 mod run;
+mod shown;
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -57,6 +59,7 @@ use crate::tools::{self, Host};
 use crate::webs::Webs;
 
 pub use judged::OperatorAsk;
+pub(crate) use shown::{Offer, Trial, waiting};
 
 const NO_WAY: &str = "No trial can be run here yet.";
 

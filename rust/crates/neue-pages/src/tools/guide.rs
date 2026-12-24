@@ -21,6 +21,7 @@ use super::decks::{print, stored};
 use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, files};
 use crate::library::now;
+use crate::remote;
 
 /// The reader's guide.
 pub(super) struct Guide;
@@ -69,7 +70,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     if suggestions_tool::ACTIONS.contains(&action) {
         return suggestions(desk, &id, &book, i);
     }
-    if WRITES.contains(&action) && desk.talk.desk_writes.contains(&id) {
+    if WRITES.contains(&action) && remote::desk_writes(app, &id) {
         return no(
             "Heavy Swarm is studying this deck on your desk, which writes its guide book while it runs: write the book there, or pause the campaign.",
         );
