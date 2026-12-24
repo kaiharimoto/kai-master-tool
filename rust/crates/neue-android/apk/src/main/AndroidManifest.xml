@@ -3,6 +3,8 @@
 
     <!-- The card pool and its pictures from YGOPRODeck, through the preview's one way out (neue-net), and nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether the network costs anything: every card's picture waits for one that does not. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The remote: the phone's own prompt before it signs a yes for the desk, and reading whether a fingerprint is
          enrolled. A normal permission, granted at install, as Kotlin's manifest has it. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -39,6 +41,12 @@
         android:fullBackupContent="false"
         android:label="Neue (Rust preview)"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+
+        <!-- On a large screen Android may turn an app that keeps to one way round as it opens the camera, and stop and start it
+             to go with that: a take being recorded over a show lying down would end by it. The app turns the camera's pictures
+             itself (TakeCamera). -->
+        <property android:name="android.window.PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION" android:value="false" />
+        <property android:name="android.window.PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH" android:value="false" />
 
         <!-- The front door: a crash kept from last time is shown here, with the platform's plain views and its own
              theme, never the app's, before anything of Rust's is loaded; else the builder opens at once. One for the whole

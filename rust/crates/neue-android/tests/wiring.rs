@@ -51,3 +51,17 @@ fn the_data_folder_is_lent_to_the_system_alone_and_only_to_be_read() {
         assert_eq!(java.matches(asks).count(), 1, "{asks}");
     }
 }
+
+/// Android's own turning of an app that opens the camera stops the app and starts it again, and a take ends with the app out of
+/// sight: twice on the emulator's tablet, two seconds after the camera opened. Neither word goes on an activity.
+#[test]
+fn android_neither_turns_nor_restarts_the_app_as_the_camera_opens() {
+    let manifest = include_str!("../apk/src/main/AndroidManifest.xml");
+    let head = manifest.split("<activity").next().expect("the application's own");
+    for what in ["ALLOW_FORCE_ROTATION", "ALLOW_REFRESH"] {
+        let line = format!(
+            "<property android:name=\"android.window.PROPERTY_CAMERA_COMPAT_{what}\" android:value=\"false\" />"
+        );
+        assert_eq!(head.matches(&line).count(), 1, "{what}");
+    }
+}

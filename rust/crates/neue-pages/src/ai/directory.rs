@@ -55,7 +55,7 @@ fn file(id: &str) -> String {
 }
 
 /// A conversation as it is kept; none for one that cannot be read.
-fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
+pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
     kotlinx::decode(&text, &SESSION_JSON).ok()
 }

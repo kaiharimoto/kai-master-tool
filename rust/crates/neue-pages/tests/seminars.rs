@@ -882,6 +882,42 @@ fn the_list_shows_what_is_kept_and_a_seminar_goes_with_all_that_is_beside_it() {
     assert_eq!(kept(&root).into_keys().collect::<Vec<_>>(), [format!("ai/seminars/{DECK}/s1.json")]);
 }
 
+/// The person's voice: gone when its text is, and never for a folder that would not be read just then.
+#[test]
+fn a_sound_goes_only_when_its_text_is_gone_for_certain() {
+    let w = window(&Desk::new(None));
+    let root = root(&w);
+    let files = Files::new(root.clone(), Desk::new(None));
+    let sound = seminar::audio(DECK, "s1");
+    let duel = seminar::duel(DECK, "s1", "d1");
+    let puts_all =
+        || [&sound, &raw_of(&sound), &format!("{sound}.part"), &duel].map(|path| puts(&root, path, b"voice"));
+    let left = || kept(&root).into_keys().filter(|path| path.starts_with("seminar-audio")).collect::<Vec<_>>();
+    // What stands where its folder should be cannot be listed.
+    puts_all();
+    let folder = format!("ai/seminars/{DECK}");
+    puts(&root, &folder, b"not a folder");
+    files.sweep();
+    assert_eq!(left().len(), 4, "{:?}", left());
+    // Read, and it is not in it.
+    root.remove_file(&folder).expect("removed");
+    root.create_dir(&folder).expect("a folder");
+    files.sweep();
+    assert_eq!(left(), Vec::<String>::new());
+    // Nor does what is left of making it small outlive it, by itself or as its sound alone is deleted.
+    puts(&root, &format!("{sound}.part"), b"voice");
+    files.sweep();
+    assert_eq!(left(), Vec::<String>::new());
+    puts_all();
+    assert!(files.delete(DECK, "s1", true));
+    assert_eq!(left(), [duel.as_str()]);
+    // Its deck's whole folder gone is an answer as well.
+    root.remove_file(&folder).ok();
+    std::fs::remove_dir_all(root.file_path("ai/seminars").expect("inside")).expect("removed");
+    files.sweep();
+    assert_eq!(left(), Vec::<String>::new());
+}
+
 #[test]
 fn the_seminar_recording_is_neither_deleted_nor_written_out_and_another_may_be() {
     let desk = Desk::new(voice().into());

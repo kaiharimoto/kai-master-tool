@@ -44,7 +44,6 @@ use runs::{Compared, Doing, Opened, Progress, Ratios, Running, Without};
 /// What is said of a file of the deck that could not be written, so is not shown as kept.
 const NOT_WRITTEN: &str =
     "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
-/// The folder of the library of effects, in which the Mapper's is.
 const FOLDER: &str = "effects";
 
 /// The page's tabs (`MapperTab`).
@@ -244,6 +243,8 @@ pub struct Mappers {
     pub stress_starter: Option<Vec<i32>>,
     /// "Compare with…" is to open once its page is on show, read once.
     pub comparing: bool,
+    /// What of it, by simulated matches: Ai's offer (`preset`, `presetDeck`, `presetMatches`).
+    pub(crate) matches: Option<series::Asked>,
     compared: Option<Compared>,
     without: Option<Without>,
     ratios: Option<Ratios>,
@@ -308,6 +309,7 @@ impl Held for Mappers {
             stressed: HashMap::new(),
             stress_starter: None,
             comparing: false,
+            matches: None,
             compared: None,
             without: None,
             ratios: None,

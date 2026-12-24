@@ -858,6 +858,11 @@ fn bytes(env: &mut Env, answer: JObject) -> jni::errors::Result<Option<Vec<u8>>>
     env.convert_byte_array(answer).map(Some)
 }
 
+/// Whether the network costs nothing (`Platform.onUnmeteredNetwork`); one that cannot be asked of does.
+pub fn network_free() -> bool {
+    places(|env, places| env.call_method(places, jni_str!("free"), jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
+}
+
 /// `DocumentsContract.getTreeDocumentId(tree)`.
 pub fn tree_root(tree: &str) -> Result<String, String> {
     places(|env, places| {

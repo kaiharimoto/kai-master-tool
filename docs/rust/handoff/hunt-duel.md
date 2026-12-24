@@ -83,13 +83,15 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
   - *On the base with the crews, Sleep and Heavy Swarm* (`fe032db40`): today's app judges a page and a press as this one does, and
     both run one press script. A player that writes its place in the address is watched to its end, `here` and a turn that is not
-    answered are asked once more, and the study's page is brought in front of a tab that opened late before a picture. The tests
+    answered are asked once more. The study's page is never brought to the front: that takes the
+    keyboard from whoever sits there. What the page itself opened late is closed before a picture instead (behind another, a
+    page is drawn once and then no more). The tests
     for the mistakes the review planted are in `study.rs`, `seminars.rs`, `neue-ai/tests/scores.rs`, `lounge_guest.rs` and
     `lounge_desk.rs`.
     `StudyFixtureTest`'s made-up browser was changed to the new `WebSurface` and **not compiled here** (no Android SDK).
 - **The host's own Deck laid open at a table of two devices** (`pages/duel/look.rs`, `keep_look`): said in the log, shuffled once it
-  is shut, and nothing behind it taken back. Written, tested and read by a reviewer, and **switched off** (`Net::says_looks`) until
-  the lead says that it ships, since today's app does not do it. Known of it: words that take from the top (`mill 2`) move the
+  is shut, and nothing behind it taken back. Written, tested and read by a reviewer. Today's app does not do it.
+  Known of it: words that take from the top (`mill 2`) move the
   cards just seen, and the log tells both players which; a card put on top of the Deck while it is open is shuffled away as it is
   shut, so an effect that searches and then sets a card on top goes by the hand.
 - **The guest's page is small again** (`docs/rust/LOUNGE-PAGE.md`, *What is not in it*): the join with the crews had made it 11.9 MB

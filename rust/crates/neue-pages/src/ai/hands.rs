@@ -1,7 +1,7 @@
 //! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
-use neue_core::ai::chat::{DECK_MODES, Role};
+use neue_core::ai::chat::Role;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -17,6 +17,7 @@ use super::directory::{self, Read, Scope, Shown};
 use super::hearing;
 use super::in_world;
 use super::joined;
+use super::lessons;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
 use super::panel;
@@ -313,10 +314,12 @@ pub fn field(app: &App) -> Option<&str> {
     if crate::GUESTS_ALONE {
         return None;
     }
-    if !(open(app) || setting_up(app)) {
+    let ai = app.held::<AiState>()?;
+    // A question of the duel's stands in its log, whether the panel is open or not.
+    let at_the_table = ai.writing == Some(Writing::Own) && app.page() == crate::shell::PageId::Duel;
+    if !(open(app) || setting_up(app) || at_the_table) {
         return None;
     }
-    let ai = app.held::<AiState>()?;
     Some(ai.field()?.text())
 }
 
@@ -423,7 +426,7 @@ pub fn hear(app: &mut App) -> bool {
     }
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
-    let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
     // After the run, whose answer talk mode reads.
     let spoken = hearing::hear(app);
     let courses = Studies::hear(app);
@@ -593,7 +596,7 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
 }
 
 /// What was chosen and typed in answer to a question, given (`Answer`).
-fn answer(app: &mut App) {
+pub(crate) fn answer(app: &mut App) {
     let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return };
     let own = neue_core::kotlin::trim(ask.own.text());
     let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
@@ -603,7 +606,7 @@ fn answer(app: &mut App) {
     }
 }
 
-fn choose_option(app: &mut App, at: usize) {
+pub(crate) fn choose_option(app: &mut App, at: usize) {
     let only = app.with(|ai: &mut AiState, _| {
         let ask = ai.asks.as_mut()?;
         let Asked::Question { options, multiple, .. } = &ask.what else { return None };
@@ -695,6 +698,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
 
 /// A thought opened or folded, and left so by how it begins.
 fn fold(app: &mut App, at: &str) {
+    if let Some(text) = at.strip_prefix(super::at_table::LOG) {
+        app.with(|ai: &mut AiState, app| {
+            let live = talk::thought_key(&ai.live.reasoning) == text;
+            let open = talk::unfolded(ai, app, text, live);
+            ai.thoughts.insert(text.to_string(), !open);
+        });
+        return;
+    }
     app.with(|ai: &mut AiState, app| {
         let live = at == "live";
         let text = match at.parse::<usize>().ok().and_then(|at| ai.rows().get(at)) {
@@ -724,7 +735,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         panel::SEND | panel::QUEUE => AiState::submit(app),
         panel::TEACH => tune::ask(app, None),
-        panel::FINISH if !a_deck_s(app) => finish(app),
+        panel::FINISH => lessons::finish(app),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
@@ -761,14 +772,11 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if crews::block::chose(app, name)
-            || pictures::chose(app, name)
-            || demo::chose(app, name)
-            || course::strip::chose(app, name) => {}
         _ => {
-            if let Some(what) = elsewhere(name) {
-                app.missing(what);
-            }
+            _ = crews::block::chose(app, name)
+                || pictures::chose(app, name)
+                || demo::chose(app, name)
+                || course::strip::chose(app, name);
         }
     }
 }
@@ -784,27 +792,6 @@ fn delete(ai: &mut AiState, app: &mut App) {
         ai.show(None);
     }
     look(ai, app);
-}
-
-/// Whether the conversation teaches Ai a deck, whose end is Fine Tuning's: a report is asked for first.
-fn a_deck_s(app: &App) -> bool {
-    let session = app.held::<AiState>().and_then(AiState::session);
-    session.is_some_and(|s| DECK_MODES.contains(&s.mode.as_str()))
-}
-
-/// A lesson that is no deck's done (`completeTuning`): what it learned to keep or undo, then an ordinary conversation.
-fn finish(app: &mut App) {
-    app.with(|ai: &mut AiState, _| ai.stop());
-    review::over(app);
-    app.with(|ai: &mut AiState, _| ai.new_chat());
-}
-
-/// What of the panel's is another part's, and not here yet.
-fn elsewhere(name: &str) -> Option<&'static str> {
-    Some(match name {
-        panel::FINISH => "Fine Tuning",
-        _ => return None,
-    })
 }
 
 fn write_in(app: &mut App, field: Writing) {

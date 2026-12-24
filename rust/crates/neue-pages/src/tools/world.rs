@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::task::Poll;
 
 use neue_core::ai::tool_spec;
+use neue_core::duel::effects::fx_library::MOUNT;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::world::apps::app_manifest::AppManifest;
@@ -23,9 +24,10 @@ use neue_script::python;
 
 use super::learn::away;
 use super::{Answer, Desk, Group, Reply, Within, world_app};
+use crate::effects::Effects;
 use crate::shell::{App, PageId};
 use crate::work::LetGo;
-use crate::world::{Worlds, Written, on_worlds};
+use crate::world::{LineKind, Worlds, Written, on_worlds};
 
 /// The World's tools.
 pub(super) struct WorldTools;
@@ -115,6 +117,11 @@ impl Group for WorldTools {
         Some(match name {
             "world_state" => told(state(app, string("world_id"))),
             "world_new" => told(make(app, string("title"), string("scope"), string("world_id"))),
+            // A card's script is judged by the library, so it is read first.
+            "world_write" if tool_spec::string(i, "path").is_some_and(in_library) => {
+                let i = i.clone();
+                super::effects::read(app, move |app| Ok(write(app, &i)))
+            }
             "world_write" => write(app, i),
             "world_read" => told(read(app, string("path").unwrap_or_default(), int("from").unwrap_or(0).max(0))),
             "world_open" => landed(open(app, string("address").unwrap_or_default())),
@@ -326,23 +333,45 @@ fn write(app: &mut App, i: &Object) -> Reply {
     });
     match begun {
         Ok(Written::Typing) => {}
-        Ok(Written::Done(said)) => return wrote(Ok(said)).into(),
+        Ok(Written::Done(said)) => return compiled(app, path, wrote(Ok(said))),
         Err(why) => return Answer::fail(why).into(),
     }
+    let path = path.to_string();
     Reply::Waits(Box::new(move |app| {
         if coming(app) {
             return Poll::Pending;
         }
-        on_worlds(app, |w, app| {
+        let done = on_worlds(app, |w, app| {
             // Typed out for whoever watches; with the World not on show, it is written at once.
             if app.page() != PageId::World {
                 w.skip(app);
             }
             match w.typed.take() {
-                Some(said) => Poll::Ready(wrote(said).into()),
+                Some(said) => Poll::Ready(wrote(said)),
                 None if w.is_typing() => Poll::Pending,
-                None => Poll::Ready(Answer::fail(SHUT).into()),
+                None => Poll::Ready(Answer::fail(SHUT)),
             }
+        });
+        done.map(|said| compiled(app, &path, said))
+    }))
+}
+
+/// Whether a world's `path` is the library of effects'.
+fn in_library(path: &str) -> bool {
+    safe(path).is_some_and(|p| p.starts_with(MOUNT))
+}
+
+/// What was said of a file written, with what its card's effect compiled to when it is one of the library's.
+fn compiled(app: &mut App, path: &str, said: Answer) -> Reply {
+    let path = safe(path).filter(|_| in_library(path) && !said.is_error);
+    let Some(ticket) = path.and_then(|p| app.with(|e: &mut Effects, _| e.written(&p))) else { return said.into() };
+    let mut said = Some(said);
+    Reply::Waits(Box::new(move |app| {
+        let Some(came) = app.with(|e: &mut Effects, _| e.outcome(ticket)) else { return Poll::Pending };
+        on_worlds(app, |w, _| w.line(LineKind::Note, came.words.clone()));
+        said.take().map_or(Poll::Pending, |said| {
+            let words = format!("{}\n{}", said.content, came.words);
+            Poll::Ready(Answer { content: words.clone(), summary: words, ..said }.into())
         })
     }))
 }

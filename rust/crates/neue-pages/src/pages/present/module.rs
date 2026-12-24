@@ -53,12 +53,8 @@ pub(super) fn open(app: &mut App, kind: &'static str) {
         modules::SIDING => module.matchups = gather(app, &module).matchups,
         modules::TOURNAMENT => {
             let doc = module_data::document(app);
-            let named =
-                |e: &neue_core::stored::generated::PrepEvent| (e.id.clone(), format!("{} \u{b7} {}", e.name, e.date));
-            // The newest first, and two of one day as they stand (`ModuleData.events`).
-            let mut events: Vec<_> = doc.events.iter().collect();
-            events.sort_by(|a, b| b.date.cmp(&a.date));
-            module.events = events.into_iter().map(named).collect();
+            let events = module_data::events(&doc);
+            module.events = events.iter().map(|e| (e.id.clone(), format!("{} \u{b7} {}", e.name, e.date))).collect();
             module.event = module.events.first().map(|(id, _)| id.clone());
         }
         _ => module.input = gather(app, &module),

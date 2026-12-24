@@ -760,7 +760,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 35] = [
+const BEGUN: [(&str, Begins); 34] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -815,13 +815,6 @@ const BEGUN: [(&str, Begins); 35] = [
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
     }),
     ("the Lounge is open", opens_the_lounge),
-    ("a seminar recording", |desk| {
-        let here = Here::new(desk.app(), |_| {});
-        neue_pages::seminars::opened_by(desk.app(), Arc::new(here));
-        desk.app().builder.deck_id = Some("made-up".into());
-        desk.host.dispatch(Input::Chosen(DeskAction::SeminarRecord));
-        desk.press("ai:seminar:start");
-    }),
     ("a seminar recording", |desk| {
         let here = Here::new(desk.app(), |_| {});
         neue_pages::seminars::opened_by(desk.app(), Arc::new(here));

@@ -81,6 +81,18 @@ impl Group for Learn {
     }
 }
 
+/// What a seat of a match reads of its own deck: nothing that writes, and no other deck's.
+pub(super) fn of_a_seat(app: &App, deck: &str, tool: &str, i: &Object) -> Option<String> {
+    let said = match tool {
+        "playbook_search" => search(app, deck, i),
+        "playbook_read" => read(app, deck, &tool_spec::strings(i, "ids")),
+        "course_search" => course_search(app, deck, i),
+        "course_open" => course_open(app, deck, i),
+        _ => return None,
+    };
+    Some(said.content)
+}
+
 fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
     tool_spec::string(i, key).map(kotlin::trim).filter(|s| !s.is_empty())
 }
@@ -93,10 +105,12 @@ pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;
             let seat = if g.state.solo { 0 } else { app.settings().duel.ai_seat };
-            g.header.seats.get(usize::try_from(seat).ok()?)?.deck_id.clone()
+            let own = usize::try_from(seat).ok().and_then(|seat| g.header.seats.get(seat)?.deck_id.clone());
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against.
+            (own.is_some() || duels.across(app)).then_some(own)
         })
     });
-    seated.flatten().or_else(|| app.builder.deck_id.clone())
+    seated.flatten().unwrap_or_else(|| app.builder.deck_id.clone())
 }
 
 /// `courses.courses()`: every course studied or begun, the last changed first.

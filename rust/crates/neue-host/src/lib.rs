@@ -40,6 +40,7 @@ pub mod reader;
 pub mod seed;
 pub mod system;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
@@ -53,6 +54,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::reader::Does;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
@@ -93,6 +95,11 @@ pub trait Pictures {
     /// fetched from now on, in place of what waited before. What arrives is handed back with [`Host::picture`]; a card's
     /// original (`ArtLibrary`'s), asked for by its own name ([`neue_pages::faces::whole`]), among them.
     fn want(&mut self, cards: Vec<(i32, String)>);
+
+    /// The originals are `library`'s from now on: one asked for here is read from it, or fetched into it.
+    fn originals(&mut self, library: Arc<Library>) {
+        let _ = library;
+    }
 }
 
 /// The device's clocks for a round's timer: how long since it started, sleep included, and the wall's. A window says what
@@ -890,7 +897,7 @@ impl Host {
         let mut failed = false;
         // What something being made waits for comes after what is on screen.
         for passcode in drawn.into_iter().chain(self.app.faces.owed()) {
-            if self.app.faces.has(passcode) || self.app.faces.failed(passcode) {
+            if self.app.faces.has(passcode) || self.app.faces.failed(passcode) || self.app.faces.has_sharp(passcode) {
                 continue;
             }
             // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
@@ -931,6 +938,15 @@ impl Host {
         let beside = self.other.iter().flat_map(|other| &other.wanted);
         pictures.want(self.wanted.iter().chain(beside).cloned().collect());
         failed
+    }
+
+    /// The library of every card's original opened, fetched by `ways`; there is none where the folder cannot be used.
+    pub fn opens_art(&mut self, ways: Arc<dyn Ways>) {
+        if let Some(library) = art_library::opened_by(&mut self.app, ways, Manners::default())
+            && let Some(pictures) = &mut self.pictures
+        {
+            pictures.originals(library);
+        }
     }
 
     /// A card's picture arrived, or (`None`) could not be had: the page is laid out again with it.

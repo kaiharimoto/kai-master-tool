@@ -252,22 +252,40 @@ impl Files {
         Ok(newest)
     }
 
-    /// `sweep()`: sound, recordings and duels whose seminar is gone, deleted here or on another device and then by sync. Never
-    /// of a seminar with a working copy, nor of the one recording.
+    /// Whether a seminar's text is gone for certain: a folder that cannot be read just now says nothing of what is in it.
+    fn is_gone_for_good(&self, deck: &str, id: &str) -> bool {
+        let path = text_of(deck, id);
+        let mut folder = String::new();
+        for name in path.split('/') {
+            if !folder.is_empty() {
+                let Ok(names) = self.root.list(&folder) else { return false };
+                if !names.iter().any(|own| own == name) {
+                    return true;
+                }
+                folder.push('/');
+            }
+            folder.push_str(name);
+        }
+        false
+    }
+
+    /// `sweep()`: sound, recordings, what is left of making one small, and duels whose seminar is gone, deleted here or on
+    /// another device and then by sync. Never of a seminar with a working copy, nor of the one recording.
     pub fn sweep(&self) {
         for dir in self.decks() {
             let deck = dir.rsplit('/').next().unwrap_or_default();
             let names = self.names(&dir);
-            let ends = [seminar::WORKING, ".raw.wav", ".wav", ".duels"];
+            let ends = [seminar::WORKING, ".raw.wav", ".wav.part", ".wav", ".duels"];
             let of = |name: &String| ends.iter().find_map(|end| name.strip_suffix(end)).map(str::to_string);
             let ids: BTreeSet<String> = names.iter().filter(|name| !name.starts_with('.')).filter_map(of).collect();
             for id in ids {
+                let _one = held(&self.sounds);
                 let working = format!("{id}{}", seminar::WORKING);
                 let copied = names.iter().any(|name| name.strip_prefix('.').unwrap_or(name).starts_with(&working));
-                if self.live(&id) || copied || self.there(&text_of(deck, &id)) {
+                if self.live(&id) || copied || !self.is_gone_for_good(deck, &id) {
                     continue;
                 }
-                for sound in [format!("{dir}/{id}.wav"), format!("{dir}/{id}.raw.wav")] {
+                for sound in [".wav", ".raw.wav", ".wav.part"].map(|end| format!("{dir}/{id}{end}")) {
                     let _ = self.root.remove_file(&sound);
                 }
                 self.empties(&format!("{dir}/{id}.duels"));
@@ -280,7 +298,7 @@ impl Files {
     /// Whether what was to go is gone.
     pub fn delete(&self, deck: &str, id: &str, sound_only: bool) -> bool {
         let kept = seminar::audio(deck, id);
-        let mut files = vec![raw_of(&kept), kept, seminar::working(deck, id)];
+        let mut files = vec![raw_of(&kept), format!("{kept}.part"), kept, seminar::working(deck, id)];
         if !sound_only {
             self.empties(&seminar::duels_dir(deck, id));
             files.push(text_of(deck, id));

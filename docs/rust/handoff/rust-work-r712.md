@@ -240,13 +240,7 @@ is drawn. The studio's shots of the list and the review carry real cards' names 
 
 **Decided**: one whose sound is still being written, or written out, cannot be deleted until that is over.
 
-**Not here**: a lesson's room in the guide is told to Ai and not yet held to (`Talk::guide_start` is set by nobody; it is the
-same for every lesson, `improve/a`'s).
-
 **Not tried**, for hearing and for seminars: a real microphone, the real speech model by this path, Windows, a Mac, a phone.
-
-**On 2f3e2c70f itself**: `tools_pins` names two Kotlin files that have changed since (`AiHost`, `AiDuel`). Put right here:
-two lines of the memory guard that stood in another order than Kotlin's, and a wait the rest law named though only a test has it.
 
 # The data folder in Android's Files app (the same branch, by the lead's order of 24 December). For reviewer A and security
 
@@ -268,3 +262,16 @@ app's own id and `.data`. `neue-host/src/lent.rs` says what may be seen, lists i
 
 **Not tried**: anything on Android. The Rust is type-checked for x86-64 Android with no SDK; the Java was compiled against stubs of
 the calls it makes. What only a device says: that the Files app shows it, opens at it, and that a closed app answers.
+
+# A take lost on a tablet (the same branch, by the lead's order of 24 December)
+
+**The app's fault, and the walk's.** The walk has recorded a take since `669519e5b`, so its green run at `39a44602d` recorded none.
+- **On a tablet the take was lost.** On a large screen Android 14 may turn an app that keeps to one way round (Present lies down) as
+  it opens the camera, and stops and starts it to go with that (*camera compatibility*). The logs of both runs show it: the display
+  turned to 270 degrees, the window 1600 by 1200, *stopped* and *started* within ten milliseconds, a second or two after *camera is
+  open*. A stop ends a take, which is kept as it stands. The manifest now says no to both (`PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION`
+  and `..._ALLOW_REFRESH`, Android's own way out, read by Android 14 and later). Kotlin's manifest does not say so; its take goes on
+  with the app out of sight, but its window would be turned as well: found by reading, not tried.
+- **On the phone the take was whole**: the walk read *finished* where the file leaves out what is as usual, and a video's name with a
+  space in it. Both were put right in `fae51c124`, and the run at `2f3e2c70f` passed there.
+- Not tried on Android: the next walk on the tablet says whether it holds.

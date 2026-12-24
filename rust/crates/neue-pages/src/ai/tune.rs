@@ -19,6 +19,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::context::{form, labelled};
 use super::course::{Studies, replays};
+use super::lessons;
 use super::review;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
@@ -502,7 +503,12 @@ impl Dialog for Tune {
                 super::seminar::learn::start(app, of, self.intensity);
                 return After::Closes;
             }
-            START => app.missing("A lesson of Fine Tuning"),
+            START => {
+                let against = app.held::<Picked>().and_then(|picked| picked.against.clone()).filter(|_| self.matchup());
+                let against = against.and_then(|id| self.others.iter().find(|(of, _)| *of == id).cloned());
+                lessons::start(app, self.mode, self.intensity, against);
+                return After::Closes;
+            }
             _ => {
                 if let Some(intensity) = chosen_intensity(name) {
                     self.intensity = intensity;

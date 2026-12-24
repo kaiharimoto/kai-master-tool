@@ -1347,6 +1347,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/report_measures.rs", "report_measures"),
     ("ai/report/report_pdf.rs", "report_pdf"),
     ("pdf/decklist_page.rs", "decklist_page"),
+    ("siding/siding_guide.rs", "siding_guide"),
     ("ai/report/book/book_refs.rs", "BookRefs"),
     ("ai/report/book/book_refs.rs", "book_refs"),
     ("ai/report/book/book_style.rs", "book_style"),
@@ -1511,6 +1512,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
+    // R6.7c, the numbers a round of training is asked for with.
+    ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
     ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
     ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
@@ -2832,6 +2835,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_walk.rs", "unread_cond", "fx_walk::unread_effect walks every condition through it"),
     ("duel/effects/fx_walk.rs", "unread_pick", "fx_walk::unread_effect walks every pick through it"),
     ("duel/effects/fx_walk.rs", "unread_op", "fx_walk::unread_effect walks every step through it"),
+    (
+        "duel/turn_start.rs",
+        "FOR_AI",
+        "a cue at the duel's table tells Ai it, which neue-app's table_tests read and table_ai_pins hold",
+    ),
     ("duel/turn_start.rs", "next_for", "TurnStart::next answers through it"),
     ("duel/verbs.rs", "NEVER_SHOWN", "name_of names a card a converted replay never showed with it"),
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
@@ -3633,7 +3641,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, and a guide's artwork.
+    // keeps, a guide's artwork, and what Ai is told at the duel's table.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -3644,6 +3652,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "tools/training.rs"),
+        ("neue-pages/src", "pages/duel/at_table.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

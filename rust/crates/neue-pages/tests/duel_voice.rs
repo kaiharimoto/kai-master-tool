@@ -382,6 +382,8 @@ fn a_line_keeps_its_letters_and_alt_m_speaks_over_it() {
 #[test]
 fn cues_and_what_no_line_reads_are_answered_in_the_box() {
     let (mut t, ear) = desk();
+    // Nobody sits across: with Ai here a cue is given to it.
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     let had = t.entries();
     ear.says(&mut t, "no response");
     assert!(t.window.says("No Ai sits at this table."), "{:?}", t.window.said());

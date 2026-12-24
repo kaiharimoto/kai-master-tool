@@ -55,7 +55,7 @@ const FILES: [&str; 41] = [
 
 /// What this app says and Kotlin does not: a file left as it is, a write that failed, a thread that died, what is not here yet,
 /// and a stranger's or another duel's moves refused. Each hole of a sentence is `{}`.
-const OWN: [&str; 74] = [
+const OWN: [&str; 73] = [
     "Mapped in the hand-written order: the network could not be read.",
     "Fine: {} points of win chance given up at most",
     "That replay could not be deleted: {}",
@@ -87,8 +87,7 @@ const OWN: [&str; 74] = [
     "The table does not stand still.",
     "The search could not be asked: {}",
     "It does not read.",
-    "{} itself at the table is not in this version yet. Search plays the seat without it.",
-    "Its source has changed since it was compiled, which this version does not do yet.",
+    "Its source has changed since it was compiled.",
     "a guest's hello",
     "it ended without a word",
     "no thread could be started: {}",

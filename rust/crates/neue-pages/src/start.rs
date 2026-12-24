@@ -18,6 +18,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::{hearing, voice};
+use crate::art_library;
 use crate::desk::Input;
 use crate::legality;
 use crate::menus::Ask;
@@ -43,6 +44,8 @@ const IMPORT: &str = "start:import";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
+const ART_ALL: &str = "start:art:all";
+const ART_NONE: &str = "start:art:none";
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
@@ -56,6 +59,7 @@ fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
         StartStep::Sync | StartStep::Voice | StartStep::Seminar => Some("0.4.0"),
+        StartStep::Art => Some("0.5.0"),
         _ => None,
     }
 }
@@ -76,7 +80,7 @@ fn state(app: &App) -> StartState {
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
-        art_settled: !settings.hd_art,
+        art_settled: !settings.hd_art || art_library::told(app).is_some_and(|art| art.count.complete()),
         voice_ready: writes_out,
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
@@ -364,6 +368,14 @@ impl Sheet<'_> {
             // As wide as the step's own column.
             StartStep::Sync => self.setup.sync.draw(self.kit, self.app, self.px(600.0)),
             StartStep::Voice | StartStep::Seminar => self.speech(step),
+            StartStep::Art => {
+                let mut said = self.told(step);
+                said.push(self.actions(vec![
+                    self.action(ART_ALL, "Download them", false),
+                    self.action(ART_NONE, "Not on this device", false),
+                ]));
+                self.column(16.0, said)
+            }
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -556,6 +568,14 @@ impl Dialog for Setup {
                 IMPORT => app.asked.push(Ask::ImportFile),
                 FETCH => {
                     hearing::fetch(app, true);
+                    return self.next(app);
+                }
+                ART_ALL => {
+                    art_library::download_all(app);
+                    return self.next(app);
+                }
+                ART_NONE => {
+                    app.update_settings(|s| s.hd_art = false);
                     return self.next(app);
                 }
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
