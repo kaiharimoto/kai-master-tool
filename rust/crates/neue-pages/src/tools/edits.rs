@@ -807,6 +807,9 @@ fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {
         let first = if first.is_empty() { String::new() } else { format!(" {}", first.join(" ")) };
         return Ok(Answer::fail(format!("No deck in that text.{first}")));
     }
+    if let Some(why) = deck.too_many() {
+        return Ok(Answer::fail(why));
+    }
     keep_open(app)?;
     let name = title.unwrap_or_else(|| "Imported deck".into());
     app.builder.adopt(deck.clone(), &name, extended);

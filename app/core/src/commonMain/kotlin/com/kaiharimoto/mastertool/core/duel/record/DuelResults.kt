@@ -320,7 +320,7 @@ object DuelResults {
             r.seats.map(::side).sortedWith(compareBy({ it.first }, { it.second })).let { it[0] to it[1] }
         }.map { (pair, rs) ->
             val mirror = pair.first == pair.second
-            fun won(r: DuelResult) = r.winner?.let { side(r.seats[it]) }
+            fun won(r: DuelResult) = r.winner?.let { r.seats.getOrNull(it) }?.let { side(it) }
             MatchScore(
                 pair.first.first, pair.second.first,
                 aWon = if (mirror) rs.count { it.winner != null } else rs.count { won(it) == pair.first },

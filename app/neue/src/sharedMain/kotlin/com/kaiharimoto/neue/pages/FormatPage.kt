@@ -121,6 +121,7 @@ fun FormatPage(
                 webs.open(file.content) { made -> neue.note = Note(made?.let { "Opened “${it.name}”: ${it.entries.size} decks" } ?: "That file holds no web") }
             } else if (into != null) {
                 val parsed = YdkCodec.parse(file.content)
+                parsed.document.deck.tooMany()?.let { neue.note = Note(it); return@launch }
                 webs.add(into.id, file.name.substringBeforeLast('.'), parsed.document) { neue.note = Note("Added “${file.name.substringBeforeLast('.')}” to ${into.name}") }
             } else {
                 neue.note = Note("That is a deck, not a web: open a web first, then Import deck")
@@ -133,6 +134,7 @@ fun FormatPage(
         scope.launch {
             val text = CardActions.readCode(from, neue) ?: return@launch
             val read = DeckCodes.read(text, JvmZlib)
+            read?.parsed?.document?.deck?.tooMany()?.let { neue.note = Note(it); return@launch }
             if (read == null) {
                 neue.note = Note("That code holds no deck")
             } else {
