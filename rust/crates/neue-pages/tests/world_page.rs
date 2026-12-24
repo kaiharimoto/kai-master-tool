@@ -516,6 +516,53 @@ fn the_editor_is_typed_into_and_saved_as_it_lets_go_of_the_keys() {
     assert!(w.says("Saved"));
 }
 
+/// Only the lines near what is in view are laid out of a long file: the caret and what is chosen are the whole text's all the
+/// same, and up and down go on past what is laid out.
+#[test]
+fn far_down_a_long_file_the_caret_is_the_whole_text_s() {
+    let mut w = desk();
+    let text = (0..900).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+    world(&mut w, |x, app| {
+        x.write(app, "long.js", &text, YOU).expect("written");
+        x.open_in_editor(app, "long.js");
+    });
+    let code = "world:field:code";
+    let line = |w: &mut Window, i: usize| world(w, |x, _| x.editor_text.split('\n').nth(i).map(str::to_string));
+    w.hands.app.scrolls.insert("scroll:world:code".into(), 3_000.0);
+    w.hands.lay_out();
+    let (first, end) = w.hands.page.part_of(code).expect("the code");
+    let long = world(&mut w, |x, _| x.editor_text.len());
+    assert!(first > 0 && end < long, "a part of it: {first} to {end} of {long}");
+    let view = w.hands.page.targets("scroll:world:code").first().expect("its view").1;
+    let at = (w.hands.page.press_at(code).expect("the code")[0] + 1.0, view[1] + 90.0);
+    w.click_at(at, Button::Primary);
+    let near = {
+        let place = w.hands.page.caret_at(code, at.0, at.1).expect("a letter");
+        world(&mut w, |x, _| x.editor_text[..place].matches('\n').count())
+    };
+    assert!((140..180).contains(&near), "far down: {near}");
+    w.typed("x");
+    assert_eq!(line(&mut w, near), Some(format!("xline {near}")));
+    // Down two and to its start, then the line's words chosen and typed over.
+    for key in ["down", "down", "home"] {
+        w.key(key);
+    }
+    w.hands.dispatch(Input::Key("end", false, true, false));
+    w.typed("all of it");
+    assert_eq!(line(&mut w, near + 2).as_deref(), Some("all of it"));
+    // Scrolled away from it, the lines round the caret are not laid out, and up is still the line over it.
+    w.hands.app.scrolls.insert("scroll:world:code".into(), 0.0);
+    w.hands.lay_out();
+    assert!(w.hands.page.caret_place().is_none(), "the caret is not in view");
+    w.key("up");
+    w.typed("y");
+    assert!(line(&mut w, near + 1).is_some_and(|line| line.contains('y')), "{:?}", line(&mut w, near + 1));
+    // All of it chosen is all of the file's.
+    ctrl(&mut w, "a");
+    w.key("delete");
+    assert_eq!(world(&mut w, |x, _| x.editor_text.clone()), "");
+}
+
 #[test]
 fn while_ai_types_the_editor_is_not_the_person_s_until_they_take_it() {
     let mut w = desk();

@@ -3,10 +3,12 @@
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::input::key_chord::KeyChord;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Placed};
 
 use super::app::App;
+use super::field::Field;
 use super::menu::Row;
 use super::palette::Command;
 use crate::desk::{Input, Outcome};
@@ -174,6 +176,18 @@ pub struct More {
     pub last: Vec<Row>,
 }
 
+/// What of a press is held: its name starts so, and what it does begins as it goes down and ends as it comes up.
+pub const HOLD: &str = "hold:";
+
+/// What is held down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold<'a> {
+    /// The key of a row that is held.
+    Key(DeskAction),
+    /// The press of this name, which starts with [`HOLD`].
+    Press(&'a str),
+}
+
 /// A page. All of it is optional but what it is and how it is drawn; a page says only what it needs.
 ///
 /// Drawing reads the app and changes nothing. What a press, a key or a wheel changes is changed in [`Page::input`],
@@ -234,6 +248,16 @@ pub trait Page {
         Outcome::default()
     }
 
+    /// A key this page has the use of before the table of keys is read, where the keys are its own: what it is held for.
+    fn holds(&self, _app: &App, _chord: &KeyChord<'_>) -> Option<DeskAction> {
+        None
+    }
+
+    /// What lasts as long as it is held, taken hold of or let go of. None where it is not this page's.
+    fn hold(&mut self, _app: &mut App, _what: Hold<'_>, _down: bool) -> Option<Outcome> {
+        None
+    }
+
     /// The middle button came up on something of its own it went down on.
     fn middle(&mut self, _app: &mut App, _name: &str) -> Outcome {
         Outcome::default()
@@ -270,9 +294,26 @@ pub trait Page {
         None
     }
 
+    /// Hands its field that has the keys to `change`, which moves the caret in it or chooses some of its words, and never changes
+    /// them: what does is typed, or a key. Whether one has them.
+    fn edits(&mut self, _app: &mut App, _change: &mut dyn FnMut(&mut Field)) -> bool {
+        false
+    }
+
     /// What its field that has the keys says; none while none has them, and its unmodified keys are then its own.
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         None
+    }
+
+    /// What its field that has the keys is called, where the page is to stand clear of the soft keyboard and show it. None by
+    /// default, and the page keeps its height.
+    fn typing(&self) -> Option<&str> {
+        None
+    }
+
+    /// Whether its field that has the keys may be several lines.
+    fn many_lines(&self) -> bool {
+        false
     }
 
     /// The scope its keys are read in (`deskContext`).

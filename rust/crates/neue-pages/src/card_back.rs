@@ -19,12 +19,8 @@ thread_local! {
     static BACK: OnceCell<Option<Image>> = const { OnceCell::new() };
 }
 
-/// The picture, for a page to hold.
-pub(crate) fn raster() -> Option<Image> {
-    art()
-}
-
-fn art() -> Option<Image> {
+/// The artwork itself.
+pub(crate) fn picture() -> Option<Image> {
     BACK.with(|kept| {
         kept.get_or_init(|| {
             Image::from_encoded(Data::new_copy(ART)).and_then(|image| image.make_raster_image(None, None))
@@ -35,7 +31,7 @@ fn art() -> Option<Image> {
 
 /// The back over the whole of a box, `opacity` of it seen: a set card wears it half see-through over its own face.
 pub(crate) fn back(opacity: f32) -> Painter {
-    let art = art();
+    let art = picture();
     Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let Some(art) = &art else { return };
         let mut paint = Paint::default();

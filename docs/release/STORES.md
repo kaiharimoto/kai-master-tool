@@ -14,7 +14,7 @@ another thing's own id.
 | The format is ported, and nothing in the app opens the file yet | 40 |
 | The Rust app opens these | 25 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 2 |
+| This device's own workings, nothing to move | 3 |
 
 ## The Rust app cannot read these yet
 
@@ -128,3 +128,4 @@ another thing's own id.
 | --- | --- |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
+| `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |

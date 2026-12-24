@@ -183,6 +183,7 @@ struct Waiting {
 }
 
 /// `SyncCenter`.
+#[allow(clippy::struct_excessive_bools)] // What it is doing and has said, each read alone.
 pub struct SyncCenter {
     ways: Option<Arc<dyn Ways>>,
     secrets: Option<Secrets>,

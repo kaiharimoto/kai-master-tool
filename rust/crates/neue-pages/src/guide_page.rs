@@ -292,7 +292,7 @@ pub fn html(
     let faces = reader::type_of_books();
     let [regular, medium] = FILES.map(|(_, bytes)| bytes);
     let [spare, spare_medium] = FOR_BOOKS;
-    let back = card_back::raster().and_then(|image| address(&image, image.width(), BACK));
+    let back = card_back::picture().and_then(|image| address(&image, image.width(), BACK));
     let updated = date(if book.updated_at > 0 { book.updated_at } else { now }, known.zone);
     let some = |list: &'_ Vec<String>| (!list.is_empty()).then_some(());
     let page = Page {

@@ -19,7 +19,6 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.TestStats
-import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.kit.Action
@@ -122,7 +121,8 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
                         Action("Put it back on the builder", {
                             scope.launch {
                                 if (state.deckId != deckId) {
-                                    state.load(deckId, KeepFirst.ALWAYS)
+                                    if (!state.keepStanding()) return@launch
+                                    state.load(deckId)
                                     snapshotFlow { state.deckId }.first { it == deckId }
                                 }
                                 state.setCards(v.deck, "Put v$n back. Save to keep it.")

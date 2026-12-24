@@ -295,6 +295,9 @@ impl Paints<'_> {
             max_lines: lines,
             composing: None,
             caret: None,
+            chosen: None,
+            struck: false,
+            first: 0,
             field: false,
         }
     }

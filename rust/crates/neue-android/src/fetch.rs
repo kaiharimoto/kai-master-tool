@@ -167,6 +167,19 @@ struct Shared {
 struct Queue {
     waiting: VecDeque<(i32, String)>,
     busy: HashSet<i32>,
+    /// The window they were for is gone: each thread ends once it has what it is fetching.
+    over: bool,
+}
+
+/// An activity made again in the same process starts threads of its own, and these would wait for ever beside them.
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        let mut queue = lock(&self.shared.queue);
+        queue.over = true;
+        queue.waiting = VecDeque::new();
+        drop(queue);
+        self.shared.ready.notify_all();
+    }
 }
 
 impl Pictures {
@@ -209,6 +222,9 @@ fn work(shared: &Shared) {
         let (passcode, url) = {
             let mut queue = lock(&shared.queue);
             loop {
+                if queue.over {
+                    return;
+                }
                 if let Some(next) = queue.waiting.pop_front() {
                     queue.busy.insert(next.0);
                     break next;

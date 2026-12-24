@@ -15,9 +15,12 @@ use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
 use neue_pages::library::{self, UNTITLED};
 use neue_pages::scene;
-use neue_pages::shell::App;
+use neue_pages::shell::{App, Note};
 use neue_pages::webs;
 use neue_profile::DataRoot;
+
+/// How long a window that keeps nothing says so.
+const UNKEPT: i64 = 10 * 60 * 1000;
 
 /// Where the builder's cards come from.
 pub enum Source {
@@ -52,16 +55,45 @@ pub fn load(source: &Source) -> Result<Loaded, String> {
 /// `neue_profile` checks): its pool, its settings and the deck it saved last; or an empty builder that is not saved, and
 /// why, when the folder or its database cannot be used.
 pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
-    match root.map_err(String::clone).and_then(from_root) {
-        Ok(app) => Loaded { app, said: None },
+    let opened = root.map_err(String::clone).and_then(|root| {
+        from_root(root)
+            .map(|app| (app, None))
+            .or_else(|why| afresh(root, from_root).unwrap_or(Err(why)).map(|(app, said)| (app, Some(said))))
+    });
+    match opened {
+        Ok((app, said)) => Loaded { app, said },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
-            Loaded {
-                app: App::new(state, Faces::new()),
-                said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")),
-            }
+            let mut app = App::new(state, Faces::new());
+            // Nothing done in this window is kept, which nobody would know by looking at it.
+            app.notes.say(Note::new(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
+            Loaded { app, said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")) }
         }
     }
+}
+
+/// A new library in the place of one that is damaged, which is set aside and never deleted (B519), so that a backup can be put
+/// back; and what was said of it. None where the library is not damaged, or will not be moved. Moved and with no new one to be
+/// had, why, and where the damaged one went. `open` reads the library in the folder.
+fn afresh(root: &DataRoot, open: impl Fn(&DataRoot) -> Result<App, String>) -> Option<Result<(App, String), String>> {
+    if !neue_store::damaged(root) {
+        return None;
+    }
+    let kept = neue_store::set_aside(root, &today()).ok()?;
+    let mut app = match open(root) {
+        Ok(app) => app,
+        Err(why) => {
+            return Some(Err(format!(
+                "your library was damaged and is kept as {kept}, and a new one did not open: {why}"
+            )));
+        }
+    };
+    let said = format!(
+        "Your library could not be read, so the app has started an empty one. The damaged file was kept as {kept}. To get your \
+         work back, open Settings, then Backups, and restore the newest one that has decks in it."
+    );
+    app.notes.say(Note::new(said.clone()).lasting(UNKEPT));
+    Some(Ok((app, format!("Neue (Rust preview): {said}"))))
 }
 
 /// The scene in `folder`, read as the studio's `--scene` reads it.
@@ -161,5 +193,24 @@ mod save_tests {
         assert_eq!(saved.deck.main, [CardId(1), CardId(2), CardId(3)]);
         // A plain deck gains no payload.
         assert!(decks[0].extended.is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_library_with_no_new_one_to_be_had_is_still_said_where_it_went() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let refuse = |_: &DataRoot| Err("the disk is full".to_string());
+        assert!(afresh(&root, refuse).is_none(), "nothing is damaged");
+        root.write(neue_store::FILE, &[0xA5; 8192]).expect("not a database");
+        let said = afresh(&root, refuse).expect("moved").err().expect("no new one");
+        assert!(said.contains("neue-rs-store.db.damaged-") && said.contains("the disk is full"), "{said}");
+        let kept =
+            said.split_whitespace().find(|word| word.contains(".damaged-")).expect("its name").trim_end_matches(',');
+        assert_eq!(root.read(kept).expect("there").len(), 8192);
     }
 }

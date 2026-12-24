@@ -12,10 +12,17 @@ const PLACES: &str = "places.rs";
 const SIGN_IN: &str = "sign_in.rs";
 
 /// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
+/// Two people's table on their own network, whose sockets are the standard library's.
 const TABLE: &str = "table.rs";
 
+/// Requests whose answer comes a line at a time: a model where the person said it is, and the pages Ai asks for.
+const LIVE: &str = "live.rs";
+
+/// The app's own server, which answers and asks nobody.
+const DOOR: &str = "door.rs";
+
 fn source() -> String {
-    read(|name| ![TABLE, PLACES, SIGN_IN].contains(&name))
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, DOOR].contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -109,5 +116,40 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
         table.matches("TcpStream::connect").count(),
         2,
         "to the table a code names, and its own door as it shuts"
+    );
+}
+
+/// A model and a page are asked by one function, after where they are is judged; nothing is followed, nobody stands between,
+/// and what goes wrong is never said with what was sent.
+#[test]
+fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
+    let live = read(|name| name == LIVE);
+    let code = live.split("#[cfg(test)]").next().expect("the code");
+    assert_eq!(code.matches("agent.run(").count(), 2, "one request, with words to send or without");
+    let asked = &code[code.find("\nfn asked(").expect("asked")..];
+    assert!(asked.find("refused(ask)").expect("judged") < asked.find("agent.run(").expect("made"));
+    for word in ["ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "to_socket_addrs"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    for kept in
+        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), DefaultConnector::default(), judge)"]
+    {
+        assert_eq!(code.matches(kept).count(), 1, "{kept}");
+    }
+}
+
+/// The app's own server listens in one place, reaches nothing but itself as it shuts, and writes nothing down.
+#[test]
+fn a_door_answers_and_asks_nobody() {
+    let door = read(|name| name == DOOR);
+    let code: String = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//")).collect();
+    for word in ["ureq", "UdpSocket", "ToSocketAddrs", "println", "eprintln", "set_ttl", "http://"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    assert_eq!(code.matches("TcpListener::bind").count(), 1, "it listens in one place, while it is held");
+    assert_eq!(code.matches("TcpStream::connect").count(), 1, "to its own door, as it shuts");
+    let judged = code.find("serves.judge(").expect("judged");
+    assert!(
+        judged < code.find("from.just(n)").expect("read") && judged < code.find("serves.answer(").expect("answered")
     );
 }

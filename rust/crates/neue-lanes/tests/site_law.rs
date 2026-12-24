@@ -43,6 +43,8 @@ const ONLY: &[(&str, &[&str])] = &[
     ),
     // A deck deleted takes its guide down with it.
     ("neue-pages/src/library.rs", &["crate::site::forget_deck(app, id);"]),
+    // The reader's Publish asks the person, in a dialog.
+    ("neue-pages/src/reader/page.rs", &["crate::site::ask(app, &self.deck)"]),
     // The settings page looks again whether the guide changed as it opens.
     ("neue-pages/src/pages/settings/rows.rs", &["crate::site::refresh(app);"]),
     // The window hears how it ended, and hands over the way there, which goes nowhere by itself.

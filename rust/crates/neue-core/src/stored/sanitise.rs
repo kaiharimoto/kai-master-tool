@@ -5,6 +5,7 @@ use crate::ai::crew::routes;
 use crate::deck::legality;
 use crate::kotlin;
 use crate::kotlinx::Map;
+use crate::operator::operator_door::host;
 use crate::stored::generated::{AiPrefs, NeuePreferences, OperatorPrefs, Route, RoutePrefs, SleepProfile, TierPrefs};
 use crate::stored::in_force::TEXT_SCALES;
 
@@ -223,19 +224,4 @@ impl OperatorPrefs {
             ..self
         }
     }
-}
-
-/// `OperatorDoor.host`: a host name typed with or without its scheme and path, in lower case; none for one that is
-/// empty, longer than 253 units, or holds anything but letters, digits, dots and hyphens.
-fn host(typed: &str) -> Option<String> {
-    let trimmed = kotlin::trim(typed);
-    let bare = trimmed.strip_prefix("https://").unwrap_or(trimmed);
-    let bare = bare.strip_prefix("http://").unwrap_or(bare);
-    let h = kotlin::lowercase(bare.split('/').next().unwrap_or(""));
-    let units: Vec<u16> = h.encode_utf16().collect();
-    let allowed = |u: u16| kotlin::is_letter_or_digit(u) || u == u16::from(b'.') || u == u16::from(b'-');
-    if units.is_empty() || units.len() > 253 || !units.iter().all(|u| allowed(*u)) {
-        return None;
-    }
-    Some(h)
 }

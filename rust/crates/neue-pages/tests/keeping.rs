@@ -209,6 +209,34 @@ fn nothing_is_put_back_where_no_backup_can_be_made_first() {
     assert_eq!(backups::working(&window.hands.app), None);
 }
 
+/// `B318`: put back in the middle of a duel, it would take the table away while the other device plays on.
+#[test]
+fn a_backup_is_not_put_back_while_a_duel_is_open_to_another_device() {
+    use neue_pages::pages::duel::{duels::Duels, net::Role};
+    let mut window = desk();
+    backups::export(&mut window.hands.app);
+    let asked = window.asked();
+    let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+    window.keep("d1", "Marsh Choir", &[4], None);
+    let was = kept(&window).len();
+    let at_the_table = |window: &mut Window, role| window.hands.app.with(|duels: &mut Duels, _| duels.net.role = role);
+    for role in [Role::Host, Role::Guest] {
+        at_the_table(&mut window, Some(role));
+        backups::restore(&mut window.hands.app, bytes.clone());
+        assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+        assert_eq!((window.deck("d1").entry.name.as_str(), kept(&window).len()), ("Marsh Choir", was));
+        // One in the folder of them is not either.
+        window.hands.app.notes = neue_pages::shell::Notes::default();
+        backups::ask(&mut window.hands.app);
+        window.hands.lay_out();
+        window.click(&format!("restore:{}", 0));
+        assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+    }
+    at_the_table(&mut window, None);
+    backups::restore(&mut window.hands.app, bytes.clone());
+    assert_eq!(kept(&window).len(), was + 1, "the table left, it is put back");
+}
+
 #[test]
 fn what_is_shown_is_what_was_restored() {
     let mut window = desk();

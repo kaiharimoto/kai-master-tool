@@ -533,6 +533,19 @@ fn a_phone_answers_with_a_swipe_and_a_finger_that_rested_reads() {
 }
 
 #[test]
+fn a_mouse_on_a_tablet_reads_the_card_it_rests_on() {
+    let window = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder);
+    let mut window = on(window, Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    let card = called(&window, "shootout:card:0:")[0].clone();
+    let at = window.at(&card);
+    window.point(at);
+    assert!(s(&window).reading.is_some());
+    window.point((at.0, 2.0));
+    assert!(s(&window).reading.is_none());
+}
+
+#[test]
 fn an_answer_nobody_expected_is_asked_about_once_and_what_is_said_goes_on_the_hand() {
     // One who liked the most-played card, and now says every hand bricks.
     let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
@@ -878,6 +891,30 @@ fn a_write_up_whose_proofs_cannot_be_kept_leaves_the_guide_as_it_was() {
     assert!(!guide.exists());
 }
 
+#[test]
+fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
+    let mut window = results(120);
+    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+    fs::create_dir_all(ledger.parent().expect("a folder")).expect("made");
+    // A letter of another encoding, as an editor may leave one: text to a person, and none to this app.
+    let own: &[u8] = b"# A guide\n\n- The caf\xe9 line\n";
+    for (unread, other) in [(&guide, &ledger), (&ledger, &guide)] {
+        fs::write(unread, own).expect("kept");
+        window.click("shootout:write-up");
+        window.click("writeup:write");
+        assert!(
+            note(&window).starts_with("The guide could not be read, so nothing is written over it."),
+            "{}",
+            note(&window)
+        );
+        assert_eq!(fs::read(unread).expect("still there"), own);
+        assert!(!other.exists());
+        fs::remove_file(unread).expect("there");
+    }
+}
+
 // ---- card against card -----------------------------------------------------------------------------------------------
 
 #[test]
@@ -1207,6 +1244,30 @@ fn the_rubric_is_the_person_s_rules() {
     assert!(!text.contains("The trap again") && text.contains("coin flip"), "{text}");
     window.click("rubric:done");
     assert!(!window.hands.app.dialog_open());
+}
+
+#[test]
+fn a_rule_that_cannot_be_kept_is_said_and_a_rubric_that_cannot_be_read_is_left_as_it_is() {
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let path = data(&window, &shootout_paths::rubric(&window.ids()[0], Some(&window.ids()[1])));
+    fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+    fs::write(&path, b"# Rubric\n\n- The caf\xe9 rule\n").expect("kept");
+    let mut window = judged(window, Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
+    window.click("shootout:rubric");
+    window.click("rubric:draft");
+    window.typed("A rule");
+    window.key("enter");
+    assert_eq!(note(&window), "The rubric could not be read, so nothing is written over it.");
+    assert_eq!(fs::read(&path).expect("still there"), b"# Rubric\n\n- The caf\xe9 rule\n");
+    says(&window, "No rules yet.");
+    // A folder, and something in it, where the file would be.
+    fs::remove_file(&path).expect("there");
+    fs::create_dir_all(path.join("held")).expect("made");
+    window.click("rubric:draft");
+    window.typed("A rule");
+    window.key("enter");
+    assert!(note(&window).starts_with("The rubric could not be written: "), "{}", note(&window));
+    says(&window, "No rules yet.");
 }
 
 #[test]

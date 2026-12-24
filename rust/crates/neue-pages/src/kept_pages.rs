@@ -5,6 +5,7 @@
 //! a deck's versions, a playbook, the written effects.
 
 use crate::pages::duel::duels::Duels;
+use crate::reader::shelf;
 use crate::shell::App;
 use crate::shootout;
 use crate::world::Worlds;
@@ -21,10 +22,16 @@ pub(crate) enum From {
 /// The folders `came` names read again by the pages open on them.
 pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From) {
     if came("duel") && app.held::<Duels>().is_some() {
-        app.with(|duels: &mut Duels, app| duels.read_again(app, from == From::Backup));
+        app.with(|duels: &mut Duels, app| match from {
+            From::Sync => duels.read_again(app),
+            From::Backup => duels.reload(app),
+        });
     }
     if came("world") && app.held::<Worlds>().is_some() {
         app.with(|worlds: &mut Worlds, app| worlds.reload(app));
+    }
+    if came("ai") || came("guides") {
+        shelf::came(app);
     }
     if came("shootout") {
         shootout::read_again(app);

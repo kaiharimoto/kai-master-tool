@@ -177,7 +177,7 @@ fn agent(near: bool) -> &'static Agent {
     static NEAR: OnceLock<Agent> = OnceLock::new();
     let made = || {
         let config = Agent::config_builder()
-            .tls_config(crate::tls())
+            .tls_config(crate::trust())
             .max_redirects(0)
             .http_status_as_error(false)
             .allow_non_standard_methods(true)

@@ -89,7 +89,7 @@
             {
               "type": "text",
               "id": "start/after",
-              "text": "Everything after that is order: which card goes first, and which waits. See [[#start/shape]]."
+              "text": "Everything after that is order: which card goes first, and which waits. See [[#lines/chart]]."
             },
             {
               "type": "lesson",

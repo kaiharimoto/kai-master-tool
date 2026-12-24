@@ -10,6 +10,7 @@ use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
 use neue_core::duel::replay::replays::{self, ReplayUnit};
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -297,6 +298,19 @@ fn a_finger_scrubs_it_too_and_one_cut_off_lets_it_go() {
     assert_eq!(at(&t), (0.4 * n as f32) as usize);
 }
 
+#[test]
+fn the_replay_follows_a_finger_along_its_line_before_it_lifts() {
+    let mut t = watching(Table::phone(), "On the phone");
+    let n = steps(&t);
+    let [left, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+    let (y, x) = (f32::midpoint(top, foot), |part: f32| left + (right - left) * part);
+    t.window.hands.finger(1, FingerPhase::Down, (x(0.2), y));
+    for part in [0.5, 0.8, 0.3] {
+        t.window.hands.finger(1, FingerPhase::Moved, (x(part), y));
+        assert_eq!(at(&t), (part * n as f32) as usize);
+    }
+}
+
 // ---- playing
 
 fn wakes(t: &Table) -> Option<i64> {
@@ -526,8 +540,40 @@ fn a_replay_neither_asks_nor_ends_and_the_table_has_no_command_line() {
     t.duels(|d, _| d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX)));
     assert_eq!(at(&t), steps(&t), "held to its length");
     assert!(!t.window.mentions("wins the duel"));
-    t.key("m");
-    assert!(!t.note().contains("not in this version yet"), "a letter opens nothing");
+    for press in ["m", "z", "slash", "ctrl l", "ctrl enter"] {
+        t.key(press);
+        assert!(t.duel().spot.open.is_none() && t.duel_writing().is_none(), "{press} opens nothing");
+    }
+    t.duels(|d, _| d.open_spotlight("z", Mode::Typing));
+    assert!(t.duel().spot.open.is_none());
+    assert!(!t.note().contains("not in this version yet"));
+}
+
+#[test]
+fn the_command_line_and_the_replays_bar_never_have_the_keys_together() {
+    let mut t = desk();
+    t.duels(|d, _| d.close_replay());
+    t.spot_types("z");
+    assert!(t.duel().spot.open.is_some(), "with no replay a letter opens it");
+    let id = replay_kept(&t);
+    // A replay opened under a line half typed: the line was for the duel in play.
+    assert!(t.duels(|d, _| d.open_replay(&id, None)));
+    assert!(t.duel().spot.open.is_none() && t.duel_writing().is_none());
+    let was = at(&t);
+    t.key("right");
+    assert!(at(&t) > was, "the arrows are the replay's");
+    t.key("space");
+    assert_ne!(replay(&t).playing, 0, "and Space plays it");
+    t.key("space");
+    t.duels(|d, _| d.close_replay());
+    assert!(t.duel().spot.open.is_none(), "and the line does not come back by itself");
+    t.key("slash");
+    assert_eq!(t.duel_writing().as_deref(), Some(""));
+}
+
+/// The replay in the folder, by its id.
+fn replay_kept(t: &Table) -> String {
+    files(t).first().and_then(|f| f.strip_suffix(".json")).expect("a replay").to_string()
 }
 
 // ---- on every screen
