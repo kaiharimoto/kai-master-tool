@@ -105,6 +105,13 @@ class LoungeRulesTest {
         val lobby = on.then(LoungeAsk.Enter("mira", null))
         assertFalse(lobby.room("r1")!!.barred("mira"))
         assertEquals(Room.SEEN, lobby.then(LoungeAsk.Enter("mira", "r1")).refuses(LoungeAsk.Sit("mira", 1, 0)))
+        // Nor by another room, nor at the other seat, nor by Ai sat down in their place.
+        val round = on.then(LoungeAsk.SetRoom("kai", "r1", ai = true)).then(LoungeAsk.Enter("kai", null)).then(LoungeAsk.Create("kai", "r2", "Elsewhere"))
+            .then(LoungeAsk.Enter("mira", "r2")).then(LoungeAsk.Enter("mira", "r1")).then(LoungeAsk.Stand("ash"))
+        listOf(0, 1).forEach { seat ->
+            assertEquals(Room.SEEN, round.refuses(LoungeAsk.Sit("mira", seat, 0)))
+            assertTrue("before it starts" in round.refuses(LoungeAsk.SeatAi("mira", seat, true, "d1")))
+        }
         // Not for having gone out of the Lounge and come back as themselves.
         val again = stood.then(LoungeAsk.Leave("mira")).then(LoungeAsk.Join("mira", "Mira")).then(LoungeAsk.Enter("mira", "r1"))
         assertEquals(Room.SEEN, again.refuses(LoungeAsk.Sit("mira", 1, 0)))

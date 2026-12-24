@@ -15,7 +15,7 @@ use neue_core::duel::action::{
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
     self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready,
-    RoomSet, Said, Say, Side, Siding, Sit, Table,
+    RoomSet, Said, Say, Side, Siding, Sit, Swap, Table,
 };
 use neue_core::duel::lounge::rooms::SEEN;
 use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
@@ -1055,4 +1055,30 @@ fn whoever_did_not_see_the_other_hand_sits_down_again() {
     l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
     l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
     assert!(sits(&l) && l.game().state.seats.iter().all(|s| !s.hand.is_empty()));
+}
+
+/// Nor by a way round: through another room, at the other seat when it falls empty, or by Ai sat down with their deck.
+#[test]
+fn there_is_no_way_round_to_a_seat_in_a_duel_that_was_left() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let room = l.room();
+    l.say(LEE, &LoungeWire::Enter(Enter { room: None }));
+    l.say(LEE, &LoungeWire::Create(Create { name: "Elsewhere".into() }));
+    let other = l.host.lounge.rooms[1].id.clone();
+    l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(other) }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 0 }));
+    l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room) }));
+    l.say(ASH, &LoungeWire::Stand);
+    for seat in [0, 1] {
+        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat })), SEEN);
+        let ai = AiSeat { seat, on: true, deck: Some(decks[1].clone()) };
+        l.refusal(MIRA, &LoungeWire::AiSeat(ai));
+    }
+    for wire in [LoungeWire::Swap(Swap { yes: None }), LoungeWire::Swap(Swap { yes: Some(true) })] {
+        assert_eq!(l.refusal(MIRA, &wire), "Sit down first");
+    }
+    assert!(l.host.lounge.rooms[0].seats.iter().all(neue_core::duel::lounge::rooms::Seat::empty));
 }
