@@ -486,6 +486,7 @@ These need odd input, or are only words.
 | B715 | A change Ai proposes is put on the builder, and then its deck's book of proposals cannot be written (a full disk, a drive that went). Its card still offers *Apply*, and a second press adds the cards twice. Found by reading and tried in Rust; Kotlin does the same. | `neue/ai/AiProposals.kt`; `neue-pages/src/tools/edits.rs`, `ai/proposed.rs` | Open in both |
 | B716 | A data folder on a drive that was at another computer meanwhile comes back while a duel is on the table: the duel here is written over the one there. Decks, settings and events are met (B550). | `neue-host/src/lib.rs`; Kotlin was not looked at | Fixed in Rust: what the other computer left in play is kept among the replays. Kotlin was not looked at |
 | B718 | What a classifier of Ai's says of a hand is kept under the name written inside its file, not the one it is in use by. A file whose two names differ, as one that came by sync may, writes over another classifier's reading. Found by reading. | `neue/ai/AiCodeTools.kt` (`keep`, near line 188), and the Rust port of it | Open in both |
+| B719 | Ai edits a presentation with several changes at once and one of them names no action: the changes before it are dropped, though Ai is told they were made. | `neue/ai/AiPresent.kt` (`present_edit`) | Mended in Kotlin on `rust-work/r67c` with Present's tools; Rust has never had it |
 
 ## In tests, CI and tools
 
