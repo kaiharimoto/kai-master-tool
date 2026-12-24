@@ -17,4 +17,6 @@ cp "$repository/LICENSE" "$app/Contents/Resources/LICENSE.txt"
 codesign --force --sign - "$app"
 codesign --verify --strict --verbose=2 "$app"
 ln -s /Applications "$root/Applications"
-hdiutil create -volname NeueMasterTool -srcfolder "$root" -ov -format UDZO "$out"
+# Its own guess of the room can be too small ("No space left on device"); what is left empty takes none in the file.
+room=$(( $(du -sm "$root" | cut -f1) + 100 ))
+hdiutil create -size "${room}m" -volname NeueMasterTool -srcfolder "$root" -ov -format UDZO "$out"
