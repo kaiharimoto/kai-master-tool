@@ -906,4 +906,5 @@ decisions are at the top of each section, each with its date (UTC).
 - **The two builds of a goldfish's target asked from outside its page both stay**: one waits by a ticket, one by a channel, each with its
   own tests.
 - **In the Lounge, a player cut off for more than their three minutes may still sit again** after watching. kai answered for one who leaves; the
-  other is put to them as a question.
+  other is put to them as a question. So is another watcher, who has seen both hands and takes an empty seat while the duel goes on: both apps let
+  them, as they always did, and kai's answer said nothing of it.

@@ -1916,3 +1916,24 @@ fn a_study_and_its_exam_hold_what_is_learned() {
     settle(&mut w, &played, "the exam's end", |w| !studies(w, |s, _| s.sits()));
     assert_eq!(did(), ["exam of lantern-deck", "exam let go"]);
 }
+
+/// Stop pressed as soon as the address was given, before the browser's thread has begun or while it opens: none is left open.
+#[test]
+fn a_stop_before_the_browser_opens_leaves_none_open() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    for _ in 0..200 {
+        assert!(studies(&mut w, |s, app| s.prepare(app, text(&given, "start"))).is_some());
+        studies(&mut w, Studies::stop);
+        // Whether it was closed as it opened or never opened, it says so once its thread is done.
+        settle(&mut w, &played, "the browser's thread", |w| {
+            studies(w, |s, _| s.shown().problem).as_deref() == Some("The browser was closed as it opened.")
+                || played.0.seen.lock().unwrap().log.last().is_some_and(|l| l["did"] == "closed the browser")
+        });
+        settle(&mut w, &played, "the close", |_| {
+            let seen = played.0.seen.lock().unwrap();
+            let of = |what: &str| seen.log.iter().filter(|l| l["did"] == what).count();
+            of("opened the browser") == of("closed the browser")
+        });
+    }
+}

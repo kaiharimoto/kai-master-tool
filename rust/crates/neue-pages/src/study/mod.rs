@@ -380,8 +380,10 @@ impl Studies {
     fn opens(&self, engine: &Arc<Engine>, start: &str) {
         engine.runs_under(Halt::default());
         let (its, start) = (Arc::clone(engine), start.to_string());
+        // Counted here: a Stop pressed before the thread has begun closes it too.
+        let asked = engine.closes();
         let opens = move || {
-            if let Err(why) = its.open_browser(&start) {
+            if let Err(why) = its.open_asked(&start, asked) {
                 let why = words(why);
                 return its.show(|s| (s.problem, s.awaiting_login) = (Some(why), false));
             }
@@ -845,9 +847,11 @@ impl Engine {
 
 /// The browser closed on a thread of its own: it may be in the middle of something, and the window waits for nobody.
 fn closes(engine: &Arc<Engine>) {
+    // At once: one asked for just before may not have begun to open.
+    engine.to_be_closed();
     let its = Arc::clone(engine);
-    if thread::Builder::new().name("the study's browser".into()).spawn(move || its.close_browser()).is_err() {
-        engine.close_browser();
+    if thread::Builder::new().name("the study's browser".into()).spawn(move || its.shut_browser()).is_err() {
+        engine.shut_browser();
     }
 }
 
