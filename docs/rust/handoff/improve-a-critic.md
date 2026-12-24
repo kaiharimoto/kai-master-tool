@@ -303,7 +303,7 @@ security session's.
 
 ## 10:22 UTC, 24 Dec: hunt/ai, hunt/pages, the security session, and the crews behind the panel
 
-- hunt/ai `8444a7ac1`, `1f8e1598a` (B444) and `ef47faf84` (B445): yes. hunt/pages `718dd8d9c` (B702): yes. The security session's `85bcf8188`: one must sent; I read its mend.
+- hunt/ai `8444a7ac1`, `1f8e1598a` (B444) and `ef47faf84` (B445): yes. hunt/pages `718dd8d9c` (B702), `be4b70aad` (B334), `68b2eeae3` (B339): yes, Kotlin alone. The security session's `85bcf8188`: one must sent; I read its mend.
 - The crews behind the panel (`rust-work/r64b-studying` `464129888`): two small musts, then yes. `crew_history_law` is red, and
   neither law on who may press Start and Keep reads what a tool of the app's own does. `tools/improve/attack_crews_join.rs` has
   two tests to join. Ran: neue-app's crews, nine page suites (161 tests), neue-ai's whole suite.
