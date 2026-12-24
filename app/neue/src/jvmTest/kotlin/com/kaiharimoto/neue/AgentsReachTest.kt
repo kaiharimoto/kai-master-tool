@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.CrewRun
@@ -78,6 +79,10 @@ class AgentsReachTest {
             val r = h.by(who, check)
             assertTrue(!r.isError && "kept on this device" in r.content, "$crew: ${r.content}")
         }
+        // Nor for the conversation such a crew works for.
+        withContext(Dispatchers.Main) { h.ai.session = AiSession("s-inside", connection = "c") }
+        val root = withTimeout(10_000) { h.ai.host.run(check) }
+        assertTrue(!root.isError && "kept on this device" in root.content, root.content)
     }
 
     @Test
@@ -127,6 +132,7 @@ class AgentsReachTest {
         val h = TestHolders.make(scope)
         val first = h.world.create("First", null)
         val other = h.world.create("Other", null)
+        assertFalse(first.id == other.id)
         h.world.openWorld(first.id)
         h.neue.update { it.copy(ai = it.ai.copy(tiers = TierPrefs(write = TierPrefs.ASK))) }
         val moved = h.yes(use("world_write", "path" to "a.js", "text" to "1")) { h.world.openWorld(other.id) }
@@ -134,6 +140,25 @@ class AgentsReachTest {
         assertFalse("a.js" in h.world.files)
         val done = h.yes(use("world_write", "path" to "a.js", "text" to "1")) {}
         assertFalse(done.isError, done.content)
+    }
+
+    @Test
+    fun aYesForOnePresentationIsNotDoneInAnother() = runBlocking {
+        val h = TestHolders.make(scope)
+        val (first, other) = listOf("First", "Other").map { Presentation(h.present.newId(), it) }
+        try {
+            withContext(Dispatchers.Main) { h.present.create(other); h.present.create(first) }
+            h.neue.update { it.copy(ai = it.ai.copy(tiers = TierPrefs(write = TierPrefs.ASK))) }
+            val add = Part.ToolUse("c-add", "present_edit", buildJsonObject { putJsonArray("ops") { add(buildJsonObject { put("action", "add_slide"); put("layout", "TITLE") }) } })
+            val moved = h.yes(add) { withContext(Dispatchers.Main) { h.present.openIt(other) } }
+            assertTrue(moved.isError && "was opened" in moved.content, moved.content)
+            assertEquals(other.slides.size, h.present.open!!.slides.size)
+            val done = h.yes(add) {}
+            assertFalse(done.isError, done.content)
+            assertEquals(other.slides.size + 1, h.present.open!!.slides.size)
+        } finally {
+            withContext(Dispatchers.Main) { listOf(first, other).forEach { h.present.delete(it) } }
+        }
     }
 
     @Test
@@ -209,5 +234,33 @@ class AgentsReachTest {
         h.world.openWorld(other.id)
         h.by(who("t4"), use("world_state"))
         assertTrue(read("t4").isEmpty(), read("t4").toString())
+    }
+
+    @Test
+    fun aWorldATaintedAgentMadeIsMarkedAndWhatWorldsShareIsNotItsToWrite() = runBlocking {
+        val h = TestHolders.make(scope)
+        fun who(task: String) = CrewRun("s-made", task, Roles.SCOUT.copy(tools = Roles.SCOUT.tools + setOf("world_new", "world_write")), AiSession.MODE_CHAT)
+        fun read(task: String) = h.ai.crews.reviews.outsideOf("s-made", task)
+        h.world.list.forEach { assertFalse(h.world.markedOutside(it)) }
+        h.by(who("t1"), use("world_state"))
+        assertTrue(read("t1").isEmpty(), read("t1").toString())
+        h.ai.crews.reviews.taint("s-made", "t2", listOf("web_fetch https://page.example"))
+        val made = h.by(who("t2"), use("world_new", "title" to "A page's words"))
+        assertFalse(made.isError, made.content)
+        val world = h.world.open!!
+        assertTrue(h.world.markedOutside(world))
+        // The folder every world sees: refused as such, whatever way it is written.
+        for (path in listOf("lib/effects/_help.js", "./lib/effects/_help.js")) {
+            val r = h.by(who("t2"), use("world_write", "path" to path, "text" to "1"))
+            assertTrue(r.isError, r.content)
+        }
+        assertTrue("every world shares" in h.by(who("t2"), use("world_write", "path" to "lib/effects/_help.js", "text" to "1")).content)
+        assertFalse("every world shares" in h.by(who("t1"), use("world_write", "path" to "lib/effects/_help.js", "text" to "1")).content)
+        // With none open, the list of them tells its title.
+        val later = TestHolders.make(scope)
+        withTimeout(10_000) { while (later.world.list.none { it.id == world.id }) { later.world.reload(); delay(20) } }
+        assertNull(later.world.open)
+        later.by(who("t3"), use("world_state"))
+        assertTrue(later.ai.crews.reviews.outsideOf("s-made", "t3").any { "world_state" in it })
     }
 }

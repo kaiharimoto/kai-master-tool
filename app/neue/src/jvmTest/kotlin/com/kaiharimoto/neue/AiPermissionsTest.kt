@@ -246,7 +246,11 @@ class AiPermissionsTest {
         assertEquals("Second", h.builder.deckName)
         // Another deck opened meanwhile: the yes was to the one before.
         h.tiers(TierPrefs(write = TierPrefs.ASK))
-        val (moved, _) = h.yes("rename_deck", "name" to "Fourth") { h.builder.newDeck() }
+        val (moved, _) = h.yes("rename_deck", "name" to "Fourth") {
+            h.builder.newDeck()
+            // The one before is saved first.
+            withTimeout(5_000) { while (h.builder.deckId != null) delay(20) }
+        }
         assertTrue(moved.isError && "Another deck" in moved.content, moved.content)
         assertFalse(h.builder.deckName == "Fourth")
     }

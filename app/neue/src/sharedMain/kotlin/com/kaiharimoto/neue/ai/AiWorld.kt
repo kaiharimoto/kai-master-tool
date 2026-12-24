@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.World
@@ -14,6 +15,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Ai's hands in Ai World (1.0.97): every tool goes through [com.kaiharimoto.neue.world.Worlds], the same holder the
@@ -31,6 +34,16 @@ internal class AiWorld(private val h: NeueHolders) {
 
     /** A call's answer, marked as outside words where it reads a world that may hold them ([Worlds.holdsOutside]). */
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
+        val outside = currentCoroutineContext()[ReadOutside]
+        if (outside != null && name in CHANGES) {
+            // What every world shares can be marked for none of them, and waits for nobody's Keep.
+            if (outside.inCrew && name == "world_write" && ToolArgs.string(i, "path")?.let { world.shared(it) } == true) return fail(NOT_SHARED)
+            // The world marked is the one changed, and before it is, whatever comes of the change.
+            world.open?.let { w ->
+                world.markOutside(w)
+                if (world.open?.id != w.id) return fail("Another world was opened meanwhile. Look at it with world_state, or open yours again with world_new.")
+            }
+        }
         val answer = answer(name, i) ?: return null
         return if (answer.outside || !readsOutside(name, i)) answer else MetaAnswer(answer.content, answer.summary, answer.isError, answer.pictures, outside = true)
     }
@@ -39,6 +52,8 @@ internal class AiWorld(private val h: NeueHolders) {
     suspend fun readsOutside(name: String, i: JsonObject): Boolean {
         if (name !in READS) return false
         val id = ToolArgs.string(i, "world_id")
+        // With none open, the state is every world's title, and one's may be such a task's words.
+        if (name == "world_state" && id == null && world.open == null) return world.list.any { world.markedOutside(it) }
         // A new world holds nothing yet.
         val w = (if (id != null) world.list.firstOrNull { it.id == id } else world.open.takeIf { name != "world_new" }) ?: return false
         return world.holdsOutside(w)
@@ -75,6 +90,7 @@ internal class AiWorld(private val h: NeueHolders) {
             else -> return fail("scope is deck:<id>, web:<id> or open.")
         }
         val w = world.create(title ?: "World", scoped)
+        if (currentCoroutineContext()[ReadOutside] != null) world.markOutside(w)
         world.arrive(WorldPane.FILES)
         return ok("Made and opened “${w.title}” (${w.id}). Write a script with world_write, run it with world_run, or run an instrument with world_tool.", "Made the world “${w.title}”")
     }
@@ -161,7 +177,15 @@ internal class AiWorld(private val h: NeueHolders) {
         /** The tools that put something into the open world. */
         val CHANGES = setOf("world_write", "world_run", "world_tool", "world_show", "world_app")
 
+        private const val NOT_SHARED =
+            "Not done: this task read from outside the app, and every world shares that folder. Write in your report what should go there and why, for the person to do."
+
         /** The tools that tell of a world: its files, what its runs printed, its apps. */
         val READS = setOf("world_state", "world_new", "world_read", "world_run", "world_app", "world_open")
     }
+}
+
+/** In whose context a World's tool runs for a task that read outside the app; [inCrew]: one of a crew's, or its root under a profile. */
+internal class ReadOutside(val inCrew: Boolean) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ReadOutside>
 }

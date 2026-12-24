@@ -191,12 +191,14 @@ class Worlds(val dir: File) {
 
     fun load() {
         scope.launch {
+            val before = list.map { it.id }
             val read = withContext(Dispatchers.IO) {
                 dir.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { d ->
                     WorldCodec.decode(File(d, "world.json").takeIf { it.isFile }?.readText())
                 }.sortedByDescending { it.updated }
             }
-            list = read
+            // One made while the folder was read stays.
+            list = list.filter { w -> w.id !in before && read.none { it.id == w.id } } + read
             if (open == null) prefs().open?.let { id -> read.firstOrNull { it.id == id } }?.let { openNow(it) }
         }
     }
@@ -212,7 +214,9 @@ class Worlds(val dir: File) {
 
     suspend fun create(title: String, scopeOf: String?, by: String = WorldEvent.AI): World {
         val now = System.currentTimeMillis()
-        val w = World(id = "w" + now.toString(36), title = title.trim().ifEmpty { "World" }.take(80), scope = scopeOf, created = now, updated = now)
+        // Two made in one moment are two worlds.
+        val id = generateSequence(now) { it + 1 }.map { "w" + it.toString(36) }.first { id -> list.none { it.id == id } }
+        val w = World(id = id, title = title.trim().ifEmpty { "World" }.take(80), scope = scopeOf, created = now, updated = now)
         withContext(Dispatchers.IO) {
             filesDir(w).mkdirs()
             File(filesDir(w), "README.md").writeText("# ${w.title}\n\nWhat this world is for, and what each file answers.\n")
@@ -777,16 +781,21 @@ class Worlds(val dir: File) {
      * begins; the log and the mark say so on the person's other devices too.
      */
     suspend fun holdsOutside(w: World): Boolean = withContext(Dispatchers.IO) {
-        File(root(w), SUPPORT).isDirectory || File(root(w), OUTSIDE).isFile ||
+        File(root(w), SUPPORT).isDirectory || markedOutside(w) ||
             WorldCodec.events(File(root(w), "log.jsonl").takeIf { it.isFile }?.readText()).any { it.run?.lang == WorldPaths.LANG_PY }
     }
 
-    /** The open world, about to be changed by a task that read outside: whatever is read of it from now on counts as outside.
+    /** [w], made or about to be changed by a task that read outside: whatever is read of it from now on counts as outside.
      * The whole world and not a file of it, since a script may copy one into another. */
-    suspend fun markOutside() {
-        val w = open ?: return
+    suspend fun markOutside(w: World) {
         withContext(Dispatchers.IO) { File(root(w), OUTSIDE).takeIf { !it.isFile }?.apply { parentFile?.mkdirs(); writeText("1") } }
     }
+
+    /** Whether [w] was marked so. */
+    suspend fun markedOutside(w: World): Boolean = withContext(Dispatchers.IO) { File(root(w), OUTSIDE).isFile }
+
+    /** Whether [path] is in one of the app's folders that every world sees ([mounts]). */
+    fun shared(path: String): Boolean = WorldPaths.safe(path)?.let { mountOf(it) } != null
 
     /** The world as Ai reads it (`world_state`): its files, boards and last runs. */
     fun describe(w: World? = open): String {

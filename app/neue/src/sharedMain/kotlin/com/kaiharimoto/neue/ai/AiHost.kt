@@ -22,6 +22,8 @@ import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import androidx.compose.runtime.snapshotFlow
 import com.kaiharimoto.neue.versions.forgetVersions
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
@@ -434,12 +436,15 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
         outsideRefusal()?.let { return fail(it) }
         beforeRun?.invoke()
-        if (study == null && spec.name in AiWorld.CHANGES && h.worldStarted) {
-            // A task that read outside marks the world it is about to change, whatever comes of the change.
+        var context: CoroutineContext = if (kept) KeptLists else EmptyCoroutineContext
+        if (study == null && (spec.name in AiWorld.CHANGES || spec.name == "world_new")) {
+            // A task that read outside marks the world it changes or makes ([AiWorld.run]).
             val task = agent?.let { it.crew to it.task } ?: ai.session?.id?.let { it to CrewEntry.ROOT }
-            if (task != null && withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(task.first, task.second) }.isNotEmpty()) h.world.markOutside()
+            if (task != null && withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(task.first, task.second) }.isNotEmpty()) {
+                context += ReadOutside(inCrew = agent != null || profile != null)
+            }
         }
-        return if (kept) withContext(KeptLists) { answered(spec, i, study) } else answered(spec, i, study)
+        return withContext(context) { answered(spec, i, study) }
     }
 
     private suspend fun answered(spec: ToolSpec, i: JsonObject, study: StudyRun?): Answer {
