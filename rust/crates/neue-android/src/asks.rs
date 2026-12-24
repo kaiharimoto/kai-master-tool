@@ -17,7 +17,7 @@ use neue_host::Host;
 use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{sync, webs};
+use neue_pages::{installers, sync, webs};
 use neue_profile::DataRoot;
 
 use crate::limits;
@@ -70,6 +70,8 @@ pub mod what {
     pub const TAKES: i32 = 25;
     /// A video to the share sheet: its name, and where it is.
     pub const SHARE_VIDEO: i32 = 26;
+    /// A newer version's APK to the system's installer: its name, and where it is.
+    pub const INSTALL: i32 = 27;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -241,14 +243,16 @@ impl Asks {
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android. Nor does the app fetch an installer here yet.
+                // Settings has no such row on Android.
                 // The soft keyboard pastes by itself.
-                Ask::Companion
-                | Ask::Rotate
-                | Ask::Web { .. }
-                | Ask::DataFolder
-                | Ask::Show(_)
-                | Ask::OpenInstaller(_) => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::Show(_) => {}
+                Ask::OpenInstaller(name) => {
+                    let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
+                    match place.as_deref().and_then(std::path::Path::to_str) {
+                        Some(from) => ask(app, what::INSTALL, &name, from),
+                        None => host.app.note(format!("{name} could not be opened")),
+                    }
+                }
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -329,6 +333,16 @@ impl Asks {
             Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
                 video_shared(host, ended == outcome::DONE, &name, &text);
             }
+            Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => match ended {
+                outcome::DONE => {}
+                outcome::CANCELLED => {
+                    host.app.note(format!(
+                        "Allow installing updates for {}, then press Download again",
+                        neue_core::edition::NAME
+                    ));
+                }
+                _ => host.app.note(format!("The update could not be installed: {text}")),
+            },
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -502,6 +516,7 @@ fn source(what: i32) -> &'static str {
         what::WORDS => "clipboard",
         what::TAKES => "a take's",
         what::SHARE_VIDEO => "video",
+        what::INSTALL => "update",
         crate::voice::what::LISTEN => "listen",
         crate::voice::what::STOP => "stop listening",
         crate::voice::what::LET_GO => "let go of the microphone",
