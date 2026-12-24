@@ -680,7 +680,7 @@ impl Duels {
         // A record of its own, however soon after the last it begins.
         self.load_results();
         let taken = |id: &String| self.records.results.iter().any(|r| r.id == *id);
-        let id = (now..).map(|at| format!("avai{at}")).find(|id| !taken(id)).unwrap_or_default();
+        let id = (now..now + 10_000).map(|at| format!("avai{at}")).find(|id| !taken(id)).unwrap_or_default();
         let header = match_table::header(&id, seed, &choice.seats, now);
         let game = match DuelGame::start(&header, now) {
             Ok(game) => game,

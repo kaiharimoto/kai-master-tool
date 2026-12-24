@@ -139,15 +139,15 @@ impl ModelBackend for Scripted {
             () if head.contains("\u{b7} play]") => vec!["m1", &loud, "set h1", "end"],
             () => return emit(finished(StopReason::End, vec![Part::of_text("I pass.")])),
         };
-        let list = |of: &str, words: &[&str]| {
+        let naming = |of: &str, words: &[&str]| {
             let mut input = Object::default();
             input.push(of, Element::Array(words.iter().map(|w| Element::string(*w)).collect()));
             input
         };
         let calls = [
             ("duel_state", Object::default()),
-            ("card_info", list("cards", &["oh1", "om1"])),
-            ("duel_act", list("ops", &ops)),
+            ("card_info", naming("cards", &["oh1", "om1"])),
+            ("duel_act", naming("ops", &ops)),
         ];
         let mut parts = vec![Part::of_text("My move.")];
         for (name, input) in calls {
