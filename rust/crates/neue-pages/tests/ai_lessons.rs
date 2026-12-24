@@ -1,0 +1,307 @@
+//! A deck's lesson from its launcher to its end: how each begins and what it is told, the room it has in the guide, the report
+//! Finish asks for, and that however it ends what it learned is put before the person.
+#![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
+
+mod common;
+
+use common::ai::{Made, ai, called, open};
+use common::window::Window;
+use neue_core::ai::chat::{
+    AiSession, ChatTurn, MODE_CHAT, MODE_PRINCIPLES, MODE_REFACTOR, MODE_STUDY, MODE_TUNE, MODE_WRITE, Part, Role, Text,
+};
+use neue_core::ai::report::session_report::{self, SessionReport};
+use neue_pages::ai::run::{Problem, Told};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::menus::Ask;
+use neue_pages::reader;
+use neue_pages::tools::Host as Tools;
+
+const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2000), 1.0);
+const GUIDE: &str = "# Guide\n\n- Plan: Light the red lamp first\n- Plan: Hold two back\n- Lines: One lamp makes two\n";
+
+fn put(w: &Window, path: &str, text: &str) {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    let path = format!("ai/{path}");
+    root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+    root.write(&path, text.as_bytes()).expect("kept");
+}
+
+fn get(w: &Window, path: &str) -> Option<String> {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    root.read(&format!("ai/{path}")).ok().map(|bytes| String::from_utf8(bytes).expect("words"))
+}
+
+fn press(w: &mut Window, name: &str) {
+    w.click(name);
+    w.settled();
+}
+
+/// The launcher over a saved deck beside another, what is written of the first with it.
+fn asked(files: &[(&str, &str)]) -> (Window, Made) {
+    let (mut w, made) = open(TALL);
+    w.keep("other", "Tin Whistle", &[1, 2], None);
+    w.hands.app.builder.deck_id = Some("d".into());
+    for (path, text) in files {
+        put(&w, path, text);
+    }
+    press(&mut w, "ai:teach");
+    (w, made)
+}
+
+fn begun(files: &[(&str, &str)], way: &str) -> (Window, Made) {
+    let (mut w, made) = asked(files);
+    press(&mut w, &format!("ai:tune:way:{way}"));
+    press(&mut w, "ai:tune:start");
+    (w, made)
+}
+
+/// The conversation as the last run was begun with it, and what the person said in it.
+fn told(made: &Made) -> (AiSession, String) {
+    let session = made.0.borrow().begun.last().expect("begun").session.clone();
+    let words = session.turns.last().expect("a message").text();
+    (session, words)
+}
+
+fn talk<R>(w: &mut Window, of: impl FnOnce(&mut neue_pages::tools::Talk) -> R) -> R {
+    w.hands.app.with(|host: &mut Tools, _| of(&mut host.talk))
+}
+
+fn tell(w: &mut Window, made: &Made, told: Told) {
+    made.0.borrow_mut().tells.push_back(told);
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+}
+
+/// Ai answers, `more` of its turns with it, and its run is over.
+fn answers(w: &mut Window, made: &Made, more: usize) {
+    let mut session = ai(w).session().expect("a lesson").clone();
+    for i in 0..more {
+        let role = if i % 2 == 0 { Role::Assistant } else { Role::User };
+        session.turns.push(ChatTurn::new(role, vec![Part::Text(Text { text: format!("Turn {i}") })], 5));
+    }
+    made.0.borrow_mut().tells.push_back(Told::Session(Box::new(session)));
+    tell(w, made, Told::Over { problem: None, out_of_steps: false });
+}
+
+/// A report that says nothing yet, read as an older app may have written one.
+fn blank() -> SessionReport {
+    session_report::read(Some(r#"[{"deckId":"d","deckName":"deck","at":1,"mode":"tune"}]"#)).pop().expect("a report")
+}
+
+fn report(w: &Window) -> SessionReport {
+    let at = ai(w).session().expect("a lesson").created_at + 1;
+    SessionReport {
+        deck_id: "d".into(),
+        deck_name: "deck".into(),
+        mode: MODE_TUNE.into(),
+        at,
+        summary: "It **knows** the lamps.".into(),
+        why: "The mirror was never played.".into(),
+        understanding: 70,
+        playing: 55,
+        mirror: 48,
+        ..blank()
+    }
+}
+
+#[test]
+fn each_way_begins_a_conversation_of_its_own_and_says_what_it_is_to_do() {
+    for (way, mode, starts, says) in [
+        ("tune", MODE_TUNE, "Let's do Fine Tuning on \u{201c}deck\u{201d}: I'll teach you how I play it.", "about "),
+        (
+            "study",
+            MODE_STUDY,
+            "Study \u{201c}deck\u{201d} yourself, and think out loud",
+            "Intensity: Standard \u{2014} ",
+        ),
+        (
+            "principles",
+            MODE_PRINCIPLES,
+            "Learn \u{201c}deck\u{201d} from first principles",
+            " rounds. You may add up to ",
+        ),
+    ] {
+        let (mut w, made) = begun(&[("guides/d.md", GUIDE)], way);
+        assert!(!w.has("ai:tune:start"), "{way}: the launcher is gone");
+        let (session, words) = told(&made);
+        assert_eq!((session.mode.as_str(), session.deck_id.as_deref()), (mode, Some("d")));
+        assert_eq!((session.deck_name.as_deref(), session.against_id), (Some("deck"), None));
+        assert!(words.starts_with(starts) && words.contains(says), "{way}: {words}");
+        assert!(words.contains("You may add up to 20,000 characters to the guide in this run."), "{way}: {words}");
+        // Its room is counted from what the guide holds now: three entries, without their marks.
+        let room = talk(&mut w, |talk| talk.guide_start.clone()).expect("its room");
+        assert_eq!(room, (74, 20_000, "Standard".to_string()), "{way}");
+    }
+    // What is written of the guide, or rewritten in it, has no room to fill.
+    let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "refactor");
+    let (session, words) = told(&made);
+    assert_eq!(session.mode, MODE_REFACTOR);
+    assert_eq!(
+        words,
+        "Refactor the guide for \u{201c}deck\u{201d}: drop what is not helpful, sharpen what is, and put it in order. It has 3 \
+         entries, 74 characters (Game plan 2, Lines 1). Intensity: Standard \u{2014} check the claims that matter against the cards."
+    );
+    assert_eq!(talk(&mut w, |talk| talk.guide_start.clone()), None);
+    let (_, made) = begun(&[], "write");
+    let (session, words) = told(&made);
+    assert_eq!(session.mode, MODE_WRITE);
+    assert!(words.contains("\u{201c}deck\u{201d}") && words.contains("every chapter but 9 to 11"), "{words}");
+}
+
+#[test]
+fn a_matchup_rides_on_the_lesson_and_what_a_full_one_left_begins_the_next() {
+    let last = SessionReport {
+        deck_id: "d".into(),
+        at: 1,
+        open_questions: vec!["Is it fast?".into(), "Next run: the third lamp".into()],
+        ..blank()
+    };
+    let reports = session_report::write(&[last]).expect("written");
+    let (mut w, made) = asked(&[(&session_report::path("d"), &reports)]);
+    press(&mut w, "ai:tune:way:study");
+    press(&mut w, "ai:tune:against");
+    let other = called(&w, "menu:").into_iter().find(|name| name.ends_with(":other")).expect("its row");
+    w.click(&other);
+    w.settled();
+    press(&mut w, "ai:tune:start");
+    let (session, words) = told(&made);
+    assert_eq!((session.against_id.as_deref(), session.against_name.as_deref()), (Some("other"), Some("Tin Whistle")));
+    assert!(words.contains("the third lamp") && !words.contains("Is it fast?"), "{words}");
+    assert!(
+        words.ends_with(
+            "The matchup too: \u{201c}Tin Whistle\u{201d} (deck_id other) \u{2014} follow the skill's section on a matchup, with \
+             against: \u{201c}Tin Whistle\u{201d} on what is about it. After the deck, learn it to the tee."
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn finish_asks_for_the_report_and_shows_it_with_what_was_learned() {
+    let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "tune");
+    answers(&mut w, &made, 3);
+    put(&w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
+    press(&mut w, "ai:finish");
+    let (session, words) = told(&made);
+    assert!(words.starts_with("We're finishing here. File your session report now with session_report"), "{words}");
+    assert_eq!(session.mode, MODE_TUNE);
+    assert!(!w.has("ai:review:keep"), "the lesson goes on until that answer is done");
+    let filed = report(&w);
+    talk(&mut w, |talk| talk.report = Some(filed));
+    answers(&mut w, &made, 1);
+    assert!(
+        w.says("Fine Tuning \u{b7} deck") && w.mentions("The report, then 1 change to Ai's memory to keep or undo.")
+    );
+    for says in ["It knows the lamps.", "The mirror was never played.", "70", "55", "48%", "Fears: The wind"] {
+        assert!(w.says(says), "{says}: {:?}", w.said());
+    }
+    assert!(ai(&w).session().is_none_or(|s| s.mode == MODE_CHAT), "an ordinary conversation is next");
+    // The report stays to be read when all it learned is put back.
+    press(&mut w, "ai:review:undo-all");
+    assert_eq!(get(&w, "guides/d.md").as_deref(), Some(GUIDE));
+    assert!(w.says("Done") && !w.has("ai:review:undo-all") && w.says("70"));
+    press(&mut w, "ai:review:notes");
+    assert!(w.mentions("Teaching notes") && w.mentions("Light the red lamp first"), "{:?}", w.said());
+    w.key("escape");
+    w.settled();
+    w.asked();
+    press(&mut w, "ai:review:report");
+    let kept = w.asked();
+    assert!(
+        kept.iter().any(|ask| matches!(ask, Ask::KeepDocument { name, .. } if name.starts_with("deck \u{b7} session")))
+    );
+    press(&mut w, "ai:review:keep");
+    assert!(!w.has("ai:review:keep"));
+}
+
+#[test]
+fn a_lesson_that_taught_nothing_or_has_reported_ends_at_once() {
+    // Only its first message and an answer: there is nothing to report on.
+    let (mut w, made) = begun(&[], "tune");
+    answers(&mut w, &made, 1);
+    press(&mut w, "ai:finish");
+    assert_eq!(made.0.borrow().begun.len(), 1);
+    assert!(ai(&w).session().is_none_or(|s| s.mode == MODE_CHAT) && !w.has("ai:review:keep"));
+    // Finish while it answers stops it and is done.
+    let (mut w, made) = begun(&[], "study");
+    press(&mut w, "ai:finish");
+    assert_eq!((made.0.borrow().begun.len(), made.0.borrow().stops), (1, 1));
+    assert!(ai(&w).session().is_none_or(|s| s.mode == MODE_CHAT));
+    // A guide's rewriting has no report.
+    let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "refactor");
+    answers(&mut w, &made, 5);
+    put(&w, "guides/d.md", "# Guide\n\n- Plan: Light the red lamp first\n");
+    press(&mut w, "ai:finish");
+    assert_eq!(made.0.borrow().begun.len(), 1);
+    assert!(w.says("What Ai learned") && w.says("Plan: Hold two back"), "{:?}", w.said());
+}
+
+#[test]
+fn a_report_that_does_not_come_never_keeps_a_lesson_open() {
+    // Stopped, or failed, while it was being filed.
+    for fails in [false, true] {
+        let (mut w, made) = begun(&[], "tune");
+        answers(&mut w, &made, 3);
+        press(&mut w, "ai:finish");
+        if fails {
+            let problem = Some(Problem { message: "No answer".into(), auth: false });
+            tell(&mut w, &made, Told::Over { problem, out_of_steps: false });
+        } else {
+            press(&mut w, "ai:stop");
+            w.hands.dispatch(Input::Tick);
+        }
+        assert!(ai(&w).session().is_none_or(|s| s.mode == MODE_CHAT), "failed {fails}");
+    }
+    // Another conversation opened meanwhile is not the lesson, and is left as it is.
+    let (mut w, made) = begun(&[], "tune");
+    answers(&mut w, &made, 3);
+    press(&mut w, "ai:finish");
+    common::ai::show(&mut w, common::ai::long(1));
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    assert_eq!(ai(&w).session().map(|s| s.id.as_str()), Some("long"));
+    // A report filed before this lesson began is not its own.
+    let (mut w, made) = begun(&[], "tune");
+    let old = SessionReport { at: 1, ..report(&w) };
+    talk(&mut w, |talk| talk.report = Some(old));
+    answers(&mut w, &made, 1);
+    press(&mut w, "ai:finish");
+    assert!(!w.has("ai:review:keep"));
+}
+
+#[test]
+fn a_lesson_that_filled_its_room_says_so_however_it_is_left() {
+    for finishes in [true, false] {
+        let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
+        answers(&mut w, &made, 1);
+        talk(&mut w, |talk| talk.guide_filled = Some("This run used all of its room.".into()));
+        w.hands.dispatch(Input::Tick);
+        w.settled();
+        assert!(w.says("This run used all of its room."), "at once, in the lesson");
+        put(&w, "guides/d.md", &format!("{GUIDE}- Fears: The wind\n"));
+        if finishes {
+            press(&mut w, "ai:finish");
+        } else {
+            common::ai::show(&mut w, common::ai::long(1));
+            w.settled();
+        }
+        assert!(w.says("Fears: The wind"), "{finishes}: what it learned is put before the person");
+        assert!(w.says("This run used all of its room."), "{finishes}: {:?}", w.said());
+        assert_eq!(talk(&mut w, |talk| (talk.guide_start.clone(), talk.guide_filled.clone())), (None, None));
+    }
+}
+
+#[test]
+fn the_reader_is_left_for_the_launcher_and_only_once_there_is_a_deck_to_write_of() {
+    let (mut w, made) = open(TALL);
+    w.keep("d", "Lamps", &[1, 2], None);
+    w.hands.app.builder.deck_id = Some("d".into());
+    w.settled();
+    reader::page::open(&mut w.hands.app, Some("d"));
+    w.settled();
+    press(&mut w, "reader:write");
+    assert!(w.says("Start writing") && !w.has("reader:write"), "{:?}", w.said());
+    press(&mut w, "ai:tune:start");
+    assert_eq!(told(&made).0.mode, MODE_WRITE);
+}

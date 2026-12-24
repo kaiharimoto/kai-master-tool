@@ -20,6 +20,7 @@ pub mod interview;
 pub(crate) mod joined;
 pub mod lab;
 mod lazy;
+mod lessons;
 mod living;
 mod memory;
 mod offered;
