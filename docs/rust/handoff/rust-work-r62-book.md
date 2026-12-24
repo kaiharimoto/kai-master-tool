@@ -28,8 +28,8 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
 - **Held to Kotlin's source**: `neue-lanes/tests/mapper_pins.rs` (1,077 lines of the 21 files outside `:core`) and
   `duel_words.rs`, which now reads every sentence of this slice too.
-- **Next.** Small mistakes planted over the slice, and the checks before the report. `stores.txt` once
-  `release-prep/installs` is on the lead's branch: the readers are named above.
+- **Next.** Nothing of the slice: it is with its reviewer. `stores.txt` once `release-prep/installs` is on the lead's
+  branch: the readers are named above.
 - **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
   `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
@@ -43,7 +43,7 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 
 - **The holder** runs each of Kotlin's runs on a thread of its own, stopped within a second and said when it dies. A library only
   grows: one that changed on disk while a run went on is put together with the run's.
-- **The pages**: the Mapper's five tabs, its dialogs, the Effects app and the goldfish, held to 40 of the studio's pictures.
+- **The pages**: the Mapper's five tabs, its dialogs, the Effects app and the goldfish, held to 40 of the studio's pictures. 1,077 lines of 21 Kotlin files outside `:core` are pinned.
 - **Training** runs the person's own Python, off until they turn it on. `tract` runs the graph on the processor, 1.4 ms an
   answer here. One whole round with PyTorch: mapped, trained, exported, judged, and four whole maps with the same boards in
   the network's order as in the hand-written one.
@@ -52,6 +52,10 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **Differences from Kotlin.** A file that does not read is left and said, never written over (Kotlin takes nine kinds of them
   for empty and saves over them). Playing every line again can be stopped. A round's name while it runs is the round being run.
   A run maps on one thread, where Kotlin spreads its hands over several.
+- **Small mistakes**: 8,283 planted in 21 files; one in three of those that change more than words was tried on the tests of its
+  own file, 2,153 of them. 816 got past at the last count (947 and 207 never reached before the tests they showed the need of,
+  715 and 101 after). Most of what is left is a style, a default, a number of the page's layout, or the words of a fault.
+  One was a fault of ours: a series that was stopped played its match on to the end. It ends between two moves now.
 - **Left out.** Everything Ai does here (R7.8): writing an effect, `mapper_*` and `train_*`. The Effects app stands on
   World's page until the desktop (R7.6b) takes `pages/effects/mod.rs`'s `body`. "Effect as code" in the card opened large.
   A combo's "Write its cards" (R7.3d).
