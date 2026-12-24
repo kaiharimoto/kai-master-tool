@@ -359,6 +359,9 @@ pub(super) fn off(app: &mut App) {
 
 /// `askVoiceModel(forDuel)`: the model asked for, for Ai's voice or the table's commands.
 pub(crate) fn ask_model(app: &mut App, for_duel: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     asks_model(app, for_duel, false);
 }
 

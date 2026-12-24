@@ -862,6 +862,54 @@ word on why, never deleted.
   tables on a phone as on the desk.
 - **Size** S. **Release** Both tracks.
 
+### 107. The app calls its owner "kai" in words a stranger will read
+
+- **What happens**: about forty sentences of the app name kai: the Lounge tells every friend "Ai is not in this room: kai can let
+  it in from the room's page", whoever owns the computer; the harness lab's window, Claude's own tools and the refusals they give
+  say "kai's pick", "ask kai". For kai they are right. For anybody else, once the app is free to the public, they name somebody
+  they have never heard of, and a friend in the Lounge is sent to the wrong person.
+- **Change**: in the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
+  name they gave in their profile where there is one. In the lab's window, "you". The files' own words (`by: "kai"`) stay
+  readable. Held by a law that refuses the name in what the app says.
+- **Size**: S. **Release**: after the switch, before the public one, in the Rust app alone.
+
+### 108. Take over a schedule whose computer is gone
+
+- **What happens**: a schedule runs on the desk it was made on, and says so. Where that desk's name for itself was lost (B751, up
+  to neue-v1.3.5) or the computer is gone, the schedule never runs again: it has to be deleted and made anew by hand. The app
+  cannot tell a desk that is gone from one that is asleep, so it must not ask by itself.
+- **Change**: in Settings, Schedules, a row made on another desk gets *Run it here instead*. It shows the whole schedule, as
+  every yes does. On yes it adds a copy with an id of its own, this desk, today, and nothing run yet, then deletes the old one,
+  so that one desk alone runs it. The id must be new: where two devices' lists meet, a schedule changed in place could be
+  changed back.
+- **Size**: S, about fifteen lines and three tests. **Release**: after the switch (Rust).
+
+### 109. The first setup, for somebody who has never seen the app
+
+- **What happens** (walked whole on 24 December, at a desk and at a phone's size; `docs/usability/setup.md` has each step): the
+  2 GB of card pictures begin to download as the app opens, before the step that asks about them, and only *Not on this device*
+  stops them. Esc puts every step away for good and does not say that Settings has them. *Later*, *Skip* and *Next* all mean "not
+  now" on three steps. Five of the eleven steps ask about pages nobody has seen yet. Some words are an insider's: a file's path,
+  "Cloudflare's tunnel", "WebDAV", a line of table notation.
+- **Change**: the download waits for its answer. Leaving says where the steps are kept. One word for "not now". Voice, Python, the
+  camera, the Lounge and seminars ask on the first opening of their own page. Plain words. Then the walk again with a newcomer.
+- **Size**: M. **Release**: after the switch (Rust), before the public release.
+
+### 110. One way in for the decks somebody brings from another tool
+
+- **What happens** (the walk from another tool, 2026-12-24; `docs/usability/other-tools.md` has each step): Import takes one
+  `.ydk` at a time. At a desk nothing takes a `ydke://` code, a decklist as text (but through Ai) or a picture of a QR code,
+  though Export writes all three. Two hundred decks are two hundred Imports. The Rust app takes them dropped together and says
+  so nowhere, and the same folder dropped twice makes every deck twice.
+- **Change**: one Import, "Bring decks in", on Decks, on the builder and in the setup's third step: a field to paste in, files,
+  a folder, or anything dropped on the window. The app says what it found. One deck goes onto the builder as now. Several go to
+  the library: "38 decks found: 33 new, 3 already here, 2 not read", each with its reason, then "Add 33 decks", and one Undo.
+  A deck is already here when its cards are the same, by card and not by name, and is left out until asked for. The same name
+  over other cards gets a number, and nothing of the library is replaced. A list's unread lines offer the nearest names. A
+  photo with no code in it is offered to Ai.
+- **Size**: L; the empty Decks page saying "or drop your .ydk files here" is S by itself. **Release**: after the switch, before
+  the public release, in the Rust app alone.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
@@ -947,39 +995,6 @@ word on why, never deleted.
   repeated-sentence check passing what the replaced chapter already held, as numbers do (#23).
 - **Size**: S. **Release**: both tracks (core).
 - **Done**: in the app by Neue 1.3.0 (`reader_guide`'s `add_section`, `GuidePages`). Found shipped but still listed as open on 2026-12-23.
-
-### 107. The app calls its owner "kai" in words a stranger will read
-
-- **What happens**: about forty sentences of the app name kai: the Lounge tells every friend "Ai is not in this room: kai can let
-  it in from the room's page", whoever owns the computer; the harness lab's window, Claude's own tools and the refusals they give
-  say "kai's pick", "ask kai". For kai they are right. For anybody else, once the app is free to the public, they name somebody
-  they have never heard of, and a friend in the Lounge is sent to the wrong person.
-- **Change**: in the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
-  name they gave in their profile where there is one. In the lab's window, "you". The files' own words (`by: "kai"`) stay
-  readable. Held by a law that refuses the name in what the app says.
-- **Size**: S. **Release**: after the switch, before the public one, in the Rust app alone.
-
-### 109. The first setup, for somebody who has never seen the app
-
-- **What happens** (walked whole on 24 December, at a desk and at a phone's size; `docs/usability/setup.md` has each step): the
-  2 GB of card pictures begin to download as the app opens, before the step that asks about them, and only *Not on this device*
-  stops them. Esc puts every step away for good and does not say that Settings has them. *Later*, *Skip* and *Next* all mean "not
-  now" on three steps. Five of the eleven steps ask about pages nobody has seen yet. Some words are an insider's: a file's path,
-  "Cloudflare's tunnel", "WebDAV", a line of table notation.
-- **Change**: the download waits for its answer. Leaving says where the steps are kept. One word for "not now". Voice, Python, the
-  camera, the Lounge and seminars ask on the first opening of their own page. Plain words. Then the walk again with a newcomer.
-- **Size**: M. **Release**: after the switch (Rust), before the public release.
-
-### 108. Take over a schedule whose computer is gone
-
-- **What happens**: a schedule runs on the desk it was made on, and says so. Where that desk's name for itself was lost (B751, up
-  to neue-v1.3.5) or the computer is gone, the schedule never runs again: it has to be deleted and made anew by hand. The app
-  cannot tell a desk that is gone from one that is asleep, so it must not ask by itself.
-- **Change**: in Settings, Schedules, a row made on another desk gets *Run it here instead*. It shows the whole schedule, as
-  every yes does. On yes it adds a copy with an id of its own, this desk, today, and nothing run yet, then deletes the old one,
-  so that one desk alone runs it. The id must be new: where two devices' lists meet, a schedule changed in place could be
-  changed back.
-- **Size**: S, about fifteen lines and three tests. **Release**: after the switch (Rust).
 
 ### 87. The phone walk's card viewer opens the wrong card about half the time
 

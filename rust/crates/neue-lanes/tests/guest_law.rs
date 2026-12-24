@@ -25,6 +25,8 @@ const FRIENDS: &[(&str, &str)] = &[
     ("pages::duel::net::hear", "the table between two, which is what the page is for"),
     ("shell::pointer::flat", "where a field lies in the window"),
     ("shell::choosing::copy", "words chosen in the room's talk"),
+    ("shell::choosing::turned", "the same, let go"),
+    ("shell::choosing::written", "the same, let go as something is typed"),
     ("shell::notes::tick", "a passing note's time"),
 ];
 

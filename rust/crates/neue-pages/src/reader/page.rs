@@ -326,6 +326,9 @@ pub fn open(app: &mut App, deck: Option<&str>) {
 
 /// `GUIDE_EDITOR`: the mode that suggests, on or off, where a guide is open and nothing over it.
 pub fn turn_suggesting(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     app.with_top(|reader: &mut Reader, _| reader.turn_suggesting());
 }
 

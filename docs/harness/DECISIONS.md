@@ -981,3 +981,10 @@ decisions are at the top of each section, each with its date (UTC).
 - **What the first whole run on Windows and an Apple Mac found was in the tests** (a path's own separator, a temporary folder's other name, the Mac's
   signs for its keys, the size a Mac hands out for one large block, a thread quicker than the press), but for one line of the app: a test
   program was not known as one cargo built, so on Windows it could have been offered *Keep Neue running*.
+- **B461 and B810 were one fault mended twice**, by two sessions within the hour. The operator's own is kept, since it is tried through the real tools
+  and gives a unit its own deck as well; the other is taken out, and its test goes over to the one that stays.
+- **A World script on Windows goes about 3,600 calls deep and no further** (B564): the library that runs it takes a larger bound for none at all, and a
+  script that called itself without end closed the app.
+- **What the Rust app does better than Kotlin's stays**: `reader_guide`'s outline says what a guide tells twice, and refuses nothing for it.
+- **Where one deck stands against another copy of the same mend, the first reported is kept** (B349).
+- **An improvement stands under *Open* until its release ships.** Entries 107 to 109 stood under *Done*.
