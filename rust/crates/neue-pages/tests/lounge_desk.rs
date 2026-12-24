@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::lounge::{Door, Friend};
@@ -336,17 +337,22 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
     assert!(secrets.get(TUNNEL).is_some() && center(&t).has_token);
-    // It goes by its own press, and the same line brings it back.
+    // Taken away on a press of its own, which is there while one is kept and none is being pasted.
     t.window.click("settings:lounge:token:remove");
-    assert!(secrets.get(TUNNEL).is_none() && !center(&t).has_token && !t.window.has("settings:lounge:token:remove"));
+    assert!(secrets.get(TUNNEL).is_none() && !center(&t).has_token);
+    assert!(!t.window.has("settings:lounge:token:remove") && t.window.mentions("No token yet."));
     typed(&mut t, "settings:lounge:token", "eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.click("settings:lounge:token:save");
+    typed(&mut t, "settings:lounge:token", "e");
     t.window.hands.app.asked.clear();
     for key in ["a", "c"] {
         t.window.hands.dispatch(Input::Key(key, true, false, false));
     }
-    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
-    t.window.click("settings:lounge:token:save");
-    assert!(center(&t).has_token);
+    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })), "it is not copied");
+    assert!(!t.window.has("settings:lounge:token:remove"), "one is being pasted");
+    t.window.hands.dispatch(Input::Key("backspace", false, false, false));
+    t.window.settled();
+    assert!(t.window.has("settings:lounge:token:remove") && center(&t).has_token);
     t.window.click("settings:lounge:address:copy");
     assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "https://duel.example"));
 
@@ -416,13 +422,15 @@ fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
 /// What takes long to answer is answered over as many frames as it needs, however few have asked.
 #[test]
 fn a_frame_hears_for_a_moment_and_no_longer() {
+    static LOOKS: AtomicU64 = AtomicU64::new(0);
     let (mut t, door) = opened();
     let ash = Friend::at(&door, 1, "Ash");
     tick(&mut t);
     ash.told();
-    let card = monsters(&t)[0];
-    let text = format!("#main\n{}", format!("{card}\n").repeat(1_500));
-    let check = lounge_wire::encode(&LoungeWire::Check(lounge_wire::Check { text })).unwrap();
+    // Every look at the clock is three thousandths of a second after the last: a frame hears three of them.
+    let clock = || Duration::from_millis(3 * LOOKS.fetch_add(1, Ordering::SeqCst));
+    t.window.hands.app.with(|center: &mut Center, _| center.clock = clock);
+    let check = lounge_wire::encode(&LoungeWire::Check(lounge_wire::Check { text: "#main".into() })).unwrap();
     for _ in 0..32 {
         door.house().heard(1, check.clone());
     }
@@ -431,8 +439,10 @@ fn a_frame_hears_for_a_moment_and_no_longer() {
         t.window.hands.dispatch(Input::Tick);
         frames.push(ash.told().0.iter().filter(|w| matches!(w, LoungeWire::Checked(_))).count());
         assert!(frames.len() < 100, "{frames:?}");
+        let left = frames.iter().sum::<usize>() < 32;
+        assert!(!left || t.window.hands.app.waker.take(), "what is left is heard in the next frame");
     }
-    assert!(frames.len() > 1 && frames.iter().all(|n| *n < 32), "{frames:?}");
+    assert!(frames.iter().all(|n| *n <= 3) && frames.len() == 11, "{frames:?}");
 }
 
 #[test]

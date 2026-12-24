@@ -361,7 +361,6 @@ impl Sheet<'_> {
             self.dense(TOKEN, &fields.token, empty, (160.0, 240.0), true),
             self.does(KEEP, "Save", none),
         ];
-        // As Your site's token goes: by a press of its own, and never by a field left empty.
         parts.extend((kept && none.is_some()).then(|| self.does(REMOVE, "Remove", None)));
         parts.extend((open && prefs.tunnel).then(|| self.does(AGAIN, "Start again", None)));
         parts.extend(fields.token_said.as_deref().map(|why| self.kit.words(why, true, false)));
