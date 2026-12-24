@@ -669,7 +669,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                             val update = {
                                 if (fromStrip && open != null && !stripLeft && !stripGround(stateNow, layoutNow, open).contains(p.x, p.y)) stripLeft = true
                                 val spot = dropAt(uid, p.x, p.y)
-                                carry.value = Carry(uid, gx, gy, p.x, p.y, spot, DuelDrop.intent(stateNow, uid, spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor()))
+                                carry.value = Carry(uid, gx, gy, p.x, p.y, spot, DuelDrop.intent(stateNow, uid, spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor(), unseen = !seenBy(stateNow, uid, duels.eyes.viewers)))
                             }
                             carried = uid
                             update()
@@ -704,7 +704,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                                     // Several onto the Deck's top or bottom (1.0.90): their order first, in the ordering strip.
                                     duels.ordering = Duels.Ordering(targets.filter { it in stateNow.cards }, bottom = deck.part == DeckPart.BOTTOM || mods.isShiftPressed)
                                 } else {
-                                    val actions = targets.flatMap { t -> DuelDrop.intent(stateNow, t, done.spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor()).actions }
+                                    val actions = targets.flatMap { t -> DuelDrop.intent(stateNow, t, done.spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor(), unseen = !seenBy(stateNow, t, duels.eyes.viewers)).actions }
                                     // A finger's select mode ends with the move, as a verb's does (2026-10, the red team).
                                     if (duels.act(actions, duels.seatFor(uid)) && (targets.size > 1 || duels.selecting)) duels.clearSelection()
                                 }
@@ -1202,7 +1202,7 @@ private fun FocusRing(duels: Duels, s: DuelState, l: DuelLayout, frames: List<Ca
             is DuelFocus.Slot.PileCard -> DropSpot.Pile(focus.seat, focus.kind)
             is DuelFocus.Slot.Link -> DropSpot.Chain
         }
-        DuelDrop.intent(s, w, spot, duels.catalog).let { i -> if (i.none) "nothing to do here" else "Enter: ${i.label}" }
+        DuelDrop.intent(s, w, spot, duels.catalog, unseen = !seenBy(s, w, duels.eyes.viewers)).let { i -> if (i.none) "nothing to do here" else "Enter: ${i.label}" }
     }
     // On a link, what Enter offers (1.0.90).
     val linkHint = (focus as? DuelFocus.Slot.Link)?.takeIf { duels.chainMenu == null }?.let { if (s.chain.getOrNull(it.index)?.negated == true) "negated · Enter" else "Enter: resolve, negate, target" }

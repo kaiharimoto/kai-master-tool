@@ -439,6 +439,20 @@ pub const MUTANTS: &[Mutant] = &[
         "z.kind == ZoneKind::Spell && !on_field;",
         "a Trap from the GY Set by carrying it to its row",
     ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) }",
+        "verbs::kind_of(card, catalog)",
+        "a card its carrier cannot see told by the words under it",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "!self.held.unseen && self.catalog",
+        "self.catalog",
+        "a Pendulum Monster its carrier cannot see told by the words under it",
+    ),
     // ---- duel-past
     wrong(
         "duel-past",

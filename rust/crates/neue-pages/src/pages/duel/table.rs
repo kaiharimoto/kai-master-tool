@@ -652,7 +652,8 @@ fn focus_ring(v: &View<'_>, out: &mut Layers<'_>) {
     let waiting = d.picked.or(d.attacking).filter(|w| s.card(*w).is_some() && Some(*w) != uid);
     let does = waiting.and_then(|w| {
         let spot = super::wiring::spot_of(d, focus, w);
-        let intent = drop::intent(&v.scene.state, w, Some(spot), &v.pool(), Held::default()).ok()?;
+        let held = Held { unseen: !d.sees(v.app, w), ..Held::default() };
+        let intent = drop::intent(&v.scene.state, w, Some(spot), &v.pool(), held).ok()?;
         Some(if intent.none() { "nothing to do here".into() } else { format!("Enter: {}", intent.label) })
     });
     let link = match focus {

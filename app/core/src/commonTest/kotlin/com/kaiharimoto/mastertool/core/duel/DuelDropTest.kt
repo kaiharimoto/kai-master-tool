@@ -54,6 +54,19 @@ class DuelDropTest {
         s.seats[0].hand.filter { it != mirror }.forEach { assertEquals("Activate in S/T 3", over(it, s3).label, "$it") }
     }
 
+    /** Whoever carries a card they cannot see reads the same of a Trap, a Spell and a monster, wherever it is over. */
+    @Test
+    fun aCardItsCarrierCannotSeeIsNotToldByTheWords() {
+        val mirror = CommandFixtures.uid(0, 3)
+        val s = CommandFixtures.ok(CommandFixtures.battle(), DuelAction.Move(mirror, Place.Pile(0, PileKind.HAND)))
+        val over = listOf(DropSpot.Chain, DropSpot.Pile(0, PileKind.EXTRA), DropSpot.Zone(Place.Zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(m3)) +
+            (1..4).map { DropSpot.Zone(Place.Zone(0, ZoneKind.SPELL, it)) }
+        over.forEach { spot ->
+            val said = s.seats[0].hand.map { DuelDrop.intent(s, it, spot, CommandFixtures.catalog, unseen = true).label }
+            assertEquals(1, said.toSet().size, "$spot: $said")
+        }
+    }
+
     @Test
     fun aMonsterDroppedOnAMonsterGoesOnTopAndAnyOtherCardUnder() {
         // kai (1.0.87): "when I drag a monster atop another card, it should overlay on top of it instead of attaching itself".

@@ -555,7 +555,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "s.placeOf(u).let { it is Place.Pile && it.kind == PileKind.HAND } -> \"in hand\"",
             "s.placeOf(u) is Place.Zone -> \"set\"",
             "val intent = waiting?.takeIf { it in s.cards && it != uid }?.let { w ->",
-            "DuelDrop.intent(s, w, spot, duels.catalog).let { i -> if (i.none) \"nothing to do here\" else \"Enter: ${i.label}\" }",
+            "DuelDrop.intent(s, w, spot, duels.catalog, unseen = !seenBy(s, w, duels.eyes.viewers)).let { i -> if (i.none) \"nothing to do here\" else \"Enter: ${i.label}\" }",
             "val text = listOfNotNull(coord, count?.let { \"$it\" }, what, intent ?: linkHint).joinToString(\" · \")",
             "val tagTop = if (above) box.top - 4 - TAG_H else box.bottom + 4",
             "val z = if (slot is DuelFocus.Slot.PileCard) DuelFrames.Z_STRIP + 1f else COORDS_Z",

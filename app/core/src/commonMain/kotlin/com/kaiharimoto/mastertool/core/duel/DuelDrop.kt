@@ -48,17 +48,22 @@ object DuelDrop {
 
     val NONE = Intent(emptyList(), "")
 
-    /** [actor]: the seat dragging, when it is known to be another than the card's (a guest); null for the card's own. */
-    fun intent(s: DuelState, uid: Int, spot: DropSpot?, catalog: DuelCatalog, alt: Boolean = false, shift: Boolean = false, actor: Int? = null): Intent {
+    /**
+     * [actor]: the seat dragging, when it is known to be another than the card's (a guest); null for the card's own.
+     * [unseen]: whoever carries it cannot see it, so neither the words nor the moves say what it is: it is read as a
+     * monster, as a guest's own table reads a card it was not shown.
+     */
+    fun intent(s: DuelState, uid: Int, spot: DropSpot?, catalog: DuelCatalog, alt: Boolean = false, shift: Boolean = false, actor: Int? = null, unseen: Boolean = false): Intent {
         val card = s.cards[uid] ?: return NONE
         val from = s.placeOf(uid) ?: return NONE
-        val kind = DuelVerbs.kindOf(card, catalog)
+        val kind = if (unseen) CardKind.MONSTER else DuelVerbs.kindOf(card, catalog)
+        val pendulum = !unseen && card.pendulumIn(catalog)
         val seat = if (from is Place.Zone) card.controller else card.owner
         return when (spot) {
             null -> NONE
             // A card from the hand dropped on the chain is activated as the verb would: a hand trap goes to
             // the GY and onto the chain (1.0.79, Ai: "your two Fuwalos went straight to the GY").
-            DropSpot.Chain -> if (from is Place.Pile && from.kind == PileKind.HAND) {
+            DropSpot.Chain -> if (from is Place.Pile && from.kind == PileKind.HAND && !unseen) {
                 val r = DuelVerbs.actions(s, seat, uid, DuelVerb.ACTIVATE, catalog)
                 if (r.problem != null || r.actions.isEmpty()) NONE else Intent(r.actions, "Activate")
             } else if (from is Place.Zone && !card.faceUp && from.kind != ZoneKind.MONSTER && from.kind != ZoneKind.EMZ && (actor == null || actor == card.controller)) {
@@ -105,7 +110,7 @@ object DuelDrop {
                             monsterZone && (kind == CardKind.SPELL || kind == CardKind.TRAP) -> null
                             monsterZone && from is Place.Pile && from.kind == PileKind.HAND -> null
                             monsterZone -> "special"
-                            z.kind == ZoneKind.SPELL && card.pendulumIn(catalog) && (z.index == 0 || z.index == 4) -> "pendulum"
+                            z.kind == ZoneKind.SPELL && pendulum && (z.index == 0 || z.index == 4) -> "pendulum"
                             else -> "activate"
                         }
                         val name = zoneWords(z)
@@ -127,7 +132,7 @@ object DuelDrop {
                 val target = spot.kind
                 if (from is Place.Pile && from.kind == target && target != PileKind.DECK) return NONE
                 // A Main Deck card is no Extra Deck's but as a face-up Pendulum Monster (1.0.93): no target, no highlight.
-                if (target == PileKind.EXTRA && !card.token && !card.extraDeck && !card.pendulumIn(catalog)) return NONE
+                if (target == PileKind.EXTRA && !card.token && !card.extraDeck && !pendulum) return NONE
                 val part = spot.part ?: when {
                     shift -> DeckPart.BOTTOM
                     alt -> DeckPart.SHUFFLE
@@ -137,7 +142,7 @@ object DuelDrop {
                     PileKind.DECK -> Triple(null, if (part == DeckPart.BOTTOM) Place.BOTTOM else Place.TOP, part.label)
                     PileKind.GY -> Triple(null, null, "To the GY")
                     PileKind.BANISHED -> if (alt) Triple(CardPosition.FACE_DOWN_DEF, null, "Banish face-down") else Triple(CardPosition.FACE_UP_ATK, null, "Banish")
-                    PileKind.EXTRA -> Triple(if (card.pendulumIn(catalog)) CardPosition.FACE_UP_ATK else null, null, "To the Extra Deck")
+                    PileKind.EXTRA -> Triple(if (pendulum) CardPosition.FACE_UP_ATK else null, null, "To the Extra Deck")
                     PileKind.HAND -> Triple(null, null, "To the hand")
                 }
                 if (target == PileKind.DECK && part == DeckPart.SHUFFLE) {

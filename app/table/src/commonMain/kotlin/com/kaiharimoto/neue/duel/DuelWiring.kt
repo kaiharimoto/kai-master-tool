@@ -323,7 +323,7 @@ private fun enterOnFocus(h: TableHost) {
             else h.note("Walk to the monster it goes under, then Enter. Esc to stop.")
         }
         picked != null -> {
-            val intent = if (picked in s.cards) DuelDrop.intent(s, picked, spotAt(d, focus, picked), d.catalog, actor = d.dragActor()) else DuelDrop.NONE
+            val intent = if (picked in s.cards) DuelDrop.intent(s, picked, spotAt(d, focus, picked), d.catalog, actor = d.dragActor(), unseen = !seenBy(s, picked, d.eyes.viewers)) else DuelDrop.NONE
             when {
                 picked !in s.cards -> d.picked = null
                 intent.none -> h.note("Nothing to do with it there")

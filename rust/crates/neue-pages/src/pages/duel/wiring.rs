@@ -472,7 +472,7 @@ fn put_down(app: &mut App, d: &mut Duels, card: i32, focus: FocusSlot) {
         return;
     }
     let spot = Some(spot_of(d, focus, card));
-    let held = Held { actor: d.drag_actor(), ..Held::default() };
+    let held = Held { actor: d.drag_actor(), unseen: !d.sees(app, card), ..Held::default() };
     let intent = drop::intent(&s, card, spot, &d.pool(app), held).unwrap_or_default();
     if intent.none() {
         app.note("Nothing to do with it there");

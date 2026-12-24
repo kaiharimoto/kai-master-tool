@@ -1130,3 +1130,47 @@ fn a_world_s_script_forks_no_networked_table() {
     let said = forks(&mut alone);
     assert!(said.contains("forked") && !said.contains("no duel in play"), "one screen's own is forked: {said}");
 }
+
+/// What is said under a card in the air says nothing of one whoever carries it cannot see: the other player's Trap in the hand
+/// reads as their monster does, over every zone and pile.
+#[test]
+fn a_card_in_the_air_says_nothing_of_what_its_carrier_cannot_see() {
+    let (mut host, guest, _) = seated();
+    let mine = host.held(0, true, 0);
+    host.put(mine, zone(0, ZoneKind::Monster, 1));
+    let monster = host.held(1, true, 0);
+    let is_trap = |uid: &i32| {
+        let code = host.state().card(*uid).expect("a card").code;
+        host.window.hands.app.builder.cards.cards().iter().any(|c| c.id.0 == code && c.type_name == "Trap Card")
+    };
+    let theirs = [host.hand(1), host.pile(1, PileKind::Deck)].concat();
+    let trap = theirs.into_iter().find(is_trap).expect("a Trap in their deck");
+    if !host.hand(1).contains(&trap) {
+        host.put(trap, onto(1, PileKind::Hand));
+    }
+    let mut over = vec![host.spot(DuelSpot::Chain)];
+    for kind in [ZoneKind::Monster, ZoneKind::Spell] {
+        over.extend((0..10).map(|i| host.at_zone(i / 5, kind, i % 5)));
+    }
+    over.extend([PileKind::Gy, PileKind::Banished, PileKind::Extra, PileKind::Deck].map(|kind| host.at_pile(1, kind)));
+    let mut differ = Vec::new();
+    for at in over {
+        let mut said = [trap, monster].map(|uid| {
+            host.lift(host.card(uid), at);
+            host.window.hands.lay_out();
+            let said = host.everything();
+            host.window.hands.dispatch(Input::Lost);
+            host.still();
+            said
+        });
+        for words in &mut said {
+            words.sort();
+        }
+        let only = |a: &[String], b: &[String]| a.iter().filter(|w| !b.contains(w)).cloned().collect::<Vec<_>>();
+        if said[0] != said[1] {
+            differ.push((at, only(&said[0], &said[1]), only(&said[1], &said[0])));
+        }
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
+    drop(guest);
+}

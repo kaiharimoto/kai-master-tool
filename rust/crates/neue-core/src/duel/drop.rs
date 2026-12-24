@@ -92,6 +92,9 @@ pub struct Held {
     pub shift: bool,
     /// `actor`: the seat dragging, where it is known to be another than the card's.
     pub actor: Option<i32>,
+    /// `unseen`: whoever carries it cannot see it, so neither the words nor the moves say what it is: it is read as a monster,
+    /// as a guest's own table reads a card it was not shown.
+    pub unseen: bool,
 }
 
 /// One card carried over one spot.
@@ -130,7 +133,7 @@ pub fn intent(
     let (Some(card), Some(from), Some(spot)) = (s.card(uid), s.place_of(uid), spot) else {
         return Ok(Intent::default());
     };
-    let kind = verbs::kind_of(card, catalog);
+    let kind = if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) };
     let seat = if matches!(from, Place::Zone(_)) { card.controller } else { card.owner };
     let carried = Carried { s, uid, card, from, kind, seat, catalog, held };
     match spot {
@@ -148,7 +151,7 @@ impl Carried<'_> {
     }
 
     fn pendulum(&self) -> bool {
-        self.catalog.info(self.card.code).is_some_and(|i| i.pendulum)
+        !self.held.unseen && self.catalog.info(self.card.code).is_some_and(|i| i.pendulum)
     }
 
     /// Whether the card could attack `to`'s seat directly from here.
@@ -185,7 +188,7 @@ impl Carried<'_> {
 
     fn on_chain(&self) -> Result<Intent, Thrown> {
         // From the hand, activated as the verb would: a hand trap goes to the GY and onto the chain.
-        if self.in_pile(PileKind::Hand) {
+        if self.in_pile(PileKind::Hand) && !self.held.unseen {
             let r = verbs::actions(
                 self.s,
                 self.seat,
