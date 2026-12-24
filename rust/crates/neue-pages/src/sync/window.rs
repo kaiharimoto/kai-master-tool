@@ -192,6 +192,11 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     if app.builder.dirty && app.builder.deck_id.as_deref() == Some(id) {
         if let Some(deck) = deck {
             copy(app, deck, "another device", now)?;
+            app.note(format!(
+                "\u{201c}{0}\u{201d} was changed on another device too. Both are kept: the other is \u{201c}{0} (from another \
+                 device)\u{201d}.",
+                deck.name
+            ));
         }
         return Ok(Put { held: was.map(str::to_string), beside: true });
     }
@@ -203,7 +208,13 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         return Ok(Put::default());
     };
     let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
-    Ok(held(&deck_text(&saved.map_err(unwritten)?)?))
+    let saved = saved.map_err(unwritten)?;
+    let put = held(&deck_text(&saved)?);
+    // The one open here is on the builder from this moment (`B330`): an edit made before the sync has ended is of what came.
+    if app.builder.deck_id.as_deref() == Some(id) {
+        app.builder.load(saved);
+    }
+    Ok(put)
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)".
