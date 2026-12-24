@@ -221,3 +221,7 @@ security session's.
   are pushed. Every word of Kotlin's is there but for the courses of a deleted deck, which its note names; its 6 tests and the
   panel's 38 pass here. `docs/rust/handoff/r78c-wiring.md` is the list of what the other screens need from R6.7d and R6.7e.
 - **Next**: r67c's five mends when pushed, then each screen of R7.8c as it is finished, beside that list.
+- **04:00 UTC. hunt/ai's Kotlin mends of B426 to B429 and the envelope hold** at `7b70e66c8`, alone and joined to
+  `release-prep/security` (`b555d87a5`): 33 tests. In the join `DeckGone.kt` has to say `KeepFirst.NEVER` for `load` and `newDeck`.
+  `009bd0b58` (the operator's window tree) read, a yes. Left open, older than the mends: `tools/improve/AttackGoneTest.kt` shows a
+  guide that is up and forgotten when its icons or GitHub's answer fail, and the person's own line lost while a note is judged.
