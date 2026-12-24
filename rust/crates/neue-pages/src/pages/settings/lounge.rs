@@ -30,6 +30,7 @@ const INSTALL: &str = "settings:lounge:install";
 const TUNNEL: &str = "settings:lounge:tunnel:";
 const TOKEN: &str = "settings:lounge:token";
 const KEEP: &str = "settings:lounge:token:save";
+const REMOVE: &str = "settings:lounge:token:remove";
 const AGAIN: &str = "settings:lounge:again";
 const LAN: &str = "settings:lounge:lan:";
 const PORT: &str = "settings:lounge:port";
@@ -196,6 +197,9 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
         match name {
             SAVE => app.with(|fields: &mut Fields, app| save(app, fields)),
             KEEP => app.with(|fields: &mut Fields, app| keep_token(app, fields)),
+            REMOVE => app.with(|fields: &mut Fields, app| {
+                fields.token_said = app.with(|center: &mut Center, _| center.forget_token()).err();
+            }),
             COPY => app.asked.push(Ask::Copy { text: prefs.address, said: "The address is copied".into() }),
             INSTALL => {
                 if let Some(line) = install_line(app) {
@@ -352,6 +356,7 @@ impl Sheet<'_> {
             self.dense(TOKEN, &fields.token, empty, (160.0, 240.0), true),
             self.does(KEEP, "Save", none),
         ];
+        parts.extend((kept && none.is_some()).then(|| self.does(REMOVE, "Remove", None)));
         parts.extend((open && prefs.tunnel).then(|| self.does(AGAIN, "Start again", None)));
         parts.extend(fields.token_said.as_deref().map(|why| self.kit.words(why, true, false)));
         let parts = self.in_lines(parts);
