@@ -649,6 +649,11 @@ impl Mappers {
         self.compared = None;
     }
 
+    /// What runs now, in words.
+    pub(crate) fn at_work(&self) -> Option<&'static str> {
+        self.running.as_ref().map(|running| running.kind.words())
+    }
+
     fn already(&mut self) -> bool {
         if let Some(running) = &self.running {
             self.said = Some(format!("{} already.", running.kind.words()));

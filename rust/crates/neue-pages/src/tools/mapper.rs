@@ -57,6 +57,10 @@ const CHANGED_SHOWN: usize = 12;
 /// Boards a stress test Ai starts tests, in the library's order.
 const AI_BOARDS: i32 = 30;
 
+/// What a run's answer is once another deck was opened before it ended.
+const ELSEWHERE: &str = "Another deck was opened while it ran: what it kept is with the deck it was of. Open that deck and \
+                         read it with mapper_library.";
+
 const UNREAD: &str = "The deck's boards could not be read.";
 
 /// What comes of a call: a reply, or why it is refused.
@@ -288,21 +292,28 @@ fn map(app: &mut App, i: &Object) -> Go {
     let (first, seed) = (first(i), seed(i).unwrap_or(1));
     let words = tool_spec::strings(i, "cards");
     let hands = tool_spec::int(i, "hands").unwrap_or(AI_HANDS).clamp(1, AI_MOST);
-    Ok(prepared(app, id, move |app| {
+    Ok(prepared(app, id.clone(), move |app| {
         if !words.is_empty() {
             return one_hand(app, &words, first, seed);
         }
         let (deck, _) = deck_and_kit(app);
+        let was = mappers(app, |m, _| m.side_going(first).run.clone());
         let begun = mappers(app, |m, app| {
             m.asked_as((first, Some(seed)), Sizes::default(), |m| m.start_hands(app, &deck, hands, first))
         });
         ran(app, begun, "The run could not start.", move |app| {
-            let run = mappers(app, |m, _| m.side_going(first).run.clone());
-            let Some(run) = run else { return Err(said(app).unwrap_or_else(|| "The run kept nothing.".into())) };
-            ok(
-                mapper_report::run(&run) + "\nRead the library with mapper_library.",
-                format!("Mapped {} dealt hands", count(run.hands)),
-            )
+            // Its deck's own, whichever is open by now; and one that kept nothing leaves the run before it, which is not its answer.
+            files(app, &id, move |app, sides, _| {
+                let Some(run) = of(sides, first).run.filter(|run| Some(run) != was.as_ref()) else {
+                    return Err(said(app).unwrap_or_else(|| "The run kept nothing.".into()));
+                };
+                // What was mapped and could not be kept is said to be so.
+                let failed = said(app).filter(|s| s.starts_with("The run failed")).map(|s| format!("\n{s}"));
+                ok(
+                    mapper_report::run(&run) + &failed.unwrap_or_default() + "\nRead the library with mapper_library.",
+                    format!("Mapped {} dealt hands", count(run.hands)),
+                )
+            })
         })
     }))
 }
@@ -687,7 +698,11 @@ fn stress(app: &mut App, i: &Object) -> Go {
         let begun = mappers(app, |m, app| {
             m.asked_as((first, None), Sizes::default(), |m| m.start_stress(app, &deck, &set, &keys))
         });
+        let of_deck = app.builder.deck_id.clone();
         ran(app, begun, "The stress test could not start.", move |app| {
+            if mappers(app, |m, _| m.deck_id() != of_deck.as_deref()) {
+                return Err(ELSEWHERE.into());
+            }
             let report = mappers(app, |m, _| m.stress_report_going(&key, first).cloned());
             let Some(report) = report else {
                 return Err(said(app).unwrap_or_else(|| "The stress test kept nothing.".into()));

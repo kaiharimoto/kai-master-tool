@@ -32,6 +32,7 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, brain, files, units};
 use crate::effects;
 use crate::library::now;
+use crate::mapper::Mappers;
 use crate::pages::duel::Duels;
 use crate::playbooks::{UNREADABLE, save};
 use crate::shell::App;
@@ -457,6 +458,12 @@ pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
 /// The lines of `asked` made ready to be followed; or why they cannot be, in words.
 pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+    if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {
+        let does = kotlin::lowercase(does);
+        return Ok(Err(format!(
+            "The Mapper is busy on page 10 ({does}): check the lines once it is done, or the person stops it."
+        )));
+    }
     let Some(d) = deck_of(app, deck)? else {
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
