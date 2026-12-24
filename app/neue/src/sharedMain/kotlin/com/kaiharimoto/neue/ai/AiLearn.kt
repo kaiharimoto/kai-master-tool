@@ -459,7 +459,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val held = heldOut(deck)
         val docs = courses.flatMap { c -> docs(c, if (many) "${c.id}: " else "", held) }
         val hits = CourseSearch.search(docs, query, limit)
-        if (hits.isEmpty()) return ok("Nothing in ${courses.joinToString { it.label }} matches “$query”.", "Searched the course")
+        if (hits.isEmpty()) return ok("Nothing in the courses studied for this deck matches “$query”.", "Searched the course")
         val text = hits.joinToString("\n") { "${it.ref}${if (it.title.isNotBlank()) " (${it.title.take(60)})" else ""}, line ${it.line}: ${it.excerpt}" } +
             "\n(course_open with the ref reads it whole.)"
         return ok(Untrusted.wrap(courses.first().label, text), "Searched the course: ${hits.size} found")
@@ -471,11 +471,12 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             ?: return fail("No course has been studied for ${deckName(deck)}.")
         val r = ref.substringAfter("${c.id}:").trim().lowercase()
         if (r == "contents" || r.isBlank()) {
-            return ok(buildString {
+            // Its chapters' titles and its replays' players are other people's words, as the course's own are.
+            return ok(Untrusted.wrap("${c.label}, its contents", buildString {
                 appendLine("${c.label}${if (c.author.isNotBlank()) " by ${c.author}" else ""} — ${c.chapters.size} chapters, ${c.studied.size} replays.")
                 c.chapters.forEach { appendLine("ch. ${it.n} ${it.title}" + if (it.state == Chapter.State.NOTED) " (noted)" else "") }
                 c.studied.forEach { appendLine("replay ${it.n} (ch. ${it.chapter}) ${it.players}") }
-            }.trim(), "Read the course's contents")
+            }.trim()), "Read the course's contents")
         }
         val notes = r.endsWith("notes")
         val n = Regex("""\d+""").find(r)?.value?.toIntOrNull() ?: return fail("Name a chapter (ch. 4) or a replay (replay 12), or contents.")
