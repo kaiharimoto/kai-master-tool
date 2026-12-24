@@ -15,6 +15,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
+use super::crews::block::Block;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
@@ -64,7 +65,9 @@ enum Item<'a> {
     Row(usize, &'a Entry),
     Thinking,
     Plan,
-    /// Where a crew of another device's would be told of: nothing, and the space round it.
+    /// The agents it started.
+    Crew,
+    /// Where its crews of another device are told of: with none, the space round it alone.
     Elsewhere,
     Did(usize),
     Writing,
@@ -174,7 +177,8 @@ impl Talk<'_> {
     /// The conversation in a box `height` pixels tall.
     pub fn draw(&self, height: i32) -> Node {
         let ai = self.ai;
-        if ai.rows().is_empty() && !ai.running() {
+        // Kotlin greets over a question here, and nobody could answer it.
+        if ai.rows().is_empty() && !ai.running() && ai.asks.is_none() {
             ai.at_end.set(true);
             return self.greeting();
         }
@@ -250,6 +254,11 @@ impl Talk<'_> {
         ])
     }
 
+    /// The crews of the conversation on screen, where any run.
+    fn crew(&self) -> Option<Block<'_>> {
+        Block::of(self.kit(), self.app, &self.ai.session()?.id)
+    }
+
     fn items(&self) -> Vec<Item<'_>> {
         let (ai, live) = (self.ai, &self.ai.live);
         let mut out: Vec<Item<'_>> = ai.rows().iter().enumerate().map(|(i, row)| Item::Row(i, row)).collect();
@@ -258,6 +267,9 @@ impl Talk<'_> {
         }
         if !ai.todos.is_empty() {
             out.push(Item::Plan);
+        }
+        if self.crew().is_some_and(|crew| crew.stands()) {
+            out.push(Item::Crew);
         }
         if ai.session().is_some() {
             out.push(Item::Elsewhere);
@@ -324,7 +336,8 @@ impl Talk<'_> {
             Item::Row(i, row) => self.row(i, row),
             Item::Thinking => self.thought(&ai.live.reasoning, "live", true),
             Item::Plan => self.plan(),
-            Item::Elsewhere => Node::space(),
+            Item::Crew => self.crew().map_or_else(Node::space, |crew| crew.draw()),
+            Item::Elsewhere => self.crew().map_or_else(Node::space, |crew| crew.elsewhere()),
             Item::Did(i) => {
                 let of = &ai.live.activity[i];
                 let words = if kotlin::is_blank(&of.summary) { &of.name } else { &of.summary };

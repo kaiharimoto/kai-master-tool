@@ -5,7 +5,7 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
@@ -267,6 +267,26 @@ fn conceding_is_asked_first_and_ends_the_duel() {
     assert!(t.window.says("New duel starts another; Undo takes it back."));
     t.click("duel:bar:undo");
     assert!(t.state().conceded.is_none() && !t.window.mentions("Sam wins"));
+}
+
+/// Who won, and what comes after, stand over the table's top edge and leave the table in sight, however narrow it is.
+#[test]
+fn a_duel_that_has_ended_leaves_its_table_in_sight_on_a_phone() {
+    for wide in [720, 822, 960] {
+        let mut t = Table::new(Form::Phone { tall: true }, (wide, 1600), 2.0);
+        t.duels(|d, app| d.do_one(app, DuelAction::Concede(Concede { seat: 0 })));
+        t.window.settled();
+        let page = t.window.hands.page.said();
+        let tall = |words: &str| {
+            let all = page.all();
+            let said =
+                all.iter().find(|said| said.name.contains(words)).unwrap_or_else(|| panic!("{:?}", t.window.said()));
+            said.at[3] - said.at[1]
+        };
+        // Two lines of twenty at the most.
+        let both = [tall("wins the duel"), tall("New duel starts another")];
+        assert!(both.iter().all(|tall| *tall <= 80.0), "{wide}: {both:?}");
+    }
 }
 
 // ---- the log

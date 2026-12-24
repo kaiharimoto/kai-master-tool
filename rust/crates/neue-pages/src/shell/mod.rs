@@ -41,7 +41,7 @@ use neue_kit::tokens::tokens;
 pub use ambient::Ambient;
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
-pub use app::{App, Held, Work};
+pub use app::{App, BookLock, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
@@ -526,7 +526,7 @@ impl Shell {
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::lounge::center::hear(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
-                outcome.redraw |= crate::tools::hear(app);
+                outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.

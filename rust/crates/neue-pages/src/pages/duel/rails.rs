@@ -9,7 +9,7 @@ use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::kotlin;
 use neue_core::layout::duel_layout::CARD_RATIO;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
@@ -296,7 +296,7 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
     ]))
 }
 
-/// `DuelOverBar`: who won, and how, and what comes after.
+/// `DuelOverBar`: who won, and how, and what comes `after`, the one sentence under the other where they do not fit side by side.
 pub(super) fn over_bar(
     kit: &Kit,
     duels: &Duels,
@@ -308,10 +308,11 @@ pub(super) fn over_bar(
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
     let after = match &duels.net.room {
         Some(room) => room.after(),
-        None => (!duels.networked()).then_some(AFTER),
+        // Neither is offered to who watches a match of Ai's.
+        None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));
-    Node::row(kit.px(12.0), Bias::CENTER, words).outside(vec![
+    Node::flow(kit.px(12.0), Along::Start, 0, words).outside(vec![
         Modifier::WidthIn(0, width),
         Modifier::HeightIn(0, height),
         over(kit),
