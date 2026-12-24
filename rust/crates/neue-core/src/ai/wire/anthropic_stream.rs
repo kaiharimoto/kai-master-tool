@@ -5,6 +5,10 @@
 //! An event the library has no name for is passed over; one it knows with something in it that it does not fails the
 //! answer, in the library's words. So does a stream that ends before its message does.
 //!
+//! Two faults of Kotlin's are not followed, each until it is mended there too ([`AnthropicStream::as_kotlin`], which the
+//! lane asks for): an error in the middle of a stream is what it says it is and not an answer of 200 (B631); and an answer
+//! another model took over (a `fallback` block), or that holds a block of no known name, is read ([`taken_over`], B632).
+//!
 //! Parity lane: `anthropic-stream`.
 
 use std::collections::BTreeMap;
@@ -254,6 +258,7 @@ pub struct AnthropicStream {
     data: Vec<String>,
     message: Message,
     last_block: i64,
+    as_kotlin: bool,
 }
 
 impl AnthropicStream {
@@ -267,7 +272,15 @@ impl AnthropicStream {
             data: Vec::new(),
             message: Message::default(),
             last_block: -1,
+            as_kotlin: false,
         }
+    }
+
+    /// The same, with Kotlin's faults B631 and B632: what the lane holds until they are mended there.
+    #[must_use]
+    pub fn as_kotlin(mut self) -> Self {
+        self.as_kotlin = true;
+        self
     }
 
     /// One line without its end: what it brings.
@@ -289,7 +302,11 @@ impl AnthropicStream {
         }
         let data = std::mem::take(&mut self.data).join("\n");
         match self.event.take().as_deref() {
-            Some("error") => Err(Wrong::Service(200, jackson::read(&data).ok().flatten().map(|(value, _)| value))),
+            Some("error") => {
+                let said = jackson::read(&data).ok().flatten().map(|(value, _)| value);
+                let status = if self.as_kotlin { 200 } else { status_of(said.as_ref()) };
+                Err(Wrong::Service(status, said))
+            }
             Some(name) if NAMED.contains(&name) => self.event(&data),
             _ => Ok(Vec::new()),
         }
@@ -307,6 +324,15 @@ impl AnthropicStream {
             }));
         };
         self.message.accumulate(self.which, &value)?;
+        if let Some(begun) = value.as_object().and_then(|o| o.get("content_block"))
+            && anthropic_blocks::kind(&value) == "content_block_start"
+            && self.takeover(begun)
+        {
+            // It names the model that served what follows.
+            let to = required(begun.as_object(), ("to", Element::as_object))?;
+            let model = required(Some(to), ("model", words))?.to_string();
+            self.message.begun()?.put("model", Element::string(model));
+        }
         if anthropic_blocks::kind(&value) != "content_block_delta" {
             return Ok(Vec::new());
         }
@@ -334,6 +360,15 @@ impl AnthropicStream {
         Ok(out)
     }
 
+    fn named(&self, block: &Element) -> bool {
+        !anthropic_blocks::known(self.which, block).is_empty()
+    }
+
+    /// Whether this block marks where another model took over: Kotlin reads the mark on the advisor's wire alone.
+    fn takeover(&self, block: &Element) -> bool {
+        anthropic_blocks::kind(block) == "fallback" && (self.which == Which::Beta || !self.as_kotlin)
+    }
+
     /// The answer's end: what is told then, its last the turn or why there is none.
     #[must_use]
     pub fn finish(&self, at: i64) -> Vec<BackendEvent> {
@@ -348,7 +383,11 @@ impl AnthropicStream {
         let Some(begun) = begun else {
             return Err(thrown("IllegalStateException", "'message_stop' event not yet received."));
         };
-        let blocks: Vec<&Element> = self.message.blocks.values().map(|b| &b.value).collect();
+        let mut blocks: Vec<&Element> = self.message.blocks.values().map(|b| &b.value).collect();
+        if !self.as_kotlin {
+            // One that has no name here cannot be sent back, and the answer is not lost for it.
+            blocks = taken_over(&blocks).into_iter().filter(|b| self.takeover(b) || self.named(b)).collect();
+        }
         let mut parts = Vec::new();
         for block in blocks.iter().copied() {
             let object = block.as_object();
@@ -369,7 +408,8 @@ impl AnthropicStream {
                 _ => {}
             }
         }
-        let kept: Result<Vec<_>, _> = blocks.iter().map(|b| anthropic_blocks::to_param(self.which, b)).collect();
+        let on = |b: &Element| if self.takeover(b) { Which::Beta } else { self.which };
+        let kept: Result<Vec<_>, _> = blocks.iter().map(|b| anthropic_blocks::to_param(on(b), b)).collect();
         parts.push(Part::Opaque(Opaque {
             provider: if self.which == Which::Beta { advisor::PROVIDER } else { anthropic::PROVIDER }.to_string(),
             json: jackson::write(&Element::Array(kept.map_err(invalid)?)),
@@ -479,7 +519,7 @@ impl Message {
                 self.whole = true;
                 Ok(())
             }
-            "content_block_start" => self.block_started(which, object),
+            "content_block_start" => self.block_started(object),
             "content_block_delta" => {
                 let index = required(object, ("index", whole))?;
                 let block = self.blocks.get_mut(&index).ok_or_else(|| not_started(index))?;
@@ -534,21 +574,54 @@ impl Message {
         Ok(())
     }
 
-    fn block_started(&mut self, which: Which, event: Option<&Object>) -> Result<(), Wrong> {
+    fn block_started(&mut self, event: Option<&Object>) -> Result<(), Wrong> {
         let index = required(event, ("index", whole))?;
         if self.blocks.contains_key(&index) {
             return Err(invalid(format!("Content block already started for index {index}.")));
         }
         let value = required(event, ("content_block", Some))?;
         self.blocks.insert(index, Block { value: value.clone(), words: None, input: None });
-        if anthropic_blocks::known(which, value) == "fallback" {
-            // It names the model that served what follows.
-            let to = required(value.as_object(), ("to", Element::as_object))?;
-            let model = required(Some(to), ("model", words))?.to_string();
-            self.begun()?.put("model", Element::string(model));
-        }
         Ok(())
     }
+}
+
+/// The status an error in the middle of a stream would have had at its start, by the kind it says it is.
+fn status_of(said: Option<&Element>) -> u16 {
+    let error = said.and_then(Element::as_object).and_then(|o| o.get("error"));
+    match error.map_or("", anthropic_blocks::kind) {
+        "invalid_request_error" => 400,
+        "authentication_error" => 401,
+        "billing_error" => 402,
+        "permission_error" => 403,
+        "not_found_error" => 404,
+        "request_too_large" => 413,
+        "rate_limit_error" => 429,
+        "api_error" => 500,
+        "timeout_error" => 504,
+        "overloaded_error" => 529,
+        _ => 200,
+    }
+}
+
+/// What of an answer is the answer when another model took over in the middle of it, by the table of
+/// <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/responses> ("Send the
+/// turn back"): before the last `fallback` the words stay, and every such block in its place, and a search on Anthropic's
+/// side with what it found; a call that model did not make is not run, and no thought of the one that declined is sent back.
+fn taken_over<'a>(blocks: &[&'a Element]) -> Vec<&'a Element> {
+    let field = |b: &Element, name: &str| b.as_object().and_then(|o| o.get(name)).cloned();
+    let last = blocks.iter().rposition(|b| anthropic_blocks::kind(b) == "fallback").unwrap_or(0);
+    let (before, after) = blocks.split_at(last);
+    let stays = |b: &&&Element| match (anthropic_blocks::kind(b), field(b, "id"), field(b, "tool_use_id")) {
+        ("text" | "fallback", ..) => true,
+        ("server_tool_use", Some(id), _) => before.iter().any(|r| field(r, "tool_use_id").as_ref() == Some(&id)),
+        (_, _, Some(of)) => {
+            let call =
+                |c: &&Element| anthropic_blocks::kind(c) == "server_tool_use" && field(c, "id").as_ref() == Some(&of);
+            before.iter().any(call)
+        }
+        _ => false,
+    };
+    before.iter().filter(stays).chain(after).copied().collect()
 }
 
 fn not_started(index: i64) -> Wrong {

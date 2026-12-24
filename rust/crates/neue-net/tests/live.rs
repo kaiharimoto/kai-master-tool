@@ -45,6 +45,8 @@ fn heard(who: &mut TcpStream) -> String {
     }
 }
 
+/// Where nobody listens. A port taken and let go again may be the next test's server.
+const NOBODY: &str = "http://127.0.0.1:1";
 const STREAM: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
 
 fn all(live: &mut live::Live) -> Vec<Got> {
@@ -221,16 +223,14 @@ fn an_answer_that_breaks_off_goes_silent_or_never_ends_is_a_failure() {
         let _ = who.write_all(b"hello there\r\n\r\n");
     });
     assert_eq!(kind(&live::ask(model(&at), &Stop::new()).got()), "IOException");
-    let gone = TcpListener::bind("127.0.0.1:0").expect("a port").local_addr().expect("its address");
-    assert_eq!(kind(&live::ask(model(&format!("http://{gone}")), &Stop::new()).got()), "ConnectException");
+    assert_eq!(kind(&live::ask(model(NOBODY), &Stop::new()).got()), "ConnectException");
 }
 
 #[test]
 fn a_key_is_in_nothing_that_is_said_of_a_failure() {
-    let gone = TcpListener::bind("127.0.0.1:0").expect("a port").local_addr().expect("its address");
-    let mut broken = model(&format!("http://{gone}"));
+    let mut broken = model(NOBODY);
     broken.headers[0].1 = "Bearer made-up-key\n".into();
-    let mut nowhere = model(&format!("http://{gone}"));
+    let mut nowhere = model(NOBODY);
     nowhere.url += "?key=made-up-key";
     let mut unread = model("http://127.0.0.1:x");
     unread.url += "?key=made-up-key";

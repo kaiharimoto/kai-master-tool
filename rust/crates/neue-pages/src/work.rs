@@ -23,6 +23,15 @@ impl Asked {
     }
 }
 
+/// Work that somebody else waits for: let go of, it is asked to stop, and it can be told whether it is still the same work.
+pub(crate) struct LetGo(Asked);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.0.store(true, Ordering::Relaxed);
+    }
+}
+
 /// What a thread tells the window with.
 pub(crate) struct Tell<T> {
     to: Sender<Result<T, String>>,
@@ -87,6 +96,16 @@ impl<T: Send + 'static> Work<T> {
     /// It is asked to stop.
     pub fn stop(&self) {
         self.asked.0.store(true, Ordering::Relaxed);
+    }
+
+    /// It stops as what is given here is let go of.
+    pub fn let_go(&self) -> LetGo {
+        LetGo(self.asked.clone())
+    }
+
+    /// Whether `of` was given by this work.
+    pub fn gave(&self, of: &LetGo) -> bool {
+        Arc::ptr_eq(&self.asked.0, &of.0.0)
     }
 
     /// The next thing that came of it; none while there is nothing new.
@@ -159,5 +178,32 @@ mod tests {
         .expect("begun");
         drop(work);
         went.recv_timeout(std::time::Duration::from_secs(20)).expect("it ends by itself");
+    }
+
+    /// The window is woken for each thing found and for the end, so it can sleep in between.
+    #[test]
+    fn it_wakes_the_window_for_what_it_finds_and_for_its_end() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (woke, woken) = channel();
+        let waker = Waker::default();
+        waker.bind(move || {
+            let _ = woke.send(());
+        });
+        let (go, wait) = channel::<()>();
+        let work = Work::begin("waking", waker.clone(), move |_, tell| {
+            let _ = wait.recv();
+            tell.say(1);
+            let _ = wait.recv();
+        });
+        let work = work.expect("begun");
+        let long = Duration::from_secs(20);
+        go.send(()).expect("it waits");
+        woken.recv_timeout(long).expect("woken for what it found");
+        waker.take();
+        assert_eq!(work.next(), Some(Came::Found(1)));
+        go.send(()).expect("it waits");
+        woken.recv_timeout(long).expect("woken for its end");
+        assert_eq!(work.next(), Some(Came::Over));
     }
 }

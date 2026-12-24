@@ -165,8 +165,14 @@ internal object ParityLanes {
         { ParityWorldAvatar.lanes() },
         { ParityWorldPages.lanes() },
         { ParityWorldStudy.lanes() },
+        { ParityFace.lanes() },
+        { ParityChessy.lanes() },
+        { ParityPetting.lanes() },
+        { ParitySounds.lanes() },
         { ParityAiOutside.lanes() },
         { ParityFieldWords.lanes() },
+        { ParityOperatorDesk.lanes() },
+        { ParityOperator.lanes() },
         { ParityAiServers.lanes() },
         { ParityEval.lanes() },
         { ParityAiReach.lanes() },
@@ -175,6 +181,8 @@ internal object ParityLanes {
         { ParityTables.light(ParityLounge.lanes()) },
         { ParitySettings.lanes() },
         { ParityTables.light(ParityDuelTable.lanes()) },
+        { ParityTables.light(ParityDuelDice.lanes()) },
+        { ParityBuilder.lanes() },
     ).flatMap { it() }
 
     // ---------------------------------------------------------------------------------------------------------

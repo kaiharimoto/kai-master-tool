@@ -14,6 +14,7 @@ use neue_core::model::deck::Deck;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
 use super::editing::{self, Place};
@@ -460,7 +461,7 @@ impl Reviews {
         editing::edit_at(&book, place)
     }
 
-    fn written<'a>(&'a self, name: &str, kept: &'a str) -> (&'a str, Option<usize>) {
+    fn written<'a>(&'a self, name: &str, kept: &'a str) -> (&'a str, Option<Caret>) {
         parts::written(self.writing.as_ref(), name, kept)
     }
 

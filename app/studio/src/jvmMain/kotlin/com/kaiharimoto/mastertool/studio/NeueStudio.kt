@@ -66,9 +66,13 @@ import kotlinx.coroutines.delay
 import com.kaiharimoto.mastertool.core.duel.DuelVerb
 import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.PileKind
+import com.kaiharimoto.mastertool.core.duel.ResponseWindow
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.ai.Combo
+import com.kaiharimoto.mastertool.core.duel.ai.ComboBook
+import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.dice.DiceSim
 import com.kaiharimoto.mastertool.core.duel.dice.DiceStage
 import com.kaiharimoto.mastertool.core.duel.dice.DiceThrow
@@ -340,7 +344,7 @@ fun neueMain(args: Array<String>) {
                     seed = seed,
                     seats = listOf(
                         // The made-up scene names nobody and no real card.
-                        SeatSetup(if (sceneDir != null) "You" else "Kai", main, extra),
+                        SeatSetup(if (sceneDir != null) "You" else "Kai", main, extra, deckId = if (map["duel-combos"] != null) "studio" else null),
                         if (solo) SeatSetup("Rival") else SeatSetup("Rival", main, extra),
                     ),
                     solo = solo,
@@ -354,6 +358,9 @@ fun neueMain(args: Array<String>) {
                     g.state.opening?.winner == 0
                 }
                 h.duel.start(header(seed))
+                // --duel-combos=true: the near seat's deck is a kept one with two combos, for --open=duel-ai: one its hand can
+                // play, one that needs a card still in its deck.
+                map["duel-combos"]?.let { studioCombos(h); h.duel.combosOpen = it == "open" }
                 if (map["duel-play"] == "true") studioDuelMoves(h, if (sceneDir != null) "Anything on that?" else "Ash on that?")
                 // --duel-search=true: Search in Ai's seat at kai's table (Phase E, E.3b) — the top seat, its turn begun; the shot
                 // once it has played it.
@@ -532,8 +539,11 @@ fun neueMain(args: Array<String>) {
                     // the library's monthly chart. The judgements are made up for the picture; the review itself is ReviewTest's.
                     map["duel-review"]?.let { how -> studioReview(h, g, at, how) }
                 }
-                // --duel-net=guest: the same duel as the guest's seat is sent it over the network — its own view only.
-                if (map["duel-net"] == "guest") studioGuest(h, if (sceneDir != null) "Robin" else "Kai")
+                // --duel-net=guest: the same duel as the guest's seat is sent it over the network — its own view only; host|join:
+                // New duel at a table opened or looked for; waits|asked: the host's table, waiting or asked to take back.
+                map["duel-net"]?.let { how -> studioNet(h, how, if (sceneDir != null) "Robin" else "Kai") }
+                // --duel-ai=search|model: "Ai and combos", for that player.
+                map["duel-ai"]?.let { player -> studioAiDialog(h, player) }
                 h.neue.page = Page.DUEL
                 clock.run(120)
                 if (map["duel-search"] == "true") {
@@ -2613,6 +2623,21 @@ private suspend fun studioChance(h: NeueHolders, how: String, clock: FrameClock)
     println("[neue-studio] chance: $how · ${d.game?.state?.chance?.map { "${it.seat}:${if (it.coin) (if (it.heads) "heads" else "tails") else it.value}" }}")
 }
 
+/** `--duel-combos=true`: two combos kept with the near seat's deck, by the names of the cards it was dealt. */
+private fun studioCombos(h: NeueHolders) {
+    val s = h.duel.game?.state ?: return
+    fun name(uid: Int) = h.duel.catalog.nameOf(s.cards.getValue(uid))
+    val hand = s.seats[0].hand.map(::name)
+    val away = s.seats[0].deck.map(::name).first { it !in hand }
+    val lines = ComboBook(
+        listOf(
+            Combo("c1", "Opening line", "studio", hand.take(2), listOf("summon ${hand[0]} to m1", "set ${hand[1]} to s2", "end"), created = 1),
+            Combo("c2", "Going second, into a full board", "studio", listOf(away), listOf("summon $away to m3"), created = 2),
+        ),
+    )
+    runBlocking { h.duel.saveCombos("studio", lines) }
+}
+
 /** `--duel-dice-frames=N`: how many frames into the near seat's throw a flying shot is taken. */
 private var diceFrames: Int? = null
 
@@ -2737,6 +2762,30 @@ private fun studioGuest(h: NeueHolders, peer: String) {
     h.duel.bottom = 1
 }
 
+/** A table of two devices with no network under it (`--duel-net`): what its row and New duel say of it. */
+private fun studioNet(h: NeueHolders, how: String, peer: String) {
+    if (how == "guest") return studioGuest(h, peer)
+    val d = h.duel
+    d.role = if (how == "join") Duels.NetRole.GUEST else Duels.NetRole.HOST
+    when (how) {
+        "host" -> { d.netCode = "K7Q2-M9XA-3FBCP"; d.netStatus = "Waiting for someone to join"; d.setupOpen = true }
+        "join" -> { d.netStatus = "Joining\u2026"; d.setupOpen = true }
+        else -> {
+            d.peer = peer
+            d.netStatus = "Playing $peer over the network"
+            val g = d.game!!
+            d.game = g.copy(state = g.state.copy(window = ResponseWindow(0, 1, g.cursor - 1), proposal = null))
+            if (how == "asked") d.takeBackAsked = 1
+        }
+    }
+}
+
+/** "Ai and combos" with Ai on (`--duel-ai`), its seat played by [player]. */
+private fun studioAiDialog(h: NeueHolders, player: String) {
+    h.neue.update { it.copy(ai = it.ai.copy(enabled = true), duel = it.duel.copy(aiPlayer = player)) }
+    h.duel.combosOpen = true
+}
+
 /** The misplay finder's picture (F.1): a made-up review of the studio's replay, and for `library` a year of months. */
 private fun studioReview(h: NeueHolders, g: DuelGame, at: Int, how: String) {
     val ds = Decisions.of(g)
@@ -2751,7 +2800,13 @@ private fun studioReview(h: NeueHolders, g: DuelGame, at: Int, how: String) {
             mark = m?.name, worlds = 8,
         )
     }.let { js -> js.filter { it.at < at }.lastOrNull()?.let { last -> js.map { if (it.at == last.at) it.copy(mark = Mark.BLUNDER.name, drop = 38.6, best = "Battle Phase", line = listOf("Battle Phase", "Example Knight attacks directly", "End Phase")) else it } } ?: js }
-    h.reviews.put(ReviewBook("studio", g.header.id, "search-v0", "Fast", 1_790_000_000_000, 1_790_000_000_000, judged))
+    // teach: the far seat Ai's, with a deck of its own, so its misplays are lessons for that deck's playbook.
+    val taught = if (how != "teach") judged else judged.map { it.copy(by = if (it.seat == 1) Provenance.AI else it.by, knows = "self", turn = 1, phase = "Main 1") }
+    if (how == "teach") h.duel.replay = h.duel.replay!!.let { r ->
+        r.copy(record = r.record.copy(header = r.record.header.copy(seats = r.record.header.seats.map { it.copy(deckId = "far", deckName = "Tin Harbour") })))
+    }
+    if (how == "teach") h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) }
+    h.reviews.put(ReviewBook("studio", g.header.id, "search-v0", "Fast", 1_790_000_000_000, 1_790_000_000_000, taught))
     // drills (F.3, with --prep-demo): the replay kept in the library, its review under the kept replay's id, the Drills tab
     // turned to Your mistakes — each judged with the ways a drill chooses from.
     if (how == "drills") {

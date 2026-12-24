@@ -15,10 +15,12 @@ use neue_profile::{DataRoot, Refusal};
 use rusqlite::backup::Backup;
 use rusqlite::{Connection, OpenFlags};
 
+pub mod adopt;
 pub mod backup;
 pub mod cards;
 pub mod check;
 pub mod decks;
+pub mod files;
 pub mod guide_art;
 pub mod pool;
 pub mod prefs;
@@ -87,6 +89,60 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let mut connection = Connection::open(path)?;
     schema::bring_up(&mut connection)?;
     Ok(connection)
+}
+
+/// What SQLite keeps beside a database: writes the file alone does not have.
+const JOURNALS: [&str; 3] = ["-journal", "-wal", "-shm"];
+
+/// Whether the preview's own database is damaged, by SQLite's own word and no other: one that is busy, newer than this app or
+/// not to be read for the folder's sake is not.
+pub fn damaged(root: &DataRoot) -> bool {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    let Ok(path) = root.file_path(FILE) else { return false };
+    if !path.is_file() {
+        return false;
+    }
+    let checked = Connection::open(path)
+        .and_then(|file| file.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)));
+    match checked {
+        Ok(said) => said != "ok",
+        Err(why) => matches!(why.sqlite_error_code(), Some(DatabaseCorrupt | NotADatabase)),
+    }
+}
+
+/// Sets a damaged database and its journals aside under a name with `stamp` in it, one no file has yet
+/// (`DamagedDatabase.setAside`): the name it has now. Nothing is deleted or written over, so somebody can still get at what is
+/// in it. The journals go first, so that one is never left to be read into the new database; where one will not go, all stay.
+///
+/// # Errors
+///
+/// The wall or the system refuses a file its new name.
+pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
+    let there = |name: &str| root.file_path(name).is_ok_and(|path| path.exists());
+    let named = |n: u32| match n {
+        1 => format!("{FILE}.damaged-{stamp}"),
+        _ => format!("{FILE}.damaged-{stamp}-{n}"),
+    };
+    let mut n = 1;
+    while there(&named(n)) || JOURNALS.iter().any(|journal| there(&format!("{}{journal}", named(n)))) {
+        n += 1;
+    }
+    let to = named(n);
+    let mut moved: Vec<(String, String)> = Vec::new();
+    for end in JOURNALS.into_iter().chain([""]) {
+        let (from, to) = (format!("{FILE}{end}"), format!("{to}{end}"));
+        if !there(&from) {
+            continue;
+        }
+        if let Err(why) = root.rename(&from, &to) {
+            for (was, now) in moved.iter().rev() {
+                let _ = root.rename(now, was);
+            }
+            return Err(why);
+        }
+        moved.push((from, to));
+    }
+    Ok(to)
 }
 
 /// Reads a database written elsewhere, the Kotlin app's or a copy of it, without writing a byte of it: the file is

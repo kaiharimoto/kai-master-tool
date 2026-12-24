@@ -446,8 +446,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "Some(\"error\") => Err(",
-        to: "Some(\"made-up\") => Err(",
+        from: "Some(\"error\") => {",
+        to: "Some(\"made-up\") => {",
         what: "an error passed over",
     },
     Mutant {
@@ -593,8 +593,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "if anthropic_blocks::known(which, value) == \"fallback\" {",
-        to: "if false {",
+        from: "            && self.takeover(begun)\n",
+        to: "            && !self.takeover(begun)\n",
         what: "the model that served after a fallback not said",
     },
     Mutant {

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::report::book::book_flow::Decks as Zones;
 use neue_core::ai::report::book::book_html::{self, Page};
@@ -102,7 +103,7 @@ struct Goods {
     updated: String,
     decks: Decks,
     covers: HashMap<String, String>,
-    cards: CardIndex,
+    cards: Arc<CardIndex>,
     /// The most copies of each card the rules in force allow.
     limits: HashMap<CardId, usize>,
     /// The picture each card is drawn with, by that picture's number, once all are here that come.

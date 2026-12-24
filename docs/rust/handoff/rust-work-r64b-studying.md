@@ -57,7 +57,18 @@
     (already in the lock) and, on Windows, `win32job`. Clippy is clean for Windows (`x86_64-pc-windows-gnu`).
     - Unlike Kotlin: what a program leaves behind is ended when it ends by itself; the login shell is given five seconds,
       where Kotlin reads until it is done; the queue is looked at every 300 ms while Claude Code works, as in Kotlin.
-  - Next: the MCP server's own port, then the conversation.
+  - **A conversation runs** from `916653fcf` on: the first commit on which a message is sent, queued and stopped against a made-up
+    provider, so R6.7c starts there. `neue-ai/src/talk.rs` (`Talker::begin(Begin) -> Talk`, then `next`, `stop`, `reads_queue`),
+    `talks.rs` (the conversations kept under `ai/sessions`), `traces.rs` (every run traced, never a word of it).
+    - Handed in: the model (`Box<dyn ModelBackend + Send>`) and the `Stop` it was made with, the tools' specs and the
+      `ToolRunner` that runs them, a `Desk` for what stands beside a summary, and the `Inbox`. A tool that waits (for the
+      person, for a page) should wait on that same `Stop` (`Stop::also`, `Stop::wait`), though a stop never waits for it.
+    - Its `Told` is `neue-pages/src/ai/run.rs`'s without the asks, which are the tools' and R6.7c's to add. An empty
+      `Status` says the last one is over. A failure is told once, in `Over`.
+    - Left: the helpers' own requests (the fact-check, `delegate`, `consult`), a fresh start that carries a summary,
+      keeping a new picture, what a crew's profile lets its root reach, `tell_claude`.
+  - The command-line apps and the MCP server are the session's on `rust-work/r67b-apps`, which kept one of the two versions:
+    take its files for `program.rs`, `programs.rs` and `cli.rs` when it is merged.
   - Found in Kotlin, in Anthropic's wire (ported as they are, but the first): with an advisor the request says `fallbacks`
     twice; an error in the middle of a stream ("Overloaded") reads as "Anthropic answered 200" and is not tried again;
     a `fallback` block, or any block the library has no name for, fails the whole answer at its end on the plain wire,

@@ -67,6 +67,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -113,7 +114,11 @@ import kotlin.test.assertTrue
  * and `BackupRoundTripTest` backs up and restores.
  */
 internal object TestHolders {
-    /** [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). */
+    /**
+     * [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). [picked]: the file
+     * its Import finds. [opened] is handed the database, for a test that has it refuse a write; [library] is what the decks are
+     * read and written on, for a test that holds one up.
+     */
     fun make(
         scope: CoroutineScope,
         updates: NeueUpdates? = null,
@@ -123,8 +128,12 @@ internal object TestHolders {
         clock: () -> Long = System::currentTimeMillis,
         /** What is stored before the app opens on it. */
         stored: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
+        picked: ImportedFile? = null,
+        opened: (JdbcSqliteDriver) -> Unit = {},
+        library: CoroutineDispatcher = Dispatchers.IO,
     ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
+        opened(driver)
         val database = DatabaseFactory.create { driver }
         if (cards != null) database.transaction { cards.forEach { insert(database, it) } } else database.transaction {
             listOf(
@@ -142,13 +151,13 @@ internal object TestHolders {
                     atk = 0L, def = 0L, level = if (s.frame == "link") null else 4L,
                     linkValue = if (s.frame == "link") 4L else null, linkMarkers = "", pendulumScale = null, archetype = null,
                     imageUrl = null, imageUrlSmall = null, tcgBanStatus = s.tcg, ocgBanStatus = "UNLIMITED", alternateIds = (listOf(s.id) + s.alts).joinToString(","),
-                                                                                                             konamiId = null, tcgDate = null, ocgDate = null, formats = "", genesysPoints = null,
+                    konamiId = null, tcgDate = null, ocgDate = null, formats = "", genesysPoints = null,
                 )
             }
         }
         // Nothing here may reach the network: the pool's refresh is answered with an error.
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
-        val decks = DeckRepository(database = database, clock = clock, ioDispatcher = Dispatchers.IO)
+        val decks = DeckRepository(database = database, clock = clock, ioDispatcher = library)
         val preferences = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO)
         runBlocking { stored(decks, preferences) }
         val deps = AppDependencies(
@@ -156,7 +165,7 @@ internal object TestHolders {
             deckRepository = decks,
             preferencesRepository = preferences,
             fileAccess = object : DeckFileAccess {
-                override suspend fun importDeck(): ImportedFile? = null
+                override suspend fun importDeck(): ImportedFile? = picked
                 override suspend fun exportDeck(suggestedName: String, content: String) = false
                 override suspend fun shareDeck(suggestedName: String, content: String) = Unit
             },

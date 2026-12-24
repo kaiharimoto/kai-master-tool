@@ -12,6 +12,7 @@ use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use neue_store::guide_art;
 use skia_safe::textlayout::TextAlign;
@@ -56,7 +57,7 @@ pub(super) fn lines(
     kit: &Kit,
     app: &App,
     (name, label): (&str, &str),
-    (said, caret): (&str, Option<usize>),
+    (said, caret): (&str, Option<Caret>),
     hint: &str,
     (least, most): (i32, i32),
 ) -> Node {
@@ -82,7 +83,7 @@ pub(super) fn lines(
 }
 
 /// A field of one line under its name, `label`.
-pub(super) fn one(kit: &Kit, name: &str, label: &str, (said, caret): (&str, Option<usize>), hint: &str) -> Node {
+pub(super) fn one(kit: &Kit, name: &str, label: &str, (said, caret): (&str, Option<Caret>), hint: &str) -> Node {
     let field = kit.field_typed(said, Some(label), hint, caret, None);
     field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
 }

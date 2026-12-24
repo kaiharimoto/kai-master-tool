@@ -106,13 +106,15 @@ fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     }
     if tool_spec::bool(i, "clear") == Some(true) {
         app.builder.query = String::new();
-        app.builder.pool_filter = None;
+        app.builder.set_filter(CardFilter::NONE);
         return Answer::ok("The pool shows every card.", "Cleared the pool's search");
     }
     let query = tool_spec::string(i, "query");
-    let filter = CardFilter { sort: neue_core::search::card_filter::CardSort::Relevance, ..filter_of(&app.builder, i) };
+    // The list on show and the order it is in are the person's; the rules in force are asked for as the pool is searched.
+    let now = app.builder.filter.clone();
+    let filter = CardFilter { only_ids: now.only_ids.clone(), sort: now.sort, ..filter_of(&app.builder, i) };
     app.builder.query = query.unwrap_or_default().to_string();
-    app.builder.pool_filter = Some((app.builder.query.clone(), filter));
+    app.builder.set_filter(filter);
     let of = query.map(|q| format!(" for \u{201c}{q}\u{201d}")).unwrap_or_default();
     Answer::ok("The pool shows the search.", format!("Searched the pool{of}"))
 }
@@ -703,7 +705,7 @@ fn set_groups(app: &mut App, specs: &[&Object], replace: bool, show: bool) -> An
         }
         made += 1;
     }
-    app.builder.set_groups(g);
+    app.builder.update_groups(g);
     if show {
         app.builder.groups_on = true;
     }

@@ -61,7 +61,8 @@ pub fn decode(s: &str) -> String {
             continue;
         }
         let after = &rest[1..];
-        let decoded = after.find(';').and_then(|semi| {
+        // No further than a reference reaches: looked for to the page's end at every `&`, a page of them never ends.
+        let decoded = after.char_indices().take(REACH).find(|(_, c)| *c == ';').and_then(|(semi, _)| {
             let reference = &after[..semi];
             // Kotlin counts the distance in units, the `&` included.
             if 1 + kotlin::length(reference) > REACH {

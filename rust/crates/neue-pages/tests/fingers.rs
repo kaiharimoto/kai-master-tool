@@ -139,6 +139,7 @@ fn on_a_phone_a_tap_opens_the_card_once_no_second_tap_follows() {
     assert_eq!(phone.app.desk.viewing, Some(phone.app.builder.deck.main[0]));
     // A double-tap removes, and opens nothing.
     phone.app.desk.viewing = None;
+    phone.lay_out();
     phone.clock += 1_000;
     let before = phone.main();
     phone.double_tap(at, at);

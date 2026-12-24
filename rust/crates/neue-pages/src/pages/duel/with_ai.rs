@@ -100,6 +100,12 @@ impl Duels {
 
     // ---- what it guesses from -----------------------------------------------------------------------------------------
 
+    /// `SearchSeat.opponent`, while it is this duel's and has a list.
+    pub(super) fn named(&self) -> Option<&Opponent> {
+        let duel = &self.game.as_ref()?.header.id;
+        self.ai.opponent.as_ref().filter(|o| o.duel == *duel && !o.main.is_empty())
+    }
+
     /// `SearchSeat.prior(g, seat, knows)`: the other seat's list where the seat may see everything, else the deck Ai named for
     /// this duel, else the field's hand traps as last read; and the name of the deck it named, when that is what it is.
     pub(crate) fn guess(&self, app: &App, seat: i32, full: bool) -> (Prior, Option<String>) {
@@ -109,8 +115,7 @@ impl Duels {
         if let Some(other) = other.filter(|s| full && !s.main.is_empty()) {
             return (decklist(other.main.clone()), None);
         }
-        let named = self.ai.opponent.as_ref().filter(|o| o.duel == g.header.id && !o.main.is_empty());
-        if let Some(named) = named {
+        if let Some(named) = self.named() {
             return (decklist(named.main.clone()), Some(named.name.clone()));
         }
         (prior_of(field_of(app).map(|(cards, _)| cards).unwrap_or_default()), None)
@@ -171,7 +176,7 @@ impl Duels {
     }
 
     /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
-    pub(crate) fn play_on(&mut self, app: &App, line: &mut Line) -> Result<Option<Played>, Thrown> {
+    pub(crate) fn line_on(&mut self, app: &App, line: &mut Line) -> Result<Option<Played>, Thrown> {
         let (of, done) = (line.steps.len(), line.done);
         let Some((text, actions)) = line.steps.get(done).cloned() else {
             return Ok(Some(line.report(format!("Played all {of} steps:"))));

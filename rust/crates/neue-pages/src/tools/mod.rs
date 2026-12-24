@@ -38,9 +38,9 @@ mod settings;
 mod shootout;
 mod usage;
 mod webs;
+mod world;
 mod wrote;
 
-pub(crate) use decks::within;
 pub use edits::apply_proposal;
 pub use files::carry_learning;
 pub(crate) use files::{delete, forget_deck};
@@ -480,6 +480,7 @@ impl Held for Host {
             Box::new(learn::Learn),
             Box::new(brains::Brains),
             Box::new(courses::Courses),
+            Box::new(world::WorldTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),

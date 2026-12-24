@@ -63,6 +63,24 @@ class ToolsFixtureTest {
     @Test
     fun coursesSeminarsAndUsage() = held("study") { play(DeckToolScenes.cards, StudyToolScenes.scenes, whole) }
 
+    @Test
+    fun theDeckEditedAndProposedTo() = held("edits") { play(DeckToolScenes.cards, EditToolScenes.scenes, whole) }
+
+    @Test
+    fun theDecksAndTheCardsRead() = held("looks") { play(LookToolScenes.cards, LookToolScenes.scenes, whole) }
+
+    @Test
+    fun theMetaAtItsLimits() = held("limits") { play(LookToolScenes.cards, MetaMoreScenes.scenes, whole) }
+
+    @Test
+    fun moreOfTheDuel() = held("table") { play(DeckToolScenes.cards, DuelMoreScenes.scenes, whole) }
+
+    @Test
+    fun whatTheOthersLetBy() = held("closers") { play(DeckToolScenes.cards, CloserScenes.scenes, whole) }
+
+    @Test
+    fun theWorld() = held("world") { play(DeckToolScenes.cards, WorldToolScenes.scenes, whole) }
+
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
     }

@@ -21,6 +21,7 @@ use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
+use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
@@ -28,6 +29,7 @@ use super::{Answer, Caller, Host, Step};
 use crate::prep::Prep;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
+use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 const SWARM: &str = "swarm-";
@@ -430,8 +432,8 @@ impl Host {
             return Some(vec![format!("{kind}:{}", scope.id)]);
         }
         let web = web_in_view(app);
-        // No world is open here yet (R7.6b).
-        claim_scope::needed(name, input, self.claim_deck(app, name).as_deref(), web.as_deref(), None)
+        let world = app.held::<Worlds>().and_then(|w| Some(w.open.as_ref()?.id.clone()));
+        claim_scope::needed(name, input, self.claim_deck(app, name).as_deref(), web.as_deref(), world.as_deref())
     }
 
     /// `claimDeck`: the deck a call is about: the one a run writes the guide of, for the tools that write it.
@@ -604,11 +606,14 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
                 "The web's copy of the deck is deleted with it.".into(),
             )
         }
-        // Its title is the world's to know, and no world is open here yet (R7.6b).
-        "world_app" => (
-            format!("Delete the app \u{201c}{}\u{201d}?", kotlin::lowercase(given(input, "slug").unwrap_or_default())),
-            format!("Its code, its earlier versions and everything kept in it go. {gone}"),
-        ),
+        "world_app" => {
+            let slug = kotlin::lowercase(given(input, "slug").unwrap_or_default());
+            let made = app.held::<Worlds>().and_then(|w| w.desk.apps.iter().find(|m| m.slug == slug));
+            (
+                format!("Delete the app \u{201c}{}\u{201d}?", made.map_or(slug, AppManifest::title)),
+                format!("Its code, its earlier versions and everything kept in it go. {gone}"),
+            )
+        }
         name => (format!("{name}?"), spec.description.clone()),
     })
 }

@@ -4,6 +4,7 @@
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::cue::AiCue;
+use neue_core::duel::shortcut_asking::ShortcutAsking;
 use neue_core::duel::text::answer;
 use neue_core::duel::text::command::{self, Moves, Parsed, Ui, UiKind};
 
@@ -49,6 +50,17 @@ impl Ran {
 }
 
 impl Duels {
+    /// The Spotlight's line: it shows the refusal or the answer itself, so nothing is said at the window's foot, and a line
+    /// that was made is kept in its history.
+    pub(super) fn run_quietly(&mut self, app: &App, text: &str) -> Ran {
+        let ran = self.run_line(app, text);
+        self.problem = None;
+        if ran.ok() {
+            self.remember_line(text);
+        }
+        ran
+    }
+
     /// `run(text)`.
     pub fn run_line(&mut self, app: &App, text: &str) -> Ran {
         let Some(g) = self.shown() else { return Ran::Refused("No duel".into()) };
@@ -71,9 +83,13 @@ impl Duels {
                 }
             }
             Parsed::Many { parts, lines } => self.many(app, &parts, &lines),
-            Parsed::Shortcut { .. } => {
-                self.later = Some(super::SHORTCUTS);
-                Ran::Chrome
+            // A Shortcut with its answers on the line: made, or the window asks for the first it does not give.
+            Parsed::Shortcut { ask, .. } => {
+                if self.ask(app, ShortcutAsking::new(ask, bottom)) {
+                    Ran::Moved
+                } else {
+                    self.refused()
+                }
             }
             Parsed::Ruling { code, card, text } => {
                 let r = self.keep_ruling(code, card, &text);
@@ -142,7 +158,7 @@ impl Duels {
     /// the steps made stay made, and what is left is the line still to make.
     fn many(&mut self, app: &App, parts: &[Moves], lines: &[String]) -> Ran {
         let bottom = Some(self.bottom);
-        if let Some(at) = self.insert_after.filter(|_| !self.networked()) {
+        if let Some(at) = self.insert_after.filter(|_| !self.networked() && !self.plays_out()) {
             let flat: Vec<DuelAction> = parts.iter().flat_map(|p| p.actions.iter().cloned()).collect();
             if flat.iter().any(|a| !a.social()) {
                 self.insert_after = None;
