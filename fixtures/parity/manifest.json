@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"31fde89c8bdfe458e106e8d071af215ad2b5b590","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"5736097215015bb50521f1f85258eb1e01581f6d","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -117,7 +117,7 @@
 "duel-brief":{"file":"duel-brief.json","kotlin":"DuelBrief.describe, priority, facts, since, aisOwn, turnLines; DuelPosition.of; AiCue.primary; AiTable.refusal; DuelGuide.block, entries, cut; HouseRulingBook.about","cases":94,"sha256":"5dac91b72c93220792e42d8da203ef6902760b0a71ef18c586f41a3f5475dd89"},
 "duel-codec":{"file":"duel-codec.json","kotlin":"DuelCodec.decode and encode (DuelRecord, DuelEntry, LenientAction), DuelAction.serializer() and DuelState.serializer() under DuelCodec.json","cases":2860,"sha256":"4842c1f5353cc50f458781d4ba8f32f112d857dd720def0f39929c89c8f4c111"},
 "duel-combos":{"file":"duel-combos.json","kotlin":"ComboRecorder.steps, knew, command, needs; ComboRunner.redacted, reach","cases":39,"sha256":"dad4876cf05b282a5a820cbde38a62cd29c2aa659218302f19c0470bbbb04e68"},
-"duel-command":{"file":"duel-command.json","kotlin":"DuelCommand.parse, clean, queryOf, touchedBy","cases":51,"sha256":"c7cd2a20c686fcc954cb00b97b8308607fc23619384fc7ed00e8dd87bcb2f385"},
+"duel-command":{"file":"duel-command.json","kotlin":"DuelCommand.parse, clean, queryOf, touchedBy","cases":51,"sha256":"64732619157b4194dd3f3262a79c6c7812000dcd4a3a607e22378f96351f563b"},
 "duel-complete":{"file":"duel-complete.json","kotlin":"DuelComplete.suggest, apply, reach","cases":28,"sha256":"68a5c73ecd8dcbd0f9aaa948fd00130b22f580f57564440879b8fb22b3e2fd7d"},
 "duel-dice":{"file":"duel-dice.json","kotlin":"DiceSim.run (a throw; one shape on its own), Run.at, rest and duration, upOf, flatten, footprint, overlap; V3 and Quat","cases":5,"sha256":"67e48e722914ccb85be13b1303fc1d098bb55f0d8712141b7df95937b26aeb82"},
 "duel-dice-stage":{"file":"duel-dice-stage.json","kotlin":"DiceStage: arena, home, Home onDie, onCoin, target, over and coinRadius, shown, unshown, toTable, dirToTable, under, velocity, project, faces, eye","cases":3,"sha256":"24241eaa9f6457638ef921e0d93b806a4a9038e8c54396e0f41f69d73d79a455"},
