@@ -206,10 +206,10 @@ fn files_read_again_after_a_sync_are_put_together_with_what_is_held() {
 fn what_is_kept_while_the_files_are_read_again_stands() {
     let mut w = desk();
     starters(&mut w);
-    on(&mut w, |m, app, _| {
-        m.reload(app);
-        assert!(m.save_preset("Mine") && m.put_set(&StressSet::new(vec![WARD])));
-    });
+    on(&mut w, |m, app, _| m.reload(app));
+    // They are read, and nobody has taken them in yet.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(on(&mut w, |m, _, _| m.save_preset("Mine") && m.put_set(&StressSet::new(vec![WARD]))));
     until(&mut w, "the files", |w| !mapper(w).is_reading());
     let here = |w: &Window| (mapper(w).presets().presets.len(), mapper(w).suite().sets.len());
     assert_eq!(here(&w), (1, 1), "what was read before them does not take their place");
@@ -221,7 +221,15 @@ fn what_is_kept_while_the_files_are_read_again_stands() {
     on(&mut w, |m, app, _| m.reload(app));
     over_with(&mut w);
     until(&mut w, "theirs", |w| here(w) == (2, 1));
-    assert_eq!(mapper(&w).side().run.as_ref().map(|r| r.hands), Some(5), "and the run's own stands");
+    let counted = |w: &Window| mapper(w).side().run.as_ref().map(|r| r.hands);
+    assert_eq!(counted(&w), Some(5), "and the run's own stands");
+    starters(&mut w);
+    assert_eq!(counted(&w), Some(5), "as it does over the starters mapped again");
+    // One that came and does not read is left, whatever is held here.
+    std::fs::write(folder(&w).join(FIRST), "not a library").expect("written");
+    on(&mut w, |m, app, _| m.reload(app));
+    until(&mut w, "the files", |w| !mapper(w).is_reading());
+    assert_eq!((kept(&w, FIRST).as_str(), &*mapper(&w).side().unreadable), ("not a library", &[FIRST.to_string()][..]));
 }
 
 #[test]

@@ -367,6 +367,14 @@ fn a_board_and_a_result_stay_with_the_deck_they_were_made_for() {
     app(&mut w).with(|g: &mut GoldfishRuns, app| g.keep(app));
     until(&mut w, "nothing being written", |w| !runs(w).filing());
     assert!(!file(&w).exists());
+    // Nor does a run of it that was under way put a result on show.
+    let mut w = tall(Some(&with(&scout())));
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(2_000));
+    w.settled();
+    w.click("goldfish:run");
+    assert!(runs(&w).running().is_some());
+    library::delete(app(&mut w), DECK).expect("deleted");
+    assert!(runs(&w).running().is_none());
 }
 
 /// What a press asks for twice is done once, and a board deleted is no longer the one a run uses.

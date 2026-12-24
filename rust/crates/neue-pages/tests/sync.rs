@@ -18,6 +18,7 @@ use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::effects::Effects;
 use neue_pages::library;
 use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
@@ -730,6 +731,7 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     phone.app().builder.deck_id = Some("d1".into());
     phone.app().with(|m: &mut Mappers, app| m.open(app, Some("d1")));
     phone.app().with(|p: &mut Puzzles, _| p.load());
+    phone.app().with(|_: &mut Effects, _| ());
     let waits = |phone: &mut Device, what: &str, done: &dyn Fn(&App) -> bool| {
         let until = Instant::now() + Duration::from_secs(30);
         while !done(phone.app()) {
@@ -745,6 +747,7 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
         ("effects/mapper/d1/presets.json", presets.as_str()),
         ("duel/puzzles/p1.json", "not a puzzle"),
         ("effects/goldfish/d1.json", r#"{"version":1,"deck":"d1"}"#),
+        ("effects/asked.json", "not what was asked"),
     ] {
         let at = desk.window.dir.path().join("data").join(file);
         std::fs::create_dir_all(at.parent().expect("its folder")).expect("made");
@@ -756,6 +759,7 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     }
     waits(&mut phone, "the presets", &|app| app.held::<Mappers>().is_some_and(|m| m.presets().by_id("p1").is_some()));
     assert_eq!(phone.app().held::<Puzzles>().map(|p| p.unreadable), Some(1));
+    waits(&mut phone, "the effects", &|app| app.held::<Effects>().is_some_and(|e| !e.shelf().unread.is_empty()));
 }
 
 /// The table's rulings, a world's file in the editor and the hands judged for a deck are read again when a sync puts others in
