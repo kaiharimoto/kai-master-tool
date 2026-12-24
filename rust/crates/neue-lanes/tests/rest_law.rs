@@ -12,6 +12,10 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
+    ("neue-pages/src/chessy/petting.rs", "her room while somebody is there; else a line half typed, what flies or a press"),
+    ("neue-pages/src/chessy/stage.rs", "her copies', her room's and the takeover's, none of them hidden"),
+    ("neue-pages/src/chessy/takeover.rs", "a film the person started, to its end; then her face while somebody is there"),
     ("neue-pages/src/desk.rs", "a press until it is a hold"),
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
