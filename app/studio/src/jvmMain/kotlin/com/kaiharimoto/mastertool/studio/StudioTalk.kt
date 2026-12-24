@@ -4,10 +4,14 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.ai.Question
+import com.kaiharimoto.neue.ai.askTune
+import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.neue.ai.previewTuning
+import com.kaiharimoto.neue.platform.Platform
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -22,7 +26,11 @@ import java.io.File
  * `connection` and `session` as they are stored, `draft`, `todos`, `working` (what it is doing), `streaming`, `reasoning`,
  * `activity` (`name`, `summary`, `isError`), `queued`, `midRun`, `served` (the model that answered), `question`
  * (`question`, `options`, `multiple`, `cards` by passcode, `heard`), `confirm` (`title`, `detail`, `action`), `problem`
- * (`message`, `connection`), `notice`, and `open`: what is open over it, `context`, `quick` or `history`.
+ * (`message`, `connection`), `notice`, `files` (what the data folder holds, a text by its path, `<deck>` in either the id of
+ * the builder's deck, which `--save=true` gives it), `study` (what a study has done while it was watched: `calls`, each its
+ * `name`, `input`, `content`, `summary` and `isError`, and `thinking`), and `open`: what is open over it, `context`, `quick`, `history`,
+ * `about`, `teach:<mode>`, `demo:<scene>`,
+ * `watch`, `replays` or `crew`; and `ai`, more of Ai's settings as they are stored, over the connection's.
  */
 internal object StudioTalk {
     fun show(h: NeueHolders, file: File) {
@@ -30,6 +38,10 @@ internal object StudioTalk {
         val ai = h.ai
         val connection = talk["connection"]?.let { Json.decodeFromJsonElement(AiConnection.serializer(), it) }
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOfNotNull(connection), active = connection?.id)) }
+        talk["ai"]?.jsonObject?.let { more ->
+            val kept = Json.encodeToJsonElement(AiPrefs.serializer(), h.neue.prefs.ai).jsonObject
+            h.neue.update { it.copy(ai = Json.decodeFromJsonElement(AiPrefs.serializer(), JsonObject(kept + more))) }
+        }
         talk["session"]?.let { ai.preview(Json.decodeFromJsonElement(AiSession.serializer(), it)) }
         ai.todos = talk.words("todos")
         talk["question"]?.jsonObject?.let { q ->
@@ -49,10 +61,47 @@ internal object StudioTalk {
         if (queued.isNotEmpty() || served != null) ai.pretendQueued(queued, midRun = talk.word("midRun") != "false", answered = served)
         ai.notice = talk.word("notice")
         talk.word("draft")?.let { ai.draft = it }
-        when (talk.word("open")) {
+        val deck = h.builder.deckId.orEmpty()
+        talk["files"]?.jsonObject?.forEach { (path, text) ->
+            val file = File(Platform.dataDir, path.replace("<deck>", deck))
+            file.parentFile.mkdirs()
+            file.writeText(text.jsonPrimitive.content.replace("<deck>", deck))
+        }
+        // The courses the files say, read as the app reads them when it opens.
+        if (talk["files"]?.jsonObject?.keys?.any { it.startsWith("ai/courses/") } == true) ai.courses.reopen()
+        talk["study"]?.jsonObject?.let { study ->
+            val monitor = ai.courses.monitor
+            study["calls"]?.jsonArray.orEmpty().map { it.jsonObject }.forEach {
+                val name = it.word("name").orEmpty()
+                monitor.saw(
+                    Part.ToolUse("c", name, it["input"]?.jsonObject ?: JsonObject(emptyMap())),
+                    Part.ToolResult("c", name, it.word("content").orEmpty(), isError = it.yes("isError"), summary = it.word("summary").orEmpty()),
+                )
+            }
+            monitor.thought(study.word("thinking").orEmpty())
+        }
+        val open = talk.word("open")
+        val of = open?.substringAfter(':', "").orEmpty()
+        when (open?.substringBefore(':')) {
             "context" -> ai.contextOpen = true
             "quick" -> ai.quickOpen = true
             "history" -> ai.historyOpen = true
+            "about" -> ai.profileAsk = true
+            "watch" -> ai.courses.monitor.open = true
+            "replays" -> ai.replays.open = true
+            "crew" -> {
+                talk["proposal"]?.jsonObject?.let { p ->
+                    ai.crewProposal = CrewProposal(p.word("brief").orEmpty(), p.word("preset").orEmpty(), p.word("minutes")?.toInt(), p.word("dollars")?.toDouble())
+                }
+                ai.crewStartOpen = true
+            }
+            "campaign" -> h.swarm.startDeck = deck
+            "journal" -> h.swarm.journalOpen = true
+            "teach" -> ai.askTune(of)
+            "demo" -> {
+                ai.demoStill = of.toInt()
+                ai.demoOpen = true
+            }
         }
     }
 

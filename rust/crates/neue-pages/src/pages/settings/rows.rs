@@ -24,7 +24,7 @@ use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
-use super::{ROW, Settings};
+use super::{ROW, Settings, swarm};
 use crate::desk::Outcome;
 use crate::parts::Writing;
 use crate::phone_preview::Viewport;
@@ -72,11 +72,11 @@ const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"
 const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
 
 /// A setting that is on or off: what it is called, and how it is read and written.
-struct Switch {
+pub(super) struct Switch {
     /// What its two words are called, each with `on` or `off` after it, and its whole row alone.
-    name: &'static str,
-    read: fn(&App) -> bool,
-    write: fn(&mut App, bool),
+    pub(super) name: &'static str,
+    pub(super) read: fn(&App) -> bool,
+    pub(super) write: fn(&mut App, bool),
 }
 
 const TILT: Switch = Switch {
@@ -105,7 +105,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, ZEN, MOTION];
+const SWITCHES: [Switch; 6] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -191,9 +191,9 @@ pub(super) struct Listed {
 }
 
 /// One topic being drawn.
-struct Sheet<'a> {
-    kit: &'a Kit,
-    app: &'a App,
+pub(super) struct Sheet<'a> {
+    pub(super) kit: &'a Kit,
+    pub(super) app: &'a App,
     /// How wide the settings are, in pixels.
     width: i32,
     rows: Vec<Node>,
@@ -246,7 +246,7 @@ fn percent(scale: f32) -> String {
 }
 
 impl Sheet<'_> {
-    fn px(&self, dp: f32) -> i32 {
+    pub(super) fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
     }
 
@@ -256,7 +256,7 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
+    pub(super) fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
         self.noted(label, (help, None), whole, control);
     }
 
@@ -300,7 +300,7 @@ impl Sheet<'_> {
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    fn not_here(&mut self, label: &str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -322,7 +322,7 @@ impl Sheet<'_> {
     }
 
     /// `On` and `Off`, each a press of its own (`Toggle`).
-    fn toggle(&self, switch: &Switch) -> Node {
+    pub(super) fn toggle(&self, switch: &Switch) -> Node {
         let on = (switch.read)(self.app);
         let ways =
             [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
@@ -334,7 +334,7 @@ impl Sheet<'_> {
     }
 
     /// An action called `name`, which cannot be pressed while `off`, for that reason.
-    fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+    pub(super) fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
         let style = ActionStyle { disabled: off.is_some(), ..style };
         self.kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
     }
@@ -594,10 +594,10 @@ impl Sheet<'_> {
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
     }
 
-    /// A topic whose part is not here at all: its settings by their names.
+    /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) {
+            if shows(self.app, topic, label) && !self.swarm(label) {
                 self.not_here(label, "");
             }
         }
@@ -695,7 +695,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
-            _ => return Outcome::default(),
+            name => return swarm::chose(app, name).unwrap_or_default(),
         }
     }
     Outcome::done()
@@ -730,6 +730,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    crate::ai::swarm::campaigns::reread(app);
 }
 
 #[cfg(test)]

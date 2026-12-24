@@ -1340,6 +1340,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // R7.8d, the documents Ai keeps.
     ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
     ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
+    // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.11, Material's motion.
     (
         "look/material/cadence.rs",
@@ -1478,12 +1484,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "install",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
-    // R6.7b, reaching a model and the web.
-    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
-    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),

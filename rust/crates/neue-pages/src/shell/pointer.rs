@@ -810,10 +810,7 @@ pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) 
     {
         return moved;
     }
-    // A dialog's own box that makes only what is in sight of it.
-    if list.starts_with("scroll:dialog:")
-        && let Some(Some(moved)) = app.with_dialog(|dialog, _| (After::Stays, dialog.scrolled(list, pixels)))
-    {
+    if let Some(moved) = app.with_dialog(|dialog, _| (After::Stays, dialog.moves(list, pixels))).flatten() {
         return moved;
     }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };

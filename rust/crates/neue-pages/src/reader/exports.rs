@@ -275,7 +275,7 @@ impl Making {
         with(BookMarks {
             card: Some(&name),
             deck: Some(&deck),
-            terms: false,
+            terms: true,
             frame: Some(&frame),
             stats: Some(&stats),
             refs: None,

@@ -104,17 +104,13 @@ fn first_setup(kit: &Kit, app: &App, window: (i32, i32)) -> Option<Node> {
     crate::ai::hands::setting_up(app).then(|| crate::ai::setup::whole(kit, app, window))
 }
 
-/// What of Ai's stands over the page `on`: the whole panel on a phone, and a card an answer names, opened over whatever page is
-/// on show.
-fn ai_over(kit: &Kit, app: &App, on: PageId, window: (i32, i32)) -> Vec<Node> {
-    if !crate::ai::hands::open(app) {
-        return Vec::new();
-    }
-    let phone = app.builder.form.phone();
-    let place = panel::Place::Phone { builder: on == PageId::Builder };
-    let panel = phone.then(|| panel::draw(kit, app, window, place));
-    let card = (phone || on != PageId::Builder).then(|| crate::viewer::draw(kit, app, window));
-    panel.into_iter().chain(card.into_iter().flatten()).collect()
+/// What stands over the page `on` while Ai is open: a phone's whole panel, and the card an answer names opened large, over
+/// whatever page is on show (the builder opens its own).
+fn ai_over(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
+    let (phone, builder) = (app.builder.form.phone(), on == PageId::Builder);
+    let panel = phone.then(|| panel::draw(kit, app, size, panel::Place::Phone { builder }));
+    let viewer = (phone || !builder).then(|| crate::viewer::draw(kit, app, size));
+    panel.into_iter().chain(viewer.flatten()).collect()
 }
 
 impl Shell {
@@ -311,8 +307,10 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        if ai {
+            layers.extend(ai_over(kit, app, page.id(), (width, height)));
+        }
         layers.extend(zen::over(kit, app));
-        layers.extend(ai_over(kit, app, page.id(), (width, height)));
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
@@ -401,6 +399,7 @@ impl Shell {
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // And so does an answer arrive.
                 outcome.redraw |= crate::ai::hands::hear(app);
+                outcome.redraw |= crate::ai::hands::plays(app, drawn, time);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -433,9 +432,9 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        crate::ai::hands::settle(app);
         let over = app.settle_dialogs(drawn);
-        self.shown_mut().settle(app, drawn) || caption || dressed || over
+        let panel = crate::ai::hands::settle(app);
+        self.shown_mut().settle(app, drawn) || caption || dressed || over || panel
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -452,6 +451,7 @@ impl Shell {
         [
             app.notes.next(app.builder.toast.as_ref()),
             page.wakes(app),
+            crate::ai::hands::wakes(app),
             ambient,
             dialog,
             menu,

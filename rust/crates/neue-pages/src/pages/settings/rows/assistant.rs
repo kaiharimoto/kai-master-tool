@@ -181,7 +181,7 @@ impl Sheet<'_> {
         let ai = &app.settings().ai;
         let name = &ai.name;
         if ai.enabled {
-            self.rows.push(crate::ai::marked(self.kit, name, NAMED));
+            self.rows.push(crate::ai::marked(self.kit, name, NAMED, false));
         }
         let help = if ai.enabled {
             let key = super::chord(DeskAction::AiPanel);
@@ -442,14 +442,7 @@ impl Sheet<'_> {
              writing beside a sleep, an exam or another swarm on that deck. What it writes is the same. Off, studies run as \
              before.",
         );
-        self.not_here(
-            "Heavy Swarm",
-            &format!(
-                "A standing study of a deck: units draft what {name} learns, the app's gates check it, and the advisor \
-                 keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing \
-                 of it runs."
-            ),
-        );
+        self.swarm("Heavy Swarm");
         if self.app.settings().ai.heavy_swarm {
             for label in [
                 "Study a line",
@@ -458,7 +451,7 @@ impl Sheet<'_> {
                 "Start when you log in",
                 "The advisor's journal",
             ] {
-                self.not_here(label, "");
+                self.swarm(label);
             }
         }
     }

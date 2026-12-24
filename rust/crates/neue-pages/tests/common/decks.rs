@@ -202,6 +202,13 @@ impl Shot {
         }
     }
 
+    /// Whether Ai's panel is all there is of a shot of it on a desk, with no dialog over it: the studio's note is there yet.
+    fn stands_open(&self) -> bool {
+        let file = self.arg("ai-step").and_then(|step| step.rsplit('/').next()).unwrap_or_default();
+        let text = fs::read_to_string(folder_of("ai").join(file)).unwrap_or_default();
+        self.arg("form").is_none() && !text.contains("\n \"open\":")
+    }
+
     /// What of the window is left out of how much of it differs, where Kotlin's own answer is not one to port.
     pub fn aside(&self) -> Vec<[i32; 4]> {
         match self.name.as_str() {
@@ -222,6 +229,8 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
+            "cover-material" => vec![[1700, 990, 1920, 1080]],
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.resting_dice(),
             _ => Vec::new(),
@@ -283,6 +292,12 @@ impl Shot {
         self.arg("studio").is_some()
     }
 
+    /// The first words judged, where all before them in the tree is of a page covered whole: on a phone the guide's reader
+    /// stands over the phone's builder, which is not the studio's yet (R7.11).
+    pub fn read_from(&self) -> Option<&'static str> {
+        (self.page == "reader" && self.says("touch", "true")).then_some("Close")
+    }
+
     /// The same without what `flag` puts over it.
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
@@ -299,9 +314,7 @@ impl Shot {
         let density = self.number("density", 1.0);
         let mut app =
             self.arg("scene").map_or_else(super::scene, |scene| super::scene_in(std::path::Path::new(&repo(scene))));
-        // The studio draws every page with Ai off but Ai's own.
-        app.update_settings(|s| s.ai.enabled = false);
-        app.take_unsaved();
+        super::with_ai_off(&mut app);
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
@@ -343,9 +356,10 @@ impl Shot {
                 self.arg("covers").map(|at| at.split(',').map(|at| main[at.parse::<usize>().expect("a place")].0));
             library::set_covers(&mut framed.app, &id, covers.map(Iterator::collect));
             framed.app.update_settings(|s| s.default_deck_id = Some(id));
-            // The studio says so, and what is opened over the page comes once the note has gone.
+            // The studio says so, and what is opened over the page comes once the note has gone; a dialog of Ai's too, but for
+            // the look that is put on after it is said.
             framed.app.builder.toast = None;
-            if self.arg("open").is_none() {
+            if self.arg("open").is_none() && (self.page != "ai" || self.arg("look").is_some() || self.stands_open()) {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }
@@ -464,6 +478,10 @@ impl Shot {
             lit(framed);
             last = Some((x + 1.0, y));
         }
+        if self.page == "reader" && self.arg("mouse").is_some() && self.name != "contents-phone" {
+            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in one.
+            framed.app.builder.toast = None;
+        }
         for step in self.arg("mouse").into_iter().flat_map(|steps| steps.split(';')) {
             let (button, at) = step.split_once('@').expect("left@x,y or right@x,y");
             let button = if button == "right" { Button::Secondary } else { Button::Primary };
@@ -477,7 +495,8 @@ impl Shot {
             lit(framed);
             last = Some((x, y));
         }
-        last
+        // A finger leaves no pointer behind it.
+        last.filter(|_| self.page != "reader" || !self.says("touch", "true"))
     }
 
     /// The web opened, the deck of it on the builder, and what its page and the siding editor show.
@@ -539,6 +558,7 @@ impl Shot {
             let demo = r#"{"id":"anthropic-demo","provider":"anthropic","label":"Anthropic","model":""}"#;
             s.ai.connections = vec![neue_core::kotlinx::constant(demo)];
             s.ai.active = Some("anthropic-demo".into());
+            s.ai.enabled = self.says("ai-off", "false");
         });
         if mode == "reader-empty" {
             page::open(&mut framed.app, Some(&deck));

@@ -86,6 +86,19 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),
     // A chart Ai writes in an answer, and an empty zone of a board it draws (`ChartMarks.kt`, `EmptyZone`, content).
     ("../neue-pages/src/ai/chart.rs", &["no boxes or lines"]),
+    // The decklists Test scores asks a model to read (`EvalPictures.kt`, content): pictures in the system's own faces, black
+    // and white in every look, as somebody's notes, post, phone or form would be.
+    (
+        "../neue-pages/src/ai/eval_pictures.rs",
+        &[
+            "no boxes or lines",
+            "no fills but the grounds",
+            "no colour but the tokens",
+            "one family",
+            "two weights",
+            "three sizes",
+        ],
+    ),
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),

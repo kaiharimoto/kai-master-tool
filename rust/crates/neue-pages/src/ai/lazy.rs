@@ -33,13 +33,35 @@ impl Lazy {
         true
     }
 
+    /// The same in a box no taller than its rows have need of (`weight(1f, fill = false)`).
+    pub fn fitted(
+        &self,
+        named: (&Kit, &str),
+        size: (i32, i32),
+        rows: (usize, i32),
+        row: impl Fn(usize) -> Node,
+    ) -> Node {
+        self.laid(named, size, rows, row, true)
+    }
+
     /// `count` rows, `between` pixels apart, in a box called `name` of `width` × `height` pixels.
     pub fn draw(
         &self,
         (kit, name): (&Kit, &str),
         (width, height): (i32, i32),
+        rows: (usize, i32),
+        row: impl Fn(usize) -> Node,
+    ) -> Node {
+        self.laid((kit, name), (width, height), rows, row, false)
+    }
+
+    fn laid(
+        &self,
+        (kit, name): (&Kit, &str),
+        (width, height): (i32, i32),
         (count, between): (usize, i32),
         row: impl Fn(usize) -> Node,
+        fits: bool,
     ) -> Node {
         let mut made: HashMap<usize, (Node, i32)> = HashMap::new();
         let within = Constraints { max_height: INFINITY, min_height: 0, ..Constraints::up_to(width, 0) };
@@ -95,10 +117,12 @@ impl Lazy {
         }
         let shown = rows.into_iter().filter_map(|i| Some(made.remove(&i)?.0));
         let shown = shown.map(|row| row.outside(vec![Modifier::WidthIn(0, width)])).collect();
+        // At its top and its end at once, all of them have room.
+        let tall = if fits && ended && (at, into) == (0, 0) { (y - between).min(height) } else { height };
         Node::place(places, shown).outside(vec![
             Modifier::Named(name.into()),
             Modifier::Width(width),
-            Modifier::Height(height.max(0)),
+            Modifier::Height(tall.max(0)),
             Modifier::ScrollClip(kit.px(crate::builder::SCROLL_REACH)),
         ])
     }

@@ -520,7 +520,7 @@ impl Dialog for Living {
         After::Closes
     }
 
-    fn scrolled(&mut self, list: &str, pixels: f32) -> Option<bool> {
+    fn moves(&mut self, list: &str, pixels: f32) -> Option<bool> {
         (list == LIST).then(|| self.list.scrolled(pixels))
     }
 

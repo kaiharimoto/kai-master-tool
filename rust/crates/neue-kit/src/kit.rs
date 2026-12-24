@@ -470,7 +470,9 @@ impl Kit {
         if let crate::layout::Kind::Text(words) = &mut words.kind {
             words.field = false;
         }
-        words
+        // Empty, it is a line of its role to the nearest pixel, where other words that say nothing let the half go.
+        let line = (tokens().types.text.line_height * self.sp()).round() as i32;
+        words.with(Modifier::HeightIn(line, INFINITY))
     }
 
     /// The same in another role: a name written where it stands, in the page's own voice.

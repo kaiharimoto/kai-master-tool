@@ -578,7 +578,7 @@ impl Dialog for Memory {
         self.writing.as_ref().map(|writing| writing.field.text())
     }
 
-    fn scrolled(&mut self, list: &str, pixels: f32) -> Option<bool> {
+    fn moves(&mut self, list: &str, pixels: f32) -> Option<bool> {
         match list {
             READING => Some(self.list.scrolled(pixels)),
             brain::ITEMS => self.brain.as_ref().map(|brain| brain.scrolled(pixels)),

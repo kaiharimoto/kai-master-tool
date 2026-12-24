@@ -10,6 +10,9 @@ use neue_core::model::card::CardId;
 
 use super::answer::CARD;
 use super::context::Context;
+use super::course::{self, Studies};
+use super::crew;
+use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
@@ -57,7 +60,10 @@ pub fn set_open(app: &mut App, wanted: bool) {
     app.update_settings(|s| s.ai.panel_open = wanted);
     app.with(|ai: &mut AiState, _| {
         ai.groups_shown = false;
-        ai.writing = wanted.then_some(Writing::Box);
+        ai.writing = None;
+        if wanted {
+            ai.writes();
+        }
         ai.come_back();
     });
 }
@@ -127,6 +133,16 @@ pub fn new_chat(app: &mut App) {
     if open(app) {
         app.with(|ai: &mut AiState, _| ai.new_chat());
     }
+}
+
+/// The builder's groups in the conversation's place while the panel is open (`showBuilderAiGroups`). Whether they came.
+pub fn show_groups(app: &mut App) -> bool {
+    if !open(app) || app.held::<AiState>().is_some_and(|ai| ai.groups_shown) {
+        return false;
+    }
+    app.with(|ai: &mut AiState, _| ai.groups_shown = true);
+    app.builder.column_out |= app.builder.frame().is_some_and(|frame| frame.budget.column_layer);
+    true
 }
 
 /// What fills the model's window, opened.
@@ -272,16 +288,32 @@ fn loud(name: Option<&str>) -> bool {
 }
 
 /// After the window is laid out: a reader who let go at the conversation's end is followed on from it.
-pub fn settle(app: &mut App) {
+///
+/// The courses kept are read when the panel is first on show. Whether that changes what is drawn.
+pub fn settle(app: &mut App) -> bool {
     setup::settle(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
+    let first = open(app) && app.held::<Studies>().is_none();
+    first && app.with(|studies: &mut Studies, _| studies.current.is_some())
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
-    app.held::<AiState>().is_some() && AiState::hear(app)
+    let campaigns = super::swarm::campaigns::hear(app);
+    let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    campaigns || run
+}
+
+/// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
+pub fn plays(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+    app.held::<AiState>().is_some() && open(app) && demo::plays(app, drawn, time)
+}
+
+/// When it next does; none while nothing plays, or the panel is put away.
+pub fn wakes(app: &App) -> Option<i64> {
+    demo::due(app).filter(|_| open(app))
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
@@ -526,12 +558,14 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::TEACH => tune::ask(app, None),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
+        panel::CREW => crew::start::open(app, None),
         panel::CONTEXT => open_context(app),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
         talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),
+        talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {
                 ai.groups_shown = name == panel::GROUPS;
@@ -553,6 +587,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
+        _ if demo::chose(app, name) || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);
@@ -577,14 +612,12 @@ fn delete(ai: &mut AiState, app: &mut App) {
 /// What of the panel's is another part's, and not here yet.
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
-        panel::CREW => "A swarm",
         panel::SEMINAR => "Recording a seminar",
         panel::FINISH => "Fine Tuning",
         panel::READ => "Reading a guide as it is written",
         panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
-        talk::DEMO => "Ai's show of what it can do",
         _ => return None,
     })
 }
@@ -620,6 +653,7 @@ fn choose_row(app: &mut App, at: usize) {
             "Context" => open_context(app),
             name if name.starts_with("Read ") && name.ends_with("memory") => look_into(app),
             "Teach this deck" => tune::ask(app, None),
+            "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },
@@ -636,7 +670,7 @@ impl AiState {
         } else {
             self.come_back();
             self.history_open = false;
-            self.writing = Some(Writing::Box);
+            self.writes();
         }
     }
 

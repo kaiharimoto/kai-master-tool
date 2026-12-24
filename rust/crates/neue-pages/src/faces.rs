@@ -176,6 +176,21 @@ pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
     image.make_raster_image(None, None).ok_or_else(|| format!("the picture of {passcode} has no pixels"))
 }
 
+/// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).
+pub(crate) fn whole_in(picture: &Image) -> Modifier {
+    let picture = picture.clone();
+    Modifier::Draw(Painter(Rc::new(move |canvas, at| {
+        let (wide, tall) = (picture.width().max(1) as f32, picture.height().max(1) as f32);
+        let times = (at.width as f32 / wide).min(at.height as f32 / tall);
+        let (width, height) = (wide * times, tall * times);
+        let left = at.x as f32 + (at.width as f32 - width) / 2.0;
+        let top = at.y as f32 + (at.height as f32 - height) / 2.0;
+        let dst = skia_safe::Rect::from_xywh(left, top, width, height);
+        let linear = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+        canvas.draw_image_rect_with_sampling_options(&picture, None, dst, linear, &Paint::default());
+    })))
+}
+
 impl Faces {
     /// No pictures.
     pub fn new() -> Self {

@@ -55,9 +55,14 @@ pub fn scene_in(dir: &std::path::Path) -> App {
 /// The same as the studio shoots it (`--ai-off=true`), but for the shots of Ai's own.
 pub fn studio_scene() -> App {
     let mut app = scene();
+    with_ai_off(&mut app);
+    app
+}
+
+/// Ai turned off in `app`, as the studio shoots it.
+pub fn with_ai_off(app: &mut App) {
     app.update_settings(|s| s.ai.enabled = false);
     app.take_unsaved();
-    app
 }
 
 pub fn kit() -> Kit {

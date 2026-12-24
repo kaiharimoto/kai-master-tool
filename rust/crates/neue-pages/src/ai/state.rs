@@ -21,6 +21,7 @@ use neue_core::kotlin;
 use neue_store::secrets::Secrets;
 
 use super::cards::Names;
+use super::demo::Demo;
 use super::directory::{Directory, Listed};
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
@@ -152,6 +153,8 @@ pub struct AiState {
     /// The checks and summaries opened, by their row.
     pub(super) opened: HashSet<usize>,
     pub(super) history_open: bool,
+    /// "What can you do?", while it plays in the conversation's place.
+    pub(super) demo: Option<Demo>,
     pub(super) directory: Directory,
     /// The conversations' lines as they were last read.
     pub(super) listed: Listed,
@@ -339,6 +342,7 @@ impl AiState {
         self.come.set(None);
         self.follow = Follow::default();
         self.place.set(None);
+        self.demo_again();
     }
 
     /// The connection's own model is asked before the queue is read (`queueMidRun`).
@@ -597,7 +601,7 @@ impl AiState {
         self.problem = None;
         self.show(None);
         self.history_open = false;
-        self.writing = Some(Writing::Box);
+        self.writes();
     }
 
     /// Whether the conversation teaches Ai something: a deck, the person, a guide or how to judge a hand (`tuning`).

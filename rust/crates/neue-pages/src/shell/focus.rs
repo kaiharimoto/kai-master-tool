@@ -130,7 +130,7 @@ impl Shell {
             self.focus.put(drawn.placed, name, true);
             return outcome;
         }
-        if !app.dialog_open() && self.field(app).is_some() {
+        if !app.dialog_open() && self.field(app).is_some() && !crate::ai::hands::lets_go(app) {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
         self.focus.put(drawn.placed, name, true);

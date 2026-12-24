@@ -1,10 +1,11 @@
 //! `Guide tools`, the reader's More (`BookReader.kt`): what can be done with a guide besides reading it.
 
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use super::chrome::sync_status;
 use super::exports::{self, Kind};
 use super::item::OPEN;
 use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
@@ -74,7 +75,7 @@ impl Dialog for Tools {
         let opens = ActionStyle { opens: true, ..plain };
         let act = |words: &str, name: &str, style| kit.action(words, style).pressing(Press::new(name));
         let group = |title: &str, words: Vec<Node>| {
-            let line = Node::flow(0, Along::At(Bias::START), 0, words).with(Modifier::FillMaxWidth);
+            let line = Node::flow_plain(0, 0, words).with(Modifier::FillMaxWidth);
             Node::column(0, Bias::START, vec![kit.label(title, true), line])
         };
         let mut writing = Vec::new();
@@ -103,10 +104,11 @@ impl Dialog for Tools {
             let primary = ActionStyle { primary: true, disabled: opening, ..plain };
             let open = Press::new(OPEN).unless(opening, None);
             let open = kit.action(if opening { "Opening\u{2026}" } else { "Open guide" }, primary).pressing(open);
-            column.push(group(
-                "Cover",
-                vec![open, act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)],
-            ));
+            // `CoverActions`, whose words stand apart and begin at the line's start.
+            let cover = [open, act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)];
+            let cover = cover.map(|word| word.outside(vec![kit.flush_start()]));
+            let cover = Node::flow_plain(kit.px(16.0), 0, cover.into());
+            column.push(Node::column(0, Bias::START, vec![kit.label("Cover", true), cover]));
             let making = exports::making(app);
             let called = Kind::ALL.iter().find(|(kind, ..)| Some(*kind) == making).map(|(_, words, _)| *words);
             let why = called.map(|words| format!("Preparing {words}"));
@@ -124,7 +126,7 @@ impl Dialog for Tools {
             }
             column.push(group(if self.compact { "Export and publish" } else { "Export" }, export));
         }
-        column.push(kit.words(SYNC, false, true));
+        column.push(sync_status(kit));
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, column).with(Modifier::FillMaxWidth))
     }
 

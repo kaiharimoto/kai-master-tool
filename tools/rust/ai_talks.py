@@ -216,6 +216,128 @@ PROPOSAL = {
     "at": AT,
 }
 
+def chapter(n, state="NOTED", **more):
+    return {
+        "n": n,
+        "title": f"Lanterns, part {n}",
+        "url": f"https://guides.example.com/lanterns/{n}",
+        "kind": "TEXT",
+        "state": state,
+        "words": 900,
+        "scanned": True,
+        "depth": 2,
+        "videoChecked": True,
+        "saved": state != "PENDING",
+        "pictures": 2 if state != "PENDING" else 0,
+        **more,
+    }
+
+
+def replay(n, state="NOTED", **more):
+    who = [("Robin", "Sasha"), ("Robin", "Noor"), ("Sasha", "Robin")][n % 3]
+    return {
+        "n": n,
+        "url": f"https://www.duelingbook.com/replay?id=100-{n:04}",
+        "chapter": n,
+        "state": state,
+        "players": " vs ".join(who),
+        "games": 2,
+        "depth": 2,
+        **more,
+    }
+
+
+def play(what, who, words=None):
+    out = {"play": what, "username": who}
+    if words:
+        out["log"] = {"public_log": words}
+    return out
+
+
+def record(one, two):
+    """A replay as DuelingBook sends one, of two games."""
+    first = [
+        play("Enter M1", one),
+        play("Normal Summon", one, 'Normal Summoned "Made-up Lantern"'),
+        play("Activate", one, 'Activated "Made-up Kettle"'),
+        {"play": "Duel message", "username": two, "message": "Nothing on that."},
+        play("End turn", one),
+        play("Enter DP", two),
+        play("Draw card", two, "Drew a card"),
+        play("Enter M1", two),
+        play("Special Summon", two, 'Special Summoned "Made-up Heron"'),
+        play("End turn", two),
+        play("Enter DP", one),
+        play("Activate", one, 'Activated "Made-up Kettle"'),
+        play("Admit defeat", two, f"{two} admitted defeat"),
+    ]
+    second = [play("Begin next duel", two), {**play("Duel message", two), "message": "One more."}, play("Enter M1", two),
+              play("Set", two, "Set a card"), play("End turn", two)]
+    return json.dumps({"player1": {"username": one}, "player2": {"username": two}, "plays": first + second})
+
+
+def course(of="lanterns", **more):
+    """A course's files: its document, its replays as they were sent, its notes, and its exam's sittings."""
+    document = {
+        "id": of,
+        "start": "https://guides.example.com/lanterns",
+        "title": "Lanterns from the beginning",
+        "author": "Robin",
+        "deckId": "<deck>",
+        "deckName": "deck",
+        "listed": True,
+        "createdAt": AT,
+        "updatedAt": AT,
+        "chapters": [chapter(1), chapter(2, hasVideo=True), chapter(3, "READ"), chapter(4, "PENDING")],
+        "replays": [replay(1), replay(2, "READ", exam=True), replay(3, "PENDING")],
+        "examDrawn": True,
+        "state": "PAUSED",
+        **more,
+    }
+    files = {f"ai/courses/{of}/course.json": json.dumps(document)}
+    for n, (one, two) in ((1, ("Robin", "Noor")), (2, ("Sasha", "Robin"))):
+        files[f"ai/courses/{of}/replays/{n}.json"] = record(one, two)
+    files[f"ai/courses/{of}/replay-notes/1.md"] = "- Robin holds the kettle until the heron is out."
+    return files
+
+
+def sat(control, right):
+    answers = [
+        {"id": f"2.1.{n + 1}", "replay": 2, "game": 1, "turn": n + 1, "target": ["Made-up Lantern"],
+         "answer": ["Made-up Lantern" if n < right else "Made-up Heron"], "first": n < right,
+         "recall": 1.0 if n < right else 0.0, "precision": 1.0 if n < right else 0.0}
+        for n in range(12)
+    ]
+    return {"at": AT, "deckId": "<deck>", "course": "lanterns", "model": "paper-lamp-2", "effort": "high",
+            "playbook": 0 if control else 24, "answers": answers, "version": 2, "control": control}
+
+
+STUDY = {
+    "calls": [
+        {"name": "course_read", "input": {"chapter": 3}, "summary": "Read chapter 3: Lanterns, part 3",
+         "content": '<outside source="guides.example.com">\n## \u00a71 Going first\nOpen on [[Made-up Lantern]] alone, and keep the kettle for their turn.\n\n## \u00a72 Going second\nThe heron first, whatever is set.\n</outside>'},
+        {"name": "course_notes", "input": {"chapter": 3, "notes": "- Open on one lantern (ch. 3 \u00a71).\n- Keep the kettle for their turn."}, "content": "Kept."},
+        {"name": "playbook_write", "content": "Kept.", "input": {"op": "add", "entries": [{
+            "kind": "line", "title": "One lantern", "needs": ["Made-up Lantern"], "end_board": "Made-up Heron, one card set",
+            "steps": [{"card": "Made-up Lantern", "action": "Normal Summon", "result": "add Made-up Kettle"}, {"card": "Made-up Kettle", "action": "Set"}]}]}},
+        {"name": "playbook_write", "input": {"op": "add"}, "content": "Not kept: a line needs its steps.", "isError": True},
+        {"name": "memory", "input": {"scope": "guide", "action": "add", "text": "Goals: Resolve the kettle on their turn."}, "content": "Kept."},
+    ],
+    "thinking": "The kettle is kept back in both games, so it is a choice and not a habit. The third part says why; the replays show when.",
+}
+
+def decided(n, outcome, title, **more):
+    return {"n": n, "at": AT + n * 60_000, "campaign": "made-up", "draft": f"d{n}", "title": title, "outcome": outcome, **more}
+
+
+DECIDED = [
+    decided(1, "KEPT", "One lantern opens the whole board", sure=4, sameModel=True, reasons=["The line runs to its end.", "It is new."]),
+    decided(2, "UNDONE", "Always open on the bell", sure=2, outside=["a page"], reasons=["It says what an entry says already."]),
+    decided(3, "HELD", "The kettle after the lantern, when the first is answered and there is still a card left in the hand to go on with",
+            by={"person": "desk"}, why="Not sure of this one."),
+    decided(4, "REFUSED", "A line with a card the deck does not hold", reasons=["The deck holds no Tin Whistle."], by={"gate": "G2"}),
+]
+
 TALKS = {
     "words": talk(user("What does the deck want?"), said(WORDS)),
     "tables": talk(user("Compare them, and the matchups."), said(TABLES)),
@@ -290,6 +412,76 @@ TALKS = {
     ),
     "empty": {"connection": CONNECTION},
     "quick": {"connection": CONNECTION, "open": "quick"},
+    "teach": {"connection": CONNECTION, "open": "teach:tune"},
+    "teach-study": {"connection": CONNECTION, "open": "teach:study"},
+    "teach-course": {"connection": CONNECTION, "open": "teach:course"},
+    "teach-refactor": {
+        "connection": CONNECTION,
+        "open": "teach:refactor",
+        "files": {"ai/guides/<deck>.md": "# How the deck plays\n\n- Goals: Open on one lantern.\n"},
+    },
+    "teach-seminar": {
+        "connection": CONNECTION,
+        "open": "teach:seminar",
+        "files": {
+            f"ai/seminars/<deck>/{name}.json": json.dumps(
+                {"version": 1, "id": name, "deck": "<deck>", "deckName": "deck", "startedAt": at, "durationMs": long}
+            )
+            for name, at, long in (("s-1", AT, 3_725_000), ("s-2", AT - 86_400_000, 754_000))
+        },
+    },
+    "course": {
+        "connection": CONNECTION,
+        "files": {**course(), "ai/exams/<deck>.json": json.dumps([sat(False, 9), sat(True, 4)])},
+    },
+    "course-more": {
+        "connection": CONNECTION,
+        "files": course(state="DONE", chapters=[chapter(1), chapter(2, depth=1)], distilled=True, consolidated=True),
+    },
+    "course-login": {
+        "connection": CONNECTION,
+        "files": course(note="Waiting for you to log in to the course, then Begin.", listed=False, chapters=[], replays=[]),
+    },
+    "course-watch": {"connection": CONNECTION, "files": course(), "study": STUDY, "open": "watch"},
+    "replays": {
+        "connection": CONNECTION,
+        "files": {
+            **course(),
+            "ai/replays/library.json": json.dumps([{
+                "id": "200-0001", "url": "https://www.duelingbook.com/replay?id=200-0001", "players": "Noor vs Sasha",
+                "games": 1, "addedAt": AT, "note": "locals"}]),
+        },
+        "open": "replays",
+    },
+    "crew": {"connection": CONNECTION, "open": "crew"},
+    "crew-proposed": {
+        "connection": CONNECTION,
+        "open": "crew",
+        "proposal": {"brief": "Read the three newest lantern lists and say what they share.", "preset": "study", "minutes": 45},
+        "files": {"ai/run/routes-seen.json": json.dumps({"study": {"scout": "paper-lamp-1", "worker": "paper-lamp-2"}})},
+        "ai": {
+            "connections": [CONNECTION, {**CONNECTION, "id": "second", "label": "Tin Lamp", "model": "tin-lamp-1"}],
+            "routes": {"preset": "custom", "roles": {"scout": {"model": "tin-lamp-mini", "effort": "low"}}},
+            "routeConnections": {"scout": "second"},
+        },
+    },
+    "campaign": {"connection": CONNECTION, "open": "campaign", "ai": {"heavySwarm": True}},
+    "campaign-two": {
+        "connection": CONNECTION,
+        "open": "campaign",
+        "ai": {
+            "heavySwarm": True,
+            "connections": [CONNECTION, {**CONNECTION, "id": "second", "label": "Tin Lamp", "provider": "openai", "model": "tin-lamp-1"}],
+        },
+    },
+    "journal": {
+        "connection": CONNECTION,
+        "open": "journal",
+        "ai": {"heavySwarm": True},
+        "files": {"ai/swarm/made-up/journal.jsonl": "".join(json.dumps(one) + "\n" for one in DECIDED)},
+    },
+    "journal-empty": {"connection": CONNECTION, "open": "journal", "ai": {"heavySwarm": True}},
+    "about": {"connection": CONNECTION, "open": "about"},
     "history": talk(user("What does the deck want?"), said("One card."), open="history"),
 }
 
@@ -298,15 +490,24 @@ PHONE = ["--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--
 LYING = ["--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]
 DARK = ["--theme=ink"]
 MATERIAL = ["--look=material", "--material-motion=false"]
+# The deck kept in the library, as a lesson of it needs.
+SAVED = ["--save=true"]
 TALL = ["--height=2200"]
 
 SHOTS = [
-    *[(name, name, []) for name in TALKS],
+    *[(name, name, SAVED if name.startswith(("teach", "course", "replays", "crew", "campaign", "journal")) else []) for name in TALKS],
     *[(f"{name}-tall", name, TALL) for name in ("words", "tables", "charts", "charts-more", "cards", "boards")],
     *[(f"{name}-dark", name, DARK) for name in ("words", "charts", "boards", "queue")],
     *[(f"{name}-material", name, MATERIAL) for name in ("cards", "charts", "asked")],
     *[(f"{name}-tablet", name, TABLET) for name in ("words", "cards", "asked", "queue")],
     *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered", "charts-more")],
+    *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("teach", "teach-course", "about")],
+    *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("course", "course-watch", "replays", "crew", "crew-proposed", "campaign-two", "journal")],
+    ("crew-tall", "crew", [*SAVED, *TALL]),
+    ("crew-proposed-tall", "crew-proposed", [*SAVED, *TALL]),
+    ("course-watch-dark", "course-watch", [*SAVED, *DARK]),
+    ("teach-seminar-dark", "teach-seminar", [*SAVED, *DARK]),
+    ("teach-material", "teach", [*SAVED, *MATERIAL]),
     *[(f"{name}-lying", name, LYING) for name in ("tables", "queue")],
 ]
 

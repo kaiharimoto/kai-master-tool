@@ -110,11 +110,6 @@ pub trait Dialog: Any {
         Node::space()
     }
 
-    /// A box of its own, `list`, moved `pixels` down; none for one the window moves.
-    fn scrolled(&mut self, _list: &str, _pixels: f32) -> Option<bool> {
-        None
-    }
-
     /// Whether its cards hear the pointer though a dialog is open.
     fn shows_cards(&self) -> bool {
         false
@@ -224,6 +219,12 @@ pub trait Dialog: Any {
     /// When what moves by itself on it next wants a tick: given only while somebody is there, as a page's is
     /// ([`super::Page::ambient`]). None while nothing does.
     fn ambient(&self, _app: &App) -> Option<i64> {
+        None
+    }
+
+    /// One of its own lists, of which only what is on show is laid out, moved `pixels` down. Whether it did; none for a list
+    /// that is not its own, or that the window scrolls.
+    fn moves(&mut self, _list: &str, _pixels: f32) -> Option<bool> {
         None
     }
 
