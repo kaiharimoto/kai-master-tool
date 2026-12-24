@@ -39,7 +39,7 @@ impl Group for Edits {
         let string = |key: &str| tool_spec::string(i, key);
         let strings = |key: &str| tool_spec::strings(i, key);
         // Every field a tool must have was asked for before it came here (`ToolArgs.problem`).
-        let must = |key: &str| string(key).ok_or_else(|| "null".to_string());
+        let must = |key: &str| super::must(i, key);
         let said: Said = match name {
             "show_in_pool" => Ok(show_in_pool(desk.app, i)),
             "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),

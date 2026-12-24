@@ -55,7 +55,8 @@ pub mod store;
 mod table;
 mod wiring;
 
-use duels::{Drawer, Duels};
+use duels::Drawer;
+pub(crate) use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::Scene;

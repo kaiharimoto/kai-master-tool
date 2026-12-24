@@ -8,11 +8,13 @@
   owes a page or an action. A group answers `Reply::Done`, `Threw`, `Asks` (with what goes on once the person has said) or
   `Waits` (asked again at each tick: long work goes through `work.rs`, whose waker ticks the window).
 - **For the panel** (R7.8b): put the conversation in `Host::talk` (`session`, `run_connection`, `own_loop`), show
-  `Host::asking()`, answer with `Host::say`; `talk.working`, `tool`, `found`, `activity`, `compact` and `renamed` are what the
-  tools tell it. So `Told::Asks` is made by whoever joins the run to the panel, from `Host::asking()`: `neue-ai`'s `Talk` has none.
+  `Host::asking()`, answer with `Host::say`; `talk.working`, `tool`, `found`, `activity`, `compact`, `renamed`,
+  `guide_filled` and `report` are what the tools tell it; `guide_start`, `served` and `desk_writes` are what it tells them. So `Told::Asks` is made by whoever joins the run to the panel, from `Host::asking()`: `neue-ai`'s `Talk` has none.
 - **To add a group**: a file with `impl Group`, one line in `Host::make`, its names out of `NOT_YET` (`tests/tools_law.rs`), its
   Kotlin files in `neue-lanes/tests/tools_pins.rs`, and its scenes: a `…ToolScenes.kt` beside `DeckToolScenes.kt`, a test in
-  `ToolsFixtureTest.kt`, `held("…")` in `tests/tools.rs`. What needs the network is given by `Host::join`.
+  `ToolsFixtureTest.kt`, `held("…")` in `tests/tools.rs`. What runs a model is given by `Host::join`, which goes first.
+- **The web** (`tools/outside.rs`): whoever opens the window hands over how a page is asked for, `tools::read_by(app, fetch)`, made of
+  `neue_ai::web::page` over `network`, whose own `search` nobody needs now. Until then a tool says that the network did not answer.
 - **Write the fixture** (about a minute, once built): `tools/rewrite/studio-setup.sh`, `tools/rewrite/maven.sh`, then
   `cd app && ANDROID_HOME=~/android-sdk NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun`.
   With `NEUE_TOOLS_WHOLE=<folder>` both sides write the long texts there, to be laid beside each other.
@@ -22,13 +24,16 @@
 | Group | State |
 | --- | --- |
 | The policy | done |
-| Decks, cards, the app, proposals (`AiDeckTools`) | done, but `run_instrument` (with the World), `context_status` and `compact` (with memory) |
+| Decks, cards, the app, proposals (`AiDeckTools`) | done, but `run_instrument` (with the World) |
 | Webs and siding (`AiWebs`) | done |
-| Memory, skills, sessions, recall, the guide (`AiMemoryTools`) | next |
-| The harness, the web, rulings, banlists, the meta (`AiHarness`, `AiBanlist`, `AiMeta`) | |
-| Prep, predictions, Shootout, the Mapper | |
-| Effects, the goldfish, training | |
-| The duel | |
+| Memory, skills, sessions, recall, the guide (`AiMemoryTools`), `context_status`, `compact` | done |
+| Numbers, plans and faces, the web, rulings, banlists (`AiHarness`, `AiBanlist`) | done, but `delegate`, `consult` and `watch_video`, which run a model |
+| The meta (`AiMeta`), with `PlayerPages` in the core (lane `player-pages`) | done |
+| Prep and predictions (`AiPrep`, `AiPredict`), and a deck's brain read (`tools/brain.rs`) | done |
+| Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
+| The Mapper | needs its page (R7.5): not a holder of it is here |
+| Effects, the goldfish, training | need the Effects app and the Mapper's page |
+| The duel | next |
 | Present | needs `core/present` merged |
 | The World and its apps | needs R7.6b |
 | The brain, code, sleep, learning, courses, seminars, usage, crews, schedules, a word to Claude, videos | |
@@ -39,7 +44,22 @@
 - `show_in_pool` keeps its facets with the search they came with (`BuilderState::pool_filter`): another search typed lets them go,
   until R7.13 brings the panel that shows and clears them.
 - A setting whose value does not fit is refused with Kotlin's own words; Kotlin passes on its JSON library's when they are short.
+- A page of the site's is given without the address it landed on, so a player whom the search sends straight to is found by the
+  name on their page, which is how the site writes that address.
+- What `:core` has and no lane asks is beside the tool that reads it, pinned whole (`tools/odds.rs`, `tools/past.rs`,
+  `tournaments.rs`), and held by the calls.
 - `library::delete` now takes everything Ai learned with a deck, by the button too, from `DeckLearning`'s one list.
+
+**Faults in Kotlin found on the way**
+- `Webs.remove` and `Webs.delete` delete decks without forgetting what Ai learned of them, as `delete_deck` does.
+- `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
+  another order each time (`side_coverage`, the Siding page).
+- `compact` says that the start will be summed up even where nothing can: a plan's own app, no conversation, no connection.
+- `drill` with `kind: mistake` reads the replays a moment before they are read from the disk (`loadReplays()` is not waited for),
+  so the first one after the app opens may say there are no mistakes to drill.
+- `BanlistPlan.stale` says a region's empty list is always due, so an app with none asks Yugipedia again at every check.
+- `shootout_rubric` reaches the rubric by `ai/../shootout/…`, which Linux and macOS cannot follow until there is an `ai` folder:
+  before Ai has kept anything the rubric reads as empty and writing it fails.
 
 **Left for others**: Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
@@ -47,4 +67,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (275 calls) and `tools_law` (10); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,053 calls) and `tools_law` (12); clippy on `neue-pages`.

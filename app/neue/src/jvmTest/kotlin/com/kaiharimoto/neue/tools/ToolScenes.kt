@@ -2,12 +2,14 @@ package com.kaiharimoto.neue.tools
 
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiSettings
+import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -16,6 +18,8 @@ import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import com.kaiharimoto.mastertool.core.remote.YgoProDeckDecks
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
@@ -24,10 +28,17 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.prep.withOpponentCards
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpStatusCode
 import java.io.File
 import java.security.MessageDigest
+import java.net.URLDecoder
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Collections
 import java.util.TreeMap
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +82,7 @@ class Kept(val id: String, val name: String, val deck: Deck, val extended: JsonO
 sealed interface By {
     data object Panel : By
     class Agent(val role: String, val crew: String = "conv-crew", val mode: String = AiSession.MODE_CHAT, val connection: AiConnection? = null) : By
-    class Study(val deck: String, val crew: Agent? = null) : By
+    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null) : By
     class Operator(val own: Boolean = true) : By
 }
 
@@ -96,11 +107,38 @@ class Scene(
     val banlists: List<BanlistDoc> = emptyList(),
     /** The profile the conversation's crew runs under. */
     val profile: RunProfile? = null,
+    /** A Fine Tuning run's room in the guide: how long it was, what may be added, and what that is called. */
+    val guideStart: Triple<Int, Int, String>? = null,
+    /** The connection that answered last, by its id, and the model it said it was. */
+    val served: Pair<String, String>? = null,
+    /** The web, a page an address: its status and what it says; any other is not found. With none, nothing answers. */
+    val web: Map<String, Pair<Int, String>>? = null,
+    /** Its days are counted from today ([inDays]), and written so: `<today+14>`. */
+    val near: Boolean = false,
+    /** The deck and the opponent that Shootout is open on. */
+    val shootout: Pair<String, String?>? = null,
     val calls: List<Call>,
 )
 
+/** The day [n] days from today, for a scene that is [Scene.near]. */
+internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
+
+/** [text]'s days near today said by how far they are, as they are written and as they are read. */
+private fun near(text: String): String = (-60..60).filter { it != 0 }.fold(text.replace(inDays(0), "<today>")) { said, n ->
+    val by = if (n > 0) "+$n" else "$n"
+    said.replace(inDays(n), "<today$by>").replace(Regex("\\b" + Regex.escape(Legality.readable(inDays(n)))), "<the day$by>")
+}
+
 /** A call's input, written plainly. */
 fun input(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject { pairs.forEach { (k, v) -> put(k, element(v)) } }
+
+/** Each of these tools asked with a list for every word it cannot do without. */
+internal fun misshapen(vararg tools: String): List<Call> = tools.map { tool ->
+    val schema = AiTools.named(tool)!!.schema
+    val kinds = schema["properties"] as JsonObject
+    val needs = (schema["required"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
+    Call(tool, input(*needs.map { it to if (((kinds[it] as JsonObject)["type"] as? JsonPrimitive)?.content == "string") listOf(1) else 1 }.toTypedArray()))
+}
 
 private fun element(v: Any?): JsonElement = when (v) {
     null -> JsonNull
@@ -113,13 +151,13 @@ private fun element(v: Any?): JsonElement = when (v) {
 }
 
 /** The texts of one scene made the same on every run and every machine. */
-private class Said(private val whole: File?) {
+private class Said(private val whole: File?, private val near: Boolean) {
     private val ids = LinkedHashMap<String, String>()
     private val today = LocalDate.now(ZoneOffset.UTC).toString()
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(named, "<ms>").replace(today, "<today>")
+        return MOMENT.replace(named, "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -132,7 +170,7 @@ private class Said(private val whole: File?) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -149,46 +187,86 @@ fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildSt
 private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val data = Platform.dataDir
-    WATCHED.forEach { File(data, it).deleteRecursively() }
+    (WATCHED + "banlists").forEach { File(data, it).deleteRecursively() }
     scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
     var at: Long? = null
-    val h = TestHolders.make(scope, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
+    val asked = Collections.synchronizedList(ArrayList<String>())
+    val pages = scene.web?.mapKeys { plainly(it.key) }
+    val web = pages?.let {
+        HttpClientFactory.create(MockEngine { request ->
+            val url = plainly(request.url.toString())
+            asked += url
+            val (status, body) = it[url] ?: (404 to "no such page")
+            respond(body, HttpStatusCode.fromValue(status))
+        })
+    }
+    val busy = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
+    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
         scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
         at = null
         preferences.saveWebs(scene.webs)
         preferences.savePrep(scene.prep)
         preferences.saveNeue(scene.settings)
     }
-    val said = Said(whole)
+    val said = Said(whole, scene.near)
     try {
         return runBlocking {
             withContext(Dispatchers.Main) {
+                // No region's lists are asked for from here: one that a scene was not given is held with nothing in it.
+                Format.entries.forEach { h.banlists.use(it, BanlistDoc(region = it, checked = 4_000_000_000_000L)) }
                 h.neue.update { scene.settings }
                 h.builder.onFormatChange(scene.format)
                 h.prep.load()
+                h.prep.stamp = { h.withOpponentCards(it) }
                 scene.open?.let(h.builder::load)
                 scene.banlists.forEach { h.banlists.use(it.region, it) }
                 h.builder.rules = h.legalityRules(h.neue.prefs, scene.format)
                 h.neue.go(scene.page)
                 h.ai.session = scene.session
                 h.ai.runConnection = scene.runConnection
+                h.ai.guideStart = scene.guideStart
+                // A page a second is asked for: this clock is two on each time it is looked at, so that nobody waits.
+                var looks = 0L
+                h.ai.tournaments = YgoProDeckDecks(web ?: busy, clock = { System.currentTimeMillis() + 2_000 * looks++ })
+                scene.served?.let { (on, model) -> served(h, Triple(on, "", model)) }
             }
             scene.profile?.let { profile(h, scene.session!!.id, it) }
+            // What the Duel page reads as it opens: the duel left in play, and the replays kept.
+            if ("duel/current.json" in scene.files) {
+                withContext(Dispatchers.Main) { h.duel.load() }
+                settle { h.duel.game != null }
+            }
+            val replays = scene.files.keys.count { it.startsWith("duel/replays/") }
+            if (replays > 0) {
+                withContext(Dispatchers.Main) { h.duel.loadReplays() }
+                settle { h.duel.replays.size == replays }
+            }
             settle { h.builder.deckId == scene.open && h.webs.library == scene.webs && h.prep.doc == scene.prep }
-            var before = state(h)
+            scene.shootout?.let { (deck, opponent) ->
+                suspend fun read(choose: () -> Unit) {
+                    withContext(Dispatchers.Main) { choose() }
+                    settle { !h.shootout.loading && (h.shootout.bench != null || h.shootout.problem != null) }
+                }
+                read { h.shootout.chooseDeck(deck) }
+                opponent?.let { read { h.shootout.chooseOpponent(it) } }
+            }
+            // At rest before the first call: the deck's groups come a moment after the deck.
+            var before = settled(h, emptyMap())
             val calls = scene.calls.map { call ->
-                val asked = ArrayList<JsonElement>()
-                val result = answered(h, call, asked)
+                val questions = ArrayList<JsonElement>()
+                asked.clear()
+                val result = answered(h, call, questions)
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
                     if (call.by != By.Panel) put("by", by(call.by))
-                    put("input", call.input)
+                    put("input", if (scene.near) Json.parseToJsonElement(near(call.input.toString())) else call.input)
                     if (call.says.isNotEmpty()) put("says", JsonArray(call.says.map(::element)))
                     put("content", said.element(result.content))
                     put("summary", said.element(result.summary))
                     if (result.isError) put("error", true)
-                    if (asked.isNotEmpty()) put("asked", JsonArray(asked.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
+                    if (asked.isNotEmpty()) put("web", element(asked.toList()))
+                    if (questions.isNotEmpty()) put("asked", JsonArray(questions.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
                     val changed = TreeMap<String, JsonElement>()
                     (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
                         changed[said.text(k)] = after[k]?.let(said::element) ?: JsonNull
@@ -198,12 +276,17 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 before = after
                 line.toString()
             }
-            "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene)},\"calls\":[\n${calls.joinToString(",\n")}\n]}"
+            // An empty list is asked for again, and a real one would be written down: a scene that reads one is given one.
+            check(File(data, "banlists").list().isNullOrEmpty()) { "${scene.name} read real banlists: give it made-up ones" }
+            "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene).toString().let { if (scene.near) near(it) else it }},\"calls\":[\n${calls.joinToString(",\n")}\n]}"
         }
     } finally {
         scope.cancel()
     }
 }
+
+/** An address without its escapes, which each side's library writes in its own way. */
+private fun plainly(url: String) = URLDecoder.decode(url, Charsets.UTF_8)
 
 private fun plain(said: Said, v: JsonElement): JsonElement = when {
     v is JsonPrimitive && v.isString -> said.element(v.content)
@@ -216,7 +299,7 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     val context = when (val by = call.by) {
         By.Panel -> EmptyCoroutineContext
         is By.Agent -> run(h, by)
-        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
+        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
         is By.Operator -> OperatorRun("here", if (by.own) id else "another")
     }
     val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
@@ -258,6 +341,10 @@ private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
     held[conversation] = profile
 }
 
+/** Which model answered: said by a run's own events, so put where they put it. */
+private fun served(h: NeueHolders, by: Triple<String, String, String>) =
+    h.ai.javaClass.methods.first { it.name.startsWith("setServed") }.invoke(h.ai, by)
+
 private suspend fun settle(done: () -> Boolean) = withTimeout(10_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
 
 /** The app once nothing moves in it any more. */
@@ -276,7 +363,7 @@ private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<St
 }
 
 /** The folders of the app's own that a tool may write in. A deck's versions are kept by the window, which is not here. */
-private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present")
+private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present", "field")
 
 /** Everything a tool may change, by what it is called. */
 private suspend fun state(h: NeueHolders): Map<String, String> {
@@ -348,6 +435,11 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     if (s.files.isNotEmpty()) put("files", JsonObject(s.files.mapValues { JsonPrimitive(it.value) }))
     if (s.banlists.isNotEmpty()) put("banlists", JsonArray(s.banlists.map { JsonPrimitive(json.encodeToString(BanlistDoc.serializer(), it)) }))
     s.profile?.let { put("profile", RunProfile.encode(it)) }
+    s.guideStart?.let { put("guideStart", element(it.toList())) }
+    s.web?.let { put("web", JsonObject(it.entries.associate { (url, page) -> plainly(url) to element(page.toList()) })) }
+    s.served?.let { put("served", element(it.toList())) }
+    if (s.near) put("near", true)
+    s.shootout?.let { put("shootout", element(it.toList())) }
 }
 
 private fun by(by: By): JsonObject = buildJsonObject {
@@ -357,7 +449,7 @@ private fun by(by: By): JsonObject = buildJsonObject {
             put("agent", by.role); put("crew", by.crew); put("mode", by.mode)
             by.connection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
         }
-        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) } }
+        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) } }
         is By.Operator -> put("operator", by.own)
     }
 }

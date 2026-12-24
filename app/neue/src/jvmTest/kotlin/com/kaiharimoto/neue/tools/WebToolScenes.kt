@@ -28,6 +28,9 @@ object WebToolScenes {
                 .withPlan(Turn.FIRST, SidePlan(codes(14, 14), codes(7, 7), "They clear the field."))
                 .withPlan(Turn.SECOND, SidePlan(codes(14), codes(4))),
             Matchup("m-named", "Somebody's Golems"),
+            // Sided going first alone, so that no two cards are moved against as much of the field: Kotlin tells those in an
+            // order of its own at each launch.
+            Matchup("m-tide", "Tide", "deck-tide").withPlan(Turn.FIRST, SidePlan(codes(14), codes(7))),
         ),
     )
     private val mine = Kept("deck-lanterns", "Lanterns", Deck(codes(1, 1, 1, 2, 2, 3, 4, 6, 6, 7, 14, 14, 14), codes(8, 9), codes(7, 7, 4)), SidingCodec.write(DeckToolScenes.grouped, siding), BEGAN)
@@ -38,7 +41,7 @@ object WebToolScenes {
 
     private val webs = WebLibrary(
         listOf(
-            DeckWeb("web-1", "The regional", "Twenty tables.", listOf(WebEntry("deck-lanterns", mine = true), WebEntry("deck-field", share = 20), WebEntry("deck-tide"), WebEntry("deck-gone", share = 5))),
+            DeckWeb("web-1", "The regional", "Twenty tables.", listOf(WebEntry("deck-lanterns", mine = true), WebEntry("deck-field", share = 20), WebEntry("deck-tide", share = 30), WebEntry("deck-gone", share = 5))),
             DeckWeb("web-2", "Empty"),
         ),
     )
@@ -122,5 +125,7 @@ object WebToolScenes {
             ),
     )
 
-    val scenes = listOf(reading, nothing, building, planning)
+    private val odd = Scene("words that are none", decks, "deck-lanterns", webs, settings = ai { it.copy(alwaysAllow = true) }, session = chat(), calls = misshapen("get_web", "get_siding", "create_web", "add_deck_to_web", "set_web_entry", "set_web_notes", "remove_from_web", "delete_web", "set_siding_plan"))
+
+    val scenes = listOf(odd, reading, nothing, building, planning)
 }

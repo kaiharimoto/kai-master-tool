@@ -29,7 +29,7 @@ use neue_store::decks::{self, StoredDeck};
 
 use super::policy::page_name;
 use super::{Answer, Desk, Group, Reply, units};
-use crate::banlists::{self, Banlists};
+use crate::banlists::{self, Banlists, Lists};
 use crate::builder::{BuilderState, Form};
 use crate::library::{self, of_entry};
 use crate::prep::{self, Prep};
@@ -341,32 +341,41 @@ pub(super) fn list_on(
     if !legality::is_date(day) {
         return then(app, Err(format!("as_of is a day, yyyy-MM-dd (it was \u{201c}{day}\u{201d}).")));
     }
-    let (day, mut then) = (day.to_string(), Some(then));
-    Reply::Waits(Box::new(move |app: &mut App| {
-        banlists::ask(app, region);
-        let Some(lists) = app.held::<Banlists>().and_then(|b| b.of(region)).cloned() else { return Poll::Pending };
-        let Some(then) = then.take() else { return Poll::Pending };
-        let problem = lists.problem.as_deref();
+    let day = day.to_string();
+    lists_of(app, region, move |app, lists| {
         let dated = match &lists.history {
-            None => {
-                let why = problem.unwrap_or_default();
-                let said = format!("The {} lists could not be read from Yugipedia. {why}", region.name());
-                Err(kotlin::trim(&said).to_string())
-            }
+            None => Err(unread(region, &lists)),
             Some(history) => match history.as_of(&day) {
                 None => Err(before(history, &day)),
                 Some(list) => {
                     let cards = &app.builder.cards;
                     let list = list.matched(&|name: &str| cards.by_name(name));
-                    Ok(Dated { list, note: problem.map(stale) })
+                    Ok(Dated { list, note: lists.problem.as_deref().map(stale) })
                 }
             },
         };
-        Poll::Ready(then(app, dated))
+        then(app, dated)
+    })
+}
+
+/// `h.banlists.ensure(region)`: the region's lists, read again first when that is due; then `then`.
+pub(super) fn lists_of(app: &mut App, region: Format, then: impl FnOnce(&mut App, Lists) -> Reply + 'static) -> Reply {
+    banlists::ask(app, region);
+    let mut then = Some(then);
+    Reply::Waits(Box::new(move |app: &mut App| {
+        banlists::ask(app, region);
+        let Some(lists) = app.held::<Banlists>().and_then(|b| b.of(region)).cloned() else { return Poll::Pending };
+        then.take().map_or(Poll::Pending, |then| Poll::Ready(then(app, lists)))
     }))
 }
 
-fn before(history: &neue_core::cards::banlists::BanlistHistory, day: &str) -> String {
+/// Why there are none.
+pub(super) fn unread(region: Format, lists: &Lists) -> String {
+    let why = lists.problem.as_deref().unwrap_or_default();
+    kotlin::trim(&format!("The {} lists could not be read from Yugipedia. {why}", region.name())).to_string()
+}
+
+pub(super) fn before(history: &neue_core::cards::banlists::BanlistHistory, day: &str) -> String {
     let region = history.region.name();
     let first = history.lists().first();
     let (title, start) = first.map(|l| (l.title.as_str(), l.start.as_str())).unwrap_or_default();
@@ -377,7 +386,7 @@ fn before(history: &neue_core::cards::banlists::BanlistHistory, day: &str) -> St
     )
 }
 
-fn stale(problem: &str) -> String {
+pub(super) fn stale(problem: &str) -> String {
     format!("(The lists could not be refreshed just now, so these are the ones kept: {problem})")
 }
 

@@ -293,6 +293,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
     LaneRunner { name: "duel-vocabulary", at_least: 5, answer: |i| effects::packed(duel_words::duel_vocabulary(i)) },
     LaneRunner { name: "duel-words", at_least: 32, answer: |i| effects::packed(duel_words::duel_log_words(i)) },
+    LaneRunner { name: "player-pages", at_least: 2, answer: field::player_pages },
     LaneRunner { name: "field-lists", at_least: 6, answer: field::field_lists },
     LaneRunner { name: "field-store", at_least: 6, answer: field::field_store },
     LaneRunner { name: "strategy-ratios", at_least: 68, answer: field::strategy_ratios },

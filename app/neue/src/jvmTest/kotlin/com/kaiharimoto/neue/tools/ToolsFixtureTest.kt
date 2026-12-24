@@ -36,6 +36,21 @@ class ToolsFixtureTest {
     @Test
     fun theWebsAndSiding() = held("webs") { play(DeckToolScenes.cards, WebToolScenes.scenes, whole) }
 
+    @Test
+    fun theMemoryAndTheGuide() = held("memory") { play(DeckToolScenes.cards, MemoryToolScenes.scenes, whole) }
+
+    @Test
+    fun theNumbersTheWebAndTheRules() = held("harness") { play(DeckToolScenes.cards, HarnessToolScenes.scenes, whole) }
+
+    @Test
+    fun theMeta() = held("meta") { play(DeckToolScenes.cards, MetaToolScenes.scenes, whole) }
+
+    @Test
+    fun thePreparationAndThePredictions() = held("prep") { play(DeckToolScenes.cards, PrepToolScenes.scenes, whole) }
+
+    @Test
+    fun theShootout() = held("shootout") { play(DeckToolScenes.cards, ShootoutToolScenes.scenes, whole) }
+
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
     }

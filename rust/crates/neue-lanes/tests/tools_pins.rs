@@ -33,6 +33,47 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
+    (
+        "tools::memory, tools::guide",
+        "AiMemoryTools.kt",
+        "d2a353ae47761878d5eeff0f724f17e407a0609c3e7b9e210eef7d66e6ad38a9",
+    ),
+    ("tools::files", "AiFiles.kt", "bc2052ec638fb2a5a8f986088540d6367ae34084f35cfd4614610b72908f8d03"),
+    (
+        "tools::memory (what is in reach)",
+        "AiMemoryRoom.kt",
+        "5341a54fc51da7d7d546fb9acea5a8f24cb104098ee74da8dc87edf1f50599d7",
+    ),
+    (
+        "tools::memory (how full it is)",
+        "AiContext.kt",
+        "59d38bef980259f7d60dbda902353c924726af5c6d18ed688fe4bd539edd5ebb",
+    ),
+    (
+        "tools::numbers, tools::rulings, tools::outside",
+        "AiHarness.kt",
+        "89cfd32602fa005641d33e1b846e0c94080c39102b215134c5976a9acc7d6192",
+    ),
+    (
+        "tools::banlist, tools::decks (list_on)",
+        "AiBanlist.kt",
+        "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56",
+    ),
+    ("tools::prep", "AiPrep.kt", "007a0eb01fa6ad065b5ab1e33e87f68e2d984d16addb537245ddda67dc5577d3"),
+    ("tools::predict", "AiPredict.kt", "0d7e10ecc55ec15dfbf340b7e0a72cc7cf213030a214230f89405ec0bbf545bc"),
+    ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    ("tools::meta", "AiMeta.kt", "5ccf03572864e3d2b59b4766784f9405f1df3e536b452e34ec971545eba800d3"),
+    (
+        "tools::past",
+        "core/ai/meta/FieldLegality.kt",
+        "0df6775fe8d49156a31774ffcd7c4f868ba29708cfec250b0b616013e6f7e7a5",
+    ),
+    (
+        "tournaments",
+        "core/remote/YgoProDeckDecks.kt",
+        "0c96b981d9d52ef61096076ff6b7806cebce8d6e139b1e694bfa608866a8a44b",
+    ),
+    ("tools::odds", "core/hand/CardSetOdds.kt", "125cf5deecae332d8f777361c86806d66ea5ff0e331274a363b04c6d41fd6c9d"),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),
     (
         "tools::edits (steps_refused) and tools::Law",
@@ -41,8 +82,12 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// `:core`'s, where a tool reads one that no lane asks.
+const CORE: &str = "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core";
+
 fn sum(file: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(AI).join(file);
+    let (folder, file) = file.strip_prefix("core/").map_or((AI, file), |file| (CORE, file));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(folder).join(file);
     let source = fs::read_to_string(&path).unwrap_or_else(|why| panic!("{file} cannot be read ({why})"));
     let code = |line: &&str| {
         !(line.is_empty()

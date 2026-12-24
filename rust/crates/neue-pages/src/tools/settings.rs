@@ -14,7 +14,7 @@ use neue_core::kotlin;
 use neue_core::stored::generated::NeuePreferences;
 
 use super::policy::page_name;
-use super::{Answer, Desk, Group, Reply, edits, files, units};
+use super::{Answer, Desk, Group, Reply, edits, files, must, units};
 use crate::rules;
 use crate::shell::{App, PageId};
 
@@ -26,7 +26,6 @@ pub(super) struct Settings;
 
 impl Group for Settings {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        let string = |key: &str| tool_spec::string(i, key).unwrap_or_default();
         Some(match name {
             "get_settings" => {
                 let app = &desk.app;
@@ -36,10 +35,10 @@ impl Group for Settings {
             }
             "set_setting" => {
                 let value = tool_spec::element(i, "value").cloned().unwrap_or(Element::Null);
-                set_setting(desk, string("key"), &value)
+                must(i, "key").map_or_else(Reply::Threw, |key| set_setting(desk, key, &value))
             }
-            "navigate" => navigate(desk.app, string("page")).into(),
-            "run_action" => run_action(desk, string("action")).into(),
+            "navigate" => must(i, "page").map(|page| navigate(desk.app, page)).into(),
+            "run_action" => must(i, "action").map(|action| run_action(desk, action)).into(),
             "ask_user" => ask_user(desk, i),
             _ => return None,
         })
@@ -229,7 +228,10 @@ fn rename(desk: &mut Desk<'_>, to: &str) {
 
 /// `askUser`.
 fn ask_user(desk: &mut Desk<'_>, i: &Object) -> Reply {
-    let question = tool_spec::string(i, "question").unwrap_or_default().to_string();
+    let question = match must(i, "question") {
+        Ok(question) => question.to_string(),
+        Err(why) => return Reply::Threw(why),
+    };
     let options = tool_spec::strings(i, "options");
     let multiple = tool_spec::bool(i, "multiple").unwrap_or(false);
     let index = &desk.app.builder.cards;

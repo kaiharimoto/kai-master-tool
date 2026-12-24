@@ -15,14 +15,27 @@ use crate::shell::App;
 /// Ai's folder.
 const FOLDER: &str = "ai";
 
-/// What a file of the app's own says; none when it is not there or does not read.
+/// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
 fn said(root: &DataRoot, path: &str) -> Option<String> {
-    String::from_utf8(root.read(path).ok()?).ok()
+    Some(String::from_utf8_lossy(&root.read(path).ok()?).into_owned())
 }
 
 /// `files.read(path)`.
 pub(super) fn read(app: &App, path: &str) -> Option<String> {
     said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"))
+}
+
+/// Whether a file of Ai's is there, read or not.
+pub(super) fn there(app: &App, path: &str) -> bool {
+    app.folder.as_ref().is_some_and(|root| root.size(&format!("{FOLDER}/{path}")).is_ok())
+}
+
+/// The files below a folder of Ai's, by their paths from it, in order.
+pub(super) fn names(app: &App, dir: &str) -> Vec<String> {
+    let dir = format!("{FOLDER}/{dir}/");
+    let Some(root) = &app.folder else { return Vec::new() };
+    let all = root.files(dir.trim_end_matches('/')).unwrap_or_default();
+    all.iter().filter_map(|path| path.strip_prefix(&dir).map(String::from)).collect()
 }
 
 /// A file outside Ai's folder, by its place in the app's own.
