@@ -20,7 +20,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Choice.row(choice, choices, ::serviceLabel, { v ->",
             "if (v == SyncPrefs.OFF) sync.turnOff()",
             "\"A folder another app keeps in sync: iCloud Drive, Dropbox, OneDrive, Google Drive or Syncthing.\",",
-            "prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.widthIn(max = 320.dp), maxLines = 1) }",
+            "prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.weight(1f, fill = false).widthIn(max = 320.dp), maxLines = 1) }",
             "Action(if (prefs.folder != null && prefs.service == SyncPrefs.FOLDER) \"Change\" else \"Choose folder\", { sync.chooseFolder() }, opens = true)",
             "SyncPrefs.WEBDAV -> WebDav(sync, row)",
             "else -> Cloud.of(choice)?.let { cloud -> CloudRow(sync, cloud, row) }",
