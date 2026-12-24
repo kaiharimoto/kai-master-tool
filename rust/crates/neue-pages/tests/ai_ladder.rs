@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::ai::window;
 use common::window::Window;
@@ -38,7 +38,8 @@ fn version(w: &Window, n: i32) -> SearchVersion {
 
 /// Waited for, the window hearing what came meanwhile.
 fn until(w: &mut Window, what: &str, is: impl Fn(&Window) -> bool) {
-    for _ in 0..60_000 {
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_mins(2) {
         w.settled();
         if is(w) {
             return;
@@ -157,8 +158,8 @@ fn a_ladder_that_cannot_be_read_is_never_played_over() {
     hands::open_scores(&mut w.hands.app);
     until(&mut w, "read", |w| w.has("ai:ladder:play"));
     press(&mut w, "ai:ladder:play");
+    until(&mut w, "said", |w| w.mentions("could not be read just now, so nothing was played"));
     until(&mut w, "over", |w| !is_running(w));
-    assert!(w.mentions("could not be read just now, so nothing was played"), "{:?}", w.said());
     assert_eq!(kept(&w, BOOK).as_deref(), Some("a newer ladder"));
     // Once it can be, it goes on, and no version takes the number of one it cannot read.
     put(&w, BOOK, &ladder_of::encode(&LadderBook::default()));

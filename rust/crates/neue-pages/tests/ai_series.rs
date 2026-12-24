@@ -5,7 +5,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::ai::window;
 use common::window::Window;
@@ -35,7 +35,8 @@ fn read(w: &Window, path: &str) -> Option<String> {
 }
 
 fn until(w: &mut Window, what: &str, is: impl Fn(&Window) -> bool) {
-    for _ in 0..24_000 {
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_secs(20) {
         w.settled();
         if is(w) {
             return;
@@ -75,7 +76,7 @@ fn desk(web: bool, checked: bool) -> Window {
     let check = format!(r#","check":{{"tool":"playbook_check","at":1,"deck":"{}"}}"#, print(&w));
     let check = if checked { check } else { String::new() };
     let line = format!(
-        r#"{{"id":"p1","kind":"line","title":"One line","needs":["{name}"],"steps":[{{"card":"{name}","action":"Normal Summon"}}]{check}}}"#
+        r#"{{"id":"p1","kind":"LINE","title":"One line","needs":["{name}"],"steps":[{{"card":"{name}","action":"Normal Summon"}}]{check}}}"#
     );
     put(&w, "ai/playbooks/deck-mine.json", &format!(r#"{{"deckId":"{MINE}","entries":[{line}]}}"#));
     w

@@ -495,7 +495,7 @@ mod tests {
     fn a_run_to_its_last_deal_is_judged_and_kept_with_the_deck_it_was_of() {
         let folder = neue_profile::DataRoot::scratch().expect("a folder");
         let root = folder.root().clone();
-        let line = r#"{"id":"p1","kind":"line","title":"One","needs":["Made-up 1"],"steps":[{"card":"Made-up 1","action":"Normal Summon"}],"check":{"tool":"playbook_check","at":1}}"#;
+        let line = r#"{"id":"p1","kind":"LINE","title":"One","needs":["Made-up 1"],"steps":[{"card":"Made-up 1","action":"Normal Summon"}],"check":{"tool":"playbook_check","at":1}}"#;
         let book = format!(r#"{{"deckId":"d","entries":[{line}]}}"#);
         let input = || Input {
             deck: "d".into(),
@@ -507,6 +507,8 @@ mod tests {
             version: neue_core::duel::search::search_version::v0(),
             clock: || 77,
         };
+        let (kit, pool) = crate::effects::kit(Some(&root), input().cards);
+        assert_eq!(input().lines(&kit, &pool).len(), 1, "the candidate has a line to read");
         for tries in 1..=2 {
             // One seed of the field in place of all of them.
             let plan = player_series::plan(&input().field, 1, tries, "itself").expect("a plan");

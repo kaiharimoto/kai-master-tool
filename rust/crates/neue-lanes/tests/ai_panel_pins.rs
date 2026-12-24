@@ -12,6 +12,42 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "ai::ladder",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/Ladders.kt",
+        &[
+            "problem = \"The ladder's games are there but could not be read just now, so nothing was played and they are as they were. Try again in a moment.\"",
+            "if (versions.none { it.ties == SearchVersions.CANONICAL }) {",
+            "val next = ValueTuning.next(versions, System.currentTimeMillis()) ?: break",
+            "while (File(versionsDir, SearchVersions.file(n)).exists()) n++",
+            "val judged = withContext(Dispatchers.Default) { LadderJudge.judge(book, versions, System.currentTimeMillis()) }",
+            "return \"Seed ${m.seed.n}: ${names[0]} against ${names[1]}\"",
+        ],
+    ),
+    (
+        "ai::playbook_series",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PlaybookSeries.kt",
+        &[
+            "if (field.isEmpty()) return \"The deck is in no web with other decks: the series plays against the web's field.\"",
+            "if (lines == 0) return \"No line of this deck's playbook is checked yet: there is nothing to order the search by.\"",
+            "val attempt = PlaybookSeriesRecord.next(record(deck), printNow(deck))",
+            "if (v == null) problem = \"Stopped before every deal was played: no verdict, and none is ever made from part of a run.\"",
+            "h.ai.files.write(path(deck), \"${v.words}\\n${p.words}\\n\")",
+            "const val GAMES_A_MATCH = 2.5",
+            "const val SECONDS_A_GAME = 7.0",
+        ],
+    ),
+    (
+        "neue_ai::crew_trial",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiCrewTrial.kt",
+        &[
+            "if (CrewTrial.tokens(scoutsSpent) > CrewTrial.BUDGET) {",
+            "val questions = ToolArgs.strings(call.input, \"questions\").filter { it.isNotBlank() }.take(CrewTrial.SCOUTS)",
+            "is AgentEvent.Round -> spent += e.usage",
+            "is AgentEvent.Failed -> said = \"(the scout failed: ${e.message})\"",
+            "return said.ifBlank { \"(the scout gave no report)\" } to spent",
+        ],
+    ),
+    (
         "ai::exams and neue_ai::exams",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiEval.kt",
         &[

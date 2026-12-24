@@ -271,7 +271,7 @@ fn plays_the_series(desk: &mut Desk) {
     prefs::save_webs(library, &web).expect("kept");
     desk.app().with(|webs: &mut Webs, app| *webs = Webs::make(app));
     let line = format!(
-        r#"{{"id":"p","kind":"line","title":"One","needs":["{name}"],"steps":[{{"card":"{name}"}}],"check":{{"tool":"playbook_check","at":1,"deck":"{print}"}}}}"#
+        r#"{{"id":"p","kind":"LINE","title":"One","needs":["{name}"],"steps":[{{"card":"{name}","action":"Normal Summon"}}],"check":{{"tool":"playbook_check","at":1,"deck":"{print}"}}}}"#
     );
     desk.root.create_dir("ai/playbooks").expect("a folder");
     let book = format!(r#"{{"deckId":"{mine}","entries":[{line}]}}"#);
