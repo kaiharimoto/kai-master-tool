@@ -30,6 +30,7 @@ mod shown;
 mod soak;
 mod study;
 mod system;
+mod times;
 mod versions;
 mod ways;
 mod zone;
@@ -146,6 +147,10 @@ struct App {
     /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
     /// pressed or not.
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    /// How long each press takes to be answered, where that is measured.
+    times: Option<times::Times>,
+    /// A frame was asked for since this was last put away.
+    owed: bool,
     /// Where the caret stood as the system's input method was last told of it; none while it is kept out.
     writes: Option<[i32; 4]>,
     /// Where the builder's cards come from.
@@ -211,6 +216,7 @@ impl App {
             && !self.full.waits(size_of(shown), Instant::now())
             && self.host.take_redraw()
         {
+            self.owed = true;
             shown.window.request_redraw();
         }
     }
@@ -270,14 +276,19 @@ impl App {
             // The last frame stays up; the next is drawn at the size the window is to have.
             return;
         }
+        let began = Instant::now();
         if !self.measure() || self.host.lay_out().is_none() {
             return;
         }
+        let laid_out = Instant::now();
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
         shown.present(size, |canvas| host.paint(canvas));
         crashes::drew();
+        if let Some(times) = &mut self.times {
+            times.drawn(began, laid_out, self.host.shell.on().title());
+        }
     }
 
     /// A file is held over the window, or no longer is.
@@ -536,6 +547,17 @@ impl App {
 
     /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(times) = &mut self.times {
+            times.begins(&event, self.host.shell.on().title());
+            self.owed = false;
+        }
+        self.hears(event_loop, id, event);
+        if let Some(times) = &mut self.times {
+            times.done(self.owed);
+        }
+    }
+
+    fn hears(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let keys = matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_));
         if self.shown.as_ref().is_some_and(|shown| shown.window.id() != id) && !keys {
             if let Some(slides) = self.slides.as_mut().filter(|slides| slides.is(id)) {
@@ -860,6 +882,8 @@ fn hosted(
         reader: None,
         proxy: proxy.clone(),
         worn: None,
+        times: times::Times::asked(),
+        owed: false,
         writes: None,
         source,
         host,

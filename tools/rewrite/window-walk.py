@@ -598,17 +598,21 @@ STEPS = [
 ]
 
 
-def walk(out, only):
+def reader_on():
+    """A screen reader said to be on, so that what it reads is there."""
     import gi
 
     gi.require_version("Atspi", "2.0")
     from gi.repository import Gio, GLib
 
-    # A screen reader is said to be on, so that what it reads is there.
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     for name in ["IsEnabled", "ScreenReaderEnabled"]:
         on = GLib.Variant("(ssv)", ("org.a11y.Status", name, GLib.Variant("b", True)))
         bus.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties", "Set", on, None, 0, -1, None)
+
+
+def walk(out, only):
+    reader_on()
     w, failed = Walk(out), []
     for n, step in enumerate(STEPS, 1):
         name = step.__name__.replace("_", "-")
@@ -641,6 +645,32 @@ def walk(out, only):
     return 1 if failed else 0
 
 
+def held(out, inside):
+    """`inside` run on a screen, a bus and a home of its own, all put away after it."""
+    if out.exists() and any(out.iterdir()):
+        sys.exit(f"{out} is not empty")
+    for folder in ["home", "run"]:
+        (out / folder).mkdir(parents=True, mode=0o700)
+    display = f":{90 + os.getpid() % 9}"
+    # A home, a run folder and a bus of its own: nothing of whoever runs it is read or written.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "DBUS_", "WAYLAND"))}
+    env |= dict(DISPLAY=display, HOME=str(out / "home"), XDG_RUNTIME_DIR=str(out / "run"), LANG="C.UTF-8")
+    env |= dict(XDG_CURRENT_DESKTOP="GTK", GTK_USE_PORTAL="0", NO_AT_BRIDGE="0")
+    quiet = dict(env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    size = f"{ROOM[0]}x{ROOM[1]}x24"
+    behind = [subprocess.Popen(["Xvfb", display, "-ac", "-screen", "0", size], **quiet)]
+    try:
+        time.sleep(1.5)
+        behind.append(subprocess.Popen(["openbox"], **quiet))
+        time.sleep(1)
+        bus = open(out / "bus.txt", "wb")
+        return subprocess.run(["dbus-run-session", "--", *map(str, inside)], env=env, stderr=bus).returncode
+    finally:
+        for one in reversed(behind):
+            one.send_signal(signal.SIGTERM)
+
+
+
 def main():
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--out", required=True, type=lambda p: pathlib.Path(p).resolve())
@@ -652,28 +682,7 @@ def main():
         return hands(said.hands)
     if said.inside:
         return walk(said.out, [s for s in said.only.split(",") if s])
-    if said.out.exists() and any(said.out.iterdir()):
-        sys.exit(f"{said.out} is not empty")
-    for folder in ["home", "run"]:
-        (said.out / folder).mkdir(parents=True, mode=0o700)
-    display = f":{90 + os.getpid() % 9}"
-    # A home, a run folder and a bus of its own: nothing of whoever runs it is read or written.
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "DBUS_", "WAYLAND"))}
-    env |= dict(DISPLAY=display, HOME=str(said.out / "home"), XDG_RUNTIME_DIR=str(said.out / "run"), LANG="C.UTF-8")
-    env |= dict(XDG_CURRENT_DESKTOP="GTK", GTK_USE_PORTAL="0", NO_AT_BRIDGE="0")
-    quiet = dict(env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    size = f"{ROOM[0]}x{ROOM[1]}x24"
-    held = [subprocess.Popen(["Xvfb", display, "-ac", "-screen", "0", size], **quiet)]
-    try:
-        time.sleep(1.5)
-        held.append(subprocess.Popen(["openbox"], **quiet))
-        time.sleep(1)
-        inside = [sys.executable, __file__, "--out", said.out, "--only", said.only, "--inside"]
-        bus = open(said.out / "bus.txt", "wb")
-        return subprocess.run(["dbus-run-session", "--", *map(str, inside)], env=env, stderr=bus).returncode
-    finally:
-        for one in reversed(held):
-            one.send_signal(signal.SIGTERM)
+    return held(said.out, [sys.executable, __file__, "--out", said.out, "--only", said.only, "--inside"])
 
 
 if __name__ == "__main__":
