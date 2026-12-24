@@ -11,8 +11,10 @@ use super::answer::CARD;
 use super::context::Context;
 use super::course::{self, Studies};
 use super::crew;
+use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::joined;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
 use super::panel;
@@ -87,7 +89,7 @@ pub fn set_up(app: &mut App, adding: bool) {
 pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
-        app.with(|ai: &mut AiState, _| ai.stop());
+        stops(app);
     }
     app.update_settings(|s| s.ai.enabled = on);
 }
@@ -130,6 +132,22 @@ pub fn back(app: &mut App) -> bool {
         set_open(app, false);
     }
     true
+}
+
+/// The person's Stop (`stop()`): the answer, and every agent of its conversation, whoever started them: nothing works on for
+/// an answer nobody waits for.
+pub fn stops(app: &mut App) {
+    let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    if let Some((engine, on)) = crews::engine(app).zip(on) {
+        engine.stop(&on);
+    }
+    app.with(|ai: &mut AiState, _| ai.stop());
+}
+
+/// `words` written in the box and sent, as the person's own.
+pub fn say(app: &mut App, words: &str) {
+    app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
+    AiState::submit(app);
 }
 
 /// A conversation begun afresh, in the panel.
@@ -353,7 +371,9 @@ pub fn hear(app: &mut App) -> bool {
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
-    campaigns || lab || run || courses || pictures
+    let crews = crews::hear(app);
+    let listed = super::crew::listed::hear(app);
+    listed || campaigns || lab || run || courses || pictures || crews
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -448,7 +468,7 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
         }
         (Writing::Box, "enter") => AiState::submit(app),
         (Writing::Box, "escape") if app.held::<AiState>().is_some_and(AiState::running) => {
-            app.with(|ai: &mut AiState, _| ai.stop());
+            stops(app);
         }
         (Writing::Own, "enter") => answer(app),
         (Writing::Setup(line), "enter") => setup::entered_key(app, line),
@@ -488,30 +508,33 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
 
 /// What was chosen and typed in answer to a question, given (`Answer`).
 fn answer(app: &mut App) {
-    app.with(|ai: &mut AiState, _| {
-        let Some(ask) = &ai.asks else { return };
-        let own = neue_core::kotlin::trim(ask.own.text());
-        let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
-        if !all.is_empty() {
-            let said = all.join("; ");
-            ai.answer(Answer::Said(said));
-        }
-    });
+    let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return };
+    let own = neue_core::kotlin::trim(ask.own.text());
+    let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
+    if !all.is_empty() {
+        let said = all.join("; ");
+        joined::answers(app, Answer::Said(said));
+    }
 }
 
 fn choose_option(app: &mut App, at: usize) {
-    app.with(|ai: &mut AiState, _| {
-        let Some(ask) = &mut ai.asks else { return };
-        let Asked::Question { options, multiple, .. } = &ask.what else { return };
-        let Some(option) = options.get(at).cloned() else { return };
+    let only = app.with(|ai: &mut AiState, _| {
+        let ask = ai.asks.as_mut()?;
+        let Asked::Question { options, multiple, .. } = &ask.what else { return None };
+        let option = options.get(at).cloned()?;
         if !*multiple {
-            ai.answer(Answer::Said(option));
-        } else if let Some(chosen) = ask.picked.iter().position(|of| *of == option) {
+            return Some(option);
+        }
+        if let Some(chosen) = ask.picked.iter().position(|of| *of == option) {
             ask.picked.remove(chosen);
         } else {
             ask.picked.push(option);
         }
+        None
     });
+    if let Some(option) = only {
+        joined::answers(app, Answer::Said(option));
+    }
 }
 
 /// A press on something of the panel's, by its name.
@@ -616,9 +639,9 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::READ => read_guide(app),
         panel::PICTURE => app.asked.push(Ask::ChoosePicture),
         panel::PHOTO => app.asked.push(Ask::TakePhoto),
-        panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
-        talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
-        talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
+        panel::STOP => stops(app),
+        talk::YES => joined::answers(app, Answer::Confirmed(true)),
+        talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),
         talk::DEMO => demo::show(app, None),
@@ -643,7 +666,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if pictures::chose(app, name) || demo::chose(app, name) || course::strip::chose(app, name) => {}
+        _ if crews::block::chose(app, name)
+            || pictures::chose(app, name)
+            || demo::chose(app, name)
+            || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);
