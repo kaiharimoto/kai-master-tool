@@ -66,7 +66,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             // A computer turned off is no crash, though Windows never said so to the app.
             let ended = last.as_ref().is_some_and(session_end::ended);
             if ended {
-                log.event("the last run ended with its Windows session");
+                log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
             }
             crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
         };

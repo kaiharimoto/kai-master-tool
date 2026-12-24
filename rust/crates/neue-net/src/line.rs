@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::kotlin;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 use rustls::{Connection, ConnectionCommon, SideData};
 
 /// How long the other end may take to let something be written.
@@ -29,7 +31,7 @@ pub(crate) trait Carries: Send + Sync {
 
 impl Carries for TcpStream {
     fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
-        self.set_read_timeout(Some(within))?;
+        waits(self, Some(Instant::now() + within), &|| false)?;
         Read::read(&mut &*self, into)
     }
 
@@ -44,7 +46,30 @@ impl Carries for TcpStream {
 }
 
 /// How often what waits on a socket looks whether it was ended.
-pub(crate) const LOOK: Duration = Duration::from_millis(250);
+const LOOK: Duration = Duration::from_millis(250);
+
+/// Waits until `socket` has something to read, or its end; not once it is `over`. It is asked, and never read with a time to be
+/// back by: Windows says of a socket whose read ran out of time that nobody knows what became of what it had, and that it is to
+/// be closed. What runs out here has touched nothing, and the socket is waited on again.
+///
+/// # Errors
+///
+/// `until` came, which [`late`] knows; or the system's own.
+pub(crate) fn waits(socket: &TcpStream, until: Option<Instant>, over: &dyn Fn() -> bool) -> io::Result<bool> {
+    loop {
+        if over() {
+            return Ok(false);
+        }
+        let left = until.map_or(LOOK, |until| until.saturating_duration_since(Instant::now()));
+        let time = Timespec::try_from(left.min(LOOK)).map_err(io::Error::other)?;
+        match poll(&mut [PollFd::new(socket, PollFlags::IN)], Some(&time)) {
+            Ok(1..) => return Ok(true),
+            Ok(0) if left.is_zero() => return Err(io::ErrorKind::TimedOut.into()),
+            Ok(0) | Err(Errno::INTR) => {}
+            Err(why) => return Err(why.into()),
+        }
+    }
+}
 
 /// A socket whose reading ends once it is ended from here, whatever the other end does. A shut socket wakes whoever reads it on
 /// Linux and a Mac; on Windows it wakes nobody, so what waits looks for itself. All that are cloned from one end together.
@@ -67,20 +92,7 @@ impl Ends {
 
     /// Some bytes, waited for until `until` or for as long as it takes.
     fn read_until(&self, into: &mut [u8], until: Option<Instant>) -> io::Result<usize> {
-        loop {
-            let left = until.map_or(LOOK, |until| until.saturating_duration_since(Instant::now()));
-            if left.is_zero() {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-            if self.is_over() {
-                return Ok(0);
-            }
-            self.socket.set_read_timeout(Some(left.min(LOOK)))?;
-            match Read::read(&mut &*self.socket, into) {
-                Err(why) if late(&why) => {}
-                read => return read,
-            }
-        }
+        if waits(&self.socket, until, &|| self.is_over())? { Read::read(&mut &*self.socket, into) } else { Ok(0) }
     }
 }
 

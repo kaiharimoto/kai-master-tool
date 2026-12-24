@@ -20,8 +20,6 @@ use crate::{door_relay, line};
 const PING: Duration = Duration::from_secs(20);
 /// `timeoutMillis`: how long it may say nothing at all, an answer to that included.
 const SILENCE: Duration = Duration::from_secs(40);
-/// How often what waits for a browser's words looks whether it is to end: Windows wakes no read of a socket that another thread shut.
-const LOOK: Duration = Duration::from_millis(250);
 /// `BURST`: messages a socket may send at once.
 const BURST: f64 = 40.0;
 /// `RATE`: and a second after that.
@@ -229,13 +227,12 @@ struct Listens<F> {
 
 impl<F: Fn() -> bool> Read for Listens<F> {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        let begun = Instant::now();
-        loop {
-            match self.from.read(into) {
-                Err(why) if line::late(&why) && !(self.over)() && begun.elapsed() < SILENCE => {}
-                read => return read,
-            }
+        // What came already is at hand; Windows wakes no read of a socket that another thread shut, so what waits looks for itself.
+        let until = Some(Instant::now() + SILENCE);
+        if self.from.buffer().is_empty() && !line::waits(self.from.get_ref(), until, &self.over)? {
+            return Ok(0);
         }
+        self.from.read(into)
     }
 }
 
@@ -247,7 +244,8 @@ pub(crate) fn hears(
     stays: impl Fn() -> bool,
     mut heard: impl FnMut(String),
 ) {
-    if from.get_ref().set_read_timeout(Some(LOOK)).is_err() {
+    // The handshake's own time to be read in is no more.
+    if from.get_ref().set_read_timeout(None).is_err() {
         return;
     }
     let over = || shut.load(Ordering::SeqCst) || answers.ended.load(Ordering::SeqCst);

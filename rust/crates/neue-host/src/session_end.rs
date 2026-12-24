@@ -5,6 +5,10 @@
 //!
 //! Linux and the Mac ask the app to stop, which it hears (`stops_when_asked`).
 
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::Duration;
+
 use neue_core::crash::crash_entry::crash_journal::LastRun;
 
 use crate::log;
@@ -14,8 +18,13 @@ const AFTER: i64 = 120_000;
 /// A session's end is written down as it begins, a moment before the last of what still runs.
 const BEFORE: i64 = 5_000;
 
-/// What Windows' log is asked, with `wevtutil`: a sign-out (Winlogon's 7002, which a shutdown is too) or a shutdown asked for
-/// (User32's 1074) about when a run wrote its last line, at `last`.
+/// How long Windows' log may take to answer. The first starts of a new version wait for it, and are put back by whoever waits for them.
+const ANSWERS: Duration = Duration::from_secs(5);
+
+/// What Windows' log is asked, with `wevtutil`: a sign-out (Winlogon's 7002, "User Logoff Notification", which a shutdown is too) or
+/// a shutdown asked for (User32's 1074) about when a run wrote its last line, at `last`. Microsoft's own pages name 1074; 7002 is
+/// named by their forum and by makers of log readers alone. Another person's sign-out on this computer is one too, and hides a crash
+/// of those two minutes: the log says what was found and no more.
 fn asks(last: i64) -> Vec<String> {
     let at = |ms: i64| format!("{}.000Z", log::stamp(ms).replace(' ', "T"));
     let query = format!(
@@ -33,7 +42,7 @@ fn ended_by(last: &LastRun, log: impl FnOnce(&[String]) -> Option<String>) -> bo
     !last.closed && wrote.is_some_and(|at| log(&asks(at)).is_some_and(|said| said.contains("<Event ")))
 }
 
-/// Whether `last` was ended with its session. Windows alone is asked, off the window's thread: it may take a second.
+/// Whether a Windows session ended as `last` did, which never said that it closed. Windows alone is asked, for [`ANSWERS`] at most.
 #[must_use]
 pub fn ended(last: &LastRun) -> bool {
     cfg!(windows) && ended_by(last, windows)
@@ -45,8 +54,17 @@ fn windows(asks: &[String]) -> Option<String> {
     // No console window flashes up.
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-    let answer = command.output().ok().filter(|answer| answer.status.success())?;
-    Some(String::from_utf8_lossy(&answer.stdout).into_owned())
+    answered(ANSWERS, move || {
+        let answer = command.output().ok().filter(|answer| answer.status.success())?;
+        Some(String::from_utf8_lossy(&answer.stdout).into_owned())
+    })
+}
+
+/// What `asks` comes to within `time`; none for one that takes longer, which is left to end by itself.
+fn answered(time: Duration, asks: impl FnOnce() -> Option<String> + Send + 'static) -> Option<String> {
+    let (tell, told) = channel();
+    thread::Builder::new().name("Windows' own log".into()).spawn(move || tell.send(asks())).ok()?;
+    told.recv_timeout(time).ok()?
 }
 
 #[cfg(test)]
@@ -85,6 +103,18 @@ mod tests {
         assert!(!ended_by(&run(true, minute), never), "it closed by itself");
         assert!(!ended_by(&run(false, "no stamp"), never));
         assert!(!ended_by(&run(false, "\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}"), never));
+    }
+
+    #[test]
+    fn a_log_that_does_not_answer_holds_nobody() {
+        let begun = std::time::Instant::now();
+        let never = || {
+            thread::sleep(Duration::from_secs(20));
+            Some(EVENT.to_string())
+        };
+        assert_eq!(answered(Duration::from_millis(50), never), None);
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        assert_eq!(answered(ANSWERS, || Some("said".into())).as_deref(), Some("said"));
     }
 
     /// Windows' own log reads the question, and in a minute nobody was there it has no answer to it.

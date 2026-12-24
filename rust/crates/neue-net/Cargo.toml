@@ -23,6 +23,8 @@ rustls-platform-verifier = "0.7"
 # HTTPS with rustls (its default provider, aws-lc) and the system's own certificate store, so a machine's trusted roots
 # are the ones used: no bundled roots (Mozilla's list is under a data licence).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+# Waits for a socket to have something to read (`line::waits`), on every system.
+rustix = { version = "1.1", default-features = false, features = ["event", "std"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
