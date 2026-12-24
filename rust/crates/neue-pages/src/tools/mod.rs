@@ -573,16 +573,14 @@ impl Host {
             }
             return;
         }
+        // Whoever asked for it may have gone: a yes that comes after a stop begins nothing, and the panel says so.
+        self.withdraw();
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };
         self.asked.retain(|(ask, _)| *ask != id);
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
-        // Whoever asked for it has gone: a yes that comes after a stop begins nothing.
-        if run.gone.load(Ordering::Acquire) {
-            return;
-        }
         let step = guarded(app, |app| then(self, app, &mut run.judged, said));
         self.on(app, run.judged, step, run.to, run.gone);
     }

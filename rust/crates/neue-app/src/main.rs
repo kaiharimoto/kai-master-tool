@@ -27,6 +27,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod seats;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -64,8 +65,12 @@ use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
-/// The preview's own version.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
+/// packaged.
+const VERSION: &str = match option_env!("NEUE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 
 /// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
 /// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
@@ -742,6 +747,10 @@ fn reaching_out(
         neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
         runs
     });
+    // The models of two seats that play each other, their conversations kept in the preview's folder.
+    if let Some(root) = app.folder.clone() {
+        seats::sit(app, root);
+    }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -886,13 +895,21 @@ fn main() -> std::process::ExitCode {
     if let [flag, folder] = args.as_slice()
         && flag == "--copy-check"
     {
-        return copy_check(folder);
+        return said(neue_store::check::verdict(std::path::Path::new(folder)));
+    }
+    // The move and the way back, tried on such a copy (`docs/rust/R8.md`).
+    if let [flag, folder] = args.as_slice()
+        && flag == "--move-check"
+    {
+        return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
         _ => {
-            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
+            eprintln!(
+                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            );
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -981,9 +998,9 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     });
 }
 
-/// The copy check on `folder`, its lines printed, passing or not.
-fn copy_check(folder: &str) -> std::process::ExitCode {
-    match neue_store::check::verdict(std::path::Path::new(folder)) {
+/// What a check on a folder said, its lines printed, passing or not.
+fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
+    match verdict {
         Ok(said) => {
             for line in said {
                 println!("{line}");

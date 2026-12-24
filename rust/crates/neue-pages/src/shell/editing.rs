@@ -1,7 +1,7 @@
 //! What the hands and the keys do in any field that has the keys, wherever it stands (`BasicTextField`): the caret put where a
 //! press is, words chosen by a drag, a double-click or Shift, and the clipboard. Here the caret alone is moved
 //! ([`Page::edits`](super::Page::edits)); what changes the words goes on as typing and as a plain key, which is where a page or a
-//! dialog keeps them. The Builder's search has hands of its own.
+//! dialog keeps them.
 
 use super::Shell;
 use super::app::App;
@@ -46,8 +46,7 @@ impl Shell {
         self.shown_mut().edits(app, change)
     }
 
-    /// Where the caret of the field that has the keys stands, and what is chosen in it. None where none has them, and for the
-    /// Builder's search, whose caret is always at its end.
+    /// Where the caret of the field that has the keys stands, and what is chosen in it. None where none has them.
     pub fn caret(&mut self, app: &mut App) -> Option<Caret> {
         let mut caret = None;
         self.edits(app, &mut |field| caret = Some(field.caret()));
@@ -202,8 +201,7 @@ impl Shell {
                 *key = ("delete", false, false, false);
                 None
             }
-            // The Builder's search has no caret to move, and is pasted into all the same.
-            "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
+            "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
                 let ai = crate::ai::hands::in_the_box(app) && !app.covered();
                 app.asked.push(if ai { Ask::PasteForAi } else { Ask::PasteWords });
                 Outcome::done()

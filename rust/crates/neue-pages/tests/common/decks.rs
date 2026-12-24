@@ -215,6 +215,9 @@ impl Shot {
             // R7.3d's.
             "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
             "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
+            // Its page's bar stands clear of it there too, and on a phone what it holds is cut off by the tabs.
+            "match-dialog" => dialog(&[[636, 268, 1284, 850]], -24),
+            "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
@@ -258,11 +261,11 @@ impl Shot {
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
             "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
-            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
-            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ if self.page == "world" => {
                 self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
             }
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
     }

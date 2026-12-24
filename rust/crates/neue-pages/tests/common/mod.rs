@@ -14,6 +14,7 @@ pub mod ear;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod matched;
 pub mod nobody;
 pub mod shootout;
 pub mod shortcut;
