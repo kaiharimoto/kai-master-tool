@@ -728,6 +728,7 @@ fn words(kit: &Kit, said: &Said, at: At) -> Node {
         align: said.align,
         max_lines: Some(1),
         composing: None,
+        struck: false,
         caret: None,
         field: false,
     });

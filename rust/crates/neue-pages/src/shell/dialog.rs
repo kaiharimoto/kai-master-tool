@@ -5,6 +5,7 @@
 use std::any::Any;
 
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::key_chord::KeyChord;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, Modifier, Node, measure};
@@ -43,6 +44,8 @@ pub enum Stands {
     /// At a point of the window, kept inside it, over nothing but what it covers (`AnchoredBox`): on paper with no title,
     /// and a press anywhere else closes it.
     At(i32, i32),
+    /// In the middle of the window on the veil, in a shape of its own ([`Dialog::whole`]): a card opened large.
+    Own,
 }
 
 /// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
@@ -97,23 +100,8 @@ pub trait Dialog: Any {
         None
     }
 
-    /// The same for one that stands over the whole window, `size` pixels.
-    fn whole(&self, kit: &Kit, app: &App, size: (i32, i32)) -> Option<Node> {
-        self.body(kit, app, size.0)
-    }
-
     /// Whether its cards hear the pointer though a dialog is open.
     fn shows_cards(&self) -> bool {
-        false
-    }
-
-    /// When it next wants a tick; none while nothing on it moves. `i64::MIN` is the next frame.
-    fn wakes(&self) -> Option<i64> {
-        None
-    }
-
-    /// A tick at `time`. Whether anything on it changed.
-    fn tick(&mut self, _app: &mut App, _time: i64) -> bool {
         false
     }
 
@@ -158,6 +146,16 @@ pub trait Dialog: Any {
         false
     }
 
+    /// A key with what is held down with it, while it is the newest, before [`Dialog::key`]. Whether it was its.
+    fn chorded(&mut self, _app: &mut App, _chord: &KeyChord<'_>) -> bool {
+        false
+    }
+
+    /// Ctrl S, or Command S, while it is the newest, and whether it stands after it; none where it was not its.
+    fn saves(&mut self, _app: &mut App) -> Option<After> {
+        None
+    }
+
     /// Its field's whole text as an input method holds it now. Whether it took it.
     fn said(&mut self, _app: &mut App, _words: &str) -> bool {
         false
@@ -173,8 +171,38 @@ pub trait Dialog: Any {
         false
     }
 
-    /// A hand on the part of it named [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
-    fn gripped(&mut self, _app: &mut App, _grip: Grip, _density: f32) -> bool {
+    /// A hand on the part of it whose name begins with [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
+    fn gripped(&mut self, _app: &mut App, _name: &str, _grip: Grip, _density: f32) -> bool {
+        false
+    }
+
+    /// The whole of it in a window `window` pixels, for one that stands over all of it.
+    fn whole(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Node {
+        self.body(kit, app, window.0).unwrap_or_else(Node::space)
+    }
+
+    /// Esc or Back, before it is put away: whether there was something inside it to put away instead.
+    fn back(&mut self, _app: &mut App) -> bool {
+        false
+    }
+
+    /// The pointer at `at`, or gone, while it is the newest. Whether that changes what is drawn.
+    fn pointed(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _at: Option<(f32, f32)>, _time: i64) -> bool {
+        false
+    }
+
+    /// After the window is laid out again. Whether that changes what is drawn.
+    fn settle(&mut self, _app: &mut App, _drawn: &Drawn<'_>) -> bool {
+        false
+    }
+
+    /// When it next wants [`Dialog::tick`], on the clock the inputs are on; none while nothing of it moves.
+    fn wakes(&self) -> Option<i64> {
+        None
+    }
+
+    /// The time it asked for has come. Whether that changes what is drawn.
+    fn tick(&mut self, _app: &mut App, _time: i64) -> bool {
         false
     }
 
@@ -206,16 +234,19 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
         Stands::Middle | Stands::Page => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
         Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
         Stands::Over => {
-            let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
+            let whole = dialog.whole(kit, app, (width, height));
             return whole.outside(vec![Modifier::FillMaxSize]).is(is(app, dialog));
         }
         Stands::At(x, y) => return anchored(kit, app, dialog, (x, y), (width, height)),
+        Stands::Own => (dialog.whole(kit, app, (width, height)), Bias::CENTER),
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
-            return whole.outside(ground.into_iter().chain([paper]).collect()).is(is(app, dialog));
+            return dialog
+                .whole(kit, app, (width, height))
+                .outside(ground.into_iter().chain([paper]).collect())
+                .is(is(app, dialog));
         }
     };
     let over = over.is(is(app, dialog));

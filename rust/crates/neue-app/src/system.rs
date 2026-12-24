@@ -110,6 +110,8 @@ impl System for Desk {
             Opens::Deck | Opens::Web(_) => "Decks",
             Opens::Picture => "Pictures",
             Opens::Backup => "Backups",
+            Opens::Art => "Artwork",
+            Opens::Findings => "Findings",
         };
         let most = what.most();
         let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();
@@ -151,6 +153,12 @@ impl System for Desk {
 
     fn browse(&mut self, url: &str) -> Result<(), String> {
         let (program, arguments) = opener(url);
+        start(program, &arguments)
+    }
+
+    fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String> {
+        let file = folder.file_path(file).map_err(|why| why.to_string())?.display().to_string();
+        let (program, arguments) = opener(&file);
         start(program, &arguments)
     }
 

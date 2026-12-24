@@ -84,11 +84,11 @@ impl Shell {
                 let held = (button == Button::Primary, shift);
                 Some(app.zen.pressed(((x, y), card_at(drawn, (x, y))), held, DESK_SLOP_DP * drawn.density, time))
             }
-            Input::Released(x, y, _) => {
+            Input::Released(x, y, button) => {
                 if pressing {
                     return None;
                 }
-                Some(app.zen.released((x, y)))
+                Some(app.zen.released((x, y), button == Button::Primary))
             }
             Input::Wheel(wheel) => {
                 let groups = !app.builder.groups.groups.groups.is_empty();

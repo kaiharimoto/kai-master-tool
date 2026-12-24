@@ -536,3 +536,133 @@ fn the_deck_floats_by_the_clock_and_a_carried_card_is_over_every_other() {
     assert_eq!(hands.app.zen.layer.carrying(), [0]);
     assert_eq!(hands.page.hit("card:main:", there.0, there.1).as_deref(), Some("card:main:0"));
 }
+
+#[test]
+fn another_button_takes_nothing_out_of_the_hand() {
+    let mut hands = deep();
+    let (from, to) = (card(&hands, 3), (150.0, 900.0));
+    press(&mut hands, from, false);
+    mouse(&mut hands, (from.0 - 80.0, from.1 + 80.0));
+    mouse(&mut hands, to);
+    assert_eq!(hands.app.zen.layer.carrying(), [3]);
+    hands.dispatch(Input::Pressed(to.0, to.1, Button::Secondary, false));
+    hands.dispatch(Input::Released(to.0, to.1, Button::Secondary));
+    assert_eq!(hands.app.zen.layer.carrying(), [3], "it is still in the hand");
+    let on = (to.0 + 60.0, to.1 - 40.0);
+    mouse(&mut hands, on);
+    release(&mut hands, on);
+    assert!(hands.app.zen.layer.carrying().is_empty() && !hands.app.zen.held());
+    let put = hands.app.zen.layer.put(3);
+    mouse(&mut hands, (900.0, 500.0));
+    assert_eq!(hands.app.zen.layer.put(3), put, "and lies where it was let go");
+    // A button that is not the first picks up nothing by itself.
+    hands.clock += 1_000;
+    let at = card(&hands, 9);
+    mouse(&mut hands, at);
+    hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+    mouse(&mut hands, (at.0 + 200.0, at.1));
+    hands.dispatch(Input::Released(at.0 + 200.0, at.1, Button::Secondary));
+    assert!(!hands.app.zen.layer.is_moved(9) && !hands.app.zen.held());
+}
+
+#[test]
+fn a_box_ends_with_any_button_and_asks_for_the_page_only_when_it_picks_others() {
+    let mut hands = deep();
+    press(&mut hands, (5.0, 5.0), false);
+    let first = hands.dispatch(Input::Moved(700.0, 700.0));
+    let picked = hands.app.zen.layer.selection();
+    assert!(first.redraw && !picked.is_empty());
+    let same = hands.dispatch(Input::Moved(701.0, 700.0));
+    assert!(!same.redraw && hands.app.zen.layer.selection() == picked);
+    hands.dispatch(Input::Pressed(701.0, 700.0, Button::Secondary, false));
+    hands.dispatch(Input::Released(701.0, 700.0, Button::Secondary));
+    assert!(!hands.app.zen.held(), "Kotlin's ends with any button");
+    mouse(&mut hands, (1_900.0, 1_000.0));
+    assert_eq!(hands.app.zen.layer.selection(), picked, "and grows no more");
+}
+
+#[test]
+fn the_pieces_close_as_the_deck_comes_back() {
+    let mut hands = deep();
+    corner(&mut hands, "zen:groups");
+    hands.wait(1_500);
+    let glow = |hands: &Hands| hands.app.zen.layer.glow().0;
+    assert!((glow(&hands) - 1.0).abs() < 1e-3);
+    key(&mut hands, "escape");
+    // Half way back they are closing too, and not only fading with the deck.
+    hands.wait(500);
+    let deep = |hands: &Hands| {
+        let (drawn, rest) = (hands.app.zen.layer.stage().1.scale, 1.0f32);
+        (drawn, rest)
+    };
+    let open = deep(&hands).0;
+    hands.wait(300);
+    assert!(deep(&hands).0 > open, "the gaps close, so the cards have more room: {open}");
+    hands.wait(2_000);
+    assert!(glow(&hands) <= 0.0);
+}
+
+#[test]
+fn the_cards_leave_their_places_and_do_not_jump() {
+    let mut hands = Hands::on(common::scene(), Form::Desk, SIZE, 1.0);
+    hands.app.builder.prefs.arrangement = neue_pages::builder::Arrangement::AsIs;
+    hands.app.builder.set_groups(true);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    let every = |hands: &Hands| -> Vec<(f32, f32)> { (0..40).map(|n| card(hands, n)).collect() };
+    let rest = every(&hands);
+    key(&mut hands, "z");
+    // Until it has begun, and one frame on.
+    while hands.app.zen.layer.time() <= 0.0 {
+        hands.wait(16);
+    }
+    hands.lay_out();
+    let (scale, went) = (hands.app.zen.layer.stage().1.scale, every(&hands));
+    let far = rest.iter().zip(&went).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).fold(0.0f32, f32::max);
+    assert!(far < 6.0, "{far} pixels in a frame ({scale})");
+    hands.wait(3_000);
+    let far = rest.iter().zip(every(&hands)).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).fold(0.0f32, f32::max);
+    assert!(far > 20.0, "and are elsewhere once it is deep: {far}");
+}
+
+#[test]
+fn a_card_in_the_hand_and_a_finger_that_moves_are_somebody_there() {
+    let mut hands = full_screen();
+    let at = hands.middle("card:main:4");
+    press(&mut hands, at, false);
+    mouse(&mut hands, (at.0 + 60.0, at.1));
+    mouse(&mut hands, (at.0 + 120.0, at.1));
+    assert!(hands.app.builder.carry.is_some());
+    hands.wait(12_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake, "it is held still, and held");
+    release(&mut hands, (at.0 + 120.0, at.1));
+    // The builder turned to by nobody's hand is looked at from then on.
+    hands.app.go(PageId::Decks, None);
+    hands.wait(20_000);
+    hands.app.go(PageId::Builder, None);
+    hands.wait(500);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    // A finger already down that goes on across the paper.
+    let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
+    hands.app.update_settings(|s| s.auto_zen = true);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    let paper = (1_300.0, 1_590.0);
+    hands.finger(0, FingerPhase::Down, paper);
+    hands.wait(4_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Quiet);
+    hands.finger(0, FingerPhase::Moved, (paper.0 + 30.0, paper.1));
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+}
+
+#[test]
+fn a_bar_that_was_out_folds_as_it_goes_deep() {
+    let mut hands = full_screen();
+    mouse(&mut hands, (0.0, 540.0));
+    hands.lay_out();
+    let index = |hands: &Hands| hands.page.press_at("shell:go:decks").is_some();
+    assert!(index(&hands), "the index comes out for a pointer at the edge");
+    hands.wait(13_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+    assert!(!index(&hands));
+}

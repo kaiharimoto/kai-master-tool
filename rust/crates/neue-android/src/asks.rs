@@ -203,6 +203,14 @@ impl Asks {
                     self.given = String::new();
                     give(app, &name, kind(&name), &bytes);
                 }
+                Ask::ChooseArt | Ask::ChooseFindings | Ask::OpenGuide { .. } => {
+                    host.app.missing(match &asked {
+                        Ask::ChooseFindings => "Choosing a file of findings",
+                        Ask::ChooseArt => "Choosing artwork",
+                        _ => "Opening the guide's page",
+                    });
+                    host.invalidate();
+                }
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),

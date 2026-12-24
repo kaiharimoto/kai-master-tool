@@ -366,3 +366,20 @@ fn a_group_gone_takes_what_a_question_asks_of_it_and_undo_brings_both_back() {
     undone(&mut w);
     assert_eq!(w.hands.app.builder.groups.groups.group_of(id).map(str::to_string), of);
 }
+
+#[test]
+fn a_question_open_is_counted_again_when_the_deck_is_edited_under_it() {
+    let mut w = over(DESK);
+    w.click("deck:groups");
+    w.click(questions::NEW);
+    w.click("goal:ask:0:1");
+    let odds = |w: &Window| w.said().into_iter().find(|said| said.contains("% going first")).expect("its odds");
+    let before = odds(&w);
+    // As the phone's window edits it, the question open here.
+    let group = w.hands.app.builder.groups.groups.ordered()[0].id.clone();
+    let of = w.hands.app.builder.groups.groups.clone();
+    w.hands.app.builder.deck.main.retain(|id| of.group_of(*id) != Some(group.as_str()));
+    w.hands.lay_out();
+    assert_ne!(odds(&w), before);
+    assert!(odds(&w).starts_with('0'), "{}", odds(&w));
+}

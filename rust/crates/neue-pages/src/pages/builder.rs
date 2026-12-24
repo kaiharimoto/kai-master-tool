@@ -19,11 +19,10 @@ use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::parts::{self, Writing, Wrote};
 use crate::questions::{self, QUESTION};
-use crate::rules;
 use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{drafting, library, lists, own_art, panel, panes, shot, slides, studio, viewer};
+use crate::{drafting, library, lists, own_art, panel, panes, reader, rules, shot, slides, studio, viewer};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 #[derive(Default)]
@@ -156,7 +155,7 @@ impl Page for Builder {
                 let at = drawn.placed.press_at(panel::MORE).unwrap_or_default();
                 app.menu = Some(slides::menu(app, (at[0], at[3])));
             }
-            GUIDE => app.missing("The player\u{2019}s guide"),
+            GUIDE => reader::page::open(app, None),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
             HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),
@@ -440,7 +439,8 @@ fn pool(app: &mut App, name: &str) -> bool {
     match name {
         builder::FILTERS => prefs.filters_open = !prefs.filters_open,
         builder::ADVANCED => studio::open(app, None),
-        lists::ALL | lists::LIKE => lists::show(app, None),
+        lists::ALL => lists::show(app, None),
+        lists::LIKE => lists::unlike(app),
         lists::NEW => lists::begin(app),
         lists::ADD => studio::open(app, app.settings().pool_list.clone()),
         name => {

@@ -206,3 +206,22 @@ fn at_rest_neither_window_asks_for_a_frame() {
     let wake = host.tick();
     assert_eq!(taken(host), (false, Some(false)), "{wake:?}");
 }
+
+#[test]
+fn a_range_cleared_on_the_phone_leaves_nothing_in_the_desk_s_fields() {
+    use neue_core::search::card_filter::CardFilter;
+    let mut desk = opened();
+    let host = &mut desk.host;
+    host.app.builder.prefs.filters_open = true;
+    host.app.scrolls.insert("scroll:pool-filters".into(), 1_000.0);
+    host.invalidate();
+    press(host, "pool:filter:atk:low");
+    host.dispatch(Input::Typed("1500"));
+    host.dispatch(Input::Key("enter", false, false, false));
+    assert_eq!(host.app.builder.filter.atk_range, Some(1500..=99_999));
+    host.in_preview(|phone| phone.app.builder.set_filter(CardFilter::NONE));
+    host.invalidate();
+    press(host, "pool:filter:atk:high");
+    host.dispatch(Input::Typed("9"));
+    assert_eq!(host.app.builder.filter.atk_range, Some(0..=9));
+}

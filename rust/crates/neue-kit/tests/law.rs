@@ -79,6 +79,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/reader/drawing.rs", &["no boxes or lines", "no colour but the tokens", "two weights"]),
     // The guide's own type (`ReaderLayout.kt`): what its pictures measure their words by.
     ("../neue-pages/src/reader/layout.rs", &["two weights"]),
+    // A guide kept as a file (`AiDocs.kt`, content): its fonts by the weights its document has.
+    ("../neue-pages/src/reader/exports.rs", &["two weights"]),
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),

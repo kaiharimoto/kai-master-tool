@@ -401,8 +401,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "hand-goals",
         file: GOALS,
-        from: "Some(kept) => kept.clone_from(goal),",
-        to: "Some(_) => {}",
+        from: ".for_each(|kept| kept.clone_from(goal));",
+        to: ".for_each(drop);",
         what: "a question changed left as it was",
     },
     Mutant {

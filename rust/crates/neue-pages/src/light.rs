@@ -404,3 +404,113 @@ impl Lights {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ONE: Slot = Slot::Pool(1);
+    const TWO: Slot = Slot::Pool(2);
+
+    /// Two cards side by side, a hundred pixels wide each, painted once.
+    fn lights() -> Lights {
+        let lights = Lights::default();
+        let at = |left: f32| skia_safe::Rect::new(left, 0.0, left + 100.0, 200.0);
+        lights.drawn.replace(vec![(ONE, at(0.0), at(0.0)), (TWO, at(100.0), at(100.0))]);
+        lights
+    }
+
+    fn key(picture: u32) -> Key {
+        Key { picture, ground: None, size: (100, 146), light: None, shine: crate::foil::Shine::default() }
+    }
+
+    fn image() -> Image {
+        let info = skia_safe::ImageInfo::new_n32_premul((2, 2), None);
+        skia_safe::surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
+    }
+
+    fn near(a: At, b: At) {
+        assert!((a.0 - b.0).abs() < 1e-4 && (a.1 - b.1).abs() < 1e-4, "{a:?} for {b:?}");
+    }
+
+    #[test]
+    fn a_light_is_its_own_card_s_and_goes_where_the_pointer_is_across_it() {
+        let lights = lights();
+        lights.point(Some((50.0, 100.0)));
+        near(lights.hit().expect("a card").1, (0.0, 0.0));
+        lights.point(Some((75.0, 50.0)));
+        assert_eq!(lights.hit().map(|(slot, _)| slot), Some(ONE));
+        near(lights.on(ONE, false).0.expect("lit"), (0.5, -0.5));
+        assert!(!lights.on(ONE, true).1 && lights.on(TWO, true).1, "the other stands still");
+        for time in [0, OVER / 2, OVER] {
+            lights.step(time);
+        }
+        near(lights.on(ONE, true).0.expect("lit"), (0.5, -0.5));
+        // On to the next: the first goes back by itself, and is then forgotten.
+        lights.point(Some((150.0, 100.0)));
+        assert_eq!(lights.over.get(), Some(TWO));
+        assert!(lights.moving());
+        for time in [1_000, 1_000 + OVER] {
+            lights.step(time);
+        }
+        assert!(!lights.moving() && lights.cards.borrow().iter().all(|(slot, _)| *slot == TWO));
+        lights.point(None);
+        assert!(lights.hit().is_none() && lights.over.get().is_none());
+    }
+
+    #[test]
+    fn a_lean_adds_to_a_card_s_own_light_and_a_flat_card_is_lit_in_its_middle() {
+        let lights = lights();
+        // At rest: a card that can lean is lit in its middle and stands still, another not at all.
+        assert_eq!(lights.on(ONE, false), (Some((0.0, 0.0)), true));
+        assert_eq!(lights.on(Slot::Carried, false), (Some((0.0, 0.0)), true));
+        assert_eq!(lights.on(Slot::Inspector, false), (None, true));
+        lights.leans(ONE, Some((0.75, -0.25)));
+        assert_eq!(lights.on(ONE, false), (Some((0.75, -0.25)), false));
+        assert_eq!(lights.on(TWO, false).0, Some((0.0, 0.0)), "its own lean alone");
+        lights.tips(ONE, (-0.25, 0.5));
+        near(lights.on(ONE, false).0.expect("lit"), (0.5, 0.25));
+        lights.tip(Some((0.75, 0.25)));
+        near(lights.on(ONE, false).0.expect("lit"), (1.0, 0.5));
+        assert_eq!(lights.on(Slot::Shown, false).0, None, "the card shown turns with the tilt itself");
+        lights.leans(ONE, None);
+        assert_eq!(lights.on(ONE, false).0, Some((0.75, 0.25)));
+    }
+
+    #[test]
+    fn a_card_afloat_is_shaded_in_a_frame_of_its_own_and_kept_between() {
+        let lights = lights();
+        assert!(matches!(lights.afloat(ONE, &key(7)), Foil::Here), "one that lies flat is shaded where it stands");
+        for slot in [ONE, TWO] {
+            lights.leans(slot, Some((0.1, 0.0)));
+            assert!(matches!(lights.afloat(slot, &key(7)), Foil::Here), "its first sheet is still to come");
+        }
+        // The first card's sheet comes a frame before the second's.
+        assert!(matches!(lights.afloat(ONE, &key(7)), Foil::Anew));
+        lights.shaded(ONE, image());
+        assert!(matches!(lights.afloat(TWO, &key(7)), Foil::Here));
+        assert!(matches!(lights.afloat(TWO, &key(7)), Foil::Anew));
+        for _ in 1..SHEET {
+            assert!(matches!(lights.afloat(ONE, &key(7)), Foil::Kept(_)));
+        }
+        assert!(matches!(lights.afloat(ONE, &key(7)), Foil::Anew));
+        lights.shaded(ONE, image());
+        // Another picture is no sheet of the first's, and neither is a card that has lain flat meanwhile.
+        assert!(matches!(lights.afloat(ONE, &key(8)), Foil::Here));
+        lights.shaded(ONE, image());
+        lights.leans(ONE, None);
+        lights.leans(ONE, Some((0.1, 0.0)));
+        assert!(matches!(lights.afloat(ONE, &key(8)), Foil::Here));
+    }
+
+    #[test]
+    fn a_face_is_kept_for_its_own_slot_and_what_it_was_drawn_from() {
+        let lights = lights();
+        lights.keep(ONE, key(7), image());
+        lights.keep(TWO, key(7), image());
+        assert!(lights.kept(ONE, &key(7)).is_some() && lights.kept(ONE, &key(8)).is_none());
+        lights.keep(ONE, key(8), image());
+        assert!(lights.kept(ONE, &key(8)).is_some() && lights.kept(TWO, &key(7)).is_some());
+        assert_eq!(lights.faces.borrow().len(), 2, "one a slot");
+    }
+}

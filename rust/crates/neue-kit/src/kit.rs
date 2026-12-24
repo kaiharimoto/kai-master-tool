@@ -176,6 +176,7 @@ impl Kit {
             align,
             max_lines,
             composing: None,
+            struck: false,
             caret: None,
             field: false,
         })
@@ -193,6 +194,7 @@ impl Kit {
             align: TextAlign::Left,
             max_lines: Some(1),
             composing: None,
+            struck: false,
             caret: None,
             field: false,
         }
@@ -390,6 +392,15 @@ impl Kit {
             set_typing(&mut field, value, composing, caret.map(|at| (at, self.colors.caret)));
         }
         field
+    }
+
+    /// Words of Text in quiet with a line through them.
+    pub fn struck(&self, text: &str) -> Node {
+        let mut words = self.nu_text(text, Role::Text, self.colors.quiet, None, TextAlign::Left);
+        if let crate::layout::Kind::Text(own) = &mut words.kind {
+            own.struck = true;
+        }
+        words
     }
 
     /// The words of a field of many lines (`BasicTextField`), in Text ink, with its caret while it has the keys and what an

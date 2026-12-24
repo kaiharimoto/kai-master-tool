@@ -88,6 +88,7 @@ fn the_dock_s_tabs_open_what_they_say() {
     tap(&mut hands, "dock-pane:cards");
     assert!(!says(&hands, "Questions") && !hands.page.targets("card:pool:").is_empty());
     tap(&mut hands, "dock-pane:groups");
+    assert!(hands.app.builder.dock_pane() == DockPane::Groups && says(&hands, "Questions"));
     tap(&mut hands, builder::GROUPS);
     assert_eq!(hands.app.builder.dock_pane(), DockPane::Cards);
 }

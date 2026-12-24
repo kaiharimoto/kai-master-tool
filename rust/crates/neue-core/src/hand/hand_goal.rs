@@ -107,13 +107,15 @@ impl HandGoal {
     }
 }
 
-/// `HandGoals.upsert`: `goal` in the place of the one with its id, or after the others.
+/// `HandGoals.upsert`: `goal` in the place of every one with its id (a file written by hand may hold two), or after the
+/// others.
 #[must_use]
 pub fn upsert(goals: &[HandGoal], goal: &HandGoal) -> Vec<HandGoal> {
     let mut out = goals.to_vec();
-    match out.iter_mut().find(|kept| kept.id == goal.id) {
-        Some(kept) => kept.clone_from(goal),
-        None => out.push(goal.clone()),
+    if out.iter().any(|kept| kept.id == goal.id) {
+        out.iter_mut().filter(|kept| kept.id == goal.id).for_each(|kept| kept.clone_from(goal));
+    } else {
+        out.push(goal.clone());
     }
     out
 }

@@ -17,7 +17,7 @@ use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
 use super::notes::{Note, Notes};
-use super::page::PageId;
+use super::page::{Drawn, PageId};
 use super::palette::Palette;
 use super::waker::Waker;
 use crate::art_crop::ArtCrop;
@@ -483,6 +483,18 @@ impl App {
         Some(said)
     }
 
+    /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
+    pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
+        let mut open = std::mem::take(&mut self.dialogs);
+        let mut changed = false;
+        for dialog in &mut open {
+            changed |= dialog.settle(self, drawn);
+        }
+        open.append(&mut self.dialogs);
+        self.dialogs = open;
+        changed
+    }
+
     /// The newest dialog, while one is open.
     pub fn top_dialog(&self) -> Option<&dyn Dialog> {
         self.dialogs.last().map(AsRef::as_ref)
@@ -514,7 +526,12 @@ impl App {
         self.menu.take().is_some()
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
-            || self.close_dialog()
+            || self.back_or_close()
+    }
+
+    /// What is inside the newest dialog put away, else the dialog. Whether there was one.
+    pub(super) fn back_or_close(&mut self) -> bool {
+        self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
     /// The page asked for since this was last asked.

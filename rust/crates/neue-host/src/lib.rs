@@ -176,6 +176,8 @@ pub struct Host {
     owed: (bool, bool),
     /// The format played and whether a search reads the cards' text, as the classic row keeps them.
     classic: (Format, bool),
+    /// How many guides' pages were opened in the browser.
+    guides: usize,
     /// When the host started: the hands' clock.
     started: Instant,
     /// Whether something drawn changed since the window last asked.
@@ -230,6 +232,7 @@ impl Host {
             keep_at: None,
             owed: (false, false),
             classic,
+            guides: 0,
             started: Instant::now(),
             redraw: true,
             say,
@@ -719,6 +722,7 @@ impl Host {
     /// what was asked before; whether a card drawn has no address to ask, and so failed now.
     fn ask_pictures(&mut self) -> bool {
         let drawn = self.app.faces.settle();
+        self.app.faces.fetch(self.pictures.is_some());
         let Some(pictures) = &mut self.pictures else {
             // A scene has its own pictures and no originals.
             if let Some(passcode) = self.app.faces.wanted_whole() {
@@ -729,7 +733,8 @@ impl Host {
         };
         let mut wanted = Vec::new();
         let mut failed = false;
-        for passcode in drawn {
+        // What something being made waits for comes after what is on screen.
+        for passcode in drawn.into_iter().chain(self.app.faces.owed()) {
             if self.app.faces.has(passcode) || self.app.faces.failed(passcode) {
                 continue;
             }

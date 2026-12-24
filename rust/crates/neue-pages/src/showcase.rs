@@ -135,7 +135,7 @@ impl Dialog for Showcase {
         Stands::Over
     }
 
-    fn whole(&self, kit: &Kit, app: &App, size: (i32, i32)) -> Option<Node> {
+    fn whole(&self, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
         // It stands in the other look: light on a dark page, dark on a light one (`TurnedOver`).
         let look = if app.look().0 == Look::Light { Look::Dark } else { Look::Light };
         let kit = &Kit { colors: *tokens().colors(look, app.look().1), ..kit.clone() };
@@ -150,13 +150,13 @@ impl Dialog for Showcase {
             over.push(Node::stack((Bias::CENTER, Bias::END), vec![words]).with(Modifier::FillMaxSize));
         }
         let close = Press::new(CLOSE).caption("Close");
-        Some(Node::stack((Bias::START, Bias::START), over).outside(vec![
+        Node::stack((Bias::START, Bias::START), over).outside(vec![
             Modifier::FillMaxSize,
             Modifier::Alpha(self.shown.at()),
             Modifier::Ground(Ground::Paper(kit.colors.paper)),
             Modifier::Press(close),
             Modifier::Clip,
-        ]))
+        ])
     }
 
     fn shows_cards(&self) -> bool {

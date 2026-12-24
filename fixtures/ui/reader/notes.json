@@ -1,0 +1,25 @@
+{
+ "version": 1,
+ "marks": [
+  {
+   "block": "start/why",
+   "highlight": true,
+   "note": "Say it aloud before the first draw.",
+   "at": 1765200000000
+  },
+  {
+   "block": "against/check",
+   "ticks": [
+    0
+   ],
+   "at": 1765200000000
+  },
+  {
+   "block": "against/hands",
+   "hands": {
+    "0": true
+   },
+   "at": 1765200000000
+  }
+ ]
+}

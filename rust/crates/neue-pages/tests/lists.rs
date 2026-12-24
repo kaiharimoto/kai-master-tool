@@ -599,3 +599,93 @@ fn each_list_says_what_a_press_does_and_which_is_shown() {
     w.settled();
     assert_eq!(heard(&w, "pool:list:list-1").1, "Hold to edit, rename or delete");
 }
+
+#[test]
+fn a_range_replaced_from_elsewhere_leaves_nothing_in_its_fields() {
+    let mut w = over((Form::Desk, (1920, 3000), 1.0));
+    w.key("f");
+    w.hands.app.scrolls.insert("scroll:pool-filters".into(), 1_000.0);
+    w.settled();
+    w.click("pool:filter:atk:low");
+    w.typed("1500");
+    w.key("enter");
+    w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_014), 13));
+    w.settled();
+    w.click("inspect:race");
+    assert_eq!(w.hands.app.builder.filter.atk_range, None);
+    w.click("pool:filter:atk:high");
+    w.typed("9");
+    assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=9));
+}
+
+#[test]
+fn the_end_of_a_range_beside_the_one_typed_is_kept_as_it_reads() {
+    let mut w = over((Form::Desk, (1920, 3000), 1.0));
+    let mut filter = (*w.hands.app.builder.filter).clone();
+    filter.atk_range = Some(1_500..=2_000);
+    w.hands.app.builder.set_filter(filter);
+    w.key("f");
+    w.hands.app.scrolls.insert("scroll:pool-filters".into(), 1_000.0);
+    w.settled();
+    let reads = |w: &mut Window, end: &str| {
+        w.click(&format!("pool:filter:atk:{end}"));
+        w.hands.shell.field(&w.hands.app).map(str::to_string).expect("the field")
+    };
+    assert_eq!((reads(&mut w, "high"), reads(&mut w, "low")), ("2000".into(), "1500".into()));
+    w.typed("0");
+    // The far end was never typed, only read off the filter; it stays.
+    // The near end stands past the far one while it is typed.
+    let range = w.hands.app.builder.filter.atk_range.clone().expect("a range");
+    assert_eq!((*range.start(), *range.end()), (15_000, 2_000));
+    for _ in 0..5 {
+        w.key("backspace");
+    }
+    w.typed("0");
+    assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=2_000));
+    assert_eq!(reads(&mut w, "high"), "2000");
+    assert_eq!(reads(&mut w, "low"), "0", "as it was typed, though the filter's own nought reads as nothing");
+}
+
+#[test]
+fn a_list_with_cards_searched_for_another_has_no_matches() {
+    let mut w = over(DESK);
+    w.click(lists::NEW);
+    w.click(lists::ALL);
+    read(&mut w, 9);
+    w.key("l");
+    w.click("pool:list:list-1");
+    assert_eq!(pool(&w), [9]);
+    w.key("slash");
+    w.typed("qqqq");
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.settled();
+        if pool(&w).is_empty() {
+            break;
+        }
+    }
+    assert_eq!((w.hands.app.builder.query.as_str(), pool(&w).len()), ("qqqq", 0));
+    assert!(w.says("No matches.") && !w.says("Nothing on it yet."));
+}
+
+#[test]
+fn the_likes_put_away_by_their_own_tag_give_the_list_back() {
+    let mut w = over(DESK);
+    w.click(lists::NEW);
+    w.click("pool:list:list-1");
+    w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_001), 0));
+    w.settled();
+    w.key("l");
+    w.click("pool:list:list-1");
+    w.click("inspect:like");
+    for _ in 0..400 {
+        if w.has(lists::LIKE) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.settled();
+    }
+    assert!(pool(&w).len() > 1);
+    w.click(lists::LIKE);
+    assert_eq!((pool(&w), all(&w)), (vec![1], vec![one("[Considering]", &[1])]));
+}

@@ -694,6 +694,8 @@ impl Zen {
         if deep {
             self.forget();
         }
+        // The pieces close as the deck comes back.
+        self.open_groups(false);
         self.enter();
         deep
     }
@@ -924,10 +926,12 @@ impl Zen {
         time: i64,
     ) -> Outcome {
         let layer = self.layer.clone();
-        self.hand = Some(Hand::Spent);
         if !primary {
+            // Another button takes nothing out of the hand.
+            self.hand.get_or_insert(Hand::Spent);
             return Outcome::taken();
         }
+        self.hand = Some(Hand::Spent);
         // The table is where no card has its slot, wherever one has fluttered to; between the two a press does nothing.
         if layer.pick(at).is_none() && !self.corner_out() {
             layer.marquee.set(Some((at, at)));
@@ -992,9 +996,12 @@ impl Zen {
         }
     }
 
-    /// The hand let go at `at`.
-    pub(crate) fn released(&mut self, at: At) -> Outcome {
+    /// A button let go at `at`, the first or another. A card is held until its own is; a box dragged ends with any.
+    pub(crate) fn released(&mut self, at: At, primary: bool) -> Outcome {
         let layer = self.layer.clone();
+        if !primary && matches!(self.hand, Some(Hand::Card { .. })) {
+            return Outcome::taken();
+        }
         match self.hand.take() {
             Some(Hand::Box { from, base, shift }) => {
                 layer.marquee.set(None);
@@ -1081,7 +1088,7 @@ impl Zen {
                     }
                     return Outcome::taken();
                 }
-                self.released(at)
+                self.released(at, true)
             }
             FingerPhase::Cancelled => {
                 self.let_go();

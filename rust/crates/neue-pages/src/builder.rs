@@ -512,6 +512,8 @@ impl BuilderState {
         swap(&mut self.zen, &mut other.zen);
         self.text_scale.swap(&other.text_scale);
         self.frame.swap(&other.frame);
+        // The filter is both windows', and what its fields say each one's own.
+        self.filling.follow(&self.filter);
     }
 
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
@@ -673,6 +675,8 @@ impl BuilderState {
     /// The pool narrowed to `filter` (`onFilterChange`).
     pub fn set_filter(&mut self, filter: CardFilter<'static>) {
         self.filter = Arc::new(filter);
+        // A range cleared from elsewhere clears its fields.
+        self.filling.follow(&self.filter);
     }
 
     /// A section keyed by the lens in use (`DeckBuilderState.keying`): the Roles lens with the groups out, else none.

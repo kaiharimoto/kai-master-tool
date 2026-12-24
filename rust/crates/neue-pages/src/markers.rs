@@ -288,6 +288,7 @@ fn name_words(kit: &Kit, role: &TypeRole, name: &str, colour: Color) -> Words {
         align: TextAlign::Left,
         max_lines: Some(1),
         composing: None,
+        struck: false,
         caret: None,
         field: false,
     }

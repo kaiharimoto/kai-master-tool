@@ -140,6 +140,7 @@ impl Shell {
             return outcome;
         }
         outcome.redraw |= self.point(app, drawn);
+        outcome.redraw |= point_dialog(app, drawn, Some(at), time);
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         if let Some(row) = over.and_then(|press| press.name.strip_prefix(palette::ROW)?.parse::<usize>().ok())
             && let Some(open) = &mut app.palette
@@ -158,6 +159,7 @@ impl Shell {
         self.hands.pointer = None;
         let mut outcome = Outcome { redraw: self.reach(app, drawn, self.hands.pointer), ..Outcome::default() };
         outcome.redraw |= self.hands.caption.take().is_some();
+        outcome.redraw |= point_dialog(app, drawn, None, time);
         outcome.with(self.shown_mut().input(app, drawn, Input::Left, time));
         outcome
     }
@@ -448,10 +450,10 @@ impl Shell {
         drawn: &Drawn<'_>,
         what: impl Fn(&dyn Fn((f32, f32)) -> (f32, f32)) -> Grip,
     ) -> Outcome {
-        let corner = self.hands.grip.as_ref().and_then(|name| drawn.placed.press_at(name));
-        let Some(corner) = corner else { return Outcome::taken() };
+        let held = self.hands.grip.as_ref().and_then(|name| Some((name, drawn.placed.press_at(name)?)));
+        let Some((name, corner)) = held else { return Outcome::taken() };
         let grip = what(&|at| (at.0 - corner[0], at.1 - corner[1]));
-        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, grip, drawn.density)));
+        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, name, grip, drawn.density)));
         if took == Some(true) { Outcome::done() } else { Outcome::taken() }
     }
 
@@ -668,7 +670,7 @@ impl Shell {
         match name {
             VEIL => {
                 if app.palette.take().is_none() {
-                    app.close_dialog();
+                    app.back_or_close();
                 }
             }
             PLACE if app.index_pinned() => self.go(app, PageId::Builder, None),
@@ -705,6 +707,12 @@ impl Shell {
     pub fn take_chosen(&mut self) -> Option<String> {
         self.hands.chose.take()
     }
+}
+
+/// The newest dialog told where the pointer is, unless a menu or the palette is over it. Whether it changed.
+fn point_dialog(app: &mut App, drawn: &Drawn<'_>, at: Option<(f32, f32)>, time: i64) -> bool {
+    let at = at.filter(|_| app.menu.is_none() && app.palette.is_none());
+    app.with_dialog(|dialog, app| (After::Stays, dialog.pointed(app, drawn, at, time))) == Some(true)
 }
 
 /// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's.
