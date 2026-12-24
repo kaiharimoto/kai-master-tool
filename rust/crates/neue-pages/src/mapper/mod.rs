@@ -912,6 +912,9 @@ fn unread(name: &str) -> String {
 
 /// What the Mapper's threads found taken in, when a page has asked for it. Whether anything drawn changed.
 pub(crate) fn follow(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let ran = app.held::<Mappers>().is_some() && app.with(|m: &mut Mappers, app| m.take(app));
     let solved = puzzles::follow(app);
     let trained = training::follow(app);

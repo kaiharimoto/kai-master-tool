@@ -948,6 +948,17 @@ word on why, never deleted.
 - **Size**: S. **Release**: both tracks (core).
 - **Done**: in the app by Neue 1.3.0 (`reader_guide`'s `add_section`, `GuidePages`). Found shipped but still listed as open on 2026-12-23.
 
+### 107. The app calls its owner "kai" in words a stranger will read
+
+- **What happens**: about forty sentences of the app name kai: the Lounge tells every friend "Ai is not in this room: kai can let
+  it in from the room's page", whoever owns the computer; the harness lab's window, Claude's own tools and the refusals they give
+  say "kai's pick", "ask kai". For kai they are right. For anybody else, once the app is free to the public, they name somebody
+  they have never heard of, and a friend in the Lounge is sent to the wrong person.
+- **Change**: in the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
+  name they gave in their profile where there is one. In the lab's window, "you". The files' own words (`by: "kai"`) stay
+  readable. Held by a law that refuses the name in what the app says.
+- **Size**: S. **Release**: after the switch, before the public one, in the Rust app alone.
+
 ### 87. The phone walk's card viewer opens the wrong card about half the time
 
 - **Seen** on 2026-12-14 and 15: `NeueSmokeTest.aPhoneHeldUpright` fails on pixel_7 with "The viewer opened the wrong

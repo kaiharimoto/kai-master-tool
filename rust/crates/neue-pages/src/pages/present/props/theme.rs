@@ -12,8 +12,8 @@ use neue_core::present::stage::webcam_layout::preset_name;
 use neue_core::present::themes;
 use neue_core::present::themes::slide_fonts;
 
-use super::super::devices;
 use super::super::form::{Form, Hold};
+use super::super::{devices, with_ai};
 use super::{Of, camera_note, on_all, percent, quiet, words};
 use crate::present::holder::Presentations;
 use crate::present::takes::Takes;
@@ -24,11 +24,8 @@ impl Of<'_> {
             app.with(|present: &mut Presentations, _| present.apply_theme(id));
         });
         let mut holds = vec![swatches];
-        let ai = &self.app.settings().ai;
-        if ai.enabled {
-            let what = format!("Restyling with {}", self.app.assistant());
-            let restyle =
-                form.word(&format!("Restyle with {}", self.app.assistant()), move |app| app.missing(&what)).opens();
+        if self.app.settings().ai.enabled {
+            let restyle = form.word(&format!("Restyle with {}", self.app.assistant()), with_ai::restyle).opens();
             holds.push(Hold::Flow(vec![restyle]));
         }
         form.part("Theme", Some("Neue uses Instrument Sans"), holds);

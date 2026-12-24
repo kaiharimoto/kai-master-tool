@@ -4,6 +4,7 @@
 //! ([`compile`]); elsewhere such a card is read as one that does not compile, so nothing plays by an effect it no longer has.
 //! A file that is there and does not read is said, and never written over.
 
+pub(crate) mod asks;
 pub(crate) mod card;
 pub mod compile;
 pub(crate) mod coverage;
@@ -11,6 +12,7 @@ pub mod goldfish;
 pub(crate) mod told;
 mod writing;
 
+use crate::ai::AiState;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -557,8 +559,18 @@ pub fn goldfish_deck(app: &App) -> GoldfishDeck {
     }
 }
 
+/// What the person has asked to have written, as it stands now; none until the library was read.
+pub(crate) fn asked(app: &App) -> Option<&FxAsked> {
+    app.held::<Effects>().filter(|e| e.loaded).map(|e| &e.shelf.asked)
+}
+
 /// What the library's thread found taken in, when a page has asked for it. Whether anything drawn changed.
 pub(crate) fn follow(app: &mut App) -> bool {
+    // A run that was stopped says nothing of its end.
+    if app.held::<AiState>().is_some_and(|ai| ai.stopped.is_some()) && app.held::<Effects>().is_some() {
+        let stopped = app.with(|ai: &mut AiState, _| ai.stopped.take());
+        app.with(|e: &mut Effects, app| stopped.iter().for_each(|session| e.ended(app, session)));
+    }
     let took = app.held::<Effects>().is_some() && app.with(|e: &mut Effects, app| e.take(app));
     // What the person's own save came to is said where they saved it.
     let said = if took { app.with(|e: &mut Effects, _| e.unheard()) } else { Vec::new() };

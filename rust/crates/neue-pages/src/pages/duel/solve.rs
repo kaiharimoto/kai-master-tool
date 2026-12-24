@@ -140,6 +140,9 @@ impl Duels {
 
     /// `start()`: the search begun again from the table shown, or why it cannot be.
     pub(super) fn solve(&mut self, app: &App) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.solver = Solver { problem: self.solve_refusal(app), ..Solver::default() };
         let Some(g) = self.shown().filter(|_| self.solver.problem.is_none()) else { return };
         let input = Input {

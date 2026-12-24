@@ -84,6 +84,49 @@ fn the_command_line_apps_folder_is_empty_and_outside_ais_and_the_keys() {
     assert!(!at.exists() && other.path().exists());
 }
 
+/// What the app itself keeps where the command-line apps once ran is there after every launch, or a schedule never runs again;
+/// and there is nothing else of the app's there.
+#[test]
+fn what_the_app_keeps_in_ais_run_folder_outlives_a_launch() {
+    let data = data();
+    for path in private_folders::KEPT_IN_RUN {
+        put(&data.path().join("ai").join(path), path);
+    }
+    put(&data.path().join("ai/run/mcp.json"), "Bearer old");
+    put(&data.path().join("ai/run/deep/desk-id"), "x");
+    for _ in 0..2 {
+        private_folders::prepare_cli_run(data.path()).expect("made");
+        for path in private_folders::KEPT_IN_RUN {
+            assert_eq!(fs::read_to_string(data.path().join("ai").join(path)).expect(path), path);
+        }
+        assert_eq!(
+            fs::read_dir(data.path().join("ai/run")).expect("there").count(),
+            private_folders::KEPT_IN_RUN.len()
+        );
+    }
+    // Every path of the app's own there is among them; the Mapper's training has a `run/` elsewhere.
+    let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    let mut into =
+        ["neue-ai", "neue-core", "neue-pages", "neue-app"].map(|c| format!("{crates}/{c}/src").into()).to_vec();
+    let mut seen = 0;
+    while let Some(at) = into.pop() {
+        for entry in fs::read_dir::<std::path::PathBuf>(at).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                into.push(path);
+            } else if !path.ends_with("mapper/train/train_loop.rs") {
+                let text = fs::read_to_string(&path).unwrap_or_default();
+                for rest in text.split("&str = \"run/").skip(1) {
+                    let named = format!("run/{}", rest.split('"').next().expect("a name"));
+                    assert!(private_folders::KEPT_IN_RUN.contains(&&*named), "{}: {named}", path.display());
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen >= private_folders::KEPT_IN_RUN.len(), "{seen}");
+}
+
 /// What a crash leaves as a link is deleted, and never what the link leads to.
 #[cfg(unix)]
 #[test]
