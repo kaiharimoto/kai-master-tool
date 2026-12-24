@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use neue_core::ai::blind_work;
 use neue_core::ai::chat::ToolUse;
 use neue_core::ai::course::browse_guard::{self, PageElement};
 use neue_core::ai::course::course::{self, Course, CourseState};
@@ -354,6 +355,11 @@ impl Engine {
         let mut all: Vec<Course> = folders.iter().filter_map(one).collect();
         all.sort_by_key(|c| std::cmp::Reverse(c.updated_at));
         all
+    }
+
+    /// Whether the connection the person has set is one no course is studied over.
+    pub(super) fn over_codex(&self) -> bool {
+        blind_work::refusal(self.given().prefs.connection().map(|c| c.provider.as_str()), "").is_some()
     }
 
     /// `block(course, why)`: it waits for the person.

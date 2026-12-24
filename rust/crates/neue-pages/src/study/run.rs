@@ -21,10 +21,12 @@ use neue_core::ai::skills::course_skills;
 use neue_core::ai::web::html_text;
 use neue_core::kotlin;
 
+use super::CODEX;
 use super::engine::{Engine, Review, Trouble, asks_the_app, logged_out};
 use super::halt::held;
 use super::replays_data;
 use super::step::Step;
+use super::tools::place;
 use crate::tools::{units, wrote};
 
 /// `ENOUGH_WORDS`: what a page must show to be kept as the chapter's text without asking Ai.
@@ -132,6 +134,11 @@ impl Engine {
                 self.save(&course)?;
             }
             self.show(|s| s.current = Some(course.clone()));
+            // However it came to go on, and whatever was chosen since it was begun.
+            if self.over_codex() {
+                self.block(&course, CODEX);
+                return Ok(());
+            }
             // Stopped by the model or the network: it waits, then goes on from the same part, after a restart too.
             let wait = course.retry_at.saturating_sub(self.ways.now());
             if wait > 0 && course.state == CourseState::Studying {
@@ -178,6 +185,10 @@ impl Engine {
     /// `stumbled(id, step, t)`: whether it goes on by itself: it waits, or passes over the one page it was about.
     fn stumbled(&self, id: &str, step: &Next, (why, auth, retryable): (&str, bool, bool)) -> Result<bool, Trouble> {
         let Some(c) = self.load(id) else { return Ok(false) };
+        if self.over_codex() {
+            self.block(&c, CODEX);
+            return Ok(false);
+        }
         self.event(&format!("study stumbled: {why}"));
         let kind = study_chunks::kind(why, auth, retryable);
         let tries = c.tries.wrapping_add(1);
@@ -263,6 +274,7 @@ impl Engine {
             rounds: steps.unwrap_or_else(|| rounds(kind)),
             room: None,
             unit: unit.map(str::to_string),
+            connection: None,
             trace: "study",
         };
         let halt = self.halt();
@@ -307,7 +319,7 @@ impl Engine {
             let why = "A DuelingBook replay is not a chapter: it is read as a replay.";
             return self.save(&study_queue::failed(start, n, why));
         }
-        self.visit(start, &chapter.url)?;
+        let stands = place(&self.visit(start, &chapter.url)?.url);
         let snap = self.keep_page(start, n)?;
         let text = self.page_text(start, snap.as_ref())?;
         self.reads(&format!("Reading chapter {n}: {}", chapter.title), &text, &format!("ch. {n}"));
@@ -322,8 +334,8 @@ impl Engine {
         self.save(&course)?;
         let words = chapters::words(&text);
         // A chapter with a video has it watched, whatever the page says beside it.
-        if self.on(WebSurface::has_video)? {
-            let watched = self.watch(&course, chapter, &text)?;
+        if self.still(&stands, || self.on(WebSurface::has_video))? {
+            let watched = self.watch(&course, chapter, &text, &stands)?;
             return self.settle_video(&course, n, &text, watched, true);
         }
         if words >= ENOUGH_WORDS {

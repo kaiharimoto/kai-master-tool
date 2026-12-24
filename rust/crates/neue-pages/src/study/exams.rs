@@ -450,6 +450,7 @@ impl Sits {
             rounds: strength::steps(&self.strength, STEPS),
             room: None,
             unit: None,
+            connection: Some(paper.connection.clone()),
             trace: "study",
         };
         let ended = self.engine.converse(step, &self.halt, local);

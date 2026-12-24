@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B224**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B227**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -27,7 +27,7 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   to go behind it.
 - **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is whole at `b4773017a`, on the base `fe9810249`: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
-  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 and B220 to B223 are Kotlin's.
+  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 and B220 to B225 are Kotlin's.
 - **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is here,
   a commit a piece, all seven.
   - *The browser* is R7.2a's (`neue-net/src/browser/`), which was read by the security session, without its `guided.rs`: the

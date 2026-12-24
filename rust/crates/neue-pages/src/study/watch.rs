@@ -10,9 +10,10 @@ use neue_core::ai::course::transcript::{self, Line, Transcript, clock};
 use neue_core::ai::course::web_surface::{Video, WebSurface};
 use neue_core::kotlin;
 
-use super::engine::{Engine, Trouble};
+use super::engine::{Engine, MOVED, Trouble};
 use super::pictures;
 use super::run::ENOUGH_WORDS;
+use super::tools::place;
 
 /// `VIDEO_WORDS`: fewer beside a player, and the chapter is the video.
 const VIDEO_WORDS: usize = 400;
@@ -54,9 +55,24 @@ struct Played {
     thumbs: Vec<(i64, Vec<u8>)>,
     reached: f64,
     ended: bool,
+    /// The page left while it played: what was taken as it did is let go of.
+    left: bool,
 }
 
 impl Engine {
+    /// Whether the browser still stands at `stands`, a place: a course may go on to its next lesson by itself, and what is read
+    /// there is not this chapter's.
+    fn stays(&self, stands: &str) -> Result<bool, Trouble> {
+        Ok(place(&self.on(WebSurface::here)?.url) == stands)
+    }
+
+    /// `read` of the page that stands at `stands`, before and after it.
+    pub(super) fn still<T>(&self, stands: &str, read: impl FnOnce() -> Result<T, Trouble>) -> Result<T, Trouble> {
+        let before = self.stays(stands)?;
+        let was = read()?;
+        if before && self.stays(stands)? { Ok(was) } else { Err(MOVED.into()) }
+    }
+
     /// `caption()`: the player's own captions.
     fn captions(&self) -> Result<Transcript, Trouble> {
         let cues = self.on(WebSurface::captions)?;
@@ -86,16 +102,23 @@ impl Engine {
         Ok(own.ok_or("The video's player would not open by itself."))
     }
 
-    /// `watch(course, chapter, pageWords)`.
-    pub(super) fn watch(&self, course: &Course, chapter: &Chapter, page_words: &str) -> Result<Watched, Trouble> {
+    /// `watch(course, chapter, pageWords)`, the chapter's page standing at `stands`.
+    pub(super) fn watch(
+        &self,
+        course: &Course,
+        chapter: &Chapter,
+        page_words: &str,
+        stands: &str,
+    ) -> Result<Watched, Trouble> {
         let n = chapter.n;
-        let place = format!("ch. {n}");
-        let Some(mut video) = self.on(WebSurface::video)? else {
+        let spot = format!("ch. {n}");
+        let mut stands = stands.to_string();
+        let Some(mut video) = self.still(&stands, || self.on(WebSurface::video))? else {
             return Ok(Watched::Failed("The video would not load.".into()));
         };
         if !kotlin::is_blank(&video.frame) {
             match self.player(&video.frame, &chapter.url)? {
-                Ok(own) => video = own,
+                Ok(own) => (video, stands) = (own, place(&self.on(WebSurface::here)?.url)),
                 Err(why) => return Ok(Watched::Failed(why.into())),
             }
         }
@@ -104,10 +127,10 @@ impl Engine {
         let how = format!(
             "Playing the video muted at {WATCH_RATE}\u{d7} \u{2014} its captions, or its sound for the voice model, and a picture at each new scene."
         );
-        self.reads(&watching, &how, &place);
-        let mut said = self.captions()?;
+        self.reads(&watching, &how, &spot);
+        let mut said = self.still(&stands, || self.captions())?;
         if said.words() > 0 {
-            self.reads(&watching, &said.render(&chapter.title), &place);
+            self.reads(&watching, &said.render(&chapter.title), &spot);
         }
         // Captions that stop early are a player loading them as it plays: listened to as well when the voice model is here.
         let deaf = self.ways.deaf(&self.given().prefs.voice_model);
@@ -125,12 +148,15 @@ impl Engine {
         let started = self.on(|b| b.listen(WATCH_RATE))?;
         let shots = format!("{}/.shots", course::frames_path(&course.id, n));
         self.emptied(&shots);
-        let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false };
+        let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
         if started == "ok" {
-            self.play(&video, &shots, listen, &mut played)?;
-            if !listen || partial {
+            self.play((&video, &stands), &shots, listen, &mut played)?;
+            if played.left && played.reached <= 0.0 {
+                return Err(MOVED.into());
+            }
+            if !played.left && (!listen || partial) {
                 let again = self.captions()?;
-                if again.words() > said.words() {
+                if again.words() > said.words() && self.stays(&stands)? {
                     said = again;
                 }
             }
@@ -138,7 +164,7 @@ impl Engine {
         if listen && !played.sound.is_empty() {
             self.line(format!("Listening to chapter {n}: {}", chapter.title));
             let title = format!("Listening to chapter {n}: {}", chapter.title);
-            self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", &place);
+            self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", &spot);
             let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
             self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
             let halt = self.halt();
@@ -161,7 +187,7 @@ impl Engine {
         }
         let short = video.duration > 0.0 && !played.ended && played.reached < video.duration * 0.95;
         let mut out = said.render(&chapter.title);
-        self.reads(&format!("Chapter {n}'s video, heard: {}", chapter.title), &out, &place);
+        self.reads(&format!("Chapter {n}'s video, heard: {}", chapter.title), &out, &spot);
         // What could not be had is said, never passed off as the whole.
         let mut notes = Vec::new();
         if short {
@@ -185,13 +211,33 @@ impl Engine {
     }
 
     /// The video played whole, its pictures put on the disk as it goes, and its sound kept when it is `listen`ed to.
-    fn play(&self, video: &Video, shots: &str, listen: bool, played: &mut Played) -> Result<(), Trouble> {
+    fn play(
+        &self,
+        (video, stands): (&Video, &str),
+        shots: &str,
+        listen: bool,
+        played: &mut Played,
+    ) -> Result<(), Trouble> {
         // As long as it takes at its pace and a minute more, never past the longest video there is.
         let seconds = if video.duration > 0.0 { video.duration.min(MAX_VIDEO) } else { MAX_VIDEO };
         let limit = self.ways.now().saturating_add(ms(seconds / WATCH_RATE)).saturating_add(60_000);
         let (mut last, mut still) = (0, self.ways.now());
         while self.ways.now() < limit {
-            let Some(now) = self.on(WebSurface::video)? else { break };
+            let now = self.on(WebSurface::video)?;
+            let due = self.ways.now() - last >= SHOT_EVERY && now.as_ref().is_some_and(|now| !now.ended);
+            let shot = if due { self.on(|b| b.video_frame(1.0))? } else { None };
+            let over = now.as_ref().is_none_or(|now| now.ended);
+            // What an ended video still holds is taken once, after it.
+            let sound = if over { Vec::new() } else { self.on(WebSurface::take_sound)? };
+            // Looked at after all of a turn is taken, and before any of it is kept.
+            if !self.stays(stands)? {
+                played.left = true;
+                break;
+            }
+            if listen {
+                played.sound.extend(sound.into_iter().flatten());
+            }
+            let Some(now) = now else { break };
             if now.ended {
                 played.ended = true;
                 break;
@@ -201,9 +247,9 @@ impl Engine {
             } else if self.ways.now() - still > STALL {
                 break;
             }
-            if self.ways.now() - last >= SHOT_EVERY {
+            if due {
                 last = self.ways.now();
-                if let Some(shot) = self.on(|b| b.video_frame(1.0))? {
+                if let Some(shot) = shot {
                     let at = ms(now.time);
                     self.write_bytes(&format!("{shots}/{at}.jpg"), &shot)?;
                     played.thumbs.push((at, pictures::thumbnail(&shot)));
@@ -211,15 +257,16 @@ impl Engine {
                     self.monitored(|m| m.sees(shot, &caption));
                 }
             }
-            let sound = self.on(WebSurface::take_sound)?;
-            if listen {
-                played.sound.extend(sound.into_iter().flatten());
-            }
             self.rest(1_000)?;
         }
         self.on(WebSurface::stop_listening)?;
-        if listen {
-            played.sound.extend(self.on(WebSurface::take_sound)?.into_iter().flatten());
+        if listen && !played.left {
+            let sound = self.on(WebSurface::take_sound)?;
+            if self.stays(stands)? {
+                played.sound.extend(sound.into_iter().flatten());
+            } else {
+                played.left = true;
+            }
         }
         Ok(())
     }
@@ -319,8 +366,8 @@ impl Engine {
             let done = Chapter { video_checked: true, watched: true, ..chapter.clone() };
             return self.save(&course.with_chapter(&done));
         }
-        self.visit(course, &chapter.url)?;
-        if !self.on(WebSurface::has_video)? {
+        let stands = place(&self.visit(course, &chapter.url)?.url);
+        if !self.still(&stands, || self.on(WebSurface::has_video))? {
             let c = self.load(&course.id).unwrap_or_else(|| course.clone());
             let now = c.chapter(n).unwrap_or(chapter).clone();
             let none = Chapter { video_checked: true, has_video: false, watched: true, ..now };
@@ -328,7 +375,7 @@ impl Engine {
         }
         let snap = page_snapshot::read(self.read(&course::snapshot_path(&course.id, n)).as_deref());
         let page = self.page_text(course, snap.as_ref())?;
-        let watched = self.watch(course, chapter, &page)?;
+        let watched = self.watch(course, chapter, &page, &stands)?;
         self.settle_video(course, n, &page, watched, false)
     }
 }

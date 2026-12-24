@@ -80,6 +80,8 @@ struct Seen {
     late: i64,
     /// Everything said to the model, whole.
     told: Vec<String>,
+    /// The sound the voice model was given.
+    heard: String,
 }
 
 /// A scene as it is played: the browser, the model, the clock and the log.
@@ -162,6 +164,7 @@ impl Ways for Played {
 
     fn transcribe(&self, sound: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
         assert!(!sound.is_empty());
+        self.0.seen.lock().unwrap().heard = String::from_utf8_lossy(sound).into_owned();
         let heard = self.0.given["hears"].as_str().ok_or("nothing listens")?;
         Ok(vec![Line { at_ms: 1_000, text: heard.into() }])
     }
@@ -479,7 +482,14 @@ impl WebSurface for Made {
         let ended = self.plays && self.time >= duration;
         let frame = text(v, "frame").into();
         let (paused, protected) = (!self.plays, v["protected"] == true);
-        Ok(Some(Video { frame, duration, time: self.time, ended, paused, protected, ..Video::default() }))
+        // The course goes on to another page by itself, so long into it, and plays that one's.
+        let leaves = v["leaves"][0].as_f64().is_some_and(|at| self.plays && self.time >= at);
+        let said = Video { frame, duration, time: self.time, ended, paused, protected, ..Video::default() };
+        if let Some(to) = v["leaves"][1].as_str().filter(|_| leaves).map(str::to_string) {
+            self.show(&to);
+            self.plays = true;
+        }
+        Ok(Some(said))
     }
 
     fn captions(&mut self) -> Result<Vec<(f64, String)>, Fault> {
@@ -494,7 +504,11 @@ impl WebSurface for Made {
     }
 
     fn take_sound(&mut self) -> Result<Vec<Vec<u8>>, Fault> {
-        Ok(if self.scene.given["hears"].is_string() { vec![b"sound".to_vec()] } else { Vec::new() })
+        Ok(if self.scene.given["hears"].is_string() {
+            vec![self.page["sound"].as_str().unwrap_or("sound").as_bytes().to_vec()]
+        } else {
+            Vec::new()
+        })
     }
 
     fn stop_listening(&mut self) -> Result<(), Fault> {
@@ -630,6 +644,7 @@ fn begun(cards: &CardIndex, given: &Value, cut: Option<usize>) -> (Played, Windo
         stumbled: HashMap::new(),
         late: 0,
         told: Vec::new(),
+        heard: String::new(),
     };
     let played = Played(Arc::new(Scene { given: given.clone(), seen: Mutex::new(seen) }));
     let w = opens(cards, &played, None);
@@ -1111,20 +1126,25 @@ fn a_plans_app_studies_as_the_apps_own_loop_does() {
     assert_eq!(files_differ(&expected, &ours), Vec::<String>::new());
 }
 
+/// No word twice: captions that repeat themselves as they roll are read once.
+fn heard_words(from: usize, to: usize, word: &str) -> String {
+    (from..to).map(|n| format!("{word}{n}")).collect::<Vec<_>>().join(" ")
+}
+
+/// Five minutes of a video with no captions, and `more` of it.
+fn film(more: &Value) -> Value {
+    let mut video = json!({ "duration": 300.0, "step": 30.0, "frames": [], "captions": [] });
+    video.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    video
+}
+
 /// With a voice model here a video is listened to where its captions are few or stop early, and whichever has more to say is
 /// kept; what could not be had is said. Alone here: Kotlin's fixture has no voice model.
 #[test]
 fn a_video_is_heard_where_its_captions_do_not_say_enough() {
-    // No word twice: captions that repeat themselves as they roll are read once.
-    let words =
-        |from: usize, to: usize, word: &str| (from..to).map(|n| format!("{word}{n}")).collect::<Vec<_>>().join(" ");
     // Read to a tenth of the way, or to the end.
-    let captions = |n: usize, at: f64| json!([[0.0, words(0, n / 2, "written")], [at, words(n / 2, n, "written")]]);
-    let film = |more: Value| {
-        let mut video = json!({ "duration": 300.0, "step": 30.0, "frames": [], "captions": [] });
-        video.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-        video
-    };
+    let captions =
+        |n: usize, at: f64| json!([[0.0, heard_words(0, n / 2, "written")], [at, heard_words(n / 2, n, "written")]]);
     // Its captions, more of it, how much is heard, and what the chapter then holds and does not.
     let part = "(Only the first 0:30 of 5:00 could be played.)";
     let cases = [
@@ -1141,9 +1161,9 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
     let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
     for (n, (captions, more, heard, holds, lacks)) in cases.into_iter().enumerate() {
         let mut given = given.clone();
-        given["hears"] = words(0, heard, "spoken").into();
+        given["hears"] = heard_words(0, heard, "spoken").into();
         let page = format!("{}/two", text(&given, "start"));
-        given["site"][page.as_str()]["video"] = film(more.clone());
+        given["site"][page.as_str()]["video"] = film(&more);
         given["site"][page.as_str()]["video"]["captions"] = captions;
         let (played, mut w) = begun(&cards, &given, None);
         begins(&mut w, &played, text(&given, "start"));
@@ -1158,6 +1178,76 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
         assert!(chapter.watched && chapter.video_note.starts_with(refused), "{n}: {chapter:?}");
         assert_eq!(chapter.video_note.is_empty(), refused.is_empty(), "{n}");
     }
+}
+
+/// A course that goes on to its next page as a video plays: what was heard before is kept and said to be no more than that, and
+/// nothing of the other page's is taken.
+#[test]
+fn a_video_whose_page_leaves_is_kept_as_far_as_it_was_heard() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    for next in [ELSEWHERE.to_string(), text(&given, "start").to_string()] {
+        let mut given = given.clone();
+        given["hears"] = heard_words(0, 200, "spoken").into();
+        let page = format!("{}/two", text(&given, "start"));
+        given["site"][page.as_str()]["video"] = film(&json!({ "leaves": [100.0, next] }));
+        given["site"][page.as_str()]["video"]["captions"] = json!([]);
+        given["site"][next.as_str()]["video"] = film(&json!({}));
+        given["site"][next.as_str()]["sound"] = "another lesson's".into();
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let c = course(&mut w);
+        let root = w.hands.app.folder.clone().unwrap();
+        let kept = root.read(&format!("ai/{}", neue_core::ai::course::course::page_path(&c.id, 2))).unwrap();
+        let kept = String::from_utf8(kept).unwrap();
+        assert!(kept.contains("spoken") && kept.contains("(Only the first "), "{next}: {kept}");
+        let heard = played.0.seen.lock().unwrap().heard.clone();
+        assert!(!heard.is_empty() && !heard.contains("another"), "{next}: {heard}");
+    }
+}
+
+/// Codex chosen while a study runs: not one step of it runs there, and the course waits for the person, who is told why. So it is
+/// however else it would go on.
+#[test]
+fn a_study_stops_where_codex_is_chosen_under_it() {
+    let (cards, given, _) = short(&[]);
+    let codex = |w: &mut Window| {
+        w.hands.app.update_settings(|s| {
+            s.ai = stored(r#"{"connections":[{"id":"c","provider":"codex","model":"m"}],"active":"c"}"#);
+        });
+        w.settled();
+    };
+    let steps = |played: &Played| {
+        let seen = played.0.seen.lock().unwrap();
+        seen.log.iter().filter(|l| l["did"] == "a step").count()
+    };
+    let waits = |w: &mut Window| {
+        let c = course(w);
+        assert!(c.state == CourseState::Blocked && c.note.contains("not studied over Codex"), "{c:?}");
+    };
+    let (played, mut w) = begun(&cards, &given, None);
+    played.0.seen.lock().unwrap().turns = Some((4, String::new()));
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "an answer on its way", |_| played.0.seen.lock().unwrap().points >= 4);
+    codex(&mut w);
+    let before = steps(&played);
+    played.0.seen.lock().unwrap().turns = None;
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(steps(&played), before);
+    waits(&mut w);
+    // Begun before, and gone on with by an app opened again.
+    let root = w.hands.app.folder.clone().unwrap();
+    let going = json!({ "id": "c1", "start": given["start"], "deckId": "lantern-deck", "state": "STUDYING" });
+    for dir in root.list("ai/courses").unwrap() {
+        let _ = root.remove_file(&format!("ai/courses/{dir}/course.json"));
+    }
+    root.create_dir("ai/courses/c1").unwrap();
+    root.write("ai/courses/c1/course.json", going.to_string().as_bytes()).unwrap();
+    studies(&mut w, Studies::reopen);
+    settle(&mut w, &played, "the refusal", |w| !runs(w));
+    assert_eq!(steps(&played), before);
+    waits(&mut w);
 }
 
 /// Codex's sandbox reads the disk, the exam's replays among it: no study begins, goes on or tries again there.
@@ -1306,7 +1396,7 @@ fn a_guide_that_cannot_be_read_begins_no_study() {
     root.create_dir("ai/guides/lantern-deck.md").expect("made");
     assert!(studies(&mut w, |s, app| s.prepare(app, text(&given, "start"))).is_none());
     let said = studies(&mut w, |s, _| s.shown().problem).unwrap_or_default();
-    assert!(said.starts_with("ai/guides/lantern-deck.md could not be read just now"), "{said}");
+    assert!(said.starts_with("guides/lantern-deck.md is there but could not be read just now"), "{said}");
     let courses = root.files("ai/courses").unwrap_or_default();
     assert!(played.0.seen.lock().unwrap().log.is_empty() && courses.is_empty(), "{courses:?}");
 }

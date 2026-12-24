@@ -6,9 +6,12 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex};
 
 use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, Thrown, ToolRunner, TurnRequest};
+use neue_core::ai::blind_work;
 use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::stored::generated::AiConnection;
 
+use super::CODEX;
 use super::engine::{Engine, Trouble};
 use super::halt::{Halt, held};
 use super::ways::{Runners, Wanted};
@@ -34,6 +37,8 @@ pub struct Step {
     pub room: Option<Room>,
     /// The one chapter or replay whose notes it writes.
     pub unit: Option<String>,
+    /// The connection it is for alone; none for the one the person has set.
+    pub connection: Option<AiConnection>,
     /// What its run is traced as.
     pub trace: &'static str,
 }
@@ -123,9 +128,13 @@ impl Engine {
     /// What stopped it: the model, the network, or whoever halted it.
     pub fn converse(self: &Arc<Self>, step: Step, halt: &Halt, local: Local) -> Result<Outcome, Trouble> {
         let given = self.given();
-        let Some(connection) = given.prefs.connection().cloned() else {
+        let Some(connection) = step.connection.or_else(|| given.prefs.connection().cloned()) else {
             return Err(format!("{} has no connection set up.", given.name).into());
         };
+        // Whatever began it, and whatever the person chose since.
+        if blind_work::refusal(Some(&connection.provider), "").is_some() {
+            return Err(CODEX.into());
+        }
         let turns = Arc::new(Mutex::new(vec![ChatTurn::user(&step.brief, None, 0, Vec::new())]));
         let (course, unit) = (step.course.clone(), step.unit.clone());
         let filled = Arc::new(Mutex::new(None));
