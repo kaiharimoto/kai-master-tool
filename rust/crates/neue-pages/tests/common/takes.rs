@@ -1,5 +1,6 @@
 //! A talk open in the editor on a desk whose camera, microphone and clock are made up.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -247,4 +248,25 @@ impl Table {
         let store = Store::new(self.window.hands.app.folder.clone().expect("a folder"));
         store.place(&take.presentation_id, &take.id, file).expect("a place")
     }
+}
+
+/// `fixtures/takes/`: `kotlin/`, which Kotlin's app recorded, and `rust/`, which `TakeFixtureTest` renders there.
+pub fn fixture(whose: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/takes").join(whose)
+}
+
+/// Kotlin's take put beside those of the presentation open, and the dialog on them.
+pub fn brought(t: &mut Table) -> Take {
+    let of = present(&t.window).open().expect("open").id.clone();
+    let take = Take::new("t-kotlin", &of);
+    let store = t.store();
+    let folder = store.folder_of(&take).expect("a place");
+    std::fs::create_dir_all(&folder).expect("made");
+    for file in std::fs::read_dir(fixture("kotlin")).expect("Kotlin's take").flatten() {
+        std::fs::copy(file.path(), folder.join(file.file_name())).expect("copied");
+    }
+    t.window.click("present:bar:ways");
+    t.window.click("menu:ways:takes");
+    t.until("read", |t| t.says("Take 1"));
+    store.of(&of).remove(0)
 }
