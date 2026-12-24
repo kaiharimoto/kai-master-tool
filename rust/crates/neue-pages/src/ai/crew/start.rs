@@ -4,7 +4,7 @@
 //! dialog stays, with its brief, until the crew has begun.
 
 use neue_core::ai::crew::crew_form::{self, Fields, OFFERED};
-use neue_core::ai::crew::routes::{self, CUSTOM, PRESETS, ROLES, Resolved};
+use neue_core::ai::crew::routes::{self, CUSTOM, ROLES, Resolved};
 use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, FREE_HAND, LOOK_ONLY, OVERNIGHT, PLAN, RunProfile, STUDY};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::providers::prices;
@@ -26,7 +26,7 @@ use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -357,7 +357,7 @@ impl Start {
         let all = format!("{} \u{b7} Settings \u{203a} Ai \u{203a} Agents' models", routes::words(preset));
         let mut holds = vec![
             kit.words(&all, false, true),
-            kit.choice_menu(short(preset)).pressing(Press::labelled(AGENTS, "agents' models")),
+            kit.choice_menu(route::short(preset)).pressing(Press::labelled(AGENTS, "agents' models")),
         ];
         if preset == CUSTOM {
             let above = kit.px(6.0);
@@ -475,11 +475,6 @@ impl Start {
 }
 
 /// A preset of the agents' models, by the words before what it means.
-fn short(preset: &str) -> &str {
-    let words = routes::words(preset);
-    words.split_once(':').map_or(words, |(name, _)| name)
-}
-
 /// What so many cards' effects would cost on the connection in use, as the Effects app says it.
 fn effects_cost(app: &App, cards: usize) -> String {
     let asked = app.held::<AiState>().map(|ai| &ai.asked);
@@ -549,22 +544,7 @@ impl Dialog for Start {
             }
             AGENTS => {
                 self.writing = None;
-                let now = app.settings().ai.routes.preset.clone();
-                let rows = PRESETS.iter().map(|preset| {
-                    let to = (*preset).to_string();
-                    Row::new(*preset, short(preset), move |app: &mut App| {
-                        app.update_settings(|s| {
-                            // One's own start from what was chosen before.
-                            if to == CUSTOM {
-                                s.ai.routes = s.ai.routes.custom();
-                            } else {
-                                s.ai.routes.preset.clone_from(&to);
-                            }
-                        });
-                    })
-                    .chosen(*preset == now)
-                });
-                app.menu = Some(Menu::new("ai-agents", drawn.under_choice(name), rows.collect()));
+                app.menu = Some(route::presets(app, drawn.under_choice(name)));
             }
             _ if route::chose(app, drawn, name, &mut self.writing) => {}
             _ => return self.chose(app, name),

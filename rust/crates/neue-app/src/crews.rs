@@ -455,8 +455,18 @@ impl page::Engine for Runs {
         self.crews.start_swarm(form, &*self.window).map(|_| ())
     }
 
-    fn schedules(&self) -> Vec<(Schedule, bool)> {
-        self.crews.schedules().standing()
+    fn schedules(&self) -> Vec<page::Standing> {
+        let kept = self.crews.schedules();
+        let desk = kept.this_desk();
+        let one = |(schedule, runs): (Schedule, bool)| {
+            let here = desk.as_ref() == Some(&schedule.desk);
+            page::Standing { schedule, here, runs }
+        };
+        kept.standing().into_iter().map(one).collect()
+    }
+
+    fn models(&self, connection: &AiConnection) -> Vec<String> {
+        self.crews.live_models(connection).unwrap_or_default()
     }
 
     fn pause(&self, schedule: &str, paused: bool) -> Result<(), String> {

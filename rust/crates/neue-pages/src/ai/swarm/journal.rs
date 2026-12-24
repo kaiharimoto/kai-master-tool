@@ -1,6 +1,6 @@
 //! The advisor's journal (`SwarmJournalDialog.kt`): every decision of every campaign on this desk, the newest first, with who
 //! decided and why. The person agrees with one, and taps it good or not good, here; undoing a Keep or keeping what was undone
-//! runs the app's gates again, which are not here yet, and says so.
+//! runs the app's gates again.
 
 use std::rc::Rc;
 
@@ -17,6 +17,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::context::form;
+use crate::ai::crews;
 use crate::ai::feedback;
 use crate::shell::{After, App, Dialog};
 use crate::work::{Came, Work};
@@ -48,6 +49,8 @@ struct Journal {
     read: bool,
     said: String,
     reading: Option<Work<Vec<JournalEntry>>>,
+    /// The person's undo or keep under way: the gates run again, and what came of it is said.
+    reversing: Option<Work<String>>,
 }
 
 fn words(root: &DataRoot, path: &str) -> Option<String> {
@@ -81,7 +84,8 @@ fn standing(root: &DataRoot) -> Vec<JournalEntry> {
 
 /// The journal opened.
 pub fn open(app: &mut App) {
-    let mut journal = Journal { standing: Rc::default(), read: false, said: String::new(), reading: None };
+    let mut journal =
+        Journal { standing: Rc::default(), read: false, said: String::new(), reading: None, reversing: None };
     journal.read(app);
     app.open_dialog(journal);
 }
@@ -101,6 +105,28 @@ impl Journal {
     fn read(&mut self, app: &App) {
         let Some(root) = app.folder.clone() else { return };
         self.reading = Work::begin("ai-journal", app.waker.clone(), move |_, tell| tell.say(standing(&root))).ok();
+    }
+
+    /// One turned round by the person, one at a time: the gates may take a while.
+    fn reverse(&mut self, app: &App, campaign: String, n: i32, keep: bool) {
+        if self.reversing.is_some() {
+            self.said = "Wait for the one under way.".to_string();
+            return;
+        }
+        let Some(swarm) = crews::swarm(app) else {
+            self.said = "Heavy Swarm does not run here.".to_string();
+            return;
+        };
+        let work = Work::begin("ai-journal-reverse", app.waker.clone(), move |_, tell| {
+            tell.say(swarm.reverse(&campaign, n, keep));
+        });
+        match work {
+            Ok(work) => {
+                self.said = "The gates run again\u{2026}".to_string();
+                self.reversing = Some(work);
+            }
+            Err(why) => self.said = why,
+        }
     }
 
     /// The entry an action named `lead` and the rest is of.
@@ -201,10 +227,10 @@ impl Dialog for Journal {
             return After::Closes;
         }
         let taps = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")];
-        if self.at(name, UNDO).is_some() {
-            app.missing("Undoing what the advisor kept");
-        } else if self.at(name, KEEP).is_some() {
-            app.missing("Keeping what the advisor did not");
+        let turns = [(UNDO, false), (KEEP, true)];
+        if let Some((entry, keep)) = turns.into_iter().find_map(|(of, keep)| Some((self.at(name, of)?, keep))) {
+            let (campaign, n) = (entry.campaign.clone(), entry.n);
+            self.reverse(app, campaign, n, keep);
         } else if let Some((entry, root)) = self.at(name, AGREE).zip(app.folder.as_ref()) {
             let kept = agree(root, entry);
             self.said = if kept { "Marked as looked at." } else { "That could not be marked." }.to_string();
@@ -219,7 +245,17 @@ impl Dialog for Journal {
         After::Stays
     }
 
-    fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
+    fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
+        if let Some(came) = self.reversing.as_ref().and_then(Work::next) {
+            self.reversing = None;
+            self.said = match came {
+                Came::Found(words) => words,
+                Came::Died(why) => format!("That could not be done: {why}"),
+                Came::Over => String::new(),
+            };
+            self.read(app);
+            return true;
+        }
         match self.reading.as_ref().and_then(Work::next) {
             Some(Came::Found(standing)) => self.standing = Rc::new(standing),
             Some(Came::Died(_)) => self.said = "The journal could not be read.".to_string(),
