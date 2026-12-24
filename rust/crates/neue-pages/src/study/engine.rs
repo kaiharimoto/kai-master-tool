@@ -491,6 +491,7 @@ mod tests {
         for (text, says) in [
             ("https://course.example/@ash/pond did not open", "https://course.example/\u{2026} did not open"),
             ("(http://a.example/b) https://c.example/", "(http://a.example/\u{2026}) https://c.example/"),
+            ("https://a.example is the site alone", "https://a.example is the site alone"),
             ("no http here, https:// nor http:///x", "no http here, https:// nor http:///x"),
         ] {
             assert_eq!(sites(text), says);
