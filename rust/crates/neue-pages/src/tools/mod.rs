@@ -21,6 +21,7 @@ mod duel_words;
 mod edits;
 mod files;
 mod guide;
+pub mod held;
 pub mod helpers;
 pub(crate) mod learn;
 mod measure;
@@ -49,7 +50,6 @@ pub(crate) use files::{carry_learning, delete, forget_deck};
 pub use outside::read_by;
 
 use std::collections::VecDeque;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -546,6 +546,10 @@ impl Host {
         self.asked.retain(|(ask, _)| *ask != id);
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
+        // Whoever asked for it has gone: a yes that comes after a stop begins nothing.
+        if run.gone.load(Ordering::Acquire) {
+            return;
+        }
         let step = guarded(app, |app| then(self, app, &mut run.judged, said));
         self.on(app, run.judged, step, run.to, run.gone);
     }
@@ -725,15 +729,10 @@ fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
 
 /// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.
 fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
-    match catch_unwind(AssertUnwindSafe(|| does(app))) {
-        Ok(step) => step,
-        Err(why) => {
-            app.mend();
-            let words = why.downcast_ref::<&str>().map(ToString::to_string);
-            let words = words.or_else(|| why.downcast_ref::<String>().cloned());
-            Step::Replied(Reply::Threw(words.unwrap_or_else(|| "it ended without a word".into())))
-        }
-    }
+    held::held(|| does(app)).unwrap_or_else(|words| {
+        app.mend();
+        Step::Replied(Reply::Threw(words))
+    })
 }
 
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.

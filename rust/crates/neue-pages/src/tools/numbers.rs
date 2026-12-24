@@ -21,6 +21,9 @@ use super::odds::{self, Need};
 use super::{Answer, Desk, Group, Reply, must};
 use crate::shell::App;
 
+/// The most cards `hand_odds` counts a deck to.
+const DECK_MOST: usize = 1_000;
+
 /// The tools of numbers, plans and faces.
 pub(super) struct Numbers;
 
@@ -221,6 +224,10 @@ impl Asked<'_> {
             let Some(size) = usize::try_from(size).ok().filter(|size| *size >= has) else {
                 return Err(format!("deck_size {size} is below the deck's {has}: cut cards with without instead."));
             };
+            // Kotlin takes any size, and a huge one all the memory there is (B663).
+            if size > DECK_MOST {
+                return Err("deck_size goes to 1,000 cards.".into());
+            }
             if size > has {
                 let more = size - has;
                 changed.push(format!("{more} blank{} to {size} cards", if more == 1 { "" } else { "s" }));
