@@ -63,13 +63,17 @@ pub fn calls_tools(provider: &Provider, key: &str, base: &str, model: &str) -> b
 #[cfg(test)]
 mod tests {
     use super::endpoint;
-    use neue_core::ai::providers::providers::{COMPATIBLE, by_id};
+    use neue_core::ai::providers::providers::{ALL, COMPATIBLE, by_id};
 
     #[test]
     fn a_provider_is_asked_with_its_own_headers_and_no_blank_key() {
         let router = by_id(Some("openrouter")).expect("a provider");
         let asks = endpoint(router, "a key", "https://llm.example.com/v1");
         assert_eq!((asks.headers.len(), asks.api_key.as_deref()), (router.headers.len(), Some("a key")));
+        for provider in ALL {
+            assert_eq!(endpoint(provider, "", "").sends_effort, provider.sends_effort, "{}", provider.id);
+        }
+        assert!(ALL.iter().any(|p| p.sends_effort) && ALL.iter().any(|p| !p.sends_effort));
         assert!(endpoint(&COMPATIBLE, " ", "https://llm.example.com/v1").api_key.is_none());
     }
 }

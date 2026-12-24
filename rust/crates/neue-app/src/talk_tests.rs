@@ -17,7 +17,7 @@ use neue_pages::ai::run::{Begin, Inbox, Run, Told};
 use neue_pages::shell::Waker;
 use neue_profile::{DataRoot, Scratch};
 
-use super::{Desktop, Here, NoTools, Queue, model, now};
+use super::{Desktop, Here, NoTools, Queue, address, model, now};
 use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
@@ -306,12 +306,12 @@ fn the_panel_s_queue_is_the_conversation_s_and_a_tool_asked_for_is_refused() {
 }
 
 #[test]
-fn an_address_left_empty_is_the_provider_s_own() {
-    let folder = DataRoot::scratch().expect("a folder");
-    let secrets = Secrets::new(folder.root().clone(), None);
-    let of = |provider: &str, base: &str| model(&connection(provider, base), &secrets, &Stop::new()).err();
-    assert_eq!(of("ollama", "  "), None);
-    assert_eq!(of("ollama", "http://192.168.1.20:11434/v1"), None);
+fn an_address_left_empty_is_the_provider_s_own_and_one_typed_wins_over_it() {
+    use neue_core::ai::providers::providers::by_id;
+    let ollama = by_id(Some("ollama")).expect("a provider");
+    assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
+    assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
+    assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
 }
 
 #[test]

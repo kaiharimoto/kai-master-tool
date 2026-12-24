@@ -19,7 +19,7 @@ use neue_core::ai::chat::{AiSession, Part, Role, ToolResult, ToolUse};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::persona;
 use neue_core::ai::prompt::prompt_builder::{self, Setup};
-use neue_core::ai::providers::providers::{self, Wire};
+use neue_core::ai::providers::providers::{self, Provider, Wire};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::unreachable;
 use neue_core::ai::withheld::WithheldBackend;
@@ -193,17 +193,24 @@ fn model(connection: &AiConnection, secrets: &Secrets, stop: &Stop) -> Result<Bo
             if key.is_none() && provider.needs_key {
                 return Err(missing());
             }
-            let base = own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
-            if !providers::plain_http_allowed(base) {
-                let host = unreachable::host(base);
-                return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
-            }
+            let base = address(own, provider)?;
             let endpoint = asking::endpoint(provider, key.as_deref().unwrap_or_default(), base);
             let backend = OpenAiBackend::new(endpoint, stop.clone(), Box::new(now));
             Ok(Box::new(WithheldBackend::new(backend, held)))
         }
         Wire::ClaudeCli | Wire::CodexCli => Err(later(&format!("Answering through {}", provider.label))),
     }
+}
+
+/// Where `provider` is asked, and so where the key goes: `own`, the connection's address, or the provider's where that is blank.
+/// One not encrypted is refused, but on this machine or its network.
+fn address<'a>(own: Option<&'a str>, provider: &'a Provider) -> Result<&'a str, String> {
+    let base = own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
+    if !providers::plain_http_allowed(base) {
+        let host = unreachable::host(base);
+        return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
+    }
+    Ok(base)
 }
 
 fn later(what: &str) -> String {
