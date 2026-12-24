@@ -1,0 +1,28 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/MappersTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/MappersTest.kt
+index 9978322f3..005f96630 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/MappersTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/MappersTest.kt
+@@ -264,6 +264,23 @@ class MappersTest {
+         }
+     }
+ 
++    /** Attack: a change that cannot be written (a full disk) is not shown as kept, and is said. */
++    @Test
++    fun attackAPresetThatCannotBeWrittenIsNotShownAsKept() = runBlocking {
++        val effects = dir()
++        val m = opened(effects)
++        withContext(Dispatchers.Main) { m.savePreset("Negates")?.join() }
++        val f = File(effects, MapperPaths.presets("pond"))
++        // What it is written through cannot be written: a folder stands in its place.
++        File(f.parentFile, ".${f.name}.tmp").mkdirs()
++        withContext(Dispatchers.Main) {
++            m.said = null
++            m.savePreset("One")?.join()
++            assertEquals(listOf("Negates"), m.presets.presets.map { it.name })
++            assertTrue(m.said != null, "nothing said")
++        }
++    }
++
+     @Test
+     fun aLinePlayedAgainOpensOnTheDuelPageAndADeletedDecksFolderGoes() = runBlocking {
+         val effects = dir()

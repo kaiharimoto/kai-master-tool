@@ -280,3 +280,5 @@ security session's.
 - **07:52 UTC.** `hunt/pages` at `dfe032a49`: yes to B330's Rust half and B331, sent. Its Kotlin half (`c48d536a7`) is not reviewed here.
   Next: `hunt/ai`'s hash, then R7.10d (`rust-work/r67b-apps`), at the hashes their builders send.
 - **08:03 UTC.** R6.7d's last must: mended at `3e1c76c67`, yes, sent; its record says so.
+- **08:16 UTC.** `hunt/ai` at `3f1326071`: **yes**, sent; all 869 of Neue's tests pass, and in Rust the site's 14 and the duel page's 32. One should: a Mapper
+  preset that cannot be written is still shown as kept (`tools/improve/AttackFullDisk.patch.txt`, for `MappersTest`). Next: R7.10d.
