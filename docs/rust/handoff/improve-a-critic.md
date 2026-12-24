@@ -265,3 +265,5 @@ security session's.
   or Linux computer whose Kotlin data folder is there and whose preview folder is not yet, the Rust app refuses its own folder and keeps
   nothing: `identified_or_above` (`neue-profile/src/lib.rs`) asks the folder above, which holds Kotlin's. On the lead's branch since `e54149a8f`.
   `tools/improve/attack-first-start.patch` has the failing test and a mend tried here (49 of 49 pass).
+- **06:42 UTC.** The first start is mended on the lead's branch, `f5e0a25cf`, better than the patch here: yes, sent. Waiting for: installs' new run on both
+  Macs, `hunt/ai`'s next hash (six pins, Rust's combos and rulings), R6.7d's mends, r67c's six.
