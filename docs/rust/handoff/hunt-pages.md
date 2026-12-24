@@ -95,7 +95,10 @@
 - **The second hunt**, on what is newest: a course's study, over the study test's own made-up course: 510 random runs of 40 steps, pausing, stopping, Ai
   off and on, its deck deleted. B342 (both apps) and B343 are mended. Test scores' ladder, series and lab, and Runs in Settings: 240 runs of
   50 steps, nothing found (a phone's Settings was not reached by them). The operator's section is read, not run.
-- **Seminars** (`seminars/`, the engine; the window does not begin one yet) and the duel's voice are read: B344 and B345, each made to fail, open in both.
+- **Seminars** (`seminars/`) and the duel's voice are read: B344 and B345, mended in both.
+- **What else remembers a deleted deck by its id for the length of a run** (the lead's question, both apps): the *guide's site* does, and asks the library
+  again before it takes anything down. A *course's study* and its *exam* keep the course, not the deck: they ask the library as they begin, and *Go on* works
+  for a deck that is back. The *playbook's series* only stops the run under way. *Present* remembers presentations, not decks. The seminars alone were wrong.
 - **Hearing, talk mode, the table's microphone and a seminar in one window** (the base `275df182c`): 1,100 random runs of 80 steps at five sizes, Ai turned
   off, the deck deleted and the microphone gone in the middle. There was never more than one listener, none with Ai off, none over a seminar, and every
   seminar begun was kept. B346 to B348 came of reading and are made to fail, open in both. A real microphone was not heard.
