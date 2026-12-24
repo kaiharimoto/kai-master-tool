@@ -131,8 +131,8 @@ impl Phone for Pocket {
         self.remote.send(message, now, asked);
     }
 
-    fn send_by_sync(&self, message: &RemoteMessage, now: i64, asked: &str) {
-        self.remote.send_by_sync(message, now, asked);
+    fn send_by_sync(&self, message: &RemoteMessage, now: i64, asked: &str) -> bool {
+        self.remote.send_by_sync(message, now, asked)
     }
 
     fn letters(&self) -> Letters {

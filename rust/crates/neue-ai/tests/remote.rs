@@ -584,7 +584,7 @@ impl Mail {
 
     fn take(&self, desk: &mut Mailed, now: i64) -> Result<bool, String> {
         let who = self.one.who.clone();
-        mail_desk::take(&self.folder, desk, move || Ok(Box::new(Own(who))), now)
+        mail_desk::take(&self.folder, desk, move || Ok(Arc::new(Own(who))), now)
     }
 
     fn letters(&self) -> Vec<String> {

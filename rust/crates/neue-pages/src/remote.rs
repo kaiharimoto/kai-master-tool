@@ -86,6 +86,13 @@ pub trait Desk: Send + Sync {
     ///
     /// It could not be forgotten, in words.
     fn revoke(&self, fingerprint: &str) -> Result<(), String>;
+    /// `remoteMailDesk()`: the letters its phones sent through sync taken in, and what they are shown written for them. Whether
+    /// anything was answered. It waits for the disk, and is not asked on the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// Why not, in words.
+    fn take_letters(&self) -> Result<bool, String>;
     /// `throughDoor(ai)`.
     fn through_door(&self) -> bool;
     /// `setThroughDoor(ai, on)`.
@@ -149,8 +156,8 @@ pub trait Phone: Send + Sync {
     fn connect(&self);
     /// `send(m, now, asked)`: signed after the owner's yes to words that say `asked`. What came of it is in [`Live::note`].
     fn send(&self, message: &RemoteMessage, now: i64, asked: &str);
-    /// `sendBySync(m, now, asked)`.
-    fn send_by_sync(&self, message: &RemoteMessage, now: i64, asked: &str);
+    /// `sendBySync(m, now, asked)`: whether the letter was written.
+    fn send_by_sync(&self, message: &RemoteMessage, now: i64, asked: &str) -> bool;
     /// `synced()` and `syncedReplies()`.
     fn letters(&self) -> Letters;
 }
@@ -186,6 +193,12 @@ pub struct Remote {
     /// What the phone's side was last told.
     pub(crate) said: Option<String>,
     pairing: Option<Work<Result<(), String>>>,
+    /// The phones' letters being taken in.
+    letters: Option<Work<Result<bool, String>>>,
+    /// There is something for a sync to carry: a phone's letter, or a desk's answers.
+    owes: bool,
+    /// How many syncs there were: an open page reads what the last one brought.
+    pub(crate) syncs: u64,
 }
 
 impl Held for Remote {
@@ -265,6 +278,44 @@ pub(crate) fn reread(app: &mut App) {
         devices: desk.devices(),
     };
     app.with(|remote: &mut Remote, _| remote.view = view);
+}
+
+/// A sync has ended, called by whoever syncs: a desk takes in its phones' letters, on a thread of its own, and a phone's open
+/// page reads what came.
+pub fn synced(app: &mut App) {
+    let (desk, waker) = (desk(app), app.waker.clone());
+    app.with(|remote: &mut Remote, _| {
+        remote.syncs += 1;
+        if let Some(desk) = desk.filter(|_| remote.letters.is_none()) {
+            // One that cannot be begun, or that failed, is made good after the next sync.
+            remote.letters =
+                Work::begin("the phones' letters", waker, move |_, tell| tell.say(desk.take_letters())).ok();
+        }
+    });
+}
+
+/// Whether something is written for the next sync to carry, once for each: whoever syncs asks as the window ticks, and syncs
+/// where the person lets it by itself.
+pub fn owes_a_sync(app: &mut App) -> bool {
+    if held(app).is_none() {
+        return false;
+    }
+    app.with(|remote: &mut Remote, _| {
+        while let Some(came) = remote.letters.as_ref().and_then(Work::next) {
+            match came {
+                Came::Found(answered) => remote.owes |= answered.unwrap_or_default(),
+                Came::Died(_) => {}
+                Came::Over => remote.letters = None,
+            }
+        }
+        std::mem::take(&mut remote.owes)
+    })
+}
+
+/// A letter was written.
+pub(crate) fn written(app: &mut App) {
+    app.with(|remote: &mut Remote, _| remote.owes = true);
+    app.waker.wake();
 }
 
 /// The settings turned from: what was said there is put down, and a code is not shown again.
