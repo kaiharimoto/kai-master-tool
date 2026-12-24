@@ -84,8 +84,8 @@ with one of every store on [the list](STORES.md), every field of each filled, an
 app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
 folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-app/tests/every_store.rs`.
 
-**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 95 were left as they were, byte for byte, and 50
-were changed. No file was renamed, and Kotlin read every one again.
+**On 24 December 2026 nothing was lost.** Of 149 files and database rows, 93 were left as they were, byte for byte, 54
+were changed and the 2 of a replay taken out were gone. No file was renamed, and Kotlin read every other one again.
 
 | Store | What was done to it | A later version's key |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | `ai/sessions/*.json` | **Done.** A turn said in it and its title changed: every earlier part is still there |
 | `ai/images/*/` | **Done.** A second picture shown: the first stays |
 | `ai/traces/*.jsonl` | **Done.** A run of the same day adds its line, and the others stay |
-| `ai/predictions.json`, by a duel's end | A duel ends and the chance given on it is scored, the others left |
+| `ai/predictions.json`, by a duel's end | **Done.** A duel ends and the chance given on it is scored, the others left |
 | `sync/state.json`, `place.txt`, the synced folder | **Done**, as above |
 | `sync/seen.json` | **Done**, in the sync that goes on over the switch |
 | `site/site.json` | **Done.** The guide put up again on a stand-in for GitHub, to the repository Kotlin wrote down |
@@ -158,9 +158,9 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | `ai/reports/*.json` | **Done.** A run ends with a report after Kotlin's |
 | `ai/exams/*.json` and `*.sitting.json` | A sitting half answered goes on from its next question. No writer yet |
 | `ai/courses/*/course.json` | **Done** for one pointed at another deck. Paused and gone on with waits for the study itself |
-| `ai/courses/*/notes`, `pages`, `pace.txt` | A chapter read adds its page and its notes. No writer yet |
-| `ai/replays/library.json` | A replay added, and one taken out with its words |
-| `ai/seminars/*/*.json` | A seminar renamed and a passage changed; its clock and its duels stay |
+| `ai/courses/*/notes`, `pages`, `pace.txt` | **Done** for the day's count of pages, which goes on. A chapter read adds its page and its notes: not tried |
+| `ai/replays/library.json` | **Done.** A replay added from its page, and one taken out with its words |
+| `ai/seminars/*/*.json` | **Done.** Its sound written out: what was done in it, its clock and its duels stay. Neither app renames one |
 | `ai/brain/*/` (Sleep) | One kept and one put back, from a night Kotlin wrote down |
 | `ai/brain/*/hypotheses.json` | **Done** for one judged again by the games there are. One more stated waits for a pattern to state it of |
 | `ai/code/*/`, `admitted.json` | **Done.** A package written beside Kotlin's and refused here: Kotlin's records stay |
@@ -185,14 +185,14 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 
 | Store | What the test does |
 | --- | --- |
-| `duel/replays/*.json`, `records/*.json` | **Done** for a replay, a note written in it. A duel that ends and is counted with Kotlin's is not |
+| `duel/replays/*.json`, `records/*.json` | **Done** for a replay, a note written in it. A duel that ends is counted beside Kotlin's |
 | `duel/combos/*.json` | **Done.** A combo beside the first |
 | `duel/coach/*.json` | A replay reviewed half way is gone on with |
 | `duel/series/*.json`, `ladder.json`, `search/value-*.json` | A game more in each; the version in use stays the one in use. No writer yet for the ladder |
 | `duel/lines.txt` | **Done.** A line made, the older ones still offered |
 | `effects/mapper/*/starters.json`, `train/` | A round goes on from Kotlin's checkpoint; the network in use stays |
 | `shootout/*/versus/`, `*.priors.json`, `*.ablation.json` | **Done** for the reading, a line of it turned off. A pair judged and a comparison run again are not |
-| `deckversions/*/` | An older version put back, and compared |
+| `deckversions/*/` | **Done.** An older list put back and saved is a version more, and the older one stays |
 | `banlists/`, `field/latest.json` | A newer list fetched from a stand-in; the older days stay |
 | `crashes/*.json` | A second crash of the same kind is counted with the first |
 

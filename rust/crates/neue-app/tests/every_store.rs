@@ -7,7 +7,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_ai::crews::reviews::Reviews;
@@ -17,9 +17,12 @@ use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, SESSION_JSON, ToolResult, ToolUse};
+use neue_core::ai::course::replay_library;
+use neue_core::ai::predict::predictions;
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::companion::session::{LifeChange, Player};
+use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::fx_trust::FxPlayedUse;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::mapper::board_library;
@@ -29,7 +32,6 @@ use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::shootout::model::trial::Answer as Judged;
 use neue_core::site::site_publish;
-use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_host::companion::Matches;
 use neue_host::log::Log;
@@ -48,15 +50,23 @@ use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes::Takes;
 use neue_pages::reader::{page, shelf};
+use neue_pages::seminars::{self, Seminars};
 use neue_pages::shell::PageId;
 use neue_pages::shootout::Shootouts;
-use neue_pages::site::{self, Reach};
+use neue_pages::site;
+use neue_pages::study::{self, shelf::ReplayShelf};
 use neue_pages::tools::{self, Caller};
+use neue_pages::versions::Versions;
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, effects, library, own_art};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+
+#[path = "every_store/stands.rs"]
+mod stands;
+
+use stands::{Browses, GitHub, Hears};
 
 /// The Kotlin app's database, by its own name.
 const KOTLIN: &str = "kai_master_tool.db";
@@ -192,28 +202,10 @@ impl Clock for ThatDay {
     }
 }
 
-/// A GitHub with nothing in it that takes whatever it is sent, and what it was asked.
-#[derive(Clone, Default)]
-struct GitHub(Arc<Mutex<Vec<String>>>);
-
-impl Http for GitHub {
-    fn send(&self, request: &Request) -> Result<Answer, Unreached> {
-        self.0.lock().expect("asked").push(format!("{} {}", request.method, request.url));
-        Ok(Answer { status: if request.method == "GET" { 404 } else { 201 }, body: b"{}".to_vec() })
-    }
-}
-
-impl Reach for GitHub {
-    fn github(&self) -> Box<dyn Http + Send> {
-        Box::new(self.clone())
-    }
-    fn picture(&self, _: &str) -> Option<Vec<u8>> {
-        None
-    }
-}
-
 /// The made-up deck, and one of its cards.
 const DECK: &str = "example-lanterns";
+/// The other one.
+const KITES: &str = "example-kites";
 const LANTERN: i32 = 900_000_001;
 /// When everything in the folder was made (`Samples.AT`).
 const AT: i64 = 1_797_800_000_000;
@@ -363,6 +355,43 @@ impl Round {
         self.changes("ai/crews/made-up/wrote.json", &["/0/state", "/0/why"]);
     }
 
+    /// What a deck was before, a replay read from its page, and a seminar's sound.
+    fn the_kept(&mut self) {
+        // The other deck's older list put back on the builder, and saved: it is a version again, beside the one it was.
+        let versions = Versions::open(&self.host.app, KITES, "Example Kites");
+        self.host.app.open_dialog(versions);
+        self.settled();
+        self.press("versions:back:older");
+        library::save_builder(&mut self.host.app).expect("saved");
+        self.changes(&format!("{KOTLIN}#deck-{KITES}.json"), &["/main", "/extra", "/side", "/updatedAtEpochMs"]);
+        library::open_kept(&mut self.host.app, DECK);
+        self.settled();
+
+        study::opened_by(&mut self.host.app, Arc::new(Browses));
+        self.host.app.with(|shelf: &mut ReplayShelf, app| {
+            let all = ReplayShelf::entries(app);
+            let gone = all.iter().find(|e| e.id == "100-2").expect("the second");
+            shelf.remove(app, gone).expect("written");
+            shelf.add(app, "https://www.duelingbook.com/replay?id=100-3", "Another");
+        });
+        self.until("the replay", |host| host.app.with(|shelf: &mut ReplayShelf, _| shelf.adding().is_none()));
+        let added = self.read("ai/replays/library.json");
+        let ids: Vec<String> = replay_library::read_index(Some(&added)).into_iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["100-1", "100-3"]);
+        // The pages of the day count on from Kotlin's.
+        assert_eq!(self.read("ai/courses/pace.txt"), "20808 4");
+        self.changes("ai/courses/pace.txt", &["rewritten"]);
+        self.changes("ai/replays/library.json", &["/1"]);
+        self.changes("ai/replays/100-2.json", &["gone"]);
+        self.changes("ai/replays/100-2.md", &["gone"]);
+
+        seminars::opened_by(&mut self.host.app, Arc::new(Hears));
+        self.host.app.with(|s: &mut Seminars, app| s.transcribe(app, DECK, "one", false));
+        self.until("the seminar", |host| host.app.with(|s: &mut Seminars, _| s.listening().is_none()));
+        self.changes(&format!("ai/seminars/{DECK}/one.json"), &["/speech", "/transcription"]);
+        assert!(self.read(&format!("ai/seminars/{DECK}/one.json")).contains("Two lanterns."));
+    }
+
     /// The guide opened, marked up, and put up again.
     fn the_guide(&mut self, root: &DataRoot) {
         let app = &mut self.host.app;
@@ -426,6 +455,18 @@ impl Round {
         self.changes("duel/rulings.json", &["/version"]);
         self.changes("effects/played.json", &["/version"]);
         self.settled();
+        // A chance given on the duel in play, which then ends: counted beside Kotlin's own, and the chance scored.
+        self.tool("predict", r#"{"about":"duel","seat":0,"chance":0.75,"words":"Another made-up chance"}"#);
+        self.host.app.with(|duels: &mut Duels, app| {
+            duels.close_replay();
+            assert!(duels.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1)));
+        });
+        self.settled();
+        let ended = self.host.app.with(|d: &mut Duels, _| (d.records.results.len(), d.records.unread()));
+        assert_eq!(ended, (2, 0));
+        self.tool("predict", r#"{"about":"round","chance":0.5,"round":2,"words":"One more"}"#);
+        let said = predictions::read(Some(&self.read("ai/predictions.json")));
+        assert!(said.iter().any(|p| p.words == "Another made-up chance" && !p.open()), "{said:?}");
     }
 
     fn the_effects(&mut self) {
@@ -578,6 +619,7 @@ fn round(home: &Path, back: &Path, later: bool) {
     round.what_ai_keeps();
     round.the_talk(&root);
     round.the_learning(&root);
+    round.the_kept();
     round.the_guide(&root);
     round.the_duel();
     round.the_effects();
