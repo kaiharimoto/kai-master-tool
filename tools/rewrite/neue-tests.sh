@@ -39,7 +39,7 @@ trap 'rm -f "$out"' EXIT
 cd "$root/app"
 code=0
 ./gradlew --no-daemon --max-workers="${WORKERS:-2}" -Pmastertool.android=true -Pmastertool.web=false \
-    :neue:jvmTest "${tests[@]}" --rerun 2>&1 | tee "$out" | grep -vE '^(> Task|Picked up|$)' || code=$?
+    :neue:jvmTest "${tests[@]}" --rerun 2>&1 | tee "$out" | grep -vE '^(> Task|Picked up|w: |$)' || code=$?
 
 # A piped exit code is not to be trusted: Gradle's own word, and the tests' own results.
 if grep -qiE 'licen[cs]e.*accept|Preparing "Install' "$out"; then
