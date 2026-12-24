@@ -45,10 +45,42 @@ class AiFiles(val root: File) {
 
     fun file(path: String): File = File(root, path)
 
-    fun read(path: String): String? = file(path).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+    /** The files that were there and did not read the last time they were asked for ([write]). */
+    private val unread = ConcurrentHashMap.newKeySet<String>()
 
+    /**
+     * What [path] says; null when it is not there, or when it is and cannot be read, which [write] remembers. Another
+     * program may hold a file for a moment (Windows, a cloud's folder), so it is asked for a few times.
+     */
+    fun read(path: String): String? {
+        val file = file(path)
+        for (again in 1..TRIES) {
+            if (!file.isFile) break
+            runCatching { file.readText() }.onSuccess {
+                unread.remove(path)
+                return it
+            }
+            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
+        }
+        if (file.isFile) unread.add(path) else unread.remove(path)
+        return null
+    }
+
+    /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
+    fun unreadable(path: String): Boolean = read(path) == null && path in unread
+
+    /**
+     * [text] put in [path]'s place, whole. A file that is there and did not read when it was last asked for is never written
+     * over (B428): whoever writes took it for empty, and what it held would be gone. It throws [UnreadableFile] and leaves
+     * the file as it is, until it has been read. [whole] is for a writer that holds all of the file itself.
+     */
     @Synchronized
-    fun write(path: String, text: String) {
+    fun write(path: String, text: String, whole: Boolean = false) {
+        if (!whole && path in unread) {
+            // Within reach again, the next try reads it first; this one is refused all the same.
+            read(path)
+            if (file(path).isFile) throw UnreadableFile(path)
+        }
         val target = file(path)
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "." + target.name + ".tmp")
@@ -80,6 +112,13 @@ class AiFiles(val root: File) {
 
     fun memory(kind: MemoryKind, id: String? = null, name: String): MemoryDoc =
         read(AiMemory.path(kind, id))?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
+
+    /** [memory], or [UnreadableFile] when its file is there and cannot be read: what a change starts from. */
+    fun memoryToChange(kind: MemoryKind, id: String? = null, name: String): MemoryDoc {
+        val path = AiMemory.path(kind, id)
+        if (unreadable(path)) throw UnreadableFile(path)
+        return memory(kind, id, name)
+    }
 
     fun save(kind: MemoryKind, id: String?, doc: MemoryDoc) = write(AiMemory.path(kind, id), doc.render())
 
@@ -158,7 +197,7 @@ class AiFiles(val root: File) {
 
     fun saveSession(session: AiSession) {
         val path = "sessions/${AiMemory.safeId(session.id)}.json"
-        write(path, json.encodeToString(AiSession.serializer(), session))
+        write(path, json.encodeToString(AiSession.serializer(), session), whole = true)
         // The list's line for it, from the conversation in hand rather than read back.
         val f = file(path)
         listed[f.name] = Listed(f.lastModified(), f.length(), SessionSummary.of(session))
@@ -263,6 +302,15 @@ class AiFiles(val root: File) {
         ?.sortedByDescending { it.updatedAt }
         .orEmpty()
 }
+
+/** A file of Ai's that is there and could not be read, so that nothing was written: in words, for Ai and for the person. */
+class UnreadableFile(path: String) : java.io.IOException(
+    "$path is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment.",
+)
+
+/** How often a file that is there is asked for before it counts as one that cannot be read, and how far apart. */
+private const val TRIES = 3
+private const val TRY_AGAIN_MS = 40L
 
 /** One saved conversation as the history shows it: what its line needs, not its turns. */
 class SessionSummary(val id: String, val title: String, val updatedAt: Long, val mode: String, val messages: Int) {

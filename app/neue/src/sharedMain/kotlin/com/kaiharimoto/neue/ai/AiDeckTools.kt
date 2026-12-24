@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.match.series.SeriesExpect
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
 import com.kaiharimoto.mastertool.core.deck.DeckDependents
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
@@ -717,6 +718,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             withTimeoutOrNull(5_000) { snapshotFlow { state.deckId }.first { it == p.deckId } }
                 ?: return "“${target.entry.name}” did not open: nothing changed."
         }
+        // Asked before the deck is touched: an Apply nothing remembers would be offered again.
+        if (ai.files.unreadable(ProposalPaths.of(p.deckId))) return UnreadableFile(ProposalPaths.of(p.deckId)).message.orEmpty()
         val before = state.deck
         val a = applyOps(before, p.ops.map { o ->
             JsonObject(

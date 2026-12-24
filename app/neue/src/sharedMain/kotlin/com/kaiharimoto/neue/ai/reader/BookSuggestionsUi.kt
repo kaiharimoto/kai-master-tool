@@ -56,6 +56,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.ai.orSaid
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.bookChanged
 import com.kaiharimoto.neue.cursor.cursor
@@ -241,7 +242,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
             },
             initial = BookSuggestions.read(ai.files.read(path)),
             book = { current },
-            locked = { block -> BookLocks.with(deckId, block) },
+            locked = { block -> ai.orSaid { BookLocks.with(deckId, block) } },
             refused = { h.neue.note = Note("This guide's suggestions cannot be read by this version of Neue, so nothing is written over them. Update Neue on this device.") },
         )
     }
