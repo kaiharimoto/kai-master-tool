@@ -15,7 +15,8 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
 - **The series between two versions of a deck** is `neue-pages/src/series.rs` (its threads, its files) and `compare.rs` ("Compare
   with…" measured by simulated matches). The Mapper's page (R7.5) is not here yet, so its palette row opens the dialog; that
   page's builder adds "Same hands" to it. `tests/series.rs` holds it.
-- **Pictures:** `--duel-match=` names no real model over the made-up scene (`StudioMatch.kt`); seven shots are in
-  `fixtures/ui/duel/shots.json`, to be drawn by `tools/rust/page_shots.py duel` and looked at.
-- **Next:** those pictures, reading a seat's conversation (the panel's), planted mistakes. Then Ai's seat.
+- **Pictures:** seven of the studio's (`--duel-match=dialog|live|over`, `StudioMatch.kt` naming no real model over the made-up
+  scene), drawn by `tools/rust/page_shots.py duel`, each looked at. The same match is played by both, so the logs, the dice and
+  the spending are Kotlin's; `tests/common/matched.rs` is the studio's script. All seven are within the bounds of every shot.
+- **Next:** reading a seat's conversation (the panel's), planted mistakes. Then Ai's seat.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).

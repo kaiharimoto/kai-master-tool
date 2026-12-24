@@ -15,7 +15,7 @@ use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens as sizes;
 
@@ -341,7 +341,7 @@ fn row(kit: &Kit, name: &str, now: Option<usize>, words: impl Iterator<Item = St
         let on = now == Some(i);
         kit.chosen_word(&words, on, on).pressing(Press::new(format!("{name}{i}")))
     });
-    Node::flow(0, neue_kit::layout::Along::Start, 0, words.collect()).outside(vec![kit.flush_start()])
+    Node::flow(0, Along::Start, 0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 impl Dialog for AiVsAi {
@@ -406,6 +406,9 @@ impl Dialog for AiVsAi {
         let end = kit.px((sizes().grid.unit * 2) as f32);
         let words = vec![line(&spends), line(&prices::words(ai_match::dollars(&cost, &prices)))];
         let words = Node::column(0, Bias::START, words).with(Modifier::Padding(0, 0, end, 0));
+        // In the middle of the row, whose actions stand at its top.
+        let words =
+            Node::stack((Bias::START, Bias::CENTER), vec![words]).with(Modifier::HeightIn(kit.line(), INFINITY));
         let why = self.problems(app).into_iter().next();
         let primary = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
         let start = if self.pairs > 0 && self.blank.is_some() {
@@ -413,11 +416,13 @@ impl Dialog for AiVsAi {
         } else {
             "Start the match".to_string()
         };
-        vec![
-            words,
+        let row = vec![
+            words.weighted(1.0, false),
             kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),
             kit.action(&start, primary).pressing(Press::new(START).unless(why.is_some(), why.as_deref())),
-        ]
+        ];
+        // One row, whose words give way before its actions do.
+        vec![Node::row_along(kit.px(8.0), Along::At(Bias::END), Bias::START, row).with(Modifier::FillMaxWidth)]
     }
 
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {

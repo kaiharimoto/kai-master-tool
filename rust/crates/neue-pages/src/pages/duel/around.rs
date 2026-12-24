@@ -90,7 +90,7 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
         out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
     }
     if let Some(end) = duel_results::ending(v.state()) {
-        out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, across)));
+        out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, (across, height))));
     }
     out
 }
