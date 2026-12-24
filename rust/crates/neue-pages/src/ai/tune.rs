@@ -11,12 +11,14 @@ use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::kotlin;
 use neue_core::prep::prep_plan;
-use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_store::decks;
+use skia_safe::textlayout::TextAlign;
 
 use super::context::{form, labelled};
+use super::course::{Studies, replays};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
@@ -31,6 +33,8 @@ const SEMINAR: &str = "ai:tune:seminar";
 const WAY: &str = "ai:tune:way:";
 /// What an intensity begins with, then its place.
 const INTENSITY: &str = "ai:tune:intensity:";
+/// What pointing a course at the open deck begins with, then the course's id.
+const POINT: &str = "ai:tune:point:";
 const PROFILE: &str = "ai:profile:open";
 /// Where the seminars are kept, a folder a deck.
 const SEMINARS: &str = "ai/seminars";
@@ -47,6 +51,10 @@ pub(super) struct Tune {
     others: Vec<(String, String)>,
     /// The course's address.
     address: String,
+    /// Every deck of the library, by its id: a course for none of them has lost its own.
+    decks: Vec<String>,
+    /// What became of the last course pointed at another deck.
+    pointed: Option<String>,
     writing: Option<Writing>,
 }
 
@@ -137,6 +145,7 @@ impl Tune {
             String::from_utf8(app.folder.as_ref()?.read(&path).ok()?).ok()
         });
         let kept = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let decks = kept.iter().map(|of| of.entry.id.clone()).collect();
         let mut others: Vec<(String, String)> = kept
             .into_iter()
             .filter(|of| Some(&of.entry.id) != deck.as_ref())
@@ -153,6 +162,8 @@ impl Tune {
             seminars: deck.as_deref().map(|deck| seminars(app, deck)).unwrap_or_default(),
             others,
             address: String::new(),
+            decks,
+            pointed: None,
             writing: None,
         }
     }
@@ -243,7 +254,47 @@ impl Tune {
         out
     }
 
-    fn course_form(&self, kit: &Kit) -> Vec<Node> {
+    /// The courses whose deck was deleted, each pointed at the open one by the person's own press.
+    fn orphans(&self, kit: &Kit, app: &App) -> Option<Node> {
+        let orphans = app.held::<Studies>()?.orphans(&self.decks);
+        if orphans.is_empty() {
+            return None;
+        }
+        let deck = &app.builder.name;
+        let why = app.builder.deck_id.is_none().then_some("Save this deck to your library first");
+        let mut parts = Vec::new();
+        for course in orphans {
+            let was = if kotlin::is_blank(&course.deck_name) { "a deck" } else { &course.deck_name };
+            let said = format!("{} \u{b7} was for \u{201c}{was}\u{201d}", course.label());
+            let style = ActionStyle { disabled: why.is_some(), ..ActionStyle::default() };
+            let point = kit.action(&format!("Point at \u{201c}{deck}\u{201d}"), style);
+            let press = Press::new(format!("{POINT}{}", course.id)).unless(why.is_some(), why);
+            let said = kit.nu_text(&said, Role::Text, kit.colors.ink, Some(2), TextAlign::Left);
+            parts.push(Node::row(kit.px(8.0), Bias::CENTER, vec![said.weighted(1.0, true), point.pressing(press)]));
+        }
+        let about = if why.is_some() {
+            "Save this deck to your library first."
+        } else {
+            "Its notes, pages, replays and exams go with it. What it wrote into the deleted deck's guide went with that deck; \
+             study it again to write it into this one."
+        };
+        parts.push(kit.words(about, false, true));
+        parts.extend(self.pointed.as_deref().map(|said| kit.words(said, false, false)));
+        Some(labelled(kit, "Courses of a deleted deck", parts))
+    }
+
+    /// A course whose deck is gone pointed at the open one.
+    fn point(&mut self, app: &mut App, id: &str) {
+        let (deck, name) = (app.builder.deck_id.clone().unwrap_or_default(), app.builder.name.clone());
+        let Some(root) = app.folder.clone() else { return };
+        let course = app.held::<Studies>().and_then(|s| s.courses().iter().find(|c| c.id == id));
+        let label = course.map(|course| course.label().to_string()).unwrap_or_default();
+        let done = app.with(|studies: &mut Studies, _| studies.repoint(&root, id, (&deck, &name), &self.decks));
+        let belongs = |()| format!("\u{201c}{label}\u{201d} now belongs to \u{201c}{name}\u{201d}.");
+        self.pointed = Some(done.map_or_else(|why| why, belongs));
+    }
+
+    fn course_form(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let (said, caret) = parts::written(self.writing.as_ref(), ADDRESS, &self.address);
         let field = kit.field_typed(said, Some("The course's address"), "https://metafy.gg/\u{2026}", caret, None);
         let about = "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
@@ -252,17 +303,13 @@ impl Tune {
                      each new scene. The DuelingBook replays it links to are opened in the same browser and read move by move. \
                      Every page, picture and replay is kept on this computer, so nothing is opened twice.";
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-        vec![
-            Node::column(
-                0,
-                Bias::START,
-                vec![
-                    field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(ADDRESS))]),
-                    kit.words(about, false, true),
-                ],
-            ),
-            kit.action("Replays", opens).pressing(Press::new(REPLAYS)).outside(vec![kit.flush_start()]),
-        ]
+        let problem = app.held::<Studies>().and_then(|studies| studies.problem.as_deref());
+        let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(ADDRESS))]);
+        let said = [field, kit.words(about, false, true)].into_iter();
+        let said = said.chain(problem.map(|problem| kit.words(problem, false, false))).collect();
+        let form = [Node::column(0, Bias::START, said)];
+        let replays = kit.action("Replays", opens).pressing(Press::new(REPLAYS)).outside(vec![kit.flush_start()]);
+        form.into_iter().chain(self.orphans(kit, app)).chain([replays]).collect()
     }
 
     /// `A matchup, too`: the deck they expect to face.
@@ -384,7 +431,7 @@ impl Dialog for Tune {
             }
         }
         if self.course() {
-            parts.extend(self.course_form(kit));
+            parts.extend(self.course_form(kit, app));
         }
         if self.matchup() {
             parts.push(self.against(kit, name, picked.and_then(|p| p.against.as_deref())));
@@ -449,12 +496,14 @@ impl Dialog for Tune {
         match name {
             CANCEL => return After::Closes,
             ADDRESS => self.writing = Some(Writing::new(ADDRESS, &self.address, false)),
-            REPLAYS => app.missing("The replays a course is learned from"),
+            REPLAYS => replays::open(app),
             START if self.course() => app.missing("Studying a course"),
             START => app.missing("A lesson of Fine Tuning"),
             _ => {
                 if let Some(intensity) = chosen_intensity(name) {
                     self.intensity = intensity;
+                } else if let Some(id) = name.strip_prefix(POINT) {
+                    self.point(app, id);
                 } else if let Some(mode) = name.strip_prefix(WAY) {
                     let ways =
                         [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];

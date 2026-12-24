@@ -192,6 +192,7 @@ impl Panel<'_> {
         if configured && !typing {
             parts.push(self.tools());
         }
+        parts.extend(super::course::strip::draw(self.kit, self.app));
         // The demo has no box to write in.
         let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };

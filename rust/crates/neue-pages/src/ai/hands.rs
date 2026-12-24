@@ -8,6 +8,7 @@ use neue_core::model::card::CardId;
 
 use super::answer::CARD;
 use super::context::Context;
+use super::course::{self, Studies};
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::panel;
@@ -47,6 +48,8 @@ pub fn set_open(app: &mut App, wanted: bool) {
         return;
     }
     app.update_settings(|s| s.ai.panel_open = wanted);
+    // What is kept of the courses is read as the panel is first shown.
+    app.with(|_: &mut Studies, _| ());
     app.with(|ai: &mut AiState, _| {
         ai.groups_shown = false;
         ai.writing = None;
@@ -478,7 +481,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if demo::chose(app, name) => {}
+        _ if demo::chose(app, name) || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);

@@ -6,6 +6,7 @@ pub mod answer;
 pub mod cards;
 pub mod chart;
 mod context;
+pub mod course;
 pub mod demo;
 mod directory;
 pub mod eval_pictures;
