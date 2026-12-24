@@ -574,6 +574,16 @@ fn the_walk_on_android_finds_its_way_to_a_take() {
         t.window.hands.dispatch(Input::Key("6", true, false, false));
         t.until("read", |t| t.window.hands.app.held::<Presentations>().is_some_and(|p| p.loaded));
         t.window.tap("present:new");
+        // `draw_to`: a dialog longer than the screen is drawn up by a finger, as far as the walk's goes.
+        let tall = |t: &Table| t.window.hands.page.press_at("presentnew:camera").map_or(0.0, |r| r[3] - r[1]);
+        let (x, high) = (size.0 as f32 / 2.0, size.1 as f32);
+        for _ in 0..8 {
+            if tall(&t) < 40.0 {
+                t.window.hands.drag((x, high * 2.0 / 3.0), (x, high * 2.0 / 5.0), 30);
+                t.window.settled();
+            }
+        }
+        assert!(tall(&t) >= 40.0, "{form:?}: the camera is not reached");
         t.window.tap("presentnew:camera");
         t.window.tap("presentnew:blank");
         t.window.hands.dispatch(Input::Key("r", true, true, false));
