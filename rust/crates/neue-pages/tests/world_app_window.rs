@@ -487,3 +487,67 @@ fn a_phone_works_an_app_with_a_finger() {
     let r = w.hands.page.press_at(&name).expect("its figure");
     assert!(r[3] - r[1] >= 48.0 * 2.625 - 1.0, "a finger's line");
 }
+
+/// The app `slug` put where a sync would put it, untried, in a window as large as the desktop.
+fn arrived(w: &mut Window, slug: &str, code: Option<&str>) {
+    let world = on(w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    if let Some(code) = code {
+        let root = w.hands.app.folder.clone().expect("a folder");
+        let world = format!("world/{world}");
+        let store = neue_script::store::AppStore::new(&root, &world);
+        store.make(&AppManifest { name: "Came".into(), ..AppManifest::new(slug) }, code, 1).expect("made");
+    }
+    on(w, |x, _| x.desk.open(&AppRef::Made(slug.into())));
+}
+
+#[test]
+fn an_app_that_is_not_there_and_one_that_never_started_say_so() {
+    let mut w = over(Form::Desk, (1366, 900), 1.0);
+    arrived(&mut w, "nobody", None);
+    until(&mut w, "it was looked for", |x| x.apps.live("nobody").is_some_and(|h| h.missing));
+    assert!(w.says("No such app.") && w.says("It was deleted, or has not reached this device yet."), "{:?}", w.said());
+
+    arrived(&mut w, "broken", Some("function init() { null.x; }\nfunction view(s) { return ui.text('up'); }"));
+    assert!(w.says("Starting\u{2026}"), "{:?}", w.said());
+    until(&mut w, "its throw", |x| x.apps.live("broken").is_some_and(|h| h.failure.is_some()));
+    assert!(w.says("It did not start.") && !w.says("Starting\u{2026}"), "{:?}", w.said());
+    let why = "Its first call failed: the line above says where. Ask Ai to fix it, or open its code.";
+    assert!(w.says(why) && w.mentions("init() failed at line 1"), "{:?}", w.said());
+    // Nothing of it is kept to begin afresh from: its code is what there is.
+    assert!(w.says("Show code \u{2192}") || w.mentions("Show code"));
+    assert!(!w.mentions("Start fresh"));
+}
+
+#[test]
+fn a_version_that_cannot_go_on_offers_to_begin_afresh_and_the_line_over_it_goes() {
+    let mut w = window(&format!("{FORM}\n"));
+    click(&mut w, "raise", "count");
+    idle(&mut w);
+    // The next version reads what this one never kept.
+    let next = "function init() { return { deep: { down: 'here' }, heard: [] }; }\n\
+                function view(s) { return ui.text(s.deep.down); }";
+    on(&mut w, |x, app| x.put_app(app, "form", next, None, YOU)).expect("written");
+    until(&mut w, "its throw", |x| x.apps.live("form").is_some_and(|h| h.failure.is_some()));
+    assert!(w.mentions("Start fresh") && w.says("Log it"), "its last screen stays, faded: {:?}", w.said());
+    click(&mut w, "fresh", "");
+    until(&mut w, "its screen", |x| x.apps.live("form").is_some_and(|h| h.failure.is_none() && h.idle()));
+    assert!(w.says("here") && !w.mentions("Start fresh"), "{:?}", w.said());
+}
+
+#[test]
+fn a_line_of_its_own_stands_over_an_app_until_it_is_dismissed_and_a_long_call_is_said() {
+    let mut w = window(FORM);
+    assert!(!w.mentions("Dismiss") && !w.says("Working"));
+    // More presses than it can take while it is at one that never ends.
+    on(&mut w, |x, app| {
+        for i in 0..40 {
+            let id = if i == 0 { "slow" } else { "log" };
+            x.send_app(app, "form", (id, "press", Element::literal("true")), YOU);
+        }
+    });
+    assert!(w.mentions("Events came faster than the app could answer"), "{:?}", w.said());
+    until(&mut w, "the word on its bar", |x| x.apps.live("form").is_some_and(|h| h.busy(x.now())));
+    assert!(w.says("Working"), "{:?}", w.said());
+    click(&mut w, "dismiss", "");
+    assert!(!w.mentions("Events came faster"));
+}

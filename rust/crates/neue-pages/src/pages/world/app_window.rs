@@ -691,3 +691,38 @@ pub(super) fn nearest<'a>(app: &'a App, query: &str) -> Vec<&'a Card> {
     }
     app.builder.cards.search(query, &CardFilter::default(), SearchScope::Names, FOUND, || false).cards
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_worlds_own_addresses_are_links_each_once_and_no_more_than_that() {
+        let two = ["world://boards/b1", "world://home"];
+        assert_eq!(links("See (world://boards/b1), or \"world://home\" and world://boards/b1 again."), two);
+        for end in [' ', '\t', '\n', '\u{b}', '\u{c}', '\r', ')', ']', '>', '"', '\''] {
+            assert_eq!(links(&format!("world://home{end}s")), ["world://home"], "{end:?}");
+        }
+        // One of a single letter is one; one of nothing, and one of nowhere, is none.
+        assert_eq!(links("world://boards/a"), ["world://boards/a"]);
+        assert!(links("world:// and world://nowhere/x and https://example.com/world").is_empty());
+        let many: String = (0..LINKS + 5).map(|i| format!(" world://boards/b{i}")).collect::<Vec<_>>().concat();
+        let kept = links(&many);
+        assert_eq!((kept.len(), kept[0].as_str()), (LINKS, "world://boards/b0"));
+    }
+
+    #[test]
+    fn a_row_is_shared_to_the_last_pixel() {
+        assert_eq!(shared(100, &[1.0, 1.0, 1.0]).iter().sum::<i32>(), 100);
+        assert_eq!(shared(100, &[1.0, 3.0]), [25, 75]);
+        assert_eq!(shared(101, &[1.0, 1.0]).iter().sum::<i32>(), 101);
+        // Shares that come to less than one leave the rest empty.
+        assert!(shared(0, &[1.0]).iter().all(|w| *w == 0));
+    }
+
+    #[test]
+    fn a_figure_is_whole_or_to_two_places() {
+        assert_eq!([3.0, -2.0, 0.5, 1.005, 12.345].map(figure), ["3", "-2", "0.50", "1.01", "12.35"], "as Java rounds");
+        assert!(!whole(1e15) && whole(1e14));
+    }
+}
