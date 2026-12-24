@@ -1,0 +1,14 @@
+{"type":"stop","conversation":"s1"}
+{"type":"stop","conversation":"s1","task":"scout-2"}
+{"type":"answer","conversation":"s1","question":"q1","reply":"yes","print":"p1"}
+{"type":"answer","conversation":"s1","question":"q1","reply":"no"}
+{"type":"start","profile":"study","brief":"read the made-up field\nand 界 \"quoted\"","minutes":45,"deck":"d1","deckName":"A made-up deck","insideOnly":true}
+{"type":"review","conversation":"s1","change":"3","keep":true,"print":"p2"}
+{"type":"feedback","conversation":"s1","change":"3","kind":"good","print":"p2"}
+{"type":"schedule","id":"n1","op":"confirm","print":"p3"}
+{"type":"swarm-reverse","campaign":"c1","n":4,"to":"undo","why":"it is made up","print":"p4","sampled":true}
+{"type":"swarm-reverse-batch","campaign":"c1","ns":[4,5,9],"to":"keep","print":"p5","sampled":[5]}
+{"type":"swarm-steer","campaign":"c1","deck":"d1","target":"a play","mark":"DEEPER","words":"why 😀?","print":"p6"}
+{"type":"swarm-route","campaign":"c1","order":"cheap","print":"p7"}
+{"type":"swarm-class","campaign":"c1","cls":"plays","op":"pause","print":"p8"}
+{"type":"swarm-start","campaign":"c1","op":"pause","print":"p9"}

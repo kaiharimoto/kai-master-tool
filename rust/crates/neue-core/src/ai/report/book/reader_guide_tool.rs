@@ -10,7 +10,7 @@ use super::book_writer::{self, Answer, Context, Written, done, refused};
 use super::guide_book::{self, GuideBook};
 use super::guide_review::{self, Against};
 use super::{book_upgrade, guide_pages};
-use crate::ai::evidence::numbers;
+use crate::ai::evidence::evidence;
 use crate::ai::report::reader_guide;
 use crate::ai::{text_of, tool_spec, units};
 use crate::json::{self, Element, Object};
@@ -62,6 +62,8 @@ pub struct Proofs<'a> {
     pub sources: &'a [String],
     /// The answers of tools whose whole answer is a number.
     pub calculated: &'a [String],
+    /// What was only read outside or read back: it stands behind a line that says whose number it is.
+    pub heard: &'a [String],
     /// The person's marks and decisions, handed in for a queue read alone.
     pub review_notes: Option<&'a BookNotes>,
 }
@@ -193,15 +195,15 @@ fn number_problem(
     }
     let mut all: Vec<String> = proofs.sources.to_vec();
     all.push(book_writer::facts(book, ctx));
+    let mut heard: Vec<String> = proofs.heard.to_vec();
     if let Some(c) = replaced {
-        all.extend(number_texts(Some(&guide_book::tree(c)?)));
+        // One that said it was an estimate, or whose it was, passes only where the new words say so too.
+        for t in number_texts(Some(&guide_book::tree(c)?)) {
+            if evidence::plain(&t) { &mut all } else { &mut heard }.push(t);
+        }
     }
-    let unsourced: Vec<String> = number_texts(sent)
-        .iter()
-        .filter(|t| !numbers::is_estimate(t))
-        .flat_map(|t| numbers::unsourced(t, &all, proofs.calculated))
-        .map(|c| c.written)
-        .collect();
+    let unsourced = evidence::unsourced(&number_texts(sent), &all, proofs.calculated, &heard);
+    let unsourced: Vec<String> = unsourced.into_iter().map(|c| c.written).collect();
     Ok((!unsourced.is_empty()).then(|| refused(book, numbers_refusal(&unsourced))))
 }
 

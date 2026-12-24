@@ -178,7 +178,7 @@ internal object ParityAiWire {
         cases += ParityCase(
             "stream: $name",
             buildJsonObject { put("op", "stream"); put("dialect", dialect); put("lines", JsonArray(lines.map(::JsonPrimitive))); put("at", at) },
-            buildJsonObject { put("lines", read); put("finish", eventJson(stream.finish(at))) },
+            buildJsonObject { put("lines", read); put("finish", eventJson(stream.finish(at))); put("done", stream.done) },
         )
     }
 
@@ -298,6 +298,17 @@ internal object ParityAiWire {
             ),
         )
         streamCase(cases, "nothing at all", "", emptyList())
+        // Where an answer ends: with a last word, a reason, both, or cut off before either.
+        val words = d("""{"choices":[{"delta":{"content":"Half an ans"}}]}""")
+        fun bare(at: Int) = d("""{"choices":[{"delta":{"tool_calls":[{"index":$at,"id":"call-$at","function":{"name":"made_up_tool","arguments":""}}]}}]}""")
+        fun over(why: String) = """data: {"choices":[{"finish_reason":"$why","delta":{}}]}"""
+        for ((name, end) in listOf(
+            "cut off" to emptyList(), "a last word" to listOf("data: [DONE]"), "a reason" to listOf(over("stop")), "an empty reason" to listOf(over(" ")),
+            "the length" to listOf(over("length")), "the length and a last word" to listOf(over("length"), "data: [DONE]"), "withheld" to listOf(over("content_filter")),
+        )) {
+            streamCase(cases, "words, then $name", "", listOf(words) + end)
+            streamCase(cases, "calls with nothing in them, then $name", "", listOf(bare(0), bare(1)) + end)
+        }
         streamCase(cases, "a duplicated key", "", listOf(d("""{"choices":[{"delta":{"content":"first"}}],"choices":[{"delta":{"content":"second"}}]}""")))
 
         for ((i, lines) in ParityStir.documents("chunks", chunks.toList()).chunked(4).withIndex()) {

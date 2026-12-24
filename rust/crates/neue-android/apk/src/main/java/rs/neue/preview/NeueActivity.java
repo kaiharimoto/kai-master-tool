@@ -165,6 +165,8 @@ public final class NeueActivity extends GameActivity {
         Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
+        Rust.phoneKeys(PhoneKeys.class, getApplicationContext());
+        PhoneKeys.here(this);
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -264,6 +266,12 @@ public final class NeueActivity extends GameActivity {
         if (tilt != null) {
             tilt.front(true);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        PhoneKeys.gone(this);
+        super.onDestroy();
     }
 
     @Override

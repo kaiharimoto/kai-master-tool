@@ -47,7 +47,7 @@ use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
-    self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    self, ASK, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
 };
 use crate::panics::Provoked;
@@ -223,6 +223,7 @@ pub fn run(app: &AndroidApp) {
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
+    host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
@@ -269,6 +270,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
     if let Some(root) = root {
         keep_match(host, root);
+        // This phone as a remote of the person's desk, once they scan its code in Settings.
+        let keys = Box::new(crate::remote_keys::PhoneKeys);
+        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, |words| say(ASK, words));
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
@@ -465,6 +469,7 @@ impl Shell {
                     say(SURFACE, &format!("GL made: {}", gl.said));
                     self.gl = Some(gl);
                 }
+                self.host.set_hidden(false);
                 self.surfaces += 1;
                 self.frames = 0;
                 self.pictured = false;
@@ -493,6 +498,7 @@ impl Shell {
             say(SURFACE, &why);
         }
         say(SURFACE, &format!("surface {} let go after {} frames", self.surfaces, self.frames));
+        self.host.set_hidden(true);
     }
 
     fn resize(&mut self) {
@@ -906,6 +912,7 @@ impl Shell {
         if self.owed && self.target.is_some() {
             self.draw();
         }
+        crashes::at(self.host.shell.page().title());
     }
 
     /// What the network's threads found: pictures for the page, and the pool brought up to date, read again.
@@ -973,6 +980,7 @@ impl Shell {
         target.skia.canvas().restore();
         gl.skia.flush_and_submit();
         self.frames += 1;
+        crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
         // that has it, since pictures come from the preview's folder or the network after the page is up.
         let mut read =

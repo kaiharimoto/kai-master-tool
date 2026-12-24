@@ -11,9 +11,14 @@
 //! two people on one network duel at a table ([`table`]), and the app answers whoever it let in at a door of its own ([`door`]).
 
 pub mod door;
+pub mod door_relay;
+pub mod identity;
+mod line;
 pub mod live;
+pub mod phone_link;
 pub mod places;
 pub mod releases;
+pub mod remote_server;
 pub mod sign_in;
 pub mod table;
 
