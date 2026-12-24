@@ -116,7 +116,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
     assert!(window.says("Done") && !window.says("Next"));
     assert_eq!(
         done(&window),
-        ["look", "play", "decks", "sync", "art", "ai", "world", "record"],
+        ["look", "play", "decks", "sync", "ai", "art", "world", "record"],
         "one that is not here is offered when it comes"
     );
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);

@@ -73,7 +73,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 
 - **The face** (`ai/face.rs`, one `Faces` for the window): the bar's live badge, the strip on the message box's edge with its status (`FaceStrip`), the greeting of an
   empty conversation, and the mark beside the name in each place Kotlin draws `AiName` or `AiMark` but the World's own, which stay.
-  Its expression follows the run and each tool as `MoodTracker` says. Tap, double tap, hold and the hand that stays are Kotlin's.
+  Ai's cues at the duel's table have its mark too. Its expression follows the run and each tool as `MoodTracker` says. Tap, double tap, hold and the hand that stays are Kotlin's.
 - **Rest:** a face asks for its next step alone and is painted, never laid out again; it sleeps as the avatar's rig says. `rest_law.rs` has its
   entry and `neue-host/tests/rest.rs` puts it to sleep and counts nothing drawn after. No budget is raised.
 - **Chessy:** `/chessy`, `/ai`, `/catmode`, `/takeover`, the fifth reply, a press held on her face (the petting mode), her name that glitches
