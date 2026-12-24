@@ -186,3 +186,17 @@ fn a_keeping_killed_anywhere_leaves_the_data_and_one_whole_copy() {
     }
     eprintln!("cut off {cut} times of 180");
 }
+
+// Round 2, at 8d3979cc0, where the others above are neue-store/tests/move_attacks.rs. It fails there: a start that finds no
+// database writes itself down as having taken the folder over, though the Kotlin app was the last to use it.
+#[test]
+fn a_database_away_for_one_start_is_kept_when_it_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = home(dir.path(), "1.3.3", 2);
+    let (db, away) = (dir.path().join(check::DATABASE), dir.path().join("elsewhere"));
+    std::fs::rename(&db, &away).unwrap();
+    start::begin(&root, "2.0.0").unwrap();
+    std::fs::rename(&away, &db).unwrap();
+    let began = start::begin(&root, "2.0.0");
+    assert!(matches!(began, Ok(Began::Kept(_))), "{began:?}");
+}

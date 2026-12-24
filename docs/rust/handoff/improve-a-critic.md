@@ -307,3 +307,11 @@ security session's.
 - The crews behind the panel (`rust-work/r64b-studying` `464129888`): two small musts, then yes. `crew_history_law` is red, and
   neither law on who may press Start and Keep reads what a tool of the app's own does. `tools/improve/attack_crews_join.rs` has
   two tests to join. Ran: neue-app's crews, nine page suites (161 tests), neue-ai's whole suite.
+
+## 10:53 UTC, 24 Dec: the crews, yes; the data's move, second reading
+
+- The crews behind the panel, `1e7fee239`: yes, with one line of a test to put right (its builder has it).
+- hunt/ai `ef47faf84` (B445), hunt/pages B334 and B339: yes.
+- The data's move, `8d3979cc0`: all eight mended and tried again; one small must is new (`tools/improve/attack_move.rs`, the last
+  test), then yes. Stuck in the middle was tried by breaking the undo: two starts say so, the third opens and says where both lie.
+- Waited for: the security session's mend, R7.10d's.
