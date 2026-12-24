@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
@@ -11,22 +12,32 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC,
     MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::prompt::prompt_builder;
+use neue_core::ai::proposals::proposals::Proposal;
+use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
+use neue_core::stored::generated::AiConnection;
+use neue_store::secrets::Secrets;
 
 use super::cards::Names;
+use super::context;
 use super::demo::Demo;
 use super::directory::{Directory, Listed};
+use super::joined;
+use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
-use super::run::{Answer, Asked, Begin, Problem, Run, Told};
+use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
+use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
+use crate::tools::Host;
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -46,6 +57,8 @@ pub(super) enum Place {
 pub(super) struct Ask {
     pub id: u64,
     pub what: Asked,
+    /// Whether a tool asks it, and not the run itself.
+    pub of_tool: bool,
     /// The options chosen, where more than one may be.
     pub picked: Vec<String>,
     /// What is typed in answer.
@@ -105,6 +118,9 @@ pub struct Standing {
     pub notice: Option<String>,
 }
 
+/// A summary asked for, and what it must keep, in the words of whoever asked.
+pub(super) struct Compact(pub Option<String>);
+
 /// Which of the panel's fields has the keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Writing {
@@ -116,6 +132,8 @@ pub(super) enum Writing {
     Name,
     /// The search behind More.
     Find,
+    /// One of the setup's.
+    Setup(Line),
 }
 
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
@@ -126,7 +144,11 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
 pub struct AiState {
     session: Option<AiSession>,
+    /// Counted on each time another conversation, or more of it, is on screen.
+    pub(super) told_at: u64,
     rows: Rc<Vec<Entry>>,
+    /// Whether it holds proposals whose books were not looked in since it was put on screen.
+    pub(super) unsettled: bool,
     /// The message being written.
     pub(super) draft: Field,
     pub(super) writing: Option<Writing>,
@@ -134,6 +156,12 @@ pub struct AiState {
     pub(super) naming: Field,
     /// The pictures that go with the message.
     pub(super) attached: Vec<Attached>,
+    /// The pictures being made ready, and the conversation's own as they are drawn.
+    pub(super) pictures: Pictures,
+    /// The files of those drawn since they were last looked for.
+    pub(super) wanted: RefCell<Vec<String>>,
+    /// Whether pictures were put back in the box since that was last looked at.
+    pub(super) crowded: Cell<bool>,
     pub(super) queue: Queue,
     pub(super) live: Live,
     pub(super) asks: Option<Ask>,
@@ -162,8 +190,22 @@ pub struct AiState {
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
+    /// The setup, and whether the panel shows it in the conversation's place.
+    pub(super) wizard: Wizard,
+    pub(super) wizard_open: bool,
+    /// What the setup reaches the machine and the network by.
+    pub(super) ways: Option<Arc<dyn Ways>>,
+    /// Where keys are kept; none where nothing is kept.
+    pub(super) secrets: Option<Secrets>,
+    /// The name it was given since the conversation on screen began (`renamedTo`): what it was begun with is never written
+    /// again, so the next message says so, once.
+    pub(super) renamed: Option<String>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
+    /// What the run under way is to do, and how many messages were summed up as it began.
+    does: (Work, i32),
+    /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done.
+    pub(super) compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
     /// How many turns that hold queued words the conversation had when it was last told.
@@ -238,13 +280,18 @@ impl AiState {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
     }
 
-    /// The proposal at `row` as the person decided it.
-    pub(super) fn decided(&mut self, row: usize, state: &str) {
-        let mut rows = self.rows.to_vec();
-        if let Some(Entry::Proposed(p)) = rows.get_mut(row) {
-            p.state = state.to_string();
-            self.rows = Rc::new(rows);
+    /// The proposals at these rows as they stand now.
+    pub(super) fn became_of(&mut self, now: Vec<(usize, Proposal)>) {
+        if now.is_empty() {
+            return;
         }
+        let mut rows = self.rows.to_vec();
+        for (row, p) in now {
+            if let Some(Entry::Proposed(was)) = rows.get_mut(row) {
+                **was = p;
+            }
+        }
+        self.rows = Rc::new(rows);
     }
 
     pub(super) fn rows(&self) -> &[Entry] {
@@ -276,7 +323,7 @@ impl AiState {
             self.queue.push(&words, pictures);
         }
         self.served = served;
-        self.asks = asked.map(|what| Ask { id: 0, what, picked: Vec::new(), own: Field::default() });
+        self.asks = asked.map(|what| Ask { id: 0, what, of_tool: false, picked: Vec::new(), own: Field::default() });
         self.problem = problem;
         self.notice = notice;
     }
@@ -289,10 +336,22 @@ impl AiState {
             self.follow = Follow::default();
             self.place.set(None);
         }
+        self.told_at += 1;
         self.counted.set(None);
         self.queued_turns = session.as_ref().map_or(0, queued_turns);
         self.rows = Rc::new(session.as_ref().map_or_else(Vec::new, rows::rows));
+        self.unsettled = self.rows.iter().any(|row| matches!(row, Entry::Proposed(_)));
         self.session = session;
+    }
+
+    /// Forget everything: what runs is stopped, nothing that waits to be kept is written after this, and no conversation is
+    /// shown.
+    pub(super) fn forgets(&mut self) {
+        self.stop();
+        if let Some(run) = &mut self.run {
+            run.forget();
+        }
+        self.show(None);
     }
 
     /// Whether an answer is on its way.
@@ -341,7 +400,16 @@ impl AiState {
     /// The words the box holds and the pictures with them sent (`submit`): at once when Ai is idle, else queued, never dropped
     /// and never an interruption.
     pub(super) fn submit(app: &mut App) {
+        if app.settings().ai.connection().is_none() {
+            setup::open(app, false);
+            return;
+        }
         app.with(|ai: &mut AiState, app| {
+            // Kotlin sends the words without it, and leaves it in the box.
+            if ai.pictures.preparing() {
+                app.note(super::pictures::READING);
+                return;
+            }
             if !ai.running() {
                 ai.send(app);
                 return;
@@ -360,12 +428,20 @@ impl AiState {
     /// What the box holds, sent (`send`). Whether it was.
     fn send(&mut self, app: &mut App) -> bool {
         let words = kotlin::trim(self.draft.text()).to_string();
-        if (words.is_empty() && self.attached.is_empty()) || self.running() {
+        self.says(app, &words, "")
+    }
+
+    /// `words` put in the conversation and answered (`sendTurn`). Said by somebody else (`by`: the crew's supervisor, a crew's
+    /// start by Claude), they are marked as that one's and never take the person's box: what they were writing and the pictures
+    /// beside it stay. Whether they were sent.
+    pub(super) fn says(&mut self, app: &mut App, words: &str, by: &str) -> bool {
+        let words = kotlin::trim(words).to_string();
+        let own_words = by.is_empty();
+        if (words.is_empty() && (!own_words || self.attached.is_empty())) || self.running() {
             return false;
         }
         let prefs = &app.settings().ai;
         let Some(connection) = prefs.connection().cloned() else {
-            app.missing("Setting up a connection");
             return false;
         };
         let at = now();
@@ -375,23 +451,54 @@ impl AiState {
         self.problem = None;
         self.live.status = None;
         self.notice = None;
-        self.draft = Field::default();
-        let images = std::mem::take(&mut self.attached).into_iter().map(image).collect();
-        session.turns.push(ChatTurn::user(&words, None, at, images));
+        let kept = |of: &Attached| {
+            let root = app.folder.as_ref().ok_or("The picture could not be kept: this window has no folder.")?;
+            super::pictures::keep(root, &session.id, of)
+        };
+        let pictures: &[Attached] = if own_words { &self.attached } else { &[] };
+        let images = match pictures.iter().map(kept).collect::<Result<Vec<Image>, String>>() {
+            Ok(images) => images,
+            // It stays in the box: a message without its picture says something else.
+            Err(why) => {
+                app.note(why);
+                return false;
+            }
+        };
+        if own_words {
+            self.draft = Field::default();
+            self.attached = Vec::new();
+        }
+        let renamed = self.renamed.take().map(|name| {
+            format!("The person renamed you: you are {name} from now on, whatever the instructions above call you.")
+        });
+        let context = renamed.map(|line| prompt_builder::context(&[line], None, None, false));
+        let mut turn = ChatTurn::user(&words, context.as_deref(), at, images);
+        turn.by = by.to_string();
+        session.turns.push(turn);
         session.updated_at = at;
         let session = session.titled();
         self.show(Some(session.clone()));
-        self.begin(app, session, connection);
+        self.begin(app, session, connection, Work::Answer);
         true
     }
 
-    fn begin(&mut self, app: &App, session: AiSession, connection: neue_core::stored::generated::AiConnection) {
+    fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {
         self.live = Live::default();
         self.follow.0.sent();
         let id = session.id.clone();
         self.answers_on = Some((connection.id.clone(), connection.model.clone()));
         let inbox = std::sync::Arc::new(self.queue.clone());
-        let with = Begin { session, connection, prefs: app.settings().ai.clone(), inbox, waker: app.waker.clone() };
+        // The tools read the conversation as it begins, and judge every call on its connection to its end.
+        let own_loop = self.run.as_ref().is_some_and(|run| run.own_loop(&connection));
+        let (tools, calls) = app.with(|host: &mut Host, app| {
+            host.talk.session = Some(session.clone());
+            host.talk.run_connection = Some(connection.clone());
+            host.talk.own_loop = own_loop;
+            (host.tools(app).into_iter().cloned().collect(), host.calls())
+        });
+        self.does = (work.clone(), session.summarized);
+        let (prefs, waker) = (app.settings().ai.clone(), app.waker.clone());
+        let with = Begin { session, connection, prefs, work, tools, calls, inbox, waker };
         let begun = match &mut self.run {
             Some(run) => run.begin(with),
             None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
@@ -419,8 +526,13 @@ impl AiState {
     /// Everything of a run that is only the run's, gone.
     fn over(&mut self) {
         self.live = Live::default();
+        self.close_question();
+    }
+
+    /// What it waits on the person for, gone unanswered: what was chosen and typed for a question goes to the message box
+    /// (`keepUnsent`).
+    pub(super) fn close_question(&mut self) {
         if let Some(Ask { what: Asked::Question { .. }, picked, own, .. }) = self.asks.take() {
-            // What was chosen and typed for a question that is gone goes to the message box (`keepUnsent`).
             let own = kotlin::trim(own.text()).to_string();
             let unsent = picked.into_iter().chain((!own.is_empty()).then_some(own)).collect::<Vec<_>>().join("; ");
             if !kotlin::is_blank(&unsent) {
@@ -451,15 +563,21 @@ impl AiState {
         }
         let (words, pictures) = apart(back);
         self.back_in_box(&words, "\n\n");
-        self.attached.extend(pictures);
+        self.attach_all(pictures);
         self.writing = Some(Writing::Box);
+    }
+
+    /// `pictures` beside the box's own, every one kept; past what one message takes, how many to take out is said.
+    fn attach_all(&mut self, pictures: Vec<Attached>) {
+        self.crowded.set(self.crowded.get() || !pictures.is_empty());
+        self.attached.extend(pictures);
     }
 
     /// A message waiting put back in the box to be changed (`editQueued`).
     pub(super) fn edit_queued(&mut self, id: u64) {
         let Some(message) = self.queue.off(id) else { return };
         self.back_in_box(&[message.text], "\n");
-        self.attached.extend(message.pictures);
+        self.attach_all(message.pictures);
         self.writing = Some(Writing::Box);
     }
 
@@ -478,7 +596,7 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
-            heard | ai.directory.hear()
+            heard | ai.directory.hear() | setup::hear(ai, app)
         })
     }
 
@@ -490,15 +608,33 @@ impl AiState {
                 }
             }
             Told::Asks { id, what } => {
-                self.asks = Some(Ask { id, what, picked: Vec::new(), own: Field::default() });
+                self.asks = Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default() });
             }
             Told::Over { problem, .. } => {
                 self.answering = None;
                 let failed = problem.is_some();
                 self.problem = problem;
                 self.over();
-                if failed { self.queue_to_box() } else { self.send_next(app) }
+                if let (Work::Summary(_), before) = &self.does
+                    && !failed
+                {
+                    let now = self.session.as_ref().map_or(0, |s| s.summarized);
+                    self.notice = Some(if now > *before {
+                        format!("The start of the conversation was summarised: {now} messages in a few paragraphs.")
+                    } else {
+                        "There was not enough to summarise yet.".to_string()
+                    });
+                }
+                if let Some(Compact(focus)) = self.compacts.take().filter(|_| !failed) {
+                    self.compacts_now(app, focus);
+                }
+                if failed {
+                    self.queue_to_box();
+                } else if !self.running() {
+                    self.send_next(app);
+                }
             }
+            Told::Summed(summary) => self.fresh(app, summary),
             Told::Event(event) => self.happened(app, event),
         }
     }
@@ -561,22 +697,90 @@ impl AiState {
         let unsent = (std::mem::replace(&mut self.draft, kept.0), std::mem::replace(&mut self.attached, kept.1));
         if !sent {
             self.back_in_box(&[unsent.0.text().to_string()], "\n\n");
-            self.attached.extend(unsent.1);
+            self.attach_all(unsent.1);
         }
         if !self.running() {
             self.queue_to_box();
         }
     }
 
-    /// The person's answer to what the run waits on.
-    pub(super) fn answer(&mut self, answer: Answer) {
-        let Some(ask) = self.asks.take() else { return };
+    /// The person's answer to what stands there: given to the run, or, where a tool asks it, the ask it is of.
+    pub(super) fn answered(&mut self, answer: &Answer) -> Option<u64> {
+        // A yes is no answer to a question, nor words to a card: the one pressed may have gone as another came.
+        let fits = |ask: &Ask| joined::is_question(&ask.what) == matches!(answer, Answer::Said(_));
+        let ask = self.asks.take_if(|ask| fits(ask))?;
         if self.writing == Some(Writing::Own) {
             self.writing = None;
         }
-        if let Some(run) = &mut self.run {
-            run.answer(ask.id, answer);
+        if ask.of_tool {
+            return Some(ask.id);
         }
+        if let Some(run) = &mut self.run {
+            run.answer(ask.id, answer.clone());
+        }
+        None
+    }
+
+    /// `compactNow(focus)`: the start of the conversation summed up, once an answer under way is done.
+    pub(super) fn compacts_now(&mut self, app: &mut App, focus: Option<String>) {
+        if self.running() {
+            self.compacts = Some(Compact(focus));
+            return;
+        }
+        let connection = app.settings().ai.connection().cloned();
+        let Some((session, connection)) = self.session.clone().zip(connection) else { return };
+        if context::owns(app) {
+            let name = providers::by_id(Some(&connection.provider)).map_or("The command-line app", |p| p.label);
+            self.notice = Some(format!("{name} keeps its own history and compacts it itself."));
+            return;
+        }
+        self.begin(app, session, connection, Work::Summary(focus));
+    }
+
+    /// `startFresh()`: a new conversation that carries this one's summary.
+    pub(super) fn starts_fresh(&mut self, app: &mut App) {
+        let connection = app.settings().ai.connection().cloned();
+        let Some((session, connection)) = self.session.clone().zip(connection) else { return };
+        if session.turns.is_empty() || self.running() {
+            return;
+        }
+        if context::owns(app) {
+            self.new_chat();
+            return;
+        }
+        self.begin(app, session, connection, Work::Fresh);
+    }
+
+    /// The conversation summed up for a new one, which begins now.
+    fn fresh(&mut self, app: &mut App, summary: Option<String>) {
+        let Some(from) = self.session.as_ref().map(|s| s.id.clone()) else { return };
+        let connection = app.settings().ai.connection().map(|c| c.id.clone()).unwrap_or_default();
+        self.show(None);
+        self.todos = Vec::new();
+        let said = if let Some(summary) = summary {
+            let mut next = begun(&connection, now());
+            next.summary = summary;
+            next.carried_from = Some(from.clone());
+            if let Some(run) = &mut self.run {
+                run.carries(&from, &next.id);
+            }
+            self.show(Some(next));
+            "A fresh conversation, carrying a summary of the last one."
+        } else {
+            "A fresh conversation; the summary could not be written."
+        };
+        self.notice = Some(said.to_string());
+    }
+
+    /// A new conversation in the panel for a crew the person starts (`startCrew`): its id, once whatever was there has made
+    /// room. None while Ai answers.
+    pub(super) fn begins_crew(&mut self, app: &mut App) -> Option<String> {
+        let connection = app.settings().ai.connection().map(|c| c.id.clone()).filter(|_| !self.running())?;
+        self.new_chat();
+        let session = begun(&connection, now());
+        let id = session.id.clone();
+        self.show(Some(session));
+        Some(id)
     }
 
     /// A fresh conversation (`newChat`): the one on screen stops and stays where it is kept.
@@ -611,10 +815,6 @@ fn begun(connection: &str, at: i64) -> AiSession {
     session.connection = Some(connection.to_string());
     session.mode = MODE_CHAT.to_string();
     session
-}
-
-fn image(of: Attached) -> Image {
-    Image { file: of.file, mime: of.mime, width: of.size.0, height: of.size.1, data: None }
 }
 
 fn apart(messages: Vec<Message>) -> (Vec<String>, Vec<Attached>) {

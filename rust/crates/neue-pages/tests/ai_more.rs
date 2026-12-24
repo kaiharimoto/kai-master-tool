@@ -10,10 +10,11 @@ use neue_core::ai::chat::{
     MODE_WRITE, Usage,
 };
 use neue_kit::press::Press;
-use neue_pages::ai::run::Problem;
+use neue_pages::ai::run::{Problem, Told, Work};
 use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::reader::page::CLOSE;
 use neue_pages::shell::PageId;
 
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1600), 1.0);
@@ -424,7 +425,7 @@ fn a_phone_and_a_tablet_say_how_a_finger_sends() {
 
 #[test]
 fn the_context_says_what_was_done_to_it_and_what_it_cost() {
-    let (mut w, _) = open(TALL);
+    let (mut w, made) = open(TALL);
     let mut s = long(4);
     s.turns.push(results(&[]));
     (s.summary, s.summarized, s.cleared_before) = ("Before.".into(), 2, 1);
@@ -447,9 +448,13 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
     w.click("ai:context:focus");
     w.typed("The siding");
     w.click("ai:context:compact");
-    assert!(w.mentions("Summarising a conversation is not in this version yet"));
-    assert!(w.says("The siding"), "what must be kept stays as it was written: {:?}", w.said());
-    w.click("ai:context:done");
+    let asked = made.0.borrow().begun.last().map(|b| b.work.clone());
+    assert_eq!(asked, Some(Work::Summary(Some("The siding".into()))), "what must be kept goes with it");
+    assert!(!w.has("ai:context:done"), "and the panel is there to watch it");
+    let over = Told::Over { problem: None, out_of_steps: false };
+    made.0.borrow_mut().tells.push_back(over);
+    w.settled();
+    assert!(w.says("There was not enough to summarise yet."), "{:?}", w.said());
     // Nothing done yet, nothing said of it, and too short for a summary.
     show(&mut w, long(2));
     w.click("ai:context");
@@ -525,7 +530,11 @@ fn the_quick_settings_say_what_each_choice_is() {
     set(&mut w, |s| s.connections[0].label = " ".into());
     assert!(!w.mentions(" : the key") && !w.mentions("Paper Lamp"), "a connection of no name is its maker's");
     w.click("ai:quick:brain");
-    assert!(w.mentions("Ai's brain is not in this version yet"), "{:?}", w.said());
+    w.settled();
+    assert!(w.has("ai:memory:close") && !w.has("ai:quick:brain"), "{:?}", w.said());
+    w.click("ai:memory:close");
+    hands::open_settings(&mut w.hands.app);
+    w.settled();
     // A window of fewer tokens than any has is none.
     w.click("ai:quick:window");
     w.typed("1999");
@@ -730,26 +739,45 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     let (mut w, _) = open((Form::Desk, (2560, 1440), 1.0));
     w.go(PageId::Settings);
     set(&mut w, |s| s.panel_width = 720.0);
-    let missing = |w: &mut Window, press: &str, what: &str| {
+    // Speaking says what it needs, and downloads nothing for a part that is not here.
+    for press in ["ai:speak", "ai:talk"] {
         w.click(press);
-        assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
-    };
-    for (press, what) in
-        [("ai:picture", "Showing Ai a picture"), ("ai:speak", "Speaking to Ai"), ("ai:talk", "Talk mode")]
-    {
-        missing(&mut w, press, what);
+        w.settled();
+        assert!(w.says("Voice on this computer") && w.mentions("Speaking is not in this version yet"));
+        assert_eq!(w.why_not("ai:voice:download").as_deref(), Some("Not in this version yet"));
+        assert!(w.says("Download 147 MB"));
+        w.click("ai:voice:model:2");
+        w.settled();
+        assert!(w.says("Download 487 MB") && w.hands.app.settings().ai.voice_model == "small.en");
+        w.click("ai:voice:model:1");
+        w.click("ai:voice:later");
+        assert!(!w.has("ai:voice:later"));
     }
     show(&mut w, moded(MODE_WRITE));
-    missing(&mut w, "ai:finish", "Fine Tuning");
-    missing(&mut w, "ai:read", "Reading a guide as it is written");
+    w.click("ai:finish");
+    assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();
-    missing(&mut w, "ai:fix", "Setting up a connection");
-    w.click("ai:more");
-    looked(&mut w, |w| rows(w).iter().any(|row| row == "Read the deck guide"));
-    let at = rows(&w).iter().position(|row| row == "Read the deck guide").expect("it");
-    missing(&mut w, &format!("ai:directory:row:{at}"), "\u{201c}Read the deck guide\u{201d}");
+    // What is wrong with the connection is put right in the setup, which is on the ones already made.
+    w.click("ai:fix");
+    assert!(w.says("Your connections"));
+    w.click("ai:setup:close");
+}
+
+#[test]
+fn a_guide_is_read_as_it_is_written_and_it_is_the_one_the_conversation_is_about() {
+    let (mut w, _) = open(TALL);
+    let mut s = moded(MODE_WRITE);
+    s.deck_id = Some("another".into());
+    show(&mut w, s);
+    w.click("ai:read");
+    assert!(w.has(CLOSE), "the reader, though the deck on the builder is not saved: {:?}", w.said());
+    w.key("escape");
+    show(&mut w, moded(MODE_WRITE));
+    w.hands.app.builder.deck_id = None;
+    w.click("ai:read");
+    assert!(!w.has(CLOSE) && w.says("Save the deck first to open its guide"));
 }
 
 #[test]
@@ -766,7 +794,11 @@ fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     assert_eq!(w.why_not("ai:context:fresh").as_deref(), Some("Answering"));
     assert!(!w.says("This deck's guide"), "the deck is in no library yet");
     w.click("ai:context:memory:0");
-    assert!(w.mentions("Ai's brain is not in this version yet"));
+    w.settled();
+    assert!(w.has("ai:memory:close") && !w.has("ai:context:done"));
+    w.click("ai:memory:close");
+    hands::open_context(&mut w.hands.app);
+    w.settled();
     w.click("ai:context:done");
     w.hands.app.builder.deck_id = Some("d".into());
     w.settled();

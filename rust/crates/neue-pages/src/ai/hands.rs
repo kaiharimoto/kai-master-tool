@@ -2,24 +2,36 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use neue_core::ai::chat::Role;
-use neue_core::ai::proposals::proposals::DECLINED;
+use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
+use neue_core::ai::report::session_report::SessionReport;
 use neue_core::model::card::CardId;
 
 use super::answer::CARD;
 use super::context::Context;
 use super::course::{self, Studies};
 use super::crew;
+use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::joined;
+use super::living::{self, Living};
+use super::memory::{Forgetting, Memory};
 use super::panel;
+use super::pictures;
+use super::proposed;
 use super::quick::Quick;
 use super::rows::Entry;
 use super::run::{Answer, Asked};
 use super::seminar;
+use super::setup;
 use super::state::{AiState, Place, Writing};
 use super::talk;
+use super::trust::Trust;
 use super::tune;
+use super::voice::Voice;
+use crate::menus::Ask;
+use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
 
 /// What everything of the panel's to press begins with.
@@ -46,8 +58,11 @@ pub fn set_open(app: &mut App, wanted: bool) {
         return;
     }
     if wanted && app.settings().ai.connection().is_none() {
-        app.missing("Setting up a connection to Ai");
+        setup::open(app, false);
         return;
+    }
+    if !wanted {
+        setup::put_away(app);
     }
     app.update_settings(|s| s.ai.panel_open = wanted);
     app.with(|ai: &mut AiState, _| {
@@ -60,15 +75,50 @@ pub fn set_open(app: &mut App, wanted: bool) {
     });
 }
 
-/// Whether Back and Esc have something of the panel's to go back from: what is behind More, and on a phone the panel.
+/// Whether Ai's first setup has the whole window: it is asked for and has no connection yet.
+pub fn setting_up(app: &App) -> bool {
+    setup::first(app)
+}
+
+/// The setup opened, on the connections already made when there are any; `adding` one, on the ways to connect.
+pub fn set_up(app: &mut App, adding: bool) {
+    setup::open(app, adding);
+}
+
+/// Ai wanted, or not (`Assistant`): off, what runs is stopped and a setup part-way through leaves nothing (`shutDown`).
+pub fn enable(app: &mut App, on: bool) {
+    if !on {
+        setup::put_away(app);
+        stops(app);
+    }
+    app.update_settings(|s| s.ai.enabled = on);
+}
+
+/// `use(connectionId)`: answers go through it from now on, in a conversation of its own.
+pub fn use_connection(app: &mut App, id: &str) {
+    setup::use_connection(app, id);
+}
+
+/// `forget(connectionId)`: the connection and its key gone.
+pub fn forget(app: &mut App, id: &str) {
+    setup::forget(app, id);
+}
+
+/// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and on a phone the
+/// panel.
 pub fn goes_back(app: &App) -> bool {
-    open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
+    setting_up(app)
+        || open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
 }
 
 /// Goes back from it. Whether there was anything.
 pub fn back(app: &mut App) -> bool {
     if !goes_back(app) {
         return false;
+    }
+    if setting_up(app) {
+        setup::close(app);
+        return true;
     }
     let gone = app.with(|ai: &mut AiState, _| {
         let there = ai.history_open || ai.groups_shown;
@@ -82,6 +132,22 @@ pub fn back(app: &mut App) -> bool {
         set_open(app, false);
     }
     true
+}
+
+/// The person's Stop (`stop()`): the answer, and every agent of its conversation, whoever started them: nothing works on for
+/// an answer nobody waits for.
+pub fn stops(app: &mut App) {
+    let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    if let Some((engine, on)) = crews::engine(app).zip(on) {
+        engine.stop(&on);
+    }
+    app.with(|ai: &mut AiState, _| ai.stop());
+}
+
+/// `words` written in the box and sent, as the person's own.
+pub fn say(app: &mut App, words: &str) {
+    app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
+    AiState::submit(app);
 }
 
 /// A conversation begun afresh, in the panel.
@@ -142,6 +208,64 @@ pub fn open_settings(app: &mut App) {
     app.open_dialog(settings);
 }
 
+/// Its brain, opened on the file at `path` of its folder.
+pub fn open_brain(app: &mut App, path: &str) {
+    let brain = Memory::new(app, path);
+    app.open_dialog(brain);
+}
+
+/// The guide of the deck this conversation is about, read as it is written.
+fn read_guide(app: &mut App) {
+    let deck = app.held::<AiState>().and_then(|ai| ai.session()).and_then(|s| s.deck_id.clone());
+    page::open(app, deck.as_deref());
+}
+
+/// Its brain, on what it knows of the person.
+pub fn look_into(app: &mut App) {
+    open_brain(app, MemoryKind::User.file());
+}
+
+/// How `deck` plays, as Ai was taught it, or the deck on the builder.
+pub fn open_notes(app: &mut App, deck: Option<&str>) {
+    match Living::deck(app, deck) {
+        Some(living) => app.open_dialog(living),
+        None => app.note("Save the deck first to open its guide"),
+    }
+}
+
+/// Test scores: how a connection does on questions with known answers.
+pub fn open_scores(app: &mut App) {
+    open_scores_on(app, &[]);
+}
+
+/// The same with the sets at the places `out` opened out (`trustExpanded`).
+pub fn open_scores_on(app: &mut App, out: &[usize]) {
+    let mut trust = Trust::new(app);
+    trust.open_out(out);
+    app.open_dialog(trust);
+}
+
+/// What speaking to Ai needs, on a desk.
+pub fn open_voice(app: &mut App) {
+    app.open_dialog(Voice);
+}
+
+/// The report a Fine Tuning session ended with, as a document to keep: for the end of one (`EndReport`).
+pub fn deliver_report(app: &mut App, report: &SessionReport) {
+    living::deliver_report(app, report);
+}
+
+/// What it knows about the person, as a document.
+pub fn open_profile(app: &mut App) {
+    let living = Living::person(app);
+    app.open_dialog(living);
+}
+
+/// Whether everything it remembers is to go, asked first.
+pub fn ask_to_forget(app: &mut App) {
+    app.open_dialog(Forgetting);
+}
+
 /// `Ctrl I`, the badge and the palette's row (`toggle`).
 pub fn toggle(app: &mut App) {
     let open = open(app);
@@ -150,7 +274,7 @@ pub fn toggle(app: &mut App) {
 
 /// What the panel's field that has the keys says; none while none of them has.
 pub fn field(app: &App) -> Option<&str> {
-    if !open(app) {
+    if !(open(app) || setting_up(app)) {
         return None;
     }
     let ai = app.held::<AiState>()?;
@@ -175,6 +299,7 @@ impl AiState {
             Writing::Name => &self.naming,
             Writing::Find => &self.directory.find,
             Writing::Own => &self.asks.as_ref()?.own,
+            Writing::Setup(line) => self.wizard.field(line),
         })
     }
 
@@ -184,6 +309,7 @@ impl AiState {
             Writing::Name => &mut self.naming,
             Writing::Find => &mut self.directory.find,
             Writing::Own => &mut self.asks.as_mut()?.own,
+            Writing::Setup(line) => self.wizard.field_mut(line),
         })
     }
 }
@@ -222,13 +348,20 @@ fn loud(name: Option<&str>) -> bool {
 ///
 /// The courses kept begin to be read when the panel is first on show. Whether that changes what is drawn.
 pub fn settle(app: &mut App) -> bool {
+    setup::settle(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
     if open(app) && app.held::<Studies>().is_none() {
         app.with(|_: &mut Studies, _| ());
     }
-    false
+    let stand = proposed::settle(app);
+    pictures::settle(app) || stand
+}
+
+/// Whether the conversation is on show and can be written to: the panel's open on it, and nothing else is in its place.
+pub fn talking(app: &App) -> bool {
+    open(app) && app.held::<AiState>().is_none_or(|ai| !ai.wizard_open && !ai.history_open && !ai.groups_shown)
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
@@ -237,7 +370,9 @@ pub fn hear(app: &mut App) -> bool {
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
     let courses = Studies::hear(app);
-    campaigns || lab || run || courses
+    let pictures = pictures::hear(app);
+    let crews = crews::hear(app);
+    campaigns || lab || run || courses || pictures || crews
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -262,10 +397,10 @@ pub fn lets_go(app: &mut App) -> bool {
     writing.is_some()
 }
 
-fn rename(app: &mut App, name: &str) {
-    let name = neue_core::kotlin::trim(name).to_string();
-    if !name.is_empty() {
-        app.update_settings(|s| s.ai.name = name);
+/// `rename(to)`: what Ai is called from now on, unless that is nothing.
+pub fn rename(app: &mut App, name: &str) {
+    if !neue_core::kotlin::is_blank(name) {
+        setup::rename(app, name);
     }
 }
 
@@ -302,6 +437,9 @@ fn written(app: &mut App) {
             ai.directory.list.to(0);
             look(ai, app);
         }
+        if let Some(Writing::Setup(line)) = ai.writing {
+            setup::written(ai, app, line);
+        }
     });
 }
 
@@ -329,9 +467,10 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
         }
         (Writing::Box, "enter") => AiState::submit(app),
         (Writing::Box, "escape") if app.held::<AiState>().is_some_and(AiState::running) => {
-            app.with(|ai: &mut AiState, _| ai.stop());
+            stops(app);
         }
         (Writing::Own, "enter") => answer(app),
+        (Writing::Setup(line), "enter") => setup::entered_key(app, line),
         (Writing::Name, "escape") => {
             app.with(|ai: &mut AiState, _| ai.writing = None);
         }
@@ -368,30 +507,33 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
 
 /// What was chosen and typed in answer to a question, given (`Answer`).
 fn answer(app: &mut App) {
-    app.with(|ai: &mut AiState, _| {
-        let Some(ask) = &ai.asks else { return };
-        let own = neue_core::kotlin::trim(ask.own.text());
-        let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
-        if !all.is_empty() {
-            let said = all.join("; ");
-            ai.answer(Answer::Said(said));
-        }
-    });
+    let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return };
+    let own = neue_core::kotlin::trim(ask.own.text());
+    let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
+    if !all.is_empty() {
+        let said = all.join("; ");
+        joined::answers(app, Answer::Said(said));
+    }
 }
 
 fn choose_option(app: &mut App, at: usize) {
-    app.with(|ai: &mut AiState, _| {
-        let Some(ask) = &mut ai.asks else { return };
-        let Asked::Question { options, multiple, .. } = &ask.what else { return };
-        let Some(option) = options.get(at).cloned() else { return };
+    let only = app.with(|ai: &mut AiState, _| {
+        let ask = ai.asks.as_mut()?;
+        let Asked::Question { options, multiple, .. } = &ask.what else { return None };
+        let option = options.get(at).cloned()?;
         if !*multiple {
-            ai.answer(Answer::Said(option));
-        } else if let Some(chosen) = ask.picked.iter().position(|of| *of == option) {
+            return Some(option);
+        }
+        if let Some(chosen) = ask.picked.iter().position(|of| *of == option) {
             ask.picked.remove(chosen);
         } else {
             ask.picked.push(option);
         }
+        None
     });
+    if let Some(option) = only {
+        joined::answers(app, Answer::Said(option));
+    }
 }
 
 /// A press on something of the panel's, by its name.
@@ -438,7 +580,7 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         });
         choose_row(app, at);
     } else if let Some(at) = number(talk::DECLINE) {
-        decline(app, at);
+        proposed::decline(app, at);
     } else if let Some(at) = number(talk::NOT_NOW) {
         app.with(|ai: &mut AiState, _| {
             if let Some(Entry::Request(offer)) = ai.rows().get(at) {
@@ -446,6 +588,8 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
                 ai.not_now.insert(id);
             }
         });
+    } else if name.starts_with(setup::OWN) {
+        setup::chose(app, drawn, name);
     } else if name.starts_with(talk::WRITE) {
         app.missing("Writing a card's effect");
     } else if name.starts_with(talk::APPLY) {
@@ -467,10 +611,6 @@ fn fold(app: &mut App, at: &str) {
         let open = talk::unfolded(ai, app, &text, live);
         ai.thoughts.insert(talk::thought_key(&text), !open);
     });
-}
-
-fn decline(app: &mut App, at: usize) {
-    app.with(|ai: &mut AiState, _| ai.decided(at, DECLINED));
 }
 
 fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
@@ -495,10 +635,14 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::CREW => crew::start::open(app, None),
         panel::SEMINAR => seminar::start::open(app),
         panel::CONTEXT => open_context(app),
-        panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
-        talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
-        talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
+        panel::READ => read_guide(app),
+        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
+        panel::PHOTO => app.asked.push(Ask::TakePhoto),
+        panel::STOP => stops(app),
+        talk::YES => joined::answers(app, Answer::Confirmed(true)),
+        talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
+        talk::FIX => set_up(app, false),
         talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {
@@ -507,6 +651,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
                 ai.writing = None;
             });
         }
+        panel::SPEAK | panel::TALK if !app.android => app.open_dialog(Voice),
         panel::MORE => open_more(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
@@ -520,7 +665,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if demo::chose(app, name) || course::strip::chose(app, name) => {}
+        _ if crews::block::chose(app, name)
+            || pictures::chose(app, name)
+            || demo::chose(app, name)
+            || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);
@@ -546,11 +694,8 @@ fn delete(ai: &mut AiState, app: &mut App) {
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
         panel::FINISH => "Fine Tuning",
-        panel::READ => "Reading a guide as it is written",
-        panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
-        talk::FIX => "Setting up a connection",
         _ => return None,
     })
 }
@@ -573,15 +718,22 @@ fn choose_row(app: &mut App, at: usize) {
         }),
         Some(Shown::Tool(tool)) if !tool.off => match tool.name.as_str() {
             "New conversation" => app.with(|ai: &mut AiState, _| ai.new_chat()),
+            directory::FROM_SETUP => {
+                setup::put_away(app);
+                app.with(|ai: &mut AiState, _| ai.back());
+            }
+            "Set up a connection" => set_up(app, false),
             "Close" => {
                 app.with(|ai: &mut AiState, _| ai.history_open = false);
                 set_open(app, false);
             }
             "Model settings" => open_settings(app),
             "Context" => open_context(app),
+            name if name.starts_with("Read ") && name.ends_with("memory") => look_into(app),
             "Teach this deck" => tune::ask(app, None),
             "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
+            "Read the deck guide" => page::open(app, None),
             "Record a seminar" => seminar::start::open(app),
             "Read past seminars" => seminar::list::open(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),

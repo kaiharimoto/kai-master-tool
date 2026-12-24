@@ -15,10 +15,11 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
+use super::crews::block::Block;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
-use crate::shell::App;
+use crate::shell::{App, choosing};
 
 /// The box the conversation scrolls in.
 pub const SCROLL: &str = "scroll:ai";
@@ -38,6 +39,8 @@ pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
 /// What a proposal's Apply and Not now begin with, then its row.
 pub(super) const APPLY: &str = "ai:apply:";
+/// The words of one of the conversation's rows, which may be chosen: by the conversation and the row.
+pub const WORDS: &str = "ai:words:";
 pub(super) const DECLINE: &str = "ai:decline:";
 /// What an offer's Write and Not now begin with, then its row.
 pub(super) const WRITE: &str = "ai:write:";
@@ -62,7 +65,9 @@ enum Item<'a> {
     Row(usize, &'a Entry),
     Thinking,
     Plan,
-    /// Where a crew of another device's would be told of: nothing, and the space round it.
+    /// The agents it started.
+    Crew,
+    /// Where its crews of another device are told of: with none, the space round it alone.
     Elsewhere,
     Did(usize),
     Writing,
@@ -88,14 +93,19 @@ fn label(kit: &Kit, text: &str, quiet: bool) -> Node {
 
 /// The assistant's name with its still mark, which is drawn by another (R7.8e): its room is left.
 pub(super) fn named(kit: &Kit, name: &str) -> Node {
-    named_in(kit, name, false)
+    marked(kit, name, MARK, false)
 }
 
 /// The same, in quiet ink where the name is `quiet`.
 pub(super) fn named_in(kit: &Kit, name: &str, quiet: bool) -> Node {
+    marked(kit, name, MARK, quiet)
+}
+
+/// The same beside a mark `side` dp wide.
+pub fn marked(kit: &Kit, name: &str, side: f32, quiet: bool) -> Node {
     let mark = Node::space()
-        .with(Modifier::Width(kit.px(MARK)))
-        .with(Modifier::Height(kit.px(MARK)))
+        .with(Modifier::Width(kit.px(side)))
+        .with(Modifier::Height(kit.px(side)))
         .with(Modifier::Describes(name.to_string()));
     Node::row(kit.px(5.0), Bias::CENTER, vec![mark, kit.label(name, quiet)])
 }
@@ -243,6 +253,11 @@ impl Talk<'_> {
         ])
     }
 
+    /// The crews of the conversation on screen, where any run.
+    fn crew(&self) -> Option<Block<'_>> {
+        Block::of(self.kit(), self.app, &self.ai.session()?.id)
+    }
+
     fn items(&self) -> Vec<Item<'_>> {
         let (ai, live) = (self.ai, &self.ai.live);
         let mut out: Vec<Item<'_>> = ai.rows().iter().enumerate().map(|(i, row)| Item::Row(i, row)).collect();
@@ -251,6 +266,9 @@ impl Talk<'_> {
         }
         if !ai.todos.is_empty() {
             out.push(Item::Plan);
+        }
+        if self.crew().is_some_and(|crew| crew.stands()) {
+            out.push(Item::Crew);
         }
         if ai.session().is_some() {
             out.push(Item::Elsewhere);
@@ -282,7 +300,10 @@ impl Talk<'_> {
         let look = (self.sheet.phone, self.app.builder.form.touch(), self.kit().density.to_bits());
         (look, self.app.text_scale().to_bits(), self.ai.opened.contains(&i)).hash(&mut key);
         match row {
-            Entry::Person { text, images, who } => (0, text, images.len(), *who == Who::You).hash(&mut key),
+            Entry::Person { text, images, who } => {
+                let sizes: Vec<_> = images.iter().map(|image| (image.width, image.height)).collect();
+                (0, text, sizes, *who == Who::You).hash(&mut key);
+            }
             Entry::Reply(reply) => {
                 (1, &reply.text, self.sheet.pool.size()).hash(&mut key);
                 if let Some(check) = &reply.check {
@@ -314,14 +335,15 @@ impl Talk<'_> {
             Item::Row(i, row) => self.row(i, row),
             Item::Thinking => self.thought(&ai.live.reasoning, "live", true),
             Item::Plan => self.plan(),
-            Item::Elsewhere => Node::space(),
+            Item::Crew => self.crew().map_or_else(Node::space, |crew| crew.draw()),
+            Item::Elsewhere => self.crew().map_or_else(Node::space, |crew| crew.elsewhere()),
             Item::Did(i) => {
                 let of = &ai.live.activity[i];
                 let words = if kotlin::is_blank(&of.summary) { &of.name } else { &of.summary };
                 self.did(words, of.is_error)
             }
             Item::Writing => {
-                let blocks = self.sheet.blocks(&ai.live.blocks(), self.room());
+                let blocks = self.chooses("live", self.sheet.blocks(&ai.live.blocks(), self.room()));
                 Node::column(self.unit(2), Bias::START, vec![named(kit, self.name()), blocks])
             }
             Item::Asks => ai.asks.as_ref().map_or_else(Node::space, |ask| self.asks(ask)),
@@ -348,12 +370,10 @@ impl Talk<'_> {
                 };
                 let mut parts = vec![kit.label(head, false)];
                 if !images.is_empty() {
-                    let count =
-                        if images.len() == 1 { "A picture".into() } else { format!("{} pictures", images.len()) };
-                    parts.push(kit.words(&count, false, true));
+                    parts.push(super::pictures::sent(kit, self.ai, i, images));
                 }
                 if !kotlin::is_blank(text) {
-                    parts.push(kit.words(text, false, false));
+                    parts.push(self.chooses(&i.to_string(), kit.words(text, false, false)));
                 }
                 Node::column(self.unit(1), Bias::START, parts).with(Modifier::FillMaxWidth)
             }
@@ -372,7 +392,10 @@ impl Talk<'_> {
                 let mut parts = vec![line.outside(vec![Modifier::FillMaxWidth])];
                 if open {
                     let around = self.unit(2);
-                    let words = Node::stack((Bias::START, Bias::START), vec![kit.words(summary, false, false)]);
+                    let words = Node::stack(
+                        (Bias::START, Bias::START),
+                        vec![self.chooses(&i.to_string(), kit.words(summary, false, false))],
+                    );
                     parts.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, around, 0, around)]));
                 }
                 Node::column(kit.px(6.0), Bias::START, parts).with(Modifier::FillMaxWidth)
@@ -386,10 +409,19 @@ impl Talk<'_> {
         label(self.kit(), &words, !is_error)
     }
 
+    /// `words`, which may be chosen and copied, on the conversation's row `at`.
+    fn chooses(&self, at: &str, words: Node) -> Node {
+        let session = self.ai.session().map_or("", |session| session.id.as_str());
+        words.outside(vec![choosing::chooses(self.kit(), self.app, format!("{WORDS}{session}:{at}"))])
+    }
+
     /// `ReplyView` and the check under it.
     fn reply(&self, i: usize, reply: &Reply) -> Node {
         let kit = self.kit();
-        let mut parts = vec![named(kit, self.name()), self.sheet.blocks(&reply.blocks(), self.room())];
+        let mut parts = vec![
+            named(kit, self.name()),
+            self.chooses(&i.to_string(), self.sheet.blocks(&reply.blocks(), self.room())),
+        ];
         let named_cards = reply.named();
         let cards = named_cards.iter().filter_map(|name| self.sheet.pool.by_name(name)).take(12).map(|card| {
             let over = self.ai.over.as_deref().and_then(|name| name.strip_prefix(CHIP));

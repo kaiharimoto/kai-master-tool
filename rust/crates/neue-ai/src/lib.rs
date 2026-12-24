@@ -2,9 +2,11 @@
 //! this device's alone. The keys themselves are `neue-store`'s. The logic is `neue-core`'s; nothing here draws, and no window is needed to test it.
 
 pub mod anthropic;
-mod asking;
+mod app_asks;
+pub mod asking;
 pub mod cli_backend;
 pub mod crews;
+pub mod gemini;
 pub mod helper;
 pub mod mcp_desk;
 pub mod memory_room;

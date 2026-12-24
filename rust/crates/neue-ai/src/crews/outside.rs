@@ -28,9 +28,9 @@ pub struct Outside {
     turn: Mutex<()>,
     /// Conversations begun here in this run of the app, marked the moment they are made: before anything can spawn.
     here: Mutex<BTreeSet<String>>,
-    /// What was read and could not be written down, by its conversation and task: read with the record while the app runs, so
-    /// that a disk that fails never makes a task clean, and written with the next that is.
-    unwritten: Mutex<BTreeMap<(String, String), Vec<String>>>,
+    /// What is not in its conversation's record yet, as the record would have it: the disk refused it, or the record did not
+    /// read just then. Read with the record, and written as soon as it can be.
+    unwritten: Mutex<BTreeMap<String, Record>>,
     on_taint: Mutex<Option<OnTaint>>,
 }
 
@@ -108,11 +108,12 @@ impl Outside {
     /// `outsideOf(conversation, task)`: what it read from outside so far. A record that cannot be read is tainted for all.
     #[must_use]
     pub fn of(&self, conversation: &str, task: &str) -> Vec<String> {
-        let mut read = match self.read(conversation) {
+        let (all, more) = self.known(conversation);
+        let mut read = match all {
             Some(all) => of(&all, task).cloned().unwrap_or_default(),
             None => vec![taint::UNREADABLE.to_string()],
         };
-        if let Some(more) = held(&self.unwritten).get(&(conversation.to_string(), task.to_string())) {
+        if let Some(more) = of(&more, task) {
             read = taint::add(&read, more);
         }
         read
@@ -122,13 +123,13 @@ impl Outside {
     /// Claude at the desk alone, never for the crew's review or Heavy Swarm.
     #[must_use]
     pub fn unknown_of(&self, conversation: &str) -> Vec<Unwatched> {
-        let all = self.read(conversation);
+        let (all, more) = self.known(conversation);
         let begun = held(&self.here).contains(conversation) || all.as_ref().is_some_and(|all| of(all, DESK).is_some());
         let mut out = Vec::new();
         if !begun {
             out.push(Unwatched::NotBegunHere);
         }
-        let marked = all.as_ref().and_then(|all| of(all, UNKNOWN)).into_iter().flatten();
+        let marked = all.iter().chain([&more]).filter_map(|all| of(all, UNKNOWN)).flatten();
         for one in marked.filter_map(|name| Unwatched::named(name)) {
             if !out.contains(&one) {
                 out.push(one);
@@ -186,20 +187,7 @@ impl Outside {
         if more.is_empty() {
             return Ok(());
         }
-        let _turn = held(&self.turn);
-        // An unreadable record is left as it is: it is tainted for every reader already.
-        let Some(all) = self.read(conversation) else { return Ok(()) };
-        let had = of(&all, UNKNOWN).cloned();
-        let mut now: Vec<String> = Vec::new();
-        for name in had.iter().flatten().cloned().chain(more.iter().map(|one| one.name().to_string())) {
-            if !now.contains(&name) {
-                now.push(name);
-            }
-        }
-        if had.as_ref() != Some(&now) {
-            self.write(conversation, &Self::with(all, UNKNOWN, now))?;
-        }
-        Ok(())
+        self.add(conversation, UNKNOWN, &more.iter().map(|one| one.name().to_string()).collect::<Vec<_>>())
     }
 
     /// `taint(conversation, task, sources)`: it read them from outside: every write it makes from now waits for the person.
@@ -211,31 +199,49 @@ impl Outside {
         if sources.is_empty() {
             return Ok(());
         }
-        let done = self.tainted(conversation, task, sources);
+        let done = self.add(conversation, task, sources);
         if let Some(told) = held(&self.on_taint).as_ref() {
             told(conversation, sources);
         }
         done
     }
 
-    fn tainted(&self, conversation: &str, task: &str, sources: &[String]) -> Result<(), String> {
+    /// `more` put under `key`: in the record, or kept until it can be.
+    fn add(&self, conversation: &str, key: &str, more: &[String]) -> Result<(), String> {
         let _turn = held(&self.turn);
-        // A fresh record in an unreadable one's place would forget it.
-        let Some(all) = self.read(conversation) else { return Ok(()) };
-        let mut unwritten = held(&self.unwritten);
-        let key = (conversation.to_string(), task.to_string());
-        let more = taint::add(unwritten.get(&key).map_or(&[], Vec::as_slice), sources);
-        let now = taint::add(of(&all, task).map_or(&[], Vec::as_slice), &more);
-        match self.write(conversation, &Self::with(all, task, now)) {
-            Ok(()) => {
-                unwritten.remove(&key);
-                Ok(())
-            }
-            Err(why) => {
-                unwritten.insert(key, more);
-                Err(why)
-            }
+        {
+            let mut unwritten = held(&self.unwritten);
+            let waiting = unwritten.entry(conversation.to_string()).or_default();
+            let all = taint::add(of(waiting, key).map_or(&[], Vec::as_slice), more);
+            *waiting = Self::with(std::mem::take(waiting), key, all);
         }
+        self.settle(conversation)
+    }
+
+    /// What waits to be written put into its record, where that reads. One that does not is left as it is: it is read as
+    /// tainted by everyone, and a fresh one in its place would forget it. The turn is the caller's.
+    fn settle(&self, conversation: &str) -> Result<(), String> {
+        let mut unwritten = held(&self.unwritten);
+        let Some(more) = unwritten.get(conversation) else { return Ok(()) };
+        let Some(was) = self.read(conversation) else { return Ok(()) };
+        let mut all = was.clone();
+        for (key, sources) in more {
+            let now = taint::add(of(&all, key).map_or(&[], Vec::as_slice), sources);
+            all = Self::with(all, key, now);
+        }
+        if all != was {
+            self.write(conversation, &all)?;
+        }
+        unwritten.remove(conversation);
+        Ok(())
+    }
+
+    /// The record, or none where it does not read, and what is still to be written into it.
+    fn known(&self, conversation: &str) -> (Option<Record>, Record) {
+        let _turn = held(&self.turn);
+        // Refused still, it goes on waiting, and is read from here.
+        let _ = self.settle(conversation);
+        (self.read(conversation), held(&self.unwritten).get(conversation).cloned().unwrap_or_default())
     }
 
     /// `inherit(conversation, task, read)`: it read what those tasks say: their sources are its too.

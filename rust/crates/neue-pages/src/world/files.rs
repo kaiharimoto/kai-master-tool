@@ -185,6 +185,26 @@ impl WorldFiles {
         self.root.as_ref().map_or(Ok(()), |root| root.remove_file(at).map_err(|e| e.to_string()))
     }
 
+    /// Whether a program was ever begun in a world.
+    pub fn ran_programs(&self, id: &str) -> bool {
+        self.path(&format!("{}/.py", Self::folder(id))).is_some_and(|p| p.is_dir())
+    }
+
+    /// What says that somebody who had read outside changed a world.
+    fn outside_file(id: &str) -> String {
+        format!("{}/outside", Self::folder(id))
+    }
+
+    /// Whether a world was marked so.
+    pub fn marked_outside(&self, id: &str) -> bool {
+        self.path(&Self::outside_file(id)).is_some_and(|p| p.is_file())
+    }
+
+    /// It is, from now on.
+    pub fn mark_outside(&self, id: &str) -> Result<(), String> {
+        self.write(&Self::outside_file(id), "1")
+    }
+
     fn log_file(id: &str) -> String {
         format!("{}/log.jsonl", Self::folder(id))
     }

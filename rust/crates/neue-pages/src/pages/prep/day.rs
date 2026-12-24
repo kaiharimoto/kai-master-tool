@@ -121,12 +121,14 @@ fn list(sheet: &Sheet<'_>) -> Node {
                 let press = Press::new(format!("{DONE}{way}:{id}"));
                 kit.chosen_word(word, chosen, chosen).pressing(if chosen { press } else { press.caption(does) })
             });
-        let switch = Node::row(0, Bias::CENTER, ways.into()).is(Is::a(What::List).called(words)).outside(vec![
+        let switch = Node::row(0, Bias::CENTER, ways.into()).outside(vec![
             Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY),
             Modifier::Describes(words.into()),
         ]);
-        let row = vec![kit.words(words, false, done).weighted(1.0, true), switch];
-        lines.push(Node::row(sheet.px(10.0), Bias::CENTER, row).with(Modifier::FillMaxWidth));
+        // To a reader the line is one list, called by its words, with the two ways in it.
+        let said = kit.words(words, false, done).is(Is::a(What::Words).called(""));
+        let row = Node::row(sheet.px(10.0), Bias::CENTER, vec![said.weighted(1.0, true), switch]);
+        lines.push(row.with(Modifier::FillMaxWidth).is(Is::a(What::List).called(words)));
     }
     sheet.column(6.0, lines)
 }

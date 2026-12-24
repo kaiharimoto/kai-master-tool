@@ -132,19 +132,22 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         return no(result.message);
     }
     if result.book != book {
-        // One that is wound up while something else writes it is read again and the write refused.
-        if files::read(app, &path) != text {
-            return no(
-                "The guide book changed while this was being written: read it again and write the chapter again.",
-            );
-        }
         let saved = if only_dressed(&book, &result.book) {
             result.book.clone()
         } else {
             GuideBook { notes_hash: notes_hash.clone(), ..result.book.clone() }
         };
         let after = guide_book::write(&saved).map_err(|why| why.what)?;
-        files::write(app, &path, &after)?;
+        // One that is wound up while something else writes it is read again and the write refused.
+        let written = app.books.with(|| {
+            let stands = files::read(app, &path) == text;
+            if stands { files::write(app, &path, &after).map(|()| true) } else { Ok(false) }
+        });
+        if !written? {
+            return no(
+                "The guide book changed while this was being written: read it again and write the chapter again.",
+            );
+        }
         if let Some(kept) = desk.book.as_mut() {
             (kept.before, kept.after) = (text, Some(after));
         }

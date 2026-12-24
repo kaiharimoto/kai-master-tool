@@ -914,7 +914,7 @@ impl Page for Duel {
     }
 
     fn stands(&self, app: &App) -> Option<String> {
-        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys())?;
+        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys() && d.drawer.is_none())?;
         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
             return Some(format!("{}{at}", chrome::VERB));
         }
