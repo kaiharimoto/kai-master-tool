@@ -6,8 +6,11 @@
 //! Python and the network's engine are the app's to hand in ([`train_over`]); without them, on a phone, nothing trains and
 //! every map keeps the hand-written order.
 
+use neue_core::duel::mapper::map_work::Crew;
+use neue_core::duel::mapper::train::net_prior::Copies;
 use std::cell::Cell;
 use std::path::Path;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -128,6 +131,12 @@ struct Loads(Arc<dyn Trainer>);
 impl NetLoader for Loads {
     fn load(&self, path: &str, version: i32) -> Result<Rc<dyn PriorNet>, Option<String>> {
         self.0.load(Path::new(path), version).map_err(Some)
+    }
+
+    fn copies(&self, path: &str, version: i32) -> Option<Copies> {
+        let (trainer, path) = (self.0.clone(), PathBuf::from(path));
+        let again = move || trainer.load(&path, version).unwrap_or_else(|why| panic!("{why}"));
+        Some(Arc::new(again))
     }
 }
 
@@ -521,6 +530,8 @@ impl Training {
                 last.set(Some(Instant::now()));
                 tell.say(Told::Far(Box::new(p)));
             };
+            let (kits, workers) = (recipe.clone(), usize::try_from(plan.workers).unwrap_or(1));
+            let crew = Crew::new(workers, Arc::new(move || kits.kit()));
             let made = home_of(Some(&root)).and_then(|home| trainer.helper(&python, Path::new(&home)));
             let words = match made {
                 Err(why) => format!("The round failed: {why}"),
@@ -536,6 +547,7 @@ impl Training {
                         confirmed: &[],
                         now: &now,
                         told: &told,
+                        crew,
                     };
                     if gate_only { round.gate(&stop) } else { round.round(&stop) }.words
                 }

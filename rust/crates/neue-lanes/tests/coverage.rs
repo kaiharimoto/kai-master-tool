@@ -2898,10 +2898,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mapper/map_work.rs", "zones_matter", "MapPlan::new decides by it whether the zones matter"),
     (
         "duel/mapper/map_work.rs",
-        "here",
+        "all",
         "mapper::run, starter_table::run and version_compare::run map their deals through it",
     ),
     ("duel/mapper/map_work.rs", "each", "version_compare::run runs its stress tests through it"),
+    (
+        "duel/mapper/map_work.rs",
+        "ordered_by",
+        "GateRun's maps and a round's go by it to more workers than one, held in neue-core's tests/workers.rs",
+    ),
     ("duel/mapper/mapper_words.rs", "head", "mapper_report and stress_run::report name a head through it"),
     (
         "duel/mapper/mapper_words.rs",

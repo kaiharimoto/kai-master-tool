@@ -1,14 +1,21 @@
 //! `core/duel/mapper/MapWork.kt` and `MapperDeck.kt`: many maps, each kept without its tables, the answers in the
 //! deals' order; and what a deck's scripts let the mapper skip.
 //!
-//! **One thread.** Kotlin spreads maps over workers and puts the answers back in the deals' order, so how many ran
-//! never changes an answer; `here` is what its tests hold the parallel run to. A map here holds the engine's tables,
-//! which share their book and facts by `Rc`, so the port maps on one thread, in order: the same answers, by the same
-//! rule. The workers' count and the clock are the run's only other inputs, and neither reaches an answer.
+//! **Workers.** Kotlin spreads maps over workers and puts the answers back in the deals' order, so how many ran never
+//! changes an answer. A map here holds the engine's tables, which share their book and facts by `Rc` and cannot cross a
+//! thread: each worker of a [`Crew`] makes a kit and an order of its own and sends back what it read off its maps, which
+//! holds none of either. The thread that asked maps nothing then: it takes what comes, tells how far it is, and asks
+//! whether to stop, so whoever called hears all of it on their own thread. With one worker it maps, in order.
 //!
 //! Parity lanes: `mapper-run`, `mapper-library`, `mapper-compare`.
 
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use crate::duel::effects::goldfish::deck::{GoldfishDeck, GoldfishReduce};
 use crate::duel::effects::goldfish::kit::GoldfishKit;
@@ -129,27 +136,163 @@ impl<'k> MapPlan<'k> {
     }
 }
 
-/// `MapWork.here(plan, deals, cancelled, done)`: every deal mapped in order; one after a stop is none.
-#[must_use]
-pub fn here(
-    plan: &MapPlan,
-    deals: &[MapDeal],
-    cancelled: &Rc<dyn Fn() -> bool>,
-    done: &mut dyn FnMut(usize),
-) -> Vec<Option<MapDone>> {
-    let mut out: Vec<Option<MapDone>> = Vec::with_capacity(deals.len());
-    for (i, d) in deals.iter().enumerate() {
-        if cancelled() {
-            out.push(None);
-            continue;
-        }
-        out.push(Some(plan.map(d, cancelled.clone())));
-        done(i + 1);
-    }
-    out
+/// How often the thread that asked looks whether its workers are to stop.
+const LOOK: Duration = Duration::from_millis(10);
+/// A worker's stack: a search goes as deep as its line is long.
+const STACK: usize = 64 << 20;
+
+/// What makes a worker's own order, for its own kit.
+pub type OwnPrior = Arc<dyn Fn(&GoldfishKit) -> Rc<dyn MovePrior> + Send + Sync>;
+
+/// Who maps: how many workers, and what each makes for itself. One worker is the thread that asks, with its kit and its order.
+#[derive(Clone, Default)]
+pub struct Crew {
+    workers: usize,
+    kit: Option<Arc<dyn Fn() -> GoldfishKit + Send + Sync>>,
+    prior: Option<OwnPrior>,
 }
 
-/// `MapWork.each(n, workers = 1, stop, job)`: `n` jobs on this thread, in order; a job after a stop is none.
-pub fn each<T>(n: usize, stop: &dyn Fn() -> bool, job: &mut dyn FnMut(usize) -> T) -> Vec<Option<T>> {
-    (0..n).map(|i| if stop() { None } else { Some(job(i)) }).collect()
+impl Crew {
+    /// `workers` of them, each with the kit `kit` makes: of the same trust and pool as the one the run was given.
+    pub fn new(workers: usize, kit: Arc<dyn Fn() -> GoldfishKit + Send + Sync>) -> Self {
+        Self { workers: workers.clamp(1, 64), kit: Some(kit), prior: None }
+    }
+
+    /// The same, each with the order `prior` makes: the one the run was given. Without it a run in another order than the
+    /// hand-written one is mapped by the thread that asks.
+    #[must_use]
+    pub fn ordered_by(&self, prior: Option<OwnPrior>) -> Self {
+        Self { prior, ..self.clone() }
+    }
+}
+
+/// What a map asks between engine moves: whether it is to stop.
+type Halt = Rc<dyn Fn() -> bool>;
+
+/// What a worker is handed: the numbers to do, one at a time, and whether to stop.
+struct Turns<'a, T> {
+    next: &'a AtomicUsize,
+    n: usize,
+    halted: Arc<AtomicBool>,
+    done: mpsc::Sender<Result<(usize, T), Box<dyn Any + Send>>>,
+}
+
+impl<T> Turns<'_, T> {
+    /// Each number that is left done here, until none is or it is to stop.
+    fn each(&self, job: &dyn Fn(usize, &Halt) -> T) {
+        let halted = self.halted.clone();
+        let halt: Halt = Rc::new(move || halted.load(Ordering::Relaxed));
+        while !halt() {
+            let i = self.next.fetch_add(1, Ordering::Relaxed);
+            if i >= self.n || self.done.send(Ok((i, job(i, &halt)))).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// `n` jobs on workers that each do `body`; none when no thread could be started. What one of them died of, the thread that
+/// asked dies of, once the rest have let go.
+fn spread<T: Send>(
+    n: usize,
+    workers: usize,
+    stop: &dyn Fn() -> bool,
+    body: &(dyn Fn(&Turns<'_, T>) + Sync),
+    done: &mut dyn FnMut(usize),
+) -> Option<Vec<Option<T>>> {
+    let next = AtomicUsize::new(0);
+    let halted = Arc::new(AtomicBool::new(false));
+    let mut out: Vec<Option<T>> = (0..n).map(|_| None).collect();
+    let mut died = None;
+    let mut started = 0;
+    thread::scope(|scope| {
+        let (send, came) = mpsc::channel();
+        for _ in 0..workers {
+            let turns = Turns { next: &next, n, halted: halted.clone(), done: send.clone() };
+            let work = move || {
+                if let Err(why) = catch_unwind(AssertUnwindSafe(|| body(&turns))) {
+                    let _ = turns.done.send(Err(why));
+                }
+            };
+            let named = thread::Builder::new().name("a map".to_string()).stack_size(STACK);
+            started += usize::from(named.spawn_scoped(scope, work).is_ok());
+        }
+        drop(send);
+        let mut finished = 0;
+        loop {
+            if stop() {
+                halted.store(true, Ordering::Relaxed);
+            }
+            match came.recv_timeout(LOOK) {
+                Ok(Ok((i, made))) => {
+                    out[i] = Some(made);
+                    finished += 1;
+                    done(finished);
+                }
+                Ok(Err(why)) => {
+                    halted.store(true, Ordering::Relaxed);
+                    died.get_or_insert(why);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    });
+    if let Some(why) = died {
+        resume_unwind(why);
+    }
+    (started > 0).then_some(out)
+}
+
+/// One job on `plan`, told its number and what to ask between engine moves whether to stop.
+pub type Job<'a, T> = &'a (dyn Fn(&MapPlan<'_>, usize, &Halt) -> T + Sync);
+
+/// `MapWork.each(n, workers, stop, job)`: `n` jobs on `plan`, the answers in their order; one never begun when it stopped is
+/// none, and one cut short is what it had. `done` is told after each, with how many are done.
+pub fn each<T: Send>(
+    plan: &MapPlan<'_>,
+    crew: &Crew,
+    n: usize,
+    stop: &Rc<dyn Fn() -> bool>,
+    job: Job<'_, T>,
+    done: &mut dyn FnMut(usize),
+) -> Vec<Option<T>> {
+    let workers = crew.workers.min(n);
+    let ours = plan.prior.none();
+    if let Some(make) = crew.kit.as_ref().filter(|_| workers > 1 && (ours || crew.prior.is_some())) {
+        let (main, extra, own) = (&plan.main, &plan.extra, crew.prior.as_ref().filter(|_| !ours));
+        let (budget, depth, ordered, zones) = (plan.budget, plan.depth, plan.ordered, plan.zones);
+        let body = |turns: &Turns<'_, T>| {
+            let kit = make();
+            let prior = own.map_or_else(map_search::none, |own| own(&kit));
+            let (main, extra) = (main.clone(), extra.clone());
+            let plan = MapPlan { main, extra, kit: &kit, budget, depth, prior, ordered, zones };
+            turns.each(&|i, halt| job(&plan, i, halt));
+        };
+        if let Some(out) = spread(n, workers, &**stop, &body, done) {
+            return out;
+        }
+    }
+    let mut finished = 0;
+    let mut one = |i: usize| {
+        if stop() {
+            return None;
+        }
+        let made = job(plan, i, stop);
+        finished += 1;
+        done(finished);
+        Some(made)
+    };
+    (0..n).map(&mut one).collect()
+}
+
+/// `MapWork.all(plan, deals, workers, stop, done)`: every deal mapped, as [`each`] does its jobs.
+pub fn all(
+    plan: &MapPlan<'_>,
+    crew: &Crew,
+    deals: &[MapDeal],
+    stop: &Rc<dyn Fn() -> bool>,
+    done: &mut dyn FnMut(usize),
+) -> Vec<Option<MapDone>> {
+    each(plan, crew, deals.len(), stop, &|plan, i, halt| plan.map(&deals[i], halt.clone()), done)
 }

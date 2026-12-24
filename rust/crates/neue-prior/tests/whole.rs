@@ -5,6 +5,7 @@
 //!
 //! Passed over unless `NEUE_TRAINER_PYTHON` names a Python with torch, numpy, onnx and onnxruntime.
 
+use neue_core::duel::mapper::map_work::Crew;
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -188,6 +189,7 @@ fn a_whole_round_on_the_processor() {
         confirmed: &[],
         now: &now,
         told: &told,
+        crew: Crew::default(),
     };
     let few: TrainConfig = kotlinx::constant(r#"{"epochs":3,"warmupSteps":40,"lr":0.001,"valFraction":0.25}"#);
     l.tune(&few, "person").expect("kept");
