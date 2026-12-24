@@ -13,7 +13,6 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.search.CardIndex
-import com.kaiharimoto.neue.ai.KeptLists
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.world.WorldPython
@@ -32,6 +31,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -159,12 +159,11 @@ class AgentsReachTest {
     fun aWorldsRunAsksForNoListsWhereTheOutsideIsNotAllowed() = runBlocking {
         val h = dated()
         h.outward(TierPrefs.OFF)
-        withContext(KeptLists) { h.world.host() }
-        val run = h.ai.host.run(use("world_tool", "name" to "list"))
+        h.world.create("Reads", null)
+        val before = h.banlists.warmed
+        val run = h.ai.host.run(use("world_run", "code" to "1 + 1", "lang" to "js"))
         assertFalse(run.isError, run.content)
-        delay(300)
-        assertTrue(h.banlists.stored(Format.TCG)!!.checked == 1L, "not read again")
-        assertTrue(h.banlists.problems.isEmpty(), h.banlists.problems.toString())
+        assertEquals(before, h.banlists.warmed)
     }
 
     @Test

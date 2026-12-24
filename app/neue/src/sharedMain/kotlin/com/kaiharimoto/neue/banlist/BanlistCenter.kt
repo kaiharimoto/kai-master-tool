@@ -59,6 +59,11 @@ class BanlistCenter(
     var problems: Map<Format, String> = emptyMap()
         private set
 
+    /** How often [warm] was asked. */
+    @Volatile
+    internal var warmed = 0
+        private set
+
     private val http by lazy { HttpClientFactory.create() }
     private val agent = "NeueMasterTool/${runCatching { Platform.version }.getOrDefault("dev")} (Yu-Gi-Oh! deck builder; https://github.com/kaiharimoto/kai-master-tool)"
 
@@ -99,6 +104,7 @@ class BanlistCenter(
 
     /** Starts a refresh in the background when one is due (the check, the file's first read too); never waits. */
     fun warm(region: Format) {
+        warmed++
         scope.launch { refresh(region) }
     }
 
