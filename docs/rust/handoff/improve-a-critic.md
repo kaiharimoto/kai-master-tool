@@ -347,5 +347,7 @@ security session's.
 - **rust-work/r67c `f69e89f6c`**: not yet, three musts (`tools/improve/attack_present.rs` holds two).
 - **release-prep/installs `b1b7f7551`**: not yet: the running version's installer is looked for in one page of thirty releases, not by
   its tag. **`85d5f5579` with `bf554e2ba`**: not yet: `sync/taken.jsonl` outlives its library (`tools/improve/attack_put_back.rs`).
+- **hunt/platform `edc6720fa`** (B550 in a taken-over folder): yes, once a way back asked for the next start is not done in the
+  middle of a run. Need not return.
 
 Waiting for new hashes of r67c and installs. Nothing else is waiting to be read.
