@@ -111,6 +111,37 @@ reads read "$old" > "$work/read.txt" 2>&1 || { cat "$work/read.txt"; fail "the K
 say "$(cat "$work/read.txt")"
 close
 
+# Keep Neue running, switched on in the Kotlin app: its agent is found by the Rust app and written anew, never a second beside it, is the
+# Kotlin app's again after the way back, and goes when it is switched off.
+agent=info.kaiharimoto.neue.keeprunning
+plist="$HOME/Library/LaunchAgents/$agent.plist"
+holds() { launchctl print "gui/$(id -u)/$agent" > /dev/null 2>&1; }
+switch() { python3 "$(dirname "$0")/switch-operator.py" "$data/kai_master_tool.db" "$1" || fail "Keep Neue running could not be switched: $1"; }
+# Closed as a person closes it, so that the agent starts nothing meanwhile.
+quits() { date +%s > "$data/operator/quit"; close; date +%s > "$data/operator/quit"; }
+marks() { touch "$work/stamp"; sleep 2; }
+kept_by() { # <whose>
+  for _ in $(seq 90); do if [ "$plist" -nt "$work/stamp" ] && holds; then break; fi; sleep 1; done
+  if [ ! "$plist" -nt "$work/stamp" ] || ! holds; then
+    ls -la "$HOME/Library/LaunchAgents"; tail -20 "$data/logs/neue.log"
+    fail "Keep Neue running was not registered by $1"
+  fi
+  [ "$(ls "$HOME/Library/LaunchAgents" | grep -ci neue)" = 1 ] || fail "more than one agent: $(ls "$HOME/Library/LaunchAgents")"
+  grep -F "$app" "$plist" > /dev/null || fail "the agent opens another app"
+  say "Keep Neue running, registered by $1: one agent, the Kotlin app's own"
+}
+switch keep
+marks; open --env SKIKO_RENDER_API=SOFTWARE "$app"; kept_by "the Kotlin app"; quits
+marks; run manual.sh "$rust"; check "$new" rust "The Rust app, with Keep Neue running on"; kept_by "the Rust app"; quits
+run manual.sh "$kotlin"; check "$old" kotlin "Kotlin back, with Keep Neue running on"; sleep 5; quits
+marks; open --env SKIKO_RENDER_API=SOFTWARE "$app"; kept_by "the Kotlin app again"; quits
+switch loose
+open --env SKIKO_RENDER_API=SOFTWARE "$app"
+for _ in $(seq 60); do if [ ! -e "$plist" ] && ! holds; then break; fi; sleep 1; done
+if [ -e "$plist" ] || holds; then fail "Keep Neue running was switched off and its agent is still there"; fi
+say "Switched off: no agent left"
+close
+
 # What a stranger's Mac thinks of a downloaded one. Said, not judged: neither app is signed today.
 at=$(mktemp -d)
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$at" "$rust"

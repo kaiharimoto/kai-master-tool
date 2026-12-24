@@ -1,6 +1,7 @@
 //! How this computer starts the app by itself (`DeskLaunch.jvm.kt`'s Keep Neue running, and `LoginStart` in `KeepAwake.jvm.kt`):
-//! an entry of the person's own, no administrator, for an installed app alone. Every name an entry goes by is the preview's, so
-//! that the app the person has keeps its own; at the switch (`docs/rust/R8.md`) they become Kotlin's.
+//! an entry of the person's own, no administrator, for an installed app alone. Every name an entry goes by is this
+//! edition's (`neue_core::edition`): the preview's own, so that the app the person has keeps its own, and Kotlin's in the app that
+//! takes its place (`docs/rust/R8.md`), so that what was switched on there is replaced and can be switched off.
 //!
 //! - **Keep Neue running** (Settings › Claude at your desk): on Windows a task every ten minutes and the same check at sign-in,
 //!   on a Mac an agent. Both start nothing while the quit file (`crate::crashes`) stands.
@@ -12,6 +13,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use neue_core::edition::{self, Edition};
 use neue_core::operator::{operator_log, unattended};
 use neue_core::update::mac_install;
 use neue_operator::center::ALIVE;
@@ -21,15 +23,6 @@ use neue_profile::DataRoot;
 
 use crate::zone;
 
-/// `Unattended.TASK`.
-const TASK: &str = "Neue (Rust preview) keep running";
-/// `Unattended.AGENT`.
-const AGENT: &str = "io.github.kaiharimoto.neue-rs-preview.keeprunning";
-/// `LoginStart.NAME`.
-const RUN: &str = "NeueRustPreview";
-const LOGIN: &str = "io.github.kaiharimoto.neue-rs-preview.login";
-const AUTOSTART: &str = "neue-rs-preview.desktop";
-const TITLE: &str = "Neue (Rust preview)";
 /// `WinScripts.RUN_KEY`, as `reg` names it.
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -61,6 +54,8 @@ type Runs = Box<dyn Fn(&str, &[&str]) -> Result<String, String> + Send + Sync>;
 /// The entries of this app.
 pub struct Launches {
     os: Os,
+    /// Whose entries they are.
+    is: Edition,
     /// The program that runs, where its path can be written down.
     exe: Option<String>,
     /// It is one that cargo built and runs from its own folder, with what it built beside it.
@@ -199,7 +194,17 @@ impl Launches {
         let config = folder("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|home| home.join(".config")));
         let exe = std::env::current_exe().ok().and_then(|exe| exe.to_str().map(str::to_string));
         let built = exe.as_ref().and_then(|exe| Path::new(exe).parent()).is_some_and(|own| there(&own.join("deps")));
-        Launches { os: HERE, exe, built, home, config, root, runs: Box::new(run), begins: Box::new(begin) }
+        Launches {
+            os: HERE,
+            is: edition::THIS,
+            exe,
+            built,
+            home,
+            config,
+            root,
+            runs: Box::new(run),
+            begins: Box::new(begin),
+        }
     }
 
     /// The installed program.
@@ -232,7 +237,10 @@ impl Launches {
 
     fn startup(&self) -> Result<PathBuf, String> {
         let folder = ["Microsoft", "Windows", "Start Menu", "Programs", "Startup"];
-        Ok(folder.iter().fold(self.home()?.to_path_buf(), |path, name| path.join(name)).join(format!("{TASK}.vbs")))
+        Ok(folder
+            .iter()
+            .fold(self.home()?.to_path_buf(), |path, name| path.join(name))
+            .join(format!("{}.vbs", self.is.starts.task)))
     }
 
     fn agent(&self, label: &str) -> Result<PathBuf, String> {
@@ -294,7 +302,7 @@ impl Launches {
         let startup = self.startup()?;
         if !on {
             // Whether it was there or not; what is left would only look for a script that is gone.
-            let _ = (self.runs)("schtasks", &["/Delete", "/TN", TASK, "/F"]);
+            let _ = (self.runs)("schtasks", &["/Delete", "/TN", self.is.starts.task, "/F"]);
             gone(&startup)?;
             for name in [TASK_FILE, KEEPER] {
                 gone(Path::new(&self.path(name)?))?;
@@ -305,20 +313,20 @@ impl Launches {
         let (keeper, task) = (self.path(KEEPER)?, self.path(TASK_FILE)?);
         write(Path::new(&keeper), &wide(&script))?;
         write(Path::new(&task), &wide(&unattended::windows_task(&keeper, &local(now()))))?;
-        (self.runs)("schtasks", &["/Create", "/TN", TASK, "/XML", &task, "/F"])?;
+        (self.runs)("schtasks", &["/Create", "/TN", self.is.starts.task, "/XML", &task, "/F"])?;
         // At sign-in the same check: a task at log-on needs an administrator.
         write(&startup, &wide(&script))
     }
 
     fn mac_keeps(&self, on: bool) -> Result<(), String> {
-        let plist = self.agent(AGENT)?;
+        let plist = self.agent(self.is.starts.agent)?;
         let domain = format!("gui/{}", neue_core::kotlin::trim(&(self.runs)("id", &["-u"])?));
-        let _ = (self.runs)("launchctl", &["bootout", &format!("{domain}/{AGENT}")]);
+        let _ = (self.runs)("launchctl", &["bootout", &format!("{domain}/{}", self.is.starts.agent)]);
         if !on {
             return gone(&plist);
         }
         let text = unattended::mac_agent(self.bundle()?, &self.path(unattended::QUIT)?);
-        write(&plist, text.replacen(unattended::AGENT, AGENT, 1).as_bytes())?;
+        write(&plist, text.replacen(unattended::AGENT, self.is.starts.agent, 1).as_bytes())?;
         let plist = plist.to_str().ok_or("The home folder's name cannot be written down.")?;
         (self.runs)("launchctl", &["bootstrap", &domain, plist]).map(|_| ())
     }
@@ -327,36 +335,37 @@ impl Launches {
         match self.os {
             Os::Windows if on => {
                 let exe = format!("\"{}\"", self.installed()?);
-                (self.runs)("reg", &["add", RUN_KEY, "/v", RUN, "/t", "REG_SZ", "/d", &exe, "/f"]).map(|_| ())
+                (self.runs)("reg", &["add", RUN_KEY, "/v", self.is.starts.run, "/t", "REG_SZ", "/d", &exe, "/f"])
+                    .map(|_| ())
             }
             Os::Windows => {
-                let _ = (self.runs)("reg", &["delete", RUN_KEY, "/v", RUN, "/f"]);
-                match (self.runs)("reg", &["query", RUN_KEY, "/v", RUN]) {
+                let _ = (self.runs)("reg", &["delete", RUN_KEY, "/v", self.is.starts.run, "/f"]);
+                match (self.runs)("reg", &["query", RUN_KEY, "/v", self.is.starts.run]) {
                     Ok(_) => Err("Windows did not let go of the start entry.".into()),
                     Err(_) => Ok(()),
                 }
             }
             Os::Mac if on => {
                 self.bundle()?;
-                let exe = xml(self.installed()?);
+                let (exe, login) = (xml(self.installed()?), self.is.starts.login);
                 let text = format!(
                     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
                      \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key>\
-                     <string>{LOGIN}</string>\n<key>ProgramArguments</key><array><string>{exe}</string></array>\n\
+                     <string>{login}</string>\n<key>ProgramArguments</key><array><string>{exe}</string></array>\n\
                      <key>RunAtLoad</key><true/>\n</dict></plist>\n"
                 );
-                write(&self.agent(LOGIN)?, text.as_bytes())
+                write(&self.agent(self.is.starts.login)?, text.as_bytes())
             }
-            Os::Mac => gone(&self.agent(LOGIN)?),
+            Os::Mac => gone(&self.agent(self.is.starts.login)?),
             Os::Linux => {
                 let config = self.config.as_ref().ok_or("The person's own folder could not be found.")?;
-                let file = config.join("autostart").join(AUTOSTART);
+                let file = config.join("autostart").join(self.is.starts.autostart);
                 if !on {
                     return gone(&file);
                 }
-                let exe = exec(self.installed()?);
+                let (exe, title) = (exec(self.installed()?), self.is.name);
                 let text = format!(
-                    "[Desktop Entry]\nType=Application\nName={TITLE}\nExec={exe}\nX-GNOME-Autostart-enabled=true\n"
+                    "[Desktop Entry]\nType=Application\nName={title}\nExec={exe}\nX-GNOME-Autostart-enabled=true\n"
                 );
                 write(&file, text.as_bytes())
             }
@@ -449,7 +458,7 @@ impl Launch for Launches {
     fn keep_running_left(&self) -> bool {
         let files = match self.os {
             Os::Windows => vec![self.startup(), self.root.file_path(&own(KEEPER)).map_err(|why| why.to_string())],
-            Os::Mac => vec![self.agent(AGENT)],
+            Os::Mac => vec![self.agent(self.is.starts.agent)],
             Os::Linux => Vec::new(),
         };
         files.iter().flatten().any(|path| there(path))

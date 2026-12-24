@@ -201,6 +201,38 @@ Close-Neue
 if (-not $read.Well) { Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
 Say $read.Said
 
+# Keep Neue running, switched on in the Kotlin app: its task and its file at sign-in are found by the Rust app and written anew, never a
+# second beside them, are the Kotlin app's again after the way back, and go when it is switched off.
+$task = 'Neue Master Tool keep running'
+$startup = [Environment]::GetFolderPath('Startup')
+$atSignIn = "$startup\$task.vbs"
+function Tasks { @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*Neue*' }) }
+# Closed as a person closes it, so that the task starts nothing meanwhile.
+function Quit-Neue { 'closed' | Set-Content "$data\operator\quit"; Close-Neue; 'closed' | Set-Content "$data\operator\quit" }
+function Kept-By($who, $since) {
+  function Fresh { (Test-Path $atSignIn) -and (Get-Item $atSignIn).LastWriteTime -gt $since }
+  for ($i = 0; $i -lt 90 -and -not ((Fresh) -and @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
+  $names = @(Tasks | ForEach-Object { $_.TaskName }) + @(Get-ChildItem $startup -Filter '*Neue*' | ForEach-Object { $_.Name })
+  if (-not (Fresh) -or ($names -join '|') -ne "$task|$task.vbs") {
+    Get-Content "$data\logs\neue.log" -Tail 20 | ForEach-Object { Write-Host "  $_" }
+    Fail "Keep Neue running, registered by $who, is: $($names -join ', ')"
+  }
+  if (-not (Get-Content -Raw $atSignIn).Contains($exe)) { Fail 'the file at sign-in starts another program' }
+  Say "Keep Neue running, registered by $who`: one task and one file at sign-in, the Kotlin app's own"
+}
+Operator 'keep'
+$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app' $since; Quit-Neue
+$since = Get-Date; Run-Script 'manual.cmd' $Rust $Kotlin $new $old; Kept-By 'the Rust app' $since; Quit-Neue
+$ended = Install $Kotlin '/passive' 'kept'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended, Keep Neue running on" }
+$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app again' $since; Quit-Neue
+Operator 'loose'
+Start-Process $exe
+for ($i = 0; $i -lt 60 -and ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
+if ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0) { Fail 'Keep Neue running was switched off and is still registered' }
+Say 'Switched off: no task and no file at sign-in left'
+Close-Neue
+
 foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.Code, '/quiet', '/norestart' -Wait }
 if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }

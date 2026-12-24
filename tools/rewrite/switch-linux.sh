@@ -45,6 +45,12 @@ echo '{"made":"up"}' > "$data/ai/guides/made-up.book.json"
 echo '{"made":"up"}' > "$data/duel/replays/made-up.json"
 echo 'made up' > "$data/backups/made-up.zip"
 before=$(sums)
+# Start at login, switched on in the Kotlin app: its file in its own words (`LoginStart`).
+login=$home/.config/autostart/neue-master-tool.desktop
+mkdir -p "$(dirname "$login")"
+printf '[Desktop Entry]\nType=Application\nName=Neue Master Tool\nExec="%s"\nX-GNOME-Autostart-enabled=true\n' "$exe" > "$login"
+login_was=$(sha256sum < "$login")
+starts_once() { [ "$(ls "$(dirname "$login")")" = "$(basename "$login")" ] && [ "$(sha256sum < "$login")" = "$login_was" ] && [ -x "$exe" ]; }
 
 apt-get install -y -q "$kotlin" > /dev/null
 [ "$(version)" = "$old" ] && is_kotlin && [ "$(entries)" = 1 ] || fail "the Kotlin app did not install"
@@ -73,6 +79,8 @@ wait || true
 [ ! -e "$home/.local/share/neue-rs-preview" ] || fail "the Rust app made the preview's folder"
 as_before "$home" || fail "opening the Rust app changed a person's files"
 say "$(cat "$home/read.txt")"
+starts_once || { ls -la "$(dirname "$login")"; fail "the entry that starts it at login is not the one there was"; }
+say "The entry the Kotlin app made to start at login starts the Rust app, and there is no other"
 
 apt-get install -y -q --allow-downgrades "$kotlin" > /dev/null
 [ "$(version)" = "$old" ] && is_kotlin || fail "the Kotlin app did not come back"
@@ -88,6 +96,8 @@ pkill -f "^$exe" || true
 wait || true
 [ "$read" = 0 ] || { cat "$home/read.txt" "$home/said.txt"; fail "the Kotlin app did not read what the Rust app left"; }
 say "$(cat "$home/read.txt")"
+
+starts_once || fail "the entry that starts it at login is not the Kotlin app's any more"
 
 apt-get install -y -q "$rust" > /dev/null
 apt-get remove -y -q neue-master-tool > /dev/null
