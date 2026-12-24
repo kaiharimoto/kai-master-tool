@@ -52,6 +52,9 @@ never read through `course_search` or `course_open` (B654). Kotlin asks only the
 judgment a study goes through: `BrowseGuard` before each load and press and again where it ended, a login as part of the answer,
 the pace, a page kept whole.
 
+- What is asked of a page is asked by a script that runs beside the page's own; where it is, of the browser (`here`).
+- A press is judged as it is listed and again with the pointer over it, with all that would hear it (`press.js`, in place of
+  Kotlin's `CENTRE`). What is read is read only of a page the study may be on, before and after.
 - A stop ends what waits and leaves the socket, so that the browser is still asked to close and writes the login down.
 - `Browser` is spoken to on 127.0.0.1 alone; `tests/law.rs` holds that, and that every load in `guided.rs` is paced.
 - Its tests run a real Chromium with no window (`NEUE_TEST_CHROME`, else the one found; none, and they say so and pass). The

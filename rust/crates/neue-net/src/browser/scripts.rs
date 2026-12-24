@@ -31,8 +31,9 @@ pub const HERE: &str = include_str!("scripts/here.js");
 /// `PageScripts.RATIO`.
 pub const RATIO: &str = "window.devicePixelRatio || 1";
 
+/// The app's own, in the place of `CENTRE`: where to press, what is over it, and what the press would reach.
+const PRESS: &str = include_str!("press.js");
 const AT: &str = include_str!("scripts/at.js");
-const CENTRE: &str = include_str!("scripts/centre.js");
 const START_LISTENING: &str = include_str!("scripts/start_listening.js");
 
 /// `at(x, y)`: the pressable element at a point of the page, marked.
@@ -40,9 +41,9 @@ pub fn at(x: f64, y: f64) -> String {
     AT.replace("%x%", &format!("{x:?}")).replace("%y%", &format!("{y:?}"))
 }
 
-/// `centre(ref)`: where to press what is numbered so, or what is over it.
-pub fn centre(number: i32) -> String {
-    CENTRE.replace("%ref%", &number.to_string())
+/// Where to press what is numbered so and all that would hear it, or what is over it.
+pub fn press(number: i32) -> String {
+    PRESS.replace("%ref%", &number.to_string())
 }
 
 /// `startListening(rate)`: the video played from its start, its sound recorded as it goes.

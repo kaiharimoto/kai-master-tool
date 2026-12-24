@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_core::ai::course::browse_guard;
+use neue_core::ai::course::browse_guard::{self, PageElement};
 use neue_core::ai::course::chapters;
 use neue_core::ai::course::course::Course;
 use neue_net::browser::{self, Browser, Launch, finder};
@@ -42,6 +42,16 @@ const LOGIN: &str = r#"<html><head><title>Members</title></head><body><a href="/
 const MEMBER: &str =
     r#"<html><head><title>Yours</title></head><body><a href="/x">Log in</a> <a href="/y">Log out</a></body></html>"#;
 const VIDEO: &str = r#"<html><head><title>Video</title></head><body><iframe src="/player/7" width="300" height="200"></iframe></body></html>"#;
+/// A page that films itself for seven seconds and plays that: a video whose sound can be recorded, with nothing fetched.
+const FILM: &str = r"<html><head><title>Film</title></head><body><script>(async () => {
+const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d');
+let n = 0; const draws = setInterval(() => { g.fillStyle = (n++ % 2) ? '#fff' : '#000'; g.fillRect(0, 0, 320, 200) }, 40);
+const a = new AudioContext(), o = a.createOscillator(), d = a.createMediaStreamDestination(); o.connect(d); o.start();
+const s = c.captureStream(25); d.stream.getAudioTracks().forEach(t => s.addTrack(t));
+const r = new MediaRecorder(s, {mimeType: 'video/webm'}), all = []; r.ondataavailable = e => all.push(e.data);
+r.onstop = () => { clearInterval(draws); const v = document.createElement('video'); v.width = 320; v.height = 200;
+v.src = URL.createObjectURL(new Blob(all, {type: 'video/webm'})); document.body.append(v); document.body.append('Ready.') };
+r.start(); setTimeout(() => r.stop(), 7000) })()</script></body></html>";
 const PICTURE: &str =
     r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200"/></svg>"#;
 
@@ -65,6 +75,7 @@ impl Pages {
             ("/login", ("text/html", LOGIN)),
             ("/member", ("text/html", MEMBER)),
             ("/video", ("text/html", VIDEO)),
+            ("/film", ("text/html", FILM)),
             ("/big.svg", ("image/svg+xml", PICTURE)),
         ]);
         thread::spawn(move || {
@@ -124,6 +135,16 @@ fn chrome() -> Option<PathBuf> {
     found
 }
 
+/// What a press may reach: anything.
+#[allow(clippy::unnecessary_wraps)]
+fn yes(_: &[PageElement]) -> Result<Option<String>, String> {
+    Ok(None)
+}
+
+fn replays(from: &str) -> bool {
+    from.contains("view-replay")
+}
+
 fn never() -> Stop {
     Stop::new()
 }
@@ -160,13 +181,18 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     let named = |words: &str| shown.iter().find(|e| e.text == words).expect("the button");
     let course = Course { start: at("/guide"), ..course() };
     assert_eq!(browse_guard::click_refusal(named("Show more"), &course), None);
-    b.click(named("Show more").handle).expect("pressed");
+    assert_eq!(
+        b.press(named("Show more").handle, &|_| Ok(Some("Not that one.".into()))),
+        Ok(Some("Not that one.".into()))
+    );
+    assert!(!b.html().expect("its page").contains("display: block"), "judged, and not pressed");
+    assert_eq!(b.press(named("Show more").handle, &yes), Ok(None));
     assert!(b.html().expect("its page").contains("display: block"));
-    let over = b.click(named("Under").handle).expect_err("covered");
+    let over = b.press(named("Under").handle, &yes).expect_err("covered");
     assert!(over.starts_with("Something else is over that element (div A cover)"), "{over}");
-    assert!(b.click(987).expect_err("not there").starts_with("That element is gone"));
+    assert!(b.press(987, &yes).expect_err("not there").starts_with("That element is gone"));
     // A window a press opens is closed, and the study's own page stays as it was.
-    b.click(named("Another window").handle).expect("pressed");
+    assert_eq!(b.press(named("Another window").handle, &yes), Ok(None));
     assert_eq!(b.here().expect("here").title, "Going first");
     b.scroll(true).expect("scrolled");
 
@@ -189,14 +215,14 @@ fn what_a_page_itself_receives_is_kept_and_a_login_and_a_player_are_seen() {
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
     let at = |path: &str| format!("{}{path}", pages.base);
     let b = begun(&program, folder.path(), never());
-    let (loaded, body) = b.open_receiving(&at("/replay"), "view-replay", Duration::from_secs(20)).expect("the replay");
+    let (loaded, body) = b.open_receiving(&at("/replay"), &replays, Duration::from_secs(20)).expect("the replay");
     assert_eq!((loaded.url, body.as_deref()), (at("/replay"), Some(REPLAY)));
-    let (_, none) = b.open_receiving(&at("/guide"), "view-replay", Duration::from_millis(1_500)).expect("the guide");
+    let (_, none) = b.open_receiving(&at("/guide"), &replays, Duration::from_millis(1_500)).expect("the guide");
     assert_eq!(none, None, "nothing asked for, nothing kept, and the wait ends");
     b.open(&at("/login"), None).expect("a page");
-    assert!(b.asks_login());
+    assert_eq!(b.asks_login(), Ok(true));
     b.open(&at("/member"), None).expect("a page");
-    assert!(!b.asks_login(), "a way to log out is somebody logged in");
+    assert_eq!(b.asks_login(), Ok(false), "a way to log out is somebody logged in");
     b.open(&at("/video"), None).expect("a page");
     assert!(b.has_video().expect("asked"));
     let video = b.video().expect("asked").expect("a player");
@@ -205,6 +231,32 @@ fn what_a_page_itself_receives_is_kept_and_a_login_and_a_player_are_seen() {
     assert_eq!(b.video_frame(1.0).expect("asked"), None, "another site's, which has no picture here");
     let why = b.open("http://127.0.0.1:1/none", None).expect_err("no such page");
     assert!(why.starts_with("The page did not load (net::ERR_"), "{why}");
+}
+
+#[test]
+fn a_videos_sound_is_recorded_as_it_plays() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), never());
+    b.open(&format!("{}/film", pages.base), None).expect("a page");
+    let until = Instant::now() + Duration::from_secs(40);
+    while !b.has_video().expect("asked") && Instant::now() < until {
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(b.listen(1.0).expect("asked"), "ok");
+    let mut sound = Vec::new();
+    while sound.is_empty() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(500));
+        sound = b.take_sound().expect("asked");
+    }
+    assert!(
+        sound.first().is_some_and(|piece| piece.starts_with(b"\x1aE\xdf\xa3")),
+        "a webm's beginning: {:?}",
+        sound.iter().map(|p| (p.len(), p.iter().take(8).copied().collect::<Vec<_>>())).collect::<Vec<_>>()
+    );
+    b.stop_listening().expect("stopped");
+    let frame = b.video_frame(1.0).expect("asked").expect("a picture of it");
+    assert!(frame.starts_with(b"\xff\xd8\xff"));
 }
 
 #[test]
@@ -218,7 +270,8 @@ fn a_stop_ends_a_wait_at_once_and_none_is_left_running() {
         stop.stop();
     });
     let began = Instant::now();
-    let why = b.open_receiving(&format!("{}/guide", pages.base), "never", Duration::from_mins(1)).expect_err("stopped");
+    let why =
+        b.open_receiving(&format!("{}/guide", pages.base), &|_| false, Duration::from_mins(1)).expect_err("stopped");
     assert_eq!(why, browser::STOPPED);
     assert!(began.elapsed() < Duration::from_secs(8), "{:?}", began.elapsed());
     // Once stopped, whatever is asked says so at once, and so does a browser begun after.
@@ -242,6 +295,10 @@ fn one_that_is_not_a_browser_is_said() {
     let why = browser::launch(how("/bin/true"), never()).expect_err("no browser");
     assert!(why.starts_with("The browser closed as it started"), "{why}");
     assert!(browser::launch(how("/never/there"), never()).is_err());
+    for start in ["--load-extension=/tmp/x", "http://guides.example/", "file:///etc/passwd", ""] {
+        let why = browser::launch(Launch { start, ..how("/bin/true") }, never()).expect_err("no page of a course's");
+        assert!(why.starts_with("Only https pages are opened: "), "{why}");
+    }
     assert_eq!(finder::find("/never/there"), None, "the person's own choice alone");
     assert_eq!(finder::find("/tmp"), None, "a folder is no program");
 }

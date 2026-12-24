@@ -96,8 +96,16 @@ fn held<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Inbox {
-    fn hear(&self, text: &str) {
+    fn hear(&self, text: &str, says: &Mutex<Says>) {
         let Ok(mut said) = serde_json::from_str::<Value>(text) else { return };
+        if said["method"] == "Page.javascriptDialogOpening" {
+            // A page's question holds the page until somebody answers: always no, but to leaving a page, which is the study's own.
+            let leaves = said["params"]["type"] == "beforeunload";
+            let answer = json!({
+                "id": 0, "method": "Page.handleJavaScriptDialog", "params": { "accept": leaves }, "sessionId": said["sessionId"],
+            });
+            let _ = held(says).text(&answer.to_string());
+        }
         if let Some(id) = said["id"].as_i64() {
             if let Some(waits) = held(&self.waiting).remove(&id) {
                 let _ = waits.send(Ok(said));
@@ -126,10 +134,10 @@ impl Inbox {
     }
 }
 
-fn listens(mut hears: Hears, mut pongs: Says, inbox: &Inbox) {
+fn listens(mut hears: Hears, says: &Mutex<Says>, inbox: &Inbox) {
     loop {
-        match hears.next(&mut pongs) {
-            Ok(Some(text)) => inbox.hear(&text),
+        match hears.next(says) {
+            Ok(Some(text)) => inbox.hear(&text, says),
             Ok(None) => return inbox.end(GONE),
             Err(why) => return inbox.end(&why.to_string()),
         }
@@ -178,7 +186,7 @@ pub fn flags(profile: &Path, start: &str, visible: bool) -> Vec<String> {
 /// One browser and its one page.
 pub struct Browser {
     child: Arc<Mutex<Child>>,
-    says: Mutex<Says>,
+    says: Arc<Mutex<Says>>,
     inbox: Arc<Inbox>,
     session: String,
     ids: AtomicI64,
@@ -213,6 +221,10 @@ pub struct Launch<'a> {
 /// The browser begun, and its page taken hold of.
 pub fn launch(how: Launch<'_>, stop: Stop) -> Asked<Browser> {
     let words = |why: std::io::Error| why.to_string();
+    if how.start != "about:blank" && !guided::is_https(how.start) {
+        // Anything else could be read as one of the browser's own flags.
+        return Err(format!("Only https pages are opened: {}", how.start));
+    }
     fs::create_dir_all(how.profile).map_err(words)?;
     let port = how.profile.join("DevToolsActivePort");
     // One of a run before would be read as this one's.
@@ -267,12 +279,13 @@ fn pause(how_long: Duration, stop: &Stop) -> Asked<()> {
 
 fn take_hold(child: &Arc<Mutex<Child>>, port: u16, path: &str, stop: Stop) -> Asked<Browser> {
     let (says, hears) = socket::connect(port, path).map_err(|why| why.to_string())?;
-    let pongs = says.another().map_err(|why| why.to_string())?;
+    let says = Arc::new(Mutex::new(says));
+    let pongs = says.clone();
     let inbox = Arc::new(Inbox::default());
     let (hearing, waits) = (inbox.clone(), inbox.clone());
     let mut browser = Browser {
         child: child.clone(),
-        says: Mutex::new(says),
+        says,
         inbox,
         session: String::new(),
         ids: AtomicI64::new(0),
@@ -282,7 +295,7 @@ fn take_hold(child: &Arc<Mutex<Child>>, port: u16, path: &str, stop: Stop) -> As
     };
     thread::Builder::new()
         .name("the study's browser".into())
-        .spawn(move || listens(hears, pongs, &hearing))
+        .spawn(move || listens(hears, &pongs, &hearing))
         .map_err(|why| why.to_string())?;
     browser.attach()?;
     Ok(browser)
@@ -349,9 +362,19 @@ impl Browser {
         }
     }
 
-    /// A script run in the page; what it gives back as words.
+    /// Where the app's scripts run: beside the page's own, reading the same page and sharing nothing with what the page made
+    /// of its functions. It is one for as long as the page stays, and asked for each time, for a page leaves by itself.
+    fn world(&self) -> Asked<Value> {
+        let tree = self.send("Page.getFrameTree", &json!({}))?;
+        let asked = json!({ "frameId": tree["frameTree"]["frame"]["id"], "worldName": "neue" });
+        let world = self.send("Page.createIsolatedWorld", &asked)?["executionContextId"].take();
+        if world.is_null() { Err("The browser gave no place to read its page from.".into()) } else { Ok(world) }
+    }
+
+    /// A script run beside the page's own; what it gives back as words.
     fn eval(&self, script: &str) -> Asked<String> {
-        let asked = json!({ "expression": script, "returnByValue": true, "awaitPromise": true });
+        let world = self.world()?;
+        let asked = json!({ "expression": script, "returnByValue": true, "awaitPromise": true, "contextId": world });
         let r = self.send("Runtime.evaluate", &asked)?;
         if !r["exceptionDetails"].is_null() {
             return Err(format!("The page's script failed: {}", text(&r["exceptionDetails"], "text")));
@@ -384,7 +407,7 @@ impl Browser {
         self.send("Page.enable", &json!({}))?;
         self.send("Runtime.enable", &json!({}))?;
         // Nothing is ever downloaded, whatever a link or a page asks.
-        let _ = self.ask("Browser.setDownloadBehavior", &json!({ "behavior": "deny" }), None, ANSWER);
+        self.ask("Browser.setDownloadBehavior", &json!({ "behavior": "deny" }), None, ANSWER)?;
         self.measure();
         Ok(())
     }
@@ -418,11 +441,16 @@ impl Browser {
     }
 
     /// `openReceiving(url, part, timeout)`: the page opened, and the body of the first answer the page itself receives whose
-    /// address holds `part`. The site is asked for nothing: this reads what the browser was sent. None when none came in time.
-    pub fn open_receiving(&self, url: &str, part: &str, at_most: Duration) -> Asked<(Loaded, Option<String>)> {
+    /// address is `wanted`. The site is asked for nothing: this reads what the browser was sent. None when none came in time.
+    pub fn open_receiving(
+        &self,
+        url: &str,
+        wanted: &dyn Fn(&str) -> bool,
+        at_most: Duration,
+    ) -> Asked<(Loaded, Option<String>)> {
         let (to, events) = channel();
         *held(&self.inbox.events) = Some(to);
-        let received = self.receiving(url, part, at_most, &events);
+        let received = self.receiving(url, wanted, at_most, &events);
         *held(&self.inbox.events) = None;
         let _ = self.send("Network.disable", &json!({}));
         received
@@ -431,7 +459,7 @@ impl Browser {
     fn receiving(
         &self,
         url: &str,
-        part: &str,
+        takes: &dyn Fn(&str) -> bool,
         at_most: Duration,
         events: &Receiver<(String, Value)>,
     ) -> Asked<(Loaded, Option<String>)> {
@@ -447,7 +475,7 @@ impl Browser {
             };
             let response = &params["response"];
             let good = response["status"].as_f64().is_some_and(|s| (200.0..=299.0).contains(&s));
-            if method == "Network.responseReceived" && good && text(response, "url").contains(part) {
+            if method == "Network.responseReceived" && good && takes(&text(response, "url")) {
                 wanted.get_or_insert_with(|| params["requestId"].clone());
             } else if method == "Network.loadingFinished" && wanted.as_ref() == Some(&params["requestId"]) {
                 break true;
@@ -485,15 +513,25 @@ impl Browser {
         Ok(())
     }
 
-    /// `here()`: where the page is now.
+    /// `here()`: where the page is now, as the browser has it and not as the page says. What stands in place of a page that
+    /// could not be loaded is the browser's own, and no page of that address.
     pub fn here(&self) -> Asked<Loaded> {
-        let now = self.eval_json(scripts::HERE)?;
-        Ok(Loaded { url: text(&now, "url"), title: text(&now, "title") })
+        let said = self.eval_json(scripts::HERE)?;
+        let mut all = self.send("Page.getNavigationHistory", &json!({}))?;
+        let at = all["currentIndex"].as_u64().and_then(|at| usize::try_from(at).ok());
+        let entry = at.and_then(|at| all["entries"].get_mut(at)).map(Value::take).unwrap_or_default();
+        let (drawn, url) = (text(&said, "url"), text(&entry, "url"));
+        if url.is_empty() {
+            return Err("The browser does not say where its page is.".into());
+        }
+        let own = drawn.starts_with("chrome-error:") || drawn.starts_with("edge-error:");
+        Ok(Loaded { url: if own { drawn } else { url }, title: text(&said, "title") })
     }
 
-    /// `asksLogin()`: a password field, or a way to log in and none to log out.
-    pub fn asks_login(&self) -> bool {
-        self.eval(scripts::ASKS_LOGIN).is_ok_and(|said| said == "true")
+    /// `asksLogin()`: a password field, or a way to log in and none to log out. One that cannot be asked is an
+    /// error.
+    pub fn asks_login(&self) -> Asked<bool> {
+        Ok(self.eval(scripts::ASKS_LOGIN)? == "true")
     }
 
     /// `html()`: the page as it is drawn now, its scripts run.
@@ -523,25 +561,44 @@ impl Browser {
         kotlinx::decode(&raw, &JSON).map(Some).map_err(|why| why.what)
     }
 
-    /// `click(ref)`: the element pressed as a person presses it, and never what lies over it.
-    pub fn click(&self, number: i32) -> Asked<()> {
-        let raw = self.eval(&scripts::centre(number))?;
+    /// What a press of what is numbered so would reach now: where it is, and all that would hear it.
+    fn reaches(&self, number: i32) -> Asked<(Value, Vec<PageElement>)> {
+        let raw = self.eval(&scripts::press(number))?;
         if raw == "null" || kotlin::is_blank(&raw) {
             return Err("That element is gone: read the page's elements again.".into());
         }
-        let at: Value = serde_json::from_str(&raw).map_err(|why| why.to_string())?;
+        let mut at: Value = serde_json::from_str(&raw).map_err(|why| why.to_string())?;
         if let Some(over) = at["covered"].as_str() {
             return Err(format!("Something else is over that element ({over}): it was not pressed."));
         }
+        let all = kotlinx::decode(&at["all"].take().to_string(), &JSON).map_err(|why| why.what)?;
+        Ok((at, all))
+    }
+
+    /// `click(ref)`: the element pressed as a person presses it, and never what lies over it. `judge` says why it may not be,
+    /// or nothing: it is asked of everything the press would reach, with the pointer over it and the button next, for what the
+    /// page showed when it was listed may be something else by now. What it said is given back, and nothing was pressed.
+    pub fn press(&self, number: i32, judge: &dyn Fn(&[PageElement]) -> Asked<Option<String>>) -> Asked<Option<String>> {
+        let (at, all) = self.reaches(number)?;
+        if let Some(why) = judge(&all)? {
+            return Ok(Some(why));
+        }
         let before = self.pages();
-        pause(Duration::from_millis(150), &self.stop)?;
-        for kind in ["mouseMoved", "mousePressed", "mouseReleased"] {
+        let mouse = |kind: &str, at: &Value| {
             let mut does = json!({ "type": kind, "x": at["x"], "y": at["y"] });
             if kind != "mouseMoved" {
                 (does["button"], does["clickCount"]) = ("left".into(), 1.into());
             }
-            self.send("Input.dispatchMouseEvent", &does)?;
+            self.send("Input.dispatchMouseEvent", &does)
+        };
+        mouse("mouseMoved", &at)?;
+        pause(Duration::from_millis(150), &self.stop)?;
+        let (now, all) = self.reaches(number)?;
+        if let Some(why) = judge(&all)? {
+            return Ok(Some(why));
         }
+        mouse("mousePressed", &now)?;
+        mouse("mouseReleased", &now)?;
         self.settle()?;
         // A tab or a window the press opened is closed: the study reads the one page it was given.
         if let (Ok(before), Ok(after)) = (before, self.pages()) {
@@ -549,7 +606,7 @@ impl Browser {
                 let _ = self.ask("Target.closeTarget", &json!({ "targetId": opened }), None, ANSWER);
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     /// `scroll(down)`: a screen down, or up.

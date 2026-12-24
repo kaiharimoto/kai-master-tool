@@ -4,6 +4,7 @@
 
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::ydk::deck_exports::base64;
@@ -94,16 +95,11 @@ impl Says {
     pub fn end(&self) {
         let _ = self.0.shutdown(Shutdown::Both);
     }
-
-    /// Another hand to say with.
-    pub fn another(&self) -> io::Result<Self> {
-        self.0.try_clone().map(Says)
-    }
 }
 
 impl Hears {
     /// The next text, however many pieces it came in; none once the browser has gone. `pongs` answers what it asks between.
-    pub fn next(&mut self, pongs: &mut Says) -> io::Result<Option<String>> {
+    pub fn next(&mut self, pongs: &Mutex<Says>) -> io::Result<Option<String>> {
         let mut whole: Vec<u8> = Vec::new();
         loop {
             let mut head = [0; 2];
@@ -130,7 +126,7 @@ impl Hears {
             }
             match first & 0x0f {
                 CLOSE => return Ok(None),
-                PING => pongs.frame(PONG, &body)?,
+                PING => pongs.lock().unwrap_or_else(PoisonError::into_inner).frame(PONG, &body)?,
                 PONG => {}
                 _ => {
                     whole.append(&mut body);
@@ -190,12 +186,12 @@ mod tests {
         says.extend(long.as_bytes());
         says.extend([0x88, 0]);
         let (port, does) = browser(YES, says, 7 + 6 + 2);
-        let (mut to, mut from) = connect(port, "/devtools/browser/x").expect("connected");
-        let mut pongs = to.another().expect("another");
-        assert_eq!(from.next(&mut pongs).expect("read").as_deref(), Some("Hello"));
-        assert_eq!(from.next(&mut pongs).expect("read"), Some(long));
-        assert_eq!(from.next(&mut pongs).expect("read"), None, "it said goodbye");
-        to.text("hi").expect("said");
+        let (to, mut from) = connect(port, "/devtools/browser/x").expect("connected");
+        let to = std::sync::Mutex::new(to);
+        assert_eq!(from.next(&to).expect("read").as_deref(), Some("Hello"));
+        assert_eq!(from.next(&to).expect("read"), Some(long));
+        assert_eq!(from.next(&to).expect("read"), None, "it said goodbye");
+        to.lock().expect("held by nobody").text("hi").expect("said");
         let told_it = does.join().expect("the browser");
         let plain = |at: usize| -> Vec<u8> {
             told_it[at..at + 4].iter().cycle().zip(&told_it[at + 4..]).map(|(m, b)| m ^ b).collect()
@@ -213,6 +209,6 @@ mod tests {
         let (port, does) = browser(YES, vec![0x81, 9, b'c', b'u', b't'], 0);
         let (to, mut from) = connect(port, "/x").expect("connected");
         does.join().expect("the browser");
-        assert_eq!(from.next(&mut to.another().expect("another")).expect("read"), None);
+        assert_eq!(from.next(&std::sync::Mutex::new(to)).expect("read"), None);
     }
 }

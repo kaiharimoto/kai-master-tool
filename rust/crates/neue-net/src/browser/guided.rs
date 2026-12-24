@@ -39,10 +39,21 @@ pub enum Came {
     /// On a page of the course, or a replay it links to.
     At(Loaded),
     /// On a page that asks to log in: the study waits for the person (`StudyRetry.LOGGED_OUT`).
-    LoggedOut(Loaded),
+    LoggedOut {
+        /// The page.
+        page: Loaded,
+        /// Its host when that is none of the course's: the person is told it before they log in there.
+        elsewhere: Option<String>,
+    },
     /// Not made, or come back from, and why.
     Refused(String),
 }
+
+/// What was read, or where the browser was instead of on a page the study may read.
+pub type Held<T> = Result<T, Came>;
+
+/// Something that can be pressed, and why it never will be when it may not.
+pub type Judged = (PageElement, Option<String>);
 
 /// What the study's browser is held to.
 #[derive(Clone, Copy)]
@@ -179,18 +190,18 @@ impl Guided {
         Ok(done)
     }
 
-    /// Whether the page `at` asks to log in. One stopped meanwhile was not asked, so it is never read as logged in.
     fn asks_login(&self, at: &Loaded) -> Asked<bool> {
-        let field = self.browser.asks_login();
-        if self.browser.stop.stopped() { Err(STOPPED.into()) } else { Ok(browse_guard::login_page(&at.url, field)) }
+        Ok(browse_guard::login_page(&at.url, self.browser.asks_login()?))
     }
 
     /// `arrived(course, landed)`: a page that asks to log in is said; one off the course is an error, never kept.
     fn arrived(&self, course: &Course, landed: Loaded) -> Asked<Came> {
+        let off = browse_guard::landed_refusal(&landed.url, course, false);
         if self.asks_login(&landed)? {
-            return Ok(Came::LoggedOut(landed));
+            let elsewhere = off.map(|_| browse_guard::host(&landed.url));
+            return Ok(Came::LoggedOut { page: landed, elsewhere });
         }
-        browse_guard::landed_refusal(&landed.url, course, false).map_or(Ok(Came::At(landed)), Err)
+        off.map_or(Ok(Came::At(landed)), Err)
     }
 
     /// A page of the course's own opened: its contents or a chapter.
@@ -206,11 +217,15 @@ impl Guided {
     /// sites stay as they were.
     pub fn player(&self, course: &Course, frame: &str, chapter: &str) -> Asked<Came> {
         let host = browse_guard::host(frame);
-        let https = frame.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
-        if !https || kotlin::is_blank(host.strip_prefix("www.").unwrap_or(&host)) {
+        if !is_https(frame) || kotlin::is_blank(no_www(&host)) {
             return Ok(Came::Refused("The video's player is not on https.".into()));
         }
-        self.paced(course, |b| b.open(frame, Some(chapter))).map(Came::At)
+        let landed = self.paced(course, |b| b.open(frame, Some(chapter)))?;
+        let (led, https) = (browse_guard::host(&landed.url), is_https(&landed.url));
+        if !https || no_www(&led) != no_www(&host) {
+            return Ok(Came::Refused("The video's player led to another site.".into()));
+        }
+        Ok(Came::At(landed))
     }
 
     /// A replay the course links to, and what `DuelingBook` sent the page; none when it sent nothing in time. A replay is read
@@ -222,7 +237,13 @@ impl Guided {
         if (rules.held_out)(url) {
             return Ok((Came::Refused(HELD_OUT.into()), None));
         }
-        let (landed, body) = self.paced(rules.course, |b| b.open_receiving(url, db_replay::DATA, at_most))?;
+        let theirs = |from: &str| {
+            is_https(from) && no_www(&browse_guard::host(from)) == db_replay::HOST && from.contains(db_replay::DATA)
+        };
+        let (landed, body) = self.paced(rules.course, |b| b.open_receiving(url, &theirs, at_most))?;
+        if (rules.held_out)(&landed.url) {
+            return Ok((self.back(rules, format!("{HELD_OUT} Went back to the course's start."))?, None));
+        }
         match browse_guard::landed_refusal(&landed.url, rules.course, true) {
             Some(why) => Err(why),
             None => Ok((Came::At(landed), body)),
@@ -244,36 +265,68 @@ impl Guided {
 
     /// Where a load or a press ended, come back from when the study may not be there.
     fn stays(&self, rules: Rules<'_>, page: Loaded, replay: bool) -> Asked<Came> {
-        let back = || self.paced(rules.course, |b| b.open(&rules.course.start, None));
         if (rules.held_out)(&page.url) {
-            back()?;
-            return Ok(Came::Refused(format!("{HELD_OUT} Went back to the course's start.")));
+            return self.back(rules, format!("{HELD_OUT} Went back to the course's start."));
         }
         if let Some(why) = browse_guard::landed_refusal(&page.url, rules.course, replay) {
-            back()?;
-            return Ok(Came::Refused(format!("That led off the course ({why}); went back to its start.")));
+            return self.back(rules, format!("That led off the course ({why}); went back to its start."));
         }
         if !db_replay::is_replay(&page.url) && self.asks_login(&page)? {
-            return Ok(Came::LoggedOut(page));
+            return Ok(Came::LoggedOut { page, elsewhere: None });
         }
         Ok(Came::At(page))
     }
 
-    /// `browserElements`: what can be pressed, each with why it never will be when it may not. Their numbers are what
-    /// [`Press::Listed`] names until something is pressed.
-    pub fn elements(&mut self, course: &Course) -> Asked<Vec<(PageElement, Option<String>)>> {
-        let all = self.browser.elements()?;
-        self.shown = all.iter().map(|e| (e.handle, e.clone())).collect();
-        let judged = |e: PageElement| {
-            let why = browse_guard::click_refusal(&e, course);
-            (e, why)
-        };
-        Ok(all.into_iter().map(judged).collect())
+    /// The course's start opened again, and why.
+    fn back(&self, rules: Rules<'_>, why: String) -> Asked<Came> {
+        self.paced(rules.course, |b| b.open(&rules.course.start, None))?;
+        Ok(Came::Refused(why))
     }
 
-    /// `browserClick`: what was pressed, and where that came to. None when nothing was there to press.
+    /// Where the page is now, judged as where a load ended is: a page may leave by itself, and the person may in its window.
+    fn now(&self, rules: Rules<'_>) -> Asked<Came> {
+        let here = self.browser.here()?;
+        let replay = db_replay::is_replay(&here.url);
+        self.stays(rules, here, replay)
+    }
+
+    /// `read` of the page open now, which is one the study may read before and after, and the same one.
+    fn reading<T>(&self, rules: Rules<'_>, read: impl FnOnce(&Loaded) -> Asked<T>) -> Asked<Held<T>> {
+        let page = match self.now(rules)? {
+            Came::At(page) => page,
+            other => return Ok(Err(other)),
+        };
+        let was = read(&page);
+        match self.now(rules)? {
+            Came::At(after) if place(&after.url) == place(&page.url) => was.map(Ok),
+            Came::At(_) => Ok(Err(Came::Refused("The page changed while it was read: read it again.".into()))),
+            other => Ok(Err(other)),
+        }
+    }
+
+    /// `browserElements`: what can be pressed, each with why it never will be when it may not. Their numbers are what
+    /// [`Press::Listed`] names until something is pressed.
+    pub fn elements(&mut self, rules: Rules<'_>) -> Asked<Held<Vec<Judged>>> {
+        let all = match self.reading(rules, |_| self.browser.elements())? {
+            Ok(all) => all,
+            Err(came) => return Ok(Err(came)),
+        };
+        self.shown = all.iter().map(|e| (e.handle, e.clone())).collect();
+        let judged = |e: PageElement| {
+            let why = browse_guard::click_refusal(&e, rules.course);
+            (e, why)
+        };
+        Ok(Ok(all.into_iter().map(judged).collect()))
+    }
+
+    /// `browserClick`: what was pressed, and where that came to. None when nothing was there to press. What it is and where the
+    /// page is are asked again with the pointer over it.
     pub fn press(&mut self, rules: Rules<'_>, what: Press) -> Asked<(Option<PageElement>, Came)> {
         let refused = |why: String| Ok((None, Came::Refused(why)));
+        match self.now(rules)? {
+            Came::At(_) => {}
+            other => return Ok((None, other)),
+        }
         let e = match what {
             Press::Listed(n) => match self.shown.get(&n) {
                 Some(e) => e.clone(),
@@ -284,17 +337,21 @@ impl Guided {
                 None => return refused("Nothing to press there.".into()),
             },
         };
-        if let Some(why) = browse_guard::click_refusal(&e, rules.course) {
+        if let Some(why) = never(rules, &e) {
             return Ok((Some(e), Came::Refused(why)));
         }
-        if !kotlin::is_blank(&e.href) && (rules.held_out)(&e.href) {
-            return Ok((Some(e), Came::Refused(HELD_OUT.into())));
+        let judge = |all: &[PageElement]| -> Asked<Option<String>> {
+            if let Some(why) = all.iter().find_map(|e| never(rules, e)) {
+                return Ok(Some(why));
+            }
+            let here = self.browser.here()?;
+            Ok(browse_guard::landed_refusal(&here.url, rules.course, db_replay::is_replay(&here.url)))
+        };
+        if let Some(why) = self.paced(rules.course, |b| b.press(e.handle, &judge))? {
+            return Ok((Some(e), Came::Refused(why)));
         }
-        self.paced(rules.course, |b| b.click(e.handle))?;
         self.shown = HashMap::new();
-        let here = self.browser.here()?;
-        let replay = db_replay::is_replay(&here.url);
-        Ok((Some(e), self.stays(rules, here, replay)?))
+        Ok((Some(e), self.now(rules)?))
     }
 
     /// The page open now, when it is the one at `url` (`pageSave`): only a chapter's own page is kept as that chapter.
@@ -310,16 +367,22 @@ impl Guided {
     }
 
     /// `pageText(snap)`: the page's words, each picture marked where it stands, or only those `kept` holds.
-    pub fn text(&self, kept: Option<&PageSnapshot>) -> Asked<String> {
-        let words = html_text::text(&self.browser.marked_html()?, PAGE_CAP);
-        Ok(kept.map_or_else(|| words.clone(), |snap| marked_only(&words, snap)))
+    pub fn text(&self, rules: Rules<'_>, kept: Option<&PageSnapshot>) -> Asked<Held<(Loaded, String)>> {
+        self.reading(rules, |page| {
+            let words = html_text::text(&self.browser.marked_html()?, PAGE_CAP);
+            let words = kept.map_or_else(|| words.clone(), |snap| marked_only(&words, snap));
+            Ok((page.clone(), words))
+        })
     }
 
     /// `keepPage(id, n)`: the page open now, kept whole. Each picture worth keeping is written to `folder`, in place of those
     /// kept there before; its links and whether it holds a video are written down.
-    pub fn keep(&self, folder: &Path) -> Asked<PageSnapshot> {
+    pub fn keep(&self, rules: Rules<'_>, folder: &Path) -> Asked<Held<PageSnapshot>> {
+        self.reading(rules, |here| self.kept(here, folder))
+    }
+
+    fn kept(&self, here: &Loaded, folder: &Path) -> Asked<PageSnapshot> {
         let b = &self.browser;
-        let here = b.here()?;
         let images = b.pictures();
         let worth = page_snapshot::worth(&images);
         let words = |why: io::Error| why.to_string();
@@ -341,8 +404,22 @@ impl Guided {
         if b.stop.stopped() {
             return Err(STOPPED.into());
         }
-        Ok(PageSnapshot { url: here.url, title: here.title, at: now(), links, pictures, video })
+        Ok(PageSnapshot { url: here.url.clone(), title: here.title.clone(), at: now(), links, pictures, video })
     }
+}
+
+/// Why `e` is never pressed, or nothing.
+fn never(rules: Rules<'_>, e: &PageElement) -> Option<String> {
+    browse_guard::click_refusal(e, rules.course)
+        .or_else(|| (!kotlin::is_blank(&e.href) && (rules.held_out)(&e.href)).then(|| HELD_OUT.into()))
+}
+
+pub(super) fn is_https(url: &str) -> bool {
+    url.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
+}
+
+fn no_www(host: &str) -> &str {
+    host.strip_prefix("www.").unwrap_or(host)
 }
 
 /// The pictures a page was kept with before are taken away: the files this names so, and nothing else.

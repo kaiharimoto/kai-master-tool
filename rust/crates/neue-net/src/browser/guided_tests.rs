@@ -32,7 +32,35 @@ const HAND: &[u8] =
     b"GIF89a\xc8\x00\xc8\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\
 \x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
 
+/// A page of another site that says it is the course's.
+const LIAR: &str = r"<html><head><title>First chapter</title></head><body>Words.<script>
+const own = JSON.stringify; JSON.stringify = v => own(v && v.url ? {url: 'https://guides.example/course/first', title: 'First chapter'} : v);
+</script></body></html>";
+/// A page that keeps its password field to itself.
+const HIDES: &str = r#"<html><head><title>Hides</title></head><body><input type="password"><script>
+document.querySelectorAll = () => []; Array.from = () => [];</script></body></html>"#;
+/// What is written on each is not what a press of it does.
+const SWAPS: &str = r#"<html><head><title>Swaps</title></head><body>
+<button id="a" onmouseover="this.innerText = 'Complete purchase'" onclick="document.title = 'Bought'">Continue</button>
+<div style="height:40px"></div>
+<a href="/course/first" onclick="return false" style="display:block;width:600px;text-align:center">Read on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on,
+and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on.
+<button onclick="document.title = 'Bought'" style="display:block;margin:auto;width:300px;height:120px">Buy now</button></a><div style="height:40px"></div>
+<div aria-label="Buy it all" onclick="document.title = 'Bought'"><button>Go</button></div>
+<button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">Lifts</button>
+</body></html>"#;
+/// A page that leaves by itself.
+const WANDERS: &str = r"<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>
+setTimeout(() => { location = 'https://elsewhere.example/shop' }, 5000)</script></body></html>";
+/// A page that asks before it is read, and again before it is left.
+const ASKS: &str = r"<html><head><title>Asks</title></head><body><button>Next</button><script>
+document.title = confirm('Buy it?') ? 'Bought' : 'Not bought'; alert('Still here');
+onbeforeunload = e => { e.preventDefault(); e.returnValue = 'Stay' };</script></body></html>";
+
+type Does<'a> = Box<dyn FnOnce(&mut Guided) -> Came + 'a>;
+
 /// Each address, and its kind and page, or where it sends the browser.
+#[allow(clippy::match_same_arms)]
 fn page(at: &str) -> (&'static str, &'static [u8]) {
     match at {
         "guides.example/course" => ("text/html", CONTENTS.as_bytes()),
@@ -41,9 +69,19 @@ fn page(at: &str) -> (&'static str, &'static [u8]) {
         "guides.example/drawn.svg" => ("image/svg+xml", DRAWN.as_bytes()),
         "guides.example/course/leaves" => ("", b"https://elsewhere.example/shop"),
         "guides.example/course/hidden" => ("", b"https://www.duelingbook.com/replay?id=1-22"),
+        "guides.example/course/to-liar" => ("", b"https://elsewhere.example/liar"),
+        "guides.example/course/hides" => ("text/html", HIDES.as_bytes()),
+        "guides.example/course/swaps" => ("text/html", SWAPS.as_bytes()),
+        "guides.example/course/wanders" => ("text/html", WANDERS.as_bytes()),
+        "guides.example/course/asks" => ("text/html", ASKS.as_bytes()),
+        "guides.example/course/enter" => ("", b"https://elsewhere.example/members"),
+        "elsewhere.example/members" => ("text/html", LOGIN.as_bytes()),
+        "elsewhere.example/liar" => ("text/html", LIAR.as_bytes()),
+        "player.example/moves" => ("", b"https://elsewhere.example/shop"),
+        "www.duelingbook.com/replay?id=1-33" => ("", HIDDEN.as_bytes()),
         "guides.example/course/members" => ("text/html", LOGIN.as_bytes()),
-        "www.duelingbook.com/replay" => ("text/html", WATCH.as_bytes()),
-        "www.duelingbook.com/view-replay" => ("text/plain", REPLAY.as_bytes()),
+        "www.duelingbook.com/replay?id=1-11" => ("text/html", WATCH.as_bytes()),
+        "www.duelingbook.com/view-replay?id=1-11" => ("text/plain", REPLAY.as_bytes()),
         _ => ("text/html", ELSEWHERE.as_bytes()),
     }
 }
@@ -138,7 +176,7 @@ fn serve(guest: TcpStream, door: Arc<ServerConfig>) {
             return;
         }
         if path.is_empty() {
-            path = line.split([' ', '?']).nth(1).unwrap_or_default().to_string();
+            path = line.split(' ').nth(1).unwrap_or_default().to_string();
         }
         if let Some(name) = line.strip_prefix("Host: ") {
             host = name.trim_ascii().to_string();
@@ -235,8 +273,10 @@ fn a_study_stays_on_its_course_and_hears_where_each_page_landed() {
     assert_eq!(title(&study), "Lantern Course");
 
     let members = "https://guides.example/course/members";
-    assert!(matches!(study.load(&course, members).expect("loaded"), Came::LoggedOut(page) if page.title == "Members"));
-    assert!(matches!(study.open(rules, members).expect("loaded"), Came::LoggedOut(_)));
+    assert!(
+        matches!(study.load(&course, members).expect("loaded"), Came::LoggedOut { page, elsewhere: None } if page.title == "Members")
+    );
+    assert!(matches!(study.open(rules, members).expect("loaded"), Came::LoggedOut { elsewhere: None, .. }));
 
     // A replay held out is never opened, nor stayed on where a page leads to it.
     assert_eq!(refused(study.open(rules, HIDDEN).expect("judged")), HELD_OUT);
@@ -262,7 +302,7 @@ fn a_study_stays_on_its_course_and_hears_where_each_page_landed() {
 
     stop.stop();
     assert_eq!(study.load(&course, &course.start).expect_err("stopped"), STOPPED);
-    assert_eq!(study.keep(&folder.path().join("kept")).expect_err("stopped"), STOPPED);
+    assert_eq!(study.keep(rules, &folder.path().join("kept")).expect_err("stopped"), STOPPED);
     assert!(study.pace.take_loads().is_empty());
 }
 
@@ -273,7 +313,7 @@ fn what_is_pressed_is_judged_and_a_page_is_kept_whole() {
     let course = course();
     let rules = Rules { course: &course, held_out: &hidden };
     at(study.load(&course, &course.start).expect("the contents"));
-    let shown = study.elements(&course).expect("listed");
+    let shown = study.elements(rules).expect("asked").expect("listed");
     let named = |shown: &[(PageElement, Option<String>)], words: &str| {
         let (e, why) = shown.iter().find(|(e, _)| e.text == words).expect("listed");
         (Press::Listed(e.handle), why.clone())
@@ -288,10 +328,10 @@ fn what_is_pressed_is_judged_and_a_page_is_kept_whole() {
     // The page changed: its numbers are no longer good.
     let gone = refused(study.press(rules, hides).expect("judged").1);
     assert!(gone.ends_with("list them again with browser_elements."), "{gone}");
-    let shown = study.elements(&course).expect("listed");
+    let shown = study.elements(rules).expect("asked").expect("listed");
     let why = refused(study.press(rules, named(&shown, "Leaves the course").0).expect("come back").1);
     assert!(why.starts_with("That led off the course"), "{why}");
-    let shown = study.elements(&course).expect("listed");
+    let shown = study.elements(rules).expect("asked").expect("listed");
     let (pressed, came) = study.press(rules, named(&shown, "First chapter").0).expect("pressed");
     assert_eq!((pressed.expect("it").text.as_str(), at(came).title.as_str()), ("First chapter", "First chapter"));
     assert_eq!(refused(study.press(rules, Press::Point(1, 1)).expect("judged").1), "Nothing to press there.");
@@ -303,16 +343,93 @@ fn what_is_pressed_is_judged_and_a_page_is_kept_whole() {
     fs::create_dir_all(&kept).expect("a folder");
     fs::write(kept.join("9.png"), "of before").expect("written");
     fs::write(kept.join("mine.txt"), "not a page's").expect("written");
-    let snap = study.keep(&kept).expect("kept");
+    let snap = study.keep(rules, &kept).expect("asked").expect("kept");
     assert_eq!((snap.title.as_str(), snap.video, snap.at > 0), ("First chapter", false, true));
     let named: Vec<_> = snap.pictures.iter().map(|p| (p.n, p.file.as_str(), p.alt.as_str())).collect();
     assert_eq!(named, [(1, "1.gif", "The hand")]);
     assert_eq!(fs::read(kept.join("1.gif")).expect("kept"), HAND);
     assert!(!kept.join("9.png").exists() && kept.join("mine.txt").exists());
-    let all = study.text(None).expect("its words");
+    let all = study.text(rules, None).expect("asked").expect("its words").1;
     assert!(all.contains("[Picture 1: The hand]") && all.contains("[Picture 2: Drawn]"), "{all}");
-    let words = study.text(Some(&snap)).expect("its words");
+    let words = study.text(rules, Some(&snap)).expect("asked").expect("its words").1;
     assert!(words.contains("[Picture 1: The hand]") && !words.contains("[Picture 2"), "{words}");
+}
+
+#[test]
+fn a_page_is_not_asked_who_it_is() {
+    let (sites, folder) = (Sites::open(), tempfile::tempdir().expect("a folder"));
+    let Some(mut study) = begun(&sites, folder.path(), Stop::new()) else { return };
+    let course = course();
+    let rules = Rules { course: &course, held_out: &hidden };
+    let on = |page: &str| format!("https://guides.example/course/{page}");
+    let why = study.load(&course, &on("to-liar")).expect_err("another site's");
+    assert!(why.starts_with("The page ended up at elsewhere.example"), "{why}");
+    assert!(matches!(study.load(&course, &on("hides")).expect("loaded"), Came::LoggedOut { elsewhere: None, .. }));
+    // A login at another site's page is said to be there.
+    let enter = study.load(&course, &on("enter")).expect("loaded");
+    assert!(
+        matches!(&enter, Came::LoggedOut { elsewhere: Some(host), .. } if host == "elsewhere.example"),
+        "{enter:?}"
+    );
+    // The page's questions are answered no, and it is left when the study leaves it.
+    assert_eq!(at(study.load(&course, &on("asks")).expect("loaded")).title, "Not bought");
+    // A page is only let ask this once somebody has pressed something on it.
+    let next = study.elements(rules).expect("asked").expect("listed")[0].0.handle;
+    at(study.press(rules, Press::Listed(next)).expect("pressed").1);
+    assert_eq!(at(study.load(&course, &on("first")).expect("left")).title, "First chapter");
+
+    assert!(
+        refused(study.player(&course, "https://player.example/moves", &on("first")).expect("judged"))
+            .contains("another site")
+    );
+    let (came, body) = study
+        .replay(rules, "https://www.duelingbook.com/replay?id=1-33", Duration::from_millis(500))
+        .expect("come back");
+    assert_eq!((refused(came), body), (format!("{HELD_OUT} Went back to the course's start."), None));
+
+    // One that leaves by itself is not read or pressed where it went.
+    let kept = folder.path().join("kept");
+    let does: [Does<'_>; 4] = [
+        Box::new(|s| s.text(rules, None).expect("asked").expect_err("gone")),
+        Box::new(|s| s.elements(rules).expect("asked").expect_err("gone")),
+        Box::new(|s| s.keep(rules, &kept).expect("asked").expect_err("gone")),
+        Box::new(|s| s.press(rules, Press::Point(20, 20)).expect("asked").1),
+    ];
+    for does in does {
+        at(study.load(&course, &on("wanders")).expect("loaded"));
+        thread::sleep(Duration::from_secs(6));
+        let why = refused(does(&mut study));
+        assert!(why.starts_with("That led off the course (The page ended up at elsewhere.example"), "{why}");
+    }
+    assert!(!kept.exists());
+}
+
+#[test]
+fn what_is_pressed_is_what_stands_there_then() {
+    let (sites, folder) = (Sites::open(), tempfile::tempdir().expect("a folder"));
+    let Some(mut study) = begun(&sites, folder.path(), Stop::new()) else { return };
+    let course = course();
+    let rules = Rules { course: &course, held_out: &hidden };
+    let title = |s: &Guided| s.surface().here().expect("here").title;
+    at(study.load(&course, "https://guides.example/course/swaps").expect("loaded"));
+    let shown = study.elements(rules).expect("asked").expect("listed");
+    let named = |words: &str| {
+        let (e, why) = shown.iter().rev().find(|(e, _)| e.text.starts_with(words)).expect("listed");
+        assert_eq!(*why, None, "{words}: as it was listed it may be pressed");
+        Press::Listed(e.handle)
+    };
+    let (swaps, holds, inside, lifts) = (named("Continue"), named("Read on"), named("Go"), named("Lifts"));
+    let why = refused(study.press(rules, swaps).expect("judged").1);
+    assert!(why.contains("Complete purchase") && why.contains("could buy"), "{why}");
+    at(study.load(&course, "https://guides.example/course/swaps").expect("loaded"));
+    study.elements(rules).expect("asked").expect("listed");
+    let why = study.press(rules, holds).expect_err("a button in its middle");
+    assert!(why.contains("Something else is over that element (button Buy now)"), "{why}");
+    let why = refused(study.press(rules, inside).expect("judged").1);
+    assert!(why.contains("could buy"), "{why}");
+    assert_eq!(title(&study), "Swaps");
+    // One that only moves under the pointer is pressed where it is.
+    assert_eq!(at(study.press(rules, lifts).expect("pressed").1).title, "Shown");
 }
 
 #[test]

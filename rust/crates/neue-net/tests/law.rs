@@ -119,7 +119,7 @@ fn the_studys_browser_is_reached_on_this_computer_alone() {
         .filter(|name| name != "scripts" && name != "guided_tests.rs")
         .collect();
     files.sort();
-    assert_eq!(files, ["finder.rs", "guided.rs", "mod.rs", "scripts.rs", "socket.rs"]);
+    assert_eq!(files, ["finder.rs", "guided.rs", "mod.rs", "press.js", "scripts.rs", "socket.rs"]);
     let socket = code("socket.rs");
     assert_eq!(socket.matches("TcpStream::connect").count(), 1);
     assert!(socket.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port))"));
@@ -135,7 +135,7 @@ fn the_studys_browser_is_reached_on_this_computer_alone() {
     let guided = code("guided.rs");
     assert_eq!(guided.matches("gap: human_pace::wait ").count(), 1);
     assert!(!guided.contains(".gap = "), "the pace is never changed");
-    for made in ["b.open(", "b.open_receiving(", "b.click("] {
+    for made in ["b.open(", "b.open_receiving(", "b.press("] {
         for (at, _) in guided.match_indices(made) {
             assert!(guided[..at].ends_with("|b| "), "{made} is made at a person's pace");
         }
