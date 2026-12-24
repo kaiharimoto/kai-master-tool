@@ -50,7 +50,8 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   until they allow it.
 - **For whoever merges `3282cbdd4`**: add `outside` to `xtask/src/stores.txt`, under `world/*/`, on the line of
   `neue/world/Worlds.kt`, in the same merge; that file is on `review/c`, and its check refuses the name before then.
-- **On it and waiting**: `4fb99b8fb`, the operator's two, for critic A.
+- **Nothing on it waits for a reviewer.** Critic A passed `4fb99b8fb`, the operator's two, having run its tests. For a later patch,
+  its should: `DeskSight`, `OperatorDigest` and `DecisionLog` go by the same rule before they cut; and `desk_runs` reads the crews' logs once.
 - **Not on it**: hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
   passed them. B523 (`2b7d128fd`), which nobody has passed for this patch.
 - B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
