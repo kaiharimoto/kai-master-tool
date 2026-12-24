@@ -166,3 +166,24 @@ fn copied_by_menu(w: &mut Window) -> String {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_double_clicks_hand_that_moves_keeps_its_word_and_shift_begins_anew_in_another_box() {
+    let (mut w, _) = open(DESK);
+    put(&mut w, "a");
+    let at = at_start(&w, "Why do they glow?");
+    w.click_at(at, Button::Primary);
+    w.hands.clock -= 960;
+    w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    w.hands.dispatch(Input::Moved(at.0 + 60.0, at.1));
+    w.hands.dispatch(Input::Released(at.0 + 60.0, at.1, Button::Primary));
+    assert_eq!(copied(&mut w).as_deref(), Some("Why"));
+    w.hands.clock += 1_000;
+    // From the end of the question, Shift in the answer begins there: nothing is chosen between two boxes.
+    let end = (stand(&w, "Why do they glow?")[2] - 1.0, at.1);
+    w.click_at(end, Button::Primary);
+    let answer = at_start(&w, "Paper lanterns glow.");
+    w.hands.dispatch(Input::Pressed(answer.0, answer.1, Button::Primary, true));
+    w.hands.dispatch(Input::Released(answer.0, answer.1, Button::Primary));
+    assert_eq!(copied(&mut w), None);
+}

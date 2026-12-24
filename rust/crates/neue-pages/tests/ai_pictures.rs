@@ -289,3 +289,91 @@ fn a_picture_a_sync_brings_later_is_drawn_when_it_is_there() {
     root.write(&file, &kept).expect("brought");
     assert!(opens(&mut w));
 }
+
+/// A picture that no file makes small: every point of it another colour.
+fn noise((wide, high): (i32, i32)) -> Vec<u8> {
+    let info = ImageInfo::new((wide, high), ColorType::N32, AlphaType::Opaque, None);
+    let mut last = 7_u32;
+    let mut next = || {
+        last = last.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        last.to_be_bytes()[0]
+    };
+    let points: Vec<u8> = (0..wide * high).flat_map(|_| [next(), next(), next(), 255]).collect();
+    let data = skia_safe::Data::new_copy(&points);
+    let image = skia_safe::images::raster_from_data(&info, data, info.min_row_bytes()).expect("an image");
+    image.encode(None, EncodedImageFormat::PNG, None).expect("a file").as_bytes().to_vec()
+}
+
+#[test]
+fn a_png_too_large_to_send_becomes_a_jpeg() {
+    let large = noise((1_000, 1_000));
+    assert!(i32::try_from(large.len()).expect("a length") > picture_fit::PNG_BYTES);
+    let ready = pictures::prepare(1, "a.png", &large).expect("a picture");
+    assert_eq!((ready.mime.as_str(), ready.size), ("image/jpeg", (1_000, 1_000)));
+}
+
+#[test]
+fn pictures_given_in_one_breath_are_counted_and_kept_in_their_order() {
+    let (mut w, made) = open(DESK);
+    // The first is long in the making, and the others are ready before it.
+    w.hands.app.given("first.png", &picture((3_000, 2_000), EncodedImageFormat::PNG));
+    for _ in 0..picture_fit::MOST {
+        w.hands.app.given("small.png", &small());
+    }
+    w.hands.lay_out();
+    assert!(w.mentions("5 pictures at most in one message"), "{:?}", w.said());
+    heard(&mut w);
+    assert_eq!(waiting(&w), picture_fit::MOST);
+    send(&mut w, "In order");
+    let session = made.0.borrow().begun[0].session.clone();
+    let wide: Vec<i32> = session.turns[0].images().iter().map(|image| image.width).collect();
+    assert_eq!(wide, [picture_fit::size(3_000, 2_000).0, 40, 40, 40, 40]);
+}
+
+#[test]
+fn a_message_whose_picture_cannot_be_kept_is_not_sent() {
+    let (mut w, made) = open(DESK);
+    give(&mut w, &small());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai").expect("a folder");
+    root.write("ai/images", b"a file where the folder would be").expect("written");
+    send(&mut w, "Look");
+    assert_eq!((begun(&made), waiting(&w)), (0, 1));
+    assert!(w.mentions("The picture could not be kept") && common::ai::draft(&w).contains("Look"), "{:?}", w.said());
+}
+
+#[test]
+fn a_picture_a_dialog_asked_for_is_not_ais() {
+    let (mut w, _made) = open(DESK);
+    hands::open_settings(&mut w.hands.app);
+    assert!(!pictures::takes(&w.hands.app));
+    w.hands.app.close_dialog();
+    assert!(pictures::takes(&w.hands.app));
+}
+
+/// A link in the pictures' own folder that leads out of it is not followed.
+#[cfg(unix)]
+#[test]
+fn a_link_out_of_the_pictures_folder_is_not_followed() {
+    let (mut w, _made) = open(DESK);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("elsewhere").expect("a folder");
+    root.create_dir("ai/images/far").expect("a folder");
+    root.write("elsewhere/a.png", &small()).expect("written");
+    root.write("ai/images/far/own.png", &small()).expect("written");
+    let at = |name: &str| root.file_path(name).expect("a path");
+    std::os::unix::fs::symlink(at("elsewhere/a.png"), at("ai/images/far/a.png")).expect("a link");
+    for (name, opens) in [("own.png", true), ("a.png", false)] {
+        let text = format!(
+            r#"{{"id":"{name}","createdAt":0,"updatedAt":0,"connection":"one","turns":[{{"role":"USER","at":0,"parts":[
+            {{"type":"image","file":"images/far/{name}","mime":"image/png","width":40,"height":20}}]}}]}}"#
+        );
+        let session = neue_core::kotlinx::decode(&text, &neue_core::ai::chat::SESSION_JSON).expect("a conversation");
+        common::ai::show(&mut w, session);
+        std::thread::sleep(Duration::from_millis(100));
+        w.settled();
+        w.click("ai:shown:0:0");
+        assert_eq!(w.has("ai:shown-close"), opens, "{name}");
+        w.key("escape");
+    }
+}

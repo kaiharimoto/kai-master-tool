@@ -889,6 +889,23 @@ fn the_picker_of_a_model_offers_what_the_provider_lists() {
     assert_eq!(model(&s), "paper-lamp-3");
     s.w.settled();
     assert_eq!(s.asked().len(), 1, "it is asked once for each connection shown");
+    // Another connection chosen while it is open is asked in its turn, and the last one's are not offered on it.
+    s.w.hands.app.update_settings(|own| {
+        let mut other = own.ai.connections[0].clone();
+        (other.id, other.provider, other.model) = ("other".into(), "openrouter".into(), "a-lamp".into());
+        own.ai.connections.push(other);
+    });
+    let first = s.w.hands.app.settings().ai.connections[0].id.clone();
+    s.fake.has(|m| m.models = Some(Err("nobody there".into())));
+    hands::use_connection(&mut s.w.hands.app, "other");
+    s.until("Model \u{b7} OpenRouter");
+    while s.asked().len() < 2 {
+        s.w.settled();
+    }
+    assert_eq!(s.asked().len(), 2, "{:?}", s.asked());
+    s.until("Model \u{b7} OpenRouter");
+    assert!(!s.w.mentions("2 offered") && !s.w.has("ai:quick:model"), "{:?}", s.w.said());
+    hands::use_connection(&mut s.w.hands.app, &first);
     s.w.key("escape");
     // One that cannot be read leaves what the app knows, and says nothing of the key.
     s.fake.has(|m| m.models = Some(Err(format!("no: {KEY}"))));
