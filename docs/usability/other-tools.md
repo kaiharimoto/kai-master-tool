@@ -35,13 +35,61 @@ file that cannot be opened says so in Rust. Undo takes an import back.
 
 Small: "Imported 1 cards."
 
-## Proposed, none of it built
+B870, B871, B872 and B873 are mended on this branch, each with its test; B874 waits for the switch.
 
-1. **Import takes what Export gives.** One Import at a desk too: files, "Paste a code or a list", a picture of a QR code. Pasting on the Decks page or the
-   builder with no field in hand does the same. The reading is there already, since Ai's `import_deck` reads all three.
-2. **Many files at once.** The file dialog takes several, or a folder; they go to the library, not one after another through the builder, and one line says
-   how it went: "198 decks added. 2 could not be read" with their names.
-3. **Not twice.** The same folder dropped again makes 400 decks of 200, each name twice. A deck whose name and cards are there already is left, and counted in that line.
-4. **Say which.** "2 lines skipped" opens the lines. "Imported 40 cards" says "3 the app does not know" when it is so.
-5. **Say that a drop works,** on the empty Decks page: "or drop your .ydk files here".
-6. **The setup's third step** ("Bring your decks") is where these people are first met: it takes one file. It could take the folder.
+## One way in
+
+**The goal in a player's words:** "Here is what I have. Put it in." They do not know whether it is a code, a list or a file, and should not have to.
+
+**There is one Import**, on Decks, on the builder and in the setup's third step, and it is one sheet called **Bring decks in**:
+
+> Paste a code or a decklist here, or drop your files anywhere in the window.
+>
+> [ a field of several lines ]
+>
+> Choose files… · Choose a folder… · *on a phone:* Scan a code · A picture
+
+- **Whatever arrives is looked at, never asked about.** A `ydke://` code, the app's own code, a list as text, `.ydk`, `.ydkx`, `.ydkw`, a folder with folders in it, a
+  picture with a QR code. What it is, the app says.
+- **The sheet is not needed.** Dropping on the window, or pasting words on Decks or the builder with no field in hand, is the same as opening it. A picture dropped on
+  the builder is looked at for a code first; with none in it, it is a card's art as today.
+
+**One deck** goes as it goes now: onto the builder, saved, "Imported 40 cards" with Undo. Three presses stay three.
+
+**More than one** never go through the builder, so nothing there is asked about or replaced. The sheet says what it found and adds nothing yet:
+
+> **38 decks found**
+> 33 new
+> 3 already here · *Show*
+> 2 not read · *Show*
+>
+> **Add 33 decks** · Cancel
+
+*Show* opens the lines in place, each with its name and one reason:
+
+> Reed Boat · already here as "Reed Boat"
+> Clay Pot · the same name as one of yours, other cards · added as "Clay Pot 2"
+> page.ydk · holds no cards: 2 lines in it could not be read
+> Tin Kettle · 3 cards the app does not know · added, their numbers in their places
+
+After it, on Decks, with the new ones first: "33 decks added", with Undo, which takes those 33 out again and nothing else.
+
+**Never twice without saying.** A deck is here already when each section holds the same cards as many times, whatever their order and whichever artwork
+(`CardIdentity`), not when its name is the same. Such a one is left out, and pressing it takes it in all the same. The same name over other cards is a deck of its own and gets a
+number. Nothing of the library is ever replaced by an import. For one deck: "You have this deck as ‘Reed Boat’", with *Open it* and *Add it again*.
+
+**A list as text.** Lines like "3 Made-up Lantern", "Made-up Lantern x3", and headings, as `deck_list` reads them for Ai today, now without Ai. A line it cannot place stands
+under the deck with the nearest names to press, and Add waits for no one: a line left is left out, and counted.
+
+**A photo of a list** has no code in it. The sheet says so in one line: "No code in this picture. Ai can read a photo of a decklist", which goes to Ai with the picture attached
+where Ai is connected, and to its setup where it is not.
+
+**While it works** the count goes up in the sheet's own line and Stop keeps what was found. The reading is off the window's thread. One file is at most 64 MB, as now.
+
+**What there is to build it from:** `deck_exports::read_codes`, `deck_file::text` and `refusal`, `card_words::deck_list`, the web codec, and the QR reader Android's import has. New: the
+list of what was found and how each is judged, in core with tests; saving many in one go with one Undo; the sheet.
+
+**Tried on strangers before it is called done:** 40 files from another tool with two broken and three they already have; a code from a website; a list copied from a post.
+It holds when each is in without help, and they can say how many decks they have and which did not come.
+
+**Smaller, and worth having alone:** "or drop your .ydk files here" on the empty Decks page, since the Rust app takes them today and says so nowhere.

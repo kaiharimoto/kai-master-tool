@@ -108,6 +108,9 @@ the others do.
 
 - **B756** (a passcode typed and lost by Next): mended in both, a commit each. Next and Done keep it as "Keep this passcode" does, and stay with the reason.
   Kotlin `start/StartScreen.kt` `PasscodeStep`, `StartPasscodeTest` (two of its three fail without the mend); Rust `start.rs`, `tests/start.rs`.
+- **B872** (Rust): a card the pool does not know says its number where it stands. **B871** (Rust): several decks dropped together are asked about once, and all come;
+  the question outlives the page the first of them turns to. **B870 and B873** (both): core's `ydk/DeckFile` reads UTF-16 by its mark or its zeros and refuses a file
+  with no deck in it; lane `deck-file`, 108 cases. On Android Rust's layer asks `Rust.words` for a file's words. **B874** stays open until the switch.
 - **The walk of somebody from another tool:** `docs/usability/other-tools.md` on the branch `usability/practice`, with B870 to B874.
 
 ## For kai: a card dropped in the Spell & Trap row
