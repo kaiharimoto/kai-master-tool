@@ -84,6 +84,7 @@ import com.kaiharimoto.neue.ai.swarm.SwarmStartDialog
 import com.kaiharimoto.neue.art.ArtCropDialog
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
+import com.kaiharimoto.neue.builder.KeepUnsaved
 import com.kaiharimoto.neue.builder.BuilderBar
 import com.kaiharimoto.neue.builder.BuilderGroupsAndCard
 import com.kaiharimoto.neue.builder.BuilderPage
@@ -623,6 +624,7 @@ private fun ShellIn(h: NeueHolders) {
                     ) {}
                 }
                 GroupSetRenameDialog(state, neue)
+                KeepUnsaved(state)
                 neue.versionsOf?.let { (id, name) -> VersionsDialog(h, id, name) { neue.versionsOf = null } }
                 neue.confirmDelete?.let { (id, name) ->
                     NuDialog(

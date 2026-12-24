@@ -59,6 +59,7 @@ pub mod mapper_tools;
 pub mod mcp;
 pub mod memory;
 pub mod meta;
+pub mod operator;
 pub mod operator_words;
 pub mod playbook;
 pub mod predict;

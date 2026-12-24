@@ -9,8 +9,8 @@
 //! Nothing here reads what a message says. What a stranger sends is a line, or an end: never more than [`MAX`] bytes, and
 //! never a line more once the link is let go of.
 
-// The one file of the workspace that opens a socket (the workspace refuses `std::net`'s everywhere else): the duel's table on
-// a person's own network, which R7.3 asks of this crate.
+// One of the two files of the workspace that open a socket (`door.rs` is the other; the workspace refuses `std::net`'s
+// everywhere else): the duel's table on a person's own network, which R7.3 asks of this crate.
 #![allow(clippy::disallowed_types)]
 
 use std::any::Any;

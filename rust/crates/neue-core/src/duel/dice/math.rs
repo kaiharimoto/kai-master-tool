@@ -1,5 +1,8 @@
-//! `core/duel/dice/DiceMath.kt`: [`V3`] and [`Quat`], as much as stamping a throw needs. Only `+`, `-`, `*`, `/` and
-//! `sqrt`, each correctly rounded, so a throw is the same number on every machine.
+//! `core/duel/dice/DiceMath.kt`: [`V3`] and [`Quat`]. Only `+`, `-`, `*`, `/` and `sqrt`, each correctly rounded, so a
+//! throw is the same number on every machine and plays out to the same frames there. A product is never fused with a sum
+//! (`mul_add`): that is another number.
+//!
+//! Parity lanes: `duel-dice`, `duel-die-faces`, `duel-dice-stage`, `duel-toss`.
 
 use crate::kotlinx_class;
 
@@ -17,34 +20,38 @@ kotlinx_class! {
 }
 
 impl V3 {
+    /// `V3.UP`.
+    pub const UP: Self = Self { x: 0.0, y: 0.0, z: 1.0 };
     /// `V3.ZERO`.
     pub(crate) const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
 
-    /// `V3.UP`.
-    pub(crate) const UP: Self = Self { x: 0.0, y: 0.0, z: 1.0 };
-
-    /// `V3(x, y, z)`.
+    /// A point or a direction by its three numbers.
     #[must_use]
     pub const fn of(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
     }
 
-    /// `+`.
+    /// `plus`.
     #[must_use]
     pub fn plus(self, o: Self) -> Self {
         Self::of(self.x + o.x, self.y + o.y, self.z + o.z)
     }
 
-    /// `-`.
+    /// `minus`.
     #[must_use]
     pub fn minus(self, o: Self) -> Self {
         Self::of(self.x - o.x, self.y - o.y, self.z - o.z)
     }
 
-    /// `* k`.
+    /// `times`.
     #[must_use]
     pub fn times(self, k: f64) -> Self {
         Self::of(self.x * k, self.y * k, self.z * k)
+    }
+
+    /// `unaryMinus`: a nought becomes a minus nought, as Kotlin's does.
+    pub(crate) fn neg(self) -> Self {
+        Self::of(-self.x, -self.y, -self.z)
     }
 
     /// `dot`.
@@ -59,11 +66,13 @@ impl V3 {
         Self::of(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
     }
 
-    pub(crate) fn length(self) -> f64 {
+    /// `length`.
+    #[must_use]
+    pub fn length(self) -> f64 {
         self.dot(self).sqrt()
     }
 
-    /// `normalized`.
+    /// `normalized()`: as it is when it has no length to speak of.
     #[must_use]
     pub fn normalized(self) -> Self {
         let length = self.length();
@@ -72,7 +81,12 @@ impl V3 {
 
     /// `rounded(places = 4)`.
     pub(crate) fn rounded(self) -> Self {
-        Self::of(round(self.x, 4), round(self.y, 4), round(self.z, 4))
+        self.rounded_to(4)
+    }
+
+    /// `rounded(places)`.
+    pub(crate) fn rounded_to(self, places: i32) -> Self {
+        Self::of(round(self.x, places), round(self.y, places), round(self.z, places))
     }
 }
 
@@ -104,26 +118,27 @@ kotlinx_class! {
 
 impl Quat {
     /// `Quat.IDENTITY`.
-    pub(crate) const IDENTITY: Self = Self { w: 1.0, x: 0.0, y: 0.0, z: 0.0 };
+    pub const IDENTITY: Self = Self { w: 1.0, x: 0.0, y: 0.0, z: 0.0 };
 
-    /// `Quat(w, x, y, z)`.
+    /// A turn by its four numbers.
     #[must_use]
     pub const fn of(w: f64, x: f64, y: f64, z: f64) -> Self {
         Self { w, x, y, z }
     }
 
-    /// `times`: this turn after `o`.
+    /// `times`: `o`'s turn, then this one.
     #[must_use]
     pub fn times(self, o: Self) -> Self {
-        Self::of(
-            self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
-            self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
-            self.w * o.y - self.x * o.z + self.y * o.w + self.z * o.x,
-            self.w * o.z + self.x * o.y - self.y * o.x + self.z * o.w,
-        )
+        let Self { w, x, y, z } = self;
+        Self {
+            w: w * o.w - x * o.x - y * o.y - z * o.z,
+            x: w * o.x + x * o.w + y * o.z - z * o.y,
+            y: w * o.y - x * o.z + y * o.w + z * o.x,
+            z: w * o.z + x * o.y - y * o.x + z * o.w,
+        }
     }
 
-    /// `rotate`: `v` turned from the body's frame into the world's.
+    /// `rotate(v)`: `v` turned from the body's frame into the world's.
     #[must_use]
     pub fn rotate(self, v: V3) -> V3 {
         let q = V3::of(self.x, self.y, self.z);
@@ -131,26 +146,46 @@ impl Quat {
         v.plus(t.times(self.w)).plus(q.cross(t))
     }
 
-    /// `integrate`: one step of spin `omega` (world frame, radians a second) for `dt` seconds, renormalised.
-    pub(crate) fn integrate(self, omega: V3, dt: f64) -> Self {
-        let h = dt * 0.5;
-        let dq = Self::of(0.0, omega.x, omega.y, omega.z).times(self);
-        Self::of(self.w + dq.w * h, self.x + dq.x * h, self.y + dq.y * h, self.z + dq.z * h).normalized()
+    /// `unrotate(v)`: `v` turned from the world's frame into the body's.
+    pub(crate) fn unrotate(self, v: V3) -> V3 {
+        Self { w: self.w, x: -self.x, y: -self.y, z: -self.z }.rotate(v)
     }
 
-    /// `Quat.nlerp`: `t` of the way from `a` to `b`, the short way round.
+    /// `integrate(omega, dt)`: one step of spin in the world's frame, made a unit again.
+    #[must_use]
+    pub fn integrate(self, omega: V3, dt: f64) -> Self {
+        let h = dt * 0.5;
+        let dq = Self { w: 0.0, x: omega.x, y: omega.y, z: omega.z }.times(self);
+        Self { w: self.w + dq.w * h, x: self.x + dq.x * h, y: self.y + dq.y * h, z: self.z + dq.z * h }.normalized()
+    }
+
+    /// `between(from, to)`: the shortest turn taking one direction onto another, both units.
+    #[must_use]
+    pub fn between(from: V3, to: V3) -> Self {
+        let d = from.dot(to);
+        if d < -0.999_999 {
+            // Half a turn, about any axis square to `from`.
+            let any = if from.x.abs() < 0.9 { V3::of(1.0, 0.0, 0.0) } else { V3::of(0.0, 1.0, 0.0) };
+            let axis = any.cross(from).normalized();
+            return Self { w: 0.0, x: axis.x, y: axis.y, z: axis.z };
+        }
+        let c = from.cross(to);
+        Self { w: 1.0 + d, x: c.x, y: c.y, z: c.z }.normalized()
+    }
+
+    /// `nlerp(a, b, t)`: a blend close enough between two frames a sixtieth of a second apart.
     pub(crate) fn nlerp(a: Self, b: Self, t: f64) -> Self {
         let s = if a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z < 0.0 { -1.0 } else { 1.0 };
-        Self::of(
-            a.w + (b.w * s - a.w) * t,
-            a.x + (b.x * s - a.x) * t,
-            a.y + (b.y * s - a.y) * t,
-            a.z + (b.z * s - a.z) * t,
-        )
+        Self {
+            w: a.w + (b.w * s - a.w) * t,
+            x: a.x + (b.x * s - a.x) * t,
+            y: a.y + (b.y * s - a.y) * t,
+            z: a.z + (b.z * s - a.z) * t,
+        }
         .normalized()
     }
 
-    /// `normalized`.
+    /// `normalized()`: no turn at all for a turn of no length.
     #[must_use]
     pub fn normalized(self) -> Self {
         let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt();

@@ -25,6 +25,7 @@
 
 pub mod ai;
 pub mod audio;
+pub mod background;
 pub mod backup;
 pub mod board;
 pub mod cards;
@@ -33,6 +34,7 @@ pub mod crash;
 pub mod data;
 pub mod deck;
 pub mod duel;
+pub mod files;
 pub mod hand;
 pub mod input;
 pub mod json;
@@ -46,6 +48,7 @@ pub mod motion;
 pub mod offline;
 pub mod operator;
 pub mod pdf;
+pub mod perf;
 pub mod prep;
 pub mod present;
 pub mod remote;

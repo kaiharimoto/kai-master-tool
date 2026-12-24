@@ -169,14 +169,20 @@ internal object ParityLanes {
         { ParityChessy.lanes() },
         { ParityPetting.lanes() },
         { ParitySounds.lanes() },
-        { ParityTables.light(ParityDuelNet.lanes()) },
-        { ParityTables.light(ParityLounge.lanes()) },
         { ParityAiOutside.lanes() },
         { ParityFieldWords.lanes() },
+        { ParityOperatorDesk.lanes() },
+        { ParityOperator.lanes() },
         { ParityAiServers.lanes() },
         { ParityEval.lanes() },
+        { ParityAiReach.lanes() },
+        { ParityAnthropic.lanes() },
+        { ParityTables.light(ParityDuelNet.lanes()) },
+        { ParityTables.light(ParityLounge.lanes()) },
         { ParitySettings.lanes() },
         { ParityTables.light(ParityDuelTable.lanes()) },
+        { ParityTables.light(ParityDuelDice.lanes()) },
+        { ParityBuilder.lanes() },
     ).flatMap { it() }
 
     // ---------------------------------------------------------------------------------------------------------

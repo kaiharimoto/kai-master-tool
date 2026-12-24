@@ -686,6 +686,9 @@ fn typed(kit: &Kit, t: f32) -> Node {
         composing: None,
         caret: None,
         field: false,
+        chosen: None,
+        struck: false,
+        first: 0,
     };
     let built = move |room: Constraints| {
         let mut laid = of.typed_to(to);
