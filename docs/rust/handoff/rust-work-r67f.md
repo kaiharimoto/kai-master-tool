@@ -23,15 +23,14 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     (`neue-ai/src/crews/`), and the person's taps.
   - `neue-android/src/remote.rs` is the phone's side: `PhoneRemote` over the app's files and `PhoneKeys.java`, its scan of a
     desk's code asked through `asks.rs` as a deck's is, and read for no deck.
+  - `neue-app/src/lounge.rs`: the Lounge's door carries a paired phone to the desk's own while the person has "Also through your
+    door" on and both doors are open. On top of `hunt/duel`, so it is joined after it; `lounge/phones.rs` holds the two together.
 - **Waits for others.**
   - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
     Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
     person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
   - R7.10b: after a sync, `mail_desk::take(files, &mut RemoteDesk::new(…), …)`; when it says that something was answered, sync
     again.
-  - The Lounge's door, on `hunt/duel`: it hands a phone's upgrade at `/remote` to `door_relay::carry` once `Doorman` in
-    `neue-app/src/lounge.rs` tells it the port (`Behind::remote`), which is `RemoteDoor::door_end` while the person has it on.
-    A few lines, for whoever joins the two branches. Until then the switch is kept, and nobody comes that way.
   - The phone's page that follows the desk (`RemotePage.kt`): nothing calls `connect`, `send` or `send_by_sync` yet, no notice is
     shown and nothing is kept awake, and Settings has no "Open the desk".
   - R7.8d: the switch that turns Ai off.

@@ -570,12 +570,13 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
-    // Both doors, each listening to nothing until the person opens it: the one for their paired phones, and the Lounge's.
+    // Both doors, each listening to nothing until the person opens it: the one for their paired phones, and the Lounge's,
+    // which also carries a phone from outside to it while they have that on.
     if let Some(root) = app.folder.clone() {
         let secrets = Secrets::new(root.clone(), None);
         let phones = Arc::new(remote::Door::new(root.clone(), secrets.clone(), crashes::event));
-        neue_pages::remote::desk_by(app, phones);
-        let lounge = lounge::Desk::new(root, secrets.clone());
+        neue_pages::remote::desk_by(app, phones.clone());
+        let lounge = lounge::Desk::new(root, secrets.clone(), phones);
         neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets);
     }
     let asked = std::sync::Mutex::new(proxy.clone());

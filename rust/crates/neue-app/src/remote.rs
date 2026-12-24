@@ -58,12 +58,23 @@ impl Door {
         Self::on(root, secrets, log, remote_server::addresses)
     }
 
-    fn on(root: DataRoot, secrets: Secrets, log: fn(&str), addresses: fn() -> Vec<(String, IpAddr)>) -> Self {
+    pub(crate) fn on(
+        root: DataRoot,
+        secrets: Secrets,
+        log: fn(&str),
+        addresses: fn() -> Vec<(String, IpAddr)>,
+    ) -> Self {
         let files = Arc::new(AiFiles::new(root));
         // Its crews do not run yet (R6.7d): a phone that would start one is told so.
         let standing = Arc::new(Standing::new(files.clone(), Box::new(NoneRuns), Box::new(log), now));
         let door = RemoteDoor::new(standing.clone(), files, Arc::new(Here { secrets, log, addresses }));
         Self { standing, door }
+    }
+
+    /// The port on this computer alone where a phone comes in that the Lounge's door carried; none while the door is shut, or
+    /// the person lets nobody come that way.
+    pub fn end(&self) -> Option<u16> {
+        self.door.door_end()
     }
 }
 
