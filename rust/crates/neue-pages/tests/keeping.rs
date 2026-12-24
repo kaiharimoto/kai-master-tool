@@ -904,6 +904,11 @@ fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
         w.settled();
         let said = w.hands.app.notes.said().expect("said").words().to_string();
         assert!(said.starts_with("This is the new Neue. The keys saved on this device ") && !said.contains("made-up"));
+        // What is said of the files a moment later does not take its place, nor its press.
+        w.hands.app.notes.beside(Note::new("Two files could not be read."));
+        w.settled();
+        let both = w.hands.app.notes.said().expect("said").words().to_string();
+        assert!(both.starts_with(&said) && both.ends_with(" Two files could not be read."), "{both}");
         assert_eq!(w.says("Begin anew"), for_good, "{:?}", w.said());
         assert!(secrets.put("another", "word").is_err());
         assert_eq!(root.read("secrets/credentials.bin").expect("there"), kept, "nothing is written over them");

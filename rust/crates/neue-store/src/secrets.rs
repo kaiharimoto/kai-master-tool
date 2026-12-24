@@ -54,6 +54,12 @@ pub trait Seal: Send + Sync {
 #[derive(Clone)]
 pub struct Secrets(Arc<Inner>);
 
+/// Why the keys could not be read, and whether what was read of them never will be.
+struct Unread {
+    why: String,
+    lost: bool,
+}
+
 struct Inner {
     root: DataRoot,
     seal: Option<Box<dyn Seal>>,
@@ -79,8 +85,14 @@ impl Secrets {
 
     /// Every key; none where the file is not there or is blank.
     fn read(&self) -> Result<Vec<(String, String)>, String> {
+        self.read_whole().map_err(|unread| unread.why)
+    }
+
+    /// The same; and of a file that was read and is no store of keys, whether those very bytes can ever be one. A second look at the
+    /// file could find another than the one that failed.
+    fn read_whole(&self) -> Result<Vec<(String, String)>, Unread> {
         let Inner { root, seal, .. } = &*self.0;
-        let unread = || "The keys file could not be read.".to_string();
+        let unread = || Unread { why: "The keys file could not be read.".to_string(), lost: false };
         // Only one that is not there is empty: a folder the system would not look into may hold every key.
         match std::fs::symlink_metadata(root.file_path(self.at()).map_err(|_| unread())?) {
             Ok(_) => {}
@@ -97,14 +109,16 @@ impl Secrets {
         }
         let kept = root.read(self.at()).map_err(|_| unread())?;
         let plain = match seal {
-            Some(seal) => seal.open(&kept)?,
+            Some(seal) => seal.open(&kept).map_err(|why| Unread { why, lost: seal.lost(&kept) })?,
             None => kept,
         };
-        let text = String::from_utf8(plain).map_err(|_| unread())?;
+        // It opened, or needed no opening: what is no store of keys now will be none at the next look.
+        let no_store = || Unread { lost: true, ..unread() };
+        let text = String::from_utf8(plain).map_err(|_| no_store())?;
         if kotlin::is_blank(&text) {
             return Ok(Vec::new());
         }
-        let Ok(Element::Object(all)) = json::parse_strict(&text) else { return Err(unread()) };
+        let Ok(Element::Object(all)) = json::parse_strict(&text) else { return Err(no_store()) };
         // What is no word is no key, as Kotlin passes it by.
         let word = |v: &Element| match v {
             Element::Primitive { content, .. } => Some(content.clone()),
@@ -202,26 +216,33 @@ impl Secrets {
     }
 
     fn is_lost(&self) -> bool {
-        let Inner { root, seal, .. } = &*self.0;
-        self.read().is_err() && root.read(self.at()).is_ok_and(|kept| seal.as_ref().is_none_or(|seal| seal.lost(&kept)))
+        self.read_whole().is_err_and(|unread| unread.lost)
     }
 
-    /// The keys begun anew, for the person's own press alone: the file that can never be read is deleted. Nothing is done while
-    /// it still might be.
+    /// The keys begun anew, for the person's own press alone: the file that can never be read is put aside beside it, under a name
+    /// nothing has, since a later version may read what this one does not. Nothing is done while it still might be read.
     ///
     /// # Errors
     ///
-    /// It can be read, or could not be deleted: in words to say.
+    /// It can be read, or could not be put aside: in words to say.
     pub fn begin_anew(&self) -> Result<(), String> {
         let _turn = self.0.turn.lock().unwrap_or_else(PoisonError::into_inner);
         if !self.is_lost() {
-            return Err("The saved keys may still be read, so nothing was deleted.".to_string());
+            return Err("The saved keys may still be read, so they stay as they are.".to_string());
         }
         let Inner { root, seal, .. } = &*self.0;
-        if let Some(seal) = seal {
-            seal.anew()?;
-        }
-        root.remove_file(self.at()).map_err(|_| "The old keys file could not be deleted.".to_string())
+        let not_aside = |_| "The old keys file could not be put aside, so nothing was begun.".to_string();
+        let mut n = 1_u32;
+        let aside = loop {
+            let name = format!("{}.old-{n}", self.at());
+            match std::fs::symlink_metadata(root.file_path(&name).map_err(not_aside)?) {
+                Err(why) if why.kind() == std::io::ErrorKind::NotFound => break name,
+                Err(_) => return Err("The old keys file could not be put aside, so nothing was begun.".to_string()),
+                Ok(_) => n += 1,
+            }
+        };
+        root.rename(self.at(), &aside).map_err(not_aside)?;
+        seal.as_ref().map_or(Ok(()), |seal| seal.anew())
     }
 
     /// `values()`: every value kept, for whoever has to withhold each from what it says.

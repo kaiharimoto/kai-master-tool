@@ -81,11 +81,16 @@ final class Keys {
         }
     }
 
+    /**
+     * The app's key; {@code null} only where the Keystore answered that it holds none. Asked by {@code getKey} and never by
+     * {@code getEntry}, which gives {@code null} for a Keystore that is only busy too (AOSP's {@code AndroidKeyStoreSpi}): taken
+     * for a key that is gone, a new one would be made over the good one, and every key shut with it be lost.
+     */
     private static SecretKey kept() throws Exception {
         KeyStore store = KeyStore.getInstance(STORE);
         store.load(null);
-        KeyStore.Entry entry = store.getEntry(ALIAS, null);
-        return entry instanceof KeyStore.SecretKeyEntry ? ((KeyStore.SecretKeyEntry) entry).getSecretKey() : null;
+        // Something else under the name is no key that is gone: the cast throws, and nothing is made in its place.
+        return (SecretKey) store.getKey(ALIAS, null);
     }
 
     private static SecretKey made() throws GeneralSecurityException {

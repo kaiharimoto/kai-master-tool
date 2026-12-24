@@ -19,11 +19,11 @@ pub fn looked_at(app: &mut App, secrets: &Secrets) -> bool {
         let own = secrets.clone();
         Note::new(format!(
             "{before}The keys saved on this device can no longer be opened, so Ai's connections, sync and the rest go without \
-             theirs. Begin the keys anew and each asks for its own again."
+             theirs. Begin the keys anew and each asks for its own again; the old ones are kept aside."
         ))
         .with("Begin anew", move |app| {
             let said = match own.begin_anew() {
-                Ok(()) => "The keys are begun anew. Settings asks for each again: Ai's connections, and Sync.".to_string(),
+                Ok(()) => "The keys are begun anew, and the old ones are kept aside. Settings asks for each again: Ai's connections, and Sync.".to_string(),
                 Err(why) => why,
             };
             app.notes.say(Note::new(said).lasting(LASTS_MS));
@@ -34,6 +34,6 @@ pub fn looked_at(app: &mut App, secrets: &Secrets) -> bool {
              theirs. Nothing was written over them. Close Neue and open it again."
         ))
     };
-    app.notes.say(note.lasting(LASTS_MS));
+    app.notes.say(note.lasting(LASTS_MS).staying());
     true
 }
