@@ -54,7 +54,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
 | ☑ | [R6.7a](R6.md#r67a-the-rest-of-the-harnesss-logic) The rest of the harness's logic: Test scores' sets, the Library, the MCP server's core, the command-line apps' words, spend, pictures and web addresses | `core/ai/eval`, `library`, `mcp`, `cli`, `usage`, `vision`, `video`, `web`, `meta`, `advisor` | R6.5a |
 | ☑ | [R6.8a](R6.md#r68a-the-operators-logic) The operator's logic: its door, lock, inbox, records, digest and the unattended scripts | `core/operator`, `core/perf`, `core/update`, `core/files`, `core/async` | R6.5a |
-| ☐ | R6.7b Reaching a model: keys, streamed requests, every provider, the command-line apps, the MCP server, and a conversation that runs | `neue/ai` | R6.7a |
+| ☑ | [R6.7b](R6.md#r67b-reaching-a-model) Reaching a model: keys, streamed requests, every provider, the command-line apps, the MCP server, and a conversation that runs | `neue/ai` | R6.7a |
 | ☐ | R6.7c Every tool answered: `AiHost` and its groups, the tiers and asking first | `neue/ai` | R6.7b, and the holders of the pages below |
 | ☐ | R6.7d Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
 | ☐ | R6.7e Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |

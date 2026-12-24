@@ -10,9 +10,7 @@
   eleven lanes, tests, clippy, fmt). Its later Kotlin is critic A's.
 - **Next, in the lead's order** (24 December, 07:30 UTC)
   1. R7.8e passed at `e5ec29429` and is joined; its record is in [R7.md](../R7.md#r78e-ais-face-chessy-and-the-takeover-drawn).
-  2. R6.7b passed at `4472d03b1`, and the lead and its builder have been told. `ulp.sh`, the builder's picture and random inputs
-     from 62000 were still running there; all three were clean at `f97ea20fb`. Not run: Android (`Keys.java` is read only), Windows,
-     macOS.
+  2. R6.7b passed at `4472d03b1` and is joined; its record is in [R6.md](../R6.md#r67b-reaching-a-model).
   3. B669 to B672 passed in Kotlin at `a5d084e74`. The Rust half is read; its tests need a run once it is merged.
   4. R6.8b, the operator, on `rust-work/r68a`: its builder sends the hash. `guard.rs`'s wait for an open Lounge and a running
      sync (`544967056`) is read and passes; its two tests are to be run with the slice. R6.7e is r72a-decks' to read.
