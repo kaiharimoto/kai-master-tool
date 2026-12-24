@@ -956,6 +956,10 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 
 /// Whether the box called `list` has any way left to go, toward its end where `by` is more than nought.
 fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
+    // Ai's own lists make only what is on show, and know themselves how far they go.
+    if let Some(goes) = app.held::<AiState>().and_then(|ai| ai.goes(list, by > 0.0)) {
+        return goes;
+    }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };
     let at = app.scrolled(list).min(most);
     if by > 0.0 { at < most } else { at > 0 }

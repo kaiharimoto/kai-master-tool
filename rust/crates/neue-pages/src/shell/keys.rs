@@ -66,7 +66,11 @@ impl Shell {
         if let Some(outcome) = self.edit_key(app, drawn, &mut held) {
             return outcome;
         }
+        let other = held != (key, ctrl, shift, alt);
         let (key, ctrl, shift, alt) = held;
+        if other && !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift)) {
+            return Outcome::done();
+        }
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
         let input = if matches!(input, Input::Key(..)) {
             Input::Key(key, ctrl, shift, alt)

@@ -226,6 +226,16 @@ pub fn typed(app: &mut App, words: &str) -> bool {
     took
 }
 
+/// The panel's field that has the keys handed to `change`, which moves its caret alone. Whether there is one.
+pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    field(app).is_some() && app.with(|ai: &mut AiState, _| ai.field_mut().map(change).is_some())
+}
+
+/// Whether the keys are in the message's own box, which may be several lines: Enter sends it, and Shift with it begins another.
+pub fn in_the_box(app: &App) -> bool {
+    field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Box))
+}
+
 /// The whole of the panel's field as an input method holds it.
 pub fn said(app: &mut App, words: &str) -> bool {
     let took = app.with(|ai: &mut AiState, _| {
@@ -258,7 +268,8 @@ fn look(ai: &mut AiState, app: &App) {
 
 /// A key pressed while a field of the panel's has the keys. Whether it was the field's.
 pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> bool {
-    if ctrl || alt {
+    // With Shift the keys that move the caret choose, as in any other field.
+    if ctrl || alt || shift && ["left", "right", "home", "end"].contains(&key) {
         return false;
     }
     let Some(writing) = app.with(|ai: &mut AiState, _| ai.writing) else { return false };
@@ -545,6 +556,17 @@ impl AiState {
         self.show(Some(reading.session));
         self.come_back();
         self.history_open = false;
+    }
+
+    /// Whether one of the panel's own boxes, `list`, has any way left to go: `down`, else up. None for one not its own.
+    pub fn goes(&self, list: &str, down: bool) -> Option<bool> {
+        Some(match list {
+            talk::SCROLL if down => !self.at_end.get(),
+            talk::SCROLL => matches!(self.place.get(), Some(Place::Row(row, into)) if (row, into) != (0, 0)),
+            directory::LIST => self.directory.list.goes(down),
+            directory::READING => self.directory.turns.goes(down),
+            _ => return None,
+        })
     }
 
     /// One of the panel's own boxes, `list`, moved by `pixels`; none for a box that is not its own.

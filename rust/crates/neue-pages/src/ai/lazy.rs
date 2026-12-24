@@ -22,11 +22,16 @@ impl Lazy {
         self.ended.set(false);
     }
 
+    /// Whether it has any way left to go: `down`, else up.
+    pub fn goes(&self, down: bool) -> bool {
+        if down { !self.ended.get() } else { self.place.get() != (0, 0) }
+    }
+
     /// Moved `pixels` down. Whether it was.
     pub fn scrolled(&self, pixels: f32) -> bool {
         let (at, into) = self.place.get();
         let by = pixels.round() as i32;
-        if by == 0 || (by > 0 && self.ended.get()) || (by < 0 && (at, into) == (0, 0)) {
+        if by == 0 || !self.goes(by > 0) {
             return false;
         }
         self.place.set((at, into.saturating_add(by)));

@@ -996,7 +996,8 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
+        let kept = closing.find("library::keep_standing(").expect("the deck Auto save owes is kept");
+        assert!(kept < closing.find("self.host.closing();").expect("and the rest"), "{closing}");
         assert!(closing.contains("operator.close();"));
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
