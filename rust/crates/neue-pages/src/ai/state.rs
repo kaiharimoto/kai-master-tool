@@ -13,6 +13,7 @@ use neue_core::ai::chat::{
     MODE_WRITE, Role, ToolUse,
 };
 use neue_core::ai::prompt::prompt_builder;
+use neue_core::ai::proposals::proposals::Proposal;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
@@ -24,6 +25,7 @@ use neue_store::secrets::Secrets;
 use super::cards::Names;
 use super::demo::Demo;
 use super::directory::{Directory, Listed};
+use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told};
@@ -133,6 +135,8 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 pub struct AiState {
     session: Option<AiSession>,
     rows: Rc<Vec<Entry>>,
+    /// Whether it holds proposals whose books were not looked in since it was put on screen.
+    pub(super) unsettled: bool,
     /// The message being written.
     pub(super) draft: Field,
     pub(super) writing: Option<Writing>,
@@ -140,6 +144,12 @@ pub struct AiState {
     pub(super) naming: Field,
     /// The pictures that go with the message.
     pub(super) attached: Vec<Attached>,
+    /// The pictures being made ready, and the conversation's own as they are drawn.
+    pub(super) pictures: Pictures,
+    /// The files of those drawn since they were last looked for.
+    pub(super) wanted: RefCell<Vec<String>>,
+    /// Whether pictures were put back in the box since that was last looked at.
+    pub(super) crowded: Cell<bool>,
     pub(super) queue: Queue,
     pub(super) live: Live,
     pub(super) asks: Option<Ask>,
@@ -254,13 +264,18 @@ impl AiState {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
     }
 
-    /// The proposal at `row` as the person decided it.
-    pub(super) fn decided(&mut self, row: usize, state: &str) {
-        let mut rows = self.rows.to_vec();
-        if let Some(Entry::Proposed(p)) = rows.get_mut(row) {
-            p.state = state.to_string();
-            self.rows = Rc::new(rows);
+    /// The proposals at these rows as they stand now.
+    pub(super) fn became_of(&mut self, now: Vec<(usize, Proposal)>) {
+        if now.is_empty() {
+            return;
         }
+        let mut rows = self.rows.to_vec();
+        for (row, p) in now {
+            if let Some(Entry::Proposed(was)) = rows.get_mut(row) {
+                **was = p;
+            }
+        }
+        self.rows = Rc::new(rows);
     }
 
     pub(super) fn rows(&self) -> &[Entry] {
@@ -308,6 +323,7 @@ impl AiState {
         self.counted.set(None);
         self.queued_turns = session.as_ref().map_or(0, queued_turns);
         self.rows = Rc::new(session.as_ref().map_or_else(Vec::new, rows::rows));
+        self.unsettled = self.rows.iter().any(|row| matches!(row, Entry::Proposed(_)));
         self.session = session;
     }
 
@@ -372,6 +388,11 @@ impl AiState {
             return;
         }
         app.with(|ai: &mut AiState, app| {
+            // Kotlin sends the words without it, and leaves it in the box.
+            if ai.pictures.preparing() {
+                app.note(super::pictures::READING);
+                return;
+            }
             if !ai.running() {
                 ai.send(app);
                 return;
@@ -404,8 +425,20 @@ impl AiState {
         self.problem = None;
         self.live.status = None;
         self.notice = None;
+        let kept = |of: &Attached| {
+            let root = app.folder.as_ref().ok_or("The picture could not be kept: this window has no folder.")?;
+            super::pictures::keep(root, &session.id, of)
+        };
+        let images = match self.attached.iter().map(kept).collect::<Result<Vec<Image>, String>>() {
+            Ok(images) => images,
+            // It stays in the box: a message without its picture says something else.
+            Err(why) => {
+                app.note(why);
+                return false;
+            }
+        };
         self.draft = Field::default();
-        let images = std::mem::take(&mut self.attached).into_iter().map(image).collect();
+        self.attached = Vec::new();
         let renamed = self.renamed.take().map(|name| {
             format!("The person renamed you: you are {name} from now on, whatever the instructions above call you.")
         });
@@ -484,15 +517,21 @@ impl AiState {
         }
         let (words, pictures) = apart(back);
         self.back_in_box(&words, "\n\n");
-        self.attached.extend(pictures);
+        self.attach_all(pictures);
         self.writing = Some(Writing::Box);
+    }
+
+    /// `pictures` beside the box's own, every one kept; past what one message takes, how many to take out is said.
+    fn attach_all(&mut self, pictures: Vec<Attached>) {
+        self.crowded.set(self.crowded.get() || !pictures.is_empty());
+        self.attached.extend(pictures);
     }
 
     /// A message waiting put back in the box to be changed (`editQueued`).
     pub(super) fn edit_queued(&mut self, id: u64) {
         let Some(message) = self.queue.off(id) else { return };
         self.back_in_box(&[message.text], "\n");
-        self.attached.extend(message.pictures);
+        self.attach_all(message.pictures);
         self.writing = Some(Writing::Box);
     }
 
@@ -594,7 +633,7 @@ impl AiState {
         let unsent = (std::mem::replace(&mut self.draft, kept.0), std::mem::replace(&mut self.attached, kept.1));
         if !sent {
             self.back_in_box(&[unsent.0.text().to_string()], "\n\n");
-            self.attached.extend(unsent.1);
+            self.attach_all(unsent.1);
         }
         if !self.running() {
             self.queue_to_box();
@@ -644,10 +683,6 @@ fn begun(connection: &str, at: i64) -> AiSession {
     session.connection = Some(connection.to_string());
     session.mode = MODE_CHAT.to_string();
     session
-}
-
-fn image(of: Attached) -> Image {
-    Image { file: of.file, mime: of.mime, width: of.size.0, height: of.size.1, data: None }
 }
 
 fn apart(messages: Vec<Message>) -> (Vec<String>, Vec<Attached>) {

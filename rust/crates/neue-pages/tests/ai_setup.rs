@@ -748,6 +748,23 @@ fn a_command_copied_is_the_one_that_says_so_and_a_terminal_that_will_not_open_is
     assert!(matches!(&s.w.asked()[..], [Ask::Browse(page)] if page.starts_with("https://")));
 }
 
+/// The path is typed by the person: one a terminal would read as more than a path is handed to none.
+#[test]
+fn a_path_that_is_a_command_opens_no_terminal() {
+    let mut s = Setup::desk();
+    s.to(PLAN, "Claude Code");
+    s.until("Check again");
+    s.write(1, "/opt/$(lamp)/claude");
+    s.fake.has(|m| m.program = Some("/opt/$(lamp)/claude".into()));
+    s.w.key("enter");
+    s.until("Found Claude Code");
+    s.press("Next");
+    s.until("Not signed in yet.");
+    s.fake.has(|m| m.asked = Vec::new());
+    s.press("Sign in");
+    assert!(s.asked().is_empty() && s.w.says("No terminal could be opened. Copy the command and run it in one."));
+}
+
 #[test]
 fn the_models_offered_are_the_ones_that_chat_and_one_is_recommended() {
     let mut s = Setup::desk();
@@ -844,6 +861,53 @@ fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_addr
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
     assert!(!secret_field(&s.w.hands.app));
+}
+
+#[test]
+fn the_picker_of_a_model_offers_what_the_provider_lists() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["gpt-5".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.finishes();
+    // Asked for with the connection's own key and at its provider's address, and what cannot talk is not offered.
+    let listed = ["gpt-5", "paper-lamp-3", "text-embedding-3-small"].map(String::from).to_vec();
+    s.fake.has(|m| {
+        m.asked.clear();
+        m.models = Some(Ok(listed));
+    });
+    hands::open_settings(&mut s.w.hands.app);
+    s.until("Model \u{b7} OpenAI \u{b7} 2 offered");
+    assert_eq!(s.asked(), [format!("models openai {KEY} https://api.openai.com/v1")]);
+    s.nowhere(KEY);
+    s.w.click("ai:quick:model");
+    s.press("paper-lamp-3");
+    let model = |s: &Setup| s.w.hands.app.settings().ai.connection().expect("one").model.clone();
+    assert_eq!(model(&s), "paper-lamp-3");
+    s.w.settled();
+    assert_eq!(s.asked().len(), 1, "it is asked once for each connection shown");
+    s.w.key("escape");
+    // One that cannot be read leaves what the app knows, and says nothing of the key.
+    s.fake.has(|m| m.models = Some(Err(format!("no: {KEY}"))));
+    hands::open_settings(&mut s.w.hands.app);
+    let presets = neue_core::ai::providers::providers::by_id(Some("openai")).expect("it").preset_models.len();
+    let words = if presets > 0 {
+        format!("Model \u{b7} OpenAI \u{b7} {presets} offered")
+    } else {
+        "Model \u{b7} OpenAI".into()
+    };
+    s.until(&words);
+    s.nowhere(KEY);
+    // A key is never sent in the clear because a dialog was opened.
+    s.w.key("escape");
+    s.fake.has(|m| m.asked.clear());
+    s.w.hands.app.update_settings(|own| own.ai.connections[0].base_url = Some("http://lamps.example.com/v1".into()));
+    hands::open_settings(&mut s.w.hands.app);
+    s.w.settled();
+    assert!(s.asked().is_empty() && !s.w.mentions("asking OpenAI"));
 }
 
 #[test]

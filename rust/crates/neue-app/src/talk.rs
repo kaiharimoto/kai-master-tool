@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_ai::anthropic::AnthropicBackend;
+use neue_ai::asking;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_ai::talk::{self, Desk, Talk, Talker, Work};
 use neue_ai::talks::Talks;
@@ -199,7 +200,7 @@ fn model(connection: &AiConnection, secrets: &Secrets, stop: &Stop) -> Result<Bo
                 let host = unreachable::host(base);
                 return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
             }
-            let endpoint = machine::endpoint(provider, key.as_deref().unwrap_or_default(), base);
+            let endpoint = asking::endpoint(provider, key.as_deref().unwrap_or_default(), base);
             let backend = OpenAiBackend::new(endpoint, stop.clone(), Box::new(now));
             Ok(Box::new(WithheldBackend::new(backend, held)))
         }

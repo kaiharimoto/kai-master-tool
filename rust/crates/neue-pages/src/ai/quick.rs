@@ -13,6 +13,7 @@ use neue_kit::press::Press;
 use neue_kit::text::Caret;
 
 use super::context::{form, labelled};
+use super::offered::Offered;
 use super::video_key::{self, VideoKey};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
@@ -142,6 +143,7 @@ pub(super) struct Quick {
     on: (String, String),
     writing: Option<Writing>,
     video: VideoKey,
+    offered: Offered,
 }
 
 impl Quick {
@@ -156,6 +158,7 @@ impl Quick {
             window,
             writing: None,
             video: VideoKey::default(),
+            offered: Offered::default(),
         }
     }
 
@@ -234,14 +237,18 @@ impl Quick {
 /// is typed is `field`'s.
 pub(super) fn picker(
     kit: &Kit,
-    (connection, provider): (&AiConnection, &Provider),
+    (connection, provider, live): (&AiConnection, &Provider, &Offered),
     label: &str,
     typed: &str,
     field: Node,
 ) -> Node {
-    let offered = provider.preset_models.iter().filter(|model| !kotlin::is_blank(model)).count();
-    let how_many = if offered > 0 { format!(" \u{b7} {offered} offered") } else { String::new() };
-    let mut rows = vec![kit.label(&format!("{label} \u{b7} {}{how_many}", provider.label), false)];
+    let offered = live.models(provider).len();
+    let of = match offered {
+        _ if live.asking() => format!("asking {}\u{2026}", provider.label),
+        0 => provider.label.to_string(),
+        _ => format!("{} \u{b7} {offered} offered", provider.label),
+    };
+    let mut rows = vec![kit.label(&format!("{label} \u{b7} {of}"), false)];
     if offered > 0 {
         let now = model_names::label(&connection.model, &connection.provider);
         let press = Press::labelled(MODEL, "model");
@@ -346,7 +353,7 @@ impl Dialog for Quick {
         if let Some((connection, provider)) = connection.zip(provider) {
             let (said, caret) = parts::written(self.writing.as_ref(), TYPED, &self.typed);
             let field = typed_id(kit, said, caret);
-            parts.push(picker(kit, (connection, provider), "Model", &self.typed, field));
+            parts.push(picker(kit, (connection, provider, &self.offered), "Model", &self.typed, field));
             if !matches!(provider.wire, Wire::ClaudeCli | Wire::CodexCli) {
                 let local = provider.kind == ConnectKind::Local;
                 let guessed = context_windows::of(&connection.provider, &connection.model, local);
@@ -393,7 +400,7 @@ impl Dialog for Quick {
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {
         match name {
             CONNECTION => app.menu = Some(connections(app, drawn.under_choice(CONNECTION), |c| called(c).to_string())),
-            MODEL => app.menu = models(app, drawn.under_choice(MODEL)),
+            MODEL => app.menu = models(app, &self.offered, drawn.under_choice(MODEL)),
             _ => return self.chose(app, name),
         }
         After::Stays
@@ -473,7 +480,7 @@ impl Dialog for Quick {
         if kept && self.secret() {
             self.writing = None;
         }
-        changed || heard
+        self.offered.lives(app) || changed || heard
     }
 }
 
@@ -490,11 +497,10 @@ pub(super) fn connections(app: &App, at: (f32, f32), says: impl Fn(&AiConnection
 }
 
 /// The provider's models, its default first, and the one in use where it is none of them.
-pub(super) fn models(app: &App, at: (f32, f32)) -> Option<Menu> {
+pub(super) fn models(app: &App, live: &Offered, at: (f32, f32)) -> Option<Menu> {
     let connection = app.settings().ai.connection()?;
     let provider = providers::by_id(Some(&connection.provider))?;
-    let offered = provider.preset_models.iter().copied().filter(|model| !kotlin::is_blank(model));
-    let mut all: Vec<String> = std::iter::once("").chain(offered).map(str::to_string).collect();
+    let mut all: Vec<String> = std::iter::once(String::new()).chain(live.models(provider)).collect();
     if !kotlin::is_blank(&connection.model) && !all.contains(&connection.model) {
         all.push(connection.model.clone());
     }

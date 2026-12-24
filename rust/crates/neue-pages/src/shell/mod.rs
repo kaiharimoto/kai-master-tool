@@ -9,6 +9,7 @@ mod ambient;
 mod app;
 mod asked;
 mod bar;
+pub mod choosing;
 mod commands;
 mod dialog;
 mod editing;
@@ -435,6 +436,8 @@ impl Shell {
             Input::Left => self.left(app, drawn, time),
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
+            // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
+            Input::Key("c", true, false, false) if !app.covered() && choosing::copy(app) => Outcome::done(),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
             Input::LetGo(key) => self.let_go(app, key),
             Input::Chosen(action) => self.chosen(app, drawn, action, time),

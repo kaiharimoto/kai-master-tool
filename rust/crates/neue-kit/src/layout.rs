@@ -9,6 +9,7 @@ use std::rc::Rc;
 use skia_safe::textlayout::Paragraph;
 use skia_safe::{Canvas, ClipOp, Color, Picture, PictureRecorder};
 
+use crate::choosing::Choosing;
 use crate::grounds::{Ground, Tile};
 use crate::press::Press;
 use crate::reader::Is;
@@ -263,6 +264,8 @@ pub enum Modifier {
     /// `cursorPointer(…).muClickable(…)`: something to press, or in the way of a press. What shows no words of its own is
     /// read as its name.
     Press(Press),
+    /// `SelectionContainer`: the words inside may be chosen, and some of them are.
+    Chosen(Choosing),
 }
 
 /// How much of a box is seen, as it is painted ([`Modifier::Fade`]).
@@ -738,6 +741,8 @@ pub struct Placed {
     pub scrolled: Option<(i32, i32)>,
     /// What a press on it is.
     pub press: Option<Press>,
+    /// The words inside may be chosen.
+    pub(crate) choosing: Option<Choosing>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -887,6 +892,7 @@ impl Placed {
             over: None,
             scrolled: None,
             press: None,
+            choosing: None,
             children: Vec::new(),
         }
     }
@@ -1436,6 +1442,11 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         }
         Modifier::Named(name) => wrapped(node, rest, constraints, |p| p.name = Some(name.clone())),
         Modifier::Ground(ground) => wrapped(node, rest, constraints, |p| p.ground = Some(*ground)),
+        Modifier::Chosen(of) => {
+            let mut inner = wrapped(node, rest, constraints, |p| p.choosing = Some(of.clone()));
+            inner.mark_chosen(of);
+            inner
+        }
         Modifier::Clip => wrapped(node, rest, constraints, |p| p.clip = true),
         Modifier::ScrollClip(out) => wrapped(node, rest, constraints, |p| {
             p.clip = true;

@@ -107,7 +107,7 @@ fn the_message_is_chosen_copied_and_pasted_into_and_nothing_is_sent() {
     let copied = asked.iter().any(|ask| matches!(ask, Ask::Copy { text, .. } if text == "herd"));
     assert!(copied, "{} asked", asked.len());
     chord(&mut w, "v", true, false);
-    assert!(matches!(w.hands.app.asked.pop(), Some(Ask::PasteWords)));
+    assert!(matches!(w.hands.app.asked.pop(), Some(Ask::PasteForAi)));
     for part in pasting("one\ntwo", true) {
         w.hands.dispatch(part.input_with(true));
     }

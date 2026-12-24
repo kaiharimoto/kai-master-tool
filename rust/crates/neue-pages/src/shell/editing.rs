@@ -13,7 +13,7 @@ use crate::menus::Ask;
 use neue_kit::text::Caret;
 
 /// How long after a press another on the same field is a double-click (`ViewConfiguration.doubleTapTimeoutMillis`).
-const DOUBLE_MS: i64 = 300;
+pub(super) const DOUBLE_MS: i64 = 300;
 
 /// A press in a field.
 #[derive(Debug, Clone, PartialEq)]
@@ -196,7 +196,8 @@ impl Shell {
             }
             // The Builder's search has no caret to move, and is pasted into all the same.
             "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
-                app.asked.push(Ask::PasteWords);
+                let ai = crate::ai::hands::in_the_box(app) && !app.covered();
+                app.asked.push(if ai { Ask::PasteForAi } else { Ask::PasteWords });
                 Outcome::done()
             }),
             "z" | "y" if ctrl && !(name == "y" && (mac || shift)) => {

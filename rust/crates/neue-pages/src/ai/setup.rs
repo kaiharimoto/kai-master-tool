@@ -397,7 +397,8 @@ pub fn secret_name(connection: &str) -> String {
     format!("connection:{connection}")
 }
 
-fn secret(secrets: Option<&Secrets>, of: &AiConnection) -> Option<String> {
+/// The key `of` is kept with.
+pub(super) fn secret(secrets: Option<&Secrets>, of: &AiConnection) -> Option<String> {
     secrets?.get(&secret_name(&of.id)).filter(|key| !kotlin::is_blank(key))
 }
 
@@ -833,8 +834,12 @@ fn copy(app: &mut App, at: usize) {
     app.with(|ai: &mut AiState, _| ai.wizard.copied = Some(at));
 }
 
-fn quoted(path: &str) -> String {
-    if path.contains(' ') { format!("\"{path}\"") } else { path.to_string() }
+/// A path as a command names it; none for one a terminal could read as more than a path, which the person types.
+fn quoted(path: &str) -> Option<String> {
+    if path.contains(['"', '\'', '`', '$', '%', '&', '|', ';', '<', '>', '^', '!', '\n', '\r']) {
+        return None;
+    }
+    Some(if path.contains(' ') { format!("\"{path}\"") } else { path.to_string() })
 }
 
 /// A terminal opened with the step's command: the install, or the sign-in by where the program was found.
@@ -843,10 +848,10 @@ fn terminal(app: &mut App) {
         let Some(command) = commands(ai, app).into_iter().next() else { return };
         let w = &ai.wizard;
         let command = match (w.at(), w.provider.and_then(|p| p.program), &w.program) {
-            (SetupStep::SignIn, Some(own), Some(at)) => command.replacen(own, &quoted(at), 1),
-            _ => command,
+            (SetupStep::SignIn, Some(own), Some(at)) => quoted(at).map(|at| command.replacen(own, &at, 1)),
+            _ => Some(command),
         };
-        let opened = ai.ways.as_ref().is_some_and(|ways| ways.open_terminal(&command));
+        let opened = command.is_some_and(|c| ai.ways.as_ref().is_some_and(|ways| ways.open_terminal(&c)));
         if !opened {
             ai.wizard.message = Some("No terminal could be opened. Copy the command and run it in one.".to_string());
         }

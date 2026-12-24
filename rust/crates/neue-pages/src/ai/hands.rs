@@ -3,7 +3,6 @@
 
 use neue_core::ai::chat::Role;
 use neue_core::ai::memory::ai_memory::MemoryKind;
-use neue_core::ai::proposals::proposals::DECLINED;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
 use neue_core::model::card::CardId;
@@ -17,6 +16,8 @@ use super::directory::{self, Read, Scope, Shown};
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
 use super::panel;
+use super::pictures;
+use super::proposed;
 use super::quick::Quick;
 use super::rows::Entry;
 use super::run::{Answer, Asked};
@@ -27,6 +28,7 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::voice::Voice;
+use crate::menus::Ask;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
 
@@ -335,7 +337,13 @@ pub fn settle(app: &mut App) -> bool {
     if open(app) && app.held::<Studies>().is_none() {
         app.with(|_: &mut Studies, _| ());
     }
-    false
+    let stand = proposed::settle(app);
+    pictures::settle(app) || stand
+}
+
+/// Whether the conversation is on show and can be written to: the panel's open on it, and nothing else is in its place.
+pub fn talking(app: &App) -> bool {
+    open(app) && app.held::<AiState>().is_none_or(|ai| !ai.wizard_open && !ai.history_open && !ai.groups_shown)
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
@@ -344,7 +352,8 @@ pub fn hear(app: &mut App) -> bool {
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
     let courses = Studies::hear(app);
-    campaigns || lab || run || courses
+    let pictures = pictures::hear(app);
+    campaigns || lab || run || courses || pictures
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -549,7 +558,7 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         });
         choose_row(app, at);
     } else if let Some(at) = number(talk::DECLINE) {
-        decline(app, at);
+        proposed::decline(app, at);
     } else if let Some(at) = number(talk::NOT_NOW) {
         app.with(|ai: &mut AiState, _| {
             if let Some(Entry::Request(offer)) = ai.rows().get(at) {
@@ -582,10 +591,6 @@ fn fold(app: &mut App, at: &str) {
     });
 }
 
-fn decline(app: &mut App, at: usize) {
-    app.with(|ai: &mut AiState, _| ai.decided(at, DECLINED));
-}
-
 fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
     match name {
         BADGE => toggle(app),
@@ -609,6 +614,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SEMINAR => seminar::start::open(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
+        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
+        panel::PHOTO => app.asked.push(Ask::TakePhoto),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
         talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
@@ -636,7 +643,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if demo::chose(app, name) || course::strip::chose(app, name) => {}
+        _ if pictures::chose(app, name) || demo::chose(app, name) || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);
@@ -662,7 +669,6 @@ fn delete(ai: &mut AiState, app: &mut App) {
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
         panel::FINISH => "Fine Tuning",
-        panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
         _ => return None,
