@@ -376,7 +376,7 @@ fn a_deck_whose_payload_does_not_read_is_named() {
         for of in named {
             let other = neue_store::decks::Unread { text: "another".into(), ..of.clone() };
             neue_store::decks::let_go(&library, &other).expect("written");
-            assert_eq!(neue_store::decks::unread(&library).expect("read"), [of.clone()]);
+            assert_eq!(neue_store::decks::unread(&library).expect("read"), std::slice::from_ref(&of));
             neue_store::decks::let_go(&library, &of).expect("written");
             assert_eq!(neue_store::decks::unread(&library).expect("read"), []);
         }
