@@ -281,7 +281,7 @@ fn start(what: &Run<'_>) -> std::io::Result<Child> {
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use neue_core::duel::mapper::train::trainer::Found;
 
@@ -317,5 +317,19 @@ mod tests {
         };
         assert_eq!(runs(false), ["began", "finished"]);
         assert_eq!(runs(true), ["began", "stopped"]);
+    }
+
+    #[test]
+    fn one_that_goes_on_past_its_time_is_ended() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let script = dir.path().join("sleeps.sh");
+        std::fs::write(&script, "sleep 20\n").expect("written");
+        let python = Found { command: vec!["sh".into()], version: String::new() };
+        let (args, begun) = ([script.to_str().expect("a name")], Instant::now());
+        let most = Duration::from_millis(300);
+        let run = Run { python: &python, dir: None, args: &args, most, stop_file: None, stop: &|| false };
+        let ended = Arc::new(Running::default()).run(&run, &mut |_| ());
+        assert!(ended.code.is_none() && ended.tail().starts_with("Stopped: past"), "{}", ended.tail());
+        assert!(begun.elapsed() < Duration::from_secs(10));
     }
 }

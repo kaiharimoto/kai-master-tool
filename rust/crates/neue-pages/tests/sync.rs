@@ -265,11 +265,25 @@ impl Device {
         panic!("it never ends");
     }
 
+    /// Whether the window's look begins a sync, held where it opens its place so that it is seen under way.
+    fn begins(&mut self) -> bool {
+        self.held.store(true, Ordering::SeqCst);
+        sync::follow(self.app());
+        let begun = sync::running(self.app());
+        self.held.store(false, Ordering::SeqCst);
+        begun
+    }
+
     fn folder(&mut self, folder: &Path) {
         self.app().waker.take();
         sync::folder_chosen(self.app(), folder.to_str().expect("its name"));
         self.rest();
-        assert!(self.app().waker.take(), "what a thread says wakes the window");
+        // It is woken just after it is told, which a window that looks all the time may hear first.
+        let until = Instant::now() + Duration::from_secs(10);
+        while !self.app().waker.take() {
+            assert!(Instant::now() < until, "what a thread says wakes the window");
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     fn status(&mut self) -> String {
@@ -317,9 +331,11 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     assert!(!sync::running(phone.app()), "it settles first");
     assert!(sync::wait(phone.app()).expect("due") <= Duration::from_millis(500));
     later(600);
+    phone.held.store(true, Ordering::SeqCst);
     sync::follow(phone.app());
     assert!(sync::running(phone.app()));
     assert_eq!(phone.status(), "Syncing\u{2026}");
+    phone.held.store(false, Ordering::SeqCst);
     phone.rest();
     // The desk hears of it when it next looks, and not before.
     later(100_000);
@@ -344,8 +360,7 @@ fn what_is_saved_as_the_app_opens_goes_too() {
     desk.window.keep("d1", "Lantern Parade", &[0], None);
     desk.rest();
     later(1_600);
-    sync::follow(desk.app());
-    assert!(sync::running(desk.app()));
+    assert!(desk.begins());
     desk.rest();
 }
 
@@ -366,8 +381,10 @@ fn a_setting_that_does_not_travel_sends_nothing() {
         sync::follow(app);
         sync::running(app)
     };
+    desk.held.store(true, Ordering::SeqCst);
     assert!(!keep(desk.app(), |settings| settings.pool_width += 40.0), "a pane made wider is this device's own");
     assert!(keep(desk.app(), |settings| settings.auto_save_on = !settings.auto_save_on), "a setting that travels goes");
+    desk.held.store(false, Ordering::SeqCst);
     desk.rest();
 }
 
@@ -594,8 +611,7 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     );
     // Open in the reader it is looked at at once and every ten seconds, and what is written in it goes as it closes.
     let runs = |device: &mut Device| {
-        sync::follow(device.app());
-        let runs = sync::running(device.app());
+        let runs = device.begins();
         device.rest();
         runs
     };
@@ -970,8 +986,10 @@ fn a_folder_is_chosen_from_its_settings_and_let_go_of() {
     assert!(!desk.app().settings().sync.auto);
     desk.window.click("settings:sync:auto:on");
     assert!(desk.app().settings().sync.auto);
+    desk.held.store(true, Ordering::SeqCst);
     desk.window.click("settings:sync:now");
     assert!(sync::running(desk.app()));
+    desk.held.store(false, Ordering::SeqCst);
     desk.seen();
     desk.place(0);
     assert!(desk.app().settings().sync.service == sync::OFF && !desk.window.has("settings:sync:now"));
