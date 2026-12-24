@@ -37,9 +37,9 @@ fn undo(w: &mut Window, words: &str) {
     let said = w.hands.page.readings();
     let at = said.iter().find(|r| r.value == words).unwrap_or_else(|| panic!("no {words}: {:?}", w.said())).exact;
     let presses = w.hands.page.presses();
-    let of = presses.iter().filter(|(press, _)| press.name.starts_with("ai:review:undo:"));
-    let beside = of.filter(|(_, r)| r[1] < at[3] && r[3] > at[1]).map(|(press, _)| press.name.clone());
-    let name = beside.last().unwrap_or_else(|| panic!("nothing undoes {words}"));
+    let of = presses.iter().rev().filter(|(press, _)| press.name.starts_with("ai:review:undo:"));
+    let mut beside = of.filter(|(_, r)| r[1] < at[3] && r[3] > at[1]).map(|(press, _)| press.name.clone());
+    let name = beside.next().unwrap_or_else(|| panic!("nothing undoes {words}"));
     w.click(&name);
     w.settled();
 }
@@ -123,9 +123,12 @@ fn what_it_learned_is_kept_or_undone_an_entry_at_a_time() {
     assert!(ai(&w).session().is_none_or(|s| s.mode == MODE_CHAT));
 }
 
+/// A way out of an interview.
+type Way = (&'static str, fn(&mut Window));
+
 #[test]
 fn however_an_interview_is_left_what_it_learned_is_put_before_the_person() {
-    let ways: [(&str, fn(&mut Window)); 3] = [
+    let ways: [Way; 3] = [
         ("a new conversation", |w| hands::new_chat(&mut w.hands.app)),
         ("another from the history", |w| common::ai::show(w, common::ai::long(1))),
         ("another interview", |w| {
