@@ -680,11 +680,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     backups::opened(app);
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
-    if let Some(root) = app.folder.clone() {
-        let secrets = Secrets::new(root.clone(), None);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
         // Nothing goes to the person's site but by their own click.
-        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets);
+        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
     start::offer(app, false);
     updates::check(app, false);

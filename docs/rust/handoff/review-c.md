@@ -14,8 +14,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.10b** (`release-prep/installs` to `8f74f7993`): read, its six findings mended, merged. Mended here: a link in a synced
   folder was told as deleted. The record is in [R7](../R7.md). The Kotlin mends of B643 come with it, `c94041bb` and `d99f557d`
   on top of it: reviewer B read the second, and I passed the first wrongly. CI has still to run `:neue` and compile `Places.java`.
-  The lead's base `f0505c472` is merged on `review/c` (`15b51082d`), the reader joined to sync and the site; clippy is clean, and
-  every test with the parity set runs on it. No whole gate has passed on R7.10b yet (Maven refused two with 429: fetch with
+  The lead's base `f0505c472` is merged on `review/c`, the reader joined to sync and the site. Every test and
+  the parity set passed there but four laws, which were mended and passed by themselves. No whole gate has passed on R7.10b yet (Maven refused two with 429: fetch with
   `:core:jvmTest` on one worker and pauses first).
 - **Whoever joins the Mapper, the effects and the goldfish (R7.5) to sync**: `neue-pages/src/kept_pages.rs` has to tell their
   holders what a sync or a restore brought, as `SyncCenter.kt:321-329` does. Present's page and the ladder the same.
