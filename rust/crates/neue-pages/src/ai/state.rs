@@ -12,7 +12,6 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC,
     MODE_WRITE, Role, ToolUse,
 };
-use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
 use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
@@ -37,7 +36,7 @@ use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
-use crate::tools::Host;
+use crate::tools::{Calls, Host, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -208,6 +207,8 @@ pub struct AiState {
     pub(super) compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
+    /// The way from the run under way to the tools.
+    calls: Option<Calls>,
     /// How many turns that hold queued words the conversation had when it was last told.
     queued_turns: usize,
     follow: Follow,
@@ -468,11 +469,9 @@ impl AiState {
             self.draft = Field::default();
             self.attached = Vec::new();
         }
-        let renamed = self.renamed.take().map(|name| {
-            format!("The person renamed you: you are {name} from now on, whatever the instructions above call you.")
-        });
-        let context = renamed.map(|line| prompt_builder::context(&[line], None, None, false));
-        let mut turn = ChatTurn::user(&words, context.as_deref(), at, images);
+        let renamed = self.renamed.take();
+        let context = told::message(app, &mut session, &connection, &words, renamed.as_deref());
+        let mut turn = ChatTurn::user(&words, Some(&context), at, images);
         turn.by = by.to_string();
         session.turns.push(turn);
         session.updated_at = at;
@@ -494,11 +493,13 @@ impl AiState {
             host.talk.session = Some(session.clone());
             host.talk.run_connection = Some(connection.clone());
             host.talk.own_loop = own_loop;
-            (host.tools(app).into_iter().cloned().collect(), host.calls())
+            (host.tools(app).into_iter().cloned().collect(), host.calls().of_a_run())
         });
         self.does = (work.clone(), session.summarized);
         let (prefs, waker) = (app.settings().ai.clone(), app.waker.clone());
-        let with = Begin { session, connection, prefs, work, tools, calls, inbox, waker };
+        let (strength, names) = (app.settings().duel.ai_strength.clone(), told::names(app));
+        let its_calls = calls.clone();
+        let with = Begin { session, connection, prefs, strength, names, work, tools, calls, inbox, waker };
         let begun = match &mut self.run {
             Some(run) => run.begin(with),
             None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
@@ -507,6 +508,7 @@ impl AiState {
             Ok(()) => {
                 self.queue.reads(true);
                 self.answering = Some(id);
+                self.calls = Some(its_calls);
             }
             Err(message) => self.problem = Some(Problem { message, auth: self.run.is_some() }),
         }
@@ -525,6 +527,9 @@ impl AiState {
 
     /// Everything of a run that is only the run's, gone.
     fn over(&mut self) {
+        if let Some(calls) = self.calls.take() {
+            calls.ends();
+        }
         self.live = Live::default();
         self.close_question();
     }

@@ -33,6 +33,8 @@ mod shown;
 mod soak;
 mod system;
 mod talk;
+#[cfg(test)]
+mod tools_tests;
 mod ways;
 mod zone;
 

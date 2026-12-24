@@ -23,6 +23,10 @@ pub struct Begin {
     pub connection: AiConnection,
     /// The settings as they stand now: how hard it thinks, what it may do, whether it may read the web.
     pub prefs: AiPrefs,
+    /// How strong it plays at the duel's table (`DuelPrefs.aiStrength`).
+    pub strength: String,
+    /// What is in view, by name: of its own notes, those about it are the first its instructions hold.
+    pub names: Vec<String>,
     /// What it is to do.
     pub work: Work,
     /// Every tool there is here; which are offered is the run's to work out.
