@@ -246,7 +246,7 @@ jobs:
           "$tools/aapt2" dump badging "$apk" > badging.txt
           grep -q "^package: name='com.kaiharimoto.mastertool' versionCode='$code' versionName='$VERSION'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          "$tools/apksigner" verify --print-certs "$apk" | grep -q 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c'
+          "$tools/apksigner" verify --print-certs "$apk" | grep 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c' > /dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: package-android
