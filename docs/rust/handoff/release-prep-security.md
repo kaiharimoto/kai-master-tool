@@ -42,6 +42,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   | B621, B536 | `4a916a78d`, `4a1f42808`, `1e659fce2` | Critic A |
   | B81, B528 to B533, B535 | `76ae3da59`, `cffa1a1c7`, `4b03458a0`, `4767850be`, `22237b55c`, `cca6c4c32`, `3d7115195`, `f605df4e4` | Critic A |
   | B521, B318 | `52f57b6f7`, `c4a161be5` | Reviewer B |
+  | hunt/platform's follow-up to B536; hunt/ai's B428, B429 and one more | `61e9a2288`; `cf1ee2fce`, `d471655c7`, `d45d13aae` | Reviewer B, by reading |
   | B665 | `5bbd0f53e`, `173a977bd` | Reviewer B, by reading |
   | hunt/ai's seven, with B422 to B425, B631, B632 and B645 | `c39844013`, `8743abd9f`, `bce1470d0`, `881d5130a`, `bc23615be`, `116cec60b`, `f3bcb937c`, `894218336`, `9f4ff9ec5`, `5790bf521`, `4003b803a`, `c66d1c014` | Critic A; the Rust halves reviewer B |
 
@@ -51,12 +52,11 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **For whoever merges `3282cbdd4`**: add `outside` to `xtask/src/stores.txt`, under `world/*/`, on the line of
   `neue/world/Worlds.kt`, in the same merge; that file is on `review/c`, and its check refuses the name before then.
 - **The operator**: `4fb99b8fb`, passed by critic A, and `009bd0b58`, which critic A has still to read. For a later patch: `OperatorDigest`
-  and `DecisionLog` go by the same rule before they cut; `desk_runs` reads the crews' logs once; and `RemoteServer.revoke` takes
-  its list of connections as `close` now does.
-- **Frozen at `009bd0b58`** for `build-app.yml` and `android-smoke.yml`, which the lead starts once 1.3.2 is out. No real phone has
+  and `DecisionLog` go by the same rule before they cut; `desk_runs` reads the crews' logs once.
+- **Frozen at `92a7709e9`** for `build-app.yml` and `android-smoke.yml`, which the lead starts once 1.3.2 is out. No real phone has
   been tried. All 334 lanes agree with Kotlin; the gate's own self-checks and clippy were not finished here, so `rust.yml` says those.
 - **Release notes**: `docs/releases/neue-1.3.3.md` and `docs/releases/v1.5.9.md`, read by the lead.
-- **Not on it**: hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
+- **Not on it**: hunt/ai's `8ddda37c3` and `c92200706` (B426, B427), which reviewer B asks to wait. hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
   passed them. B523 (`2b7d128fd`), which nobody has passed for this patch.
 - B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
 - **Next.** Planted keys on Windows, a Mac and Android, once Rust keeps keys. The Kotlin libraries against their advisories.
