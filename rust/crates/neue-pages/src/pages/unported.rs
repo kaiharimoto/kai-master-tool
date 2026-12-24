@@ -75,9 +75,6 @@ fn rows(page: PageId, touch: bool) -> Vec<Command> {
             ]);
             rows
         }
-        PageId::World => {
-            vec![missing("New world"), missing("Goldfish: how often the open deck reaches an end board")]
-        }
         PageId::Duel => vec![
             Command::new("Duel", "Duel Companion \u{b7} life points, timer and cards", |app: &mut App| {
                 app.asked.push(Ask::Companion);

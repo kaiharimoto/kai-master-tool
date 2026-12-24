@@ -44,8 +44,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /*
  * R6.7a's third lanes: Test scores. `ai-eval`: answers graded and runs kept. `ai-eval-sets`: the built-in sets, the drawn
@@ -245,10 +243,7 @@ internal object ParityEval {
             val a = AdvisorTrial.read(AdvisorTrial.Arm("a", both.first, dollars[0], asked), AdvisorTrial.Arm("b", both.second, dollars[1]))
             val c = CrewTrial.read(CrewTrial.Arm("a", both.first, dollars[0], 5, asked, over), CrewTrial.Arm("b", both.second, dollars[1], 5, 0, overB))
             add(case("two arms $i", "read", "first" to steps(both.first.map { listOf(it.id, it.firstPass) }), "second" to steps(both.second.map { listOf(it.id, it.firstPass) }), "dollars" to words(dollars.map { it ?: "-" }), "asked" to words(listOf(asked, over, overB)),
-                expect = words(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words()).let { said ->
-                    // The chance is a logarithm's: held near, and its words exact.
-                    JsonArray(said + buildJsonObject { put("near", "%016x".format(a.p.toRawBits())) })
-                }))
+                expect = nearly(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, ParityWorldPages.near(a.p), a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words())))
         }
         val spent = listOf(0L, 119_999, 120_000, 120_001, 1_234_567)
         val o = ItemOutcome("i", 2, 3, true, "\ud835\udd52".repeat(90), "a", 9)

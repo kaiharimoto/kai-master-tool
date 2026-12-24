@@ -2,15 +2,19 @@
 //! that matters, so the next launch can tell a run that ended as a program should from one that did not. A log that stops
 //! with no "closed" was ended from outside, or crashed.
 //!
-//! Plain text, the app's own words, never a deck, a key or anything a page said: it is written to be sent.
+//! Plain text, the app's own words, never a deck, a key or anything a page said: it is written to be sent. What reads as
+//! a key or a login is left out of a line as it is written ([`key_scrub`]).
 //!
-//! Where it is not Kotlin's: a stamp is UTC's, as the crash journal's is ([`crate::crash`]), and there is no line a
-//! minute, since nothing this preview does runs long enough to need one; the memory and the hours come with R8.
+//! Where it is not Kotlin's: a stamp is UTC's, as the crash journal's is ([`crate::crash`]); and this computer's folders are
+//! taken out of a line as it is written, where Kotlin takes them out only of the file that is sent. So is whatever stands in
+//! quotes ([`unquoted`]). What is written every minute is [`crate::health`]'s.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::crash::crash_entry::crash_journal::{self, LastRun};
+use neue_core::files::key_scrub;
+use neue_core::files::path_scrub::PathScrub;
 use neue_core::kotlin;
 use neue_pages::library::civil;
 use neue_profile::DataRoot;
@@ -24,8 +28,35 @@ const LIMIT: u64 = 2 * 1024 * 1024;
 /// The most of one line, in UTF-16 units (`event`).
 const LINE: usize = 600;
 
+/// `words` with nothing left between double quotes. Rust says what went wrong with the very text it went wrong on, a deck's
+/// name or a message, and always in quotes: an error's `Debug`, an `expect`, both sides of an `assert_eq`. A quote that is
+/// never closed takes the rest with it.
+pub fn unquoted(words: &str) -> String {
+    let mut out = String::with_capacity(words.len());
+    let mut chars = words.chars();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c != '"' {
+            continue;
+        }
+        let mut held = false;
+        loop {
+            match chars.next() {
+                // What a backslash stands before is still inside, a quote too.
+                Some('\\') => _ = chars.next(),
+                Some('"') => break,
+                Some(_) => {}
+                None => return out + "\u{2026}",
+            }
+            held = true;
+        }
+        out.push_str(if held { "\u{2026}\"" } else { "\"" });
+    }
+    out
+}
+
 /// Now, in epoch milliseconds.
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -71,6 +102,8 @@ pub struct Log {
     pub session: String,
     /// The run before this one as its log told it, read before this one wrote a line.
     pub previous: Option<LastRun>,
+    /// This computer's folders, taken out of every line.
+    scrub: Arc<PathScrub>,
     /// One line at a time.
     writing: Arc<Mutex<()>>,
 }
@@ -82,20 +115,20 @@ impl Log {
         let last = |name: &str| read(name).and_then(|text| crash_journal::last_run(&text));
         let previous = last(FILE).or_else(|| last(BEFORE));
         let at = now();
-        let log = Log { root, session: stamp(at), previous, writing: Arc::default() };
+        let scrub = Arc::new(neue_store::diagnostics::scrub(&root));
+        let log = Log { root, session: stamp(at), previous, scrub, writing: Arc::default() };
         log.write(at, &format!("started \u{b7} {about}"));
         log
     }
 
-    /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
-    pub fn event(&self, words: &str) {
-        let line: Vec<u16> = words.replace('\n', " ").encode_utf16().take(LINE).collect();
-        self.write(now(), &String::from_utf16_lossy(&line));
+    /// The folder it is kept in.
+    pub(crate) fn root(&self) -> Arc<DataRoot> {
+        Arc::clone(&self.root)
     }
 
-    /// The app closed as a program should.
-    pub fn closed(&self) {
-        self.event("closed");
+    /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
+    pub fn event(&self, words: &str) {
+        self.write(now(), &key_scrub::line(&self.scrub.scrub(&unquoted(words)), LINE));
     }
 
     /// The log's last lines, as many as a crash's entry keeps.
@@ -159,7 +192,7 @@ mod tests {
         let first = Log::started(root.clone(), "Neue (Rust preview) 0.0.1");
         assert_eq!(first.previous, None, "nothing ran before");
         first.event("the card pool: 3 cards\nand no more");
-        first.closed();
+        first.event("closed");
         let second = Log::started(root.clone(), "Neue (Rust preview) 0.0.1");
         let last = second.previous.clone().expect("a run");
         assert!(last.closed);
@@ -186,6 +219,18 @@ mod tests {
     }
 
     #[test]
+    fn a_line_is_kept_without_what_reads_as_a_key() {
+        let (_dir, root) = root();
+        let log = Log::started(root, "one");
+        log.event("no answer from https://page.example/a?key=madeup0123456789&x=1\nJSON input: {\"a\": \"made up\"}");
+        let said = log.last_lines().pop().expect("a line");
+        assert!(said.ends_with("  no answer from https://page.example/\u{2026} JSON input: <left out>"), "{said}");
+        log.event("asked with api_key=madeup0123456789abcdef and went on");
+        let said = log.last_lines().pop().expect("a line");
+        assert!(said.ends_with("  asked with api_key=<left out> and went on"), "{said}");
+    }
+
+    #[test]
     fn a_long_event_is_cut_and_stays_on_one_line() {
         let (_dir, root) = root();
         let log = Log::started(root, "one");
@@ -193,6 +238,47 @@ mod tests {
         let last = log.last_lines().pop().expect("a line");
         assert_eq!(last.len(), "2026-12-21 10:00:00  ".len() + LINE, "{last}");
         assert!(last.ends_with("a ba ba b"), "{last}");
+    }
+
+    /// What went wrong names files, and a folder is named for its owner more often than not.
+    #[test]
+    fn this_computers_folders_are_not_in_a_line() {
+        let (_dir, root) = root();
+        let log = Log::started(root.clone(), "one");
+        let place = root.describe();
+        log.event(&format!("the art library: {place}/art/1.jpg: no space \u{b7} https://site.example/@ada/course"));
+        let last = log.last_lines().pop().expect("a line");
+        assert!(
+            last.ends_with("  the art library: <data>/art/1.jpg: no space \u{b7} https://site.example/\u{2026}"),
+            "{last}"
+        );
+    }
+
+    /// Everything here is what this build's own standard library says of a text it could not take.
+    #[test]
+    fn what_rust_quotes_of_a_text_is_not_in_a_line() {
+        for (said, kept) in [
+            (r#"the deck: "a private word""#, "the deck: \"\u{2026}\""),
+            (
+                "assertion `left == right` failed\n  left: \"a private word\"\n right: \"\"",
+                "assertion `left == right` failed   left: \"\u{2026}\"  right: \"\"",
+            ),
+            (
+                r#"Custom { kind: Other, error: "a \"private\" word \\" } at 3"#,
+                "Custom { kind: Other, error: \"\u{2026}\" } at 3",
+            ),
+            (r#"Err: "a private word, cut sho"#, "Err: \"\u{2026}"),
+            (r#"Err: "a private word \"#, "Err: \"\u{2026}"),
+            ("called `Option::unwrap()` on a `None` value", "called `Option::unwrap()` on a `None` value"),
+        ] {
+            let (_dir, root) = root();
+            let log = Log::started(root, "one");
+            log.event(said);
+            let last = log.last_lines().pop().expect("a line");
+            assert_eq!(&last[21..], kept, "{said}");
+        }
+        assert_eq!(unquoted(""), "");
+        assert_eq!(unquoted(r#"""#), "\"\u{2026}");
     }
 
     #[test]

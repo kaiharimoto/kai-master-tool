@@ -8,7 +8,7 @@ use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::store::shootout_priors::{self, BY_PERSON, MOST_STEPS, RoleLean, ShootoutPriors};
 use neue_profile::DataRoot;
 
-use super::{Shootouts, text, worker};
+use super::{Shootouts, text, to_change, worker};
 use crate::shell::{App, Note};
 
 /// The reading kept for a deck and its target; none where there is none.
@@ -121,7 +121,9 @@ impl Shootouts {
         }
         let guide_path = ai(&ai_memory::path(MemoryKind::Guide, Some(&deck)));
         let ledger_path = ai(&ledger::path(&deck));
-        let (guide, proofs) = (text(app, &guide_path), text(app, &ledger_path));
+        let (Ok(guide), Ok(proofs)) = (to_change(app, &guide_path), to_change(app, &ledger_path)) else {
+            return app.note("The guide could not be read, so nothing is written over it.");
+        };
         let doc = guide
             .as_deref()
             .filter(|text| !neue_core::kotlin::is_blank(text))

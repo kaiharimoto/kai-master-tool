@@ -97,6 +97,7 @@ public final class NeueActivity extends GameActivity {
     static final int COPY = 14;
     static final int BACKUP = 15;
     static final int GIVE = 16;
+    static final int WORDS = 17;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -167,6 +168,7 @@ public final class NeueActivity extends GameActivity {
             return;
         }
         Rust.started(PreviewApplication.version(getApplication()), PreviewApplication.systemLine());
+        Rust.watched(debuggable());
         // Upright on a phone, lying down on a tablet, before the first frame: the stored choice replaces it once the
         // settings are read (MainActivity).
         turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
@@ -180,6 +182,8 @@ public final class NeueActivity extends GameActivity {
         }
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
+        Rust.phoneKeys(PhoneKeys.class, getApplicationContext());
+        PhoneKeys.here(this);
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -284,6 +288,12 @@ public final class NeueActivity extends GameActivity {
             // Read again each time the app is looked at: it is changed in the system's settings, over the app.
             Rust.still(Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        PhoneKeys.gone(this);
+        super.onDestroy();
     }
 
     @Override
@@ -454,6 +464,7 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case CREATE_DOCUMENT:
                         exportContent = second;
+                        keepExport(second);
                         if (exportTarget != null) {
                             Uri uri = Uri.fromFile(new File(getFilesDir(), exportTarget));
                             exportTarget = null;
@@ -494,6 +505,11 @@ public final class NeueActivity extends GameActivity {
                     case COPY:
                         getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
                         Rust.answered(COPY, DONE, "", "");
+                        break;
+                    case WORDS:
+                        ClipData kept = clipboard().getPrimaryClip();
+                        CharSequence words = kept == null || kept.getItemCount() == 0 ? null : kept.getItemAt(0).getText();
+                        Rust.answered(WORDS, words == null ? CANCELLED : DONE, "", words == null ? "" : words.toString());
                         break;
                     default:
                         Log.w(ASK, "no ask " + what);
@@ -595,6 +611,10 @@ public final class NeueActivity extends GameActivity {
         return shared;
     }
 
+    private ClipboardManager clipboard() {
+        return (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+    }
+
     /** A deck file the picker answered: its name and its words to Rust ({@code readDeckFile}); none, put away. */
     private void document(Uri uri, int what) {
         if (uri == null) {
@@ -626,12 +646,38 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
+    /** What is being exported, kept while the picker stands over the app: Android may make the app again under it. */
+    private File exportFile() {
+        return new File(getCacheDir(), "asked-export.txt");
+    }
+
+    private void keepExport(String content) {
+        off(() -> {
+            try {
+                PreviewApplication.write(exportFile(), content);
+            } catch (IOException e) {
+                Say.line(ASK, "export: not kept for an app made again: " + e);
+            }
+        });
+    }
+
+    private String keptExport() {
+        byte[] kept = exportFile().isFile() ? bytes(Uri.fromFile(exportFile())) : null;
+        return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
+    }
+
     /** The export written where the picker answered; none, put away. */
     private void export(Uri uri) {
-        String content = exportContent;
+        String content = exportContent != null ? exportContent : keptExport();
         exportContent = null;
-        if (uri == null || content == null) {
+        exportFile().delete();
+        if (uri == null) {
             Rust.answered(CREATE_DOCUMENT, CANCELLED, "", "");
+            return;
+        }
+        if (content == null) {
+            // The picker has made the file already, and it is empty: never without a word.
+            Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen: export it again");
             return;
         }
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
@@ -658,7 +704,8 @@ public final class NeueActivity extends GameActivity {
     /** A file to the share sheet through the app's own provider ({@code MainActivity.shareDeck}). */
     private void shareFile(String name, String content) {
         try {
-            File file = new File(shared(), name);
+            // A name a person gives a deck may hold what a file's may not: "Fire/Water" is one file, not one in a folder.
+            File file = new File(shared(), name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "));
             PreviewApplication.write(file, content);
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND);

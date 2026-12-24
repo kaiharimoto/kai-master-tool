@@ -336,6 +336,19 @@ fn classic(canvas: &Canvas, (w, h): (f32, f32), light: Option<(f32, f32)>) {
     canvas.draw_rect(skia_safe::Rect::from_xywh(ring, ring, inside.0, inside.1), &paint);
 }
 
+/// `drawHoloSheet`: the foil over the whole of a sheet `w` × `h` pixels at the canvas' corner, laid on what is there by
+/// `blend`. Nothing where its shader does not compile.
+pub(crate) fn sheet(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), blend: BlendMode) {
+    let shader = HOLO.with(|effect| {
+        let effect = effect.as_ref()?;
+        effect.make_shader(uniforms(effect, (w, h), feel, None, true), &[], None)
+    });
+    let Some(shader) = shader else { return };
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true).set_shader(shader).set_blend_mode(blend);
+    canvas.draw_rect(skia_safe::Rect::from_wh(w, h), &paint);
+}
+
 /// The layer a leaning card is drawn in (`graphicsLayer`): turned about its middle by `pose`, its nearest edge up, seen
 /// from [`EYE_WIDTHS`] of its width away; lifted, which draws it larger, and drifted, in its own widths.
 pub fn lean(pose: &LeanPose, (w, h): (f32, f32)) -> M44 {

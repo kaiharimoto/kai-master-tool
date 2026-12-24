@@ -14,6 +14,7 @@ use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
 use crate::ai::hands;
+use crate::operator;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -96,6 +97,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
         after.push(badge(kit, app, BADGE));
     }
+    after.extend(operator::badge(kit, app));
     if switches {
         // The arrow points out of the window, and back into it once it fills the screen.
         let (words, turn) = if app.immersive() { ("Leave full screen", -1.0) } else { ("Full screen", 1.0) };

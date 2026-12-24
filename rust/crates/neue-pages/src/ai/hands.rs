@@ -157,6 +157,17 @@ pub fn field(app: &App) -> Option<&str> {
     Some(ai.field()?.text())
 }
 
+/// The panel's field that has the keys handed to `change`. Whether one had.
+pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    field(app).is_some()
+        && app.with(|ai: &mut AiState, _| {
+            ai.field_mut().is_some_and(|field| {
+                change(field);
+                true
+            })
+        })
+}
+
 impl AiState {
     pub(super) fn field(&self) -> Option<&Field> {
         Some(match self.writing? {

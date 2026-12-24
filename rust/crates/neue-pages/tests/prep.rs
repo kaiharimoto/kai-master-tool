@@ -13,6 +13,7 @@ use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::prep::{self, Prep, Tab};
 use neue_pages::shell::{Notes, PageId};
@@ -927,6 +928,23 @@ fn on_a_phone_the_board_runs_down_the_page() {
     assert!(going("due now")[1] > going("Marsh Choir, going first")[1] + 20.0, "under its name");
 }
 
+#[test]
+fn on_an_upright_tablet_every_card_of_the_side_deck_can_be_pressed() {
+    let mut window = Window::over(Form::Tablet, (1600, 2560), 2.0, PageId::Builder);
+    demo::prep(&mut window.hands.app);
+    window.hands.app.with(|p: &mut Prep, _| p.tab = Tab::Drills);
+    window.go(PageId::Prep);
+    window.hands.app.scrolls.insert("scroll:prep".to_string(), 100_000.0);
+    window.hands.lay_out();
+    let side: Vec<f32> = (0..15)
+        .filter_map(|i| window.hands.page.press_at(&format!("siding:card:side:{i}")))
+        .map(|at| (at[2] - at[0]) / 2.0)
+        .collect();
+    let main = window.hands.page.press_at("siding:card:main:0").expect("a card");
+    let main = (main[2] - main[0]) / 2.0;
+    assert!(!side.is_empty() && side.iter().all(|w| (w - main).abs() < 1.0), "{main}: {side:?}");
+}
+
 /// A replay kept, and what a review of it said.
 fn reviewed(window: &Window) {
     let root = window.hands.app.folder.clone().expect("a folder");
@@ -1617,4 +1635,114 @@ fn the_versions_are_offered_once_there_is_more_than_the_list_as_it_is() {
     window.prepare(doc);
     window.settled();
     assert!(window.has("prep:version:*") && window.has("prep:version:v2:earlier"));
+}
+
+/// Every box that scrolls round a field shows its caret (`BringIntoView`), the page as well as the note.
+#[test]
+fn the_page_follows_a_note_that_grows_past_its_foot() {
+    let mut window = ready(Window::over(Form::Desk, (1280, 760), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.app.scrolls.insert("scroll:prep".into(), 160.0);
+    window.settled();
+    window.click("prep:in:notes");
+    for line in ["one", "two", "three", "four", "five", "six", "seven", "eight"] {
+        window.typed(line);
+        window.key("enter");
+        window.hands.lay_out();
+        let boxes = window.hands.page.caret_in();
+        assert_eq!(boxes.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["scroll:prep:in:notes", "scroll:prep"]);
+        for held in boxes {
+            let at = window.hands.app.scrolled(&held.name);
+            assert!(held.top >= at && held.foot <= at + held.room, "{line}: {held:?} at {at}");
+        }
+    }
+}
+
+#[test]
+fn a_field_stays_in_sight_over_a_phones_keyboard() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2400), 2.625, PageId::Builder), Tab::Plan);
+    let keyboard = 950;
+    for field in ["prep:in:players", "prep:in:check-in", "prep:in:notes"] {
+        // Low on the screen, where the keyboard comes up over it.
+        let [_, top, ..] = window.hands.page.whole(field).expect("the field");
+        window.hands.app.scrolls.insert("scroll:prep".into(), (top - 2000.0).max(0.0));
+        window.settled();
+        window.tap(field);
+        assert!(window.hands.shell.field(&window.hands.app).is_some(), "{field}");
+        assert_eq!(window.hands.shell.many_lines(), field == "prep:in:notes");
+        window.hands.app.ime = keyboard;
+        window.settled();
+        let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+        assert!(top > 0.0 && foot <= (2400 - keyboard) as f32, "{field} at {top} to {foot}");
+        // What is read away from it stays read.
+        window.hands.app.scrolls.insert("scroll:prep".into(), 0.0);
+        window.settled();
+        assert_eq!(window.hands.app.scrolled("scroll:prep"), 0);
+        window.key("escape");
+        window.hands.app.ime = 0;
+        window.settled();
+    }
+}
+
+/// A tablet's keyboard lying down is taller than half the page (716 of 1336 pixels on the emulator's), and stands over the index,
+/// which stays as it is.
+#[test]
+fn a_keyboard_taller_than_half_the_page_leaves_the_field_whole_and_the_index_alone() {
+    let mut window = ready(Window::over(Form::Tablet, (2560, 1432), 2.0, PageId::Builder), Tab::Plan);
+    let index = |window: &Window| {
+        let presses = window.hands.page.presses();
+        let mut own: Vec<_> =
+            presses.into_iter().filter(|(press, r)| r[0] < 120.0 && press.name.starts_with("shell:")).collect();
+        own.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+        own.into_iter().map(|(press, r)| (press.name.clone(), r.map(f32::round).map(|v| v as i32))).collect::<Vec<_>>()
+    };
+    for field in ["prep:in:check-in", "prep:in:notes"] {
+        window.hands.app.scrolls.remove("scroll:prep");
+        window.settled();
+        let [_, top, ..] = window.hands.page.whole(field).expect("the field");
+        window.hands.app.scrolls.insert("scroll:prep".into(), (top - 1_200.0).max(0.0));
+        window.settled();
+        let before = index(&window);
+        assert!(before.len() > 5, "{before:?}");
+        window.tap(field);
+        // It comes up in two steps, as one with a strip of its own does.
+        for keyboard in [600, 716] {
+            window.hands.app.ime = keyboard;
+            window.settled();
+            let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+            assert!(top > 96.0 && foot <= (1432 - keyboard) as f32, "{field} at {top} to {foot} over {keyboard}");
+        }
+        assert_eq!(index(&window), before);
+        window.key("escape");
+        window.hands.app.ime = 0;
+        window.settled();
+    }
+}
+
+/// A page is drawn up by a finger wherever on it the finger comes down, on a row that goes across too.
+#[test]
+fn a_finger_on_a_row_that_goes_across_still_draws_the_page_up() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2201), 2.625, PageId::Builder), Tab::Plan);
+    let most = window.hands.page.scroll("scroll:prep").expect("the page scrolls").1;
+    let across: Vec<_> = window.hands.page.targets("scroll:across:").into_iter().collect();
+    assert!(across.len() > 1);
+    // A short note is a box of its own that has nowhere to go.
+    let note = window.hands.page.whole("prep:in:notes").expect("the note")[1] as i32;
+    for start in [0, 300, 546, 700, note - 900, most - 250] {
+        for y in (300..1900).step_by(40) {
+            window.hands.app.scrolls.insert("scroll:prep".into(), start as f32);
+            window.settled();
+            for (phase, y) in [
+                (FingerPhase::Down, y),
+                (FingerPhase::Moved, y - 80),
+                (FingerPhase::Moved, y - 200),
+                (FingerPhase::Up, y - 200),
+            ] {
+                window.hands.finger(0, phase, (540.0, y as f32));
+                window.hands.clock += 60;
+            }
+            let at = window.hands.app.scrolled("scroll:prep");
+            assert!(at > start, "from {start} of {most} at {y}: {at}");
+            window.hands.clock += 1_000;
+        }
+    }
 }

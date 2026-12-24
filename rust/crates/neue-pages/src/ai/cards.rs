@@ -96,7 +96,7 @@ impl Sheet<'_> {
             return boxed(vec![words.outside(vec![Modifier::Padding(inset, inset, inset, inset)])]);
         };
         let shown = Shown { corner: (self.corner)(card), ..Shown::default() };
-        let face = faces::face(kit, self.faces, Slot::Said(card.id.0), card, wide, tall, shown);
+        let face = faces::face(kit, self.faces, Slot::Answered(card.id.0), card, wide, tall, shown);
         let mut chain = Vec::new();
         if how.dimmed || how.set {
             chain.push(Modifier::Alpha(FAINT));

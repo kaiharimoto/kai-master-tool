@@ -22,7 +22,7 @@ use super::course::{Studies, replays};
 use super::seminar::clock;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 
 const CANCEL: &str = "ai:tune:cancel";
 const START: &str = "ai:tune:start";
@@ -518,6 +518,10 @@ impl Dialog for Tune {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

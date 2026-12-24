@@ -13,6 +13,7 @@ use neue_core::stored::generated::NeueTheme;
 
 use super::app::App;
 use super::menu::{Menu, Row};
+use super::meter;
 use super::page::{Page, PageId};
 use super::palette::Command;
 use super::rail::turns;
@@ -32,12 +33,6 @@ const GUIDE: &[&str] =
 
 /// The most cards a search in the palette finds.
 const CARDS: usize = 12;
-
-/// A row whose tool is not here yet.
-fn missing(group: &str, label: &str) -> Command {
-    let said = format!("\u{201c}{label}\u{201d}");
-    Command::new(group, label, move |app: &mut App| app.missing(&said))
-}
 
 /// The palette's rows for what is typed (`commands`): Go in the pages' own order, the page on show's own, the rest and App,
 /// the other pages' own, then the cards it names.
@@ -207,7 +202,7 @@ fn rest(app: &App) -> Vec<Command> {
         act("App", "Smaller interface", DeskAction::ZoomOut),
         act("App", "Keyboard shortcuts", DeskAction::Help),
         Command::new("App", "Check for updates", |app: &mut App| updates::check(app, true)),
-        missing("App", "Show frame times"),
+        meter::command(app),
     ]);
     if touch {
         let next = orientation(state).next().label();

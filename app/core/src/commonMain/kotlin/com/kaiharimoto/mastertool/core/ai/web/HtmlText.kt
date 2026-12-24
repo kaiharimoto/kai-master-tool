@@ -268,8 +268,9 @@ object HtmlText {
                 i++
                 continue
             }
-            val semi = s.indexOf(';', i + 1)
-            if (semi < 0 || semi - i > 12) {
+            // No farther than a reference is long.
+            val semi = (i + 1..minOf(i + 12, s.lastIndex)).firstOrNull { s[it] == ';' }
+            if (semi == null) {
                 out.append(c)
                 i++
                 continue

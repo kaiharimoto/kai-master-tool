@@ -1425,6 +1425,31 @@ fn a_file_of_suggestions_spoilt_while_the_reader_is_open_is_never_written_over()
 }
 
 #[test]
+fn a_file_of_suggestions_that_cannot_be_read_just_now_is_left_and_said() {
+    let mut reading = marking(Reading::desk());
+    reading.click("suggest:new");
+    let whole = format!("ai/{}", book_suggestions::path(&reading.deck));
+    let kept = |reading: &Reading| reading.hands.app.folder.as_ref().expect("a folder").read(&whole).expect("a file");
+    let before = kept(&reading);
+    let put = |reading: &Reading, bytes: &[u8]| {
+        reading.hands.app.folder.as_ref().expect("a folder").write(&whole, bytes).expect("written");
+    };
+    put(&reading, &[0xff, 0xfe]);
+    // What the reader holds stays on show, and nothing is made of a file it could not read.
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    assert!(reading.says("Pass 1"), "{:?}", reading.said());
+    reading.click("suggest:new");
+    assert_eq!(kept(&reading), [0xff, 0xfe]);
+    let said = reading.said();
+    assert!(said.iter().any(|words| words.contains("could not be read just now")), "{said:?}");
+    // Readable again, the same press is taken.
+    put(&reading, &before);
+    reading.click("suggest:new");
+    assert_eq!(reading.suggestions().passes.len(), 2);
+}
+
+#[test]
 fn a_suggestion_that_arrives_meanwhile_is_kept_beside_the_person_s_next() {
     let mut reading = marking(Reading::desk());
     reading.click("suggest:new");
@@ -1559,6 +1584,32 @@ fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
     assert_eq!(shown, [link.split_once("|link:").expect("a link").1]);
 }
 
+#[test]
+fn the_words_stay_where_they_are_when_what_is_over_them_grows() {
+    let mut reading = Reading::desk();
+    reading.go("start/why");
+    let place = |reading: &Reading| {
+        let app = &reading.hands.app;
+        let dialog = app.top_dialog().expect("the reader") as &dyn std::any::Any;
+        let reader = dialog.downcast_ref::<page::Reader>().expect("the reader");
+        let (kit, wide) = (&reading.hands.kit, reading.hands.size.0);
+        let list = reader.list(kit, app, wide).expect("its list");
+        let at = list.rows.iter().position(|row| row.id == "start/idea").expect("the first row");
+        reader.tops(kit, app, &list, wide)[at] - reading.down()
+    };
+    let (stood, down) = (place(&reading), reading.down());
+    reading.click("reader:edit");
+    assert!(reading.down() > down, "the cover and the headings are taller with their words to edit");
+    assert_eq!(place(&reading), stood);
+    let (stood, down) = (place(&reading), reading.down());
+    reading.wheel(1.0);
+    assert!(reading.down() > down && place(&reading) < stood, "a turn of the wheel still turns the page");
+    reading.wheel(-1.0);
+    reading.click("reader:edit");
+    reading.go("start");
+    assert!(reading.down() < down, "a place gone to is gone to");
+}
+
 // ---- what mistakes got past ------------------------------------------------------------------------------------------
 
 #[test]
@@ -1607,30 +1658,4 @@ fn a_card_choice_is_written_in_by_hand() {
     let whys: Vec<&str> =
         all.filter_map(|b| if let guide_book::Block::Choice(b) = b { Some(b.why.as_str()) } else { None }).collect();
     assert!(whys.iter().any(|why| why.contains("Two is right.")), "{whys:?}");
-}
-
-#[test]
-fn the_words_stay_where_they_are_when_what_is_over_them_grows() {
-    let mut reading = Reading::desk();
-    reading.go("start/why");
-    let place = |reading: &Reading| {
-        let app = &reading.hands.app;
-        let dialog = app.top_dialog().expect("the reader") as &dyn std::any::Any;
-        let reader = dialog.downcast_ref::<page::Reader>().expect("the reader");
-        let (kit, wide) = (&reading.hands.kit, reading.hands.size.0);
-        let list = reader.list(kit, app, wide).expect("its list");
-        let at = list.rows.iter().position(|row| row.id == "start/idea").expect("the first row");
-        reader.tops(kit, app, &list, wide)[at] - reading.down()
-    };
-    let (stood, down) = (place(&reading), reading.down());
-    reading.click("reader:edit");
-    assert!(reading.down() > down, "the cover and the headings are taller with their words to edit");
-    assert_eq!(place(&reading), stood);
-    let (stood, down) = (place(&reading), reading.down());
-    reading.wheel(1.0);
-    assert!(reading.down() > down && place(&reading) < stood, "a turn of the wheel still turns the page");
-    reading.wheel(-1.0);
-    reading.click("reader:edit");
-    reading.go("start");
-    assert!(reading.down() < down, "a place gone to is gone to");
 }

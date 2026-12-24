@@ -462,7 +462,7 @@ impl Panel<'_> {
         let room = self.width - 2 * self.gutter();
         let most = kit.px(BOX_MOST);
         let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
-        let before = &draft.text()[..draft.caret()];
+        let before = &draft.text()[..draft.caret().at];
         let down = (measure(&kit.typed_lines(before, None), within).bounds.height - most).max(0);
         let mut inside = Vec::new();
         if draft.text().is_empty() {

@@ -19,11 +19,11 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::{ROW, lab, seminar, swarm};
+use super::{ROW, lab, operator, remote, seminar, swarm};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
-use crate::{backups, offline, start, updates};
+use crate::{backups, diagnostics, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
@@ -47,6 +47,7 @@ const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
+const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
 const PHONE: &str = "settings:phone";
 const PHONE_TURNED: &str = "settings:phone-turned";
@@ -99,7 +100,8 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 8] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY, lab::ALLOW, seminar::SOUND];
+const SWITCHES: [Switch; 10] =
+    [TILT, MARKS, EFFECTS, ZEN, MOTION, operator::ON, remote::THROUGH, swarm::HEAVY, lab::ALLOW, seminar::SOUND];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -208,6 +210,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
+        SettingsTopic::Operator if sheet.operator() => {}
         _ => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
@@ -280,7 +283,7 @@ impl Sheet<'_> {
     }
 
     /// A value with its choices a press away (`Choice.menu`): `name` is what a press is called, `what` what is chosen.
-    fn menu(&self, name: &str, value: &str, what: &str) -> Node {
+    pub(super) fn menu(&self, name: &str, value: &str, what: &str) -> Node {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         self.kit.choice_menu(value).outside(vec![Modifier::Describes(what.to_string()), Modifier::Press(press)])
     }
@@ -512,10 +515,15 @@ impl Sheet<'_> {
     }
 
     fn diagnostics(&mut self) {
-        self.not_here(
+        let working = diagnostics::working(self.app);
+        let off = working.map(|_| "Working");
+        let save = self.action(DIAGNOSTICS, working.unwrap_or("Save the file"), ActionStyle::default(), off);
+        self.row(
             "Diagnostics",
             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs \u{2014} \
              rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
+            None,
+            save,
         );
         if desk(self.app) {
             if !self.app.previewing() {
@@ -561,7 +569,9 @@ impl Sheet<'_> {
     /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            let here = |sheet: &mut Self| sheet.swarm(label) || sheet.lab(label) || sheet.seminar(label);
+            let here = |sheet: &mut Self| {
+                sheet.swarm(label) || sheet.lab(label) || sheet.seminar(label) || (label == "Remote" && sheet.remote())
+            };
             if shows(self.app, topic, label) && !here(self) {
                 self.not_here(label, "");
             }
@@ -622,6 +632,9 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         }
         return Outcome::done();
     }
+    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) {
+        return Outcome::done();
+    }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
         if app.look_word() != *word {
             app.update_settings(|s| wear(s, word));
@@ -653,6 +666,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             UPDATE_POOL => offline::update(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
@@ -700,6 +714,13 @@ pub(super) fn opened(app: &mut App) {
     backups::reread(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
+    turned(app);
+}
+
+/// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
+pub(super) fn turned(app: &mut App) {
+    crate::remote::left(app);
+    crate::remote::reread(app);
 }
 
 #[cfg(test)]

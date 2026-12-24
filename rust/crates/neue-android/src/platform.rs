@@ -195,6 +195,12 @@ pub extern "system" fn Java_rs_neue_preview_Rust_started<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `Rust.watched(debuggable)`: whether the device's log may say what is typed and where everything stands.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_watched(_env: *mut c_void, _class: *mut c_void, debuggable: u8) {
+    crate::log::watched(debuggable != 0);
+}
+
 /// `Rust.initNet(context)`: Android's certificate verifier made ready for the preview's one way out, before a request.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_initNet<'local>(
@@ -212,6 +218,39 @@ pub extern "system" fn Java_rs_neue_preview_Rust_initNet<'local>(
         })
     })
     .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.phoneKeys(keys, context)`: the class that keeps the phone's keys for the remote, and the app's context it asks by.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_phoneKeys<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    keys: JClass<'local>,
+    context: JObject<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::remote_keys::kept_by(env.new_global_ref(keys)?, env.new_global_ref(context)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.approved(ask, outcome, words, signature)`: how the owner answered an approval's prompt.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_approved<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    ask: i64,
+    outcome: i32,
+    words: JString<'local>,
+    signature: JByteArray<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let signature = if signature.is_null() { None } else { Some(env.convert_byte_array(&signature)?) };
+        crate::remote_keys::answered(ask, crate::approvals::answer(outcome, &words.try_to_string(env)?, signature));
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
 }
 
 /// `Rust.crashCaught(trace, thread, headline)`: an exception Java did not catch, kept in the crash journal as Kotlin's

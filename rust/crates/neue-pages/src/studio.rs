@@ -532,7 +532,8 @@ impl Rows<'_> {
     /// Every row's height with none of them read: only a name or a kind long enough to run past its line is measured.
     fn heights(&self, cards: &[&Card], on: &[i32]) -> Vec<i32> {
         let rooms = [self.room(false), self.room(true)];
-        let em = 16.0 * self.kit.sp();
+        // A label grows the most of the three where a phone sets letters by its table.
+        let em = 16.0 * self.kit.sp(Role::Label);
         let mut line = None;
         cards
             .iter()

@@ -54,7 +54,7 @@
 {"id":135,"parent":94,"owner":0,"bounds":[276.0,124.0,321.0,148.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","Focused":"false","Role":"Switch","ToggleableState":"Off"}}
 {"id":136,"parent":135,"owner":0,"bounds":[284.0,126.0,313.0,146.0],"props":{"Text":"[Side]"}}
 {"id":137,"parent":94,"owner":0,"bounds":[72.0,152.0,87.0,168.0],"props":{"Text":"[60]"}}
-{"id":565,"parent":93,"owner":0,"bounds":[56.0,180.0,356.0,1080.0],"props":{"CollectionInfo":"CollectionInfo(rowCount=-1, columnCount=-1)","IndexForKey":"androidx.compose.foundation.lazy.layout.LazyLayoutSemanticsModifierNode$$Lambda/0x00007f82504a6d10@2a8baca3","IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@3535e31f","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)"}}
+{"id":565,"parent":93,"owner":0,"bounds":[56.0,180.0,356.0,1080.0],"props":{"CollectionInfo":"CollectionInfo(rowCount=-1, columnCount=-1)","IndexForKey":"androidx.compose.foundation.lazy.layout.LazyLayoutSemanticsModifierNode$$Lambda/0x00007f9d6c4aa7c8@71ec607e","IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@22f941db","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)"}}
 {"id":640,"parent":565,"owner":0,"bounds":[72.0,192.0,212.0,396.0],"props":{"ContentDescription":"[Made-up Abacus]","Shape":"RectangleShape"}}
 {"id":705,"parent":640,"owner":0,"bounds":[72.0,192.0,212.0,396.0],"props":{"ContentDescription":"[Made-up Abacus]","Role":"Image"}}
 {"id":643,"parent":640,"owner":0,"bounds":[192.0,377.0,206.0,393.0],"props":{"Shape":"RectangleShape"}}
@@ -253,7 +253,7 @@
 {"id":524,"parent":144,"owner":0,"bounds":[1445.0,890.0,1520.0,999.0],"props":{"ContentDescription":"[Made-up Buttress]","Shape":"RectangleShape"}}
 {"id":638,"parent":524,"owner":0,"bounds":[1445.0,890.0,1520.0,999.0],"props":{"ContentDescription":"[Made-up Buttress]","Role":"Image"}}
 {"id":147,"parent":10,"owner":0,"bounds":[1552.0,48.0,1896.0,1080.0],"props":{}}
-{"id":148,"parent":147,"owner":0,"bounds":[1552.0,48.0,1896.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@3535e31f","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":148,"parent":147,"owner":0,"bounds":[1552.0,48.0,1896.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@22f941db","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
 {"id":149,"parent":148,"owner":0,"bounds":[1552.0,48.0,1896.0,72.0],"props":{}}
 {"id":152,"parent":149,"owner":0,"bounds":[1849.0,48.0,1896.0,72.0],"props":{"Focused":"false","Role":"Button"}}
 {"id":154,"parent":152,"owner":0,"bounds":[1857.0,50.0,1888.0,70.0],"props":{"Text":"[Hide]"}}
@@ -266,68 +266,68 @@
 {"id":717,"parent":715,"owner":0,"bounds":[488.0,216.0,1432.0,864.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
 {"id":718,"parent":717,"owner":0,"bounds":[512.0,240.0,703.0,268.0],"props":{"Text":"[Keyboard and mouse]"}}
 {"id":720,"parent":717,"owner":0,"bounds":[512.0,276.0,1299.0,296.0],"props":{"Text":"[Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, Ctrl K, reaches every shortcut by name.]"}}
-{"id":723,"parent":717,"owner":0,"bounds":[512.0,320.0,1396.0,840.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@3535e31f","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=10486.0, reverseScrolling=false)"}}
-{"id":727,"parent":723,"owner":0,"bounds":[512.0,320.0,569.0,336.0],"props":{"Text":"[Anywhere]"}}
-{"id":729,"parent":723,"owner":0,"bounds":[512.0,350.0,902.0,370.0],"props":{"Text":"[Close whatever is on top]"}}
-{"id":730,"parent":723,"owner":0,"bounds":[914.0,352.0,934.0,368.0],"props":{"Text":"[Esc]"}}
-{"id":732,"parent":723,"owner":0,"bounds":[512.0,382.0,889.0,402.0],"props":{"Text":"[Command palette]"}}
-{"id":733,"parent":723,"owner":0,"bounds":[901.0,384.0,934.0,400.0],"props":{"Text":"[Ctrl K]"}}
-{"id":735,"parent":723,"owner":0,"bounds":[512.0,414.0,861.0,434.0],"props":{"Text":"[Suggest on the player's guide (Editor Suggestions)]"}}
-{"id":736,"parent":723,"owner":0,"bounds":[873.0,416.0,934.0,432.0],"props":{"Text":"[Ctrl Shift E]"}}
-{"id":738,"parent":723,"owner":0,"bounds":[512.0,464.0,595.0,480.0],"props":{"Text":"[Pages and files]"}}
-{"id":740,"parent":723,"owner":0,"bounds":[512.0,494.0,891.0,514.0],"props":{"Text":"[Builder]"}}
-{"id":741,"parent":723,"owner":0,"bounds":[903.0,496.0,934.0,512.0],"props":{"Text":"[Ctrl 1]"}}
-{"id":743,"parent":723,"owner":0,"bounds":[512.0,526.0,891.0,546.0],"props":{"Text":"[Decks]"}}
-{"id":744,"parent":723,"owner":0,"bounds":[903.0,528.0,934.0,544.0],"props":{"Text":"[Ctrl 2]"}}
-{"id":746,"parent":723,"owner":0,"bounds":[512.0,558.0,891.0,578.0],"props":{"Text":"[Siding]"}}
-{"id":747,"parent":723,"owner":0,"bounds":[903.0,560.0,934.0,576.0],"props":{"Text":"[Ctrl 3]"}}
-{"id":749,"parent":723,"owner":0,"bounds":[512.0,590.0,891.0,610.0],"props":{"Text":"[Format: webs of decks]"}}
-{"id":750,"parent":723,"owner":0,"bounds":[903.0,592.0,934.0,608.0],"props":{"Text":"[Ctrl 4]"}}
-{"id":752,"parent":723,"owner":0,"bounds":[512.0,622.0,891.0,642.0],"props":{"Text":"[Prep: an event and its practice]"}}
-{"id":753,"parent":723,"owner":0,"bounds":[903.0,624.0,934.0,640.0],"props":{"Text":"[Ctrl 5]"}}
-{"id":755,"parent":723,"owner":0,"bounds":[512.0,654.0,891.0,674.0],"props":{"Text":"[Present: deck profiles as slides]"}}
-{"id":756,"parent":723,"owner":0,"bounds":[903.0,656.0,934.0,672.0],"props":{"Text":"[Ctrl 6]"}}
-{"id":758,"parent":723,"owner":0,"bounds":[512.0,686.0,891.0,706.0],"props":{"Text":"[Duel: the duel simulator]"}}
-{"id":759,"parent":723,"owner":0,"bounds":[903.0,688.0,934.0,704.0],"props":{"Text":"[Ctrl 7]"}}
-{"id":761,"parent":723,"owner":0,"bounds":[512.0,718.0,891.0,738.0],"props":{"Text":"[Ai World: Ai's own computer, watched]"}}
-{"id":762,"parent":723,"owner":0,"bounds":[903.0,720.0,934.0,736.0],"props":{"Text":"[Ctrl 8]"}}
-{"id":764,"parent":723,"owner":0,"bounds":[512.0,750.0,891.0,770.0],"props":{"Text":"[Shootout: hands judged, cards rated]"}}
-{"id":765,"parent":723,"owner":0,"bounds":[903.0,752.0,934.0,768.0],"props":{"Text":"[Ctrl 9]"}}
-{"id":767,"parent":723,"owner":0,"bounds":[512.0,782.0,858.0,802.0],"props":{"Text":"[Gameplay Mapper: the end boards a deck can make]"}}
-{"id":768,"parent":723,"owner":0,"bounds":[870.0,784.0,934.0,800.0],"props":{"Text":"[Ctrl Shift M]"}}
-{"id":770,"parent":723,"owner":0,"bounds":[512.0,814.0,895.0,834.0],"props":{"Text":"[Settings]"}}
-{"id":771,"parent":723,"owner":0,"bounds":[907.0,816.0,934.0,832.0],"props":{"Text":"[Ctrl ,]"}}
-{"id":1276,"parent":723,"owner":0,"bounds":[974.0,320.0,1074.0,336.0],"props":{"Text":"[Watching a replay]"}}
-{"id":1278,"parent":723,"owner":0,"bounds":[974.0,350.0,1373.0,370.0],"props":{"Text":"[A step back]"}}
-{"id":1279,"parent":723,"owner":0,"bounds":[1385.0,352.0,1396.0,368.0],"props":{"Text":"[←]"}}
-{"id":1281,"parent":723,"owner":0,"bounds":[974.0,382.0,1373.0,402.0],"props":{"Text":"[A step on]"}}
-{"id":1282,"parent":723,"owner":0,"bounds":[1385.0,384.0,1396.0,400.0],"props":{"Text":"[→]"}}
-{"id":1284,"parent":723,"owner":0,"bounds":[974.0,414.0,1344.0,434.0],"props":{"Text":"[A phase back]"}}
-{"id":1285,"parent":723,"owner":0,"bounds":[1356.0,416.0,1396.0,432.0],"props":{"Text":"[Shift ←]"}}
-{"id":1287,"parent":723,"owner":0,"bounds":[974.0,446.0,1344.0,466.0],"props":{"Text":"[A phase on]"}}
-{"id":1288,"parent":723,"owner":0,"bounds":[1356.0,448.0,1396.0,464.0],"props":{"Text":"[Shift →]"}}
-{"id":1290,"parent":723,"owner":0,"bounds":[974.0,478.0,1350.0,498.0],"props":{"Text":"[A turn back]"}}
-{"id":1291,"parent":723,"owner":0,"bounds":[1362.0,480.0,1396.0,496.0],"props":{"Text":"[Ctrl ←]"}}
-{"id":1293,"parent":723,"owner":0,"bounds":[974.0,510.0,1350.0,530.0],"props":{"Text":"[A turn on]"}}
-{"id":1294,"parent":723,"owner":0,"bounds":[1362.0,512.0,1396.0,528.0],"props":{"Text":"[Ctrl →]"}}
-{"id":1296,"parent":723,"owner":0,"bounds":[974.0,542.0,1350.0,562.0],"props":{"Text":"[The start]"}}
-{"id":1297,"parent":723,"owner":0,"bounds":[1362.0,544.0,1396.0,560.0],"props":{"Text":"[Home]"}}
-{"id":1299,"parent":723,"owner":0,"bounds":[974.0,574.0,1361.0,594.0],"props":{"Text":"[The end]"}}
-{"id":1300,"parent":723,"owner":0,"bounds":[1373.0,576.0,1396.0,592.0],"props":{"Text":"[End]"}}
-{"id":1302,"parent":723,"owner":0,"bounds":[974.0,606.0,1349.0,626.0],"props":{"Text":"[Play or pause]"}}
-{"id":1303,"parent":723,"owner":0,"bounds":[1361.0,608.0,1396.0,624.0],"props":{"Text":"[Space]"}}
-{"id":1305,"parent":723,"owner":0,"bounds":[974.0,638.0,1365.0,658.0],"props":{"Text":"[Take out the step just played]"}}
-{"id":1306,"parent":723,"owner":0,"bounds":[1377.0,640.0,1396.0,656.0],"props":{"Text":"[Del]"}}
-{"id":1308,"parent":723,"owner":0,"bounds":[974.0,670.0,1353.0,690.0],"props":{"Text":"[What if: play on from here]"}}
-{"id":1309,"parent":723,"owner":0,"bounds":[1365.0,672.0,1396.0,688.0],"props":{"Text":"[Enter]"}}
-{"id":1311,"parent":723,"owner":0,"bounds":[974.0,702.0,1357.0,742.0],"props":{"Text":"[Solve from here: the best turn for the seat whose turn it is at this step]"}}
-{"id":1312,"parent":723,"owner":0,"bounds":[1369.0,714.0,1396.0,730.0],"props":{"Text":"[Alt S]"}}
-{"id":1314,"parent":723,"owner":0,"bounds":[974.0,754.0,1352.0,774.0],"props":{"Text":"[A step back]"}}
-{"id":1315,"parent":723,"owner":0,"bounds":[1364.0,756.0,1396.0,772.0],"props":{"Text":"[Ctrl Z]"}}
-{"id":1317,"parent":723,"owner":0,"bounds":[974.0,786.0,1323.0,806.0],"props":{"Text":"[A step on]"}}
-{"id":1318,"parent":723,"owner":0,"bounds":[1335.0,788.0,1396.0,804.0],"props":{"Text":"[Ctrl Shift Z]"}}
-{"id":1320,"parent":723,"owner":0,"bounds":[974.0,836.0,1107.0,840.0],"props":{"Text":"[Choosing for a Shortcut]"}}
-{"id":2285,"parent":717,"owner":0,"bounds":[1400.0,320.0,1408.0,840.0],"props":{}}
-{"id":2286,"parent":2285,"owner":0,"bounds":[1400.0,320.0,1408.0,345.0],"props":{"Shape":"RectangleShape"}}
+{"id":723,"parent":717,"owner":0,"bounds":[512.0,320.0,1396.0,840.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@22f941db","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=11010.0, reverseScrolling=false)"}}
+{"id":749,"parent":723,"owner":0,"bounds":[512.0,320.0,569.0,336.0],"props":{"Text":"[Anywhere]"}}
+{"id":751,"parent":723,"owner":0,"bounds":[512.0,350.0,902.0,370.0],"props":{"Text":"[Close whatever is on top]"}}
+{"id":752,"parent":723,"owner":0,"bounds":[914.0,352.0,934.0,368.0],"props":{"Text":"[Esc]"}}
+{"id":754,"parent":723,"owner":0,"bounds":[512.0,382.0,889.0,402.0],"props":{"Text":"[Command palette]"}}
+{"id":755,"parent":723,"owner":0,"bounds":[901.0,384.0,934.0,400.0],"props":{"Text":"[Ctrl K]"}}
+{"id":757,"parent":723,"owner":0,"bounds":[512.0,414.0,861.0,434.0],"props":{"Text":"[Suggest on the player's guide (Editor Suggestions)]"}}
+{"id":758,"parent":723,"owner":0,"bounds":[873.0,416.0,934.0,432.0],"props":{"Text":"[Ctrl Shift E]"}}
+{"id":760,"parent":723,"owner":0,"bounds":[512.0,464.0,595.0,480.0],"props":{"Text":"[Pages and files]"}}
+{"id":762,"parent":723,"owner":0,"bounds":[512.0,494.0,891.0,514.0],"props":{"Text":"[Builder]"}}
+{"id":763,"parent":723,"owner":0,"bounds":[903.0,496.0,934.0,512.0],"props":{"Text":"[Ctrl 1]"}}
+{"id":765,"parent":723,"owner":0,"bounds":[512.0,526.0,891.0,546.0],"props":{"Text":"[Decks]"}}
+{"id":766,"parent":723,"owner":0,"bounds":[903.0,528.0,934.0,544.0],"props":{"Text":"[Ctrl 2]"}}
+{"id":768,"parent":723,"owner":0,"bounds":[512.0,558.0,891.0,578.0],"props":{"Text":"[Siding]"}}
+{"id":769,"parent":723,"owner":0,"bounds":[903.0,560.0,934.0,576.0],"props":{"Text":"[Ctrl 3]"}}
+{"id":771,"parent":723,"owner":0,"bounds":[512.0,590.0,891.0,610.0],"props":{"Text":"[Format: webs of decks]"}}
+{"id":772,"parent":723,"owner":0,"bounds":[903.0,592.0,934.0,608.0],"props":{"Text":"[Ctrl 4]"}}
+{"id":774,"parent":723,"owner":0,"bounds":[512.0,622.0,891.0,642.0],"props":{"Text":"[Prep: an event and its practice]"}}
+{"id":775,"parent":723,"owner":0,"bounds":[903.0,624.0,934.0,640.0],"props":{"Text":"[Ctrl 5]"}}
+{"id":777,"parent":723,"owner":0,"bounds":[512.0,654.0,891.0,674.0],"props":{"Text":"[Present: deck profiles as slides]"}}
+{"id":778,"parent":723,"owner":0,"bounds":[903.0,656.0,934.0,672.0],"props":{"Text":"[Ctrl 6]"}}
+{"id":780,"parent":723,"owner":0,"bounds":[512.0,686.0,891.0,706.0],"props":{"Text":"[Duel: the duel simulator]"}}
+{"id":781,"parent":723,"owner":0,"bounds":[903.0,688.0,934.0,704.0],"props":{"Text":"[Ctrl 7]"}}
+{"id":783,"parent":723,"owner":0,"bounds":[512.0,718.0,891.0,738.0],"props":{"Text":"[Ai World: Ai's own computer, watched]"}}
+{"id":784,"parent":723,"owner":0,"bounds":[903.0,720.0,934.0,736.0],"props":{"Text":"[Ctrl 8]"}}
+{"id":786,"parent":723,"owner":0,"bounds":[512.0,750.0,891.0,770.0],"props":{"Text":"[Shootout: hands judged, cards rated]"}}
+{"id":787,"parent":723,"owner":0,"bounds":[903.0,752.0,934.0,768.0],"props":{"Text":"[Ctrl 9]"}}
+{"id":789,"parent":723,"owner":0,"bounds":[512.0,782.0,858.0,802.0],"props":{"Text":"[Gameplay Mapper: the end boards a deck can make]"}}
+{"id":790,"parent":723,"owner":0,"bounds":[870.0,784.0,934.0,800.0],"props":{"Text":"[Ctrl Shift M]"}}
+{"id":792,"parent":723,"owner":0,"bounds":[512.0,814.0,895.0,834.0],"props":{"Text":"[Settings]"}}
+{"id":793,"parent":723,"owner":0,"bounds":[907.0,816.0,934.0,832.0],"props":{"Text":"[Ctrl ,]"}}
+{"id":1298,"parent":723,"owner":0,"bounds":[974.0,320.0,1074.0,336.0],"props":{"Text":"[Watching a replay]"}}
+{"id":1300,"parent":723,"owner":0,"bounds":[974.0,350.0,1373.0,370.0],"props":{"Text":"[A step back]"}}
+{"id":1301,"parent":723,"owner":0,"bounds":[1385.0,352.0,1396.0,368.0],"props":{"Text":"[←]"}}
+{"id":1303,"parent":723,"owner":0,"bounds":[974.0,382.0,1373.0,402.0],"props":{"Text":"[A step on]"}}
+{"id":1304,"parent":723,"owner":0,"bounds":[1385.0,384.0,1396.0,400.0],"props":{"Text":"[→]"}}
+{"id":1306,"parent":723,"owner":0,"bounds":[974.0,414.0,1344.0,434.0],"props":{"Text":"[A phase back]"}}
+{"id":1307,"parent":723,"owner":0,"bounds":[1356.0,416.0,1396.0,432.0],"props":{"Text":"[Shift ←]"}}
+{"id":1309,"parent":723,"owner":0,"bounds":[974.0,446.0,1344.0,466.0],"props":{"Text":"[A phase on]"}}
+{"id":1310,"parent":723,"owner":0,"bounds":[1356.0,448.0,1396.0,464.0],"props":{"Text":"[Shift →]"}}
+{"id":1312,"parent":723,"owner":0,"bounds":[974.0,478.0,1350.0,498.0],"props":{"Text":"[A turn back]"}}
+{"id":1313,"parent":723,"owner":0,"bounds":[1362.0,480.0,1396.0,496.0],"props":{"Text":"[Ctrl ←]"}}
+{"id":1315,"parent":723,"owner":0,"bounds":[974.0,510.0,1350.0,530.0],"props":{"Text":"[A turn on]"}}
+{"id":1316,"parent":723,"owner":0,"bounds":[1362.0,512.0,1396.0,528.0],"props":{"Text":"[Ctrl →]"}}
+{"id":1318,"parent":723,"owner":0,"bounds":[974.0,542.0,1350.0,562.0],"props":{"Text":"[The start]"}}
+{"id":1319,"parent":723,"owner":0,"bounds":[1362.0,544.0,1396.0,560.0],"props":{"Text":"[Home]"}}
+{"id":1321,"parent":723,"owner":0,"bounds":[974.0,574.0,1361.0,594.0],"props":{"Text":"[The end]"}}
+{"id":1322,"parent":723,"owner":0,"bounds":[1373.0,576.0,1396.0,592.0],"props":{"Text":"[End]"}}
+{"id":1324,"parent":723,"owner":0,"bounds":[974.0,606.0,1349.0,626.0],"props":{"Text":"[Play or pause]"}}
+{"id":1325,"parent":723,"owner":0,"bounds":[1361.0,608.0,1396.0,624.0],"props":{"Text":"[Space]"}}
+{"id":1327,"parent":723,"owner":0,"bounds":[974.0,638.0,1365.0,658.0],"props":{"Text":"[Take out the step just played]"}}
+{"id":1328,"parent":723,"owner":0,"bounds":[1377.0,640.0,1396.0,656.0],"props":{"Text":"[Del]"}}
+{"id":1330,"parent":723,"owner":0,"bounds":[974.0,670.0,1353.0,690.0],"props":{"Text":"[What if: play on from here]"}}
+{"id":1331,"parent":723,"owner":0,"bounds":[1365.0,672.0,1396.0,688.0],"props":{"Text":"[Enter]"}}
+{"id":1333,"parent":723,"owner":0,"bounds":[974.0,702.0,1357.0,742.0],"props":{"Text":"[Solve from here: the best turn for the seat whose turn it is at this step]"}}
+{"id":1334,"parent":723,"owner":0,"bounds":[1369.0,714.0,1396.0,730.0],"props":{"Text":"[Alt S]"}}
+{"id":1336,"parent":723,"owner":0,"bounds":[974.0,754.0,1352.0,774.0],"props":{"Text":"[A step back]"}}
+{"id":1337,"parent":723,"owner":0,"bounds":[1364.0,756.0,1396.0,772.0],"props":{"Text":"[Ctrl Z]"}}
+{"id":1339,"parent":723,"owner":0,"bounds":[974.0,786.0,1323.0,806.0],"props":{"Text":"[A step on]"}}
+{"id":1340,"parent":723,"owner":0,"bounds":[1335.0,788.0,1396.0,804.0],"props":{"Text":"[Ctrl Shift Z]"}}
+{"id":1342,"parent":723,"owner":0,"bounds":[974.0,836.0,1107.0,840.0],"props":{"Text":"[Choosing for a Shortcut]"}}
+{"id":743,"parent":717,"owner":0,"bounds":[1400.0,320.0,1408.0,840.0],"props":{}}
+{"id":744,"parent":743,"owner":0,"bounds":[1400.0,320.0,1408.0,344.0],"props":{"Shape":"RectangleShape"}}
 {"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
 {"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

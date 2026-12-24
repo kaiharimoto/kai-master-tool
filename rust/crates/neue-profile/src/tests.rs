@@ -1124,3 +1124,16 @@ fn android_s_kotlin_folders_are_known_for_every_user_they_could_be_reached_by() 
     // The preview's folder is in none and holds none.
     assert_eq!(allowed(&planned, &android_roots(&planned)), Ok(()));
 }
+
+#[test]
+fn what_a_write_cut_off_left_is_in_no_later_writes_way() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("data");
+    let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
+    // A process that had this one's number ended in its first writes; other tests of this one may have made some already.
+    for n in 0..2_000 {
+        fs::write(chosen.join(format!("duel.json.writing-{}-{n}", std::process::id())), b"half").expect("left");
+    }
+    root.write("duel.json", b"whole").expect("written all the same");
+    assert_eq!(root.read("duel.json").expect("read"), b"whole");
+}

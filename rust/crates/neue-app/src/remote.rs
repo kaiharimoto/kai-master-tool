@@ -1,0 +1,213 @@
+//! The desk's door for its paired phones (`RemoteDoor.jvm.kt`), handed to the window's settings: the server is `neue-ai`'s, its
+//! identity among the app's keys, and what a phone reaches of the desk by the files in the data folder ([`Standing`]). Made as
+//! the window opens; nothing listens until the person opens it.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use neue_ai::remote::ai_files::AiFiles;
+use neue_ai::remote::desk::OpenDeck;
+use neue_ai::remote::remote_door::{Around, RemoteDoor};
+use neue_ai::remote::standing::{NoneRuns, Now as Told, Standing};
+use neue_net::identity::{Identity, Signs};
+use neue_net::remote_server;
+use neue_pages::library::now;
+use neue_pages::remote::{Desk, Now, Paired};
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+/// What the desk's certificate is called.
+const NAME: &str = "Neue Master Tool";
+
+/// Where it stands: this computer's networks, its keys, its log and its clock.
+struct Here {
+    secrets: Secrets,
+    log: fn(&str),
+    addresses: fn() -> Vec<(String, IpAddr)>,
+}
+
+impl Around for Here {
+    fn addresses(&self) -> Vec<(String, IpAddr)> {
+        (self.addresses)()
+    }
+
+    /// `RemoteServer.identity(…)`. One that could not be kept is none: its phones would not know this desk the next time.
+    fn identity(&self) -> Result<Arc<dyn Signs>, String> {
+        let put = |key: &str, value: String| self.secrets.put(key, &value);
+        Ok(Arc::new(Identity::kept(|key| self.secrets.look(key), put, NAME, now())?))
+    }
+
+    fn log(&self, line: &str) {
+        (self.log)(line);
+    }
+
+    fn now(&self) -> i64 {
+        now()
+    }
+}
+
+/// The door, for the window.
+pub struct Door {
+    standing: Arc<Standing>,
+    door: RemoteDoor,
+}
+
+impl Door {
+    /// The door of the app whose folder is `root` and whose keys are `secrets`; `log` is its log's.
+    pub fn new(root: DataRoot, secrets: Secrets, log: fn(&str)) -> Self {
+        Self::on(root, secrets, log, remote_server::addresses)
+    }
+
+    fn on(root: DataRoot, secrets: Secrets, log: fn(&str), addresses: fn() -> Vec<(String, IpAddr)>) -> Self {
+        let files = Arc::new(AiFiles::new(root));
+        // Its crews do not run yet (R6.7d): a phone that would start one is told so.
+        let standing = Arc::new(Standing::new(files.clone(), Box::new(NoneRuns), Box::new(log), now));
+        let door = RemoteDoor::new(standing.clone(), files, Arc::new(Here { secrets, log, addresses }));
+        Self { standing, door }
+    }
+}
+
+impl Desk for Door {
+    fn told(&self, now: &Now) {
+        let deck = now.deck.clone().map(|(id, name, web)| OpenDeck { id, name, web });
+        self.standing.told(Told { ai_on: now.ai_on, deck, address: now.address.clone() });
+    }
+
+    fn addresses(&self) -> Vec<(String, String)> {
+        self.door.addresses()
+    }
+
+    fn chosen(&self) -> Option<String> {
+        self.door.chosen()
+    }
+
+    fn choose(&self, address: &str) -> Result<(), String> {
+        self.door.choose(address)
+    }
+
+    fn is_open(&self) -> bool {
+        self.door.is_open()
+    }
+
+    fn open(&self) -> Result<(), String> {
+        self.door.open()
+    }
+
+    fn close(&self) {
+        self.door.close();
+    }
+
+    fn pairing_code(&self) -> Result<String, String> {
+        self.door.pairing_code()
+    }
+
+    fn window_left(&self) -> i64 {
+        self.door.window_left()
+    }
+
+    fn devices(&self) -> Vec<Paired> {
+        let phone = |d: neue_core::ai::remote::remote_devices::RemoteDevice| Paired {
+            name: d.name,
+            fingerprint: d.fingerprint,
+            last_seen: d.last_seen,
+        };
+        self.door.devices().into_iter().map(phone).collect()
+    }
+
+    fn revoke(&self, fingerprint: &str) -> Result<(), String> {
+        self.door.revoke(fingerprint)
+    }
+
+    fn through_door(&self) -> bool {
+        self.door.through_door()
+    }
+
+    fn set_through_door(&self, on: bool) -> Result<(), String> {
+        self.door.set_through_door(on)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use neue_ai::remote::Files;
+    use neue_core::ai::remote::remote_feed::RemoteFeed;
+    use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+    use neue_core::ai::remote::remote_pairing;
+    use neue_net::identity;
+    use neue_net::phone_link::{self, PhoneLink};
+    use neue_profile::Scratch;
+
+    use super::*;
+
+    fn a_door(folder: &Scratch) -> Door {
+        let here = || vec![("Made-up".to_string(), IpAddr::V4(Ipv4Addr::LOCALHOST))];
+        Door::on(folder.root().clone(), Secrets::new(folder.root().clone(), None), |_| {}, here)
+    }
+
+    fn on() -> Now {
+        Now { ai_on: true, deck: Some(("d1".into(), "A made-up deck".into(), None)), address: String::new() }
+    }
+
+    fn does(link: &mut PhoneLink, message: &str) -> phone_link::Reply {
+        let message: RemoteMessage = remote_messages::decode(message).expect("a message");
+        link.send(&message, now(), &mut |_| Err("not asked".into())).expect("answered")
+    }
+
+    /// The whole of it as the app holds it: a phone paired over this device, shown the deck that is open, known again after
+    /// the app was closed and opened, and gone when it is let go of.
+    #[test]
+    fn a_phone_pairs_with_the_app_and_is_known_when_it_opens_again() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let desk = a_door(&folder);
+        assert!(!desk.is_open() && desk.open().is_err(), "not until the window says that Ai is on");
+        desk.told(&on());
+        assert!(folder.root().list("secrets").is_err(), "no key is made until the door is opened");
+        desk.open().expect("open");
+        let code = remote_pairing::read(&desk.pairing_code().expect("a code")).expect("it reads");
+        let who = Arc::new(Identity::make("made up", now()).expect("made"));
+        let print = identity::fingerprint(who.certificate());
+        let tls = Arc::new(identity::phone_end(who.clone(), &code.desk_fingerprint).expect("an end"));
+        phone_link::pair(&code, &tls, "A made-up phone", &print, &who.public().expect("a key")).expect("paired");
+        assert_eq!(desk.devices().iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["A made-up phone"]);
+
+        // The app closed and opened: the same desk to its phone, by the keys it kept.
+        drop(desk);
+        let desk = a_door(&folder);
+        desk.told(&on());
+        desk.open().expect("open");
+        let again = remote_pairing::read(&desk.pairing_code().expect("a code")).expect("it reads");
+        assert_eq!(again.desk_fingerprint, code.desk_fingerprint);
+        let (to, feeds) = std::sync::mpsc::channel();
+        let shown = Box::new(move |feed: RemoteFeed| drop(to.send(feed)));
+        let port = u16::try_from(again.port).expect("a port");
+        let mut link = PhoneLink::open("127.0.0.1", port, &tls, shown).expect("a line");
+        let feed = feeds.recv_timeout(std::time::Duration::from_secs(10)).expect("a feed");
+        assert_eq!((feed.deck_name.as_str(), feed.door.as_str()), ("A made-up deck", ""));
+        assert_eq!(does(&mut link, r#"{"type":"stop","conversation":"s1"}"#).ok.as_deref(), Some("Stopping."));
+        // Ai off, though the door were still open: nothing is done.
+        desk.told(&Now { ai_on: false, ..on() });
+        let said = does(&mut link, r#"{"type":"stop","conversation":"s1"}"#).ok.expect("an answer");
+        assert!(said.starts_with("Ai is off on the desk"), "{said}");
+        desk.revoke(&print).expect("let go");
+        assert!(desk.devices().is_empty());
+    }
+
+    /// Keys that cannot be read are never written over, and a desk that cannot keep its own does not open.
+    #[test]
+    fn a_desk_whose_keys_do_not_read_stays_shut() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let desk = a_door(&folder);
+        desk.told(&on());
+        folder.root().create_dir("secrets").expect("made");
+        folder.root().write("secrets/credentials.json", b"{ not whole").expect("written");
+        let why = desk.open().expect_err("not open");
+        assert!(why.starts_with("The door could not open: The keys file could not be read."), "{why}");
+        assert!(!desk.is_open());
+        assert_eq!(folder.root().read("secrets/credentials.json").expect("there"), b"{ not whole");
+        // Its files are Ai's own.
+        AiFiles::new(folder.root().clone()).write("remote/x", Some("x")).expect("written");
+        assert!(folder.root().read("ai/remote/x").is_ok());
+    }
+}

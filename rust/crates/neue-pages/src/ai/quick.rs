@@ -10,11 +10,12 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 
 use super::context::{form, labelled};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 
 const DONE: &str = "ai:quick:done";
 const BRAIN: &str = "ai:quick:brain";
@@ -243,7 +244,7 @@ pub(super) fn picker(
 }
 
 /// The field a model's id is typed in, in the picker.
-pub(super) fn typed_id(kit: &Kit, said: &str, caret: Option<usize>) -> Node {
+pub(super) fn typed_id(kit: &Kit, said: &str, caret: Option<Caret>) -> Node {
     let field = kit.dense_typed(said, "Or type a model's id", caret);
     field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(TYPED))])
 }
@@ -437,6 +438,10 @@ impl Dialog for Quick {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

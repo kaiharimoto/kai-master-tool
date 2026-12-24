@@ -26,7 +26,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::{self, Prep as Kept, Tab};
-use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room};
 use crate::webs::Webs;
 
 const NEW: &str = "prep:new";
@@ -38,7 +38,7 @@ const FIELD: &str = "prep:in:";
 /// The page's scrolling box, the list of events' and the tabs' where they run off a phone.
 const BODY: &str = "scroll:prep";
 const EVENTS: &str = "scroll:prep:events";
-const TABS: &str = "scroll:prep:tabs";
+const TABS: &str = "scroll:across:prep:tabs";
 
 /// Sizes in dp: the page's edges on the desk and on a phone, between its parts, and where two columns stand side by side.
 const ACROSS: f32 = 24.0;
@@ -92,6 +92,18 @@ impl Page for Prep {
 
     fn close(&mut self, _app: &mut App) {
         *self = Prep::default();
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

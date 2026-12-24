@@ -734,12 +734,9 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click(press);
         assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
     };
-    for (press, what) in [
-        ("ai:seminar", "Recording a seminar"),
-        ("ai:picture", "Showing Ai a picture"),
-        ("ai:speak", "Speaking to Ai"),
-        ("ai:talk", "Talk mode"),
-    ] {
+    for (press, what) in
+        [("ai:picture", "Showing Ai a picture"), ("ai:speak", "Speaking to Ai"), ("ai:talk", "Talk mode")]
+    {
         missing(&mut w, press, what);
     }
     show(&mut w, moded(MODE_WRITE));

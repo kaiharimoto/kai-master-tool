@@ -96,5 +96,10 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **Not done**: no small mistakes planted over these files yet; `Studies` reads every course in the frame that first draws the
   panel; an entry the monitor cuts at 6,000 characters does not say so; a phone's Groups tab beside Ai (`phoneAiGroups`);
   the demo's pictures are not held, since core's scenes name real cards; the faces and Chessy (R7.8e) are not called yet.
+- **The lead's batch of `f0505c472` is taken in.** Decided in the merge: Kotlin's answers of the evaluation, the outside and
+  Anthropic's wire are the lead's; the app closing no longer saves the builder's deck, as the lead's test has it; a new deck and
+  an import go through `unsaved`; a card of an answer is `Slot::Answered`; the window's own caret writes in Ai's fields and
+  dialogs too (`hands::edits`, each dialog's `edits`); the desktop of the World has a name a reader says. Android's half
+  (`asks.rs`, `NeueActivity.java`: the clipboard's words are number 17) was joined by hand and is not built here.
 - **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
   Kotlin's studio and Android's clippy are asked of CI.

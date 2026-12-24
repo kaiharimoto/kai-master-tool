@@ -43,9 +43,11 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 pub mod lexical;
+pub mod lock;
 
 use lexical::{Lexical, fold};
 
@@ -1074,6 +1076,16 @@ impl DataRoot {
         self.inside(relative)
     }
 
+    /// Holds the folder for this process ([`lock`]), trying for `wait`; none while another process holds it to the end.
+    ///
+    /// # Errors
+    ///
+    /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
+    pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
+        let path = self.inside(lock::FILE)?;
+        lock::take(&path, wait).map_err(|error| io(&path, &error))
+    }
+
     /// The bytes of a file inside the folder.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
         let path = self.inside(relative)?;
@@ -1083,13 +1095,36 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, false)
+    }
+
+    /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
+    /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
+    pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, true)
+    }
+
+    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        let beside = format!("{relative}.writing-{}", std::process::id());
+        // A name no other write of this process has, so two threads never write into one.
+        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        let written = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let make = || options.open(&temporary);
+        let written = make()
+            // One that is there already was left by a process that ended in a write and had this one's number.
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
+                _ => Err(error),
+            })
             .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
@@ -1206,6 +1241,15 @@ impl DataRoot {
         }
         out.sort();
         Ok(out)
+    }
+
+    /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+        }
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))
     }
 
     /// Removes a file inside the folder.
