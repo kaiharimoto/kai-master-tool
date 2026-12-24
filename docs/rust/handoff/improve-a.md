@@ -50,6 +50,9 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.7b, Present's page (`rust-work/r712`): **yes**, at `e7d7cd706`. Clippy passes and so do the workspace's tests, 1,705 of them, without the three slow parity tests. Not read: `paint/`,
   the small dialogs (cards, colour, picture, reasons) and the rest of the props panel. `e55e68c4d` after it fails `coverage`; `738893d85` mends that, and its Undo in the words is read and right.
   The rest of that commit is R7.7d's recording, not read here. Of 29 planted mistakes, 12 of the first 13 were caught; the others were still running, and the builder is told of any that get through.
+- R7.7d, recording a take (`rust-work/r712`): **not yet**. Its source is read at `f4cc3dee9`. Two musts sent to its builder: a take called "rendering" loses its video at the next start, and a take's
+  microphone redraws the window at every piece of sound. Six smaller points went with them. Its tests were still to be run here.
+- R7.7b joined to `f0505c472` comes as `rust-work/r712-r77b`: only the merge's own changes are to be read.
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
 **Owed:**
