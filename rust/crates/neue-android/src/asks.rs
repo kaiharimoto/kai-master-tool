@@ -443,31 +443,34 @@ impl Asks {
             }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
-            Answer::Ended { ask: from, outcome: ended, name, text } => {
-                let said = match ended {
-                    outcome::DONE => format!("done: {name} ({text})"),
-                    outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
-                        Some(note) => format!("put away: {note}"),
-                        None => "put away, nothing read".to_string(),
-                    },
-                    outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
-                    outcome::NOT_FOUND => {
-                        self.reading = None;
-                        imports::NOT_FOUND.to_string()
-                    }
-                    outcome::FAILED => format!("failed: {text}"),
-                    other => format!("ended as {other}: {text}"),
-                };
-                if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
-                    self.whose.taken(host.app.folder.as_ref());
-                }
-                if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
-                    host.app.builder.say(said.clone());
-                }
-                say(ASK, &format!("{}: {said}", source(from)));
-            }
+            Answer::Ended { ask: from, outcome: ended, name, text } => self.other(host, from, ended, (&name, &text)),
         }
         host.invalidate();
+    }
+
+    /// How any other ask ended, said in a line: `answer` is its name and its text.
+    fn other(&mut self, host: &mut Host, from: i32, ended: i32, (name, text): (&str, &str)) {
+        let said = match ended {
+            outcome::DONE => format!("done: {name} ({text})"),
+            outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
+                Some(note) => format!("put away: {note}"),
+                None => "put away, nothing read".to_string(),
+            },
+            outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
+            outcome::NOT_FOUND => {
+                self.reading = None;
+                imports::NOT_FOUND.to_string()
+            }
+            outcome::FAILED => format!("failed: {text}"),
+            other => format!("ended as {other}: {text}"),
+        };
+        if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
+            self.whose.taken(host.app.folder.as_ref());
+        }
+        if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
+            host.app.builder.say(said.clone());
+        }
+        say(ASK, &format!("{}: {said}", source(from)));
     }
 }
 
