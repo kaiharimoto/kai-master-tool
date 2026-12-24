@@ -12,7 +12,7 @@ use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::pasting;
-use neue_pages::{backups, imports, installers, webs};
+use neue_pages::{backups, imports, installers, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -116,6 +116,8 @@ pub enum Answer {
     Closed,
     /// A file was chosen: what for, its name and what it holds, or why it could not be read.
     Opened(Opens, String, Result<Vec<u8>, String>),
+    /// A folder was chosen.
+    Folder(std::path::PathBuf),
     /// A file was written: what for, the name it was given, or why it could not be.
     Saved(Saves, String, Result<(), String>),
 }
@@ -133,6 +135,9 @@ pub enum Pasted {
 pub trait System {
     /// A file asked for.
     fn open(&mut self, what: Opens);
+
+    /// A folder asked for, titled `title`.
+    fn folder(&mut self, title: &str);
 
     /// Where to keep `bytes`, offered as `name`, asked for, and they written there.
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>);
@@ -196,6 +201,7 @@ impl Host {
             | Ask::ChoosePicture
             | Ask::ChooseTalk
             | Ask::ChooseBackup
+            | Ask::ChooseFolder
             | Ask::ChooseArt
             | Ask::ChooseFindings
             | Ask::Keep { .. }
@@ -209,6 +215,10 @@ impl Host {
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::ChooseTalk => self.opening(system, Opens::Talk),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
+            Ask::ChooseFolder => {
+                self.dialog = true;
+                system.folder("Choose the folder to sync with");
+            }
             Ask::ChooseArt => self.opening(system, Opens::Art),
             Ask::ChooseFindings => self.opening(system, Opens::Findings),
             Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
@@ -292,6 +302,7 @@ impl Host {
             Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
             Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
             Ask::Show(_) => self.app.missing("Opening a file"),
+            Ask::ChooseFolder => self.app.missing("Choosing a folder"),
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseTalk
@@ -360,6 +371,8 @@ impl Host {
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
         self.dialog = false;
+        // Whoever closed it is there.
+        self.app.ambient.input(self.now());
         match answer {
             Answer::Closed => return,
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
@@ -372,6 +385,10 @@ impl Host {
             }
             Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Folder(folder) => match folder.to_str() {
+                Some(folder) => sync::folder_chosen(&mut self.app, folder),
+                None => self.app.note("That folder's name cannot be kept. Choose another."),
+            },
             Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
                 self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
             }

@@ -33,6 +33,7 @@ import com.kaiharimoto.mastertool.core.sync.WebDavStore
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val memory = SyncMemory(dir) { DamagedDatabase.names() }
+    private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -99,6 +100,9 @@ class SyncCenter(private val h: NeueHolders) {
     fun update(change: (SyncPrefs) -> SyncPrefs) = h.neue.update { it.copy(sync = change(it.sync)) }
 
     private var checkedPresent = -1
+
+    /** Whether the person was told, since the app was opened, that sync stopped for its server's address. */
+    private var toldNotEncrypted = false
 
     /** A completed transfer is different from a second device seeing the document and every pinned file. */
     fun presentationStatus(p: com.kaiharimoto.mastertool.core.present.Presentation): String {
@@ -251,10 +255,11 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val state = memory.read(where, ::newDevice)
-            val version = h.ai.bookVersion
             val files = NeueSyncLocal(h, seen)
             local = files
+            files.ready()
+            val state = memory.read(where, ::newDevice)
+            val version = h.ai.bookVersion
             val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
@@ -282,7 +287,10 @@ class SyncCenter(private val h: NeueHolders) {
         } catch (e: Exception) {
             checks.failed(h.deps.now())
             problem = if (e is SyncException) e.message else "Sync could not finish: ${e.message ?: e::class.simpleName}"
-            if (!quiet) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish")
+            // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
+            val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted
+            if (stopped) toldNotEncrypted = true
+            if (!quiet || stopped) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
             running = false
             // Files installed before an unrelated download failed are already readable.

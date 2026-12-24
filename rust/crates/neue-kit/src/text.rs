@@ -299,6 +299,11 @@ impl Words {
 
     /// Their paragraph, built but not laid out.
     pub fn paragraph(&self) -> Paragraph {
+        self.typed_to(self.text.len())
+    }
+
+    /// The same with only the words up to the byte `to` seen: the rest keeps its room, so nothing moves as they are typed.
+    pub fn typed_to(&self, to: usize) -> Paragraph {
         let mut paragraph_style = ParagraphStyle::new();
         paragraph_style.set_text_style(&self.style());
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
@@ -316,27 +321,32 @@ impl Words {
                 && self.text.is_char_boundary(*start)
                 && self.text.is_char_boundary(*end)
         });
-        match span {
-            Some((start, end)) => {
-                builder.add_text(&self.text[..start]);
-                let mut underlined = self.style();
-                underlined.set_decoration_type(TextDecoration::UNDERLINE);
-                underlined.set_decoration_color(self.colour);
-                builder.push_style(&underlined);
-                builder.add_text(&self.text[start..end]);
-                builder.pop();
-                builder.add_text(&self.text[end..]);
-            }
-            None if self.struck => {
-                let mut struck = self.style();
-                struck.set_decoration_type(TextDecoration::LINE_THROUGH);
-                struck.set_decoration_color(self.colour);
-                builder.push_style(&struck);
-                builder.add_text(&self.text);
-            }
-            None => {
-                builder.add_text(&self.text);
-            }
+        if let Some((start, end)) = span {
+            builder.add_text(&self.text[..start]);
+            let mut underlined = self.style();
+            underlined.set_decoration_type(TextDecoration::UNDERLINE);
+            underlined.set_decoration_color(self.colour);
+            builder.push_style(&underlined);
+            builder.add_text(&self.text[start..end]);
+            builder.pop();
+            builder.add_text(&self.text[end..]);
+            return builder.build();
+        }
+        if self.struck {
+            let mut struck = self.style();
+            struck.set_decoration_type(TextDecoration::LINE_THROUGH);
+            struck.set_decoration_color(self.colour);
+            builder.push_style(&struck);
+            builder.add_text(&self.text);
+            return builder.build();
+        }
+        let (typed, rest) = self.text.split_at_checked(to).unwrap_or((&self.text, ""));
+        builder.add_text(typed);
+        if !rest.is_empty() {
+            let mut unseen = self.style();
+            unseen.set_color(self.colour.with_a(0));
+            builder.push_style(&unseen);
+            builder.add_text(rest);
         }
         builder.build()
     }

@@ -106,11 +106,14 @@ class KeyScrubTest {
         for (long in listOf("p/", "@p", "p:")) for (text in listOf("https://me:${long.repeat(1_500)}$made@page.example/a", "https://${"n".repeat(3_000)}:$made@page.example", "x://b/https://me:$made/${long.repeat(1_500)}@page.example"))
             gone(text)
         assertEquals("https://${KeyScrub.PLACE}@page.example/a", KeyScrub.scrub("https://me:${"p/@".repeat(1_500)}@page.example/a"))
+        assertEquals("x://b:80/https://${KeyScrub.PLACE}@page.example", KeyScrub.scrub("x://b:80/https://me:ma/$made@page.example"))
         // A log's line is cut before it is gone over, and says no more than it may.
         assertEquals(600, KeyScrub.line("word ".repeat(100_000), 600).length)
         gone(KeyScrub.line("password=$made\nnext ".repeat(10_000), 600))
         assertEquals("said ", KeyScrub.line("said https://me:$made${"p".repeat(5_000)}@page.example", 600))
         assertEquals(KeyScrub.PLACE, KeyScrub.line("https://me:$made${"p".repeat(5_000)}@page.example", 600))
+        // Nor is one shown for want of the quote that a cut took.
+        for (quote in listOf("'", "\"")) gone(KeyScrub.line("For input string: $quote$made ${"word ".repeat(2_000)}$quote", 600))
         assertEquals("a b", KeyScrub.line("a\nb", 9))
     }
 

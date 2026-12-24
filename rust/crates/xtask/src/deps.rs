@@ -91,8 +91,9 @@ const NETWORK: [&str; 34] = [
 const CLIENT: [&str; 2] = ["rustls", "ureq"];
 
 /// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and through it the apps, the desktop's
-/// and Android's (`docs/rust/R5.md`, R5.2), and Ai's connections (R6.7b).
-const NETWORKED: [&str; 4] = ["neue-ai", "neue-android", "neue-app", "neue-net"];
+/// and Android's (`docs/rust/R5.md`, R5.2), Ai's connections (R6.7b), and the operator, which only opens a door of its own on this
+/// computer (R6.8b).
+const NETWORKED: [&str; 5] = ["neue-ai", "neue-android", "neue-app", "neue-net", "neue-operator"];
 
 /// The one crate that may use [`CLIENT`] itself: every request goes through its host list.
 const CLIENT_USER: [&str; 1] = ["neue-net"];
@@ -101,7 +102,7 @@ const CLIENT_USER: [&str; 1] = ["neue-net"];
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
 
 /// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
-const DRAWING: [&str; 5] = ["neue-android", "neue-app", "neue-host", "neue-kit", "neue-pages"];
+const DRAWING: [&str; 6] = ["neue-android", "neue-app", "neue-host", "neue-kit", "neue-operator", "neue-pages"];
 
 /// The Android app's own packages (`docs/rust/R5.md`): `GameActivity`'s glue, the NDK's bindings and EGL's contexts.
 /// Allowed only as [`ANDROID_REACH`] and [`ANDROID_USER`] say.

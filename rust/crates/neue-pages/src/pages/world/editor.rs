@@ -15,9 +15,9 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::view::View;
-use super::{AS_PAGE, CODE, EDITED_FILES, RUN, SAVE, SKIP, TAKE_OVER};
+use super::{AS_PAGE, CODE, EDITED_FILES, LETS_GO, RUN, SAVE, SKIP, TAKE_OVER};
 use crate::shell::keys;
-use crate::world::Worlds;
+use crate::world::{LET_GO, Worlds};
 
 /// Up to this many bytes a file is edited in place (`IN_PLACE`).
 pub(super) const IN_PLACE: u64 = 1_000_000;
@@ -120,10 +120,15 @@ impl View<'_> {
             }
             row.push(Node::row(0, Bias::CENTER, state));
         } else if w.edited {
-            let save = self.act("Save", primary, Press::new(SAVE));
-            row.push(Node::row(0, Bias::CENTER, vec![quiet("Edited", 4.0), save]));
+            let mut state = vec![quiet(if w.refused { "Not saved" } else { "Edited" }, 4.0)];
+            if w.refused {
+                let lets = Press::new(LETS_GO).tip("Your edit goes, and the file is read again as it is", None);
+                state.push(self.act(LET_GO, ActionStyle::default(), lets));
+            }
+            state.push(self.act("Save", primary, Press::new(SAVE)));
+            row.push(Node::row(0, Bias::CENTER, state));
         } else if w.editor_path.is_some() {
-            row.push(quiet("Saved", 8.0));
+            row.push(quiet(if w.read_only().is_some() { "Read only" } else { "Saved" }, 8.0));
         }
         let pad = self.px(4.0);
         Node::row(self.px(4.0), Bias::CENTER, row).outside(vec![
@@ -138,7 +143,7 @@ impl View<'_> {
         if lines <= AT_ONCE {
             return LinesShown { first: 0, end: lines, over: 0, under: 0, all: true };
         }
-        let tall = LINE * self.kit.sp();
+        let tall = LINE * self.kit.sp(Role::Text);
         let px = |lines: usize| (lines as f32 * tall).round() as i32;
         let whole = px(lines) + 2 * self.px(10.0);
         let from = self.app.scrolled(SCROLL).min(whole - height).max(0);
@@ -152,7 +157,7 @@ impl View<'_> {
     /// How wide a long text is, in pixels: its longest lines measured, and kept for as long as it is the same text.
     fn widest(&self, text: &str) -> i32 {
         let mut hash = DefaultHasher::new();
-        (text, self.kit.sp().to_bits()).hash(&mut hash);
+        (text, self.kit.sp(Role::Text).to_bits()).hash(&mut hash);
         let of = hash.finish();
         let (was, wide) = self.page.code_wide.get();
         if was == of {
@@ -185,6 +190,8 @@ impl View<'_> {
         let mut press = Press::field(CODE);
         if self.worlds.is_typing() {
             press = press.unless(true, Some("Ai is still typing"));
+        } else if let Some(why) = self.worlds.read_only() {
+            press = press.unless(true, Some(why.as_str()));
         }
         let part = shown.part(text);
         let least = if shown.all { 0 } else { self.widest(text) + self.px(16.0) };

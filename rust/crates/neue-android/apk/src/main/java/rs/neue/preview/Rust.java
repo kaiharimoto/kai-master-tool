@@ -30,6 +30,15 @@ final class Rust {
     /** Android's certificate verifier made ready for the preview's one way out; whether it is. */
     static native boolean initNet(Context context);
 
+    /** What Rust's threads ask of the system and wait for. */
+    static native void places(Places places);
+
+    /** The phone's keys for the remote, which Rust calls by this class: a thread of its own finds no class of the app's. */
+    static native void phoneKeys(Class<?> keys, Context context);
+
+    /** How the owner answered an approval's prompt ({@link PhoneKeys}'s numbers), with the signature of a yes. */
+    static native void approved(long ask, int outcome, String words, byte[] signature);
+
     /** An exception nothing caught, kept in the crash journal. */
     static native void crashCaught(String trace, String thread, String headline);
 
@@ -44,6 +53,9 @@ final class Rust {
 
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
+
+    /** The most a file may hold that is a picture, or else a deck, in bytes ({@code src/limits.rs}). */
+    static native long most(boolean picture);
 
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);

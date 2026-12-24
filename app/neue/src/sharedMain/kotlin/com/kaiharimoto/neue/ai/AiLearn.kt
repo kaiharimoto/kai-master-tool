@@ -55,7 +55,10 @@ internal fun AiState.playbook(deckId: String): Playbook? {
 }
 
 /** [deckId]'s playbook as stored, every check as kept: what a write starts from (never the read view above). */
-internal fun AiState.playbookStored(deckId: String): Playbook? = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId)
+internal fun AiState.playbookStored(deckId: String): Playbook? {
+    val text = files.read(PlaybookPaths.of(deckId))
+    return if (files.isUnread(PlaybookPaths.of(deckId))) null else PlaybookCodec.read(text, deckId)
+}
 
 /**
  * The learning tools (mastery, 1.1.43, `LearnTools`): the deck's playbook searched, read and written, and every course

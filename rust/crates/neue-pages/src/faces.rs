@@ -764,9 +764,9 @@ fn on_face(at: (Bias, Bias), mark: Node) -> Node {
     Node::stack(at, vec![mark]).with(Modifier::FillMaxSize)
 }
 
-/// A mark on the foot of a card on the siding board (`CountMark`): `In`, or `Out`.
-pub(crate) fn footed(kit: &Kit, words: &str, turned: bool) -> Node {
-    let mark = block(kit, words, turned, MARK_LEAST);
+/// A mark on the foot of a card on the siding board, `width` pixels wide (`CountMark`): `In`, or `Out`, as large as fits it.
+pub(crate) fn footed(kit: &Kit, words: &str, turned: bool, width: i32) -> Node {
+    let mark = block(&kit.fitted(&[words], width - kit.px(8.0), 0.5), words, turned, MARK_LEAST);
     on_face((Bias::CENTER, Bias::END), mark.outside(vec![Modifier::Padding(0, 0, 0, kit.px(3.0))]))
 }
 

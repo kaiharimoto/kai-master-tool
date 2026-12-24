@@ -6,8 +6,10 @@ import com.kaiharimoto.mastertool.core.ai.remote.Nonces
 import com.kaiharimoto.mastertool.core.ai.remote.PairingWindow
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteNotices
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import com.kaiharimoto.mastertool.core.ai.remote.Slots
 import com.kaiharimoto.mastertool.core.ai.remote.SignatureCheck
@@ -21,7 +23,10 @@ import java.io.Closeable
 import java.io.Writer
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyStore
@@ -37,7 +42,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
 /**
@@ -69,6 +73,9 @@ class RemoteServer(
     private val feed: () -> String = { "" },
     private val now: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
+    /** How long a pinned phone's line may be silent both ways, and how often a feed that did not change is said again. */
+    private val idleMs: Int = IDLE_MS,
+    private val againMs: Long = AGAIN_MS,
 ) : Closeable {
     private val lock = Any()
     private val nonces = Nonces()
@@ -87,6 +94,9 @@ class RemoteServer(
      */
     private val deadlines = ConcurrentHashMap<SSLSocket, Pair<Long, Slots<SSLSocket>>>()
 
+    /** Every connection still held, with the plain socket under it, so that ending one waits for nobody (B621). */
+    private val lines = ConcurrentHashMap<SSLSocket, TlsLine>()
+
     @Volatile private var reaping = false
 
     @Volatile private var closed = false
@@ -94,10 +104,10 @@ class RemoteServer(
     /** Handshakes that gave up their places, said once a minute at most rather than once each. */
     private var givenWay = 0
     private var givenWaySaid = 0L
-    private var server: SSLServerSocket? = null
+    private var server: Listener? = null
 
     /** The port it listens on, once started. */
-    val port: Int get() = server?.localPort ?: 0
+    val port: Int get() = server?.port ?: 0
 
     /**
      * Listens on [address], which must be this machine's loopback or a private LAN address — never the wildcard, never a
@@ -105,15 +115,15 @@ class RemoteServer(
      */
     fun start(address: InetAddress, port: Int = 0) {
         require(lan(address)) { "the remote listens on a private LAN address only, never ${address.hostAddress}" }
-        val ss = listen(address, port, pairing = true)
-        server = ss
-        accept(ss, door = false)
+        val at = listen(address, port, pairing = true)
+        server = at
+        accept(at, door = false)
     }
 
-    private var doorEnd: SSLServerSocket? = null
+    private var doorEnd: Listener? = null
 
     /** The door end's port, once opened ([startDoorEnd]); 0 when none. */
-    val doorPort: Int get() = doorEnd?.localPort ?: 0
+    val doorPort: Int get() = doorEnd?.port ?: 0
 
     /**
      * The end the Lounge's door hands a phone's connection to (2026-12, `O.md` §10.2 point 5): this machine's loopback alone,
@@ -122,14 +132,29 @@ class RemoteServer(
      * the LAN, where the person shows the code.
      */
     fun startDoorEnd(): Int {
-        doorEnd?.let { return it.localPort }
-        val ss = listen(InetAddress.getLoopbackAddress(), 0, pairing = false)
-        doorEnd = ss
-        accept(ss, door = true)
-        return ss.localPort
+        doorEnd?.let { return it.port }
+        val at = listen(InetAddress.getLoopbackAddress(), 0, pairing = false)
+        doorEnd = at
+        accept(at, door = true)
+        return at.port
     }
 
-    private fun listen(address: InetAddress, port: Int, pairing: Boolean): SSLServerSocket {
+    /** A plain socket that listens, and the TLS laid over each connection it takes. */
+    private class Listener(val socket: ServerSocket, private val context: SSLContext) {
+        val port: Int get() = socket.localPort
+
+        fun over(plain: Socket): TlsLine = TlsLine.over(plain, context, plain.inetAddress?.hostAddress.orEmpty()).also { line ->
+            val s = line.tls
+            s.useClientMode = false
+            s.needClientAuth = true
+            // TLS 1.3, or 1.2 for the phones before Android 10 (API 29): ECDHE with AES-GCM only, so every session is
+            // forward-secret and authenticated encryption (O.md §10.2).
+            s.enabledProtocols = PROTOCOLS.filter { it in s.supportedProtocols }.toTypedArray()
+            s.enabledCipherSuites = s.supportedCipherSuites.filter { it in SUITES }.toTypedArray()
+        }
+    }
+
+    private fun listen(address: InetAddress, port: Int, pairing: Boolean): Listener {
         val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("desk", identity.keys.private, CharArray(0), arrayOf(identity.certificate)) }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
         val trust = Pinning(
@@ -137,20 +162,24 @@ class RemoteServer(
             admitUnpinned = { pairing && synchronized(lock) { window?.open(now()) == true } },
         )
         val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, arrayOf(trust), random) }
-        val ss = ctx.serverSocketFactory.createServerSocket(port, 8, address) as SSLServerSocket
-        ss.needClientAuth = true
-        // TLS 1.3, or 1.2 for the phones before Android 10 (API 29): ECDHE with AES-GCM only, so every session is
-        // forward-secret and authenticated encryption (O.md §10.2).
-        ss.enabledProtocols = PROTOCOLS.filter { it in ss.supportedProtocols }.toTypedArray()
-        ss.enabledCipherSuites = ss.supportedCipherSuites.filter { it in SUITES }.toTypedArray()
-        return ss
+        return Listener(ServerSocket(port, 8, address), ctx)
     }
 
-    private fun accept(ss: SSLServerSocket, door: Boolean) {
+    /** [s] ended now: waits for nobody, so the window, the loop that listens and the deadlines' thread may each ask it. */
+    private fun cut(s: SSLSocket) = lines.remove(s)?.cut() ?: Unit
+
+    private fun accept(at: Listener, door: Boolean) {
         reaper()
         Background.thread(if (door) "the remote's door end" else "the remote's door") {
-            while (!ss.isClosed) {
-                val s = runCatching { ss.accept() as SSLSocket }.getOrNull() ?: continue
+            while (!at.socket.isClosed) {
+                val plain = runCatching { at.socket.accept() }.getOrNull() ?: continue
+                val line = runCatching { at.over(plain) }.getOrNull()
+                if (line == null) {
+                    runCatching { plain.close() }
+                    continue
+                }
+                val s = line.tls
+                lines[s] = line
                 // Nothing a connection brings ends the loop that listens (the re-check of f3caf14a): a thread that cannot be
                 // made, or anything else, closes that one connection and the door goes on listening.
                 try {
@@ -158,7 +187,7 @@ class RemoteServer(
                 } catch (t: Throwable) {
                     deadlines.remove(s)
                     synchronized(lock) { (if (door) doorSlots else lanSlots).ended(s) }
-                    runCatching { s.close() }
+                    cut(s)
                 }
             }
         }
@@ -172,13 +201,13 @@ class RemoteServer(
         val source = if (door) "" else s.inetAddress?.hostAddress.orEmpty()
         when (val a = synchronized(lock) { slots.admit(s, source) }) {
             Slots.Admit.Refused -> {
-                runCatching { s.close() }
+                cut(s)
                 said("too many connections at once")
                 return
             }
             is Slots.Admit.In -> a.evicted?.let { old ->
                 deadlines.remove(old)
-                runCatching { old.close() }
+                cut(old)
                 said("unfinished handshakes gave up their places")
             }
         }
@@ -214,10 +243,11 @@ class RemoteServer(
             while (!closed) {
                 runCatching { Thread.sleep(REAP_MS) }
                 val t = now()
-                deadlines.entries.toList().forEach { (s, due) ->
+                // Gone over as it stands: a copy of one that ends as it is taken throws, which would end this thread (B536).
+                deadlines.entries.forEach { (s, due) ->
                     if (t >= due.first) {
                         deadlines.remove(s)
-                        if (!synchronized(lock) { due.second.isProved(s) }) runCatching { s.close() }
+                        if (!synchronized(lock) { due.second.isProved(s) }) cut(s)
                     }
                 }
             }
@@ -251,21 +281,26 @@ class RemoteServer(
             nonces.dropAll(fp)
             live.remove(fp)
         }
-        sockets?.toList()?.forEach { runCatching { it.close() } }
+        // Copied by Java, under the list's own lock: Kotlin's copy of the last one throws if it ends as it is taken (B536).
+        sockets?.let { ArrayList(it) }?.forEach(::cut)
         log("Remote: a phone was unpaired; its connections were closed.")
     }
 
     override fun close() {
         closed = true
-        runCatching { server?.close() }
-        runCatching { doorEnd?.close() }
+        runCatching { server?.socket?.close() }
+        runCatching { doorEnd?.socket?.close() }
         doorEnd = null
-        live.values.flatten().forEach { runCatching { it.close() } }
+        // Every line, one still shaking hands among them: nothing is left to end its handshake once the deadlines' thread has.
+        // Gone over as they stand: a copy of the last line throws if it ends as it is taken (B536).
+        lines.keys.forEach(::cut)
         live.clear()
     }
 
     private fun serve(s: SSLSocket, door: Boolean, slots: Slots<SSLSocket>) {
         var fp = ""
+        // Taken as the door was closing: ended here, since closing it may have passed this line by.
+        if (closed) return cut(s)
         // This connection's own nonces: another of the same phone's connections ending never spends them.
         val n = connections.incrementAndGet()
         try {
@@ -275,6 +310,8 @@ class RemoteServer(
             fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
             val reader = s.inputStream.bufferedReader()
             val writer = s.outputStream.bufferedWriter()
+            // Known: a phone just unpaired may come this far by resuming its last session, which asks no certificate anew. It is
+            // looked up here like any other, found unpaired, and given nothing.
             // Its pin looked up and its socket put among the live ones at once: a revoke between can never miss it.
             val device = synchronized(lock) {
                 RemoteDevices.of(loadDevices(), fp)?.also { live.getOrPut(fp) { Collections.synchronizedList(ArrayList()) }.add(s); slots.proved(s) }
@@ -295,7 +332,8 @@ class RemoteServer(
                 live[fp]?.remove(s)
                 synchronized(lock) { nonces.drop(Nonces.connection(fp, n)) }
             }
-            runCatching { s.close() }
+            // A phone that shook hands is told goodbye, so its last answer is read whole; one that did not is cut.
+            lines.remove(s)?.let { if (fp.isEmpty()) it.cut() else it.leave() }
         }
     }
 
@@ -343,16 +381,21 @@ class RemoteServer(
     private fun talk(device: RemoteDevice, key: String, s: SSLSocket, reader: BufferedReader, writer: Writer) {
         synchronized(lock) { saveDevices(loadDevices().map { if (it.fingerprint == device.fingerprint) it.copy(lastSeen = now()) else it }) }
         log(RemoteDevices.logLine(device, accepted = true))
-        // A pinned phone may sit idle a long while, never for ever: past [IDLE_MS] of silence the line closes and the phone
-        // opens it again on its next message (the review of 7e31419e).
-        s.soTimeout = IDLE_MS
+        // A pinned phone may sit idle a long while, never for ever: past [IDLE_MS] of silence both ways the line closes and the
+        // phone opens it again on its next message (the review of 7e31419e). One that only follows a run says nothing, so what
+        // the desk says counts, and while something goes it says its feed again though nothing changed (B540): a phone that is
+        // gone does not take it, and its line ends there.
+        s.soTimeout = idleMs
         issue(key, writer)
         var shown = ""
+        var saidAt = System.nanoTime()
+        fun quietMs() = synchronized(writer) { (System.nanoTime() - saidAt) / 1_000_000 }
         fun show() = synchronized(writer) {
             val f = runCatching(feed).getOrDefault("")
-            if (f.isNotEmpty() && f != shown) {
-                shown = f
+            if (f.isNotEmpty() && (f != shown || (quietMs() >= againMs && RemoteNotices.going(RemoteFeed.decode(f))))) {
                 send(writer, "{\"feed\":$f}")
+                shown = f
+                saidAt = System.nanoTime()
             }
         }
         show()
@@ -364,7 +407,13 @@ class RemoteServer(
             }
         }
         while (true) {
-            val line = lineOf(reader, RemoteMessages.MOST) ?: return
+            val line = try {
+                lineOf(reader, RemoteMessages.MOST) ?: return
+            } catch (e: Silent) {
+                // Words cut off half way are no silence, and a phone let go of is kept no longer.
+                if (e.begun || quietMs() >= idleMs || synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
+                continue
+            }
             // Revoked while connected: nothing more is read from it.
             if (synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
             val m = RemoteMessages.decode(line)
@@ -415,8 +464,11 @@ class RemoteServer(
         /** Unproved connections one LAN address may hold at once (the re-check of f3caf14a). */
         const val UNPROVED_PER_ADDRESS = 2
 
-        /** A pinned phone's silence before its line closes. */
+        /** A line's silence, both ways, before it closes. */
         const val IDLE_MS = 30 * 60_000
+
+        /** How often the feed is said again while something goes and nothing changes. */
+        const val AGAIN_MS = 10 * 60_000L
 
         /**
          * One line from [r], never longer than [most] characters (the review of 7e31419e): past it the line is refused and
@@ -425,13 +477,16 @@ class RemoteServer(
         fun lineOf(r: Reader, most: Int): String? {
             val b = StringBuilder()
             while (true) {
-                val c = r.read()
+                val c = try { r.read() } catch (e: SocketTimeoutException) { throw Silent(begun = b.isNotEmpty(), e) }
                 if (c < 0) return if (b.isEmpty()) null else b.toString()
                 if (c == '\n'.code) return b.toString()
                 if (b.length >= most) throw IOException("a line past $most characters")
                 b.append(c.toChar())
             }
         }
+
+        /** Nothing came for as long as the socket waits: [begun] when a line had been. */
+        class Silent(val begun: Boolean, cause: SocketTimeoutException) : IOException(cause)
 
         val PROTOCOLS = listOf("TLSv1.3", "TLSv1.2")
 

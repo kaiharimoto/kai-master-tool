@@ -117,6 +117,9 @@ pub enum Ask {
     },
     /// A backup, from the system's picker (`importFile(".nmtbackup")`): handed back to [`crate::backups::restore`].
     ChooseBackup,
+    /// A folder another app keeps in sync, from the system's chooser (`SyncPlatform.pickFolder`): handed back to
+    /// [`crate::sync::folder_chosen`].
+    ChooseFolder,
     /// Artwork for a guide's home, from the system's picker: a picture, a page or a pack of them, handed back to
     /// [`crate::reader::shelf::Books::picked`].
     ChooseArt,

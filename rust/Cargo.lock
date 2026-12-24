@@ -981,6 +981,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1313,6 +1323,7 @@ dependencies = [
  "glutin",
  "jni",
  "libc",
+ "neue-ai",
  "neue-core",
  "neue-devices",
  "neue-host",
@@ -1336,11 +1347,13 @@ dependencies = [
  "chrono",
  "gethostname",
  "muda",
+ "neue-ai",
  "neue-core",
  "neue-devices",
  "neue-host",
  "neue-kit",
  "neue-net",
+ "neue-operator",
  "neue-pages",
  "neue-profile",
  "neue-sound",
@@ -1348,8 +1361,11 @@ dependencies = [
  "neue-takes",
  "pollster",
  "rfd",
+ "signal-hook",
  "skia-safe",
  "softbuffer",
+ "sysinfo",
+ "tempfile",
  "winit",
 ]
 
@@ -1384,6 +1400,7 @@ dependencies = [
  "neue-pages",
  "neue-profile",
  "neue-store",
+ "rusqlite",
  "rustc-demangle",
  "skia-safe",
  "tempfile",
@@ -1416,13 +1433,34 @@ dependencies = [
 name = "neue-net"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64",
  "httparse",
+ "if-addrs",
  "jni",
  "neue-core",
+ "rustix 1.1.6",
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "neue-operator"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "neue-core",
+ "neue-host",
+ "neue-kit",
+ "neue-net",
+ "neue-pages",
+ "neue-profile",
+ "neue-store",
+ "sha2",
+ "skia-safe",
+ "tempfile",
 ]
 
 [[package]]
@@ -1538,6 +1576,15 @@ checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
 dependencies = [
  "memchr",
  "minimal-lexical",
+]
+
+[[package]]
+name = "ntapi"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+dependencies = [
+ "winapi",
 ]
 
 [[package]]
@@ -1802,6 +1849,16 @@ dependencies = [
  "block2 0.6.2",
  "libc",
  "objc2 0.6.5",
+ "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "libc",
  "objc2-core-foundation",
 ]
 
@@ -2549,6 +2606,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "signal-hook"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d881a16cf4426aa584979d30bd82cb33429027e42122b169753d6ef1085ed6e2"
+dependencies = [
+ "libc",
+ "signal-hook-registry",
+]
+
+[[package]]
+name = "signal-hook-registry"
+version = "1.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
+dependencies = [
+ "errno",
+ "libc",
+]
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2670,6 +2747,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "sysinfo"
+version = "0.40.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
+dependencies = [
+ "libc",
+ "memchr",
+ "ntapi",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3020,6 +3111,28 @@ dependencies = [
  "fs_extra",
  "semver",
 ]
+
+[[package]]
+name = "winapi"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419"
+dependencies = [
+ "winapi-i686-pc-windows-gnu",
+ "winapi-x86_64-pc-windows-gnu",
+]
+
+[[package]]
+name = "winapi-i686-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6"
+
+[[package]]
+name = "winapi-x86_64-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windows"

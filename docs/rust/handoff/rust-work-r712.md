@@ -192,7 +192,14 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - `androidx.camera` 1.5.3, Kotlin's own, is new to the preview's APK. The permissions were there already.
 - A video is shared by its path; a picture and other files are still not (`asks.rs`).
 
-**The merge of 24 December** (the lead's 87a223e9d). Android's voice numbers are 14 to 18. `props/mod.rs`'s row of tabs stands in a
-box of its own, as Kotlin's does: the kit now centres what is narrower than it may be. `ParityFixturesTest` needs
-`com.squareup.okio:okio` 3.6.0's POM, which `maven-files.tsv` does not name, and Maven Central answered 429: it was run with an
-init script that asks for 3.17.0, which it does name, and no other lane's file moved.
+**What improve-a found, mended**
+- A take called "rendering" lost its video at the next start: a half-made one is `rendering.part` now, which no whole one is called.
+- A take's microphone woke the window for every piece of its sound. It does so now only where its level is shown
+  (`Microphone::metered`), and a take has the window drawn when what the bar says changes.
+- A render waits for the one before it to end. A video a player holds open is kept as "Take 1 (2).mp4".
+- The devices are listed on threads that closing does not wait for. A microphone that does not open is said, as a camera is. What
+  FFmpeg says is cut to 200 letters.
+
+**Merges of 24 December** (the lead's 87a223e9d, then e734f4010). Android's voice numbers are 15 to 19, a take's 20, a video's
+sharing 21. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
+may be. The tests' `dispatch` never turns the clock back.

@@ -53,7 +53,8 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         };
         return parts.into_iter().filter_map(judged).map(|why| format!("{}: {why}", shot.name)).collect();
     }
-    let asides = shot.aside();
+    let alone = shot.ours_alone();
+    let asides: Vec<_> = shot.aside().into_iter().chain(alone.iter().copied()).collect();
     let edge = milli([size.0, size.1, size.0, size.1]);
     let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
     let within = |(property, words, b): Read| (property, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
@@ -71,6 +72,9 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
     let off = |r: &Read| !slides.iter().any(|(_, at)| holds(at.map(|v| (v * 1_000.0) as i64), r.2));
     kotlin.retain(off);
     rust.retain(off);
+    let had = rust.len();
+    rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));
+    assert!(rust.len() < had || alone.is_empty(), "{}: nothing is ours alone", shot.name);
     if let Some(name) = shot.behind() {
         let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
         let ours = read(ours(&shot.without("start").scene().framed.lay_out()));

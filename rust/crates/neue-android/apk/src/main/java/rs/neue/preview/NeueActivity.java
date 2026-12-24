@@ -36,7 +36,6 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -91,16 +90,17 @@ public final class NeueActivity extends GameActivity {
     static final int BROWSE = 11;
     static final int COPY = 12;
     static final int WORDS = 13;
+    static final int CHOOSE_FOLDER = 14;
     /** The phone's recogniser and voice ({@code src/voice.rs}'s {@code what}). */
-    static final int LISTEN = 14;
-    static final int STOP_LISTENING = 15;
-    static final int LET_GO = 16;
-    static final int READ = 17;
-    static final int HUSH = 18;
+    static final int LISTEN = 15;
+    static final int STOP_LISTENING = 16;
+    static final int LET_GO = 17;
+    static final int READ = 18;
+    static final int HUSH = 19;
     /** A take's camera, microphone and encoder ({@link Takes}). */
-    static final int TAKES = 19;
+    static final int TAKES = 20;
     /** A video to the share sheet: its name, and where it is. */
-    static final int SHARE_VIDEO = 20;
+    static final int SHARE_VIDEO = 21;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -108,6 +108,8 @@ public final class NeueActivity extends GameActivity {
     static final int NO_CAMERA = 2;
     static final int NOT_FOUND = 3;
     static final int FAILED = 4;
+    /** A file larger than its kind may be ({@link Rust#most}), or than this device can hold. */
+    static final int TOO_LARGE = 5;
 
     /** What a debug build's walk provokes ({@code src/panics.rs}'s {@code Provoked}). */
     private static final int PANIC = 1;
@@ -136,6 +138,7 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
     private ActivityResultLauncher<String> microphone;
+    private ActivityResultLauncher<Uri> openTree;
     /** What the export the picker answers is to hold. */
     private String exportContent;
     /** A debug build's export: written to this file of the app's, as the picker's answer would be. */
@@ -183,8 +186,11 @@ public final class NeueActivity extends GameActivity {
         hearing = new Hearing(this, () -> microphone.launch(Manifest.permission.RECORD_AUDIO));
         takes = new Takes(this, registerForActivityResult(new ActivityResultContracts.RequestPermission(),
                 allowed -> takes.allowed(allowed)));
+        Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
+        Rust.phoneKeys(PhoneKeys.class, getApplicationContext());
+        PhoneKeys.here(this);
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -202,6 +208,7 @@ public final class NeueActivity extends GameActivity {
         });
         createDocument = registerForActivityResult(new ActivityResultContracts.CreateDocument(MIME_TYPE),
                 uri -> off(() -> export(uri)));
+        openTree = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::folder);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
@@ -283,6 +290,12 @@ public final class NeueActivity extends GameActivity {
         if (tilt != null) {
             tilt.front(true);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        PhoneKeys.gone(this);
+        super.onDestroy();
     }
 
     @Override
@@ -490,6 +503,9 @@ public final class NeueActivity extends GameActivity {
                     case SHARE_VIDEO:
                         off(() -> shareVideo(first, new File(second)));
                         break;
+                    case CHOOSE_FOLDER:
+                        openTree.launch(null);
+                        break;
                     case COPY:
                         clipboard().setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
                         Rust.answered(COPY, DONE, second, "");
@@ -523,13 +539,35 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(what, CANCELLED, "", "");
             return;
         }
-        byte[] bytes = bytes(uri);
-        if (bytes == null) {
+        try {
+            byte[] bytes = bytes(uri, Rust.most(false));
+            if (bytes == null) {
+                Rust.answered(what, TOO_LARGE, "", "");
+                return;
+            }
+            String name = displayName(uri);
+            Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+        } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
+        } catch (OutOfMemoryError e) {
+            Rust.answered(what, TOO_LARGE, "", "");
+        }
+    }
+
+    /** The folder the picker granted, the app's to read and write after a restart ({@code pickTree}); none, put away. */
+    private void folder(Uri uri) {
+        if (uri == null) {
+            Rust.answered(CHOOSE_FOLDER, CANCELLED, "", "");
             return;
         }
-        String name = displayName(uri);
-        Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (RuntimeException e) {
+            // A provider that keeps no grant: the folder is the app's until it ends, and is then asked for again.
+            Say.line(ASK, "the folder's grant was not kept: " + e.getClass().getSimpleName());
+        }
+        Rust.answered(CHOOSE_FOLDER, DONE, uri.toString(), "");
     }
 
     /** A picture the picker answered: the codes in it to Rust ({@code scanQr(PICTURE)}); none found, said so. */
@@ -538,9 +576,19 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(SCAN_PICTURE, CANCELLED, "", "");
             return;
         }
-        byte[] bytes = bytes(uri);
-        List<String> texts = bytes != null ? Codes.inPicture(bytes) : java.util.Collections.emptyList();
-        Say.line(ASK, "picture: " + (bytes != null ? bytes.length : 0) + " bytes, " + texts.size() + " codes in it");
+        byte[] bytes;
+        try {
+            bytes = bytes(uri, Rust.most(true));
+        } catch (IOException e) {
+            Rust.answered(SCAN_PICTURE, FAILED, "", "the picture could not be read");
+            return;
+        }
+        if (bytes == null) {
+            Rust.answered(SCAN_PICTURE, TOO_LARGE, "", "");
+            return;
+        }
+        List<String> texts = Codes.inPicture(bytes);
+        Say.line(ASK, "picture: " + bytes.length + " bytes, " + texts.size() + " codes in it");
         if (texts.isEmpty()) {
             Rust.answered(SCAN_PICTURE, NOT_FOUND, "", "");
         } else {
@@ -564,8 +612,15 @@ public final class NeueActivity extends GameActivity {
     }
 
     private String keptExport() {
-        byte[] kept = exportFile().isFile() ? bytes(Uri.fromFile(exportFile())) : null;
-        return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
+        if (!exportFile().isFile()) {
+            return null;
+        }
+        try {
+            byte[] kept = bytes(Uri.fromFile(exportFile()), Long.MAX_VALUE);
+            return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** The export written where the picker answered; none, put away. */
@@ -660,20 +715,16 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    private byte[] bytes(Uri uri) {
+    /** What {@code uri} holds; null where that is more than {@code most} bytes, or than this device can hold. */
+    private byte[] bytes(Uri uri, long most) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {
-                return null;
+                throw new IOException("no stream");
             }
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                out.write(buffer, 0, n);
-            }
-            return out.toByteArray();
-        } catch (Exception e) {
-            return null;
+            return Whole.read(in, most);
+        } catch (RuntimeException e) {
+            // A provider that refuses, or that failed inside.
+            throw new IOException(e);
         }
     }
 

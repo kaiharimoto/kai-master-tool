@@ -1,0 +1,96 @@
+//! The person's keys (`secrets.rs`): kept, taken away, and never lost to a file that would not read.
+
+use neue_profile::DataRoot;
+use neue_store::secrets::{Seal, Secrets};
+
+fn root() -> (tempfile::TempDir, DataRoot) {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    (dir, root)
+}
+
+/// Shuts by turning every byte over, and opens nothing that was not shut so.
+struct Over;
+
+impl Seal for Over {
+    fn shut(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(std::iter::once(7).chain(plain.iter().map(|b| !b)).collect())
+    }
+    fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String> {
+        match kept.split_first() {
+            Some((7, rest)) => Ok(rest.iter().map(|b| !b).collect()),
+            _ => Err("not shut here".into()),
+        }
+    }
+}
+
+#[test]
+fn a_key_is_kept_and_taken_away() {
+    for seal in [false, true] {
+        let (_dir, root) = root();
+        let made = || Secrets::new(root.clone(), seal.then(|| Box::new(Over) as Box<dyn Seal>));
+        let secrets = made();
+        assert_eq!((secrets.get("a"), secrets.values()), (None, Vec::new()));
+        secrets.put("a", "one \"two\"\n\u{e9}").expect("kept");
+        secrets.put("b", "three").expect("kept");
+        secrets.put("a", "four").expect("kept again");
+        let again = made();
+        assert_eq!((again.get("a").as_deref(), again.get("b").as_deref()), (Some("four"), Some("three")));
+        let mut values = again.values();
+        values.sort();
+        assert_eq!(values, ["four", "three"]);
+        again.remove("a").expect("gone");
+        assert_eq!((secrets.get("a"), secrets.get("b").as_deref()), (None, Some("three")));
+        let at = if seal { "secrets/credentials.bin" } else { "secrets/credentials.json" };
+        let kept = root.read(at).expect("its file");
+        assert_eq!(kept.windows(5).any(|part| part == b"three"), !seal);
+        assert!(!format!("{secrets:?}").contains("three"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let allowed =
+                std::fs::metadata(root.file_path(at).expect("its place")).expect("there").permissions().mode();
+            assert_eq!(allowed & 0o777, 0o600, "its owner's alone");
+        }
+    }
+}
+
+#[test]
+fn a_file_kotlin_wrote_is_read() {
+    let (_dir, root) = root();
+    root.create_dir("secrets").expect("made");
+    root.write("secrets/credentials.json", br#"{"sync:webdav":"word","n":5,"none":null,"list":[1]}"#).expect("written");
+    let secrets = Secrets::new(root.clone(), None);
+    assert_eq!((secrets.get("sync:webdav").as_deref(), secrets.get("n").as_deref()), (Some("word"), Some("5")));
+    assert_eq!((secrets.get("none"), secrets.get("list")), (None, None));
+    assert_eq!((secrets.look("n"), secrets.look("none")), (Ok(Some("5".into())), Ok(None)));
+    root.write("secrets/credentials.json", b" \n").expect("written");
+    secrets.put("a", "one").expect("a blank file is an empty store");
+}
+
+#[test]
+fn a_file_that_does_not_read_is_never_written_over() {
+    let (_dir, root) = root();
+    root.create_dir("secrets").expect("made");
+    for (seal, at) in [(false, "secrets/credentials.json"), (true, "secrets/credentials.bin")] {
+        for broken in [&b"{\"a\":\"on"[..], b"[]", b"\xff\xfe"] {
+            root.write(at, broken).expect("written");
+            let secrets = Secrets::new(root.clone(), seal.then(|| Box::new(Over) as Box<dyn Seal>));
+            assert_eq!((secrets.get("a"), secrets.values()), (None, Vec::new()));
+            assert!(secrets.look("a").is_err(), "not known, which is not none");
+            for why in [secrets.put("a", "a made-up key"), secrets.remove("a")] {
+                assert!(!why.expect_err("refused").contains("made-up"));
+            }
+            assert_eq!(root.read(at).expect("its file"), broken);
+        }
+    }
+}
+
+#[test]
+fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
+    let (dir, root) = root();
+    // Where the folder should be there is something the system will not look into.
+    std::fs::write(dir.path().join("data/secrets"), "in the way").expect("written");
+    let why = Secrets::new(root, None).put("a", "one").expect_err("refused");
+    assert!(why.starts_with("The keys file could not be read."), "{why}");
+}

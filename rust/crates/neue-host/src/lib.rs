@@ -20,6 +20,7 @@
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
+pub mod awake;
 pub mod builder;
 pub mod companion;
 pub mod crash;
@@ -27,6 +28,8 @@ pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
 pub mod fullscreen;
+pub mod guard;
+pub mod health;
 pub mod kept;
 pub mod log;
 pub mod panics;
@@ -56,7 +59,7 @@ use neue_pages::menus;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
-use neue_pages::{backups, prep, present, updates, webs, world};
+use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -137,6 +140,8 @@ struct Other {
     laid: Option<Laid>,
     ground: WindowGround,
     redraw: bool,
+    /// Whether nobody can see it: one may be covered while the other is looked at.
+    hidden: bool,
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
@@ -197,12 +202,23 @@ pub struct Host {
     pressed: Option<String>,
     /// Whether the window has the focus.
     focused: bool,
+    /// Whether nobody can see it.
+    hidden: bool,
     /// The second the round clock last showed.
     shown: Option<i64>,
+    /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
+    frame: Duration,
+    metered: Option<Instant>,
     /// The pictures this window's cards wait for.
     wanted: Vec<(i32, String)>,
     /// The other window, while the phone's preview is open.
     other: Option<Box<Other>>,
+}
+
+/// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
+pub(crate) fn owes_deck(app: &App) -> bool {
+    let builder = &app.builder;
+    builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0)
 }
 
 impl Host {
@@ -238,7 +254,10 @@ impl Host {
             dialog: false,
             pressed: None,
             focused: true,
+            hidden: false,
             shown: None,
+            frame: Duration::from_secs_f64(1.0 / 60.0),
+            metered: None,
             wanted: Vec::new(),
             other: None,
         }
@@ -254,6 +273,7 @@ impl Host {
         std::mem::swap(&mut self.laid, &mut other.laid);
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
+        std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
@@ -284,6 +304,7 @@ impl Host {
                     laid: None,
                     ground: WindowGround::default(),
                     redraw: true,
+                    hidden: false,
                     companion: None,
                     pressed: None,
                     shown: None,
@@ -307,6 +328,9 @@ impl Host {
                     phone.shell.go(&mut phone.app, PageId::Builder, None);
                 });
                 self.other = None;
+                if self.hidden {
+                    self.app.ambient.gone();
+                }
                 self.app.faces.alone();
                 self.invalidate();
             }
@@ -349,6 +373,23 @@ impl Host {
             // No key down now will be heard to come up.
             self.dispatch(Input::LetGo(None));
             self.app.ambient.rest();
+        }
+    }
+
+    /// Nobody can see the window, or somebody can again. While nobody can nothing is drawn, whatever asks; everything else goes
+    /// on, and the first frame back holds all that changed meanwhile.
+    pub fn set_hidden(&mut self, hidden: bool) {
+        if std::mem::replace(&mut self.hidden, hidden) == hidden {
+            return;
+        }
+        if hidden {
+            // What moves by itself keeps one clock for both windows: it stops when neither can be seen.
+            if self.other.as_ref().is_none_or(|other| other.hidden) {
+                self.app.ambient.gone();
+            }
+        } else {
+            self.app.ambient.input(self.now());
+            self.redraw = true;
         }
     }
 
@@ -595,9 +636,10 @@ impl Host {
         }
     }
 
-    /// Whether something drawn changed since this was last asked: the window draws a frame when it did.
+    /// Whether something drawn changed since this was last asked: the window draws a frame when it did. Never while nobody can
+    /// see it; what changed is still owed when somebody can.
     pub fn take_redraw(&mut self) -> bool {
-        std::mem::take(&mut self.redraw)
+        !self.hidden && std::mem::take(&mut self.redraw)
     }
 
     /// Milliseconds on the hands' clock.
@@ -736,6 +778,37 @@ impl Host {
         if let Some(caption) = self.shell.caption(&self.app) {
             cursor::draw_caption(canvas, &laid.kit, caption, size);
         }
+        let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
+        if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
+            // Its line is set anew with the frame it asks for next.
+            self.laid = None;
+        }
+    }
+
+    /// The screen shows so many frames a second: the frame meter asks for no more.
+    pub fn set_frames(&mut self, a_second: f64) {
+        if a_second >= 1.0 {
+            self.frame = Duration::from_secs_f64(1.0 / a_second);
+        }
+    }
+
+    /// The next frame for the frame meter, which has to see every one while it is shown; none while it is not.
+    fn meter_tick(&mut self) -> Option<Instant> {
+        if self.app.meter.is_none() || self.hidden {
+            self.metered = None;
+            return None;
+        }
+        let now = Instant::now();
+        match self.metered {
+            Some(at) if now < at => {}
+            // One late by more than a frame is not made up for.
+            at => {
+                self.redraw = true;
+                self.metered =
+                    Some(at.map(|at| at + self.frame).filter(|next| *next > now).unwrap_or(now + self.frame));
+            }
+        }
+        self.metered
     }
 
     /// One input to the builder's hands, against the page as it is drawn; then the page laid out again if it changed,
@@ -953,12 +1026,21 @@ impl Host {
             self.invalidate();
         }
         if open && woken {
-            // What the threads of the backups and of the updates ended with; either may ask the window for something.
+            // What the operator says of itself, and what the threads of the backups, the updates and the diagnostics file ended
+            // with; each may ask the window for
+            // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
-            if backed_up || checked {
+            // A guide went up, came down or did not.
+            let sited = neue_pages::site::follow(&mut self.app);
+            let at_desk = operator::follow(&mut self.app);
+            if diagnostics::follow(&mut self.app) || backed_up || checked || sited || at_desk {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && sync::follow(&mut self.app) {
+            self.follow();
+            self.invalidate();
         }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
@@ -978,7 +1060,10 @@ impl Host {
             .wakes(&self.app, now)
             .filter(|_| open)
             .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
-        tick.into_iter().chain(beside).chain(self.save_at).chain(self.keep_at).chain(companion).min()
+        let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
+        let meter = self.meter_tick();
+        let page = tick.into_iter().chain(beside).chain(due);
+        page.chain(self.save_at).chain(self.keep_at).chain(companion).chain(meter).min()
     }
 
     /// Time passed in the phone's preview, `woken` by a thread or not: its page's own tick, and when it wants the next. What the
@@ -1000,8 +1085,7 @@ impl Host {
     /// was never saved, or starting afresh would put an empty one in the library.
     pub fn save(&mut self) {
         self.save_at = None;
-        let builder = &self.app.builder;
-        if builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0) {
+        if owes_deck(&self.app) {
             self.write_deck();
         }
     }

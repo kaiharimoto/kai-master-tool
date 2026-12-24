@@ -240,3 +240,36 @@ fn a_seeded_scene_opens_on_its_page_and_asks_nothing_of_anyone() {
     assert!(!host.take_redraw());
     assert_eq!(host.shell.page(), PageId::Builder);
 }
+
+/// A deck whose groups do not read (B643), from the window's start: they are kept in a file and said, and an edit is Auto save's
+/// and still there after New deck. Broken later, the edit cannot be saved: that is said once, and the edit stays.
+#[test]
+fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
+    let (_dir, root) = root();
+    let broken = |of: &neue_store::Database| {
+        of.execute("UPDATE deckEntity SET extendedJson = '{\"groups\":'", []).expect("written");
+    };
+    broken(&neue_store::open(&root).expect("the database"));
+    let mut host = open(&root);
+    assert!(says(&mut host, "could not be read. Nothing was deleted"));
+    assert_eq!(root.list("backups/unread").expect("kept").len(), 1);
+    let id = host.app.builder.deck_id.clone().expect("the scene's deck");
+    let edit = |host: &mut Host, name: &str| {
+        (host.app.builder.name, host.app.builder.dirty) = (name.to_string(), true);
+        host.save();
+    };
+    let stored = || {
+        let all = neue_store::decks::all(&neue_store::open(&root).expect("the database")).expect("the decks");
+        all.into_iter().find(|deck| deck.entry.id == id).expect("the deck").entry.name
+    };
+    edit(&mut host, "Edited");
+    press(&mut host, DeskAction::NewDeck);
+    assert_eq!((stored().as_str(), host.app.builder.deck_id.as_deref()), ("Edited", None));
+
+    assert!(neue_pages::library::load(&mut host.app, &id));
+    broken(host.app.library.as_ref().expect("a library"));
+    edit(&mut host, "Edited again");
+    assert!(says(&mut host, "The deck was not saved"));
+    press(&mut host, DeskAction::NewDeck);
+    assert_eq!((stored().as_str(), host.app.builder.name.as_str()), ("Edited", "Edited again"));
+}

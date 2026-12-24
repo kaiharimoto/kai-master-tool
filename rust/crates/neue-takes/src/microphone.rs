@@ -282,7 +282,8 @@ impl Shared {
                     let broke = !self.keep(&samples);
                     let level = loud(&samples).to_bits();
                     let other = self.level.swap(level, Ordering::Relaxed) != level;
-                    if !broke && !(other && self.metered.load(Ordering::Relaxed)) {
+                    let shown = other && self.metered.load(Ordering::Relaxed);
+                    if !(broke || shown) {
                         continue;
                     }
                 }

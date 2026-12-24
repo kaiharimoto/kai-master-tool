@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
 use neue_core::input::triangle_cursor::{self, Pointer};
-use neue_kit::kit::Kit;
+use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Modifier, Node, Painter};
 use neue_kit::press::Press;
 use neue_kit::text;
@@ -155,8 +155,8 @@ pub fn draw_caption(canvas: &Canvas, kit: &Kit, caption: &Caption, size: (i32, i
         (kit.colors.paper, if caption.quiet { kit.colors.quiet } else { kit.colors.ink })
     };
     let width = 2.0 * s * if caption.over_art { triangle_cursor::EDGE } else { triangle_cursor::HALO };
-    let stroked = text::outlined(&kit.fonts, role, edge, kit.sp(), kit.raster, (&caption.words, width));
-    let filled = text::words(&kit.fonts, role, fill, kit.sp(), kit.raster, &caption.words);
+    let stroked = text::outlined(&kit.fonts, role, edge, kit.sp(Role::Label), kit.raster, (&caption.words, width));
+    let filled = text::words(&kit.fonts, role, fill, kit.sp(Role::Label), kit.raster, &caption.words);
     let (cap_w, cap_h) = (filled.max_width().ceil(), filled.height().ceil());
     let foot = caption.foot.map(|b| CursorBox { x: b[0] / s, y: b[1] / s, w: (b[2] - b[0]) / s, h: (b[3] - b[1]) / s });
     let Ok((left, top)) = triangle_cursor::caption_at(
@@ -212,10 +212,23 @@ pub type PointerImage = (Vec<u8>, u16, u16, (u16, u16));
 pub fn triangle_image(kit: &Kit) -> Option<PointerImage> {
     let s = kit.density;
     let pad = (2.0 * s).ceil();
-    let side = ((triangle_cursor::HEIGHT + triangle_cursor::WIDTH) * s + 2.0 * pad).ceil() as i32;
+    let side = ((triangle_cursor::HEIGHT + triangle_cursor::WIDTH) * s + 2.0 * pad).ceil();
+    pointer_image(side, pad, &|canvas| draw_triangle(canvas, kit, (pad, pad), false))
+}
+
+/// Chessy's paw as one, its middle on the point it touches, squashed while a button is held (`CursorMode.PAW`).
+pub fn paw_image(kit: &Kit, pressed: bool) -> Option<PointerImage> {
+    let middle = (14.0 * kit.density).ceil();
+    let draws = |canvas: &Canvas| crate::chessy::paw(canvas, (middle, middle), kit.density, pressed, &kit.colors);
+    pointer_image(middle * 2.0, middle, &draws)
+}
+
+/// What `paints` paints in a square `side` pixels, its tip as far in from the corner as `tip` each way.
+fn pointer_image(side: f32, tip: f32, paints: &dyn Fn(&Canvas)) -> Option<PointerImage> {
+    let side = side as i32;
     let drawn = ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&drawn, None, None)?;
-    draw_triangle(surface.canvas(), kit, (pad, pad), false);
+    paints(surface.canvas());
     // Read back in straight colour, as a system's pointer image takes it.
     let straight = ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = usize::try_from(side).ok()? * 4;
@@ -224,7 +237,7 @@ pub fn triangle_image(kit: &Kit) -> Option<PointerImage> {
         return None;
     }
     let side = u16::try_from(side).ok()?;
-    let tip = u16::try_from(pad as i32).ok()?;
+    let tip = u16::try_from(tip as i32).ok()?;
     Some((pixels, side, side, (tip, tip)))
 }
 

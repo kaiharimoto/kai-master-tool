@@ -33,6 +33,9 @@ impl System for Toy {
     fn open(&mut self, what: Opens) {
         self.0.borrow_mut().said.push(format!("open {what:?}: {} {:?}", what.title(), what.kinds()));
     }
+    fn folder(&mut self, title: &str) {
+        self.0.borrow_mut().said.push(format!("folder {title}"));
+    }
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
         self.0.borrow_mut().said.push(format!("save {what:?}: {} {name} {}", what.title(name), bytes.len()));
     }
@@ -133,6 +136,26 @@ fn import_opens_a_deck_file_once_and_the_file_is_the_builders_deck() {
     host.answered(Answer::Opened(Opens::Deck, "gone.ydk".into(), Err("it is not a file".into())));
     assert!(says(&mut host, "gone.ydk could not be read: it is not a file"));
     assert_eq!(host.app.builder.name, "Reed Boat");
+}
+
+#[test]
+fn words_are_pasted_into_the_field_that_has_the_keys_and_nowhere_else() {
+    let (mut host, asked) = scene();
+    let paste = |host: &mut Host, words: Result<Option<String>, String>| {
+        asked.borrow_mut().words = Some(words);
+        host.dispatch(Input::Key("v", true, false, false));
+        host.answer_asks();
+    };
+    paste(&mut host, Ok(Some("lantern".into())));
+    assert!(asked.borrow().words.is_some(), "no field has the keys, and nothing is looked at");
+    host.app.builder.search_focused = true;
+    paste(&mut host, Ok(Some("reed\tboat\r\nlantern\r\n".into())));
+    assert_eq!(host.app.builder.query, "reed boat lantern");
+    paste(&mut host, Ok(None));
+    paste(&mut host, Ok(Some("\n".into())));
+    assert_eq!(host.app.builder.query, "reed boat lantern");
+    paste(&mut host, Err("it is held".into()));
+    assert!(says(&mut host, "The clipboard could not be read: it is held"));
 }
 
 #[test]

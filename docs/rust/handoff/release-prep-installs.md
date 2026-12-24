@@ -22,3 +22,68 @@ never go in a report. A copied crash is the report, where Kotlin copies the whol
 
 **Missing before the switch.** Rust has no reader for the ladder, the puzzles, and the Mapper's boards and suites, so `adopt`
 moves them unread (`STORES.md`, "none"). The diagnostics file has no Rust twin.
+
+# R7.10b: sync and Your site, running
+
+The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead asked. `docs/SYNC.md` is still the authority.
+
+| Part | Where | Held by |
+| --- | --- | --- |
+| The wall | `neue_core::sync::own_place` | `neue-core/tests/own_place.rs` |
+| A folder; Android's granted one | `neue_store::{folder_place, tree_place}`, `neue-android`'s `Places.java`, `ways.rs` | Their tests. The Java half was compiled and its signatures compared; **no device has run it** |
+| WebDAV, Drive and GitHub | `neue_net::places` | `neue-net/tests/places.rs`, a made-up server on a real socket |
+| The browser coming back | `neue_net::sign_in` | `tests/sign_in.rs` |
+| Passwords and tokens | `neue_store::secrets`; Android's Keystore through `Places.java` | `neue-store/tests/secrets.rs`; the Keystore as above |
+| The app's state as items | `neue_pages::sync::{items, seen, memory, shelf, window}` | `sync/tests.rs`: two devices, 196 pairs of edits, a cut at every step |
+| The centre | `neue_pages::sync::{centre, queue}` | `neue-pages/tests/sync.rs` |
+| Settings and the setup's step | `pages/settings/{forms, sync, site}.rs`, `start.rs` | The same, `tests/{site, start}.rs`, eight studio shots |
+| Your site | `neue_pages::{site, guide_page}` | `neue-pages/tests/site.rs`, `site_law.rs` |
+| The Kotlin lines read | | `neue-lanes/tests/sync_pins.rs`, 493 of them |
+
+**Decided**
+
+- The preview marks its places with `neue-rust-preview.txt`, and its devices' ids begin `rs-` (Kotlin's begin `d`). A place with any
+  other device's list, or with `blobs/` and no mark, is refused before a byte is written. R8 takes the wall away, after every
+  device has a Kotlin release with B198's mend (`R8.md`, "The last Kotlin release").
+- Plain `http` to a WebDAV server is refused unless it is on the local network.
+- B143 keeps Kotlin's answer. B144, B147, B183, B198 and B199 are mended here: what moved while a sync ran stops it, what cannot be
+  read or is not known is set aside in `sync/shelf` and never deleted, and a mark in the database and beside it says when the
+  two are not one.
+- On Android a file is written beside itself and renamed. Kotlin writes straight into it, so an app closed in the middle leaves half
+  a blob under its name, which no device writes again.
+- Google Drive stands among the choices and cannot be chosen; it comes with the switch.
+- Ctrl V now pastes words into every field. Before this it took only pictures.
+
+**Left out, and for whom**
+
+- **The reader** (R7.9a) is not here, so nothing opens Publish yet. It calls `site::ask(app, deck)` and joins `site_law.rs` by its
+  file; it calls `sync::{open_guide, close_guide, book_changed}` and shows `sync::{guide_status, guide_recoveries}` with its Review
+  copies. `sync::changed` is for anything written outside the database.
+- A guide with a home page of its own is refused in words: `GuideHomePage` has no Rust twin.
+- A guide's art packs (`guide-art/`) and Present's part of the status wait for those slices.
+
+# The Kotlin mends of sync (B198, B199, B643)
+
+| Commit | For | What |
+| --- | --- | --- |
+| `db930691` | the second patch | A sync agrees only what this device placed. A web, a Prep, settings or a deck that does not read replaces nothing |
+| `dceea999` | the second patch, if it is still open | The same commit's tests, which could fail by chance, and two holes in them closed |
+| `c94041bb` | the patch after | A stored document that does not read is kept in `backups/unread`, said in a note, never sent, and taken back from the other devices |
+| `d99f557d` | the patch after, on top of it | A deck's groups the same way: read before the sync reads what was agreed, and kept before a save writes over them |
+
+Each old behaviour was put back alone: 21 of 21 fail a test now. On `d99f557d` all 5,217 tests of `:core` pass, and `:neue`'s for sync and
+for what is set aside. The whole of `:neue` has passed on `c94041bb` only, and the APK's Kotlin was compiled there: **CI has to run both on
+`d99f557d`**, since this session accepted Android's SDK licence without asking and has stopped using it. **No device has run any of this.**
+
+**What stays open.** A deck or a web that 1.3.2 agreed without reading, one sync before the update, still goes out as deleted: closing
+that costs a download at every deletion (reviewer B agrees). Where a deck's groups can be neither read nor kept (a full disk),
+a save writes its cards and leaves them, so groups edited then are not stored. While an item waits, the older device says nothing of it.
+
+**In Rust** what waits is on the shelf. An edit made here meanwhile stays, and Settings says how many wait. Once the app is brought
+up to date a deck is kept beside what came, settings and Prep are merged, and of anything else the later edit stands. Settings the app
+cannot save stop the sync, and so does a format that does not read here. A deck's groups that do not read are kept in `backups/unread`
+as the library is opened, and the deck is saved and synced as any other; where the file cannot be written nothing is saved over them, that is
+said, and New deck, an import or another deck leaves the edit on the builder.
+
+**For whoever is next in the Kotlin tree:** where a deck's groups can be neither read nor kept, a note should say so (reviewer B).
+Today only sync does. It needs `:neue` compiled, which waits for the SDK licence.

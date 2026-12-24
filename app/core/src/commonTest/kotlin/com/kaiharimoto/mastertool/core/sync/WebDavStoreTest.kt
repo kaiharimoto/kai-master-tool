@@ -1,10 +1,12 @@
 package com.kaiharimoto.mastertool.core.sync
 
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
 import io.ktor.util.encodeBase64
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -80,5 +82,69 @@ class WebDavStoreTest {
         password = "other"
         val e = assertFailsWith<SyncException> { WebDavStore(HttpClientFactory.create(engine), "https://cloud.example/remote.php/dav/files/kai", "kai", "wrong").test() }
         assertTrue("app password" in e.message.orEmpty())
+    }
+
+    // ---- Where the password goes (B665) ------------------------------------------------------------------------------------
+
+    private fun at(address: String, client: HttpClient = HttpClientFactory.create(engine)) = WebDavStore(client, address, "kai", password)
+
+    @Test
+    fun httpsAnywhereAndPlainHttpAtHome() = runTest {
+        for (address in listOf("https://cloud.example", " HTTPS://cloud.example", "http://192.168.1.20:5005", "http://10.0.0.4", "http://nas.local", "http://localhost:8080", "http://[::1]:80")) {
+            folders.clear()
+            folders += "/remote.php/dav/files/kai/"
+            at("$address/remote.php/dav/files/kai").test()
+            assertTrue("/remote.php/dav/files/kai/NeueMasterTool/blobs/" in folders, address)
+        }
+    }
+
+    @Test
+    fun plainHttpFurtherIsRefusedInWordsAndNothingIsAsked() = runTest {
+        for (address in listOf("http://cloud.example/dav", " HTTP://cloud.example/dav", "http://8.8.8.8/dav", "http://192.168.1.20@cloud.example/dav", "http://192.168.1.20.cloud.example/dav", "http://nas/dav", "cloud.example/dav")) {
+            var asked = 0
+            val s = at(address, HttpClientFactory.create(MockEngine { asked++; respond("", HttpStatusCode.OK) }))
+            for (does in listOf<suspend () -> Unit>({ s.test() }, { s.list("devices") }, { s.read("blobs/a") }, { s.write("blobs/a", byteArrayOf(1)) }, { s.delete("blobs/a") })) {
+                assertEquals(WebDavStore.NOT_ENCRYPTED, assertFailsWith<SyncException> { does() }.message, address)
+            }
+            assertEquals(0, asked, address)
+        }
+        assertTrue("https://" in WebDavStore.NOT_ENCRYPTED && "Settings › Sync" in WebDavStore.NOT_ENCRYPTED && "http://nas.local" in WebDavStore.NOT_ENCRYPTED)
+    }
+
+    /** An address an older build saved: the sync stops with the words before it asks, and changes nothing on this device. */
+    @Test
+    fun aSyncWithASavedAddressStopsAndChangesNothing() = runTest {
+        var asked = 0
+        val client = HttpClientFactory.create(MockEngine { asked++; respond("", HttpStatusCode.OK) })
+        val here = MemoryLocal { 1L }.apply { put("decks/a.json", "fox") }
+        val e = assertFailsWith<SyncException> { SyncEngine(at("http://cloud.example/dav", client), here, "a", "A", { 10L }).run(SyncState("a", mapOf("decks/b.json" to Version("0".repeat(64), 5)))) }
+        assertEquals(WebDavStore.NOT_ENCRYPTED, e.message)
+        assertEquals(0, asked)
+        assertEquals(listOf("decks/a.json"), here.items.keys.toList())
+    }
+
+    @Test
+    fun aServerThatSendsOnToPlainHttpIsNotFollowed() = runTest {
+        for ((from, to) in listOf("https://cloud.example/dav" to "http://cloud.example/dav/x", "https://cloud.example/dav" to "http://other.example/x", "http://192.168.1.20/dav" to "http://cloud.example/x")) {
+            val asked = mutableListOf<Pair<String, String?>>()
+            val s = at(from, HttpClientFactory.create(MockEngine { req ->
+                asked += req.url.toString() to req.headers["Authorization"]
+                if (req.url.toString().startsWith(from)) respond("", HttpStatusCode.Found, headersOf("Location", to)) else respond("theirs", HttpStatusCode.OK)
+            }))
+            for (does in listOf<suspend () -> Unit>({ s.list("devices") }, { s.read("blobs/a") }, { s.delete("blobs/a") }, { s.test() })) {
+                assertTrue("not encrypted" in assertFailsWith<SyncException> { does() }.message.orEmpty(), "$from to $to")
+            }
+            assertTrue(asked.none { (url, auth) -> !url.startsWith(from) && auth != null }, "the password goes nowhere else: $asked")
+            if (from.startsWith("https")) assertTrue(asked.all { it.first.startsWith(from) }, "never followed: $asked")
+        }
+    }
+
+    /** A server behind a proxy may answer a folder that is there with an address of its own, plain http and all: it is there. */
+    @Test
+    fun aFolderAnsweredWithARedirectIsStillThere() = runTest {
+        val s = at("https://cloud.example/dav", HttpClientFactory.create(MockEngine { req ->
+            if (req.method.value == "MKCOL") respond("", HttpStatusCode.MovedPermanently, headersOf("Location", "http://cloud.example/dav/")) else respond("", HttpStatusCode.Created)
+        }))
+        s.write("blobs/a", byteArrayOf(1))
     }
 }

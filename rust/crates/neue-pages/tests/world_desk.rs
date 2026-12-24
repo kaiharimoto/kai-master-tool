@@ -1003,11 +1003,9 @@ fn ai_s_typing_is_taken_over_or_skipped_and_goes_on_by_its_own_clock() {
         x.take_over(app);
         x.leave();
         assert!(!x.taken_over);
-        // What was typed in the editor before is not what Ai types over.
         x.write(app, "u.js", "1", AI).expect("begun");
         x.skip(app);
         x.show_file(Some("o.js".into()));
-        x.person_edited("mine".into());
         x.write(app, "u.js", "22", AI).expect("begun");
         assert!(!x.edited);
         x.person_edited("no".into());

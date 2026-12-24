@@ -3,6 +3,7 @@
 
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -16,6 +17,7 @@ use neue_store::Database;
 use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
+use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
 use super::page::{Drawn, PageId};
 use super::palette::Palette;
@@ -27,7 +29,7 @@ use crate::faces::Faces;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
-use crate::{field, imports, offline, own_art, present, rules, shootout};
+use crate::{field, imports, offline, own_art, present, remote, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -122,6 +124,12 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// The person asked for the app to end and start again.
+    pub start_again: bool,
+    /// The frame meter, while it is shown.
+    pub meter: Option<FrameMeter>,
+    /// The memory of the app and of the computer in words, where a window reads it.
+    pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
@@ -231,6 +239,9 @@ impl App {
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            start_again: false,
+            meter: None,
+            memory: None,
             waker: Waker::default(),
             taking: None,
             time: 0,
@@ -278,6 +289,7 @@ impl App {
         self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
         rules::follow(self);
+        remote::follow(self);
     }
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
@@ -402,6 +414,7 @@ impl App {
         let presented =
             present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
         let listed = lists::follow(self);
+        remote::follow(self);
         let found = self.builder.seek() || listed;
         field::beside(self) || ruled || read || judged || presented || found
     }

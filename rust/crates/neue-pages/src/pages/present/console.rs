@@ -253,7 +253,7 @@ fn read_from_afar(kit: &Kit, said: &str, size: f32, quiet: bool) -> Node {
         fonts: kit.fonts.clone(),
         role: TypeRole { size, line_height: size * 1.32, ..text.clone() },
         colour: if quiet { kit.colors.quiet } else { kit.colors.ink },
-        density: kit.sp(),
+        density: kit.density * kit.letters(size) / size,
         raster: kit.raster,
         text: said.to_string(),
         align: TextAlign::Left,
