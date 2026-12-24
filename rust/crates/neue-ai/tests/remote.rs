@@ -687,7 +687,13 @@ fn each_phone_has_its_own_letters_and_its_own_answers() {
     assert!(second.send_by_sync(&start(), now(), ""));
     let own = identity::fingerprint(keys.tls().expect("paired").certificate());
     let at = remote_mail::path(&own, 1);
-    mail.folder.put(&at, &theirs.get(&at).expect("written"));
+    let letter = theirs.get(&at).expect("written");
+    // In the first's folder it speaks for nobody, though it is well signed.
+    let stray = remote_mail::path(&print(&mail), 4);
+    mail.folder.put(&stray, &letter);
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 3));
+    mail.folder.write(&stray, None).expect("written");
+    mail.folder.put(&at, &letter);
     assert_eq!(mail.take(&mut desk, now()), Ok(true));
     let by: Vec<_> = desk.applied.iter().map(|(who, _)| who.as_str()).collect();
     assert_eq!(by, ["A made-up phone", "A made-up phone", "A made-up phone", "Another made-up phone"]);
