@@ -10,8 +10,8 @@
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
 
 mod banlist;
-mod brain;
-mod brains;
+pub(crate) mod brain;
+pub(crate) mod brains;
 mod courses;
 pub mod crews;
 mod decks;
@@ -22,7 +22,7 @@ mod files;
 mod guide;
 pub mod held;
 pub(crate) mod learn;
-mod measure;
+pub(crate) mod measure;
 mod memory;
 mod meta;
 mod numbers;
@@ -80,6 +80,8 @@ pub struct Answer {
     pub is_error: bool,
     /// Pictures for a model that sees.
     pub pictures: Vec<Image>,
+    /// Whether it may hold words from outside the app though its tool reads none as a rule: what a program printed.
+    pub outside: bool,
 }
 
 impl Answer {
@@ -96,7 +98,7 @@ impl Answer {
     /// `fail(message)`.
     pub fn fail(message: impl Into<String>) -> Self {
         let message = message.into();
-        Answer { content: message.clone(), summary: message, is_error: true, pictures: Vec::new() }
+        Answer { content: message.clone(), summary: message, is_error: true, ..Answer::default() }
     }
 }
 
@@ -200,6 +202,19 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// How the policy let the call through: its alone to say, whatever it was made with.
+    pub within: Within,
+}
+
+/// What a call that was let through is held to as it runs (`KeptLists`, `ReadOutside`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Within {
+    /// The banlists are read as they are kept, and never asked for again: the call may not reach outside the app.
+    pub kept_lists: bool,
+    /// Whoever asks read from outside the app, so the world it changes is marked as holding such words.
+    pub read_outside: bool,
+    /// And it is one of a crew's, or its root under a profile.
+    pub in_crew: bool,
 }
 
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
@@ -406,8 +421,11 @@ pub struct Runner {
     /// In whose name.
     pub caller: Arc<dyn Fn() -> Caller + Send + Sync>,
     /// Has a wait ended when the run is stopped, for as long as what it gives back is kept (`Stop::also`).
-    pub until: Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>,
+    pub until: Until,
 }
+
+/// What ends a wait with the run, for as long as what it gives back is kept.
+pub type Until = Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>;
 
 impl ToolRunner for Runner {
     fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
@@ -452,12 +470,16 @@ pub struct Host {
     pub talk: Talk,
     /// The crews.
     pub crews: Box<dyn Crews>,
+    /// Which of the conversation's changes [`Host::talk`] has it as.
+    pub(crate) seen_at: u64,
     groups: Vec<Box<dyn Group>>,
     calls: Calls,
     running: Vec<Running>,
     /// What the person is asked, the oldest first; one at a time.
     asked: VecDeque<(u64, Asked)>,
     asks: u64,
+    /// Those of them that no tool asks (`AiState.ask`, called by a crew): who is told, and whether they still wait.
+    owed: Vec<(u64, Sender<bool>, Arc<AtomicBool>)>,
 }
 
 impl Held for Host {
@@ -497,12 +519,21 @@ impl Host {
         Host {
             talk: Talk::default(),
             crews: Box::new(NoCrews),
+            seen_at: 0,
             groups,
             calls: Calls::default(),
             running: Vec::new(),
             asked: VecDeque::new(),
             asks: 0,
+            owed: Vec::new(),
         }
+    }
+
+    /// `AiState.ask(Confirm(title, detail, action))` for one that is no tool: `to` is told what the person says. The card goes
+    /// unanswered once `gone` is set.
+    pub(crate) fn confirms(&mut self, app: &mut App, asked: Asked, to: Sender<bool>, gone: Arc<AtomicBool>) {
+        let id = self.ask(app, asked);
+        self.owed.push((id, to, gone));
     }
 
     /// One more group, tried before the others, so that it may stand in for one of theirs: what runs a model is given by
@@ -534,6 +565,14 @@ impl Host {
 
     /// The person's answer to the ask called `id`; to one that is gone, nothing.
     pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
+        if let Some(at) = self.owed.iter().position(|(ask, ..)| *ask == id) {
+            self.asked.retain(|(ask, _)| *ask != id);
+            let (_, to, gone) = self.owed.remove(at);
+            if !gone.load(Ordering::Acquire) {
+                let _ = to.send(said == Said::Confirmed(true));
+            }
+            return;
+        }
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };
@@ -591,7 +630,11 @@ impl Host {
                 self.talk.tool = None;
             }
         }
-        !away.is_empty()
+        let given_up = |(_, _, gone): &(u64, Sender<bool>, Arc<AtomicBool>)| gone.load(Ordering::Acquire);
+        let (left, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.owed).into_iter().partition(given_up);
+        self.owed = waits;
+        self.asked.retain(|(ask, _)| !left.iter().any(|(id, ..)| id == ask));
+        !away.is_empty() || !left.is_empty()
     }
 
     fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Arc<AtomicBool>) {
@@ -612,13 +655,16 @@ impl Host {
                             return;
                         }
                     },
-                    policy::Next::Ask(asked) => {
+                    policy::Next::Ask(asked, yes, no) => {
                         let id = self.ask(app, asked);
-                        let then = Box::new(|_: &mut Host, _: &mut App, _: &mut policy::Judged, said| {
+                        let then = Box::new(move |_: &mut Host, _: &mut App, _: &mut policy::Judged, said| {
                             if said == Said::Confirmed(true) {
-                                Step::Judge(policy::At::Allowed)
+                                Step::Judge(yes)
                             } else {
-                                Step::Over(Answer::fail(neue_core::ai::tool_tiers::DENIED))
+                                no.map_or_else(
+                                    || Step::Over(Answer::fail(neue_core::ai::tool_tiers::DENIED)),
+                                    Step::Judge,
+                                )
                             }
                         });
                         self.running.push(Running { judged, stage: Stage::Asks(id, then), to, gone });
@@ -648,8 +694,7 @@ impl Host {
                     }
                 }
                 Step::Over(answer) => {
-                    self.finish(app, &judged, &answer);
-                    let Answer { content, summary, is_error, pictures } = answer;
+                    let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
                     let _ = to.0.send(Some(result));

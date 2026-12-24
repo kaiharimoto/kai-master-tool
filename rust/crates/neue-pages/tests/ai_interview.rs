@@ -109,11 +109,16 @@ fn what_it_learned_is_kept_or_undone_an_entry_at_a_time() {
     for says in ["About you (your profile)", "Plays on Fridays", "Its own notes", "New", "Old", "ask-first"] {
         assert!(w.says(says), "{says}: {:?}", w.said());
     }
+    // A skill is one thing, with no Undo of its own beside a line of it.
+    let undos = w.hands.page.presses().into_iter().filter(|(press, _)| press.name.starts_with("ai:review:undo:"));
+    assert_eq!(undos.count(), 4);
     undo(&mut w, "Plays on Fridays");
     assert_eq!(get(&w, "USER.md").as_deref(), Some(&*format!("{YOU}- Likes long games\n")));
     assert!(!w.says("Plays on Fridays"), "it is listed no longer");
     undo(&mut w, "Old");
     assert_eq!(get(&w, "MEMORY.md").as_deref(), Some("- New\n- Old\n"));
+    undo(&mut w, "New");
+    assert!(!w.says("Its own notes"), "a file with nothing left to undo is gone: {:?}", w.said());
     // A skill is no list of entries: it goes with Undo all alone, and what was undone already is not undone twice.
     press(&mut w, "ai:review:undo-all");
     assert!(!w.has("ai:review:keep"));
@@ -203,4 +208,40 @@ fn everything_forgotten_is_not_offered_back() {
     w.settled();
     press(&mut w, "ai:forget:everything");
     assert!(!w.has("ai:review:keep") && get(&w, "USER.md").is_none());
+}
+
+#[test]
+fn a_web_s_notes_and_a_guide_s_chapters_are_reviewed_too() {
+    let book = |titles: &[&str]| {
+        let chapter = |t: &&str| {
+            format!(
+                r#"{{"id":"{t}","title":"{t}","sections":[{{"id":"{t}/a","title":"A","blocks":[{{"type":"text","id":"{t}/0","text":"Words of {t}."}}]}}]}}"#
+            )
+        };
+        format!(
+            r#"{{"title":"Reeds","updatedAt":1,"chapters":[{}]}}"#,
+            titles.iter().map(chapter).collect::<Vec<_>>().join(",")
+        )
+    };
+    let (mut w, _) = interviewed(&[("webs/w1.md", "- One\n"), ("guides/d9.book.json", &book(&["first", "second"]))]);
+    put(&w, "webs/w1.md", b"- One\n- Two\n");
+    put(&w, "guides/d9.book.json", book(&["first", "third"]).as_bytes());
+    press(&mut w, "ai:finish");
+    assert!(w.says("Web: w1.md") && w.says("Two") && w.mentions("third") && w.mentions("second"), "{:?}", w.said());
+    press(&mut w, "ai:review:undo-all");
+    assert_eq!(get(&w, "webs/w1.md").as_deref(), Some("- One\n"));
+    let now = get(&w, "guides/d9.book.json").expect("a book");
+    assert!(now.contains("Words of second.") && !now.contains("Words of third."), "{now}");
+}
+
+#[test]
+fn an_interview_begins_with_the_name_ai_has_now() {
+    let (mut w, made) = open(TALL);
+    common::ai::show(&mut w, common::ai::long(1));
+    hands::rename(&mut w.hands.app, "Lantern");
+    hands::learn_about(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:tune:start");
+    let begun = &made.0.borrow().begun;
+    assert!(!format!("{:?}", begun[0].session.turns).contains("renamed you"), "it is told in what it is begun with");
 }

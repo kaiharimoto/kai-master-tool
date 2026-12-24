@@ -6,6 +6,7 @@
 
 mod brain;
 mod read;
+mod sleep;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -338,6 +339,12 @@ impl Memory {
         match writing.takes(input) {
             Wrote::Nothing => return false,
             Wrote::Moved | Wrote::Done => {}
+            Wrote::Changed if writing.name == sleep::MINUTES => {
+                let sleep = self.brain.as_mut().and_then(|brain| brain.sleep.as_mut());
+                let kept = sleep.map(|sleep| sleep.typed(writing.field.text()).to_string());
+                writing.field.cut_to(kept.unwrap_or_default());
+                return true;
+            }
             Wrote::Changed => (self.typed, self.warned) = (Some(writing.field.text().to_string()), false),
         }
         self.follow.set(true);
@@ -479,7 +486,7 @@ impl Memory {
         let tall = (height - taken).min(kit.px(PANE)).max(kit.px(tokens().grid.line as f32));
         let size = (width, tall);
         parts.push(match (&self.brain, &self.file, &self.unread) {
-            (Some(brain), ..) => brain.draw(kit, app, size),
+            (Some(brain), ..) => brain.draw(kit, app, size, self.writing.as_ref()),
             (_, _, Some(why)) => {
                 kit.words(&format!("This file cannot be read, and nothing is written over it: {why}"), false, false)
             }
@@ -578,6 +585,16 @@ impl Dialog for Memory {
             }
             return After::Stays;
         }
+        if name.starts_with(sleep::OWN) {
+            if let Some(sleep) = self.brain.as_mut().and_then(|brain| brain.sleep.as_mut()) {
+                if name == sleep::MINUTES {
+                    self.writing = Some(sleep.write());
+                } else {
+                    sleep.chose(name);
+                }
+            }
+            return After::Stays;
+        }
         match name {
             READ if self.save(app) => self.editing = false,
             EDIT => {
@@ -648,8 +665,8 @@ impl Dialog for Memory {
         }
     }
 
-    fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
-        let brain = self.brain.as_mut().is_some_and(Brain::hears);
+    fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
+        let brain = self.brain.as_mut().is_some_and(|brain| brain.hears(app));
         let Some(work) = &self.work else { return brain };
         match work.next() {
             None => return brain,

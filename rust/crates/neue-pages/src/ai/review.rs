@@ -144,9 +144,6 @@ fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
 pub(super) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
     app.with(|ai: &mut AiState, _| {
         let Some(lesson) = &mut ai.lesson else { return };
-        if lesson.before.unread.contains(path) {
-            return;
-        }
         let was = lesson.before.of(path);
         let is = if memory::is_entries(path) { memory::merged(loaded, was, text) } else { text.to_string() };
         lesson.before.said.insert(path.to_string(), Some(is));

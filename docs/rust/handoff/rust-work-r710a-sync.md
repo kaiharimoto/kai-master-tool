@@ -55,6 +55,11 @@
   interview is left (`review::settle`, each frame). For R7.8c: Fine Tuning's lessons begin through `review::lesson` too; the end report, `finishTuning`'s last
   ask, the rubric and the words said when the guide's room is used up are left to them. Its questions and its writes are the joined tools'
   (`rust-work/r64b-studying`).
+- **Sleep's pane is in the brain** (`ai/memory/sleep.rs`), over `ai::crews::Sleeps` of `rust-work/r64b-studying`: Sleep, Sleep with Ai for the minutes given,
+  Deep with its cost said first, the review, and each change's Keep or Undo. Closing the brain ends a sleep with Ai. On a narrow window its actions go on to
+  another line and scroll with the list, where Kotlin's run out of sight. Without the seam (the studio, Android for now) it says it is not here;
+  `crews::sleeps_by` gives it to an app with no crews. **Not here**: a hypothesis the person's games supported, "Add to the playbook"
+  (behind the brain's insights, which are off).
 - **Android's keys are joined** (24 December, 08:30 UTC): `ways::Keystore` is `Keys.java` now, and the second copy of it in `Places.java`, which made a
   key while opening and so could never say it was lost, is gone. `lost` is true only when the Keystore answered and holds no key; then the setup offers
   to start anew, on the person's press. A field that holds a key or a password, wherever it is, is asked for once (`Shell::hides`): the soft keyboard
