@@ -276,9 +276,14 @@ fn links_are_counted() {
 fn what_nothing_makes_again_is_never_passed_by_behind_a_link() {
     use std::os::unix::fs::symlink;
     let drive = tempfile::tempdir().expect("another drive");
-    for (link, away) in
-        [("ai", false), ("ai", true), ("duel/replays", false), ("ai/decks/link.md", false), ("secrets", false)]
-    {
+    for (link, away) in [
+        ("ai", false),
+        ("ai", true),
+        ("duel/replays", false),
+        ("ai/decks/link.md", false),
+        ("secrets", false),
+        ("seminar-audio", false),
+    ] {
         let dir = tempfile::tempdir().expect("a folder");
         let root = home(dir.path(), "1.3.3", 1);
         let (place, moved) = (dir.path().join(link), drive.path().join(format!("{}-{away}", link.replace('/', "-"))));

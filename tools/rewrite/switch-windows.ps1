@@ -128,6 +128,20 @@ Say $took.Said
 if (Test-Path "$env:LOCALAPPDATA\NeueRsPreview") { Fail "the Rust app made the preview's folder" }
 Close-Neue
 
+# A folder of the person's moved to another place and left as a junction, which the Kotlin app follows: the Rust app says so and does
+# not go on, so its log has nothing new.
+$log = "$data\logs\neue.log"
+$logged = (Get-FileHash $log).Hash
+Move-Item "$data\ai" "$work\ai-moved"
+New-Item -ItemType Junction -Path "$data\ai" -Target "$work\ai-moved" | Out-Null
+Start-Process $exe
+Start-Sleep 20
+Close-Neue
+if ((Get-FileHash $log).Hash -ne $logged) { Fail "the Rust app went on with a person's folder behind a junction" }
+[IO.Directory]::Delete("$data\ai")
+Move-Item "$work\ai-moved" "$data\ai"
+Say "A person's folder behind a junction stops the start"
+
 # The way back, by hand: the old installer over the new app.
 $ended = Install $Kotlin '/passive' 'back'
 if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended on the way back" }

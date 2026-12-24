@@ -77,7 +77,7 @@ const LEFT: &[&str] = &[
 
 /// What the app keeps that nothing makes again. The Kotlin app follows a link one of these is, to another drive as it may be; this one
 /// opens only what lies in the data folder itself, so what is behind it would look like nothing at all.
-const NOT_MADE_AGAIN: [&str; 12] = [
+const NOT_MADE_AGAIN: [&str; 16] = [
     "ai",
     "backups",
     "companion",
@@ -86,9 +86,13 @@ const NOT_MADE_AGAIN: [&str; 12] = [
     "duel",
     "effects",
     "guide-art",
+    "lounge",
+    "operator",
     "present",
     "secrets",
+    "seminar-audio",
     "shootout",
+    "site",
     "world",
 ];
 
