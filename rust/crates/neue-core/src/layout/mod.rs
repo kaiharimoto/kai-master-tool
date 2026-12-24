@@ -48,6 +48,7 @@ pub mod pool_dock;
 pub mod showcase;
 pub mod slot;
 pub mod text_first;
+pub mod tool_fold;
 
 /// What Kotlin throws where a layout function returns this instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

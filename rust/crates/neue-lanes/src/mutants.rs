@@ -95,6 +95,7 @@ mod sync_cloud;
 mod sync_engine;
 mod takes;
 mod train;
+mod voice;
 mod world_avatar;
 mod world_desk;
 mod world_pages;
@@ -139,6 +140,7 @@ pub const SETS: &[&[Mutant]] = &[
     guide::MUTANTS,
     lab::MUTANTS,
     seminar::MUTANTS,
+    voice::MUTANTS,
     guide_layout::MUTANTS,
     phone::MUTANTS,
     duel_words::MUTANTS,

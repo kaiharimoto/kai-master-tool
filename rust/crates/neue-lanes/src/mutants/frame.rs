@@ -58,6 +58,41 @@ pub const MUTANTS: &[Mutant] = &[
         to: "pub static TOUCH: &[PresentBinding] = MOUSE;\n#[allow(dead_code)]\nstatic FINGER: &[PresentBinding] = &[",
         what: "Present's finger given the mouse's rows",
     },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "p.moved && (p.alt || p.after_duplicate)",
+        to: "p.moved && p.alt",
+        what: "a copy just made left behind by the drag",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "self.finger && self.held && !self.moved",
+        to: "self.held && !self.moved",
+        what: "a mouse held still opening the menu",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "} else if !p.finger || p.on_grip {",
+        to: "} else if !p.finger {",
+        what: "a finger that cannot move a slide by its number",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "p.shift || p.finger && p.keep_shape && p.corner",
+        to: "p.shift || p.finger && p.keep_shape",
+        what: "an edge that keeps the shape as a corner does",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "p.laser && p.moved || p.finger && p.held",
+        to: "p.laser || p.finger && p.held",
+        what: "a click with the laser on that turns no slide",
+    },
     // command-help: the help's lists on Command mode.
     Mutant {
         lane: "command-help",
