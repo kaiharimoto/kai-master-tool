@@ -65,6 +65,8 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 
 **Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes. `:neue`'s desktop build needs no Android SDK: `./gradlew -Pmastertool.android=true -Pmastertool.web=false :neue:jvmTest`.
 
+**The crews’ learning** (`rust-work/r64b-studying`, `461a54242`): read beside Kotlin, no musts, three points sent; its tests and 20 planted mistakes run after r78a’s.
+
 **R7.8g, in hand** (every button that begins a conversation of its own kind; the list is its row in `REMAINING.md`). Done, needing no run: a proposal's Apply (`ai/proposed.rs`), a
-drill's position on the Duel page (`pages/prep/drills.rs`), "What can you do?" in the palette. The rest waits for r78a's run. Two differences: a proposal decided elsewhere
-since its card was drawn is not applied again, and what the games since say of it is read as its conversation comes on screen, not at each game.
+drill's position on the Duel page (`pages/prep/drills.rs`), "What can you do?" in the palette. Critic A passed these at `ea9d563d9`. The rest waits for r78a's run. Two differences: a proposal decided elsewhere
+since its card was drawn is not applied again, one made whose book could not be written is not offered again while the app is open, and what the games since say of it is read as its conversation comes on screen, not at each game.
