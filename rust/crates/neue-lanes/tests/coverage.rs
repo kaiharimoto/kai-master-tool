@@ -2510,6 +2510,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive that goes and comes back open the library again by it"),
+    ("store/lib.rs", "print", "the same tests: whether the file that came back is the one that went"),
+    ("store/lib.rs", "others", "the same tests: whether somebody else wrote it meanwhile"),
     (
         "store/lib.rs",
         "open",
