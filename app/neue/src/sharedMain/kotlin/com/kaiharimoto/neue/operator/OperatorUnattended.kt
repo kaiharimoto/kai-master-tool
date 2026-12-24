@@ -59,6 +59,7 @@ class OperatorUnattended(private val h: NeueHolders) {
         val update = when (status) {
             is NeueUpdateStatus.Failed -> return Operated("Could not ask GitHub: ${status.message}. $last", true)
             NeueUpdateStatus.UpToDate -> return Operated("Up to date: $current is the newest neue-v release for this computer. $last")
+            is NeueUpdateStatus.CannotRun -> return Operated("Not offered here. ${status.words} $last")
             is NeueUpdateStatus.Available -> status.update
         }
         val asset = update.installer ?: return Operated("${update.versionName} is out, but has no installer for this computer. $last", true)

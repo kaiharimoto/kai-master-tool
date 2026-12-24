@@ -1,0 +1,1 @@
+{"card":900000034,"vocab":1,"name":"Made-up Bobbin","text":"8bc9093eae41","effects":[{"id":"e1","label":"Wall","kind":"ACTIVATION","from":["SPELL_ZONE"],"targets":[{"from":[{"rel":"THEM","area":"MONSTERS"}],"bind":"t"}],"does":[{"op":{"t":"destroy","pick":{"ref":"t"}}}]}],"source":"6407d9d5ad8b"}

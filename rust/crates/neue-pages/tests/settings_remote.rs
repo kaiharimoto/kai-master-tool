@@ -957,7 +957,7 @@ impl sync::Ways for Folder {
     fn drive(&self) -> Option<sync::Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody came back."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {
@@ -1010,6 +1010,10 @@ fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_th
     // By itself turned off, the answers wait for the person's own sync.
     window.hands.app.update_settings(|s| s.sync.auto = false);
     door.answers.store(true, Ordering::SeqCst);
+    sync::sync_now(&mut window.hands.app);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
+    // And the letters are taken in after that one too, and after each there is.
     sync::sync_now(&mut window.hands.app);
     rests(&mut window);
     assert_eq!(door.done(), ["letters"]);

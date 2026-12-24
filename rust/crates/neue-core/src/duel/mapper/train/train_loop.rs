@@ -3,21 +3,22 @@
 //! which alone decides whether it is used. Every step can stop between two others and go on from `loop.json`.
 //!
 //! The deck's folder, the trainer's process and the network's runtime are interfaces ([`TrainStore`], [`TrainHelper`],
-//! [`NetLoader`]). Kotlin maps on several threads; here a round holds the thread it is run on, and the plan's workers only
-//! say how many gate hands are read at a time, as they do there.
+//! [`NetLoader`]). A round holds the thread it is run on, and its maps are its [`Crew`]'s.
 //!
 //! Parity lane: `train-loop`.
 
+use crate::duel::mapper::map_work::{Crew, MapPlan};
+use crate::duel::mapper::train::net_prior::Copies;
 use std::cell::Cell;
 use std::rc::Rc;
 
 use super::super::board_read::HEADS as BOARD_HEADS;
-use super::super::map_search::{self, MovePrior};
+use super::super::map_search;
 use super::super::map_work;
 use super::super::training_export::{self, MapperVocab, board_heads, hash_of};
 use super::gate_set::{self, Confirmed, GateRun, GateSet, GateSizes, HeldOut, JSON, Measured, Stop};
 use super::hardware_plan::{HardwarePlan, ModelTier};
-use super::net_prior::{self, NetPrior, PriorNet, SLOTS};
+use super::net_prior::{self, PriorNet};
 use super::train_ladder::{self, Against, GateRecord, NetVersion, TrainLadder};
 use super::trainer_link::{TrainConfig, TrainEvent, boolean, cut, string};
 use crate::duel::effects::goldfish::deck::GoldfishDeck;
@@ -120,6 +121,11 @@ pub trait NetLoader {
     ///
     /// It could not be loaded.
     fn load(&self, path: &str, version: i32) -> Result<Rc<dyn PriorNet>, Option<String>>;
+
+    /// What makes the same network again on each worker's thread; none leaves the maps it orders to one.
+    fn copies(&self, _path: &str, _version: i32) -> Option<Copies> {
+        None
+    }
 }
 
 kotlinx_class! {
@@ -385,9 +391,14 @@ pub struct TrainLoop<'a> {
     pub now: &'a dyn Fn() -> i64,
     /// Told what is happening.
     pub told: &'a dyn Fn(Progress),
+    /// Who maps: the plan's workers.
+    pub crew: Crew,
 }
 
 const WHOLE_MAPS: &str = "Mapping the held-out hands, each exhaustively";
+
+/// The network a round's maps are ordered by, and what makes it again for each worker.
+type InUse = (Rc<dyn PriorNet>, Option<Copies>);
 
 /// What a run was mapped with.
 struct Run {
@@ -450,7 +461,14 @@ impl TrainLoop<'_> {
             mapped += 1;
             self.tell(GATE_BUILD, mapped, 0, WHOLE_MAPS);
         };
-        let set = gate_set::build(self.deck, self.kit, &self.sizes.gate, self.plan.workers.max(1), stop, &mut done)?;
+        let set = gate_set::build(
+            self.deck,
+            self.kit,
+            &self.sizes.gate,
+            (self.plan.workers.max(1), &self.crew),
+            stop,
+            &mut done,
+        )?;
         self.store.write(GATE, &set.encode().unwrap_or_default());
         Some(set)
     }
@@ -554,7 +572,7 @@ impl TrainLoop<'_> {
         let (in_use, why) = self.in_use(ladder, &run);
         let held = set.held_out();
         let lines = self.map_round(st.round, &held, in_use.as_ref(), &run, stop);
-        if let Some(net) = &in_use {
+        if let Some((net, _)) = &in_use {
             net.close();
         }
         let Some(lines) = lines else {
@@ -724,7 +742,8 @@ impl TrainLoop<'_> {
         if let Some(why) = net_prior::refusal(&**candidate, &run.vocab.hash(), &run.heads) {
             return self.failed(st, why);
         }
-        let gate = GateRun::new(set, self.deck, self.kit, run.vocab.clone());
+        let gate = GateRun::new(set, self.deck, self.kit, run.vocab.clone()).on(&self.crew);
+        let copies = self.copies(made);
         let words = format!("Mapping the held-out hands with network {}", made.version);
         self.tell(GATING, 0, set.hands.len(), &words);
         let mapped = Cell::new(0);
@@ -732,13 +751,15 @@ impl TrainLoop<'_> {
             mapped.set(mapped.get() + 1);
             self.tell(GATING, mapped.get(), set.hands.len(), &words);
         };
-        let Some(measured) = gate.measure(candidate, stop, &mut done) else { return self.paused(st, STOPPED) };
+        let Some(measured) = gate.measure(candidate, copies.as_ref(), stop, &mut done) else {
+            return self.paused(st, STOPPED);
+        };
         let mut judged = set.heads();
         judged.retain(|h| candidate.heads().contains(h));
         let Some(against) = self.against(ladder, candidate, run, set, &gate, &judged, stop) else {
             return self.paused(st, STOPPED);
         };
-        let Some(regressed) = gate.regressions(candidate, self.confirmed, stop) else {
+        let Some(regressed) = gate.regressions(candidate, copies.as_ref(), self.confirmed, stop) else {
             return self.paused(st, STOPPED);
         };
         let attempts = ladder.attempts.wrapping_add(1);
@@ -800,7 +821,7 @@ impl TrainLoop<'_> {
         let out = if net_prior::refusal(&*net, &run.vocab.hash(), &run.heads).is_some() {
             Some(bare)
         } else {
-            gate.measure(&net, stop, &mut || {}).map(|m| Against {
+            gate.measure(&net, self.copies(v).as_ref(), stop, &mut || {}).map(|m| Against {
                 version: v.version,
                 error: among(&m.value_error, judged),
                 recall: m.recall,
@@ -810,8 +831,13 @@ impl TrainLoop<'_> {
         out
     }
 
+    /// What makes a network of the ladder again for each worker.
+    fn copies(&self, v: &NetVersion) -> Option<Copies> {
+        self.loader.copies(&self.store.path(&v.file), v.version)
+    }
+
     /// The network in use for this run's maps, and what is said of it: why not, where it cannot be.
-    fn in_use(&self, ladder: &TrainLadder, run: &Run) -> (Option<Rc<dyn PriorNet>>, Option<String>) {
+    fn in_use(&self, ladder: &TrainLadder, run: &Run) -> (Option<InUse>, Option<String>) {
         let Some(v) = ladder.by_version(ladder.in_use).filter(|_| ladder.in_use > 0) else { return (None, None) };
         let bare = |why: &str| (None, Some(format!("Mapped in the hand-written order: {why}")));
         let net = match self.loader.load(&self.store.path(&v.file), v.version) {
@@ -822,7 +848,7 @@ impl TrainLoop<'_> {
             net.close();
             return bare(&why);
         }
-        (Some(net), Some(format!("Network {} ordered three in four maps", v.version)))
+        (Some((net, self.copies(v))), Some(format!("Network {} ordered three in four maps", v.version)))
     }
 
     /// The round's hands mapped, half a side, the gate's left out; none when stopped: a round's maps are made whole or not at
@@ -831,7 +857,7 @@ impl TrainLoop<'_> {
         &self,
         round: i32,
         held: &HeldOut,
-        in_use: Option<&Rc<dyn PriorNet>>,
+        in_use: Option<&InUse>,
         run: &Run,
         stop: &Stop,
     ) -> Option<Vec<String>> {
@@ -844,24 +870,23 @@ impl TrainLoop<'_> {
         deals.extend(side(false, half));
         deals.retain(|d| !held.holds(d));
         let plan = gate_set::planned(self.deck, self.kit, true, 1, seed, self.sizes.budget).maps;
-        let prior = in_use.map(|net| {
-            let prior = NetPrior::new(net.clone(), run.vocab.clone(), SLOTS).expect("a network of this vocabulary");
-            let prior: Rc<dyn MovePrior> = Rc::new(prior);
-            (prior, net_prior::fingerprint(&**net))
-        });
+        let name = in_use.map(|(net, _)| net_prior::fingerprint(&**net));
+        let prior = in_use.map_or_else(map_search::none, |(net, _)| gate_set::order(net.clone(), run.vocab.clone()));
+        let plan = MapPlan { prior, ..plan };
+        let copies = in_use.and_then(|(_, copies)| copies.as_ref());
+        let crew = self.crew.ordered_by(gate_set::own(copies, &run.vocab));
         self.tell(MAPPING, 0, deals.len(), "");
-        let mut mapped = 0;
-        let out = map_work::each(deals.len(), &**stop, &mut |i| {
-            let (order, name) = match &prior {
-                Some((prior, name)) if i % NO_PRIOR_EVERY != 0 => (prior.clone(), name.as_str()),
+        let (most, vocab, heads) = (self.sizes.records_per_map, &*run.vocab, &run.heads);
+        let one = |plan: &MapPlan<'_>, i: usize, halt: &Stop| {
+            let (order, name) = match &name {
+                Some(name) if !i.is_multiple_of(NO_PRIOR_EVERY) => (plan.prior.clone(), name.as_str()),
                 _ => (map_search::none(), "none"),
             };
-            let most = self.sizes.records_per_map;
-            let m = gate_set::mapped(&plan, &deals[i], order, Some(most), stop);
-            mapped += 1;
-            self.tell(MAPPING, mapped, deals.len(), "");
-            training_export::records(&deals[i], &m, &run.vocab, &run.heads, name, most)
-        });
+            let m = gate_set::mapped(plan, &deals[i], order, Some(most), halt);
+            training_export::records(&deals[i], &m, vocab, heads, name, most)
+        };
+        let mut told = |mapped: usize| self.tell(MAPPING, i32::try_from(mapped).unwrap_or(i32::MAX), deals.len(), "");
+        let out = map_work::each(&plan, &crew, deals.len(), stop, &one, &mut told);
         if stop() {
             return None;
         }

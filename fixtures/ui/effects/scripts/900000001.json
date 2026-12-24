@@ -1,0 +1,1 @@
+{"card":900000001,"vocab":1,"name":"Made-up Lantern","text":"ba6489415aef","effects":[{"id":"e1","label":"Search","kind":"TRIGGER","from":["MONSTER_ZONE"],"trigger":{"on":{"event":"NORMAL_SUMMONED"}},"opt":{"t":"name"},"does":[{"op":{"t":"add","pick":{"from":[{"area":"DECK"}],"where":{"t":"name","card":900000034}}}}]}],"source":"a3cddbfd6c54"}

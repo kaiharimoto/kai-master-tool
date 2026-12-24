@@ -75,8 +75,7 @@ fn stands(app: &App, deck: &str) -> (Vec<Proven>, Vec<Proven>) {
     let library = kept.iter().any(|p| p.proofs.iter().any(|x| !x.library.is_empty())).then(|| {
         let state = &app.builder;
         let codes: Vec<i32> = state.deck.main.iter().chain(&state.deck.extra).map(|card| card.0).collect();
-        let pool = std::rc::Rc::new((*state.cards).clone());
-        effects::trust(app.folder.as_ref(), &pool).library(&codes)
+        effects::trust(app.folder.as_ref(), &state.cards).library(&codes)
     });
     let before = ledger::fingerprint_v1(&app.builder.deck);
     let now = ledger::stale_against(&kept, &print(app), library.as_deref(), &[before]);

@@ -3,6 +3,7 @@
 //! giving it the first turn (or only looking on, with `LOUNGE_SITS=0`), for `LOUNGE_HOLD_MS`. `tools/lounge/walk-rust.sh` runs it, with the page put inside at build.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
@@ -26,7 +27,7 @@ fn told(name: &str, otherwise: u64) -> u64 {
 }
 
 /// kai's app over a folder of its own, its cards' pictures there already, so nobody else is asked for one.
-fn app(root: &DataRoot) -> Host {
+pub(super) fn app(root: &DataRoot) -> Host {
     let scene = format!("{}/../../../fixtures/ui/builder", env!("CARGO_MANIFEST_DIR"));
     for file in fs::read_dir(format!("{scene}/art")).expect("the pictures") {
         let file = file.expect("a picture").path();
@@ -63,7 +64,8 @@ fn serve_for_a_browser() {
         settings.lounge.port = port;
         settings.lounge.lan = false;
     });
-    center::opened_by(&mut host.app, Box::new(Desk::new(root, secrets.clone())), secrets);
+    let phones = Arc::new(crate::remote::Door::alone(root.clone(), secrets.clone(), Vec::new));
+    center::opened_by(&mut host.app, Box::new(Desk::new(root, secrets.clone(), phones)), secrets);
     host.app.with(|center: &mut Center, app| center.open(app));
     assert!(center::is_open(&host.app), "{:?}", host.app.held::<Center>().and_then(|c| c.problem.clone()));
     println!("[lounge] open at http://127.0.0.1:{port}");

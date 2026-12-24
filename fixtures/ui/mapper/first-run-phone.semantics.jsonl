@@ -1,0 +1,70 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{"Shape":"RectangleShape"}}
+{"id":527,"parent":3,"owner":0,"bounds":[42.0,11.0,1059.0,137.0],"props":{"Shape":"RectangleShape"}}
+{"id":529,"parent":527,"owner":0,"bounds":[42.0,53.0,80.0,95.0],"props":{"Text":"[10]"}}
+{"id":530,"parent":527,"owner":0,"bounds":[101.0,37.0,287.0,111.0],"props":{"Text":"[Mapper]"}}
+{"id":533,"parent":527,"owner":0,"bounds":[903.0,11.0,1059.0,137.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":535,"parent":533,"owner":0,"bounds":[924.0,48.0,1013.0,101.0],"props":{"Text":"[More]"}}
+{"id":536,"parent":533,"owner":0,"bounds":[1013.0,48.0,1038.0,101.0],"props":{}}
+{"id":539,"parent":3,"owner":0,"bounds":[0.0,148.0,1080.0,2253.0],"props":{}}
+{"id":1097,"parent":539,"owner":0,"bounds":[42.0,180.0,484.0,233.0],"props":{"Text":"[deck · Going first · 0 boards]"}}
+{"id":1102,"parent":539,"owner":0,"bounds":[42.0,254.0,204.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":1103,"parent":1102,"owner":0,"bounds":[63.0,291.0,183.0,344.0],"props":{"Text":"[Library]"}}
+{"id":1104,"parent":539,"owner":0,"bounds":[204.0,254.0,384.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1105,"parent":1104,"owner":0,"bounds":[225.0,291.0,363.0,344.0],"props":{"Text":"[Starters]"}}
+{"id":1106,"parent":539,"owner":0,"bounds":[384.0,254.0,534.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1107,"parent":1106,"owner":0,"bounds":[405.0,291.0,513.0,344.0],"props":{"Text":"[Stress]"}}
+{"id":1108,"parent":539,"owner":0,"bounds":[534.0,254.0,706.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1109,"parent":1108,"owner":0,"bounds":[555.0,291.0,685.0,344.0],"props":{"Text":"[Puzzles]"}}
+{"id":1110,"parent":539,"owner":0,"bounds":[706.0,254.0,887.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1111,"parent":1110,"owner":0,"bounds":[727.0,291.0,866.0,344.0],"props":{"Text":"[Training]"}}
+{"id":1114,"parent":539,"owner":0,"bounds":[42.0,401.0,263.0,527.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":1115,"parent":1114,"owner":0,"bounds":[63.0,438.0,242.0,491.0],"props":{"Text":"[Going first]"}}
+{"id":1116,"parent":539,"owner":0,"bounds":[263.0,401.0,542.0,527.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1117,"parent":1116,"owner":0,"bounds":[284.0,438.0,521.0,491.0],"props":{"Text":"[Going second]"}}
+{"id":1200,"parent":539,"owner":0,"bounds":[0.0,559.0,1080.0,2253.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@7cf84b2a","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":1201,"parent":1200,"owner":0,"bounds":[42.0,612.0,910.0,686.0],"props":{"Text":"[What can this deck make going first?]"}}
+{"id":1202,"parent":1200,"owner":0,"bounds":[42.0,739.0,1038.0,898.0],"props":{"Text":"[Two runs answer it, and both are kept with the deck. Only cards with written effects play: the Effects app on the World page writes them.]"}}
+{"id":1205,"parent":1200,"owner":0,"bounds":[84.0,993.0,122.0,1035.0],"props":{"Text":"[01]"}}
+{"id":1207,"parent":1200,"owner":0,"bounds":[164.0,993.0,405.0,1035.0],"props":{"Text":"[Map the starters]"}}
+{"id":1208,"parent":1200,"owner":0,"bounds":[164.0,1056.0,996.0,1268.0],"props":{"Text":"[Every engine card alone, then every pair: the boards each makes, and what two make that neither makes alone. Quick, and the first boards in the library.]"}}
+{"id":1211,"parent":1200,"owner":0,"bounds":[164.0,1289.0,487.0,1415.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1213,"parent":1211,"owner":0,"bounds":[185.0,1326.0,466.0,1379.0],"props":{"Text":"[Map the starters]"}}
+{"id":1215,"parent":1200,"owner":0,"bounds":[84.0,1531.0,122.0,1573.0],"props":{"Text":"[02]"}}
+{"id":1217,"parent":1200,"owner":0,"bounds":[164.0,1531.0,406.0,1573.0],"props":{"Text":"[Map dealt hands]"}}
+{"id":1218,"parent":1200,"owner":0,"bounds":[164.0,1594.0,996.0,1753.0],"props":{"Text":"[Deal hands and map each one: how often the deck reaches each kind of board, the share every board is shown with.]"}}
+{"id":1221,"parent":1200,"owner":0,"bounds":[164.0,1774.0,392.0,1900.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1223,"parent":1221,"owner":0,"bounds":[185.0,1811.0,371.0,1864.0],"props":{"Text":"[Map hands]"}}
+{"id":1226,"parent":1200,"owner":0,"bounds":[42.0,1974.0,136.0,2016.0],"props":{"Text":"[Hands]"}}
+{"id":1227,"parent":1200,"owner":0,"bounds":[42.0,2016.0,231.0,2142.0],"props":{}}
+{"id":1228,"parent":1227,"owner":0,"bounds":[42.0,2016.0,231.0,2142.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"100","Focused":"false","ImeAction":"Done","InputText":"100","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":1231,"parent":1228,"owner":0,"bounds":[42.0,2053.0,231.0,2106.0],"props":{"Shape":"RectangleShape"}}
+{"id":1234,"parent":1200,"owner":0,"bounds":[273.0,1974.0,348.0,2016.0],"props":{"Text":"[Seed]"}}
+{"id":1235,"parent":1200,"owner":0,"bounds":[273.0,2016.0,504.0,2142.0],"props":{}}
+{"id":1236,"parent":1235,"owner":0,"bounds":[273.0,2016.0,504.0,2142.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"1","Focused":"false","ImeAction":"Done","InputText":"1","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":1239,"parent":1236,"owner":0,"bounds":[273.0,2053.0,504.0,2106.0],"props":{"Shape":"RectangleShape"}}
+{"id":1241,"parent":1200,"owner":0,"bounds":[546.0,2016.0,703.0,2142.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1243,"parent":1241,"owner":0,"bounds":[567.0,2053.0,682.0,2106.0],"props":{"Text":"[Re-roll]"}}
+{"id":545,"parent":3,"owner":0,"bounds":[21.0,2253.0,1059.0,2400.0],"props":{"Shape":"RectangleShape"}}
+{"id":546,"parent":545,"owner":0,"bounds":[21.0,2253.0,170.0,2400.0],"props":{"ContentDescription":"[Builder]","Focused":"false"}}
+{"id":547,"parent":546,"owner":0,"bounds":[77.0,2285.0,115.0,2327.0],"props":{"Text":"[01]"}}
+{"id":548,"parent":546,"owner":0,"bounds":[44.0,2327.0,148.0,2369.0],"props":{"Text":"[Builder]"}}
+{"id":549,"parent":545,"owner":0,"bounds":[170.0,2253.0,305.0,2400.0],"props":{"ContentDescription":"[Decks]","Focused":"false"}}
+{"id":550,"parent":549,"owner":0,"bounds":[219.0,2285.0,257.0,2327.0],"props":{"Text":"[02]"}}
+{"id":551,"parent":549,"owner":0,"bounds":[192.0,2327.0,283.0,2369.0],"props":{"Text":"[Decks]"}}
+{"id":552,"parent":545,"owner":0,"bounds":[305.0,2253.0,442.0,2400.0],"props":{"ContentDescription":"[Siding]","Focused":"false"}}
+{"id":553,"parent":552,"owner":0,"bounds":[355.0,2285.0,393.0,2327.0],"props":{"Text":"[03]"}}
+{"id":554,"parent":552,"owner":0,"bounds":[327.0,2327.0,420.0,2369.0],"props":{"Text":"[Siding]"}}
+{"id":555,"parent":545,"owner":0,"bounds":[442.0,2253.0,593.0,2400.0],"props":{"ContentDescription":"[Format]","Focused":"false"}}
+{"id":556,"parent":555,"owner":0,"bounds":[499.0,2285.0,537.0,2327.0],"props":{"Text":"[04]"}}
+{"id":557,"parent":555,"owner":0,"bounds":[464.0,2327.0,571.0,2369.0],"props":{"Text":"[Format]"}}
+{"id":558,"parent":545,"owner":0,"bounds":[593.0,2253.0,707.0,2400.0],"props":{"ContentDescription":"[Prep]","Focused":"false"}}
+{"id":559,"parent":558,"owner":0,"bounds":[631.0,2285.0,669.0,2327.0],"props":{"Text":"[05]"}}
+{"id":560,"parent":558,"owner":0,"bounds":[615.0,2327.0,685.0,2369.0],"props":{"Text":"[Prep]"}}
+{"id":561,"parent":545,"owner":0,"bounds":[707.0,2253.0,890.0,2400.0],"props":{"ContentDescription":"[Shootout]","Focused":"false"}}
+{"id":562,"parent":561,"owner":0,"bounds":[780.0,2285.0,818.0,2327.0],"props":{"Text":"[09]"}}
+{"id":563,"parent":561,"owner":0,"bounds":[730.0,2327.0,868.0,2369.0],"props":{"Text":"[Shootout]"}}
+{"id":564,"parent":545,"owner":0,"bounds":[890.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]","Focused":"false"}}
+{"id":566,"parent":564,"owner":0,"bounds":[913.0,2327.0,1037.0,2369.0],"props":{"Text":"[Settings]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}

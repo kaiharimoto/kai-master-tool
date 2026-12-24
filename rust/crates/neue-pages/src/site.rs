@@ -258,7 +258,7 @@ impl Site {
         self.gone.retain(|gone| gone != deck);
         self.gone_elsewhere.retain(|gone| gone != deck);
         // The deck's own list from the library, so the page never depends on what the builder has open.
-        let lists = Lists::of(app, &stored.entry.deck);
+        let lists = Lists::of(app, deck, &stored.entry.deck, stored.extended.as_ref());
         let made = Making {
             deck: deck.to_string(),
             name: stored.entry.name,

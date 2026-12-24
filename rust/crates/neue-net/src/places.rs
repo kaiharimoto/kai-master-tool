@@ -241,6 +241,44 @@ mod tests {
     }
 
     #[test]
+    fn everything_asked_of_google_is_asked_of_its_two_hosts() {
+        use neue_core::sync::cloud_sign_in::{self as sign_in, CloudClient, CloudTokens, DRIVE};
+        use neue_core::sync::cloud_stores::GoogleDriveStore;
+        use neue_core::sync::sync::SyncStore;
+        use std::cell::RefCell;
+
+        /// What was asked, each answered as if nothing were there.
+        struct Hears(RefCell<Vec<String>>);
+        impl Http for Hears {
+            fn send(&self, request: &Request) -> Result<Answer, Unreached> {
+                self.0.borrow_mut().push(request.url.clone());
+                Ok(Answer { status: 200, body: br#"{"files":[{"id":"i","name":"blobs/a"}]}"#.to_vec() })
+            }
+        }
+        let http = Hears(RefCell::default());
+        let client = CloudClient { id: "an-id", secret: "" };
+        let none: CloudTokens = neue_core::sync::sync::decode("{}").expect("tokens");
+        let _ = sign_in::exchange(&http, &DRIVE, &client, "c", "v", 1);
+        let _ = sign_in::refresh(&http, &DRIVE, &client, &none, 1);
+        let _ = sign_in::account(&http, "a");
+        let access = || Ok("a".to_string());
+        let place = GoogleDriveStore::new(&http, &access, "");
+        let _ = (place.device_stamps(), place.stamps("devices"), place.list("blobs"));
+        let _ = (
+            place.read("blobs/a"),
+            place.write("blobs/a", b"x"),
+            place.write("blobs/b", b"x"),
+            place.delete("blobs/a"),
+        );
+        let asked = http.0.into_inner();
+        assert!(asked.len() >= 8, "{asked:?}");
+        let drive = Carrier::drive();
+        for url in &asked {
+            assert!(drive.may(&url.parse().expect("an address")), "{url}");
+        }
+    }
+
+    #[test]
     fn a_guide_goes_to_github_and_nowhere_else() {
         let github = Carrier::github();
         let may = |url: &str| github.may(&url.parse().expect("an address"));
