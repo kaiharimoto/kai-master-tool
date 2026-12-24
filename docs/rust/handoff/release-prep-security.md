@@ -60,11 +60,11 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **The Rust run** stopped at seven tests of `neue-lanes`: `ee28050cb` puts the pinned lines right and touches nothing but tests.
 - **Read for others, 24 December**: R6.7f's background following, yes at `fd8c26095`. The study's browser, `438644e35` on
   `rust-work/r72a-decks`, not yet: its builder and the lead have the list by message. Read again when a new commit comes.
-- **For the patch after, passed**: `2d07371ee` and `cf845b748` (hunt/platform; read here); `05087b535` with its fixtures (B403, B404; reviewer B, by reading), and `4e7e9679d` and `6aa731a4c`
+- **For the patch after, passed**: `2d07371ee`, `cf845b748` and `e2b844df7` (hunt/platform; read here); `05087b535` with its fixtures (B403, B404; reviewer B, by reading), and `4e7e9679d` and `6aa731a4c`
   (B537, B538; read here).
 - **Not on it**: hunt/ai's `8ddda37c3` and `c92200706` (B426, B427), mended since and passed by critic A at
-  `7b70e66c8`, for the patch after: hunt/ai joins them, and `DeckGone.kt` must pass `KeepFirst.NEVER` twice. hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
-  passed them. B523 (`2b7d128fd`), which nobody has passed for this patch.
+  `7b70e66c8`, for the patch after: hunt/ai joins them, and `DeckGone.kt` must pass `KeepFirst.NEVER` twice. hunt/duel's `6c5a608c9`, `8a0b68e2a`, `c52eb87e5`, `ace3660ca` and `3536b82b` (B205,
+  B207, B200, B208), in that order, which reviewer A is asked to read. B523 (`2b7d128fd`), which nobody has passed for this patch.
 - B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
 - **Next.** Planted keys on Windows, a Mac and Android, once Rust keeps keys. The Kotlin libraries against their advisories.
   The app's manifest claims every file another app opens, not decks alone: try which filters still open a `.ydk` from the usual
