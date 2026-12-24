@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.WithheldBackend
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
@@ -12,6 +13,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.SetupStep
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiChatBackend
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
+import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.platform.Platform
@@ -44,7 +46,7 @@ internal fun AiState.backendFor(connection: AiConnection): ModelBackend = synchr
     val key = "${connection.id}:${connection.model}:${connection.baseUrl}:${connection.program}"
     backend?.takeIf { it.first == key }?.let { return it.second }
     val made = newBackend(connection)
-    (backend?.second as? AnthropicBackend)?.close()
+    backend?.second?.let(::closeBackend)
     backend = key to made
     made
 }
@@ -60,11 +62,11 @@ internal fun AiState.newBackend(
     sendEffort: Boolean = false,
 ): ModelBackend {
     val provider = Providers.byId(connection.provider) ?: error("Unknown provider ${connection.provider}")
-    return when (provider.wire) {
+    val made = when (provider.wire) {
         Wire.ANTHROPIC -> AnthropicBackend(secret(connection) ?: error("No key saved for ${provider.label}."), connection.baseUrl)
         Wire.OPENAI_COMPAT -> {
             val base = connection.baseUrl?.takeIf { it.isNotBlank() } ?: provider.baseUrl ?: error("No server address.")
-            if (!Providers.plainHttpAllowed(base)) error("$base is not encrypted; use https, or a server on this machine or network.")
+            if (!Providers.plainHttpAllowed(base)) error("${Unreachable.host(base)} is not encrypted; use https, or a server on this machine or network.")
             OpenAiChatBackend(http, OpenAiEndpoint(base, secret(connection), provider.headers, provider.sendsEffort || sendEffort), System::currentTimeMillis)
         }
         Wire.CLAUDE_CLI, Wire.CODEX_CLI -> {
@@ -74,6 +76,8 @@ internal fun AiState.newBackend(
             CliBackend(provider.wire, program, CliRun.folder(Platform.dataDir), files.root, tools ?: mcpServer() ?: error("The app could not open its tools to ${provider.label}."))
         }
     }
+    // A provider's words are kept with the conversation, in the trace and in the log: no key of the app's goes with them.
+    return WithheldBackend(made, SecretStore::values)
 }
 
 /**
@@ -111,7 +115,7 @@ internal fun AiState.ownMcp(tools: List<ToolSpec>, call: suspend (Part.ToolUse) 
 
 /** A backend made by [newBackend], let go. */
 internal fun closeBackend(b: ModelBackend) {
-    (b as? AnthropicBackend)?.close()
+    ((b as? WithheldBackend)?.inner ?: b).let { (it as? AnthropicBackend)?.close() }
 }
 
 /** The app's MCP server, started on first use by a CLI. */
@@ -184,7 +188,7 @@ fun AiState.shutDown() {
     cancelBackground()
     mcp?.stop()
     mcp = null
-    (backend?.second as? AnthropicBackend)?.close()
+    backend?.second?.let(::closeBackend)
     backend = null
     wizardOpen = false
 }

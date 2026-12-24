@@ -45,7 +45,7 @@ pub fn oembed(id: &str) -> String {
 /// `YouTube.titleOf(json)`: the title and the channel of that answer.
 #[must_use]
 pub fn title_of(text: &str) -> Option<(String, Option<String>)> {
-    let read = json::parse(text).ok()?;
+    let read = json::parse_strict(text).ok()?;
     let word = |key: &str| read.as_object()?.get(key).and_then(content_or_null).map(str::to_string);
     Some((word("title")?, word("author_name")))
 }

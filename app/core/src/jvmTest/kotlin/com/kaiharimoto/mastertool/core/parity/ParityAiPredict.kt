@@ -162,13 +162,15 @@ internal object ParityAiPredict {
         fun many(marks: List<String>, base: Long, series: String? = null) = marks.flatMapIndexed { i, m -> deal(base + i, m, series, i % 2) }
         // Discordant pairs whose p is no round thousandth, so its last bit cannot change the words.
         val won = List(6) { "wl" } + List(1) { "lw" } + List(3) { "ww" } + List(2) { "ll" } + List(3) { "wl" }
+        // Five more its own way: one pair alone is a chance of 1, cut to thousandths, and on some systems a hair under.
+        val more = many(List(5) { "wl" }, 60)
         val broken = deal(1, "wl", "1/2") + deal(2, "w.", "1/2")
         val sets = listOf(
             "nothing" to emptyList(), "nothing paired" to deal(1, "w.") + deal(2, ".l"), "paired" to many(won, 1), "all alike" to many(List(4) { "ww" }, 1), "a series to its end" to many(List(5) { "wl" } + "lw" + "ww", 10, "10/7"), "one stopped" to broken + many(List(5) { "wl" }, 40, "40/5"),
             "drawn games" to many(List(5) { "wl" }, 40, "40/7") + deal(45, "dw", "40/7") + deal(46, "dd", "40/7"), "one drawn" to many(List(5) { "wl" }, 40, "40/6") + deal(45, "dw", "40/6"), "a game twice" to many(List(5) { "wl" }, 1) + deal(1, "l.").map { it.copy(id = "again") } + deal(2, ".w"),
             "not of this deck" to deal(1, "wl", other = null).map { r -> r.copy(seats = r.seats.map { if (it.deckId == "deck-1") it.copy(deckId = "deck-9") else it }) }, "the mirror" to many(List(5) { "wl" }, 1).map { r -> r.copy(seats = r.seats.map { it.copy(deckId = "deck-1") }) },
-            "one seat, and none" to deal(1, "wl", other = null) + deal(2, "ww").map { it.copy(seats = it.seats.take(1)) } + deal(3, "ww").map { it.copy(seats = emptyList()) }, "not matches" to deal(1, "wl").map { it.copy(kind = null) } + deal(2, "wl").map { it.copy(whatIf = true) } + deal(3, "wl").map { it.copy(seed = null) },
-            "other opponents and seats" to deal(1, "w.") + deal(1, ".l", other = "deck-3") + deal(2, "w.") + deal(2, ".l", seat = 1), "a pair across two series" to deal(1, "w.", "1/1") + deal(1, ".l", "2/1"), "a tag of no shape" to deal(1, "wl", "1") + deal(2, "w.", "x/y"),
+            "one seat, and none" to deal(1, "wl", other = null) + deal(2, "ww").map { it.copy(seats = it.seats.take(1)) } + deal(3, "ww").map { it.copy(seats = emptyList()) } + more, "not matches" to deal(1, "wl").map { it.copy(kind = null) } + deal(2, "wl").map { it.copy(whatIf = true) } + deal(3, "wl").map { it.copy(seed = null) },
+            "other opponents and seats" to deal(1, "w.") + deal(1, ".l", other = "deck-3") + deal(2, "w.") + deal(2, ".l", seat = 1), "a pair across two series" to deal(1, "w.", "1/1") + deal(1, ".l", "2/1") + more, "a tag of no shape" to deal(1, "wl", "1") + deal(2, "w.", "x/y") + more,
             "many series, each short" to listOf("4100/5", "9/3", "Aa/2", "BB/2", "77/4", "a/9", "31/6", "500/7", "12/8", "0/5", "1/6", "2/7", "3/8", "4/9").flatMapIndexed { i, t -> deal(100L + i, if (i % 3 == 0) "wl" else "w.", t) } + many(List(4) { "wl" }, 1),
         )
         for ((what, l) in sets) for (playing in listOf(null, "40/7", "1/2").filter { it == null || l.any { r -> r.series == it } }) {
