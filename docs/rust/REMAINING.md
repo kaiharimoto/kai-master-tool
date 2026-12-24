@@ -52,13 +52,13 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.5b Heavy Swarm and what the phone remote decides | `core/ai/swarm`, `remote` | R6.5a |
 | ☑ | R6.6a The goldfish, the library of effects, and following a line on the engine | `core/duel/effects`, `mapper/LineFollow` | R6.4a |
 | ☑ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
-| ☐ | R6.7a The rest of the harness's logic: Test scores' sets, the Library, the MCP server's core, the command-line apps' words, spend, pictures and web addresses | `core/ai/eval`, `library`, `mcp`, `cli`, `usage`, `vision`, `video`, `web`, `meta`, `advisor` | R6.5a |
-| ☐ | R6.8a The operator's logic: its door, lock, inbox, records, digest and the unattended scripts | `core/operator`, `core/perf`, `core/update`, `core/files`, `core/async` | R6.5a |
+| ☑ | [R6.7a](R6.md#r67a-the-rest-of-the-harnesss-logic) The rest of the harness's logic: Test scores' sets, the Library, the MCP server's core, the command-line apps' words, spend, pictures and web addresses | `core/ai/eval`, `library`, `mcp`, `cli`, `usage`, `vision`, `video`, `web`, `meta`, `advisor` | R6.5a |
+| ☑ | [R6.8a](R6.md#r68a-the-operators-logic) The operator's logic: its door, lock, inbox, records, digest and the unattended scripts | `core/operator`, `core/perf`, `core/update`, `core/files`, `core/async` | R6.5a |
 | ☐ | R6.7b Reaching a model: keys, streamed requests, every provider, the command-line apps, the MCP server, and a conversation that runs | `neue/ai` | R6.7a |
 | ☐ | R6.7c Every tool answered: `AiHost` and its groups, the tiers and asking first | `neue/ai` | R6.7b, and the holders of the pages below |
 | ☐ | R6.7d Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
 | ☐ | R6.7e Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
-| ☐ | R6.7f The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
+| ☑ | [R6.7f](R6.md#r67f-the-phone-remote) The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
 | ☐ | R6.8b The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
 
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8b).
@@ -73,10 +73,10 @@ First the logic of the pages, which needs no window and which Ai's tools answer 
 | ☑ | [R7.3b](R7.md#r73b-replays-two-players-and-the-lounges-rooms) The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
 | ☑ | R7.4a Prep and Shootout: the event, drills, the ledger; the bench, the picker, teaching and versus | `core/prep`, `core/shootout` | |
 | ☑ | [R7.6a](R7.md#r76a-the-worlds-logic) World: its boards, desk, maths and instruments | `core/world` | R6.6a, R7.4a |
-| ☐ | R7.8a Ai's face and Chessy: the rigs, the moods, petting, the toys, the gifts, the takeover and every sound made in code | `core/ai/avatar`, `chessy`, `core/audio` | R6.1b |
+| ☑ | [R7.8a](R7.md#r78a-ais-face-chessy-and-the-sounds-without-their-drawing) Ai's face and Chessy: the rigs, the moods, petting, the toys, the gifts, the takeover and every sound made in code | `core/ai/avatar`, `chessy`, `core/audio` | R6.1b |
 | ☑ | [R7.10a](R7.md#r710a-sync-your-site-and-the-mappers-training) Sync, Your site and the Mapper's training | `core/sync`, `core/site`, `core/duel/mapper/train` | R6.4a, R6.6a |
 | ☑ | R7.7a Present: presentations, their stage, edits, modules and takes | `core/present` | |
-| ☐ | R7.7c Pull request 24, deck profiles built from the guide: its Kotlin taken into the reference, its logic ported. Its pages go with R7.7b | `core/present`, `core/sync` | R7.7a, R7.10a |
+| ☑ | [R7.7c](R7.md#r77c-deck-profiles-from-the-guide-and-the-guides-reading-order) Pull request 24, deck profiles built from the guide: its Kotlin taken into the reference, its logic ported. Its pages go with R7.7b | `core/present`, `core/sync` | R7.7a, R7.10a |
 
 Then the pages.
 
@@ -87,27 +87,27 @@ Then the pages.
 | ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
 | ☑ | [R7.2b](R7.md#r72b-format-siding-and-the-rules) Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
 | ☑ | [R7.3c](R7.md#r73c-the-duels-table) The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
-| ☐ | R7.3d The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
-| ☐ | R7.3e Replays, records, review, solving a turn, the ladder, series, and a duel on two devices | `:table`, `neue/duel` | R7.3b, R7.3c |
+| ☑ | [R7.3d](R7.md#r73d-the-spotlight-the-dice-the-shortcut-window-and-combos) The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
+| ☑ | [R7.3e](R7.md#r73e-replays-records-the-review-two-devices-and-the-search-at-the-table) Replays, records, review, solving a turn, a duel on two devices, and the app's own search at the table. The ladder's runs are R7.8's and series R7.5's | `:table`, `neue/duel` | R7.3b, R7.3c |
 | ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck | `neue/duel` | R6.7c, R7.3d, R7.3e |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
 | ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
-| ☐ | R7.6b World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
+| ☑ | [R7.6b](R7.md#r76b-the-worlds-scripts-and-its-desktop) World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
 | ☐ | R7.6c World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
 | ☐ | R7.7b Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
 | ☐ | R7.7d Recording: the camera, the microphone, takes and the video made from one | `neue/present/record`, `platform` | R7.7b |
 | ☐ | R7.8b Ai's panel: the conversation, its blocks and cards, the box, the context and the model's picker | `neue/ai` | R6.7b, R7.1a |
 | ☐ | R7.8d Ai's setup, settings, memory and papers | `neue/ai` | R7.8b |
-| ☐ | R7.8e Ai's face and Chessy drawn, petting, the gifts and the takeover | `neue/ai/avatar`, `chessy` | R7.1a, R7.8a |
+| ☑ | R7.8e Ai's face and Chessy drawn, petting, the gifts and the takeover | `neue/ai/avatar`, `chessy` | R7.1a, R7.8a |
 | ☐ | R7.8c Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |
-| ☐ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |
-| ☐ | R7.10b Sync and Your site, running: the places, the centre, their settings and the reader's Publish | `neue/sync`, `site` | R7.9a, R7.10a |
+| ☑ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |
+| ☑ | [R7.10b](R7.md#r710b-sync-and-your-site-running) Sync and Your site, running: the places, the centre and their settings | `neue/sync`, `site` | R7.9a, R7.10a |
 | ☐ | R7.10c The Lounge, with its page in the browser | `neue/lounge`, `:guest` | R7.3b, R7.3e |
 | ☐ | R7.11 Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
 | ☐ | R7.12 Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
-| ☐ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
-| ☐ | R7.14 The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
+| ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
+| ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 

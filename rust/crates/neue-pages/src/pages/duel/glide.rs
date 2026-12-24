@@ -11,7 +11,7 @@ const GLINT_MS: i64 = 900;
 const GLINT_LIFT: f32 = 0.08;
 
 /// `NuMotion.ease`, `CubicBezierEasing(0.2, 0, 0, 1)`: how far along something is, `x` of its time gone.
-pub(super) fn ease(x: f32) -> f32 {
+pub(crate) fn ease(x: f32) -> f32 {
     if x <= 0.0 {
         return 0.0;
     }

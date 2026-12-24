@@ -281,6 +281,16 @@ impl Reasons {
 /// Each situation's win rate, as the results read it.
 pub type Rates = Vec<(Stratum, Estimate)>;
 
+/// What a sync or a restore put in the place of what the page read, and is not read yet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Came {
+    Nothing,
+    /// The deck's files.
+    Files,
+    /// The deck was, with its results on the page: those are next.
+    Results,
+}
+
 /// `Shootouts`.
 pub struct Shootouts {
     /// The time, in epoch milliseconds: what a session's seed, its id and every answer's stamp are.
@@ -355,6 +365,8 @@ pub struct Shootouts {
     siding_target: Option<String>,
     /// The builder's deck the page was last read for.
     follows: Option<String>,
+    /// What of a sync or a restore is still to be read.
+    came: Came,
 }
 
 impl Held for Shootouts {
@@ -397,6 +409,7 @@ impl Held for Shootouts {
             elsewhere: (Tally::default(), false),
             siding_target: None,
             follows: None,
+            came: Came::Nothing,
         }
     }
 }
@@ -409,6 +422,17 @@ fn why(thrown: &Thrown) -> &str {
 /// What one of the app's own files says; none where it is not there, or is no text.
 fn text(app: &App, path: &str) -> Option<String> {
     String::from_utf8(app.folder.as_ref()?.read(path).ok()?).ok()
+}
+
+/// The same for a file about to be written again: `Err` where there is one that cannot be read, which is then never taken for
+/// none and written over.
+fn to_change(app: &App, path: &str) -> Result<Option<String>, ()> {
+    let Some(root) = &app.folder else { return Ok(None) };
+    match text(app, path) {
+        // A folder in its place holds no words to lose.
+        None if !root.file_path(path).is_ok_and(|f| f.is_dir() || matches!(f.try_exists(), Ok(false))) => Err(()),
+        said => Ok(said),
+    }
 }
 
 /// The two turns' plans of `of` against `against`, as they stand.
@@ -450,9 +474,16 @@ fn input(
 /// The hands kept at `path`; the log begun when none are, and why not when the file is one that cannot be read, which is then
 /// never written over.
 fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
-    let there = app.folder.as_ref().and_then(|root| root.read(path).ok());
-    let Some(bytes) = there else { return Ok(None) };
-    let log = String::from_utf8(bytes).ok().and_then(|text| shootout_log::decode(Some(&text)));
+    let Some(root) = &app.folder else { return Ok(None) };
+    // Only a file that is not there is none: one the system will not hand over now is there, and is not written over.
+    if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
+        return Ok(None);
+    }
+    let log = root
+        .read(path)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| shootout_log::decode(Some(&text)));
     log.map(Some).ok_or_else(|| {
         "The hands kept for this deck are in a file this version cannot read. It is left as it is.".to_string()
     })
@@ -531,6 +562,33 @@ impl Shootouts {
         self.follows.clone_from(&app.builder.deck_id);
         self.look(app);
         true
+    }
+
+    /// What came by a sync or a restore read (`reload`), never under a session's feet: Kotlin lets it be then, and here it is
+    /// read as soon as the session is over. Whether it was.
+    fn read_what_came(&mut self, app: &mut App) -> bool {
+        if self.came == Came::Results && self.stand.is_some() && !self.thinking {
+            self.came = Came::Nothing;
+            self.show_results();
+            return true;
+        }
+        if self.came != Came::Files
+            || self.session.is_some()
+            || self.compares()
+            || self.thinking
+            || self.versus.thinking
+        {
+            return false;
+        }
+        self.came = Came::Nothing;
+        let was_read = self.stand.is_some() || self.input.is_some() || self.problem.is_some();
+        if was_read {
+            if self.view == View::Results {
+                self.came = Came::Results;
+            }
+            self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
+        }
+        was_read
     }
 
     /// Another deck: its own hands, the deck alone first.
@@ -1065,6 +1123,10 @@ impl Shootouts {
     /// A rule put in the rubric, or taken out of it.
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target(app) else { return };
+        let path = shootout_paths::rubric(&deck, opponent.as_deref());
+        if to_change(app, &path).is_err() {
+            return app.note("The rubric could not be read, so nothing is written over it.");
+        }
         let doc = rubric::read(self.teach.rubric.as_deref(), &self.deck_name, self.opponent_name());
         let next = if add {
             match rubric::add(&doc, entry) {
@@ -1077,8 +1139,8 @@ impl Shootouts {
             doc
         };
         let text = next.render();
-        if let Some(root) = &app.folder {
-            worker::write(root, &shootout_paths::rubric(&deck, opponent.as_deref()), &text);
+        if let Some(why) = app.folder.as_ref().and_then(|root| worker::write(root, &path, &text)) {
+            return app.note(format!("The rubric could not be written: {why}"));
         }
         self.teach.rubric = Some(text);
     }
@@ -1282,7 +1344,10 @@ pub(crate) fn follow(app: &mut App) -> bool {
     if app.held::<Shootouts>().is_none() {
         return false;
     }
-    let took = app.with(|s: &mut Shootouts, app| s.take(app));
+    let took = app.with(|s: &mut Shootouts, app| {
+        let took = s.take(app);
+        s.read_what_came(app) || took
+    });
     beside(app) || took
 }
 
@@ -1332,6 +1397,14 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
         if let Ok(text) = shootout_log::encode(&ShootoutLog { deck: to.to_string(), ..log }) {
             worker::write(root, &format!("{into}/{name}"), &text);
         }
+    }
+}
+
+/// Other files may be in the place of those the page read: they are read again.
+pub fn read_again(app: &mut App) {
+    if app.held::<Shootouts>().is_some() {
+        app.with(|s: &mut Shootouts, _| s.came = Came::Files);
+        follow(app);
     }
 }
 

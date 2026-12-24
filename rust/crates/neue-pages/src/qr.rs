@@ -2,8 +2,9 @@
 //! `QrPicture`), named content: black modules on white with the quiet zone round them in every look, since a scanner reads
 //! black on white. Every word round a code is its dialog's.
 //!
-//! Only what a deck's code is written in is here: the alphanumeric mode, which every text of `DeckQr`'s keeps to, at the
-//! two levels Kotlin asks for, M and L. The tests hold the modules to `ZXing`'s own, at every version.
+//! A deck's code (`DeckQr`) keeps to the alphanumeric mode; a slide's is any words, an address most often, written in digits
+//! or in bytes where it must be. At the two levels Kotlin asks for, M and L. The tests hold the modules to `ZXing`'s own, at
+//! every version.
 
 use skia_safe::{Canvas, Color, Paint, Rect};
 
@@ -90,8 +91,7 @@ pub struct QrMatrix {
 
 impl QrMatrix {
     /// `text` as a QR code, or none when it is too long for one: level M while that keeps the code at version 25 or under,
-    /// past that level L, whose smaller code a camera reads more easily off a screen. None too for a text outside the
-    /// alphanumeric mode, which Kotlin writes in bytes and no deck's code is.
+    /// past that level L, whose smaller code a camera reads more easily off a screen.
     pub fn of(text: &str) -> Option<QrMatrix> {
         let m = encode(text, Level::M);
         match m {
@@ -144,12 +144,67 @@ impl Bits {
     }
 }
 
-/// How many bits say how many characters there are, at the version `at` from the first.
-fn count_bits(at: usize) -> usize {
-    match at + 1 {
-        ..=9 => 9,
-        10..=26 => 11,
-        _ => 13,
+/// What a text is written in: the first of these that holds all of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Digits,
+    Alphanumeric,
+    Bytes,
+}
+
+impl Mode {
+    /// `Encoder.chooseMode`.
+    fn of(text: &str) -> Self {
+        if text.is_empty() || !text.bytes().all(|b| ALPHABET.contains(&b)) {
+            Mode::Bytes
+        } else if text.bytes().all(|b| b.is_ascii_digit()) {
+            Mode::Digits
+        } else {
+            Mode::Alphanumeric
+        }
+    }
+
+    /// Its four bits.
+    fn bits(self) -> usize {
+        match self {
+            Mode::Digits => 0b0001,
+            Mode::Alphanumeric => 0b0010,
+            Mode::Bytes => 0b0100,
+        }
+    }
+
+    /// How many bits say how many characters there are, at the version `at` from the first.
+    fn count_bits(self, at: usize) -> usize {
+        let step = match at + 1 {
+            ..=9 => 0,
+            10..=26 => 1,
+            _ => 2,
+        };
+        match self {
+            Mode::Digits => 10 + step * 2,
+            Mode::Alphanumeric => 9 + step * 2,
+            Mode::Bytes => 8 + step.min(1) * 8,
+        }
+    }
+
+    /// `text` in it, and how many characters that is.
+    fn write(self, text: &str) -> (usize, Bits) {
+        let mut bits = Bits::default();
+        if self == Mode::Bytes {
+            // Latin-1, a character it has not a question mark, as Kotlin's bytes are.
+            let units: Vec<u8> = text.chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).collect();
+            for unit in &units {
+                bits.put(usize::from(*unit), 8);
+            }
+            return (units.len(), bits);
+        }
+        let values: Vec<usize> = text.bytes().filter_map(|b| ALPHABET.iter().position(|a| *a == b)).collect();
+        // Two characters in eleven bits and one in six; three digits in ten, two in seven and one in four.
+        let (base, widths): (usize, &[usize]) = if self == Mode::Digits { (10, &[4, 7, 10]) } else { (45, &[6, 11]) };
+        for some in values.chunks(widths.len()) {
+            bits.put(some.iter().fold(0, |all, value| all * base + value), widths[some.len() - 1]);
+        }
+        (values.len(), bits)
     }
 }
 
@@ -166,22 +221,14 @@ fn room(at: usize, level: Level) -> usize {
 }
 
 fn encode(text: &str, level: Level) -> Option<QrMatrix> {
-    let values: Vec<usize> = text
-        .bytes()
-        .map(|b| ALPHABET.iter().position(|a| *a == b))
-        .collect::<Option<_>>()
-        .filter(|v: &Vec<_>| !v.is_empty())?;
-    let data = values.len() / 2 * 11 + values.len() % 2 * 6;
-    let at = (0..VERSIONS.len()).find(|at| (4 + count_bits(*at) + data).div_ceil(8) <= room(*at, level))?;
+    let mode = Mode::of(text);
+    let (length, written) = mode.write(text);
+    let at =
+        (0..VERSIONS.len()).find(|at| (4 + mode.count_bits(*at) + written.0.len()).div_ceil(8) <= room(*at, level))?;
     let mut bits = Bits::default();
-    bits.put(0b0010, 4);
-    bits.put(values.len(), count_bits(at));
-    for pair in values.chunks(2) {
-        match pair {
-            [a, b] => bits.put(a * 45 + b, 11),
-            one => bits.put(one[0], 6),
-        }
-    }
+    bits.put(mode.bits(), 4);
+    bits.put(length, mode.count_bits(at));
+    bits.0.extend(written.0);
     let words = interleaved(&padded(bits, room(at, level)), blocks(at, level));
     let masks = (0..8).map(|mask| filled(at, level, mask, &words));
     // The first of the least penalty.
@@ -448,7 +495,23 @@ mod tests {
         assert_eq!((size(1451), m(1451)), (Some(117), Some(117)), "the longest M at version 25");
         assert_eq!((size(1452), m(1452)), (Some(105), Some(121)), "and one past it at L");
         assert_eq!(QrMatrix::of(&text(4297)), None);
-        assert_eq!(QrMatrix::of("nmt1:"), None, "small letters are not of the mode");
-        assert_eq!(QrMatrix::of(""), None);
+    }
+
+    /// `fixtures/ui/qr/words.txt`: a slide's own words, by `ZXing` through `QrMatrix.of` (`SlideKindsPicturesTest`), each the
+    /// code's width, the hash of its modules and the words.
+    #[test]
+    fn any_words_are_the_code_zxing_makes() {
+        let pins = include_str!("../../../../fixtures/ui/qr/words.txt");
+        let wrong: Vec<&str> = pins
+            .lines()
+            .filter(|line| {
+                let mut said = line.splitn(3, ' ');
+                let theirs = (said.next(), said.next());
+                let words = said.next().unwrap_or_default();
+                let ours = QrMatrix::of(words).map(|code| (code.size.to_string(), format!("{:x}", hash(&code))));
+                theirs != ours.as_ref().map_or((None, None), |(size, hash)| (Some(size.as_str()), Some(hash.as_str())))
+            })
+            .collect();
+        assert!(wrong.is_empty() && pins.lines().count() > 30, "{wrong:?}");
     }
 }

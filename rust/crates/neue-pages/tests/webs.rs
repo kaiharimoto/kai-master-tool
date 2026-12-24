@@ -10,7 +10,7 @@ use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, Turn};
 use neue_core::web::web_codec;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
@@ -81,6 +81,43 @@ fn the_page_lists_the_web_s_decks_with_whose_they_are_and_their_shares() {
     says(&window, &counts);
 }
 
+/// Whether a caret is drawn in sight of the box called `name`.
+fn caret_in_sight(window: &Window, name: &str) -> bool {
+    let caret = window.hands.page.caret_in().into_iter().next().expect("a caret");
+    let at = window.hands.app.scrolled(name);
+    assert_eq!(caret.name, name);
+    caret.top >= at && caret.foot <= at + caret.room
+}
+
+#[test]
+fn a_long_note_is_scrolled_to_what_is_being_written_and_the_wheel_may_look_elsewhere() {
+    const SCROLL: &str = "scroll:format:notes";
+    for query in [false, true] {
+        let mut window = Window::desk(PageId::Format);
+        window.click("format:notes");
+        let words = "Everyone sides the same three cards. ".repeat(60);
+        // A key at a time, and as an input method hands over all of it.
+        window.hands.dispatch(if query { Input::Query(&words) } else { Input::Typed(&words) });
+        assert!(caret_in_sight(&window, SCROLL), "the end, where the caret is");
+        let foot = window.hands.app.scrolled(SCROLL);
+        let (_, most) = window.hands.page.scroll("format:notes").expect("a box that scrolls");
+        assert_eq!(foot, most, "the whole of the last line");
+        // A line up is in sight still, and moves nothing.
+        window.key("up");
+        assert_eq!(window.hands.app.scrolled(SCROLL), foot);
+        window.key("home");
+        assert!(caret_in_sight(&window, SCROLL) && window.hands.app.scrolled(SCROLL) == 0, "and its start");
+        window.key("end");
+        assert_eq!(window.hands.app.scrolled(SCROLL), foot);
+        let at = window.at("format:notes");
+        window.point(at);
+        let up = Wheel { notches: -1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(up));
+        window.settled();
+        assert!(window.hands.app.scrolled(SCROLL) < foot, "the wheel is not undone");
+    }
+}
+
 #[test]
 fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_typed() {
     let mut window = format();
@@ -97,8 +134,17 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     assert!(window.web().notes.ends_with("full of Saddles.\nBring dice."), "{}", window.web().notes);
     // Escape lets go of the field and nothing else.
     window.key("escape");
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    assert!(kept.webs[0].notes.ends_with("Bring dice."), "written as it is let go of");
     window.typed("x");
     assert!(window.web().notes.ends_with("dice."));
+    // Nor is it left for later when the page is.
+    window.click("format:notes");
+    window.typed(" And water.");
+    window.go(PageId::Decks);
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    assert!(kept.webs[0].notes.ends_with("And water."), "written as the page is left");
+    window.go(PageId::Format);
     // And a press elsewhere.
     window.click("format:name");
     window.click_at((1_900.0, 1_070.0), Button::Primary);
@@ -354,7 +400,9 @@ fn the_matchups_say_what_is_written_and_open_the_siding_editor_on_one() {
     says(&window, &format!("{written} of 8 plans written"));
     says(&window, "Not sided yet");
     says(&window, "30% of the field");
-    // The other of the person's decks has a matchups' table of its own.
+    // The other of the person's decks has a matchups' table of its own, and no deck of anybody else's has.
+    let own = |at: usize| window.has(&format!("format:own:{}", ids[at]));
+    assert_eq!([0, 1, 2, 3, 4].map(own), [true, false, false, true, false]);
     window.click(&format!("format:own:{}", ids[3]));
     says(&window, "0 of 8 plans written");
     assert!(!window.has(&format!("format:side:{}", ids[3])), "not against itself");
@@ -538,6 +586,93 @@ fn everything_on_a_narrow_phone_stands_inside_it() {
         for r in window.hands.page.readings() {
             let b = r.exact;
             assert!(b[0] >= 0.0 && b[2] <= 720.0, "view {view}: {:?} at {b:?}", r.value);
+        }
+    }
+}
+
+/// `name` brought into sight by scrolling the page, and how much of it, in dp.
+fn brought(window: &mut Window, name: &str, density: f32) -> Option<(f32, f32)> {
+    for step in 0..200 {
+        window.hands.app.scrolls.insert("scroll:format".to_string(), step as f32 * 20.0 * density);
+        window.hands.lay_out();
+        if let Some(at) = window.hands.page.press_at(name)
+            && at[3] - at[1] > 30.0 * density
+        {
+            return Some(((at[2] - at[0]) / density, (at[3] - at[1]) / density));
+        }
+    }
+    None
+}
+
+#[test]
+fn every_deck_of_a_web_is_reached_on_a_phone_either_way_up_and_with_the_largest_letters() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        for letters in [1.0, 2.0] {
+            let mut window = Window::over(Form::Phone { tall }, size, 3.0, PageId::Builder);
+            window.hands.app.font_scale = letters;
+            window.go(PageId::Format);
+            for id in window.ids() {
+                let more = brought(&mut window, &format!("format:more:{id}"), 3.0);
+                assert!(more.is_some_and(|(wide, _)| wide > 40.0), "{size:?} x{letters}: {id} {more:?}");
+            }
+            for view in ["format:view:1", "format:view:2"] {
+                assert!(brought(&mut window, view, 3.0).is_some(), "{view}");
+                window.click(view);
+                window.settled();
+                let last = window.ids().pop().expect("a deck");
+                let side = if view.ends_with('1') { "format:costs:" } else { "format:side:" };
+                assert!(brought(&mut window, &format!("{side}{last}"), 3.0).is_some(), "{size:?} x{letters}: {side}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_upright_tablet_shows_a_web_s_decks_with_the_largest_letters() {
+    let mut window = Window::over(Form::Tablet, (1600, 2560), 2.0, PageId::Builder);
+    window.hands.app.font_scale = 2.0;
+    window.go(PageId::Format);
+    for id in window.ids() {
+        let more = brought(&mut window, &format!("format:more:{id}"), 2.0);
+        assert!(more.is_some_and(|(wide, _)| wide > 40.0), "{id} {more:?}");
+    }
+}
+
+#[test]
+fn a_finger_and_a_wheel_over_any_list_of_format_move_the_whole_page_on_a_phone() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        for (view, row) in [("format:view:0", "tile:"), ("format:view:1", "costs:"), ("format:view:2", "side:")] {
+            let mut window = Window::over(Form::Phone { tall }, size, 3.0, PageId::Builder);
+            window.go(PageId::Format);
+            brought(&mut window, view, 3.0).expect("the tabs");
+            window.click(view);
+            window.settled();
+            // The first that has one: a deck of one's own costs itself nothing.
+            let rows = window.ids().into_iter().map(|id| format!("format:{row}{id}"));
+            let row = rows.into_iter().find(|name| brought(&mut window, name, 3.0).is_some()).expect("a row");
+            let at = window.at(&row);
+            let others = |window: &Window| {
+                let mut all = window.hands.app.scrolls.clone();
+                (all.remove("scroll:format").unwrap_or(0.0), all)
+            };
+            let before = others(&window);
+            window.hands.drag(at, (at.0, at.1 - 300.0), 12);
+            window.hands.wait(1_000);
+            let dragged = others(&window);
+            assert!(dragged.0 > before.0 + 100.0, "{size:?} {row}: a finger moved it {} to {}", before.0, dragged.0);
+            brought(&mut window, &row, 3.0).expect("the row again");
+            let before = others(&window);
+            window.point(window.at(&row));
+            window.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel {
+                notches: 1.0,
+                shift: false,
+                system: neue_pages::desk::WheelSystem::Linux,
+                lines: 3.0,
+            }));
+            window.hands.wait(1_000);
+            let wheeled = others(&window);
+            assert!(wheeled.0 > before.0, "{size:?} {row}: the wheel moved it {} to {}", before.0, wheeled.0);
+            assert_eq!(wheeled.1, before.1, "{size:?} {row}: a list of its own moved");
         }
     }
 }

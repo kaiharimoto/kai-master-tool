@@ -61,6 +61,30 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
     // A card's foil and its lean (`Holo.kt`, content): the border and the art frame shaded, colour that is the card's own.
     ("../neue-pages/src/foil.rs", &["no boxes or lines"]),
+    // Ai's face (`AiAvatar.kt`, content on kai's word): the reference's own five colours, its net, its eyes and its marks.
+    ("../neue-pages/src/ai_face.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // Chessy's pictures (`ChessyAssets`), read from the folder Kotlin keeps them in, and her marks (`ChessyInk.kt`): content
+    // on kai's word, her violet, her pink and the cards' foil.
+    ("../neue-pages/src/chessy/pictures.rs", &["one family"]),
+    ("../neue-pages/src/chessy/ink.rs", &["no boxes or lines", "no radius", "no gradient", "no colour but the tokens"]),
+    // Her own box, round as she is, and the glow her aura is (`ChessyInk.kt`): kai's word, and hers alone. Her name in it is
+    // set as the takeover sets it.
+    ("../neue-pages/src/chessy/say.rs", &["no capitals for emphasis"]),
+    // What her toys, her room and her gifts are drawn with: every line and shape of them, in ink and paper.
+    ("../neue-pages/src/chessy/pen.rs", &["no boxes or lines"]),
+    ("../neue-pages/src/chessy/toys.rs", &["no boxes or lines"]),
+    // Her room (`ChessyAmieLayer.kt`): its floor, its rug, a slot's marks, a gift's New.
+    ("../neue-pages/src/chessy/room.rs", &["no boxes or lines"]),
+    // Her gifts, each a solid in its own colours (`GiftInk.kt`), the pictures on them, and the drawer they are kept in.
+    ("../neue-pages/src/chessy/gifts.rs", &["no colour but the tokens"]),
+    ("../neue-pages/src/chessy/prints.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/chessy/drawer.rs", &["no boxes or lines"]),
+    // The takeover (`TakeoverInk.kt`, kai's word): the one moment the app breaks its look on purpose, so its red, its glow and
+    // its glitches are here and nowhere else; and Ai's bar and boxes over it, in the look's own ink.
+    ("../neue-pages/src/chessy/takeover_ink.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
+    // Her copies: the marks round what each works on, the line to it, and the box of her words (`ChessyCrew.kt`).
+    ("../neue-pages/src/chessy/crew.rs", &["no boxes or lines"]),
+    ("../neue-pages/src/chessy/mesh.rs", &["no colour but the tokens"]),
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
@@ -76,6 +100,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/reader/drawing.rs", &["no boxes or lines", "no colour but the tokens", "two weights"]),
     // The guide's own type (`ReaderLayout.kt`): what its pictures measure their words by.
     ("../neue-pages/src/reader/layout.rs", &["two weights"]),
+    // A guide kept as a file (`AiDocs.kt`, content): its fonts by the weights its document has.
+    ("../neue-pages/src/reader/exports.rs", &["two weights"]),
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),
@@ -84,17 +110,33 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
     // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
     ("../neue-pages/src/card_back.rs", &["one family"]),
+    // The guide's page embeds the family by its weights, and the site's own icons go up beside it.
+    ("../neue-pages/src/guide_page.rs", &["two weights"]),
+    ("../neue-pages/src/site.rs", &["one family"]),
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
     // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),
+    // The dice and the coins of the duel's table (`OpeningDice.kt`, `TableChance.kt`, content): each a small solid in paper,
+    // its edges, pips and rings in ink.
+    ("../neue-pages/src/pages/duel/dice.rs", &["no boxes or lines"]),
     // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
     ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
+    // The World's icons (`IconPaint.kt`, content): core's shapes in ink, and the letters of an app Ai made in JetBrains Mono.
+    ("../neue-pages/src/pages/world/icons.rs", &["no boxes or lines", "one family"]),
+    // What Ai pins to a world's boards (`WorldPaint.kt`, content on kai's word): its charts, webs and tables, with colour.
+    ("../neue-pages/src/pages/world/boards.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // A window's own marks (`WindowFrame.kt`, `DeskAvatar.kt`, NEUE-UI §12): its ink bar, the line round it, the dashes where
+    // it will land, and the square round Ai while it waits on the person.
+    ("../neue-pages/src/pages/world/marks.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
     // where the platform cannot show it as its own pointer.
     ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),
     // The window's pointer (`CursorImages`): the triangle's pixels handed to the system by `CustomCursor::from_rgba`,
     // whose name holds the law's word for a colour literal; no colour is made here.
     ("../neue-app/src/pointer.rs", &["no colour but the tokens"]),
+    // The window's icon (`WindowIcons.kt`): the app's own picture, read from the folder Kotlin keeps it in, and handed to the
+    // system by `Icon::from_rgba`, whose name holds the law's word as the pointer's does.
+    ("../neue-app/src/icon.rs", &["no colour but the tokens", "one family"]),
     // The Mac's menu bar (`MacChrome.kt`): a key is told to the system by its code, `KeyA` for the table's `a`. No word
     // anybody reads is put in capitals.
     ("../neue-app/src/menu.rs", &["no capitals for emphasis"]),

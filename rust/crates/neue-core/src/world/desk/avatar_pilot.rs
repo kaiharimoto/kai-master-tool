@@ -68,6 +68,7 @@ pub struct AvatarPilot {
     steps: VecDeque<AvatarTarget>,
     arrived_at: Option<i64>,
     current: Option<AvatarTarget>,
+    gone: u64,
     status: String,
     doing: Option<AvatarStatus>,
     asleep: bool,
@@ -80,6 +81,7 @@ impl Default for AvatarPilot {
             steps: VecDeque::new(),
             arrived_at: None,
             current: None,
+            gone: 0,
             status: ASLEEP.to_string(),
             doing: None,
             asleep: true,
@@ -92,6 +94,13 @@ impl AvatarPilot {
     #[must_use]
     pub fn current(&self) -> Option<&AvatarTarget> {
         self.current.as_ref()
+    }
+
+    /// How many targets it has set out for: another one now, though it be the same place, as Kotlin tells two apart by which
+    /// object they are.
+    #[must_use]
+    pub fn gone(&self) -> u64 {
+        self.gone
     }
 
     /// `status`: the taskbar's line.
@@ -181,6 +190,7 @@ impl AvatarPilot {
         self.doing.clone_from(&n.doing);
         self.asleep = false;
         self.current = Some(n);
+        self.gone += 1;
     }
 }
 

@@ -25,10 +25,13 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Placed;
 
-use crate::builder::{Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL};
+use crate::builder::{
+    Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, SEARCH, Selection, TARGET, WHEEL, section_word,
+};
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
-use crate::fingers::{Finger, Fingers};
+use crate::fingers::{Finger, FingerPhase, Fingers};
+use crate::lean::Motion;
 
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +40,8 @@ pub enum Button {
     Primary,
     /// The secondary, the right.
     Secondary,
+    /// The wheel pressed: only what says it has a use for it hears it ([`crate::shell::Page::middle`]).
+    Middle,
 }
 
 /// One thing the hands did. Positions are pixels of the page.
@@ -55,6 +60,9 @@ pub enum Input<'a> {
     Key(&'a str, bool, bool, bool),
     /// The same, for a key held down that says itself again: only a row that repeats, or a field, hears it.
     Again(&'a str, bool, bool, bool),
+    /// A key came up, by its name; or, with none, whatever is down is let go of, as when the window loses the keyboard and
+    /// will not hear it come up.
+    LetGo(Option<&'a str>),
     /// Words typed, for a field that has the keys.
     Typed(&'a str),
     /// The search's whole text as an input method holds it now (Android's `GameTextInput`), for a field that has the
@@ -94,6 +102,8 @@ pub enum WheelSystem {
     Windows,
     /// `MacOSCocoaConfig`: a notch is 10 dp.
     Mac,
+    /// Foundation's own on Android (`AndroidConfig`): a notch is `ViewConfiguration`'s scroll factor, 64 dp.
+    Android,
 }
 
 /// A turn of the wheel as a window hands it to Compose (`ComposeSceneMediator.onMouseWheelEvent`).
@@ -101,7 +111,7 @@ pub enum WheelSystem {
 pub struct Wheel {
     /// Notches turned, positive down the page (AWT's `preciseWheelRotation`).
     pub notches: f32,
-    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing.
+    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing ([`Wheel::across`]).
     pub shift: bool,
     /// Whose scroll configuration.
     pub system: WheelSystem,
@@ -118,8 +128,14 @@ impl Wheel {
             WheelSystem::Linux => f64::from(height as f32).sqrt() as f32,
             WheelSystem::Windows => height as f32 / 20.0,
             WheelSystem::Mac => 10.0 * density,
+            WheelSystem::Android => 64.0 * density,
         };
         self.notches * step * self.lines
+    }
+
+    /// Whether the turn goes across the page: with Shift, as AWT has it. Android's never does.
+    pub fn across(&self) -> bool {
+        self.shift && self.system != WheelSystem::Android
     }
 }
 
@@ -140,10 +156,12 @@ pub struct View<'a> {
 
 /// What a dispatch did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)] // Four facts, each read alone.
+#[allow(clippy::struct_excessive_bools)] // Facts, each read alone.
 pub struct Outcome {
     /// Anything that is drawn changed: draw the page again.
     pub redraw: bool,
+    /// Only what is read as the page is painted changed: paint it again as it is laid out.
+    pub repaint: bool,
     /// The deck or its groups changed: what Auto save waits on.
     pub edited: bool,
     /// The person asked for the deck to be saved (`Ctrl S`).
@@ -156,6 +174,7 @@ impl Outcome {
     /// With what something else did too.
     pub fn with(&mut self, other: Outcome) {
         self.redraw |= other.redraw;
+        self.repaint |= other.repaint;
         self.edited |= other.edited;
         self.save |= other.save;
         self.handled |= other.handled;
@@ -193,6 +212,14 @@ impl Target {
             "side" => Target::Deck(DeckSection::Side, at),
             _ => return None,
         })
+    }
+
+    /// What it is called on the page.
+    fn name(self) -> String {
+        match self {
+            Target::Pool(at) => format!("{TARGET}pool:{at}"),
+            Target::Deck(section, at) => format!("{TARGET}{}:{at}", section_word(section)),
+        }
     }
 
     pub(crate) fn mouse(self) -> MouseTarget {
@@ -243,6 +270,11 @@ pub struct Desk {
     pub caption: Option<Caption>,
     /// The fingers on a touch screen.
     fingers: Fingers,
+    /// The finger on the deck, for what leans under it.
+    finger: Option<(f32, f32)>,
+    /// How the deck leans, and the clock it was last moved at.
+    motion: Motion,
+    now: i64,
 }
 
 impl Desk {
@@ -251,9 +283,37 @@ impl Desk {
         Desk::default()
     }
 
+    /// The page is turned: nothing of it is under the pointer any more, and what leaned lies flat.
+    pub(crate) fn leave(&mut self, state: &mut BuilderState) {
+        (self.pointer, self.finger, self.press) = (None, None, None);
+        (self.caption, state.hovered, state.pointed) = (None, None, None);
+        self.motion = Motion::default();
+        state.lean.lie_flat();
+        // Its card has left the page: a card in the air goes home (`CarryCancelTest`).
+        state.carry = None;
+    }
+
     /// Where the pointer is, if it is over the window.
     pub fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer
+    }
+
+    /// The page left with the pointer, a button or a finger still on it: whatever they were doing ends, a card in the air is
+    /// put back where it was, and no card is under the pointer until the page is come back to ([`Desk::point`]).
+    pub fn put_down(&mut self, state: &mut BuilderState) {
+        *self = Desk { last_click: self.last_click.take(), ..Desk::default() };
+        (state.carry, state.hovered, state.pointed) = (None, None, None);
+    }
+
+    /// The page come back to with the pointer already over it, where it may be still: the wheel turns what is under it.
+    pub fn point(&mut self, pointer: Option<(f32, f32)>) {
+        self.pointer = pointer;
+    }
+
+    /// A mouse's press the system took back (Android's `ACTION_CANCEL`): nothing is clicked or held, and a card in the air is
+    /// where it was.
+    pub fn cut_off(&mut self, state: &mut BuilderState) {
+        (self.press, state.carry) = (None, None);
     }
 
     /// Whether a button is held over a card, for the triangle drawn hollow.
@@ -287,7 +347,7 @@ impl Desk {
     /// for a finger's tap, which opens a card on a phone once no second tap follows. None while neither is on its way.
     pub fn wakes(&self) -> Option<i64> {
         let press = self.press.as_ref().filter(|p| p.waiting).map(|p| p.time + desk_mouse::HOLD_MS);
-        press.into_iter().chain(self.fingers.wakes()).min()
+        press.into_iter().chain(self.fingers.wakes()).chain(self.motion.wakes(self.now)).min()
     }
 
     /// Whether a finger is on the glass.
@@ -298,6 +358,11 @@ impl Desk {
     /// One input at `time` (milliseconds on any steady clock), against the page as drawn now.
     pub fn dispatch(&mut self, state: &mut BuilderState, view: &View<'_>, input: Input<'_>, time: i64) -> Outcome {
         let before = (state.deck.clone(), state.groups.clone(), state.groups_on);
+        self.now = time;
+        if let Input::Finger(finger) = input {
+            let on = matches!(finger.phase, FingerPhase::Down | FingerPhase::Moved);
+            self.finger = on.then_some((finger.x, finger.y));
+        }
         let mut outcome = match input {
             Input::Moved(x, y) => self.moved(state, view, (x, y), time),
             Input::Pressed(x, y, button, shift) => self.pressed(state, view, (x, y), button, shift, time),
@@ -316,8 +381,8 @@ impl Desk {
             Input::Query(words) if state.search_focused && words != state.query => {
                 set_query(state, view, words.to_string())
             }
-            // An action of the system's menu is the window's own to answer.
-            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) => Outcome::default(),
+            // An action of the system's menu is the window's own to answer, and nothing here lasts as long as a key is held.
+            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) | Input::LetGo(_) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, time);
@@ -333,11 +398,25 @@ impl Desk {
                 outcome
             }
         };
+        self.lean(state, view, time);
+        if matches!(input, Input::Tick) {
+            outcome.repaint |= self.motion.step(&state.lean, time);
+        }
         if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
             outcome.edited = true;
             outcome.redraw = true;
         }
         outcome
+    }
+
+    /// What leans is told what the hands do now.
+    fn lean(&mut self, state: &BuilderState, view: &View<'_>, time: i64) {
+        let on_deck = |at: &(f32, f32)| view.page.hit(WHEEL, at.0, at.1).is_some_and(|over| over == DECK_WHEEL);
+        let hover = self.pointer.or(self.finger).filter(on_deck);
+        let carry = state.carry.as_ref().map(|carry| carry.pointer);
+        let mouse = self.press.as_ref().filter(|press| press.waiting).map(|press| (press.target, desk_mouse::HOLD_MS));
+        let pressed = mouse.or(self.fingers.pressed()).map(|(target, hold)| (target.name(), hold));
+        self.motion.follow(&state.lean, (hover, carry, pressed), state.still, time);
     }
 
     /// After the page is laid out again: the card under a pointer that did not move, as Compose's synthetic move
@@ -423,6 +502,16 @@ impl Desk {
         time: i64,
     ) -> Outcome {
         self.pointer = Some(at);
+        let search = view
+            .page
+            .targets(SEARCH)
+            .into_iter()
+            .any(|(_, r)| at.0 >= r[0] && at.0 < r[2] && at.1 >= r[1] && at.1 < r[3]);
+        if search && button == Button::Primary {
+            // The field takes the keys, as any does that is pressed.
+            state.search_focused = true;
+            return Outcome { redraw: true, handled: true, ..Outcome::default() };
+        }
         let Some((target, rect)) = under_with_box(view, at) else { return Outcome::default() };
         let Some(card) = target.card(state) else { return Outcome::default() };
         let size = ((rect[2] - rect[0]).round() as i32, (rect[3] - rect[1]).round() as i32);
@@ -487,7 +576,7 @@ impl Desk {
                 self.press = None;
                 return outcome;
             }
-            Button::Primary => {}
+            Button::Primary | Button::Middle => {}
         }
         Outcome { redraw: true, handled: true, ..Outcome::default() }
     }
@@ -499,7 +588,7 @@ impl Desk {
         let Some(over) = view.page.hit(WHEEL, x, y) else { return Outcome::default() };
         if over == POOL_WHEEL {
             // A list down the page takes the turn's part down the page: across, with Shift, there is none.
-            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.shift) else { return Outcome::default() };
+            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.across()) else { return Outcome::default() };
             let pixels = wheel.pixels(grid.viewport, view.frame.density);
             // `isLowScrollingDelta`: less than half a pixel does nothing.
             if pixels.is_nan() || pixels.abs() < 0.5 {
@@ -845,11 +934,13 @@ fn pool_columns(state: &BuilderState, view: &View<'_>) -> i32 {
 
 /// Words typed into the search, when it has the keys (`PoolSearchLine`'s `onQuery`).
 fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
+    // Pasted, its lines are one.
+    let words = if words == "\n" { words.to_string() } else { words.replace('\n', " ") };
     if !state.search_focused || words.chars().any(char::is_control) {
         return Outcome::default();
     }
     let mut query = state.query.clone();
-    query.push_str(words);
+    query.push_str(&words);
     set_query(state, view, query)
 }
 
@@ -877,5 +968,11 @@ mod tests {
         // Windows: a twentieth of it; the Mac: 10 dp.
         assert!((wheel(WheelSystem::Windows, 1.0, 3.0).pixels(900, 1.0) - 135.0).abs() < 1e-6);
         assert!((wheel(WheelSystem::Mac, 1.0, 1.0).pixels(900, 2.0) - 20.0).abs() < 1e-6);
+        assert!((wheel(WheelSystem::Android, 1.0, 1.0).pixels(900, 2.0) - 128.0).abs() < 1e-6);
+        let shifted = |system| Wheel { shift: true, ..wheel(system, 1.0, 1.0) }.across();
+        assert!(
+            shifted(WheelSystem::Linux) && !shifted(WheelSystem::Android),
+            "Shift turns no wheel across on Android"
+        );
     }
 }

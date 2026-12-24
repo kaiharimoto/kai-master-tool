@@ -6,12 +6,14 @@
 use neue_core::duel::action::{self, DuelAction, Place};
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held, Intent};
 use neue_core::duel::state::PileKind;
-use neue_core::duel::verbs::{self, DuelVerb};
+use neue_core::duel::text::spotlight::Mode;
+use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::{desk_mouse, desk_touch};
 use neue_core::layout::duel_frames::{self, CardFrame, StripGrid};
 use neue_core::layout::slot::Slot;
 
 use super::chrome;
+use super::dice::{Fling, Lying, Piece};
 use super::duels::{Aim, Duels, Ordering};
 use super::scene::{Hit, Scene};
 use crate::desk::Holding;
@@ -76,6 +78,17 @@ enum Stage {
         from: i32,
         grid: StripGrid,
     },
+    /// Dice or a coin in the hand.
+    Fling(Box<Fling>),
+    /// The second click on a die or coin lying out: let go, it is put back.
+    Stowing {
+        seat: i32,
+        coin: bool,
+    },
+    /// The Shortcut window asks: the table answers it where it was pressed, and does nothing else.
+    Choosing {
+        secondary: bool,
+    },
     /// The gesture has done what it does; what is left of it means nothing.
     Spent,
 }
@@ -121,6 +134,10 @@ pub(super) struct Hands {
     slide: Option<Slide>,
     scrub: Option<Scrub>,
     last_click: Option<(Hit, i64, bool)>,
+    /// A die or coin lying out that was clicked, and when it is thrown again unless it is clicked twice.
+    again: Option<(Lying, i64)>,
+    /// The time of what is being heard.
+    now: i64,
     /// Where the pointer was last, dp.
     pointer: Option<(f32, f32)>,
 }
@@ -131,10 +148,28 @@ impl Hands {
         self.down.is_some() || self.slide.is_some() || self.scrub.is_some()
     }
 
-    /// When a press held still is a hold.
+    /// When a press held still is a hold, or a die clicked once is thrown again.
     pub fn due(&self) -> Option<i64> {
+        self.hold_due().into_iter().chain(self.again.map(|(_, at)| at)).min()
+    }
+
+    fn hold_due(&self) -> Option<i64> {
         let down = self.down.as_ref().filter(|d| matches!(d.stage, Stage::Waiting))?;
         Some(down.time + hold_ms(down.who))
+    }
+
+    /// A press comes while a die clicked once waits on a second click: anywhere but on it, or too late, it is thrown again
+    /// first. True where it was, the table being another then.
+    pub fn thrown_again(&mut self, app: &App, duels: &mut Duels, scene: &Scene, at: (f32, f32), time: i64) -> bool {
+        let Some((lying, _)) = self.again.take_if(|(l, due)| {
+            let on = scene.piece_at(app, duels, at);
+            let same = matches!(on, Some(Piece::Own { seat, coin, .. }) if seat == l.seat && coin == l.coin);
+            !same || time >= *due
+        }) else {
+            return false;
+        };
+        lying.hop(app, duels, scene.state.solo);
+        true
     }
 
     /// The card of the ordering strip being dragged, and how far, in pixels.
@@ -215,7 +250,17 @@ impl Hands {
             return;
         }
         duels.keys_last = false;
+        self.now = time;
         let (x, y) = at;
+        // The dice lie over everything else on the table, and either button picks them up.
+        if let Some(piece) = scene.piece_at(app, duels, at) {
+            let stage = match (self.again.take(), piece) {
+                (Some(_), Piece::Own { seat, coin, .. }) => Stage::Stowing { seat, coin },
+                _ => Stage::Fling(Box::new(Fling::pick(duels, piece, at, time))),
+            };
+            self.down = Some(Down { who, hit: Hit::Table, at, time, held, stage });
+            return;
+        }
         let hit = scene.hit(x, y);
         if let Some((seat, kind)) = duels.strip
             && hit != Hit::Pile(seat, kind)
@@ -231,7 +276,9 @@ impl Hands {
             }
         }
         let mut stage = Stage::Waiting;
-        if secondary {
+        if duels.choosing().is_some() {
+            stage = Stage::Choosing { secondary };
+        } else if secondary {
             right_click(app, duels, scene, &hit, x);
             stage = Stage::Spent;
         } else {
@@ -242,7 +289,12 @@ impl Hands {
 
     /// Time went by, or something moved: a press still where it was long enough is a hold.
     pub fn ripen(&mut self, app: &mut App, duels: &mut Duels, scene: &Scene, time: i64) -> bool {
-        let due = self.due().is_some_and(|due| time >= due);
+        self.now = time;
+        if let Some((lying, _)) = self.again.take_if(|(_, due)| time >= *due) {
+            lying.hop(app, duels, scene.state.solo);
+            return true;
+        }
+        let due = self.hold_due().is_some_and(|due| time >= due);
         let Some(down) = self.down.as_mut().filter(|_| due) else { return false };
         let finger = down.who != Who::Mouse;
         down.stage = Stage::Still { stirred: false };
@@ -310,6 +362,10 @@ impl Hands {
             }
             Stage::Rows { from, grid } => {
                 duels.strip_row = rows_at(*from, grid, down.at.1, at.1);
+                true
+            }
+            Stage::Fling(fling) => {
+                fling.goes(duels, &scene.stage, at, self.now);
                 true
             }
             _ => false,
@@ -393,7 +449,7 @@ impl Hands {
                 let still = !stirred && (at.0 - down.at.0).hypot(at.1 - down.at.1) <= SLOP_DP;
                 let soon = time - down.time <= hold_ms(down.who) * TABLE_HOLD_LIFT;
                 if finger && still && soon && down.hit == Hit::Table {
-                    duels.later = Some(super::SPOTLIGHT);
+                    duels.open_spotlight("", Mode::Typing);
                 }
             }
             Stage::Carrying => {
@@ -409,6 +465,14 @@ impl Hands {
                 }
             }
             Stage::Rows { from, grid } => duels.strip_row = rows_at(from, &grid, down.at.1, at.1),
+            Stage::Fling(fling) => {
+                let clicked = fling.let_go(app, duels, scene, at, time);
+                self.again = clicked.map(|lying| (lying, time + desk_mouse::DOUBLE_CLICK_MS));
+            }
+            Stage::Stowing { seat, coin } => {
+                duels.stow_chance(app, seat, Some(coin));
+            }
+            Stage::Choosing { secondary } => answers(app, duels, scene, &down, secondary),
             Stage::Card | Stage::Spent => {}
         }
         true
@@ -420,9 +484,9 @@ impl Hands {
         self.slide = None;
         self.scrub = None;
         self.boxed = None;
-        if self.carry.take().is_some() {
-            duels.carrying = false;
-        }
+        self.carry = None;
+        self.again = None;
+        super::dice::empty_handed(duels);
     }
 
     /// A press let go where it was, before it was a hold.
@@ -521,6 +585,25 @@ fn look_at_pile(app: &App, duels: &mut Duels, seat: i32, kind: PileKind) {
     duels.do_one(app, DuelAction::Ping(seen));
 }
 
+/// `shortcutPress`: a press on the table while the Shortcut window asks: a card it lights is picked or let go, a zone takes the
+/// card being placed, a pile holding some opens as a row; the right button reads the card.
+fn answers(app: &App, duels: &mut Duels, scene: &Scene, down: &Down, secondary: bool) {
+    match &down.hit {
+        Hit::Card(f) if secondary => duels.inspected = Some(f.uid),
+        Hit::Card(f) => duels.choose_card(f.uid),
+        Hit::Pile(seat, kind) => {
+            if !duels.choose_pile(*seat, *kind) {
+                duels.inspected = None;
+            }
+        }
+        _ => {
+            if let Some(zone) = scene.zone_at(down.at.0, down.at.1) {
+                duels.choose_zone(app, zone);
+            }
+        }
+    }
+}
+
 /// The right button on something: what it does by itself, and first of all that a waiting attack is put away.
 fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
     if duels.attacking.take().is_some() {
@@ -530,7 +613,7 @@ fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
         Hit::Card(f) => {
             let seat = duels.seat_for(f.uid);
             if scene.plays(duels, f.uid, f.in_strip) {
-                let verb = verbs::default_verb(&scene.state, seat, f.uid, &duels.pool(app));
+                let verb = duels.default_verb(app, f.uid, seat);
                 let zone = scene.zone_near(app, duels, f.uid, verb, x);
                 duels.verb(app, f.uid, DuelVerb::Default, Aim { zone, ..Aim::default() });
             } else {
@@ -547,7 +630,7 @@ fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
                 duels.do_one(app, DuelAction::ChainClear);
             }
         }
-        Hit::Table => duels.later = Some(super::SPOTLIGHT),
+        Hit::Table => duels.open_spotlight("", Mode::Typing),
     }
 }
 

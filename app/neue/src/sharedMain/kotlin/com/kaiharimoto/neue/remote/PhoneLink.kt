@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.thread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -21,9 +23,9 @@ import java.io.Closeable
 import java.io.Writer
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Base64
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocket
 
 /**
  * The phone's side of the remote's line (O.3e; `O.md` §10.2): a TLS socket from [tls] (the phone's Keystore identity, pinned
@@ -33,16 +35,23 @@ import javax.net.ssl.SSLSocket
  * the desk against the real door.
  */
 class PhoneLink private constructor(
-    private val socket: SSLSocket,
+    private val line: TlsLine,
     private val onFeed: (RemoteFeed) -> Unit,
     /** What carries the socket when it is not a plain one (the door's relay): closed with it. */
     private val carrier: Closeable? = null,
 ) : Closeable {
-    private val reader: BufferedReader = socket.inputStream.bufferedReader()
-    private val writer: Writer = socket.outputStream.bufferedWriter()
+    private val reader: BufferedReader = line.tls.inputStream.bufferedReader()
+    private val writer: Writer = line.tls.outputStream.bufferedWriter()
     private val scope = Background.scope("the remote's line", Dispatchers.IO)
     private val inbox = Channel<JsonObject>(Channel.UNLIMITED)
     private var nonce: String? = null
+
+    /** Told once when the line is over, and at once where it is already (B538): the desk ended it, or the network did. */
+    private val over = CompletableDeferred<Unit>()
+
+    fun whenOver(does: () -> Unit) {
+        over.invokeOnCompletion { does() }
+    }
 
     /** The desk's answer to one message: what it said it did, or why it refused. */
     data class Reply(val ok: String?, val refused: String?)
@@ -59,6 +68,7 @@ class PhoneLink private constructor(
                 }
             } finally {
                 inbox.close()
+                over.complete(Unit)
             }
         }
     }
@@ -104,9 +114,18 @@ class PhoneLink private constructor(
     private suspend fun receive(): JsonObject = withTimeout(TIMEOUT_MS.toLong()) { inbox.receiveCatching().getOrNull() } ?: error("The desk closed the connection.")
 
     override fun close() {
-        runCatching { socket.close() }
-        runCatching { carrier?.close() }
         scope.cancel()
+        // The desk is told goodbye from a thread of its own, and cut where it does not hear it (B621): whoever asks, the
+        // window's own thread among them, waits for nobody.
+        runCatching {
+            Background.thread("the remote's line closing") {
+                line.leave()
+                runCatching { carrier?.close() }
+            }
+        }.onFailure {
+            line.cut()
+            runCatching { carrier?.close() }
+        }
     }
 
     companion object {
@@ -120,10 +139,7 @@ class PhoneLink private constructor(
         fun openThroughDoor(url: String, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
             val relay = DoorRelay(url)
             return try {
-                val s = tls.socketFactory.createSocket() as SSLSocket
-                s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), relay.port), TIMEOUT_MS)
-                s.startHandshake()
-                PhoneLink(s, onFeed, relay)
+                PhoneLink(connect(InetAddress.getLoopbackAddress().hostAddress.orEmpty(), relay.port, tls), onFeed, relay)
             } catch (e: Exception) {
                 relay.close()
                 throw e
@@ -131,11 +147,23 @@ class PhoneLink private constructor(
         }
 
         /** Connects to the paired desk at [address]:[port]; [tls] pins its certificate. Blocking. */
-        fun open(address: String, port: Int, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
-            val s = tls.socketFactory.createSocket() as SSLSocket
-            s.connect(InetSocketAddress(address, port), TIMEOUT_MS)
-            s.startHandshake()
-            return PhoneLink(s, onFeed)
+        fun open(address: String, port: Int, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink = PhoneLink(connect(address, port, tls), onFeed)
+
+        /** A line to [address], its handshake done; one that fails is cut, never left open. */
+        private fun connect(address: String, port: Int, tls: SSLContext): TlsLine {
+            val plain = Socket()
+            try {
+                plain.connect(InetSocketAddress(address, port), TIMEOUT_MS)
+                val line = TlsLine.over(plain, tls, address)
+                // A desk that never answers the handshake is given up on; after it, silence is what a quiet desk sounds like.
+                line.tls.soTimeout = TIMEOUT_MS
+                line.tls.startHandshake()
+                line.tls.soTimeout = 0
+                return line
+            } catch (e: Exception) {
+                runCatching { plain.close() }
+                throw e
+            }
         }
 
         /**
@@ -143,11 +171,10 @@ class PhoneLink private constructor(
          * approval key's public half; null when paired, else the desk's words why not. Blocking.
          */
         fun pair(code: RemotePairing.Code, tls: SSLContext, name: String, certFingerprint: String, approvalPublic: String): String? {
-            val s = tls.socketFactory.createSocket() as SSLSocket
-            return s.use {
-                it.connect(InetSocketAddress(code.address, code.port), TIMEOUT_MS)
+            val line = connect(code.address, code.port, tls)
+            return try {
+                val it = line.tls
                 it.soTimeout = TIMEOUT_MS
-                it.startHandshake()
                 val w = it.outputStream.bufferedWriter()
                 val proof = Base64.getEncoder().encodeToString(RemotePairing.proof(code.secret, certFingerprint))
                 w.write(RemotePairing.encode(RemotePairing.Request(name, proof, approvalPublic)))
@@ -155,6 +182,8 @@ class PhoneLink private constructor(
                 w.flush()
                 val reply = it.inputStream.bufferedReader().readLine()?.let { l -> Json.parseToJsonElement(l) as JsonObject }
                 if (reply?.get("paired") != null) null else reply?.get("refused")?.jsonPrimitive?.content ?: "The desk did not answer."
+            } finally {
+                line.leave()
             }
         }
 

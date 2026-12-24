@@ -173,7 +173,16 @@ pub fn extract(prefs: &NeuePreferences) -> Result<String, Failure> {
 ///
 /// A size of this device's own that is no finite number.
 pub fn apply(prefs: &NeuePreferences, synced: &[u8]) -> Result<NeuePreferences, Failure> {
-    let Some(incoming) = object(synced) else { return Ok(prefs.clone()) };
+    Ok(applied(prefs, synced)?.unwrap_or_else(|| prefs.clone()))
+}
+
+/// `SyncedPrefs.applied(prefs, synced)`: none for settings that do not read here.
+///
+/// # Errors
+///
+/// A size of this device's own that is no finite number.
+pub fn applied(prefs: &NeuePreferences, synced: &[u8]) -> Result<Option<NeuePreferences>, Failure> {
+    let Some(incoming) = object(synced) else { return Ok(None) };
     let mut all = tree(prefs)?;
     for (k, v) in incoming.entries() {
         if k == "ai" {
@@ -187,7 +196,7 @@ pub fn apply(prefs: &NeuePreferences, synced: &[u8]) -> Result<NeuePreferences, 
         }
     }
     let read = kotlinx::from_tree::<NeuePreferences>(&Element::Object(all), &JSON);
-    Ok(read.map_or_else(|_| prefs.clone(), NeuePreferences::sanitised))
+    Ok(read.ok().map(NeuePreferences::sanitised))
 }
 
 /// `SyncedPrefs.extractFormat(ui)`.
@@ -205,12 +214,21 @@ pub fn extract_format(ui: &UiPreferences) -> Result<String, Failure> {
 ///
 /// A size of this device's own that is no finite number.
 pub fn apply_format(ui: &UiPreferences, synced: &[u8]) -> Result<UiPreferences, Failure> {
-    let Some(incoming) = object(synced) else { return Ok(ui.clone()) };
+    Ok(applied_format(ui, synced)?.unwrap_or_else(|| ui.clone()))
+}
+
+/// `SyncedPrefs.appliedFormat(ui, synced)`: none for a format that does not read here.
+///
+/// # Errors
+///
+/// A size of this device's own that is no finite number.
+pub fn applied_format(ui: &UiPreferences, synced: &[u8]) -> Result<Option<UiPreferences>, Failure> {
+    let Some(incoming) = object(synced) else { return Ok(None) };
     let mut all = tree(ui)?;
     for (k, v) in incoming.entries().filter(|(k, _)| FORMAT_SYNCED.contains(k)) {
         all.put(k, v.clone());
     }
-    Ok(kotlinx::from_tree(&Element::Object(all), &JSON).unwrap_or_else(|_| ui.clone()))
+    Ok(kotlinx::from_tree(&Element::Object(all), &JSON).ok())
 }
 
 fn tree<T: Typed>(of: &T) -> Result<Object, Failure> {
