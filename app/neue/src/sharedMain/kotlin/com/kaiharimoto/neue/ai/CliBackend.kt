@@ -127,7 +127,7 @@ class CliBackend(
         // and said to be theirs at once (`Delivered`). Closed at its `result`: a message written in that very moment is a
         // turn of its own, whose `result` is read too. What is taken and cannot be written (stdin already closed) is not
         // said: the panel gives back whatever it handed out and never saw delivered (`AiState.inFlight`).
-        // Looked for only once the app has said something: one that ends at its start, its sign-in gone, never read it.
+        // Looked for only once the model answers: an app that ends before, its sign-in gone, never read it.
         val began = CompletableDeferred<Unit>()
         val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
         coroutineScope {
@@ -145,7 +145,6 @@ class CliBackend(
             }
             // stdout closing ends this (the process gone, with or without a `result`): an open stdin never holds the run.
             AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
-                if (line is ProcessLine.Out) began.complete(Unit)
                 when (line) {
                     is ProcessLine.Out -> (if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)).forEach {
                         if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true
@@ -153,6 +152,8 @@ class CliBackend(
                     }
                     is ProcessLine.Exit -> exit = line
                 }
+                // After its line is read: that line may be its last word.
+                if (claude.begun && claude.finished == null) began.complete(Unit)
                 if (feed != null && claude.finished != null && !feed.isClosedForSend) {
                     watcher?.cancel()
                     feed.close()
