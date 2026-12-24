@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# The .deb of the Rust app in the Kotlin app's place: package.sh <the built program> <version> <the .deb to write>.
+# The .deb of the Rust app in the Kotlin app's place: package.sh <the built program> <version> <the .deb to write> <FFmpeg's folder>.
 # Its menu entry is a file of the package's, under the very name the Kotlin package's own script registers, so that
 # neither leaves a second one behind.
 set -euo pipefail
-exe=$1 version=$2 out=$3
+exe=$1 version=$2 out=$3 ffmpeg=$4
 here=$(cd "$(dirname "$0")" && pwd)
 repository=$(cd "$here/../../../.." && pwd)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
+test -x "$ffmpeg/ffmpeg"
 install -Dm755 "$exe" "$root/opt/neue-master-tool/bin/NeueMasterTool"
 install -Dm644 "$repository/app/neue/icons/neue-ai.png" "$root/opt/neue-master-tool/lib/NeueMasterTool.png"
 install -Dm644 "$repository/LICENSE" "$root/usr/share/doc/neue-master-tool/copyright"
 install -Dm644 "$repository/rust/packaging/THIRD-PARTY.txt" "$root/usr/share/doc/neue-master-tool/THIRD-PARTY.txt"
+mkdir -p "$root/opt/neue-master-tool/bin/ffmpeg"
+cp "$ffmpeg"/* "$root/opt/neue-master-tool/bin/ffmpeg/"
+chmod -R u=rwX,go=rX "$root/opt/neue-master-tool"
+for text in "$repository"/rust/packaging/licenses/*.txt; do install -Dm644 "$text" "$root/usr/share/doc/neue-master-tool/${text##*/}"; done
 install -Dm644 "$here/neue-master-tool-NeueMasterTool.desktop" \
   "$root/usr/share/applications/neue-master-tool-NeueMasterTool.desktop"
 # The oldest C library the program starts on, read from the program: without it the package installs on an older system and

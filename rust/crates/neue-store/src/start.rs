@@ -31,6 +31,8 @@ pub enum Began {
     AsEver,
     /// The Kotlin app's data was kept.
     Kept(Copied),
+    /// The folder was used, and its database is not in it.
+    Gone,
     /// What was kept is in its place again.
     PutBack(Back),
     /// It was asked for and could not be. Everything is as it was, but for [`Stops::Midway`]: then it was tried [`TRIES`] times.
@@ -86,6 +88,11 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)
     };
     if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
+        // A database that is away for one start (a synced folder not down yet, a file in quarantine) is no sign that this app has
+        // taken the folder over: once it is back it is kept as at any first start.
+        if !last.is_empty() || !adopt::files_in(folder)?.is_empty() {
+            return Ok(Began::Gone);
+        }
         // Somebody new, with nothing to keep, now or at the next start.
         write(TAKEN_BY, version)?;
         write(LAST, version)?;
