@@ -806,9 +806,34 @@ fn the_deck_open_with_edits_is_never_written_under() {
 fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
     let pair = Pair::new();
     pair.settle();
-    prefs::upsert(pair.desk.app.borrow().library.as_ref().expect("a library"), "neue.webs", "{").expect("written");
+    let before = pair.everything();
+    for (key, what) in [
+        ("neue.ui", "The settings on"),
+        ("neue.webs", "The webs on"),
+        ("neue.prep", "Prep on"),
+        ("deckbuilder.ui", "The format on"),
+    ] {
+        let kept = {
+            let app = pair.desk.app.borrow();
+            let library = app.library.as_ref().expect("a library");
+            let kept = prefs::get(library, key).expect("read");
+            prefs::upsert(library, key, "{").expect("written");
+            kept
+        };
+        let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+        assert!(why.starts_with(&format!("{what} this device cannot be read")), "{why}");
+        let app = pair.desk.app.borrow();
+        let library = app.library.as_ref().expect("a library");
+        assert_eq!(prefs::get(library, key).expect("read").as_deref(), Some("{"), "nor written over");
+        prefs::upsert(library, key, kept.as_deref().unwrap_or("{}")).expect("put back");
+    }
+    // What a deck carries beside its cards.
+    pair.desk.deck("a", "Moss", &[1]);
+    let sql = "UPDATE deckEntity SET extendedJson = '{\"groups\":'";
+    pair.desk.app.borrow().library.as_ref().expect("a library").execute(sql, []).expect("written");
     let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
-    assert!(why.starts_with("The webs on this device cannot be read"), "{why}");
+    assert!(why.starts_with("The groups and siding of \u{201c}Moss\u{201d}"), "{why}");
+    assert_eq!(pair.everything(), before, "nothing went out");
 }
 
 #[test]

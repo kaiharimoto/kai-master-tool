@@ -50,6 +50,22 @@ fn stored(row: &Row<'_>) -> rusqlite::Result<StoredDeck> {
     })
 }
 
+/// The names of the decks whose groups, siding and the rest beside their cards are there and do not read: each opens without
+/// them, and sent so to another device it would take them from it.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn unread(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut statement =
+        connection.prepare("SELECT name, extendedJson FROM deckEntity WHERE extendedJson IS NOT NULL")?;
+    let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+    let broken = |(name, text): (String, String)| {
+        (!neue_core::kotlin::is_blank(&text) && payload_of(Some(text)).is_none()).then_some(name)
+    };
+    rows.map(|row| row.map(broken)).filter_map(Result::transpose).collect()
+}
+
 /// Why a deck was not saved.
 #[derive(Debug)]
 pub enum SaveError {

@@ -90,8 +90,19 @@ pub(super) fn here(app: &mut App) -> Result<Here, SyncError> {
     whole(app, documents::WEBS, "The webs")?;
     whole(app, documents::PREP, "Prep")?;
     let Some(library) = &app.library else { return Err(fault("there is none")) };
+    if let Some(name) = decks::unread(library).map_err(fault)?.first() {
+        return Err(SyncError::Said(format!(
+            "The groups and siding of \u{201c}{name}\u{201d} on this device cannot be read, so nothing is synced over the others'."
+        )));
+    }
     let saved = decks::all(library).map_err(fault)?;
-    let classic = prefs::classic_ui(library).map_err(fault)?.value;
+    let classic = prefs::classic_ui(library).map_err(fault)?;
+    if !classic.readable {
+        return Err(SyncError::said(
+            "The format on this device cannot be read, so nothing is synced over the others'.",
+        ));
+    }
+    let classic = classic.value;
     let format = format_text(app, classic)?;
     let settings = synced_prefs::extract(app.settings())?;
     let webs = app.with(|webs: &mut Webs, _| {
