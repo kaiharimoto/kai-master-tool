@@ -190,6 +190,8 @@ pub struct AiState {
     pub(super) not_now: HashSet<String>,
     /// What came of each Apply pressed while the app is open, by its proposal.
     pub(super) applied: HashMap<String, String>,
+    /// The proposals made on the builder while the app is open, whether or not their book took it.
+    pub(super) made: HashSet<String>,
     /// What the games since say of the proposals applied, by the proposal.
     pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
