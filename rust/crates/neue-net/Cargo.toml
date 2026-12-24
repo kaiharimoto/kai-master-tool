@@ -23,6 +23,11 @@ rustls-platform-verifier = "0.7"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# This computer's addresses, each with its network's name, for the person to say which the phone shares (`remote_server`):
+# the standard library lists none. A phone opens no door, so Android does without.
+if-addrs = "0.15"
+
 [target.'cfg(target_os = "android")'.dependencies]
 # Android's own trust, asked through the platform verifier's Java component, which needs the JVM and the app's context
 # once a process (`init_android`). The versions ureq's platform-verifier feature already resolves.

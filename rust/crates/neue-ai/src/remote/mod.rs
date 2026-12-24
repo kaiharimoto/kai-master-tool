@@ -1,8 +1,10 @@
 //! The phone remote's state at both ends (`neue/remote`): the phone's ([`phone_remote`]), and the desk's mail for a phone
 //! that has no line to it ([`mail_desk`]). Their line is `neue-net`'s, and what each may do the core's.
 
+pub mod desk;
 pub mod mail_desk;
 pub mod phone_remote;
+pub mod remote_door;
 
 /// The files under Ai's folder the remote keeps, by their path there (`AiFiles`).
 pub trait Files: Send + Sync {

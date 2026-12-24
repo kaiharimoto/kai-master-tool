@@ -8,7 +8,7 @@
 //! which any program on the computer can read.
 
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
@@ -181,7 +181,7 @@ impl CliBackend {
         } else {
             words.to_string()
         };
-        let files = images.iter().filter_map(|i| under(&self.ai_root, &i.file));
+        let files = images.iter().filter_map(|i| picture(&self.ai_root, &i.file));
         let launch = CodexRun {
             program: &self.program,
             work_dir: &whole(&self.work_dir).display().to_string(),
@@ -330,11 +330,19 @@ fn said(turn: &ChatTurn) -> String {
     parts.collect::<Vec<_>>().join("\n\n")
 }
 
-/// The file `name` under `root`, when it is one and stands there: never one that a name leads out to.
-fn under(root: &Path, name: &str) -> Option<PathBuf> {
-    let name = Path::new(name);
-    let inside = name.components().all(|part| matches!(part, std::path::Component::Normal(_)));
-    Some(root.join(name)).filter(|file| inside && file.is_file())
+/// The pictures of conversations, in Ai's folder.
+const IMAGES: &str = "images";
+
+/// The picture `name` of a conversation, `images/…` under Ai's folder `root`, when it is a file and really stands there,
+/// every link followed. Any other name is no picture.
+fn picture(root: &Path, name: &str) -> Option<PathBuf> {
+    let mut parts = Path::new(name).components();
+    if parts.next() != Some(Component::Normal(IMAGES.as_ref())) || !parts.all(|p| matches!(p, Component::Normal(_))) {
+        return None;
+    }
+    let file = root.join(name);
+    let (real, folder) = (file.canonicalize().ok()?, root.join(IMAGES).canonicalize().ok()?);
+    (real.starts_with(folder) && real.is_file()).then_some(file)
 }
 
 fn whole(path: &Path) -> PathBuf {

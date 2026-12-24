@@ -557,3 +557,51 @@ pub fn phone_end(who: Arc<dyn Signs>, desk: &str) -> Result<ClientConfig, Error>
     config.enable_sni = false;
     Ok(config)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every day a certificate's two-figure year can say, counted here one at a time.
+    #[test]
+    fn a_day_is_written_as_the_calendar_has_it() {
+        let mut second = 1;
+        for year in 1970..2050 {
+            let leap = year % 4 == 0;
+            for (month, days) in
+                [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].iter().enumerate()
+            {
+                for day in 1..=*days {
+                    assert_eq!(utc_time(second), format!("{:02}{:02}{day:02}000001Z", year % 100, month + 1));
+                    second += DAY;
+                }
+            }
+        }
+        assert_eq!(utc_time(DAY - 1), "700101235959Z");
+    }
+
+    #[test]
+    fn a_number_keeps_one_nought_where_it_would_read_as_less_than_nothing() {
+        let first = |serial: [u8; 3]| {
+            let mut whole = [1; 16];
+            whole[..3].copy_from_slice(&serial);
+            let tbs = tbs("made up", 0, whole, &[]);
+            let (_, _, mut inside) = next(&mut tbs.as_slice()).expect("reads");
+            let _version = next(&mut inside).expect("a version");
+            next(&mut inside).expect("a number").2[..2].to_vec()
+        };
+        assert_eq!(first([0, 0x80, 2]), [0, 0x80]);
+        assert_eq!(first([0, 0x7f, 2]), [0x7f, 2]);
+        assert_eq!(first([0, 0, 0xff]), [0, 0xff]);
+        assert_eq!(first([5, 0, 0]), [5, 0]);
+    }
+
+    #[test]
+    fn a_seals_first_version_goes_unsaid() {
+        let desk = Identity::make("made up", 0).expect("made");
+        assert!(
+            !seal(&desk, "a/b", "{}").expect("sealed").contains("\"v\""),
+            "the first version goes unsaid, as Kotlin has it"
+        );
+    }
+}

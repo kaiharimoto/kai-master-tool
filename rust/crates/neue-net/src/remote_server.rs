@@ -157,6 +157,22 @@ impl std::fmt::Debug for RemoteServer {
     }
 }
 
+/// `RemoteDoor.addresses()`: this computer's addresses on a home network, each with its network's name and as it is shown.
+/// A phone has none: it is the remote.
+#[must_use]
+pub fn addresses() -> Vec<(String, IpAddr)> {
+    #[cfg(target_os = "android")]
+    return Vec::new();
+    #[cfg(not(target_os = "android"))]
+    {
+        let mut all = if_addrs::get_if_addrs().unwrap_or_default();
+        all.retain(|one| one.is_oper_up() && !one.is_loopback() && lan(one.ip()));
+        // A second address of one network is that network's, as Java has it.
+        let name = |name: &str| name.split(':').next().unwrap_or_default().to_string();
+        all.iter().map(|one| (format!("{} · {}", name(&one.name), one.ip()), one.ip())).collect()
+    }
+}
+
 /// `RemoteServer.lan(a)`: an address of a home network (10/8, 172.16/12, 192.168/16) or this device's own: never every
 /// address, a public one, or one a device gave itself (169.254/16).
 #[must_use]

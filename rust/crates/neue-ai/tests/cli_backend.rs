@@ -328,6 +328,27 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
     for file in ["ai/images/s/a.png", "ai/images/s/b.png", "outside.png"] {
         fs::write(one.app.at(file), "made up").expect("written");
     }
+    fs::write(one.app.at("ai/MEMORY.md"), "made up").expect("written");
+    fs::write(one.app.at("ai/images-of.png"), "made up").expect("written");
+    #[cfg(unix)]
+    for (to, link) in [("outside.png", "linked.png"), ("ai/MEMORY.md", "kept.png"), ("ai", "s/up")] {
+        std::os::unix::fs::symlink(one.app.at(to), one.app.at("ai/images").join(link)).expect("linked");
+    }
+    let not = [
+        "MEMORY.md",
+        "images",
+        "images/s",
+        "images-of.png",
+        "./images/s/a.png",
+        "images/../MEMORY.md",
+        "images/s/../s/a.png",
+        "images/linked.png",
+        "images/kept.png",
+        "images/s/up/MEMORY.md",
+        "/images/s/a.png",
+        "",
+    ];
+    asks.history[0].parts.extend(not.map(picture));
     // A name that is a whole path stands under Ai's folder or nowhere.
     let away = one.app.at("outside.png").display().to_string();
     asks.history[0].parts.push(picture(&away));
