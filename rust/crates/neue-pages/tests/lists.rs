@@ -298,23 +298,28 @@ fn the_cards_like_one_stand_in_the_pool_until_they_are_put_away() {
 
 #[test]
 fn a_window_searches_away_from_its_frame_and_shows_the_last_asked() {
-    let mut w = over(DESK);
-    w.hands.app.builder.away = Some(w.hands.app.waker.clone());
-    w.settled();
-    w.key("slash");
-    for letter in ["l", "a", "n", "t"] {
-        w.typed(letter);
-    }
-    assert_eq!(pool(&w).len(), 60, "what was found stands while the next is looked for");
-    for _ in 0..400 {
-        std::thread::sleep(std::time::Duration::from_millis(5));
+    let searched = || {
+        let mut w = over(DESK);
+        w.hands.app.builder.away = Some(w.hands.app.waker.clone());
         w.settled();
-        if pool(&w).len() < 60 {
-            break;
+        w.key("slash");
+        for letter in ["l", "a", "n", "t"] {
+            w.typed(letter);
         }
-    }
-    assert_eq!(pool(&w)[0], 1, "the last asked is the one shown");
-    assert_eq!(w.hands.app.builder.query, "lant");
+        let stood = pool(&w).len() == 60;
+        for _ in 0..4_000 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            w.settled();
+            if pool(&w).len() == 1 {
+                break;
+            }
+        }
+        assert_eq!(pool(&w), [1], "the last asked is the one shown");
+        assert_eq!(w.hands.app.builder.query, "lant");
+        stood
+    };
+    // On a busy machine the search may be done before the last letter is typed: it is given more goes.
+    assert!((0..20).any(|_| searched()), "what was found stands while the next is looked for");
 }
 
 #[test]

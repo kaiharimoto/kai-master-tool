@@ -1282,6 +1282,17 @@ impl DataRoot {
         Ok(())
     }
 
+    /// The names at the top of the folder: an error where the folder is not there, as when its drive went.
+    pub fn list_top(&self) -> Result<Vec<String>, Refusal> {
+        let entries = fs::read_dir(&self.path).map_err(|error| io(&self.path, &error))?;
+        entries
+            .map(|entry| {
+                let entry = entry.map_err(|error| io(&self.path, &error))?;
+                Ok(entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect()
+    }
+
     /// The names in a folder inside the folder, in no particular order.
     pub fn list(&self, relative: &str) -> Result<Vec<String>, Refusal> {
         let path = self.inside(relative)?;

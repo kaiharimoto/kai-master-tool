@@ -222,16 +222,16 @@ fn a_line_longer_than_its_field_shows_where_its_caret_is() {
 fn ctrl_z_goes_back_in_the_field_and_the_deck_never_hears_of_it() {
     let mut window = format();
     let deck = window.hands.app.builder.deck.clone();
-    // Typed a letter at a time, a step is a word and the space after it; what was handed over at once goes at once.
+    // Typed a letter at a time, a step is a word and the space after it.
     window.typed(" over");
     chord(&mut window, "z", true, false);
     assert_eq!((said(&window).as_str(), window.web().name.as_str()), ("Marsh choir twice ", "Marsh choir twice "));
-    for left in ["Marsh choir twice", ""] {
+    for left in ["Marsh choir ", "Marsh ", ""] {
         window.hands.dispatch(Input::Again("z", true, false, false));
         assert_eq!(said(&window), left, "held down it goes on");
     }
     chord(&mut window, "z", true, true);
-    for _ in 0..2 {
+    for _ in 0..3 {
         if cfg!(target_os = "macos") {
             chord(&mut window, "z", true, true);
         } else {

@@ -377,6 +377,11 @@ pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
     app.held::<Crews>()?.sleep.clone()
 }
 
+/// Sleep given by itself, where no crews run: a phone sleeps on a deck too.
+pub fn sleeps_by(app: &mut App, sleep: Arc<dyn Sleeps>) {
+    app.with(|crews: &mut Crews, _| crews.sleep = Some(sleep));
+}
+
 /// Heavy Swarm, where it runs: whether its switch is on is the caller's to ask.
 pub fn swarm(app: &App) -> Option<Arc<dyn Campaigns>> {
     app.held::<Crews>()?.swarm.clone()

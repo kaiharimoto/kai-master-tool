@@ -1,7 +1,7 @@
 //! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
-use neue_core::ai::chat::Role;
+use neue_core::ai::chat::{DECK_MODES, Role};
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -21,6 +21,7 @@ use super::panel;
 use super::pictures;
 use super::proposed;
 use super::quick::Quick;
+use super::review;
 use super::rows::Entry;
 use super::run::{Answer, Asked};
 use super::seminar;
@@ -155,6 +156,14 @@ pub fn new_chat(app: &mut App) {
     set_open(app, true);
     if open(app) {
         app.with(|ai: &mut AiState, _| ai.new_chat());
+    }
+}
+
+/// "What can you do?" asked from elsewhere: the panel opened, and its show played there.
+pub fn show_what(app: &mut App) {
+    set_open(app, true);
+    if open(app) {
+        demo::show(app, None);
     }
 }
 
@@ -349,6 +358,8 @@ fn loud(name: Option<&str>) -> bool {
 /// The courses kept begin to be read when the panel is first on show. Whether that changes what is drawn.
 pub fn settle(app: &mut App) -> bool {
     setup::settle(app);
+    // A lesson left by anything but Finish hands over what it learned all the same.
+    let learned = review::settle(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
@@ -356,7 +367,7 @@ pub fn settle(app: &mut App) -> bool {
         app.with(|_: &mut Studies, _| ());
     }
     let stand = proposed::settle(app);
-    pictures::settle(app) || stand
+    pictures::settle(app) || stand || learned
 }
 
 /// Whether the conversation is on show and can be written to: the panel's open on it, and nothing else is in its place.
@@ -372,8 +383,9 @@ pub fn hear(app: &mut App) -> bool {
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
+    let exams = super::exams::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || campaigns || lab || run || courses || pictures || crews
+    listed || exams || campaigns || lab || run || courses || pictures || crews
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -593,8 +605,8 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         setup::chose(app, drawn, name);
     } else if name.starts_with(talk::WRITE) {
         app.missing("Writing a card's effect");
-    } else if name.starts_with(talk::APPLY) {
-        app.missing("Applying a change Ai proposes");
+    } else if let Some(at) = number(talk::APPLY) {
+        proposed::apply(app, at);
     } else {
         press(app, drawn, name);
     }
@@ -631,6 +643,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         panel::SEND | panel::QUEUE => AiState::submit(app),
         panel::TEACH => tune::ask(app, None),
+        panel::FINISH if !a_deck_s(app) => finish(app),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
@@ -689,6 +702,19 @@ fn delete(ai: &mut AiState, app: &mut App) {
         ai.show(None);
     }
     look(ai, app);
+}
+
+/// Whether the conversation teaches Ai a deck, whose end is Fine Tuning's: a report is asked for first.
+fn a_deck_s(app: &App) -> bool {
+    let session = app.held::<AiState>().and_then(AiState::session);
+    session.is_some_and(|s| DECK_MODES.contains(&s.mode.as_str()))
+}
+
+/// A lesson that is no deck's done (`completeTuning`): what it learned to keep or undo, then an ordinary conversation.
+fn finish(app: &mut App) {
+    app.with(|ai: &mut AiState, _| ai.stop());
+    review::over(app);
+    app.with(|ai: &mut AiState, _| ai.new_chat());
 }
 
 /// What of the panel's is another part's, and not here yet.
