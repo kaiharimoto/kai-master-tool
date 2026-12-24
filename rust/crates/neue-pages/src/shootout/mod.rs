@@ -5,10 +5,11 @@
 //! writes the log as each answer is given, so stopping at any moment loses nothing. What the page shows changes only here,
 //! as the thread's answers are taken in ([`follow`]).
 //!
-//! What Ai is asked is [`asks`]': to read the deck, and to sit its exam on a calibration set. Its judging beside the person and
-//! by itself is not here yet; what of that is kept with the hands is read and shown, and may be changed.
+//! What Ai is asked is [`asks`]': to read the deck, to sit its exam on a calibration set, and to judge a hand beside the person or
+//! alone ([`judging`]). Whatever it answers is a trial of its own, never the person's.
 
 mod asks;
+mod judging;
 mod reading;
 mod teach;
 mod told;
@@ -39,6 +40,7 @@ use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::store::shootout_priors::ShootoutPriors;
 use neue_core::shootout::teach::rubric;
 use neue_core::shootout::teach::teach_steps::{self, Tally};
+use neue_core::shootout::teach::trust::TrustState;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_store::decks::StoredDeck;
 
@@ -46,6 +48,7 @@ use crate::library::{self, now};
 use crate::shell::{App, Held, Note};
 use crate::webs::{self, Webs};
 
+pub(crate) use judging::answer_of;
 pub use teach::{Exam, Mode, NoteOn, Teach, judge_problem, read_problem};
 pub(crate) use told::Told;
 pub use versus::Versus;
@@ -135,6 +138,8 @@ const PREVIEW_SEED: i64 = 41;
 pub struct Dealt {
     /// What is asked about.
     pub proposal: Proposal,
+    /// The kind of hand it is, by its key: Ai is trusted kind by kind.
+    pub kind: String,
     /// Your hand, or a comparison's first.
     mine: Ordered,
     /// A comparison's second.
@@ -157,6 +162,7 @@ impl Dealt {
             rest: if other.is_none() { bench.rest_ids(p.stratum(), mine, substituted)? } else { Vec::new() },
             theirs: p.opponent().map(|hand| bench.their_shown(hand, seed)),
             their_rest: bench.their_rest_ids(p.stratum(), p.opponent()),
+            kind: bench.kind_of(p).key(),
             proposal: p.clone(),
         })
     }
@@ -363,6 +369,8 @@ pub struct Shootouts {
     session: Option<Session>,
     /// What Ai was asked and has not answered.
     asks: asks::Asks,
+    /// Its part of the session.
+    judging: judging::Judging,
     line: Option<Line>,
     /// The deck's other matchups: their hands, and whether any of them has a rubric.
     elsewhere: (Tally, bool),
@@ -411,6 +419,7 @@ impl Held for Shootouts {
             rates: HashMap::new(),
             session: None,
             asks: asks::Asks::default(),
+            judging: judging::Judging::default(),
             line: None,
             elsewhere: (Tally::default(), false),
             siding_target: None,
@@ -584,6 +593,7 @@ impl Shootouts {
             || self.thinking
             || self.versus.thinking
             || self.is_sitting()
+            || self.owes_answers()
         {
             return false;
         }
@@ -615,6 +625,7 @@ impl Shootouts {
         }
         self.follows.clone_from(&app.builder.deck_id);
         self.leave_exam();
+        self.judging_forgets();
         self.line = None;
         self.thinking = false;
         (self.deck_id, self.opponent_id) = (deck, opponent);
@@ -725,14 +736,14 @@ impl Shootouts {
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.thinking = false;
                 match begun {
-                    Ok((dealt, settled, set)) => {
+                    Ok(Begun { next, set, state }) => {
                         s.session = Some(Session { id, began: now, ..Session::default() });
                         (s.answers, s.lasted, s.reading, s.asking, s.fatigue) = (0, 0, None, None, None);
                         s.marks = TrialMarks::default();
                         s.teach.begin(set);
                         s.view = View::Trial;
-                        s.settled = Some(settled);
-                        s.show(dealt);
+                        s.judging_begins(state, now);
+                        s.offer(app, next, judging::Arrival::First);
                     }
                     Err(thrown) => app.note(format!("The session could not begin: {}", why(&thrown))),
                 }
@@ -742,6 +753,7 @@ impl Shootouts {
 
     fn show(&mut self, dealt: Dealt) {
         self.drawn = (0, 0);
+        self.beside(&dealt.proposal);
         self.dealt = Some(dealt);
         let now = (self.clock)();
         if let Some(session) = &mut self.session {
@@ -791,9 +803,9 @@ impl Shootouts {
         let (p, draws) = (dealt.proposal.clone(), dealt.seen(self.drawn));
         let marks = if rates { self.marks.clone() } else { TrialMarks::default() };
         let (of, id, ms) = (session.id.clone(), format!("{}-{}", session.id, session.given), now - session.shown_at);
-        let (mode, set) = (self.teach.mode.word(), self.teach.after());
+        let (mode, set, saw_ai) = (self.mode_word(), self.teach.after(), self.saw_ai());
         self.thinking = self.ask(Box::new(move |t| {
-            let given = Given { id: &id, at: now, ms: Some(ms), session: Some(&of), saw_ai: false, mode, draws, marks };
+            let given = Given { id: &id, at: now, ms: Some(ms), session: Some(&of), saw_ai, mode, draws, marks };
             let kept = match record(t, &p, &given) {
                 Ok(Some(kept)) => kept,
                 Ok(None) => return Box::new(|s, _| s.thinking = false),
@@ -836,17 +848,24 @@ impl Shootouts {
     ) {
         self.thinking = false;
         self.teach.answered(&kept);
-        let clock = (self.clock)();
+        self.judged_by_hand(&kept);
         let Some(session) = &mut self.session else { return };
         session.given += 1;
-        let (next, settled) = match next {
-            Err(thrown) => return self.failed(app, "The answer could not be fitted", &thrown),
-            Ok(None) => return self.set_done(app),
-            Ok(Some(next)) => next,
-        };
+        match next {
+            Err(thrown) => self.failed(app, "The answer could not be fitted", &thrown),
+            Ok(None) => self.set_done(app),
+            Ok(Some(next)) => self.offer(app, next, judging::Arrival::After(Box::new(kept), fatigue)),
+        }
+    }
+
+    /// The hand chosen comes up: a session's first, or after an answer.
+    fn arrives(&mut self, _: &mut App, (next, settled): (Dealt, Settled), after: judging::Arrival) {
+        self.settled = Some(settled);
+        let judging::Arrival::After(kept, fatigue) = after else { return self.show(next) };
+        let (kept, clock) = (*kept, (self.clock)());
+        let Some(session) = &mut self.session else { return };
         self.marks = TrialMarks::default();
         self.fatigue = fatigue.filter(|(kind, _)| Some(*kind) != session.seen);
-        self.settled = Some(settled);
         self.answers += 1;
         self.lasted = clock - session.began;
         self.reading = None;
@@ -1070,6 +1089,10 @@ impl Shootouts {
 
     /// The session ended, every answer kept, and its results shown.
     pub fn stop(&mut self) {
+        // While Ai judges alone the person waits on nothing: they may stop, and what it was asked is let go of.
+        if self.teach.routing {
+            self.judging_ends();
+        }
         if self.session.is_some() && !self.thinking {
             self.show_results();
         }
@@ -1116,6 +1139,7 @@ impl Shootouts {
         self.session = None;
         (self.dealt, self.reading, self.asking, self.fatigue) = (None, None, None, None);
         self.marks = TrialMarks::default();
+        self.judging_ends();
         if self.view == View::Trial {
             self.view = View::Setup;
         }
@@ -1322,16 +1346,20 @@ fn next(t: &mut Table<'_, '_>, of_set: Option<Proposal>) -> Result<(Dealt, Settl
     Ok((Dealt::of(bench, &p, false)?, run.settled()?))
 }
 
-/// A session's first hand, with the set it goes through when it calibrates.
-type Begun = (Dealt, Settled, Option<Vec<Proposal>>);
+/// A session begun: its first hand, the set it goes through when it calibrates, and how far Ai is trusted.
+struct Begun {
+    next: (Dealt, Settled),
+    set: Option<Vec<Proposal>>,
+    state: TrustState,
+}
 
 fn begin(t: &mut Table<'_, '_>, pin: Option<Stratum>, now: i64, calibrates: bool) -> Result<Begun, Thrown> {
     let run = Run::new(t.bench, t.log.clone(), pin, now, true)?;
     let set = if calibrates { Some(teach::set(&run, now)?) } else { None };
+    let state = judging::trusted(&run);
     t.run = Some(run);
     let first = set.as_ref().and_then(|set| set.first().cloned());
-    let (dealt, settled) = next(t, first)?;
-    Ok((dealt, settled, set))
+    Ok(Begun { next: next(t, first)?, set, state })
 }
 
 /// The deck's other files of hands, counted, and whether any of its matchups has a rubric (`deckElsewhere`); `mine` is the

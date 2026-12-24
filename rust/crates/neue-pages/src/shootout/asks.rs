@@ -3,6 +3,7 @@
 //! the person answered is judged blind: what is handed with it is only what was known before, and never the answer.
 //!
 //! - **The reading** is kept for the deck and target it was asked for, whatever the page is on when it lands.
+//! - **A hand judged** beside the person, or by Ai alone, is [`super::judging`]'s.
 //! - **The exam** goes on with the page elsewhere, one hand after another, each answer written as it lands. Another deck or
 //!   target ends it; begun again, it asks only what is still unanswered.
 
@@ -29,6 +30,7 @@ use neue_core::shootout::teach::example_bank::{self, Similarity};
 use neue_core::shootout::teach::judge_brief::{self, Answered, Handed, JudgeBrief, Prediction};
 use neue_core::shootout::teach::{priors_brief, rubric};
 
+use super::judging;
 use super::teach::{self, Exam, judge_problem, read_problem};
 use super::worker::{self, Table};
 use super::{Came as Reread, Shootouts, View, then, why};
@@ -38,17 +40,17 @@ use crate::webs::Webs;
 use crate::work::{Came, Work};
 
 /// What came of a question put to Ai: what it kept, or why nothing.
-type Said<T> = Result<T, String>;
+pub(super) type Said<T> = Result<T, String>;
 
 /// A question under way: ended as it is let go of.
-struct Asked<T> {
+pub(super) struct Asked<T> {
     work: Work<Said<T>>,
     _ends: Ends,
 }
 
 impl<T: Send + 'static> Asked<T> {
     /// What came of it, once: that it died or was let go of is said as a failure.
-    fn came(&self) -> Option<Said<T>> {
+    pub fn came(&self) -> Option<Said<T>> {
         Some(match self.work.next()? {
             Came::Found(said) => said,
             Came::Died(why) => Err(why),
@@ -208,7 +210,7 @@ fn hands(bench: &Bench<'_>, trials: &[StoredTrial], t: &Table<'_, '_>, session: 
 const BEFORE: i64 = 3;
 
 /// What a brief is made from beside the hands.
-struct Known {
+pub(super) struct Known {
     deck_name: String,
     /// The rubric, and when it last changed.
     rubric: (Option<String>, Option<i64>),
@@ -216,34 +218,55 @@ struct Known {
     now: i64,
 }
 
-/// `briefFor`, of a hand already answered: the person's examples given before it, and the rubric only as it stood by then, since
-/// one written since may come from that hand's own notes.
-fn brief(t: &Table<'_, '_>, sat: &Sat, known: &Known) -> Result<JudgeBrief, Thrown> {
-    let (bench, log, as_of) = (t.bench, t.kept(), sat.of.at);
+/// A hand Ai is to judge, and what of it may be handed.
+pub(super) struct Hand<'a> {
+    pub p: &'a Proposal,
+    pub prediction: Option<&'a Prediction>,
+    /// When the person answered it, for one they did; the end of time for one nobody has.
+    pub as_of: i64,
+    /// Their answer to it.
+    pub exclude: Option<&'a str>,
+}
+
+/// `briefFor`: the person's examples given before the hand was answered, never the answer itself; and for one answered already,
+/// the rubric only as it stood by then, since one written since may come from that hand's own notes.
+pub(super) fn brief(t: &Table<'_, '_>, hand: &Hand<'_>, known: &Known) -> Result<JudgeBrief, Thrown> {
+    let (bench, log) = (t.bench, t.kept());
     let role_of = |id: i32| bench.role_of(id).map(ToString::to_string);
     let similarity = Similarity { role_of: &role_of, interaction: &bench.kinds.interaction };
-    let exclude = [sat.of.id.as_str()];
-    let target = bench.situation(&sat.p);
+    let exclude: Vec<&str> = hand.exclude.into_iter().collect();
+    let target = bench.situation(hand.p);
     let k = example_bank::K;
-    let examples = example_bank::nearest(&target, &log.trials, &similarity, &log.notes, k, as_of, &exclude);
+    let examples = example_bank::nearest(&target, &log.trials, &similarity, &log.notes, k, hand.as_of, &exclude);
     let (text, at) = &known.rubric;
-    let handed = rubric::before(*at, as_of);
+    let handed = hand.as_of == i64::MAX || rubric::before(*at, hand.as_of);
     let fitted = t.read(|run| Ok(run.fitted()))?;
-    Ok(judge_brief::brief(
-        bench,
-        &sat.p,
-        &Handed {
-            prediction: Some(&sat.prediction),
-            rubric: text.as_deref().filter(|_| handed),
-            examples: &examples,
-            deck_name: &known.deck_name,
-            name: &|id| named(&known.cards, id),
-            asked: known.now,
-            fitted,
-            card_text: &|id| printed(&known.cards, id),
-            rubric_at: at.filter(|_| handed),
-        },
-    ))
+    let about = Handed {
+        prediction: hand.prediction,
+        rubric: text.as_deref().filter(|_| handed),
+        examples: &examples,
+        deck_name: &known.deck_name,
+        name: &|id| named(&known.cards, id),
+        asked: known.now,
+        fitted,
+        card_text: &|id| printed(&known.cards, id),
+        rubric_at: at.filter(|_| handed),
+    };
+    Ok(judge_brief::brief(bench, hand.p, &about))
+}
+
+/// `judgeHand`: a hand put to Ai as `brief` has it.
+pub(super) fn judge(app: &App, brief: JudgeBrief) -> Said<Asked<AiVerdict>> {
+    let asks = Question {
+        traced: ("shootout-judge", "shootout"),
+        system: format!("{}\n\n{}", shootout_skills::JUDGE, rules_primer::TEXT),
+        words: brief.text.clone(),
+        tool: tool("shootout_judge"),
+        steps: 3,
+        light: true,
+        silent: "Ai answered without judging the hand.",
+    };
+    put(app, "Ai's judging of a hand", move || Ok(asks), move |i, model| verdict(&brief, i, model))
 }
 
 impl Shootouts {
@@ -380,20 +403,25 @@ impl Shootouts {
             .or_else(|| app.models.is_none().then(|| not_here(&what)))
     }
 
+    /// What a brief is made from now, beside the hands.
+    pub(super) fn known(&self, app: &App) -> Option<Known> {
+        Some(Known {
+            deck_name: self.deck_name.clone(),
+            rubric: (self.teach.rubric.clone(), self.rubric_at(app)),
+            cards: Arc::clone(&self.input.as_ref()?.cards),
+            now: (self.clock)(),
+        })
+    }
+
     /// The exam's next hand asked about, or its end.
     fn next_of_exam(&mut self, app: &App) {
         let Some(sitting) = &self.asks.sitting else { return };
         let Some(sat) = sitting.hands.get(sitting.at) else { return self.exam_done(app) };
         let sat = Sat { of: sat.of.clone(), p: sat.p.clone(), prediction: sat.prediction.clone() };
-        let Some(cards) = self.input.as_ref().map(|input| Arc::clone(&input.cards)) else { return };
-        let known = Known {
-            deck_name: self.deck_name.clone(),
-            rubric: (self.teach.rubric.clone(), self.rubric_at(app)),
-            cards,
-            now: (self.clock)(),
-        };
+        let Some(known) = self.known(app) else { return };
         self.ask(Box::new(move |t| {
-            let made = brief(t, &sat, &known);
+            let (p, exclude) = (&sat.p, Some(sat.of.id.as_str()));
+            let made = brief(t, &Hand { p, prediction: Some(&sat.prediction), as_of: sat.of.at, exclude }, &known);
             then(move |s, app| match made {
                 Ok(brief) => s.ask_of_exam(app, brief),
                 Err(thrown) => s.exam_failed(app, why(&thrown).to_string()),
@@ -402,19 +430,10 @@ impl Shootouts {
     }
 
     fn ask_of_exam(&mut self, app: &App, brief: JudgeBrief) {
-        let asks = Question {
-            traced: ("shootout-judge", "shootout"),
-            system: format!("{}\n\n{}", shootout_skills::JUDGE, rules_primer::TEXT),
-            words: brief.text.clone(),
-            tool: tool("shootout_judge"),
-            steps: 3,
-            light: true,
-            silent: "Ai answered without judging the hand.",
-        };
         // Whatever stands in the way now stood in nobody's as it began: a connection taken away ends no exam in silence.
         let asked = match self.exam_problem(app) {
             Some(why) => Err(why),
-            None => put(app, "a hand judged by Ai", move || Ok(asks), move |i, model| verdict(&brief, i, model)),
+            None => judge(app, brief),
         };
         match (asked, &mut self.asks.sitting) {
             (Ok(asked), Some(sitting)) => sitting.asked = Some(asked),
@@ -480,7 +499,8 @@ impl Shootouts {
         let failed = self.teach.exam.as_ref().map_or(0, |exam| exam.failed);
         self.ask(Box::new(move |t| {
             let read = Exam { failed, ..teach::exam(t.bench, &t.kept().trials, &sitting.session) };
-            then(move |s, _| s.teach.exam = Some(read))
+            let state = judging::trust_now(t);
+            then(move |s, _| (s.teach.exam, s.teach.state) = (Some(read), Some(state)))
         }));
         self.read_progress(app);
     }
@@ -506,6 +526,7 @@ impl Shootouts {
     /// What Ai has answered taken in. Whether anything had.
     pub(super) fn hear(&mut self, app: &mut App) -> bool {
         let read = self.hear_reading(app);
-        self.hear_exam(app) || read
+        let sat = self.hear_exam(app);
+        self.hear_judging(app) || read || sat
     }
 }

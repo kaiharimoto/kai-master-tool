@@ -372,6 +372,7 @@ fn keyed(s: &mut Shootouts, app: &mut App, action: DeskAction, answer: Option<An
         DeskAction::ShootoutDrawMine => s.draw(false),
         DeskAction::ShootoutDrawTheirs => s.draw(true),
         DeskAction::ShootoutDeciding => s.cycle_deciding(),
+        DeskAction::ShootoutAccept if app.settings().ai.enabled => s.accept(),
         DeskAction::ShootoutLeft => s.prefer(true),
         DeskAction::ShootoutRight => s.prefer(false),
         _ => {

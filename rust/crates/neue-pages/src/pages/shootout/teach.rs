@@ -1,10 +1,10 @@
-//! Teaching Ai on Shootout, as far as it needs no model (`ShootoutTeachViews.kt`): the four steps with where each stands, the
-//! line over a hand, a note on the hand just answered, and the calibration set's exam. A press that would ask Ai something
-//! says it is not here yet.
+//! Teaching Ai on Shootout (`ShootoutTeachViews.kt`): the four steps with where each stands, the line over a hand, Ai's answer in
+//! a supervised session, its one question or the person's own note on the hand just answered, and the calibration set's exam.
 
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::shootout::bench::shootout_words as words;
 use neue_core::shootout::model::trial::Stratum;
-use neue_core::shootout::store::shootout_log::{COMPARE, StoredTrial};
+use neue_core::shootout::store::shootout_log::{COMPARE, LEFT, StoredTrial};
 use neue_core::shootout::teach::hand_kinds::HandKind;
 use neue_core::shootout::teach::teach_steps::{StepState, TeachAction, TeachStep};
 use neue_core::{kotlin, prep};
@@ -14,7 +14,7 @@ use super::hands::How;
 use super::setup::READ;
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, TRUST, trust};
 use crate::shell::App;
-use crate::shootout::{NoteOn, Shootouts, View, judge_problem};
+use crate::shootout::{Mode, NoteOn, Shootouts, View, answer_of, judge_problem};
 
 /// The note on the hand just answered.
 pub(super) const NOTE: &str = "shootout:in:note";
@@ -24,6 +24,7 @@ const INTERVIEW: &str = "shootout:interview";
 const RUBRIC: &str = "shootout:rubric";
 const NOTE_ON: &str = "shootout:note:on";
 const CANCEL: &str = "shootout:note:cancel";
+const ACCEPT: &str = "shootout:accept";
 const KEEP: &str = "shootout:note:keep";
 const BACK: &str = "shootout:exam:back";
 const APPRENTICE: &str = "shootout:exam:apprentice";
@@ -55,6 +56,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             NOTE_ON => s.note_on_last(),
             CANCEL => s.teach.note = None,
             KEEP => s.send_note(),
+            ACCEPT => s.accept(),
             BACK => s.view = View::Setup,
             APPRENTICE => s.act(app, TeachAction::Apprentice),
             _ => return false,
@@ -133,37 +135,65 @@ impl Sheet<'_> {
         );
         let mut row = vec![kit.label(&format!("{:02}", step.number), !next), said.weighted(1.0, true)];
         if !next {
-            row.push(self.act_unless(short(step), PLAIN, &format!("{STEP}{}", step.number), self.s.thinking, None));
+            let sitting = self.sitting();
+            let off = self.s.thinking || sitting.is_some();
+            row.push(self.act_unless(short(step), PLAIN, &format!("{STEP}{}", step.number), off, sitting.as_deref()));
         }
         let down = self.px(10.0);
         self.row(if self.phone { 12.0 } else { 16.0 }, row)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)])
     }
 
-    /// `TeachBanner`: that a set is judged blind, and the way to a note on the last hand.
+    /// `TeachBanner`: how this session teaches, what Ai has done alone, and the way to a note on the last hand.
     pub fn teach_banner(&self) -> Option<Node> {
-        let teach = &self.s.teach;
-        let blind = teach.place().is_some();
-        if !self.ai || !blind && teach.last_answered.is_none() {
+        let (teach, name) = (&self.s.teach, self.name);
+        let audit = self.s.dealt.is_some() && self.s.audits();
+        let parts: Vec<String> = [
+            teach.place().map(|_| "Calibration set \u{b7} judged blind".to_string()),
+            (teach.mode == Mode::Apprentice).then(|| format!("Apprentice \u{b7} {name} is predicting silently")),
+            (teach.mode == Mode::Supervised)
+                .then(|| format!("You see {name}'s answer first, so your answers count a little less")),
+            (teach.solo > 0 || teach.audits > 0)
+                .then(|| format!("{name} judged {} alone \u{b7} {} back to you", teach.solo, teach.audits)),
+            teach.routing.then(|| format!("{name} is judging a hand of a kind it has earned")),
+            audit.then(|| format!("An audit: {name} judged this hand; you judge it blind")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !self.ai || parts.is_empty() && teach.last_answered.is_none() {
             return None;
         }
-        let said = if blind { "Calibration set · judged blind" } else { "" };
-        let mut row = vec![self.lines(said, true, 2).weighted(1.0, true)];
+        let mut row = vec![self.lines(&parts.join(" \u{b7} "), true, 2).weighted(1.0, true)];
         if teach.last_answered.is_some() && teach.note.is_none() {
             row.push(self.act("Note on the last hand", OPENS, NOTE_ON));
         }
         Some(self.row(12.0, row).with(Modifier::FillMaxWidth))
     }
 
-    /// `AskCard`, a note of the person's own: the hand it is on stands in it, since the next is already on the page.
+    /// `AskCard`: Ai's one question about the hand just answered, or a note of the person's own. The hand stands in it, since the
+    /// next is already on the page.
     pub fn note_card(&self) -> Option<Node> {
         let note: &NoteOn = self.s.teach.note.as_ref()?;
-        let mut page = vec![self.kit.label("A note on the hand you just answered", false)];
-        page.extend(note.shown.as_ref().map(|t| self.asked_hand(t)));
+        let shown = note.shown.as_ref().map(|t| self.asked_hand(t));
+        let mut page = Vec::new();
+        if let Some(question) = &note.question {
+            let asks = self.kit.label("asks about the hand you just answered", true);
+            page.push(self.row(8.0, vec![self.kit.label(self.name, false), asks]));
+            page.extend(shown);
+            if let (Some(ai), Some(you)) = (&note.ai_said, &note.you_said) {
+                page.push(self.words(&format!("It said {ai}; you said {you}.")));
+            }
+            page.push(self.medium(question, None));
+        } else {
+            page.push(self.kit.label("A note on the hand you just answered", false));
+            page.extend(shown);
+        }
+        let asked = note.question.is_some();
         let blank = kotlin::is_blank(&note.draft);
         let row = vec![
-            self.field(NOTE, "What decided it").weighted(1.0, true),
-            self.act("Cancel", PLAIN, CANCEL),
+            self.field(NOTE, if asked { "Your answer, in a line" } else { "What decided it" }).weighted(1.0, true),
+            self.act(if asked { "Skip" } else { "Cancel" }, PLAIN, CANCEL),
             self.act_unless("Keep", PRIMARY, KEEP, blank, Some("Write a line first")),
         ];
         page.push(self.row(8.0, row).with(Modifier::FillMaxWidth));
@@ -198,6 +228,53 @@ impl Sheet<'_> {
         let mut page: Vec<Node> = of.map(|of| self.words(words::situation(of))).into_iter().collect();
         page.push(strips);
         self.column(6.0, page)
+    }
+
+    /// Why nothing begins while Ai sits its exam.
+    pub fn sitting(&self) -> Option<String> {
+        self.s.teach.exam_running().then(|| format!("{} is sitting its exam", self.name))
+    }
+
+    /// `VerdictBox`: in a supervised session Ai's answer and its reason, taken with a key or corrected by any other. As tall
+    /// while it judges as once it has, so that the hands never move when its answer comes.
+    pub fn verdict(&self, alone: bool) -> Option<Node> {
+        let (s, kit) = (self.s, self.kit);
+        if s.teach.mode != Mode::Supervised || !self.ai {
+            return None;
+        }
+        let inside = if let Some(verdict) = &s.teach.verdict {
+            let answer = answer_of(verdict).map(|answer| {
+                let key = if self.phone { String::new() } else { format!("{} \u{b7} ", words::key_of(answer)) };
+                format!("{key}{}", words::label(answer, alone))
+            });
+            let side = verdict.prefer.as_deref();
+            let side = side
+                .map(|side| (if side == LEFT { "\u{2190} the left hand" } else { "the right hand \u{2192}" }).into());
+            let answer = answer.or(side).unwrap_or_else(|| "?".to_string());
+            let mut said = vec![self.medium(&format!("says {answer}"), Some(1)).weighted(1.0, false)];
+            said.extend(verdict.sure.map(|sure| self.lines(words::certainty(sure), true, 1)));
+            let mut row = vec![kit.label(self.name, false), self.row(8.0, said).weighted(1.0, true)];
+            row.push(self.act("Accept", PRIMARY, ACCEPT));
+            if !self.phone {
+                row.extend(self.key(DeskAction::ShootoutAccept));
+            }
+            let mut page = vec![self.row(8.0, row).with(Modifier::FillMaxWidth)];
+            page.extend(verdict.why.as_ref().map(|why| self.lines(&format!("\u{201c}{why}\u{201d}"), false, 2)));
+            self.column(4.0, page)
+        } else if s.teach.judging {
+            let waits = "is judging this hand. Answer whenever you like: an answer before it lands is blind.";
+            self.lines(&format!("{} {waits}", self.name), false, 3)
+        } else {
+            let none = format!("{} has no answer for this hand.", self.name);
+            self.lines(s.teach.trouble.as_deref().unwrap_or(&none), true, 3)
+        };
+        let (tall, down) = (self.px(if self.phone { 92.0 } else { 76.0 }), self.px(8.0));
+        let across = if s.teach.verdict.is_some() { Bias::START } else { Bias::CENTER };
+        Some(Node::stack((Bias::START, across), vec![inside]).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Height(tall),
+            Modifier::Padding(0, down, 0, down),
+        ]))
     }
 
     /// `ExamView`: what Ai's exam on a calibration set came to.
@@ -248,7 +325,7 @@ impl Sheet<'_> {
                 }
             }
         }
-        let sitting = s.teach.exam_running().then(|| format!("{} is sitting its exam", self.name));
+        let sitting = self.sitting();
         let does = vec![
             self.act("Back", PLAIN, BACK),
             self.act_unless("Trust panel", OPENS, TRUST, sitting.is_some(), sitting.as_deref()),

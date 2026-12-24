@@ -1,11 +1,12 @@
-//! What Shootout asks of Ai, with a made-up model behind it: the deck read before any hand, and Ai's exam on a calibration set.
+//! What Shootout asks of Ai, with a made-up model behind it: the deck read before any hand, Ai's exam on a calibration set, and
+//! hands judged beside the person and alone.
 //! Nothing of the person's answer to a hand, and nothing kept after it, is ever handed with the hand.
 
 mod common;
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -24,7 +25,7 @@ use neue_core::shootout::store::shootout_priors::{self, ShootoutPriors};
 use neue_core::shootout::teach::teach_steps::TeachAction;
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
-use neue_pages::shootout::{Shootouts, View};
+use neue_pages::shootout::{Mode, Shootouts, View};
 
 fn input(text: &str) -> Object {
     match parse(text).expect("JSON") {
@@ -157,9 +158,13 @@ fn connect(window: &mut Window, provider: &str) {
 
 /// The page on the web's starred deck against another with hands judged, `made` to be asked.
 fn room(made: &Arc<Made>, provider: &str) -> Window {
+    taught(made, provider, &Ask::of(40, View::Setup))
+}
+
+fn taught(made: &Arc<Made>, provider: &str, ask: &Ask) -> Window {
     let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let ids = window.ids();
-    made_up::demo(&mut window.hands.app, &ids[0], Some(ids[1].as_str()), &Ask::of(40, View::Setup));
+    made_up::demo(&mut window.hands.app, &ids[0], Some(ids[1].as_str()), ask);
     window.go(PageId::Shootout);
     connect(&mut window, provider);
     let models: Arc<dyn Models> = Arc::<Made>::clone(made);
@@ -348,4 +353,203 @@ fn no_exam_is_sat_where_the_answers_could_be_read_off_the_disk() {
     assert!(s(&window).teach.exam.is_none());
     until(&mut window, "its end", |_| slow.told.lock().unwrap().len() == 1);
     assert_eq!(sat(&window).1.len(), 1);
+}
+
+/// The person's own hands: whatever Ai does, they stay as they gave them.
+fn of(window: &Window, judge: &str, mode: &str) -> Vec<StoredTrial> {
+    kept(window).trials.into_iter().filter(|t| t.judge == judge && t.mode.as_deref() == Some(mode)).collect()
+}
+
+fn begin(window: &mut Window, mode: Mode) {
+    window.hands.app.with(|s: &mut Shootouts, app| s.begin(app, mode));
+    until(window, "a hand", |w| s(w).dealt.is_some());
+}
+
+fn skip_why(window: &mut Window) {
+    if s(window).asking.is_some() {
+        press(window, "shootout:why:skip");
+    }
+}
+
+/// An answer for whatever is on show: the third of the scale, or the left hand.
+fn answers(window: &mut Window) {
+    let rates = s(window).dealt.as_ref().expect("a hand").rates();
+    window.key(if rates { "3" } else { "left" });
+    settle(window);
+}
+
+const SAYS: &str = r#"{"answer":"3","prefer":"left","sure":0.7,"why":"Made up.","question":"Why so?"}"#;
+
+#[test]
+fn a_supervised_answer_is_shown_first_and_one_given_before_it_lands_is_blind() {
+    let open = Arc::new(AtomicBool::new(true));
+    let gate = Arc::clone(&open);
+    let made = Made::new(move |_, _| {
+        while !gate.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![SAYS.into()])
+    });
+    let mut window = room(&made, "anthropic");
+    begin(&mut window, Mode::Supervised);
+    says(&window, "You see Ai's answer first, so your answers count a little less");
+    until(&mut window, "its answer", |w| s(w).teach.verdict.is_some());
+    says(&window, "says ");
+    says(&window, "\u{201c}Made up.\u{201d}");
+    let words = made.asked.lock().unwrap()[0].1.words.clone();
+    assert!(!words.contains("You answered"), "{words}");
+    window.key("space");
+    until(&mut window, "it put beside", |w| of(w, AI, "supervised").len() == 1);
+    let (mine, its) = (of(&window, PERSON, "supervised"), of(&window, AI, "supervised"));
+    assert_eq!((mine.len(), mine[0].saw_ai), (1, true));
+    assert_eq!((its[0].of.as_ref(), &its[0].hand, &its[0].answer), (Some(&mine[0].id), &mine[0].hand, &mine[0].answer));
+    skip_why(&mut window);
+    // The next is answered while Ai still thinks.
+    until(&mut window, "the second", |w| s(w).teach.verdict.is_some());
+    open.store(false, Ordering::SeqCst);
+    answers(&mut window);
+    skip_why(&mut window);
+    until(&mut window, "the third asked", |_| made.count() == 3);
+    says(&window, "Ai is judging this hand. Answer whenever you like: an answer before it lands is blind.");
+    assert!(s(&window).teach.verdict.is_none());
+    window.key("space");
+    settle(&mut window);
+    assert_eq!(of(&window, PERSON, "supervised").len(), 2, "there is nothing to take yet");
+    answers(&mut window);
+    let mine = of(&window, PERSON, "supervised");
+    assert_eq!(mine.iter().map(|t| t.saw_ai).collect::<Vec<_>>(), [true, true, false]);
+    open.store(true, Ordering::SeqCst);
+    until(&mut window, "all beside", |w| of(w, AI, "supervised").len() == 3);
+    assert_eq!(of(&window, PERSON, "supervised"), mine, "none of the person's changed");
+}
+
+#[test]
+fn an_apprentice_says_nothing_before_the_answer_and_asks_one_question_after() {
+    // As far from what the person will say as it can be.
+    let made = Made::new(|_, _| {
+        Ok(vec![
+            r#"{"answer":"1","prefer":"right","sure":0.9,"why":"Made up.","question":"What would change it?"}"#.into(),
+        ])
+    });
+    let mut window = room(&made, "anthropic");
+    window.hands.app.with(|s: &mut Shootouts, app| s.act(app, TeachAction::Apprentice));
+    until(&mut window, "a hand", |w| s(w).dealt.is_some());
+    says(&window, "Apprentice \u{b7} Ai is predicting silently");
+    let mut asked = 0;
+    for n in 1..=5 {
+        until(&mut window, "it is asked", |_| made.count() >= n);
+        for _ in 0..50 {
+            settle(&mut window);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!window.mentions("Made up.") && s(&window).teach.verdict.is_none(), "it said something first");
+        let rates = s(&window).dealt.as_ref().expect("a hand").rates();
+        window.key(if rates { "5" } else { "left" });
+        settle(&mut window);
+        until(&mut window, "it put beside", |w| of(w, AI, "apprentice").len() == n);
+        skip_why(&mut window);
+        if s(&window).teach.note.is_some() {
+            asked += 1;
+            if asked == 1 {
+                says(&window, "asks about the hand you just answered");
+                says(&window, "What would change it?");
+                window.hands.app.with(|s: &mut Shootouts, _| {
+                    s.teach.note.as_mut().expect("asked").draft = "Their second trap.".into();
+                    s.send_note();
+                });
+                settle(&mut window);
+            } else {
+                window.click("shootout:note:cancel");
+            }
+        }
+    }
+    assert_eq!(asked, 2, "at most one in four");
+    let log = kept(&window);
+    let mine = of(&window, PERSON, "apprentice");
+    let note = log.notes.last().expect("kept");
+    assert_eq!((note.text.as_str(), note.question.as_deref()), ("Their second trap.", Some("What would change it?")));
+    assert!(mine.iter().any(|t| t.id == note.trial) && mine.iter().all(|t| !t.saw_ai));
+}
+
+#[test]
+fn ai_takes_alone_only_what_it_earned_and_is_sure_of() {
+    let ask = Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) };
+    // Unsure of everything, it takes nothing.
+    let unsure = Made::new(|_, _| Ok(vec![r#"{"answer":"3","prefer":"left","sure":0.1,"why":"x"}"#.into()]));
+    let mut window = taught(&unsure, "anthropic", &ask);
+    begin(&mut window, Mode::Judge);
+    assert_eq!((s(&window).teach.solo, s(&window).teach.audits), (0, 0));
+    let before = s(&window).log.clone().expect("hands").trials;
+    // Sure, it takes some, and gives some back.
+    let sure = Made::new(|_, _| Ok(vec![r#"{"answer":"3","prefer":"left","sure":0.95,"why":"x"}"#.into()]));
+    window.hands.app.with(|s: &mut Shootouts, _| s.stop());
+    settle(&mut window);
+    let models: Arc<dyn Models> = Arc::<Made>::clone(&sure);
+    window.hands.app.models = Some(models);
+    begin(&mut window, Mode::Judge);
+    let mut audited = 0;
+    for _ in 0..8 {
+        assert!(s(&window).teach.solo <= 12 * 9);
+        if s(&window).audits() {
+            audited += 1;
+            says(&window, "An audit: Ai judged this hand; you judge it blind");
+            assert!(!window.mentions("\u{201c}x\u{201d}"), "its answer is not shown");
+        }
+        let n = s(&window).judged();
+        answers(&mut window);
+        until(&mut window, "the next", |w| s(w).judged() > n && (s(w).dealt.is_some() || s(w).asking.is_some()));
+        skip_why(&mut window);
+    }
+    let taken = s(&window).teach.solo;
+    assert!(taken > 0, "it took none: {:#?}", window.said());
+    says(&window, &format!("Ai judged {taken} alone"));
+    until(&mut window, "the audits put beside", |w| of(w, AI, "audit").len() >= audited);
+    let trials = kept(&window).trials;
+    assert_eq!(trials[..before.len()], before[..], "nothing kept before is changed");
+    let new = &trials[before.len()..];
+    let solo: Vec<_> = new.iter().filter(|t| t.mode.as_deref() == Some("solo")).collect();
+    assert_eq!(solo.len(), taken);
+    assert!(solo.iter().all(|t| t.judge == AI && t.of.is_none() && t.ai.is_some()));
+    let blind = new.iter().filter(|t| t.judge == PERSON);
+    assert!(blind.clone().all(|t| !t.saw_ai && t.ai.is_none()));
+}
+
+#[test]
+fn a_session_can_be_stopped_while_ai_judges_alone() {
+    let made = Made::new(|_, _| Err("hang".into()));
+    let ask = Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) };
+    let mut window = taught(&made, "anthropic", &ask);
+    window.hands.app.with(|s: &mut Shootouts, app| s.begin(app, Mode::Judge));
+    // The hands before one it has earned are the person's.
+    for _ in 0..40 {
+        settle(&mut window);
+        if s(&window).teach.routing {
+            break;
+        }
+        if s(&window).asking.is_some() {
+            skip_why(&mut window);
+        } else if s(&window).dealt.is_some() {
+            answers(&mut window);
+        }
+    }
+    assert!(s(&window).teach.routing, "it was never asked first");
+    says(&window, "Ai is judging a hand of a kind it has earned");
+    until(&mut window, "it is asked", |_| made.count() == 1);
+    window.key("escape");
+    until(&mut window, "the results", |w| s(w).results.is_some());
+    assert_eq!(s(&window).view, View::Results);
+    until(&mut window, "its end", |_| made.told.lock().unwrap().len() == 1);
+    assert!(!s(&window).teach.routing && s(&window).teach.solo == 0);
+}
+
+#[test]
+fn with_nobody_to_ask_a_session_goes_on_and_says_why() {
+    let made = Made::new(|_, _| Err("It is busy.".into()));
+    let mut window = room(&made, "anthropic");
+    begin(&mut window, Mode::Supervised);
+    until(&mut window, "why", |w| s(w).teach.trouble.is_some());
+    says(&window, "It is busy.");
+    answers(&mut window);
+    assert_eq!(of(&window, PERSON, "supervised").len(), 1);
+    assert!(of(&window, AI, "supervised").is_empty());
 }

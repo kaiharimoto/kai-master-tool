@@ -1,7 +1,7 @@
 //! Teaching Ai on Shootout, as far as it needs no model (`shootout/ShootoutTeaching.kt`): the calibration set a person judges
 //! blind, the notes on a hand, the four steps read off the hands kept, how far Ai is trusted by the answers of its that are
-//! kept, and the rubric. Its exam is asked by [`super::asks`];
-//! what would have it judge beside the person says that it is not here yet.
+//! kept, and the rubric. Its exam is asked by [`super::asks`],
+//! and its judging beside the person and alone by [`super::judging`].
 
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::kotlin::random::Random;
@@ -10,17 +10,17 @@ use neue_core::shootout::bench::deck_bench::Bench;
 use neue_core::shootout::bench::shootout_run::ShootoutRun;
 use neue_core::shootout::bench::shootout_trust::{self, TrustReport};
 use neue_core::shootout::select::proposal::Proposal;
-use neue_core::shootout::store::shootout_log::{PERSON, StoredTrial, TrialNote, TrustSettings};
-use neue_core::shootout::teach::agreement::{CALIBRATION, EXAM, JudgedPair};
+use neue_core::shootout::store::shootout_log::{AiVerdict, PERSON, StoredTrial, TrialNote, TrustSettings};
+use neue_core::shootout::teach::agreement::{APPRENTICE, CALIBRATION, EXAM, JudgedPair, SUPERVISED};
 use neue_core::shootout::teach::calibration_set::{self, SIZE};
 use neue_core::shootout::teach::hand_kinds::HandKind;
 use neue_core::shootout::teach::teach_steps::{self, TeachAction, TeachProgress};
-use neue_core::shootout::teach::trust;
+use neue_core::shootout::teach::trust::{self, TrustState};
 
-use super::{Shootouts, View};
+use super::{Shootouts, View, judging};
 use crate::shell::App;
 
-/// `ShootoutTeach.Mode`, but for the two in which Ai answers beside the person.
+/// `ShootoutTeach.Mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
     /// Just the person.
@@ -28,20 +28,35 @@ pub enum Mode {
     Judge,
     /// A fixed set of hands covering every kind, judged blind.
     Calibration,
+    /// Ai predicts each hand silently, and may ask one question after the person's answer.
+    Apprentice,
+    /// Ai's answer is shown first, to be taken or corrected.
+    Supervised,
 }
 
 impl Mode {
     /// What an answer given in it is kept with.
     pub(super) fn word(self) -> Option<&'static str> {
-        (self == Mode::Calibration).then_some(CALIBRATION)
+        match self {
+            Mode::Judge => None,
+            Mode::Calibration => Some(CALIBRATION),
+            Mode::Apprentice => Some(APPRENTICE),
+            Mode::Supervised => Some(SUPERVISED),
+        }
     }
 }
 
-/// A note of the person's own being written on the hand just answered (`Ask`, with no question of Ai's).
+/// Ai's one question about the hand just answered, or a note of the person's own being written on it (`Ask`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteOn {
     /// The hand's id.
     pub trial: String,
+    /// What Ai asks; none for a note of the person's own.
+    pub question: Option<String>,
+    /// What Ai said of the hand.
+    pub ai_said: Option<String>,
+    /// What the person did.
+    pub you_said: Option<String>,
     /// The hand, as it was kept.
     pub shown: Option<StoredTrial>,
     /// The words.
@@ -86,6 +101,20 @@ pub struct Teach {
     pub exam: Option<Exam>,
     /// Why Ai could not judge the last hand, in words.
     pub trouble: Option<String>,
+    /// Ai's answer to the hand on screen, in a supervised session.
+    pub verdict: Option<AiVerdict>,
+    /// Ai is judging the hand on screen, in a supervised session.
+    pub judging: bool,
+    /// Ai is judging a hand of a kind it has earned, before the person is shown one.
+    pub routing: bool,
+    /// The hands Ai took alone this session, and those it judged that went back to the person blind.
+    pub solo: usize,
+    /// The second of them.
+    pub audits: usize,
+    /// Hands since Ai's last question; none while it has asked none.
+    pub(super) since_question: Option<i32>,
+    /// What the gate stands at, as it was last read.
+    pub(super) state: Option<TrustState>,
     /// How far Ai is trusted, once read.
     pub trust: Option<TrustReport>,
     /// The rubric, as its file has it.
@@ -162,7 +191,8 @@ impl Teach {
 
     pub(super) fn begin(&mut self, set: Option<Vec<Proposal>>) {
         self.set = set.map(|set| (set, 0));
-        (self.last_answered, self.note) = (None, None);
+        (self.last_answered, self.note, self.trouble, self.since_question) = (None, None, None, None);
+        (self.solo, self.audits) = (0, 0);
     }
 
     /// What comes after the hand on screen.
@@ -217,7 +247,7 @@ impl Shootouts {
 
     /// `begin(mode)`: a session begun, in `mode` while Ai is on.
     pub fn begin(&mut self, app: &App, mode: Mode) {
-        if self.running() {
+        if self.running() || self.teach.exam_running() {
             return;
         }
         self.teach.mode = if app.settings().ai.enabled { mode } else { Mode::Judge };
@@ -227,13 +257,16 @@ impl Shootouts {
         self.start();
     }
 
-    /// A step of teaching moved on (`act`): the calibration set and the trust panel need no Ai; the rest say so.
+    /// A step of teaching moved on (`act`). The calibration set and the trust panel need no Ai; what does says so where nobody
+    /// can reach a model.
     pub fn act(&mut self, app: &mut App, action: TeachAction) {
         match action {
             TeachAction::Calibration => self.begin(app, Mode::Calibration),
             TeachAction::Exam => self.sit_exam(app, None),
-            TeachAction::Apprentice => app.missing("An apprentice session with Ai"),
-            TeachAction::Supervised => app.missing("A supervised session with Ai"),
+            TeachAction::Apprentice if app.models.is_none() => app.missing("An apprentice session with Ai"),
+            TeachAction::Supervised if app.models.is_none() => app.missing("A supervised session with Ai"),
+            TeachAction::Apprentice => self.begin(app, Mode::Apprentice),
+            TeachAction::Supervised => self.begin(app, Mode::Supervised),
             TeachAction::Trust => self.read_trust(),
         }
     }
@@ -288,6 +321,12 @@ impl Shootouts {
             log.trust = Some(next);
         }
         self.amend_log(move |log| log.trust = Some(next));
+        if self.teach.state.is_some() {
+            self.ask(Box::new(|t| {
+                let state = judging::trust_now(t);
+                super::then(move |s, _| s.teach.state = Some(state))
+            }));
+        }
         self.read_trust();
         self.read_progress(app);
     }
@@ -296,15 +335,16 @@ impl Shootouts {
     pub fn note_on_last(&mut self) {
         let Some(id) = self.teach.last_answered.clone() else { return };
         let shown = self.log.as_ref().and_then(|log| log.trials.iter().rev().find(|t| t.id == id)).cloned();
-        self.teach.note = Some(NoteOn { trial: id, shown, draft: String::new() });
+        self.teach.note =
+            Some(NoteOn { trial: id, question: None, ai_said: None, you_said: None, shown, draft: String::new() });
     }
 
     /// The note kept with its hand, or put away when there are no words in it.
     pub fn send_note(&mut self) {
-        let Some(NoteOn { trial, draft, .. }) = self.teach.note.take() else { return };
+        let Some(NoteOn { trial, draft, question, .. }) = self.teach.note.take() else { return };
         let text = neue_core::kotlin::trim(&draft).to_string();
         if !text.is_empty() {
-            let note = TrialNote { trial, text, at: (self.clock)(), question: None };
+            let note = TrialNote { trial, text, at: (self.clock)(), question };
             self.amend_log(move |log| log.notes.push(note));
         }
     }

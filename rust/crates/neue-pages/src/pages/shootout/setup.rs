@@ -159,9 +159,11 @@ impl Sheet<'_> {
         let s = self.s;
         let next = s.teach.progress.as_ref().filter(|_| teaching).and_then(|p| p.next());
         let style = if next.is_none() { PRIMARY } else { PLAIN };
-        let begin = self.act_unless("Begin a session", style, BEGIN, s.thinking, None);
+        let sitting = self.sitting();
+        let off = s.thinking || sitting.is_some();
+        let begin = self.act_unless("Begin a session", style, BEGIN, off, sitting.as_deref());
         let mut row = vec![self.row(8.0, std::iter::once(begin).chain(self.key(DeskAction::ShootoutStart)).collect())];
-        row.extend(next.map(|step| self.act_unless(&step.label, PRIMARY, NEXT, s.thinking, None)));
+        row.extend(next.map(|step| self.act_unless(&step.label, PRIMARY, NEXT, off, sitting.as_deref())));
         self.flush(self.flow_middle((12.0, 8.0), row))
     }
 
