@@ -54,9 +54,9 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
     let first = fs::read(home.join(DATABASE)).map_err(said)?;
 
     let kept = adopt::keep(&home, FROM, Duration::ZERO).map_err(|why| why.to_string())?;
-    let (place, decks) = (kept.place.clone(), kept.held.decks.len());
-    if kept.files != files {
-        return Err(format!("{files} files to keep, {} kept", kept.files));
+    let (place, decks) = (kept.copy.place.clone(), kept.copy.held.decks.len());
+    if kept.copy.files != files {
+        return Err(format!("{files} files to keep, {} kept", kept.copy.files));
     }
     drop(kept);
     let settled = fs::read(home.join(&place).join(DATABASE)).map_err(said)?;

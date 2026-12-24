@@ -46,6 +46,12 @@ A store Kotlin gains is kept without anybody asking, and a test fails for one th
 time it was changed, by which sync tells the newer. Cut off half way, it is only done again. `--move-check` tries both on a copy
 ([the steps](../rust/R8.md#trying-it-on-kais-own-computer)).
 
+Each file's SHA-256 is kept in `sums.txt` beside the copy, and nothing is put back from a copy that no longer matches it. 1.2 GB in 10,100 files
+was kept in 2.5 seconds on a fast disk here; a slow one has not been tried. The operator's update waits 120 seconds for the new app.
+
+**When it is made.** `backups/taken-by.txt` lists the versions of this app that opened the folder. When `last-version.txt` names one that is
+not there, the Kotlin app was the last to use it, and everything is kept again.
+
 **Sync goes back with it.** `sync/state.json` is put back with the decks it speaks of. Left at the newer one, the older decks would count as
 changes made here and be sent over the newer ones elsewhere.
 
@@ -66,5 +72,4 @@ scribbled on, and none is then taken for a file that was read.
   file's reader. R7.5 needs them.
 - **Keys on Android.** The Rust app reads Kotlin's file on a desk, and on Android asks the Keystore for the same key by its name. No device has
   shown that an app installed over the old one is given it.
-- **The second half of the first start**: the app calling `keep`, the note a person sees, and the way back offered in Settings
-  ([what is missing](../rust/R8.md#what-a-folder-must-pass)).
+- **The door itself**, and the start on Android ([what is missing](../rust/R8.md#what-a-folder-must-pass)).

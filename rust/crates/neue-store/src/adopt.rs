@@ -15,6 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use rusqlite::Connection;
 
@@ -29,6 +30,9 @@ const BESIDE: [&str; 2] = ["-journal", "-wal"];
 
 /// The files, inside the kept folder.
 const FILES: &str = "files";
+
+/// What each file of the kept copy came to, a line each, inside it: written last, and held against them before any is put back.
+pub(crate) const SUMS: &str = "sums.txt";
 
 /// What [`put_back`] took the place of, inside the data folder.
 const REPLACED: &str = "backups/replaced";
@@ -97,9 +101,18 @@ impl std::fmt::Display for Stops {
     }
 }
 
-/// The data as it was, kept.
+/// The data as it was, kept, and the folder held.
 #[derive(Debug)]
 pub struct Kept {
+    /// The copy.
+    pub copy: Copied,
+    /// The folder, held while this lives.
+    pub hold: Hold,
+}
+
+/// The kept copy.
+#[derive(Debug)]
+pub struct Copied {
     /// Where, inside the data folder.
     pub place: String,
     /// The version of the database that was found.
@@ -108,8 +121,6 @@ pub struct Kept {
     pub held: Snapshot,
     /// How many files were kept beside it.
     pub files: usize,
-    /// The folder, held while this lives.
-    pub hold: Hold,
 }
 
 /// Whether the disk, a quota or the file system's own limit had no room.
@@ -117,7 +128,8 @@ fn full(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::FileTooLarge)
 }
 
-/// `from` copied to `to`, its folder made, on the disk before this answers. It keeps the time it was last changed, by which sync
+/// `from` copied to `to`, its folder made. A database is on the disk before this answers; thousands of small files each waited
+/// for would take minutes, and one that a power cut takes is told by [`SUMS`]. The copy keeps the time it was last changed, by which sync
 /// tells the newer of two.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(folder) = to.parent() {
@@ -128,7 +140,7 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if let Ok(changed) = fs::metadata(from)?.modified() {
         written.set_modified(changed)?;
     }
-    written.sync_all()
+    if from.to_string_lossy().contains(DATABASE) { written.sync_all() } else { Ok(()) }
 }
 
 /// Whether two files hold the same.
@@ -194,15 +206,22 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 ///
 /// [`Stops`], with the data as it was.
 pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
-    if neue_profile::is_kotlins_folder(folder).map_err(|why| Stops::Io(why.to_string()))? {
-        return Err(Stops::NotYet);
-    }
-    let said = |error: io::Error| Stops::Io(error.to_string());
-    let database = folder.join(DATABASE);
-    if !database.try_exists().map_err(said)? {
+    let hold = held(folder, wait)?;
+    keep_held(folder, from).map(|copy| Kept { copy, hold })
+}
+
+/// `folder` held, when it is not the Kotlin app's own and has a database.
+fn held(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
+    // Asked first, so that a folder with nothing in it gains no lock's file.
+    if !folder.join(DATABASE).try_exists().map_err(|error| Stops::Io(error.to_string()))? {
         return Err(Stops::Nothing);
     }
-    let hold = lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)?;
+    held_or_empty(folder, wait)
+}
+
+/// [`keep`] for whoever holds the folder already: a second hold let go of would let go of the first on Linux and the Mac.
+pub(crate) fn keep_held(folder: &Path, from: &str) -> Result<Copied, Stops> {
+    let said = |error: io::Error| Stops::Io(error.to_string());
     if !plain(from) {
         return Err(Stops::Io("the version that wrote the data has no plain name".to_string()));
     }
@@ -221,21 +240,37 @@ pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
                 && same_files(&there.join(FILES), &part.join(FILES)).unwrap_or(false)
             {
                 fs::remove_dir_all(&part).map_err(said)?;
-                return Ok((place, version, everything, files));
+                return Ok(Copied { place, version, held: everything, files });
             }
             place = format!("{KEPT}{from}-{next}");
             next += 1;
         }
+        sum_up(&part).map_err(said)?;
         fs::rename(&part, folder.join(&place)).map_err(said)?;
-        Ok((place, version, everything, files))
+        Ok(Copied { place, version, held: everything, files })
     });
-    match made {
-        Ok((place, version, everything, files)) => Ok(Kept { place, version, held: everything, files, hold }),
-        Err(why) => {
-            let _ = fs::remove_dir_all(&part);
-            Err(why)
+    made.inspect_err(|_| {
+        let _ = fs::remove_dir_all(&part);
+    })
+}
+
+/// What the files of the kept copy at `kept` come to now, a line each.
+fn sums(kept: &Path) -> io::Result<String> {
+    let mut out = format!("{}  {DATABASE}\n", sha256::hex(&fs::read(kept.join(DATABASE))?));
+    if kept.join(FILES).exists() {
+        for file in files_in(&kept.join(FILES))? {
+            let sum = sha256::hex(&fs::read(kept.join(FILES).join(&file))?);
+            out.push_str(&format!("{sum}  {FILES}/{}\n", file.to_string_lossy().replace('\\', "/")));
         }
     }
+    Ok(out)
+}
+
+/// [`SUMS`] written, and on the disk.
+fn sum_up(kept: &Path) -> io::Result<()> {
+    let file = kept.join(SUMS);
+    fs::write(&file, sums(kept)?)?;
+    fs::File::options().write(true).open(file)?.sync_all()
 }
 
 /// Whether `name` is a version's: letters, digits, points and dashes, and no way out of the folder.
@@ -305,15 +340,29 @@ pub struct Back {
 ///
 /// [`Stops`]. [`Stops::Nothing`] and [`Stops::Damaged`] are of the kept copy, and nothing was changed then.
 pub fn put_back(folder: &Path, place: &str, wait: Duration) -> Result<Back, Stops> {
+    let _hold = held_or_empty(folder, wait)?;
+    put_back_held(folder, place)
+}
+
+/// [`held`] for a folder whose database may be gone: that is when somebody wants it back.
+fn held_or_empty(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
     if neue_profile::is_kotlins_folder(folder).map_err(|why| Stops::Io(why.to_string()))? {
         return Err(Stops::NotYet);
     }
+    let said = |error: io::Error| Stops::Io(error.to_string());
+    lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)
+}
+
+/// [`put_back`] for whoever holds the folder already.
+pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     let said = |error: io::Error| Stops::Io(error.to_string());
     let kept = folder.join(place);
     if !place.strip_prefix(KEPT).is_some_and(plain) || !kept.join(DATABASE).try_exists().map_err(said)? {
         return Err(Stops::Nothing);
     }
-    let _hold = lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)?;
+    if fs::read_to_string(kept.join(SUMS)).ok() != Some(sums(&kept).map_err(said)?) {
+        return Err(Stops::Damaged("the kept copy is not as it was made".to_string()));
+    }
     read(&kept.join(DATABASE))?;
 
     let files = if kept.join(FILES).exists() { files_in(&kept.join(FILES)).map_err(said)? } else { Vec::new() };
@@ -358,18 +407,21 @@ pub fn put_back(folder: &Path, place: &str, wait: Duration) -> Result<Back, Stop
         }
         aside = Some(name);
     }
-    for (from, to) in &puts {
-        let new = beside(to, ".putting");
-        all(&[(from.clone(), new.clone())]).inspect_err(|_| {
-            let _ = fs::remove_file(&new);
-        })?;
+    // All of it is on the disk before the first takes its place, so a full disk is met with nothing changed.
+    let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
+    all(&new).inspect_err(|_| {
+        for (_, new) in &new {
+            let _ = fs::remove_file(new);
+        }
+    })?;
+    for (_, to) in &puts {
         if *to == database {
             // A log left beside another database is read into it, so it goes first. It is among what was set aside.
             for path in lies_beside.iter().filter(|path| path.exists()) {
                 fs::remove_file(path).map_err(said)?;
             }
         }
-        fs::rename(&new, to).map_err(said)?;
+        fs::rename(beside(to, ".putting"), to).map_err(said)?;
     }
     let since = files_in(folder).map_err(said)?.iter().filter(|file| files.binary_search(file).is_err()).count();
     Ok(Back { put: puts.len(), aside, since })
