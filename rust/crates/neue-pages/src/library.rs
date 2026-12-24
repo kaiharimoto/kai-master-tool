@@ -435,8 +435,8 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, what Ai learned about it by the one list
-/// (`DeckLearning`), its guide with it, and that guide on the person's site. The goldfish's and the Mapper's join with their pages.
+/// Everything kept for a deck deleted with it: its Shootout's hands, its versions, and all that Ai learned of it, from the one
+/// list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     crate::site::forget_deck(app, id);

@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"13528f0f3bd5bd54fccee4b5a561fcfc7a0f8546","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"1b7ec90732317beb25292186c679f94ab9cca945","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -256,7 +256,7 @@
 "panes":{"file":"panes.json","kotlin":"com.kaiharimoto.mastertool.core.layout: EdgeReveal (next, onTap; Revealed), PaneBudget (solve, phone, tall, modules; Holds), FormFactor, ScreenOrientation","cases":27,"sha256":"d01b6d6ce9b1501d494de5b0f25725197c07b69c9b959965409dfbdd5e7f3382"},
 "pdf":{"file":"pdf.json","kotlin":"com.kaiharimoto.mastertool.core.pdf.TrueType, PdfDocument","cases":42,"sha256":"1c6722b98d0fecad01f019410cc6d87e7189892c37a0e2b87740f831b03f6865"},
 "phone-deck":{"file":"phone-deck.json","kotlin":"com.kaiharimoto.mastertool.core.layout: PhoneCardSize (columns, poolColumns, pinch), PhoneDeck (gapRoom, sectionTop, reflow, dock)","cases":52,"sha256":"b13e91634ad5f04bcec376f9b38888ae296801343f63d4b67cd8522b00c4a9bb"},
-"player-pages":{"file":"player-pages.json","kotlin":"com.kaiharimoto.mastertool.core.remote.PlayerPages","cases":2,"sha256":"7cb7046396139ce9d001b763d6059bda882d625c5d526af88112cfecb840d429"},
+"player-pages":{"file":"player-pages.json","kotlin":"com.kaiharimoto.mastertool.core.remote.PlayerPages","cases":2,"sha256":"8e3175364b907e567cd7bd437b7e87d9c5d73d91893c315ef0e5912fd04bc138"},
 "pool-dock":{"file":"pool-dock.json","kotlin":"com.kaiharimoto.mastertool.core.layout.PoolDock (height, nearest, whileTyping, afterTyping, deckHeight), DockMetrics, PoolStop","cases":51,"sha256":"f6db436abbd3df7d80d79fe9616cb4303ebcb754eae0fd15f1baedc8d81dd083"},
 "pool-sync":{"file":"pool-sync.json","kotlin":"com.kaiharimoto.mastertool.core.data.PoolSync: PoolFreshness (isCurrent, compare, parseUtc), PoolProgress (fraction, words, expected and its constants), Sizes (grouped, megabytes, disk), PoolRecord.KEY, CardRepository.DEFAULT_MAX_AGE_MS","cases":366,"sha256":"c46181c91c1a65819a025f407b01a95d36368c37665aa0c4944545fb63477074"},
 "prep-day":{"file":"prep-day.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":540,"sha256":"b55ce39e614229d01a8e9f447c0ed5923cc360b89eeaa3f4f2fc777d3843508a"},

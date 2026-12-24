@@ -9,7 +9,8 @@
   `Waits` (asked again at each tick: long work goes through `work.rs`, whose waker ticks the window).
 - **For the panel** (R7.8b): put the conversation in `Host::talk` (`session`, `run_connection`, `own_loop`), show
   `Host::asking()`, answer with `Host::say`; `talk.working`, `tool`, `found`, `activity`, `compact`, `renamed`,
-  `guide_filled` and `report` are what the tools tell it; `guide_start`, `served` and `desk_writes` are what it tells them. So `Told::Asks` is made by whoever joins the run to the panel, from `Host::asking()`: `neue-ai`'s `Talk` has none.
+  `guide_filled`, `report` and `stop` (a line played out was stopped at the table) are what the tools tell it; `guide_start`, `served` and `desk_writes` are what it tells them. So `Told::Asks` is made by whoever joins the run to the panel, from `Host::asking()`: `neue-ai`'s `Talk` has none.
+- **Also the panel's**: call the World's `desk.turn_end` when a run ends, and close Ai's setup screen when the page changes.
 - **To add a group**: a file with `impl Group`, one line in `Host::make`, its names out of `NOT_YET` (`tests/tools_law.rs`), its
   Kotlin files in `neue-lanes/tests/tools_pins.rs`, and its scenes: a `…ToolScenes.kt` beside `DeckToolScenes.kt`, a test in
   `ToolsFixtureTest.kt`, `held("…")` in `tests/tools.rs`. What runs a model is given by `Host::join`, which goes first.
@@ -24,7 +25,7 @@
 | Group | State |
 | --- | --- |
 | The policy | done |
-| Decks, cards, the app, proposals (`AiDeckTools`) | done, but `run_instrument` (with the World) |
+| Decks, cards, the app, proposals (`AiDeckTools`) | done |
 | Webs and siding (`AiWebs`) | done |
 | Memory, skills, sessions, recall, the guide (`AiMemoryTools`), `context_status`, `compact` | done |
 | Numbers, plans and faces, the web, rulings, banlists (`AiHarness`, `AiBanlist`) | done, but `delegate`, `consult` and `watch_video`, which run a model |
@@ -33,12 +34,22 @@
 | Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
 | The Mapper | needs its page (R7.5): not a holder of it is here |
 | Effects, the goldfish, training | need the Effects app and the Mapper's page |
-| The duel | next |
-| Present | needs `core/present` merged |
-| The World and its apps | needs R7.6b |
-| The brain, code, sleep, learning, courses, seminars, usage, crews, schedules, a word to Claude, videos | |
+| The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
+| Present | needs its page: no holder of it is here |
+| The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
+| What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
+| The brain (`tools/brains.rs`, `tools/measure.rs`) | done; on the desk `brain_check` is a task of the conversation's crew, and here it runs by itself until the crews come (R6.7d) |
+| A course's own record (`tools/courses.rs`), seminars, what the runs used, the roles, the code listed (`tools/roles.rs`) | done |
+| What is read in the browser, and the pictures kept of a page (`browser_*`, `course_page_save`, `course_frames`, `course_pictures`) | with the browser (R6.7e) |
+| Starting agents, a schedule, a swarm proposed (`agent_*`, `schedule_run`, `profile_propose`) | with the crews (R6.7d) |
+| A word to Claude (`tell_claude`) | with the operator (R6.8b) |
+| Code proposed, run, admitted, applied (`code_*` but the list) | needs a critic, which is a model |
+| `delegate`, `consult`, `watch_video` | run a model: whoever joins the run to the panel adds them by `Host::join` |
 
 **Decided**
+- A file of Ai's that is there and does not read is never written over (`files::known`, `write`, `overwrite`; Kotlin's `FileUnread`):
+  `App::unread` keeps which. A tool that makes a file of what it read uses `write`; one that writes it whole, `overwrite`.
+- `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
   `Operator` caller cannot be made without one.
 - `show_in_pool` keeps its facets with the search they came with (`BuilderState::pool_filter`): another search typed lets them go,
@@ -48,9 +59,20 @@
   name on their page, which is how the site writes that address.
 - What `:core` has and no lane asks is beside the tool that reads it, pinned whole (`tools/odds.rs`, `tools/past.rs`,
   `tournaments.rs`), and held by the calls.
+- Once a crew's task read outside the app, what can neither wait for a Keep nor be taken back is refused it (`ReviewTargets`, from the
+  lead's branch); `reader_guide` leaves what it wrote for the review (`BookWrite`).
 - `library::delete` now takes everything Ai learned with a deck, by the button too, from `DeckLearning`'s one list.
 
+- `duel_combo` answers a `seat`, as Kotlin's code does, though the catalogue's schema refuses one: the branch is never reached.
+- Questions Ai puts at the table always hide its hidden cards, and the first World call after the app opens reads the worlds at once;
+  Kotlin does neither the first time (below).
+
 **Faults in Kotlin found on the way**
+- `ask_user` in a duel's conversation hides Ai's hidden cards only once the table has been given the pool (the Duel page or a table
+  tool does so): before that, a question that names one shows it to the person.
+- `session_search` with a blank `query` ends in a `NullPointerException`, said to Ai as such.
+- The first World tool after the app opens is asked before the worlds are read: "No world is open", though one is.
+- `duel_combo` reads a `seat` that its schema refuses.
 - `Webs.remove` and `Webs.delete` delete decks without forgetting what Ai learned of them, as `delete_deck` does.
 - `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
   another order each time (`side_coverage`, the Siding page).
@@ -60,11 +82,23 @@
 - `BanlistPlan.stale` says a region's empty list is always due, so an app with none asks Yugipedia again at every check.
 - `shootout_rubric` reaches the rubric by `ai/../shootout/…`, which Linux and macOS cannot follow until there is an `ai` folder:
   before Ai has kept anything the rubric reads as empty and writing it fails.
+- A ruling's position is never played: `AiBrainTools.measure` gives it to `LineReach.run`, which refuses whatever is not a line, so
+  no ruling can be checked by the engine as W.2b means it to be (`LineReach.kt`, its first `if`).
+- `brain_check` on a decision reads the replays with the Duel page's catalogue, which has no names until that page or a tool of the
+  table has given it the pool: before then an entry that names a card finds "0 moments".
+- A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**Left for others**: Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
+**Left for others**: the Mapper's whole library file (R7.5; `tools/measure.rs` reads the few fields a line is looked up by); waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,053 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Real names in the fixtures**: only what the app's own words say (`hand_odds`' refusal gives two printed cards as its example).
+
+**Small mistakes planted** (`tools/mistakes`, over the groups' own tests): 8,626 in 35 files before the World, 132 of which do not
+compile. 7,248 of 8,494 are caught; 865 change nothing any scene sees and 381 are never reached. What is left is mostly words
+for an error of the disk's, limits one off, defaults the schema fills, and places that answer the same. Over the World's file: 343 of 400.
+
+**Ran**: `ToolsFixtureTest` (17 groups, 2,628 calls) and the port over it; `tools_law` (12), `tools_crews` (21), `tools_pins`;
+`player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.

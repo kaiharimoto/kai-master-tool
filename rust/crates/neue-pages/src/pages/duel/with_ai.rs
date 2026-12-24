@@ -1,0 +1,209 @@
+//! What Ai has at the table: the watches it left (`DuelAiWatch`), the deck it named as the other seat's (`SearchSeat.opponent`),
+//! a deck's combos, and its lines played out a step at a time (`DuelCombos.playOut`). Waking it for what a watch saw, and the
+//! person's moves waiting on its answer, come with Ai at the table (R7.8).
+
+use neue_core::duel::Thrown;
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::ai::combos::{self, ComboBook, Playing};
+use neue_core::duel::ai::duel_triggers::{self, Watch};
+use neue_core::duel::net::duel_host;
+use neue_core::duel::search::search_version::SearchVersion;
+use neue_core::duel::search::worlds::Prior;
+
+use super::duels::{Acting, Duels};
+use super::reviews::{field_of, prior_of, version_in_use};
+use super::store::Kept;
+use crate::shell::App;
+
+/// `SearchSeat.Opponent`: the deck Ai named as the other seat's, for the duel it was named in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Opponent {
+    pub duel: String,
+    pub name: String,
+    pub main: Vec<i32>,
+}
+
+/// What Ai has at the table.
+#[derive(Default)]
+pub struct WithAi {
+    /// Its private plan for what it would answer: never in the log, the record or the network.
+    watches: Vec<Watch>,
+    /// The last watch's id.
+    left: i32,
+    pub(crate) opponent: Option<Opponent>,
+    /// A line is being played out, a step at a time.
+    pub playing: bool,
+    /// The person asked that to stop.
+    pub stop: bool,
+}
+
+impl WithAi {
+    /// A new duel: its watches go with the last one (`forgetTriggers`).
+    pub(super) fn forget(&mut self) {
+        self.watches = Vec::new();
+    }
+}
+
+/// A line on its way: checked whole, then played a step at a time.
+pub(crate) struct Line {
+    steps: Vec<(String, Vec<DuelAction>)>,
+    seat: i32,
+    /// Whose eyes read back what each step did.
+    viewer: Option<i32>,
+    /// How many are played, and what each did.
+    pub done: usize,
+    said: Vec<String>,
+}
+
+/// `PlayReport`: what came of a line.
+pub(crate) struct Played {
+    pub text: String,
+    pub done: usize,
+}
+
+impl Line {
+    fn report(&self, head: String) -> Played {
+        let lines: Vec<String> = std::iter::once(head).chain(self.said.iter().cloned()).collect();
+        Played { text: lines.join("\n"), done: self.done }
+    }
+}
+
+impl Duels {
+    // ---- its watches -------------------------------------------------------------------------------------------------
+
+    /// `watch(w)`: kept under the next id.
+    pub(crate) fn leave_watch(&mut self, w: Watch) -> Watch {
+        self.ai.left += 1;
+        let kept = Watch { id: self.ai.left, ..w };
+        self.ai.watches.push(kept.clone());
+        kept
+    }
+
+    /// `unwatch(id)`: that one, or all; how many went.
+    pub(crate) fn unwatch(&mut self, id: Option<i32>) -> usize {
+        let before = self.ai.watches.len();
+        self.ai.watches.retain(|w| id.is_some_and(|id| w.id != id));
+        before - self.ai.watches.len()
+    }
+
+    /// `liveWatches()`: a turn's watch is gone with its turn.
+    pub(crate) fn live_watches(&mut self) -> Vec<Watch> {
+        let Some(turn) = self.game.as_ref().map(|g| g.state.turn) else { return Vec::new() };
+        self.ai.watches = duel_triggers::alive(&self.ai.watches, turn);
+        self.ai.watches.clone()
+    }
+
+    /// Every watch, those of a turn gone by among them.
+    pub(crate) fn watch_count(&self) -> usize {
+        self.ai.watches.len()
+    }
+
+    // ---- what it guesses from -----------------------------------------------------------------------------------------
+
+    /// `SearchSeat.opponent`, while it is this duel's and has a list.
+    pub(super) fn named(&self) -> Option<&Opponent> {
+        let duel = &self.game.as_ref()?.header.id;
+        self.ai.opponent.as_ref().filter(|o| o.duel == *duel && !o.main.is_empty())
+    }
+
+    /// `SearchSeat.prior(g, seat, knows)`: the other seat's list where the seat may see everything, else the deck Ai named for
+    /// this duel, else the field's hand traps as last read; and the name of the deck it named, when that is what it is.
+    pub(crate) fn guess(&self, app: &App, seat: i32, full: bool) -> (Prior, Option<String>) {
+        let decklist = |main: Vec<i32>| Prior::Decklist { main, extra: Vec::new() };
+        let Some(g) = &self.game else { return (Prior::Blank, None) };
+        let other = usize::try_from(1 - seat).ok().and_then(|i| g.header.seats.get(i));
+        if let Some(other) = other.filter(|s| full && !s.main.is_empty()) {
+            return (decklist(other.main.clone()), None);
+        }
+        if let Some(named) = self.named() {
+            return (decklist(named.main.clone()), Some(named.name.clone()));
+        }
+        (prior_of(field_of(app).map(|(cards, _)| cards).unwrap_or_default()), None)
+    }
+
+    // ---- combos ------------------------------------------------------------------------------------------------------
+
+    /// `combos(deckId)`: a deck's; none for a file that does not read, which is never written over.
+    pub(crate) fn combos(&self, deck: &str) -> Result<ComboBook, String> {
+        match self.store.read(&combos::path(deck), |text| Some(ComboBook::decode(text))) {
+            Kept::Read(book) => Ok(book),
+            Kept::None => Ok(ComboBook::default()),
+            Kept::Unread => Err("This deck's combos could not be read from the disk just now. Try again.".into()),
+        }
+    }
+
+    /// `saveCombos(deckId, book)`.
+    pub(crate) fn save_combos(&self, deck: &str, book: &ComboBook) -> Result<(), String> {
+        self.store.write(&combos::path(deck), &book.encode())
+    }
+
+    // ---- its moves ---------------------------------------------------------------------------------------------------
+
+    /// `does` with every move in it Ai's own (`aiActing`): never the person's next one put where they chose to insert it.
+    pub(crate) fn as_ai<R>(&mut self, peek: bool, does: impl FnOnce(&mut Self) -> R) -> R {
+        let past = self.insert_after.take();
+        let was = self.acting.replace(if peek { Acting::Peek } else { Acting::Hand });
+        let done = does(self);
+        self.acting = was;
+        self.insert_after = past;
+        done
+    }
+
+    /// `playOut(steps, seat, …, guard = true)` up to its first step: the line checked whole, or why nothing is played.
+    pub(crate) fn line(
+        &self,
+        app: &App,
+        steps: &[String],
+        seat: i32,
+        viewer: Option<i32>,
+    ) -> Result<Result<Line, String>, Thrown> {
+        let Some(g) = &self.game else { return Ok(Err("There is no duel on the table.".into())) };
+        if self.replay.is_some() {
+            return Ok(Err("A replay is open on the table; close it first.".into()));
+        }
+        let pool = self.pool(app);
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None };
+        let plan = combos::plan(&g.state, seat, steps, with)?;
+        if let Some(why) = plan.problem {
+            return Ok(Err(format!("Nothing was played. {why}")));
+        }
+        let plan = combos::redacted(&g.state, seat, &plan, &pool)?;
+        if let Some(why) = combos::reach(&g.state, seat, &plan)? {
+            let words = "a player does not do that to a card they cannot see.";
+            return Ok(Err(format!("Nothing was played. {why}: {words}")));
+        }
+        Ok(Ok(Line { steps: plan.steps, seat, viewer, done: 0, said: Vec::new() }))
+    }
+
+    /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
+    pub(crate) fn line_on(&mut self, app: &App, line: &mut Line) -> Result<Option<Played>, Thrown> {
+        let (of, done) = (line.steps.len(), line.done);
+        let Some((text, actions)) = line.steps.get(done).cloned() else {
+            return Ok(Some(line.report(format!("Played all {of} steps:"))));
+        };
+        if self.ai.stop {
+            return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
+        }
+        let before = self.game.as_ref().map_or(0, |g| g.cursor);
+        if !self.as_ai(false, |d| d.act(app, &actions, Some(line.seat))) {
+            let why = self.problem.clone().unwrap_or_else(|| "refused".into());
+            return Ok(Some(line.report(format!(
+                "Played {done} of {of}; \u{201c}{text}\u{201d} no longer fits the table: {why}. What was played:"
+            ))));
+        }
+        line.done += 1;
+        let did: Vec<String> = match &self.game {
+            Some(g) => duel_host::lines(g, before, line.viewer, &self.pool(app))?.into_iter().map(|l| l.text).collect(),
+            None => vec!["sent to the host".into()],
+        };
+        let did = Some(did.join("; ")).filter(|d| !neue_core::kotlin::is_blank(d));
+        let did = did.unwrap_or_else(|| "no change on the table".into());
+        line.said.push(format!("{}. {text} \u{2192} {did}", line.done));
+        Ok((line.done == of).then(|| line.report(format!("Played all {of} steps:"))))
+    }
+
+    /// The search in use (`Ladders.inUse`).
+    pub(crate) fn version(&self) -> SearchVersion {
+        version_in_use(&self.store)
+    }
+}

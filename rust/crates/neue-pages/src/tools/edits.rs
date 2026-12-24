@@ -110,7 +110,9 @@ fn show_in_pool(app: &mut App, i: &Object) -> Answer {
         return Answer::ok("The pool shows every card.", "Cleared the pool's search");
     }
     let query = tool_spec::string(i, "query");
-    let filter = CardFilter { sort: neue_core::search::card_filter::CardSort::Relevance, ..filter_of(&app.builder, i) };
+    // The list on show and the order it is in are the person's; the rules in force are asked for as the pool is searched.
+    let now = app.builder.filter.clone();
+    let filter = CardFilter { only_ids: now.only_ids.clone(), sort: now.sort, ..filter_of(&app.builder, i) };
     app.builder.query = query.unwrap_or_default().to_string();
     app.builder.set_filter(filter);
     let of = query.map(|q| format!(" for \u{201c}{q}\u{201d}")).unwrap_or_default();
@@ -572,7 +574,8 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         to_print: Some(print(cards, &a.deck)),
         ..p.clone()
     };
-    if let Err(why) = keep_proposal(app, &applied) {
+    let kept = keep_proposal(app, &applied);
+    if let Err(why) = files::or_say(app, &proposals::path(&p.deck_id), kept) {
         return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };

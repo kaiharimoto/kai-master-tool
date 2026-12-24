@@ -21,13 +21,15 @@ use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
+use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 
-use super::crews::{Agent, Before, Read, Waits, Wrote};
+use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step};
 use crate::prep::Prep;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
+use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 const SWARM: &str = "swarm-";
@@ -71,12 +73,26 @@ pub(super) struct Judged {
     before: Before,
     /// The conversation whose crew's root it is a write of.
     root: Option<String>,
+    /// Whether it runs under a crew's profile.
+    profiled: bool,
+    /// The guide's book as `reader_guide` read and left it, when that is reviewed.
+    pub book: Option<BookWrite>,
 }
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
         let input = call.input.clone();
-        Judged { call, caller, input, shown: false, needs: None, before: Vec::new(), root: None }
+        Judged {
+            call,
+            caller,
+            input,
+            shown: false,
+            needs: None,
+            before: Vec::new(),
+            root: None,
+            profiled: false,
+            book: None,
+        }
     }
 
     /// An agent of a crew that is no study.
@@ -116,12 +132,17 @@ impl Host {
                 self.permit(app, j, spec)
             }
             At::Allowed => {
-                // Asked again: a read that came in while the person was asked counts.
-                if let Some(why) = self.outside_refusal(j, &name) {
+                // Asked again as the tool is about to run: what was read meanwhile counts.
+                if let Some(why) = self.after_outside(app, j) {
                     return no(why);
                 }
                 if let Some(needs) = &j.needs {
                     j.before = self.crews.snapshot(app, &spec.name, needs);
+                    let deck = match &needs[..] {
+                        [only] if name == "reader_guide" => only.strip_prefix("deck:"),
+                        _ => None,
+                    };
+                    j.book = deck.map(|deck| BookWrite { deck: deck.into(), before: None, after: None });
                 }
                 Next::Step(self.dispatched(app, j))
             }
@@ -195,8 +216,7 @@ impl Host {
             && writes(spec, &j.input)
         {
             let claimed = self.claim_needs(app, &spec.name, &j.input);
-            let needs = review_targets::resources(&spec.name, &j.input, claimed);
-            j.needs = Some(needs).filter(|needs| !needs.is_empty());
+            j.needs = Some(review_targets::resources(&spec.name, &j.input, claimed)).filter(|needs| !needs.is_empty());
         }
         j.root = Some(id);
     }
@@ -266,7 +286,7 @@ impl Host {
     }
 
     /// `dispatch`: what the person allowed of it, by tier, under the profile of the crew it runs in.
-    fn permit(&mut self, app: &mut App, j: &Judged, spec: &ToolSpec) -> Next {
+    fn permit(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
         let (name, input) = (spec.name.as_str(), &j.input);
         let studying = j.caller.study.is_some();
         let prefs = app.settings().ai.clone();
@@ -298,7 +318,9 @@ impl Host {
         if let Some(why) = profile.as_ref().and_then(|p| self.outside_profile(app, j, spec, p)) {
             return no(why);
         }
-        if let Some(why) = self.outside_refusal(j, name) {
+        // What can neither wait for a Keep nor be taken back is refused once this task has read outside the app.
+        j.profiled = profile.is_some();
+        if let Some(why) = self.after_outside(app, j) {
             return no(why);
         }
         if policy == OFF {
@@ -326,21 +348,18 @@ impl Host {
         Next::Ask(Asked::Confirm { title, detail, action: name.to_string() })
     }
 
-    /// `outsideRefusal`: what can neither wait for a Keep nor be taken back is refused once this task has read outside the app.
-    fn outside_refusal(&self, j: &Judged, name: &str) -> Option<String> {
-        if !review_targets::NOT_AFTER_OUTSIDE.contains(&name) || run_profile::PROOF_TOOLS.contains(&name) {
+    /// `outsideRefusal`: why a task of a crew under a profile that read from outside the app may not do this at all.
+    fn after_outside(&self, app: &App, j: &Judged) -> Option<String> {
+        let name = j.call.name.as_str();
+        if !j.profiled || !review_targets::NOT_AFTER_OUTSIDE.contains(&name) {
             return None;
         }
-        let (crew, task) = match &j.caller.agent {
-            Some(agent) => (agent.crew.clone(), agent.task.as_str()),
-            None => (self.talk.session.as_ref()?.id.clone(), crew_log::ROOT),
+        let outside = match (&j.caller.agent, &self.talk.session) {
+            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
+            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
+            (None, None) => return None,
         };
-        // A study run for no crew is under no profile, whatever the panel's conversation is.
-        if j.caller.agent.is_none() && j.caller.study.is_some() {
-            return None;
-        }
-        self.crews.profile_of(&crew)?;
-        review_targets::outside_refusal(name, &self.crews.outside_of(&crew, task))
+        review_targets::outside_refusal(name, &outside)
     }
 
     /// What a crew's profile refuses whatever its tiers say.
@@ -390,7 +409,7 @@ impl Host {
         if let Some(agent) = j.agent() {
             read.iter().chain(&knowledge).for_each(|read| self.crews.read(&agent.crew, &agent.task, read));
             if !j.before.is_empty() {
-                self.crews.wrote(app, Wrote::Agent(agent), name, &answer.summary, &j.before);
+                self.crews.wrote(app, Wrote::Agent(agent), name, &answer.summary, &j.before, j.book.as_ref());
             }
         } else if let Some(root) = &j.root {
             // What Claude's own call reads goes to Claude, never into the panel's conversation.
@@ -398,7 +417,7 @@ impl Host {
                 read.iter().chain(&knowledge).for_each(|read| self.crews.read(root, crew_log::ROOT, read));
             }
             if !j.before.is_empty() {
-                self.crews.wrote(app, Wrote::Root(root), name, &answer.summary, &j.before);
+                self.crews.wrote(app, Wrote::Root(root), name, &answer.summary, &j.before, j.book.as_ref());
             }
         }
     }
@@ -413,8 +432,8 @@ impl Host {
             return Some(vec![format!("{kind}:{}", scope.id)]);
         }
         let web = web_in_view(app);
-        // No world is open here yet (R7.6b).
-        claim_scope::needed(name, input, self.claim_deck(app, name).as_deref(), web.as_deref(), None)
+        let world = app.held::<Worlds>().and_then(|w| Some(w.open.as_ref()?.id.clone()));
+        claim_scope::needed(name, input, self.claim_deck(app, name).as_deref(), web.as_deref(), world.as_deref())
     }
 
     /// `claimDeck`: the deck a call is about: the one a run writes the guide of, for the tools that write it.
@@ -546,10 +565,12 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
             let slide = tool_spec::element(input, "slide").map(neue_core::json::to_text).unwrap_or_default();
             format!("Looking at slide {}", slide.trim_matches('"'))
         }
-        // A tool's name is small ASCII letters.
+        // A sentence's first letter, as Kotlin makes it (`replaceFirstChar(Char::titlecase)`).
         name => {
-            let (first, rest) = name.split_at_checked(1).unwrap_or(("", name));
-            format!("{}{}", kotlin::uppercase(first), rest.replace('_', " "))
+            let said = name.replace('_', " ");
+            let mut letters = said.chars();
+            let first = letters.next().map(|c| kotlin::uppercase(c.encode_utf8(&mut [0; 4]))).unwrap_or_default();
+            first + letters.as_str()
         }
     }
 }
@@ -585,11 +606,14 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
                 "The web's copy of the deck is deleted with it.".into(),
             )
         }
-        // Its title is the world's to know, and no world is open here yet (R7.6b).
-        "world_app" => (
-            format!("Delete the app \u{201c}{}\u{201d}?", kotlin::lowercase(given(input, "slug").unwrap_or_default())),
-            format!("Its code, its earlier versions and everything kept in it go. {gone}"),
-        ),
+        "world_app" => {
+            let slug = kotlin::lowercase(given(input, "slug").unwrap_or_default());
+            let made = app.held::<Worlds>().and_then(|w| w.desk.apps.iter().find(|m| m.slug == slug));
+            (
+                format!("Delete the app \u{201c}{}\u{201d}?", made.map_or(slug, AppManifest::title)),
+                format!("Its code, its earlier versions and everything kept in it go. {gone}"),
+            )
+        }
         name => (format!("{name}?"), spec.description.clone()),
     })
 }

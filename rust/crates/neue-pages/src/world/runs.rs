@@ -20,7 +20,7 @@ use neue_script::{Ears, Host, Limits, Script, python};
 use super::files::WorldFiles;
 use super::{LineKind, NO_WORLD, Worlds, event};
 use crate::shell::App;
-use crate::work::{Asked, Came, Work};
+use crate::work::{Asked, Came, LetGo, Work};
 
 /// `Worlds.BOOT`: puts the helper's folder on Python's path, which `-I` leaves the script's own off, and runs the script.
 const BOOT: &str = r#"import os, runpy, sys
@@ -152,6 +152,16 @@ impl Worlds {
         if let Some(r) = &self.running {
             r.work.stop();
         }
+    }
+
+    /// The run under way, for whoever waits for it: it stops as this is let go of.
+    pub(crate) fn stopper(&self) -> Option<LetGo> {
+        self.running.as_ref().map(|r| r.work.let_go())
+    }
+
+    /// Whether the run `of` was given for is still under way.
+    pub(crate) fn runs_still(&self, of: &LetGo) -> bool {
+        self.running.as_ref().is_some_and(|r| r.work.gave(of))
     }
 
     /// `runBlocked`: why the person's Run cannot run now.
