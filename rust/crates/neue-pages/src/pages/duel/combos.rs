@@ -3,8 +3,14 @@
 //! a time, by the cards' names, so against any shuffle. A file of them this version cannot read is left alone, and that is
 //! said.
 
+use crate::effects::Effects;
+use crate::effects::asks;
+use neue_core::duel::effects::fx_asks::{COMBO, FxOffer, cost_words};
+use neue_core::duel::effects::fx_suggest;
+use neue_core::model::card::Card;
 use std::fmt::Write;
 
+use neue_core::deck::deck_dependents;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::ai::combo_recorder::{self, Reader};
@@ -30,7 +36,7 @@ const TITLE: &str = "Ai and combos";
 const NAME: &str = "duel:combo:name";
 const RECORD: &str = "duel:combo:record";
 const RUN: &str = "duel:combo:run:";
-const WRITE: &str = "duel:combo:write";
+const WRITE: &str = "duel:combo:write:";
 const DELETE: &str = "duel:combo:delete:";
 const DRAW: &str = "duel:combo:draw:";
 /// The setting that has the table draw, as its row and its switch are called.
@@ -289,6 +295,8 @@ struct Combos {
     /// The deck whose combos these are: the duel's, or with no duel the builder's; none for a deck that is not kept.
     deck: Option<String>,
     book: Kept<ComboBook>,
+    /// The deck's cards, which a combo names its own of.
+    cards: Vec<Card>,
     /// What the next one recorded is to be called.
     name: String,
     writing: Option<Writing>,
@@ -305,7 +313,23 @@ pub(super) fn open(app: &mut App, duels: &Duels) {
     let of_the_duel = duels.deck_of(duels.combo_seat(duels.game.as_ref()));
     let deck = of_the_duel.or_else(|| app.builder.deck_id.clone().filter(|_| duels.game.is_none()));
     let book = deck.as_ref().map_or(Kept::None, |deck| duels.combos_of(deck));
-    app.open_dialog(Combos { deck, book, name: String::new(), writing: None });
+    let cards = deck.as_ref().map(|deck| cards_of(app, deck)).unwrap_or_default();
+    app.open_dialog(Combos { deck, book, cards, name: String::new(), writing: None });
+}
+
+/// The cards of the deck `id`, each once.
+fn cards_of(app: &App, id: &str) -> Vec<Card> {
+    let open = app.builder.deck_id.as_deref() == Some(id);
+    let stored = || neue_store::decks::by_id(app.library.as_ref()?, id).ok()?.map(|kept| kept.entry.deck);
+    let deck = if open { Some(app.builder.deck.clone()) } else { stored() };
+    let Some(deck) = deck else { return Vec::new() };
+    let mut cards: Vec<Card> = Vec::new();
+    for card in deck.main.iter().chain(&deck.extra).filter_map(|id| app.builder.cards.by_id(*id)) {
+        if !cards.iter().any(|c| c.id == card.id) {
+            cards.push(card.clone());
+        }
+    }
+    cards
 }
 
 pub(super) fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
@@ -330,7 +354,15 @@ impl Combos {
         if let Kept::Read(book) = &self.book { &book.combos } else { &[] }
     }
 
-    fn row(kit: &Kit, app: &App, duels: &Duels, at: usize, combo: &Combo) -> Node {
+    /// What having a combo's cards written would take.
+    fn offer(&self, app: &App, combo: &Combo) -> Option<FxOffer> {
+        let Combo { name, needs, steps, .. } = combo.clone();
+        let used = fx_suggest::combo_cards(&deck_dependents::Combo { name, needs, steps }, &self.cards);
+        let what = format!("the cards of the combo \u{201c}{}\u{201d}", combo.name);
+        Some(app.held::<Effects>()?.offer(app, &used, &what, self.deck.as_deref()))
+    }
+
+    fn row(&self, kit: &Kit, app: &App, duels: &Duels, at: usize, combo: &Combo) -> Node {
         let seat = duels.combo_seat(duels.game.as_ref());
         let away = duels.game.as_ref().and_then(|g| {
             let away = combos::missing(&g.state, seat, &combo.needs, &duels.pool(app)).ok()?;
@@ -349,7 +381,20 @@ impl Combos {
         let mut row =
             vec![said.weighted(1.0, true), runs.pressing(Press::new(format!("{RUN}{at}")).unless(off, why.as_deref()))];
         if app.settings().ai.enabled {
-            row.push(kit.action("Write its cards", ActionStyle::default()).pressing(Press::new(WRITE)));
+            let offer = self.offer(app, combo);
+            let named = offer
+                .as_ref()
+                .is_some_and(|o| ![&o.write, &o.repair, &o.reused, &o.nothing].iter().all(|c| c.is_empty()));
+            let (why, cost) = match &offer {
+                Some(offer) if named => (asks::blocked(app, offer), cost_words(&offer.estimate())),
+                _ => (
+                    Some("No card of the deck is named in it".into()),
+                    "No card of the deck is named in this combo".into(),
+                ),
+            };
+            let press = Press::new(format!("{WRITE}{at}")).unless(why.is_some(), why.as_deref()).tip(&cost, None);
+            let style = ActionStyle { disabled: why.is_some(), ..ActionStyle::default() };
+            row.push(kit.action("Write its cards", style).pressing(press));
         }
         let deletes = kit.action("Delete", ActionStyle::default());
         row.push(deletes.pressing(Press::new(format!("{DELETE}{at}"))));
@@ -383,7 +428,7 @@ impl Combos {
                 "None kept for this deck yet. Play a line, then record it here \u{2014} it plays again against any shuffle.",
             )
         } else {
-            let rows = kept.iter().enumerate().map(|(at, combo)| Combos::row(kit, app, duels, at, combo));
+            let rows = kept.iter().enumerate().map(|(at, combo)| self.row(kit, app, duels, at, combo));
             vec![Node::column(0, Bias::START, rows.collect())]
         };
         parts.extend(duels.game.is_some().then(|| self.recording(kit)));
@@ -479,8 +524,11 @@ impl Dialog for Combos {
             self.writing = Some(Writing::new(NAME, &self.name, false));
         } else if name == RECORD {
             self.record(app);
-        } else if name == WRITE {
-            app.missing("Writing a card's effect");
+        } else if let Some(at) = name.strip_prefix(WRITE).and_then(|n| n.parse::<usize>().ok()) {
+            let offer = self.kept().get(at).and_then(|combo| self.offer(app, combo));
+            if offer.is_some_and(|offer| asks::go(app, &offer, COMBO)) {
+                return After::Closes;
+            }
         } else if let Some(way) = name.strip_prefix(DRAW) {
             let on = way == "on";
             app.update_settings(|s| s.duel.auto_draw = on);

@@ -126,6 +126,7 @@ internal class LiveLoungeAi(private val key: String, private val model: String) 
         val specs = MatchPrompt.tools(AiTools.offered(Int.MAX_VALUE).filter { it.name in LoungeTalk.TOOLS })
         val agent = AgentPlayer(backend(), system, specs, model, "", 4, 200_000, System::currentTimeMillis, session(system))
         return object : LoungeTalker {
+            override val spentInAsk: Long get() = 0L
             override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
                 val before = agent.session.turns.size
                 agent.onText = saying

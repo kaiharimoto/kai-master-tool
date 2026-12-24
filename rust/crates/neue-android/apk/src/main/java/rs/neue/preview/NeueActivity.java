@@ -340,6 +340,9 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (hearing != null) {
+            hearing.sight(true);
+        }
         // onStop let the screen sleep; whatever kept it on keeps it on again (MainActivity.onStart).
         if (staysOn) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -369,7 +372,7 @@ public final class NeueActivity extends GameActivity {
         super.onStop();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (hearing != null) {
-            hearing.away();
+            hearing.sight(false);
         }
     }
 

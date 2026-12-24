@@ -13,7 +13,7 @@ use neue_ai::crews::running::runs_as_cli;
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces, Tracing};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{self, AiSession};
+use neue_core::ai::chat::AiSession;
 use neue_core::ai::queued::Queued;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
@@ -76,9 +76,9 @@ impl Connect for Desk {
         Arc::new(move |session| talks.save(session))
     }
 
-    fn traces(&self, session: &str, connection: &AiConnection) -> Option<Box<dyn matches::Traces>> {
-        let (session, connection) = (session.to_string(), connection.clone());
-        Some(Box::new(Cues { traces: self.traces.clone(), session, connection, run: None }))
+    fn traces(&self, word: &str, session: &str, connection: &AiConnection) -> Option<Box<dyn matches::Traces>> {
+        let (word, session, connection) = (word.to_string(), session.to_string(), connection.clone());
+        Some(Box::new(Cues { traces: self.traces.clone(), word, session, connection, run: None }))
     }
 }
 
@@ -125,6 +125,7 @@ impl ModelBackend for Cannot {
 /// A seat's cues, each a run of its own.
 struct Cues {
     traces: Traces,
+    word: String,
     session: String,
     connection: AiConnection,
     run: Option<Tracing>,
@@ -132,7 +133,7 @@ struct Cues {
 
 impl matches::Traces for Cues {
     fn begins(&mut self) {
-        self.run = Some(self.traces.begin(chat::MODE_MATCH, &self.session, &self.connection));
+        self.run = Some(self.traces.begin(&self.word, &self.session, &self.connection));
     }
 
     fn hears(&mut self, event: &AgentEvent) {

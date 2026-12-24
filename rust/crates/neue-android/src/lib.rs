@@ -22,6 +22,11 @@
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
+/// Whether Skia may draw curved paths by tessellating them on the GPU. Never: on the emulator Ai's face went that way alone and
+/// none of it reached the screen, and on a surface of one sample a pixel the edges of a curve are steps. Without it a path is made
+/// as the words and the cards are, and looks as the desk draws it (`tests/paths.rs`).
+pub const TESSELLATES: bool = false;
+
 pub mod approvals;
 pub mod awake;
 pub mod buttons;

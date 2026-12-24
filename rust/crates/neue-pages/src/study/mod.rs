@@ -33,8 +33,10 @@ use neue_core::ai::course::page_snapshot;
 use neue_core::ai::course::study_chunks;
 use neue_core::ai::course::study_queue;
 use neue_core::ai::course::web_surface::WebSurface;
+use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::kotlin;
+use neue_store::decks;
 
 use engine::{BLANK, Engine, asks_elsewhere};
 pub use engine::{Given, Review, Reviews, Shown, Trouble};
@@ -56,12 +58,19 @@ use run::{NOT_SENT, REPLAY_WAIT, STOPPED};
 const AWAITING_LOGIN: &str = "Waiting for you to log in to the course, then Begin.";
 /// `CourseStudies.refusal`'s word to Codex, whose sandbox reads any file on this computer.
 const CODEX: &str = "A course is not studied over Codex: its sandbox can read files on this computer beyond the study's tools (the exam's held-out replays among them). Use another connection.";
+/// What a course waits with whose deck was deleted.
+const DECK_GONE: &str = "Its deck was deleted.";
 const NO_WAY: &str = "A course cannot be studied here yet.";
 
 /// What waits for the study's job to end (`afterJob`).
 enum After {
     Pause(String),
     Stop(String),
+    /// A deck, by its id, is out of the library: the course that was studied for it, if one was, and what is written of it.
+    Lost {
+        course: Option<String>,
+        deck: String,
+    },
     /// Go on, from where it stopped; only a study still waiting out a limit, when that is what it was for.
     Go {
         course: String,
@@ -176,6 +185,19 @@ pub fn shut(app: &mut App) {
             }
         });
     }
+}
+
+/// The deck called `id` is out of the library, whoever deleted it, and what is kept for it goes next: the study of a course for
+/// it stops, and so does its exam. The course is kept, to be pointed at another deck.
+pub(crate) fn deck_gone(app: &mut App, id: &str) {
+    if !crate::GUESTS_ALONE && app.held::<Studies>().is_some() {
+        app.with(|studies: &mut Studies, app| studies.loses(app, id));
+    }
+}
+
+/// Whether the library has the deck called `id`; one that cannot be read is not taken for gone.
+fn has_deck(app: &App, id: &str) -> bool {
+    app.library.as_ref().is_none_or(|library| !matches!(decks::by_id(library, id), Ok(None)))
 }
 
 /// The window's tick. Whether anything is another thing to look at.
@@ -456,6 +478,32 @@ impl Studies {
         self.once_over(app, true, After::Stop(id));
     }
 
+    fn loses(&mut self, app: &mut App, deck: &str) {
+        let Some(engine) = self.engine.clone() else { return };
+        let sat = self.sits_on(deck);
+        if sat {
+            self.exams.stop();
+        }
+        // A review of what was learned of it alone: its Undo would write the deck's files again.
+        let its = |path: &String| deck_learning::paths(deck, &[]).contains(path);
+        let mut review = held(&engine.reviews);
+        if review.as_ref().is_some_and(|r| r.changes.iter().all(|change| its(&change.path))) {
+            *review = None;
+        }
+        drop(review);
+        let course = engine.shown().current.filter(|c| c.deck_id == deck).map(|c| c.id);
+        if course.is_some() {
+            engine.show(|s| (s.awaiting_login, s.line) = (false, "Stopping\u{2026}".into()));
+            closes(&engine);
+            // Nothing asked of it before is done any more.
+            self.after = Vec::new();
+        } else if !sat {
+            return;
+        }
+        let studied = course.is_some();
+        self.once_over(app, studied, After::Lost { course, deck: deck.to_string() });
+    }
+
     /// `letGo(forget)`: Ai turned off, or told to forget: the browser closed, nothing waiting for a login, and with `forget`
     /// every course left stopped, its review dropped.
     pub fn let_go(&mut self, forget: bool) {
@@ -543,6 +591,13 @@ impl Studies {
         if let Some(job) = self.job.as_ref().filter(|_| cancel) {
             job.halt.stop();
         }
+        // The person's last word stands: a Pause or a Stop lets go of a Go on that still waits, which would begin the study
+        // again before it; and a Go on pressed twice is one, or the second would wait for the next end.
+        let goes = |after: &After| matches!(after, After::Go { .. });
+        if matches!(then, After::Go { waiting: true, .. }) && self.after.iter().any(goes) {
+            return;
+        }
+        self.after.retain(|after| !goes(after));
         self.after.push(then);
         self.settle(app);
     }
@@ -550,6 +605,10 @@ impl Studies {
     fn settle(&mut self, app: &mut App) -> bool {
         let mut any = false;
         while !self.runs() && !self.after.is_empty() {
+            // A sitting of the deck's writes until it has ended too.
+            if matches!(self.after.first(), Some(After::Lost { .. })) && self.exams.runs() {
+                break;
+            }
             any = true;
             let Some(engine) = self.engine.clone() else { break };
             match self.after.remove(0) {
@@ -572,6 +631,15 @@ impl Studies {
                         s.line = String::new();
                     });
                 }
+                After::Lost { course, deck } => {
+                    if let Some(c) = course.and_then(|course| engine.load(&course)) {
+                        waits_for_a_deck(&engine, &c);
+                    }
+                    // Whatever its last step was still writing as the deck went.
+                    if let Some(root) = app.folder.as_ref().filter(|_| !has_deck(app, &deck)) {
+                        crate::tools::forget_deck(root, &deck);
+                    }
+                }
                 After::Go { course, waiting } => {
                     let still = |c: &Course| !waiting || (c.state == CourseState::Studying && c.retry_at > 0);
                     if let Some(c) = engine.load(&course).filter(still) {
@@ -586,6 +654,11 @@ impl Studies {
     /// `run(start)`: the study's thread begun.
     fn run(&mut self, app: &mut App, start: Course) {
         let Some(engine) = self.engine.clone().filter(|_| !self.runs()) else { return };
+        // Deleted as the app closed, or by another device while it was: nothing is learned for a deck there is none of.
+        if !has_deck(app, &start.deck_id) {
+            engine.show(|s| s.current = Some(start.clone()));
+            return waits_for_a_deck(&engine, &start);
+        }
         give(app, &engine);
         engine.show(|s| (s.problem, s.current) = (None, Some(start.clone())));
         if let Err(why) = engine.save(&start) {
@@ -705,7 +778,16 @@ impl Studies {
         if let Some(why) = course_orphans::refusal(&c, deck.0, decks, &engine.courses(), busy) {
             return Some(why.to_string());
         }
-        let moved = course_orphans::repoint(&c, deck.0, deck.1, engine.ways.now());
+        let mut moved = course_orphans::repoint(&c, deck.0, deck.1, engine.ways.now());
+        // It has a deck again: that it had none is said no more.
+        if moved.note == DECK_GONE {
+            moved.note = String::new();
+            engine.show(|s| {
+                if s.current.as_ref().is_some_and(|c| c.id == moved.id) {
+                    s.line = String::new();
+                }
+            });
+        }
         engine.save(&moved).err().map(words)
     }
 
@@ -847,6 +929,22 @@ impl Engine {
         let chapters: Vec<ChapterDoc> = chapters.into_iter().filter_map(chapter).collect();
         course_export::html(course, &chapters, &replays.iter().map(replay).collect::<Vec<_>>(), false)
     }
+}
+
+/// `course`'s deck was deleted: it waits for another to be pointed at. What it wrote went with the deck, and is no review.
+fn waits_for_a_deck(engine: &Engine, course: &Course) {
+    let waits = Course {
+        state: CourseState::Blocked,
+        note: DECK_GONE.into(),
+        reviewed: true,
+        guide_before: Some(String::new()),
+        retry_at: 0,
+        tries: 0,
+        ..course.clone()
+    };
+    let _ = engine.save(&waits);
+    let _ = engine.overwrite(&wrote::path(&course.id), "[]");
+    engine.show(|s| (s.line, s.problem, s.awaiting_login) = (DECK_GONE.into(), None, false));
 }
 
 /// The browser closed on a thread of its own: it may be in the middle of something, and the window waits for nobody.

@@ -271,6 +271,12 @@ impl Effects {
         self.authoring = Some(Authoring { session, request, meter: FxMeter::new(spent), model, price });
     }
 
+    /// The cards it writes.
+    pub(super) fn writing(&self) -> &[i32] {
+        let of = self.authoring.as_ref().map(|a| &a.request);
+        of.and_then(|id| self.shelf.asked.requests.iter().find(|r| r.id == *id)).map_or(&[], |r| &r.cards)
+    }
+
     /// `checked(card, session, spent)`: a card checked in that conversation: the rounds since the last one are what it cost.
     pub fn checked(&mut self, app: &App, card: i32, session: &str, spent: &Usage) {
         let card = canonical(app, card);
