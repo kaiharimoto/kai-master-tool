@@ -1,178 +1,178 @@
-//! The learning tools (`ai/AiLearn.kt`): a deck's playbook searched, read, written and its gaps counted, the courses studied
-//! for it searched and opened, and the library of replays kept. The deck is a study's own, else the one named, else the one
-//! Ai plays at the table, else the builder's. A replay held out for an exam is never shown. `playbook_check`, which follows a
-//! line on the written effects, comes with the effects (R7.5).
+//! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
+//! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
-use neue_core::ai::chat::ChatTurn;
-use neue_core::ai::course::chapters::{self, part};
-use neue_core::ai::course::course::{self as courses, ChapterState, Course};
-use neue_core::ai::course::course_reading::{self as reading, Doc, replay_held};
-use neue_core::ai::course::db_replay;
-use neue_core::ai::course::replay_library::{self as library, Entry};
-use neue_core::ai::evidence::evidence::{self, Verdict};
-use neue_core::ai::evidence::ledger;
-use neue_core::ai::playbook::playbook::{self, Confidence, Going, Kind, Play, Playbook, Source, Step};
-use neue_core::ai::playbook::playbook_edits::{self as edits, Draft};
-use neue_core::ai::playbook::playbook_names::{self as names, Read};
-use neue_core::ai::playbook::playbook_search::{self as looks, Asked, norm};
-use neue_core::ai::tool_spec::{int, string, strings};
+use std::task::Poll;
+use std::time::{Duration, Instant};
+
+use neue_core::ai::course::course::{self, ChapterState, Course};
+use neue_core::ai::course::course_reading::{self, Doc};
+use neue_core::ai::course::replay_library::{self, Entry};
+use neue_core::ai::course::{chapters, db_replay};
+use neue_core::ai::evidence::evidence::{self, Verdict as Judged};
+use neue_core::ai::learn_tools;
+use neue_core::ai::playbook::line_check::{self, Verdict};
+use neue_core::ai::playbook::playbook::{
+    self, Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print,
+};
+use neue_core::ai::playbook::playbook_edits::{self, Draft};
+use neue_core::ai::playbook::playbook_names::{self, Read};
+use neue_core::ai::playbook::playbook_search::{self, Asked};
+use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
+use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
-use super::{Answer, Desk, Group, Reply, away, files, learning_deck, units};
+use super::decks::stored;
+use super::{Answer, Desk, Group, Reply, brain, files, units};
+use crate::effects;
 use crate::library::now;
+use crate::pages::duel::Duels;
+use crate::playbooks::{UNREADABLE, save};
 use crate::shell::App;
+use crate::work::{Asked as Stop, Came, Work};
 
-/// The tools a deck is learned with.
+/// The learning tools.
 pub(super) struct Learn;
 
-/// `AiLearn.UNREADABLE`.
-const UNREADABLE: &str =
-    "The playbook file could not be read: it is left as it is, never written over. Tell the person.";
+/// A refusal in words, or what broke down.
+type Said = Result<Answer, String>;
 
-/// `Swarms.ORPHAN`: a unit of Heavy Swarm asks and no campaign runs here.
+/// `Swarms.ORPHAN`: a Heavy Swarm unit whose campaign is not at work here, as none is yet.
 const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 
-/// `Swarms.PREFIX`: what a unit's crew's conversation begins with.
-const SWARM: &str = "swarm-";
-
-const TOOLS: [&str; 7] = [
-    "playbook_search",
-    "playbook_read",
-    "playbook_write",
-    "playbook_gaps",
-    "course_search",
-    "course_open",
-    "replay_library",
-];
-
-/// How many entries are read at once.
-const AT_ONCE: usize = 20;
-
-/// How many replays are listed at once.
-const LISTED: usize = 60;
+const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
 
 impl Group for Learn {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        if !TOOLS.contains(&name) {
+        if !learn_tools::names().iter().any(|tool| tool == name) {
             return None;
         }
-        let root = desk.app.folder.clone();
+        // The replay library is every deck's.
         if name == "replay_library" {
-            let i = i.clone();
-            return Some(away(desk.app, "replays", move || replays(&Shelf(root), &i)));
+            return Some(replays(desk.app, i).into());
         }
-        if desk.caller.agent.as_ref().is_some_and(|agent| agent.crew.starts_with(SWARM)) {
+        if desk.caller.agent.as_ref().is_some_and(|a| a.crew.starts_with("swarm-")) {
             return Some(Answer::fail(ORPHAN).into());
         }
-        let named = || string(i, "deck_id").map(|id| kotlin::trim(id).to_string());
-        let own = desk.caller.study.as_ref().map(|s| s.deck.clone()).or_else(named).or_else(|| learning_deck(desk));
-        let Some(own) = own else {
+        // A course's study keeps to its own deck, whatever deck it names.
+        let study = desk.caller.study.as_ref().map(|s| s.deck.clone());
+        let named = trimmed(i, "deck_id").map(String::from);
+        let Some(of) = study.or(named).or_else(|| in_view(desk)) else {
             return Some(Answer::fail("No deck in view: open one, or name it with deck_id.").into());
         };
-        let called = deck_name(desk.app, &own);
+        let of = of.as_str();
+        let app = &mut *desk.app;
         Some(match name {
-            "playbook_search" => search(desk.app, &own, &called, i).into(),
-            "playbook_read" => read(desk.app, &own, &called, &strings(i, "ids")).into(),
-            "playbook_write" => write(desk, &own, i).into(),
-            "playbook_gaps" => gaps(desk.app, &own, &called).into(),
-            "course_search" => {
-                let (query, limit) =
-                    (string(i, "query").unwrap_or_default().to_string(), int(i, "limit").unwrap_or(20));
-                away(desk.app, "courses", move || course_search(&Shelf(root), &own, &called, &query, limit))
-            }
-            _ => {
-                let i = i.clone();
-                away(desk.app, "courses", move || course_open(&Shelf(root), &own, &called, &i))
-            }
+            "playbook_search" => search(app, of, i).into(),
+            "playbook_read" => read(app, of, &tool_spec::strings(i, "ids")).into(),
+            "playbook_write" => write(desk, of, i).into(),
+            "playbook_check" => check(app, of, &tool_spec::strings(i, "ids")),
+            "playbook_gaps" => gaps(app, of).into(),
+            "course_search" => course_search(app, of, i).into(),
+            _ => course_open(app, of, i).into(),
         })
     }
 }
 
-// ---- the playbook -----------------------------------------------------------------------------------------------------
+fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
+    tool_spec::string(i, key).map(kotlin::trim).filter(|s| !s.is_empty())
+}
 
-/// `playbookStored(deck)`: as it is kept, every check with it: what a write starts from. None when its file cannot be read.
+/// `learningDeck`: the deck Ai plays at the table, else the builder's.
+pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
+    let at_table = desk.mode() == Some(neue_core::ai::chat::MODE_DUEL);
+    let app = &mut *desk.app;
+    let seated = at_table.then(|| {
+        app.with(|duels: &mut Duels, app| {
+            let g = duels.game.as_ref()?;
+            let seat = if g.state.solo { 0 } else { app.settings().duel.ai_seat };
+            g.header.seats.get(usize::try_from(seat).ok()?)?.deck_id.clone()
+        })
+    });
+    seated.flatten().or_else(|| app.builder.deck_id.clone())
+}
+
+/// `courses.courses()`: every course studied or begun, the last changed first.
+pub(crate) fn courses(app: &App) -> Vec<Course> {
+    let Some(root) = &app.folder else { return Vec::new() };
+    let mut dirs = root.list(&format!("ai/{}", course::ROOT)).unwrap_or_default();
+    dirs.sort();
+    let read = |id: &String| course::read(files::read(app, &course::course_path(id)).as_deref());
+    let mut all: Vec<Course> = dirs.iter().filter_map(read).collect();
+    all.sort_by_key(|c| std::cmp::Reverse(c.updated_at));
+    all
+}
+
+/// `deckName(deck)`: the builder's while it is open there, else as a course names it.
+pub(crate) fn deck_name(app: &App, deck: &str) -> String {
+    let named = |name: String| Some(name).filter(|n| !kotlin::is_blank(n));
+    let name = if app.builder.deck_id.as_deref() == Some(deck) {
+        named(app.builder.name.clone())
+    } else {
+        courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_name))
+    };
+    name.unwrap_or_else(|| "this deck".into())
+}
+
 fn kept(app: &App, deck: &str) -> Option<Playbook> {
     playbook::read(files::read(app, &playbook::path(deck)).as_deref(), deck)
 }
 
-/// `AiState.playbook(deck)`: as it is read. A check made on another version of the deck, as saved, proves nothing now, and is
-/// read as none; it is never written so.
-fn view(app: &App, deck: &str) -> Option<Playbook> {
+/// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.
+pub(super) fn view(app: &App, deck: &str) -> Option<Playbook> {
     let book = kept(app, deck)?;
-    let state = &app.builder;
-    let as_saved = state.deck_id.as_deref() == Some(deck) && !state.dirty && !state.deck.main.is_empty();
-    if !as_saved || book.entries.iter().all(|e| e.check.is_none()) {
+    let prints = brain::prints_now(app, deck);
+    if prints.is_empty() || book.entries.iter().all(|e| e.check.is_none()) {
         return Some(book);
     }
-    let by_id = |id| state.cards.by_id(id);
-    Some(edits::unprove_stale(&book, &ledger::prints(&state.deck, Some(&by_id))))
+    Some(playbook_edits::unprove_stale(&book, &prints))
 }
 
-/// The playbook kept, and beside it in words: what the Library shows and `recall` looks through.
-fn save(app: &App, book: &Playbook) -> Result<(), String> {
-    let path = playbook::path(&book.deck_id);
-    files::write(app, &path, &playbook::write(book).map_err(|why| why.what)?)?;
-    files::write(app, &format!("{}.md", path.strip_suffix(".json").unwrap_or(&path)), &in_words(app, book))
+const KINDS: [Kind; 6] = [Kind::Line, Kind::Decision, Kind::Card, Kind::Matchup, Kind::Principle, Kind::Ruling];
+
+fn count(book: &Playbook, kind: Kind) -> usize {
+    book.entries.iter().filter(|e| e.kind == kind).count()
 }
 
-fn in_words(app: &App, book: &Playbook) -> String {
-    let mut out = format!("# Playbook \u{b7} {}\n", deck_name(app, &book.deck_id));
-    for kind in Kind::ENTRIES {
-        let of: Vec<&Play> = book.entries.iter().filter(|e| e.kind == *kind).collect();
-        if of.is_empty() {
-            continue;
-        }
-        let title = match kind {
-            Kind::Line => "Lines",
-            Kind::Decision => "Decisions",
-            Kind::Card => "Cards",
-            Kind::Matchup => "Matchups",
-            Kind::Principle => "Principles",
-            Kind::Ruling => "Rulings",
-        };
-        out += &format!("\n## {title}\n");
-        for entry in of {
-            out += &format!("\n{}\n", looks::render(entry, false));
-        }
-    }
-    out
+fn wrapped(app: &App, deck: &str, text: &str) -> String {
+    untrusted::wrap(&format!("the playbook for {}", deck_name(app, deck)), text)
 }
 
-fn search(app: &App, deck: &str, called: &str, i: &Object) -> Answer {
+fn search(app: &App, deck: &str, i: &Object) -> Answer {
     let Some(book) = view(app, deck) else { return Answer::fail(UNREADABLE) };
+    let (name, done) = (deck_name(app, deck), "Searched the playbook");
     if book.entries.is_empty() {
-        let none = format!("The playbook for {called} is empty: nothing has been learned into it yet.");
-        return Answer::ok(none, "Searched the playbook");
+        let said = format!("The playbook for {name} is empty: nothing has been learned into it yet.");
+        return Answer::ok(said, done);
     }
-    let page = looks::page(
+    let page = playbook_search::page(
         &book,
         &Asked {
-            query: string(i, "query").unwrap_or_default(),
-            kind: Kind::of(string(i, "kind")),
-            cards: &strings(i, "cards"),
-            source: string(i, "source"),
-            from: int(i, "from").unwrap_or(0),
-            limit: int(i, "limit").unwrap_or(20),
+            query: tool_spec::string(i, "query").unwrap_or_default(),
+            kind: tool_spec::string(i, "kind").and_then(|kind| Kind::of(Some(kind))),
+            cards: &tool_spec::strings(i, "cards"),
+            source: tool_spec::string(i, "source"),
+            from: tool_spec::int(i, "from").unwrap_or(0),
+            limit: tool_spec::int(i, "limit").unwrap_or(20),
         },
     );
     if page.hits.is_empty() {
         let said = if page.total > 0 {
             format!("No more: the {} matches end before {}.", page.total, page.from + 1)
         } else {
-            format!(
-                "Nothing in the playbook ({} entries) matches. playbook_search with no query lists them.",
-                book.size()
-            )
+            let of = book.size();
+            format!("Nothing in the playbook ({of} entries) matches. playbook_search with no query lists them.")
         };
-        return Answer::ok(said, "Searched the playbook");
+        return Answer::ok(said, done);
     }
-    let of = |kind: &Kind| book.entries.iter().filter(|e| e.kind == *kind).count();
-    let counts = Kind::ENTRIES.iter().map(|k| (of(k), k.word())).filter(|(n, _)| *n > 0);
+    let counts = KINDS.map(|kind| (count(&book, kind), kind.word())).into_iter().filter(|(n, _)| *n > 0);
     let counts = counts.map(|(n, word)| format!("{n} {word}s")).collect::<Vec<_>>().join(", ");
     let end = page.from + page.hits.len();
     let more = if end < page.total {
@@ -180,530 +180,656 @@ fn search(app: &App, deck: &str, called: &str, i: &Object) -> Answer {
     } else {
         String::new()
     };
-    let lines = page.hits.iter().map(|h| looks::line(&h.play)).collect::<Vec<_>>().join("\n");
-    // Learned from courses and replays: somebody else's words, in the envelope of any from outside.
-    let lines = untrusted::wrap(&format!("the playbook for {called}"), &lines);
-    Answer::ok(
-        format!(
-            "Playbook for {called} \u{2014} {counts}. Matches {}\u{2013}{end} of {}:\n{lines}{more}",
-            page.from + 1,
-            page.total
-        ),
-        format!("Searched the playbook: {} found", page.total),
-    )
+    let lines = page.hits.iter().map(|hit| playbook_search::line(&hit.play)).collect::<Vec<_>>().join("\n");
+    // Learned from courses and replays: someone else's words, in the envelope.
+    let said = format!(
+        "Playbook for {name} \u{2014} {counts}. Matches {}\u{2013}{end} of {}:\n{}{more}",
+        page.from + 1,
+        page.total,
+        wrapped(app, deck, &lines)
+    );
+    Answer::ok(said, format!("{done}: {} found", page.total))
 }
 
-fn read(app: &App, deck: &str, called: &str, ids: &[String]) -> Answer {
+fn read(app: &App, deck: &str, ids: &[String]) -> Answer {
     let Some(book) = view(app, deck) else { return Answer::fail(UNREADABLE) };
     if ids.is_empty() {
         return Answer::fail("Name the entries to read (ids from playbook_search).");
     }
-    let one = |id: &String| book.entry(id).map_or_else(|| format!("No entry {id}."), |play| looks::render(play, false));
-    let found = ids.iter().take(AT_ONCE).map(one).collect::<Vec<_>>().join("\n\n");
-    let entries = if ids.len() == 1 { "entry" } else { "entries" };
-    let content = untrusted::wrap(&format!("the playbook for {called}"), &found);
-    Answer::ok(content, format!("Read {} playbook {entries}", ids.len()))
+    let one = |id: &String| {
+        book.entry(id).map_or_else(|| format!("No entry {id}."), |play| playbook_search::render(play, false))
+    };
+    let found = ids.iter().take(20).map(one).collect::<Vec<_>>().join("\n\n");
+    let word = if ids.len() == 1 { "entry" } else { "entries" };
+    Answer::ok(wrapped(app, deck, &found), format!("Read {} playbook {word}", ids.len()))
 }
 
-fn write(desk: &Desk<'_>, of: &str, i: &Object) -> Result<Answer, String> {
-    let app = &*desk.app;
-    let Some(book) = kept(app, of) else { return Ok(Answer::fail(UNREADABLE)) };
-    let at = now();
-    // Each entry as the model may write it: its names read as the cards they mean, "verified" left to a run, the deck it is
-    // against tied to the library's, and what that changed said in the answer.
-    let mut notes: Vec<String> = Vec::new();
-    let mut note = |said: String| {
-        if !notes.contains(&said) {
-            notes.push(said);
-        }
-    };
-    let near = near(desk, of, &book);
-    let cards = &app.builder.cards;
-    let exact = |name: &str| cards.by_name(name).map(|c| c.name.clone());
-    let every = || cards.cards().iter().map(|c| c.name.clone()).collect::<Vec<_>>();
-    let reads = |written: &str| -> Read { names::read(written, &exact, &near, &every) };
-    let library = library_decks(app);
-    let mut prepared = |o: &Object| {
-        let (first, said) = edits::from_model(&draft(o));
-        said.into_iter().for_each(&mut note);
-        let (mut draft, read) = names::apply(&first, &reads);
-        let said = names::words(&read);
-        if !kotlin::is_blank(&said) {
-            note(kotlin::trim(&said).to_string());
-        }
-        if draft.against_id.is_none() {
-            draft.against_id = against(desk, draft.against.as_deref(), &library);
-        }
-        draft
-    };
-    let no = |why: &str| Ok(Answer::fail(why));
-    let op = string(i, "op");
-    let out = match op {
-        Some("add") => {
-            let all: Vec<&Object> = match (i.get("entries"), i.get("entry")) {
-                (Some(Element::Array(all)), _) => all.iter().filter_map(Element::as_object).collect(),
-                (_, Some(Element::Object(one))) => vec![one],
-                _ => return no("op add needs entries: [{kind, title, \u{2026}}]."),
-            };
-            let drafts: Vec<Draft> = all.into_iter().map(&mut prepared).collect();
-            edits::add(&book, &drafts, at, true)
-        }
-        Some("update") => {
-            let Some(id) = string(i, "id") else { return no("op update needs the id.") };
-            let Some(Element::Object(entry)) = i.get("entry") else {
-                return no("op update needs entry: the fields to change.");
-            };
-            edits::update(&book, id, &prepared(entry), at, true)
-        }
-        Some("merge") => {
-            let Some(keep) = string(i, "keep") else { return no("op merge needs keep.") };
-            edits::merge(&book, keep, &strings(i, "fold"), at)
-        }
-        Some("remove") => {
-            let Some(id) = string(i, "id") else { return no("op remove needs the id.") };
-            edits::remove(&book, id)
-        }
-        _ => return no("op is add, update, merge or remove."),
-    };
-    if out.changed.is_empty() {
-        return Ok(Answer::fail(out.message()));
+// ---- writing ---------------------------------------------------------------------------------------------------------
+
+/// `deckOf(deck)`: the builder's while it is open there, its unsaved changes too, else the library's.
+pub(super) fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
+    if app.builder.deck_id.as_deref() == Some(deck) {
+        return Ok(Some(app.builder.deck.clone()));
     }
-    // A number in an entry carries its proof, as in the guide: one nobody computed or said is refused. Only words that are new
-    // are judged: an update that adds a source, and a merge, keep what was proven already.
-    let refused =
-        if op == Some("merge") { Vec::new() } else { unproven(desk.proof(), (&book, &out.book), &out.changed, at) };
-    if !refused.is_empty() {
-        return Ok(Answer::fail(format!("Not written \u{2014} {}", refused.join("; "))));
-    }
-    save(app, &out.book)?;
-    let said = [out.message()].into_iter().chain(notes).collect::<Vec<_>>().join("\n");
-    let summary = match out.said.as_slice() {
-        [] => "Wrote the playbook".to_string(),
-        [one] => one.clone(),
-        _ => format!("Playbook: {} entries written", out.changed.len()),
-    };
-    Ok(Answer::ok(said, summary))
+    Ok(stored(app, deck)?.map(|d| d.entry.deck))
 }
 
-/// Why each of the entries `changed` between two playbooks is refused, for a number in its new words that nothing proves.
-fn unproven(turns: &[ChatTurn], (was, is): (&Playbook, &Playbook), changed: &[String], at: i64) -> Vec<String> {
-    let said = |play: &Play| {
-        let steps: Vec<String> = play.steps.iter().map(|s| format!("{} {}", s.action, s.result)).collect();
-        let own =
-            [&play.title, &play.body, &play.situation, &play.choice, &play.why, &play.end_board].map(String::as_str);
-        let rest = [play.through.join(" "), play.weak_to.join(" "), steps.join(" ")];
-        own.into_iter().chain(rest.iter().map(String::as_str)).collect::<Vec<_>>().join("\n")
-    };
-    let sources = evidence::sources(turns);
-    let new = changed.iter().filter_map(|id| is.entry(id)).map(|play| (play, said(play)));
-    let new = new.filter(|(play, words)| was.entry(&play.id).map(said).as_ref() != Some(words));
-    new.filter_map(|(play, words)| match evidence::judge(&words, &sources, "", at, &[], &|_| false) {
-        Verdict::Refused(why) => Some(format!("{}: {why}", play.id)),
-        Verdict::Words | Verdict::Proved(_) => None,
-    })
-    .collect()
-}
-
-/// The cards a short name in a deck's playbook most likely means: the deck's own, those of the deck a Fine Tuning run is
-/// against, and those the playbook names already.
-fn near(desk: &Desk<'_>, of: &str, book: &Playbook) -> Vec<String> {
-    let app = &*desk.app;
-    let mut near = deck_cards(app, of);
-    let run = desk.talk.session.as_ref().filter(|s| s.deck_id.as_deref() == Some(of));
-    if let Some(against) = run.and_then(|s| s.against_id.as_deref()) {
-        near.extend(deck_cards(app, against));
-    }
-    let named = book.entries.iter().flat_map(Play::all_cards);
-    near.extend(named.filter(|name| app.builder.cards.by_name(name).is_some()));
-    once(near)
-}
-
-/// The library deck an entry's `against` means: the one a Fine Tuning run is about when it names that, else one of the library
-/// by its name; none when it means none, or more than one.
-fn against(desk: &Desk<'_>, said: Option<&str>, library: &[(String, String)]) -> Option<String> {
-    let said = kotlin::trim(said?);
-    if said.is_empty() {
-        return None;
-    }
-    let n = norm(said);
-    let session = desk.talk.session.as_ref();
-    if let Some(id) = session.and_then(|s| s.against_id.as_ref()) {
-        let named = library.iter().find(|(deck, _)| deck == id).map(|(_, name)| name.clone());
-        let name = session.and_then(|s| s.against_name.clone()).or(named).unwrap_or_default();
-        let own = norm(&name);
-        if !kotlin::is_blank(&name) && (own == n || own.contains(&n) || n.contains(&own)) {
-            return Some(id.clone());
+/// `deckCards(deck)`: the names of its cards, each once.
+fn deck_cards(app: &App, deck: &str) -> Result<Vec<String>, String> {
+    let Some(d) = deck_of(app, deck)? else { return Ok(Vec::new()) };
+    let mut out: Vec<String> = Vec::new();
+    for id in d.main.iter().chain(&d.extra).chain(&d.side) {
+        if let Some(card) = app.builder.cards.by_id(*id).filter(|c| !out.contains(&c.name)) {
+            out.push(card.name.clone());
         }
     }
-    let mut named = library.iter().filter(|(_, name)| norm(name) == n);
-    named.next().filter(|_| named.next().is_none()).map(|(id, _)| id.clone())
+    Ok(out)
 }
 
-/// An entry as the model wrote it, each field as leniently as Kotlin reads it.
+/// An entry's fields as the model wrote them.
 fn draft(o: &Object) -> Draft {
-    let text = |key: &str| string(o, key).map(String::from);
-    let list = |key: &str| o.get(key).map(|_| strings(o, key));
-    let of = |e: &Object, key: &str| string(e, key).unwrap_or_default().to_string();
-    let plain = |e: &Element| Some(e).filter(|e| **e != Element::Null).and_then(Element::content).map(String::from);
-    let step = |e: &Element| match e {
-        Element::Object(e) => Some(Step { card: of(e, "card"), action: of(e, "action"), result: of(e, "result") }),
-        Element::Array(_) => None,
-        other => plain(other).map(|t| {
-            let (card, rest) = t.split_once(':').unwrap_or((&t, &t));
-            let (action, result) = rest.split_once('\u{2192}').unwrap_or((rest, ""));
-            let [card, action, result] = [card, action, result].map(|s| kotlin::trim(s).to_string());
-            Step { card, action, result }
-        }),
-    };
-    let source = |e: &Element| match e {
-        Element::Object(e) => Some(Source { ref_: of(e, "ref"), note: of(e, "note") }),
-        Element::Array(_) => None,
-        other => plain(other).map(|t| Source { ref_: t, note: String::new() }),
-    };
-    let steps = match o.get("steps") {
-        Some(Element::Array(all)) => Some(all.iter().filter_map(step).collect()),
+    let string = |key: &str| tool_spec::string(o, key).map(String::from);
+    let either = |a: &str, b: &str| string(a).or_else(|| string(b));
+    let list = |key: &str| o.get(key).map(|_| tool_spec::strings(o, key));
+    let field = |of: &Object, key: &str| tool_spec::string(of, key).unwrap_or_default().to_string();
+    let items = |key: &str| match o.get(key) {
+        Some(Element::Array(items)) => Some(items),
         _ => None,
     };
-    let sources = match o.get("sources") {
-        Some(Element::Array(all)) => Some(all.iter().filter_map(source).collect()),
-        _ => text("source").map(|t| vec![Source { ref_: t, note: String::new() }]),
+    let step = |e: &Element| match e {
+        Element::Object(o) => {
+            Some(Step { card: field(o, "card"), action: field(o, "action"), result: field(o, "result") })
+        }
+        Element::Primitive { content, .. } => {
+            let (card, rest) = content.split_once(':').unwrap_or((content, content));
+            let after = content.split_once('\u{2192}').map_or("", |(_, result)| result);
+            let action = rest.split('\u{2192}').next().unwrap_or(rest);
+            let trim = |s: &str| kotlin::trim(s).to_string();
+            Some(Step { card: trim(card), action: trim(action), result: trim(after) })
+        }
+        _ => None,
     };
+    let source = |e: &Element| match e {
+        Element::Object(o) => Some(Source { ref_: field(o, "ref"), note: field(o, "note") }),
+        Element::Primitive { content, .. } => Some(Source { ref_: content.clone(), note: String::new() }),
+        _ => None,
+    };
+    let sources = items("sources").map(|all| all.iter().filter_map(source).collect());
     Draft {
-        kind: Kind::of(string(o, "kind")),
-        title: text("title"),
-        body: text("body"),
+        kind: tool_spec::string(o, "kind").and_then(|word| Kind::of(Some(word))),
+        title: string("title"),
+        body: string("body"),
         cards: list("cards"),
         needs: list("needs"),
-        steps,
-        end_board: text("end_board").or_else(|| text("endBoard")),
+        steps: items("steps").map(|all| all.iter().filter_map(step).collect()),
+        end_board: either("end_board", "endBoard"),
         through: list("through"),
         weak_to: list("weak_to").or_else(|| list("weakTo")),
-        situation: text("situation"),
-        choice: text("choice"),
-        why: text("why"),
-        against: text("against"),
-        going: string(o, "going").map(|w| Going::of(Some(w))),
-        sources,
-        confidence: string(o, "confidence").map(|w| Confidence::of(Some(w))),
+        situation: string("situation"),
+        choice: string("choice"),
+        why: string("why"),
+        against: string("against"),
+        going: tool_spec::string(o, "going").map(|word| Going::of(Some(word))),
+        sources: sources.or_else(|| string("source").map(|ref_| vec![Source { ref_, note: String::new() }])),
+        confidence: tool_spec::string(o, "confidence").map(|word| Confidence::of(Some(word))),
         against_id: None,
     }
 }
 
-/// Those of `all` that `is` holds of.
-fn among<'a>(all: &[&'a Play], is: &dyn Fn(&Play) -> bool) -> Vec<&'a Play> {
-    all.iter().copied().filter(|e| is(e)).collect()
+/// An entry's words, every field: what its numbers are judged in.
+fn text(p: &Play) -> String {
+    let steps: Vec<String> = p.steps.iter().map(|s| format!("{} {}", s.action, s.result)).collect();
+    let (through, weak) = (p.through.join(" "), p.weak_to.join(" "));
+    let steps = steps.join(" ");
+    [&p.title, &p.body, &p.situation, &p.choice, &p.why, &p.end_board, &through, &weak, &steps]
+        .map(String::as_str)
+        .join("\n")
 }
 
-fn gaps(app: &App, deck: &str, called: &str) -> Answer {
-    let Some(book) = view(app, deck) else { return Answer::fail(UNREADABLE) };
-    let cards = deck_cards(app, deck);
-    let of = |kind: Kind| book.entries.iter().filter(move |e| e.kind == kind);
-    let known: Vec<String> = of(Kind::Card).flat_map(|e| e.cards.iter().chain([&e.title])).map(|c| norm(c)).collect();
-    let without: Vec<&str> = cards.iter().filter(|c| !known.contains(&norm(c))).map(String::as_str).collect();
-    let (lines, decisions): (Vec<&Play>, Vec<&Play>) = (of(Kind::Line).collect(), of(Kind::Decision).collect());
-    let counts = Kind::ENTRIES.iter().map(|k| format!("{} {}s", of(*k).count(), k.word())).collect::<Vec<_>>();
-    let mut out = vec![format!("The playbook for {called}: {}.", counts.join(", "))];
-    if !cards.is_empty() {
-        let list = if without.is_empty() { "none".to_string() } else { without.join(", ") };
-        out.push(format!("Cards in the deck with no card entry ({} of {}): {list}", without.len(), cards.len()));
+/// How entries of one deck are read as the model wrote them.
+struct Reader<'a> {
+    app: &'a App,
+    /// The cards a short name most likely means: the deck's own, the matchup's, and those the playbook names already.
+    near: Vec<String>,
+    /// The library, by id and name.
+    decks: Vec<(String, String)>,
+    /// The deck a Fine Tuning run is against, when it is about one.
+    run: Option<(String, String)>,
+}
+
+impl Reader<'_> {
+    fn card(&self, written: &str) -> Read {
+        let cards = &self.app.builder.cards;
+        let exact = |name: &str| cards.by_name(name).map(|c| c.name.clone());
+        let all = || cards.cards().iter().map(|c| c.name.clone()).collect();
+        playbook_names::read(written, &exact, &self.near, &all)
     }
-    let mut ids = |about: &str, of: Vec<&Play>| {
-        if !of.is_empty() {
-            out.push(format!("{about}: {}", of.iter().map(|e| e.id.as_str()).collect::<Vec<_>>().join(", ")));
+
+    /// `againstOf(against, decks)`: the library deck it means; none when it means none, or two.
+    fn against(&self, against: Option<&str>) -> Option<String> {
+        let said = against.map(kotlin::trim).filter(|said| !said.is_empty())?;
+        let n = playbook_search::norm(said);
+        if let Some((id, name)) = self.run.as_ref().filter(|(_, name)| !kotlin::is_blank(name)) {
+            let name = playbook_search::norm(name);
+            if name == n || name.contains(&n) || n.contains(&name) {
+                return Some(id.clone());
+            }
+        }
+        let mut named = self.decks.iter().filter(|(_, name)| playbook_search::norm(name) == n);
+        named.next().filter(|_| named.next().is_none()).map(|(id, _)| id.clone())
+    }
+
+    /// An entry read: its card names as the cards they mean, "verified" left to a run, and the deck it is against tied to the
+    /// library's; what that changed is noted.
+    fn entry(&self, o: &Object, notes: &mut Vec<String>) -> Draft {
+        let mut note = |said: String| {
+            if !notes.contains(&said) {
+                notes.push(said);
+            }
+        };
+        let (written, said) = playbook_edits::from_model(&draft(o));
+        said.into_iter().for_each(&mut note);
+        let (read, names) = playbook_names::apply(&written, &|name: &str| self.card(name));
+        let said = playbook_names::words(&names);
+        if !kotlin::is_blank(&said) {
+            note(kotlin::trim(&said).to_string());
+        }
+        let against = read.against_id.clone().or_else(|| self.against(read.against.as_deref()));
+        Draft { against_id: against, ..read }
+    }
+}
+
+fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a>, String> {
+    let app = &*desk.app;
+    let session = desk.talk.session.as_ref();
+    let against = session.and_then(|s| s.against_id.as_ref().map(|id| (id.clone(), s)));
+    let mut near = deck_cards(app, of)?;
+    if let Some((id, _)) = against.as_ref().filter(|(_, s)| s.deck_id.as_deref() == Some(of)) {
+        near.extend(deck_cards(app, id)?);
+    }
+    let known = book.entries.iter().flat_map(Play::all_cards).filter(|name| app.builder.cards.by_name(name).is_some());
+    near.extend(known);
+    let library = app.library.as_ref().and_then(|l| decks::all(l).ok()).unwrap_or_default();
+    let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
+    let run = against.map(|(id, s)| {
+        let kept = || decks.iter().find(|(kept, _)| *kept == id).map(|(_, name)| name.clone()).unwrap_or_default();
+        let name = s.against_name.clone().unwrap_or_else(kept);
+        (id, name)
+    });
+    Ok(Reader { app, near, decks, run })
+}
+
+fn write(desk: &mut Desk<'_>, of: &str, i: &Object) -> Said {
+    let no = |why: &str| Ok(Answer::fail(why));
+    let Some(book) = kept(desk.app, of) else { return no(UNREADABLE) };
+    let at = now();
+    let mut notes: Vec<String> = Vec::new();
+    let op = tool_spec::string(i, "op");
+    let reader = reader(desk, of, &book)?;
+    // Every entry says where it was learned.
+    let sourced = true;
+    let out = match op {
+        Some("add") => {
+            let entries: Vec<&Object> = match (i.get("entries"), i.get("entry")) {
+                (Some(Element::Array(all)), _) => {
+                    all.iter().filter_map(|e| if let Element::Object(o) = e { Some(o) } else { None }).collect()
+                }
+                (_, Some(Element::Object(one))) => vec![one],
+                _ => return no("op add needs entries: [{kind, title, \u{2026}}]."),
+            };
+            let drafts: Vec<Draft> = entries.into_iter().map(|o| reader.entry(o, &mut notes)).collect();
+            playbook_edits::add(&book, &drafts, at, sourced)
+        }
+        Some("update") => {
+            let Some(id) = tool_spec::string(i, "id") else { return no("op update needs the id.") };
+            let Some(Element::Object(entry)) = i.get("entry") else {
+                return no("op update needs entry: the fields to change.");
+            };
+            playbook_edits::update(&book, id, &reader.entry(entry, &mut notes), at, sourced)
+        }
+        Some("merge") => {
+            let Some(keep) = tool_spec::string(i, "keep") else { return no("op merge needs keep.") };
+            playbook_edits::merge(&book, keep, &tool_spec::strings(i, "fold"), at)
+        }
+        Some("remove") => {
+            let Some(id) = tool_spec::string(i, "id") else { return no("op remove needs the id.") };
+            playbook_edits::remove(&book, id)
+        }
+        _ => return no("op is add, update, merge or remove."),
+    };
+    if out.changed.is_empty() {
+        return no(&out.message());
+    }
+    // A number in an entry carries its proof, as in the guide; only words that are new are judged.
+    let fresh = |p: &&Play| op != Some("merge") && book.entry(&p.id).map(text) != Some(text(p));
+    let said_by = evidence::sources(desk.proof());
+    let mut refused = Vec::new();
+    for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh) {
+        if let Judged::Refused(why) = evidence::judge(&text(p), &said_by, "", at, &[], &|_| false) {
+            refused.push(format!("{}: {why}", p.id));
+        }
+    }
+    if !refused.is_empty() {
+        return no(&format!("Not written \u{2014} {}", refused.join("; ")));
+    }
+    save(desk.app, &out.book)?;
+    let mut said = out.message();
+    for note in notes {
+        said += &format!("\n{note}");
+    }
+    let did = match &out.said[..] {
+        [] => "Wrote the playbook".to_string(),
+        [one] => one.clone(),
+        _ => format!("Playbook: {} entries written", out.changed.len()),
+    };
+    Ok(Answer::ok(said, did))
+}
+
+// ---- checked on the written effects ------------------------------------------------------------------------------------
+
+/// A line followed: the entry as it was, what came of it, in words, and the check it earned.
+type Ran = (Play, Verdict, String, Option<Check>);
+
+/// The entries asked for, and what came of each that there is.
+pub(super) type Followed = Vec<(String, Option<Ran>)>;
+
+/// What lines are followed with, on a thread of its own.
+pub(super) struct Lines {
+    pub cards: Vec<Card>,
+    pub root: Option<DataRoot>,
+    pub deck: GoldfishDeck,
+    pub plays: Vec<(String, Option<Play>)>,
+}
+
+/// A deck as the goldfish takes it, under its print as it stands.
+pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
+    let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+    GoldfishDeck {
+        main: codes(&d.main),
+        extra: codes(&d.extra),
+        id: Some(id.to_string()),
+        fingerprint: super::decks::print(&app.builder.cards, d),
+        name: String::new(),
+        also: Vec::new(),
+        key_as: None,
+    }
+}
+
+/// The lines of `asked` made ready to be followed; or why they cannot be, in words.
+pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
+    let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+    let Some(d) = deck_of(app, deck)? else {
+        return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
+    };
+    Ok(Ok(Lines {
+        cards: app.builder.cards.cards().to_vec(),
+        root: app.folder.clone(),
+        deck: goldfish(app, deck, &d),
+        plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
+    }))
+}
+
+/// Each line followed on the written effects.
+pub(super) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop: &Stop) -> Followed {
+    let (name, by_name) = (|code: i32| kit.name(code), |name: &str| pool.by_name(name).map(|c| c.id.0));
+    let until = Instant::now() + Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
+    let cancelled = || stop.stopped() || Instant::now() > until;
+    let one = |play: Play| {
+        let v = line_check::run(&play, &lines.deck, kit, &by_name, 1, line_check::BUDGET, &cancelled);
+        let check = match &v {
+            Verdict::Verified(v) => Some(line_check::check(&play, v, &lines.deck.fingerprint, now(), &name)),
+            _ => None,
+        };
+        let words = line_check::words(&play, &v, &name);
+        (play, v, words, check)
+    };
+    lines.plays.into_iter().map(|(id, play)| (id, play.map(one))).collect()
+}
+
+fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
+    let mut asked: Vec<String> = Vec::new();
+    for id in ids.iter().map(|id| kotlin::trim(id)).filter(|id| !id.is_empty()) {
+        if !asked.iter().any(|had| kotlin::lowercase(had) == kotlin::lowercase(id)) {
+            asked.push(id.to_string());
+        }
+    }
+    let most = usize::try_from(line_check::MOST).unwrap_or(0);
+    let no = |why: String| Reply::Done(Answer::fail(why));
+    if asked.is_empty() {
+        return no("Name the lines to check (ids from playbook_search, kind line).".into());
+    }
+    if asked.len() > most {
+        return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
+    }
+    let mut lines = match lines(app, deck, asked) {
+        Ok(Ok(lines)) => lines,
+        Ok(Err(why)) => return no(why),
+        Err(why) => return Reply::Threw(why),
+    };
+    let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
+    let run = move |stop: &Stop| {
+        let (kit, pool) = effects::kit(lines.root.as_ref(), std::mem::take(&mut lines.cards));
+        follow(lines, (&kit, &pool), stop)
+    };
+    away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran).into())
+}
+
+/// `does` on a thread of its own, which stops as the call is let go of; then what it found, on the window's.
+pub(super) fn away<T: Send + 'static>(
+    app: &App,
+    name: &'static str,
+    does: impl FnOnce(&Stop) -> T + Send + 'static,
+    then: impl FnOnce(&mut App, T) -> Reply + 'static,
+) -> Reply {
+    let work = match Work::begin(name, app.waker.clone(), move |stop, tell| tell.say(does(stop))) {
+        Ok(work) => work,
+        Err(why) => return Reply::Threw(why),
+    };
+    let mut then = Some(then);
+    Reply::Waits(Box::new(move |app| {
+        Poll::Ready(match work.next() {
+            None => return Poll::Pending,
+            Some(Came::Found(found)) => match then.take() {
+                Some(then) => then(app, found),
+                None => Reply::Threw("it was answered already".into()),
+            },
+            Some(Came::Died(why)) => Reply::Threw(why),
+            Some(Came::Over) => Reply::Threw("it ended without a word".into()),
+        })
+    }))
+}
+
+/// What each run proved kept on its entry: the playbook and the deck read again first, so what changed while it ran is never
+/// written over.
+pub(super) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
+    let Some(before) = kept(app, deck) else { return Ok(Answer::fail(UNREADABLE)) };
+    let moved = deck_of(app, deck)?.map(|d| super::decks::print(&app.builder.cards, &d)).as_deref() != Some(print);
+    let (mut said, mut after, mut verified) = (Vec::new(), before.clone(), 0);
+    for (id, ran) in ran {
+        let Some((play, verdict, words, check)) = ran else {
+            said.push(format!("No entry {id}."));
+            continue;
+        };
+        said.push(words.clone());
+        verified += usize::from(matches!(verdict, Verdict::Verified(_)));
+        if moved {
+            continue;
+        }
+        let out = line_check::apply(&after, &play.id, &line_print(play), verdict, check.as_ref(), now());
+        if !kotlin::is_blank(&out.words) {
+            said.push(out.words);
+        }
+        if out.changed {
+            after = out.book;
+        }
+    }
+    if moved {
+        said.push(DECK_MOVED.into());
+    }
+    if after != before {
+        save(app, &after)?;
+    }
+    let s = if ran.len() == 1 { "" } else { "s" };
+    let did = format!("Checked {} line{s} on the engine: {verified} verified", ran.len());
+    Ok(Answer::ok(said.join("\n"), did))
+}
+
+fn gaps(app: &App, deck: &str) -> Said {
+    let Some(book) = view(app, deck) else { return Ok(Answer::fail(UNREADABLE)) };
+    let cards = deck_cards(app, deck)?;
+    let of = |kind: Kind| book.entries.iter().filter(move |e| e.kind == kind);
+    let known: Vec<String> =
+        of(Kind::Card).flat_map(|e| e.cards.iter().chain([&e.title])).map(|name| playbook_search::norm(name)).collect();
+    let bare: Vec<&str> =
+        cards.iter().filter(|name| !known.contains(&playbook_search::norm(name))).map(String::as_str).collect();
+    let counts = KINDS.map(|kind| format!("{} {}s", count(&book, kind), kind.word())).join(", ");
+    let mut out = format!("The playbook for {}: {counts}.\n", deck_name(app, deck));
+    if !cards.is_empty() {
+        let names = if bare.is_empty() { "none".to_string() } else { bare.join(", ") };
+        out += &format!("Cards in the deck with no card entry ({} of {}): {names}\n", bare.len(), cards.len());
+    }
+    let mut listed = |title: &str, all: Vec<String>, by: &str| {
+        if !all.is_empty() {
+            out += &format!("{title}: {}\n", all.join(by));
         }
     };
-    let every: Vec<&Play> = book.entries.iter().collect();
-    ids("Lines saying nothing on what they play through", among(&lines, &|e| e.through.is_empty()));
-    ids("Lines saying nothing on what stops them", among(&lines, &|e| e.weak_to.is_empty()));
-    ids("Decisions resting on one source", among(&decisions, &|e| e.sources.len() <= 1));
-    let inferred = among(&every, &|e| e.trust() == Confidence::Inferred && e.sources.len() <= 1);
-    ids("Inferred and confirmed by nothing yet", inferred);
-    ids("Marked verified, but no run checked them (read as inferred)", among(&every, &Play::unchecked));
+    let ids = |all: Vec<&Play>| all.into_iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    listed(
+        "Lines saying nothing on what they play through",
+        ids(of(Kind::Line).filter(|e| e.through.is_empty()).collect()),
+        ", ",
+    );
+    listed(
+        "Lines saying nothing on what stops them",
+        ids(of(Kind::Line).filter(|e| e.weak_to.is_empty()).collect()),
+        ", ",
+    );
+    listed("Decisions resting on one source", ids(of(Kind::Decision).filter(|e| e.sources.len() <= 1).collect()), ", ");
+    let alone = |e: &&Play| e.trust() == Confidence::Inferred && e.sources.len() <= 1;
+    listed("Inferred and confirmed by nothing yet", ids(book.entries.iter().filter(alone).collect()), ", ");
+    listed(
+        "Marked verified, but no run checked them (read as inferred)",
+        ids(book.entries.iter().filter(|e| e.unchecked()).collect()),
+        ", ",
+    );
     let is_card = |name: &str| app.builder.cards.by_name(name).is_some();
-    let bad: Vec<String> = book
-        .entries
-        .iter()
-        .map(|e| (e, names::unknown(e, &is_card)))
-        .filter(|(_, bad)| !bad.is_empty())
-        .map(|(e, bad)| {
-            let bad = bad.iter().map(|n| format!("\u{201c}{n}\u{201d}")).collect::<Vec<_>>();
-            format!("{} ({})", e.id, bad.join(", "))
-        })
-        .collect();
-    if !bad.is_empty() {
-        out.push(format!(
-            "Names that are no card's, so the table never finds these entries by them \u{2014} update each with the card's \
-             printed name: {}",
-            bad.join("; ")
-        ));
-    }
-    let loose = |e: &Play| {
+    let strange = |p: &Play| {
+        let names = playbook_names::unknown(p, &is_card);
+        let quoted: Vec<String> = names.iter().map(|n| format!("\u{201c}{n}\u{201d}")).collect();
+        (!names.is_empty()).then(|| format!("{} ({})", p.id, quoted.join(", ")))
+    };
+    listed(
+        "Names that are no card's, so the table never finds these entries by them \u{2014} update each with the card's \
+         printed name",
+        book.entries.iter().filter_map(strange).collect(),
+        "; ",
+    );
+    let untied = |e: &&Play| {
         matches!(e.kind, Kind::Matchup | Kind::Decision)
             && !kotlin::is_blank(&e.against)
             && kotlin::is_blank(&e.against_id)
     };
-    let loose: Vec<String> = among(&every, &loose).iter().map(|e| format!("{} ({})", e.id, e.against)).collect();
-    if !loose.is_empty() {
-        out.push(format!(
-            "Matchup notes not tied to a deck of the library (the table matches by the deck): {}",
-            loose.join(", ")
-        ));
+    listed(
+        "Matchup notes not tied to a deck of the library (the table matches by the deck)",
+        book.entries.iter().filter(untied).map(|e| format!("{} ({})", e.id, e.against)).collect(),
+        ", ",
+    );
+    if count(&book, Kind::Matchup) == 0 {
+        out += "No matchup entries yet.\n";
     }
-    if of(Kind::Matchup).next().is_none() {
-        out.push("No matchup entries yet.".into());
+    let second = |e: &Play| matches!(e.kind, Kind::Line | Kind::Decision) && e.going == Going::Second;
+    if !book.entries.iter().any(second) {
+        out += "Nothing yet on playing going second.\n";
     }
-    if lines.iter().chain(&decisions).all(|e| e.going != Going::Second) {
-        out.push("Nothing yet on playing going second.".into());
-    }
-    Answer::ok(kotlin::trim(&out.join("\n")), "Counted the playbook's gaps")
+    Ok(Answer::ok(kotlin::trim(&out), "Counted the playbook's gaps"))
 }
 
-// ---- the decks --------------------------------------------------------------------------------------------------------
+// ---- the courses, as a reference ----------------------------------------------------------------------------------------
 
-/// The names of the cards of a deck, each once: the builder's as it stands while it is open there, else the library's.
-fn deck_cards(app: &App, deck: &str) -> Vec<String> {
-    let kept: Deck = if app.builder.deck_id.as_deref() == Some(deck) {
-        app.builder.deck.clone()
-    } else {
-        let read = app.library.as_ref().and_then(|library| decks::by_id(library, deck).ok().flatten());
-        let Some(read) = read else { return Vec::new() };
-        read.entry.deck
-    };
-    let codes = kept.main.iter().chain(&kept.extra).chain(&kept.side);
-    once(codes.filter_map(|id| app.builder.cards.by_id(*id)).map(|card| card.name.clone()).collect())
-}
-
-/// The library's decks, by id and name; none when it cannot be read.
-fn library_decks(app: &App) -> Vec<(String, String)> {
-    let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
-    all.into_iter().map(|d| (d.entry.id, d.entry.name)).collect()
-}
-
-fn once(all: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    all.into_iter().filter(|name| seen.insert(name.clone())).collect()
-}
-
-/// What a deck is called: the builder's own name, else what a course that teaches it calls it.
-fn deck_name(app: &App, deck: &str) -> String {
-    let name = if app.builder.deck_id.as_deref() == Some(deck) {
-        Some(app.builder.name.clone())
-    } else {
-        Shelf(app.folder.clone()).courses().into_iter().find(|c| c.deck_id == deck).map(|c| c.deck_name)
-    };
-    name.filter(|name| !kotlin::is_blank(name)).unwrap_or_else(|| "this deck".into())
-}
-
-// ---- the courses and the replays --------------------------------------------------------------------------------------
-
-/// Ai's folder as a thread of its own reads it.
-struct Shelf(Option<DataRoot>);
-
-impl Shelf {
-    fn read(&self, path: &str) -> Option<String> {
-        String::from_utf8(self.0.as_ref()?.read(&format!("ai/{path}")).ok()?).ok()
-    }
-
-    /// `CourseStudies.courses()`: every course studied or begun, the one that changed last first.
-    fn courses(&self) -> Vec<Course> {
-        let dirs =
-            self.0.as_ref().and_then(|root| root.list(&format!("ai/{}", courses::ROOT)).ok()).unwrap_or_default();
-        let one = |dir: &String| courses::read(self.read(&format!("{}/{dir}/course.json", courses::ROOT)).as_deref());
-        let mut all: Vec<Course> = dirs.iter().filter_map(one).collect();
-        all.sort_by_key(|c| std::cmp::Reverse(c.updated_at));
-        all
-    }
-
-    fn courses_for(&self, deck: &str) -> Vec<Course> {
-        self.courses().into_iter().filter(|c| c.deck_id == deck && c.listed).collect()
-    }
-
-    fn raw(&self, e: &Entry) -> Option<String> {
-        self.read(&if e.added() { library::raw(&e.id) } else { courses::replay_raw_path(&e.course, e.n) })
-    }
-
-    /// `ReplayShelf.words(e)`: as the study reads it, made of what was kept when its words were not.
-    fn words(&self, e: &Entry) -> Option<String> {
-        let path = if e.added() { library::text(&e.id) } else { courses::replay_text_path(&e.course, e.n) };
-        let made = || {
-            let replay = db_replay::parse(&self.raw(e)?)?;
-            Some(db_replay::render(&replay, &format!("Replay {} ({})", e.id, e.url)))
-        };
-        self.read(&path).or_else(made)
-    }
-
-    fn notes(&self, e: &Entry) -> Option<String> {
-        let path = (!e.added()).then(|| courses::replay_notes_path(&e.course, e.n))?;
-        self.read(&path).filter(|text| !kotlin::is_blank(text))
-    }
-}
-
-/// The replays any course holds out for its exam, never read through another that links to the same duel. Kotlin asks this of
-/// the deck's own courses alone, so one that a course of another deck holds out can be read there (`AiLearn.heldOut`): here,
-/// as in the library and `ReplayExam.heldFor`, a duel held out is held out everywhere.
-fn held_out(courses: &[Course]) -> Vec<String> {
-    let exams = courses.iter().flat_map(|c| &c.replays).filter(|r| r.exam);
-    exams.filter_map(|r| db_replay::id(&r.url)).collect()
+/// Those of a deck, and the replays any of them holds out for its exam: never read through another that links to the same duel.
+fn of_deck(app: &App, deck: &str) -> (Vec<Course>, Vec<String>) {
+    let all: Vec<Course> = courses(app).into_iter().filter(|c| c.deck_id == deck && c.listed).collect();
+    let held = all.iter().flat_map(|c| &c.replays).filter(|r| r.exam).filter_map(|r| db_replay::id(&r.url)).collect();
+    (all, held)
 }
 
 fn is_held(url: &str, held: &[String]) -> bool {
     db_replay::id(url).is_some_and(|id| held.contains(&id))
 }
 
-/// Every document of a course a reader may see: its chapters and their notes, its replays and theirs, never the exam's.
-fn docs(shelf: &Shelf, c: &Course, prefix: &str, held: &[String]) -> Vec<Doc> {
+/// Every document of a course that may be read: its chapters, its replays but the exam's, and the notes on each.
+fn docs(app: &App, c: &Course, prefix: &str, held: &[String]) -> Vec<Doc> {
     let mut out = Vec::new();
-    let mut add = |path: String, reference: String, title: &str| {
-        if let Some(text) = shelf.read(&path) {
-            out.push(Doc { reference, title: title.to_string(), text });
+    let mut add = |reference: String, title: &str, path: String| {
+        if let Some(text) = files::read(app, &path) {
+            out.push(Doc { reference: format!("{prefix}{reference}"), title: title.to_string(), text });
         }
     };
     for ch in &c.chapters {
-        add(courses::page_path(&c.id, ch.n), format!("{prefix}ch. {}", ch.n), &ch.title);
-        add(courses::notes_path(&c.id, ch.n), format!("{prefix}ch. {} notes", ch.n), &ch.title);
+        add(format!("ch. {}", ch.n), &ch.title, course::page_path(&c.id, ch.n));
+        add(format!("ch. {} notes", ch.n), &ch.title, course::notes_path(&c.id, ch.n));
     }
     for r in c.replays.iter().filter(|r| !r.exam && !is_held(&r.url, held)) {
-        add(courses::replay_text_path(&c.id, r.n), format!("{prefix}replay {}", r.n), &r.players);
-        add(courses::replay_notes_path(&c.id, r.n), format!("{prefix}replay {} notes", r.n), &r.players);
+        add(format!("replay {}", r.n), &r.players, course::replay_text_path(&c.id, r.n));
+        add(format!("replay {} notes", r.n), &r.players, course::replay_notes_path(&c.id, r.n));
     }
     out
 }
 
-fn course_search(shelf: &Shelf, deck: &str, called: &str, query: &str, limit: i32) -> Answer {
-    if kotlin::is_blank(query) {
+fn course_search(app: &App, deck: &str, i: &Object) -> Answer {
+    let Some(query) = tool_spec::string(i, "query").filter(|q| !kotlin::is_blank(q)) else {
         return Answer::fail("Say what to find.");
-    }
-    let all = shelf.courses_for(deck);
-    let Some(first) = all.first() else {
-        return Answer::ok(format!("No course has been studied for {called}."), "Searched the courses");
     };
-    let held = held_out(&shelf.courses());
-    let prefix = |c: &Course| if all.len() > 1 { format!("{}: ", c.id) } else { String::new() };
-    let docs: Vec<Doc> = all.iter().flat_map(|c| docs(shelf, c, &prefix(c), &held)).collect();
-    let hits = reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
+    let (courses, held) = of_deck(app, deck);
+    let Some(first) = courses.first() else {
+        let said = format!("No course has been studied for {}.", deck_name(app, deck));
+        return Answer::ok(said, "Searched the courses");
+    };
+    let many = courses.len() > 1;
+    let prefix = |c: &Course| if many { format!("{}: ", c.id) } else { String::new() };
+    let docs: Vec<Doc> = courses.iter().flat_map(|c| docs(app, c, &prefix(c), &held)).collect();
+    let limit = tool_spec::int(i, "limit").unwrap_or(20);
+    let hits = course_reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
     if hits.is_empty() {
-        let labels = all.iter().map(Course::label).collect::<Vec<_>>().join(", ");
-        return Answer::ok(format!("Nothing in {labels} matches \u{201c}{query}\u{201d}."), "Searched the course");
+        let names = courses.iter().map(Course::label).collect::<Vec<_>>().join(", ");
+        return Answer::ok(format!("Nothing in {names} matches \u{201c}{query}\u{201d}."), "Searched the course");
     }
-    let mut lines: Vec<String> = Vec::new();
+    let mut out = String::new();
     for hit in &hits {
         let title = if kotlin::is_blank(&hit.title) { String::new() } else { format!(" ({})", units(&hit.title, 60)) };
-        lines.push(format!("{}{title}, line {}: {}", hit.reference, hit.line, hit.excerpt));
+        out += &format!("{}{title}, line {}: {}\n", hit.reference, hit.line, hit.excerpt);
     }
-    lines.push("(course_open with the ref reads it whole.)".into());
-    Answer::ok(untrusted::wrap(first.label(), &lines.join("\n")), format!("Searched the course: {} found", hits.len()))
+    out += "(course_open with the ref reads it whole.)";
+    Answer::ok(untrusted::wrap(first.label(), &out), format!("Searched the course: {} found", hits.len()))
 }
 
-fn course_open(shelf: &Shelf, deck: &str, called: &str, i: &Object) -> Answer {
-    let reference = string(i, "ref").unwrap_or_default();
-    let all = shelf.courses_for(deck);
-    let named = string(i, "course").and_then(|id| all.iter().find(|c| c.id == id));
-    let named = named.or_else(|| all.iter().find(|c| reference.starts_with(&format!("{}:", c.id))));
-    let Some(c) = named.or(all.first()) else {
-        return Answer::fail(format!("No course has been studied for {called}."));
+fn contents(c: &Course) -> Answer {
+    let by = if kotlin::is_blank(&c.author) { String::new() } else { format!(" by {}", c.author) };
+    let studied = c.studied();
+    let (chapters, replays) = (c.chapters.len(), studied.len());
+    let mut out = format!("{}{by} \u{2014} {chapters} chapters, {replays} replays.\n", c.label());
+    for ch in &c.chapters {
+        let noted = if ch.state == ChapterState::Noted { " (noted)" } else { "" };
+        out += &format!("ch. {} {}{noted}\n", ch.n, ch.title);
+    }
+    for r in studied {
+        out += &format!("replay {} (ch. {}) {}\n", r.n, r.chapter, r.players);
+    }
+    Answer::ok(kotlin::trim(&out), "Read the course's contents")
+}
+
+fn course_open(app: &App, deck: &str, i: &Object) -> Answer {
+    let reference = tool_spec::string(i, "ref").unwrap_or_default();
+    let (courses, held) = of_deck(app, deck);
+    let named = tool_spec::string(i, "course").and_then(|id| courses.iter().find(|c| c.id == id));
+    let prefixed = || courses.iter().find(|c| reference.starts_with(&format!("{}:", c.id)));
+    let Some(c) = named.or_else(prefixed).or(courses.first()) else {
+        return Answer::fail(format!("No course has been studied for {}.", deck_name(app, deck)));
     };
-    let r = reference.split_once(&format!("{}:", c.id)).map_or(reference, |(_, rest)| rest);
-    let r = kotlin::lowercase(kotlin::trim(r));
-    if r == "contents" || kotlin::is_blank(&r) {
-        return Answer::ok(contents(c), "Read the course's contents");
+    let own = reference.split_once(&format!("{}:", c.id)).map_or(reference, |(_, rest)| rest);
+    let r = kotlin::lowercase(kotlin::trim(own));
+    if r == "contents" || r.is_empty() {
+        return contents(c);
     }
     let notes = r.ends_with("notes");
-    let digits: String = r.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
-    let Ok(n) = digits.parse::<i32>() else {
+    let digits = r.split(|c: char| !c.is_ascii_digit()).find(|run| !run.is_empty());
+    let Some(n) = digits.and_then(kotlin::to_int_or_null) else {
         return Answer::fail("Name a chapter (ch. 4) or a replay (replay 12), or contents.");
     };
     let (path, label) = if r.starts_with("replay") {
         let Some(replay) = c.replay(n) else { return Answer::fail(format!("No replay {n}.")) };
-        if replay.exam || is_held(&replay.url, &held_out(&shelf.courses())) {
+        if replay.exam || is_held(&replay.url, &held) {
             return Answer::fail(format!("Replay {n} is held out: it is the exam, and is never read before it."));
         }
-        let path = if notes { courses::replay_notes_path(&c.id, n) } else { courses::replay_text_path(&c.id, n) };
+        let path = if notes { course::replay_notes_path(&c.id, n) } else { course::replay_text_path(&c.id, n) };
         (path, format!("replay {n}"))
     } else {
         if c.chapter(n).is_none() {
             return Answer::fail(format!("No chapter {n}."));
         }
-        let path = if notes { courses::notes_path(&c.id, n) } else { courses::page_path(&c.id, n) };
+        let path = if notes { course::notes_path(&c.id, n) } else { course::page_path(&c.id, n) };
         (path, format!("ch. {n}"))
     };
-    let Some(text) = shelf.read(&path) else {
+    let Some(text) = files::read(app, &path) else {
         return Answer::fail(format!("Nothing kept for {label}{} yet.", if notes { " notes" } else { "" }));
     };
-    let shown = part(&if notes { text } else { reading::numbered(&text) }, int(i, "from").unwrap_or(0), chapters::PART);
-    let from = format!("{}, {label}{}", c.label(), if notes { " (notes)" } else { "" });
-    Answer::ok(untrusted::wrap(&from, &shown), format!("Read {}, {label}", c.label()))
+    let shown = if notes { text } else { course_reading::numbered(&text) };
+    let from = tool_spec::int(i, "from").unwrap_or(0);
+    let part = chapters::part(&shown, from, chapters::PART);
+    let source = format!("{}, {label}{}", c.label(), if notes { " (notes)" } else { "" });
+    Answer::ok(untrusted::wrap(&source, &part), format!("Read {}, {label}", c.label()))
 }
 
-fn contents(c: &Course) -> String {
-    let studied = c.studied();
-    let by = if kotlin::is_blank(&c.author) { String::new() } else { format!(" by {}", c.author) };
-    let mut out = vec![format!("{}{by} \u{2014} {} chapters, {} replays.", c.label(), c.chapters.len(), studied.len())];
-    for ch in &c.chapters {
-        let noted = if ch.state == ChapterState::Noted { " (noted)" } else { "" };
-        out.push(format!("ch. {} {}{noted}", ch.n, ch.title));
-    }
-    out.extend(studied.iter().map(|r| format!("replay {} (ch. {}) {}", r.n, r.chapter, r.players)));
-    kotlin::trim(&out.join("\n")).to_string()
+// ---- the replay library --------------------------------------------------------------------------------------------------
+
+/// A replay as it was sent.
+fn parsed(app: &App, e: &Entry) -> Option<db_replay::DbReplay> {
+    let path = if e.added() { replay_library::raw(&e.id) } else { course::replay_raw_path(&e.course, e.n) };
+    db_replay::parse(&files::read(app, &path)?)
 }
 
-fn replays(shelf: &Shelf, i: &Object) -> Answer {
-    let added = library::read_index(shelf.read(&library::index()).as_deref());
+fn replays(app: &App, i: &Object) -> Answer {
+    let added = replay_library::read_index(files::read(app, &replay_library::index()).as_deref());
+    let mut all = replay_library::entries(&courses(app), &added);
     // Never one held out for an exam, nor one the person added that a course would hold out if it found it.
-    let mut all = library::entries(&shelf.courses(), &added);
-    all.retain(|e| !(e.held_out || e.added() && replay_held(&e.url)));
-    let Some(open) = string(i, "open") else { return listed(shelf, &all, string(i, "query").unwrap_or_default()) };
-    let asked = kotlin::trim(open);
-    let id = asked.strip_prefix('[').unwrap_or(asked);
+    all.retain(|e| !(e.held_out || e.added() && course_reading::replay_held(&e.url)));
+    let query = tool_spec::string(i, "query").unwrap_or_default();
+    let Some(open) = tool_spec::string(i, "open").map(kotlin::trim) else {
+        let cards = |e: &Entry| -> Vec<String> {
+            let replay = parsed(app, e);
+            replay.iter().flat_map(replay_library::cards).map(String::from).collect()
+        };
+        let found = replay_library::search(&all, query, &cards);
+        let done = "Searched the replay library";
+        if found.is_empty() {
+            let said = if all.is_empty() {
+                "No replay is kept yet.".to_string()
+            } else {
+                format!("No kept replay matches \u{201c}{query}\u{201d}.")
+            };
+            return Answer::ok(said, done);
+        }
+        let one = |e: &Entry| {
+            let s = if e.games == 1 { "" } else { "s" };
+            let games = if e.games > 0 { format!(", {} game{s}", e.games) } else { String::new() };
+            let from = if e.added() {
+                let note = if kotlin::is_blank(&e.note) { String::new() } else { format!(": {}", e.note) };
+                format!(" \u{2014} added by the person{note}")
+            } else {
+                format!(" \u{2014} {}, replay {} (ch. {}), {}", e.course_label, e.n, e.chapter, e.state)
+            };
+            format!("[{}] {}{games}{from}", e.id, e.label())
+        };
+        let mut out = found.iter().take(60).map(one).collect::<Vec<_>>().join("\n");
+        if found.len() > 60 {
+            out += &format!("\n({} more: narrow the query.)", found.len() - 60);
+        }
+        out += "\n(replay_library with open = the id reads one.)";
+        let said = untrusted::wrap("the replay library", &out);
+        return Answer::ok(said, format!("{done}: {} found", found.len()));
+    };
+    let id = open.strip_prefix('[').unwrap_or(open);
     let id = id.strip_suffix(']').unwrap_or(id);
     let Some(e) = all.iter().find(|e| e.id == id) else {
-        return Answer::fail(format!("No replay {asked} in the library (or it is held out for an exam)."));
+        return Answer::fail(format!("No replay {open} in the library (or it is held out for an exam)."));
     };
-    let notes = string(i, "what") == Some("notes");
-    let Some(text) = (if notes { shelf.notes(e) } else { shelf.words(e) }) else {
+    let notes = tool_spec::string(i, "what") == Some("notes");
+    let text = if notes {
+        let kept = if e.added() { None } else { files::read(app, &course::replay_notes_path(&e.course, e.n)) };
+        kept.filter(|text| !kotlin::is_blank(text))
+    } else {
+        let path = if e.added() { replay_library::text(&e.id) } else { course::replay_text_path(&e.course, e.n) };
+        let heading = format!("Replay {} ({})", e.id, e.url);
+        files::read(app, &path).or_else(|| parsed(app, e).map(|r| db_replay::render(&r, &heading)))
+    };
+    let Some(text) = text else {
         return Answer::fail(if notes {
             "No notes were taken on that replay."
         } else {
             "That replay could not be read."
         });
     };
-    let from = format!("DuelingBook replay {} ({}){}", e.id, e.url, if notes { " (notes)" } else { "" });
-    let shown = part(&text, int(i, "from").unwrap_or(0), chapters::PART);
-    Answer::ok(untrusted::wrap(&from, &shown), format!("Read replay {}", e.label()))
-}
-
-fn listed(shelf: &Shelf, all: &[Entry], query: &str) -> Answer {
-    let cards = |e: &Entry| {
-        let replay = shelf.raw(e).and_then(|raw| db_replay::parse(&raw));
-        replay.map(|r| library::cards(&r).into_iter().map(String::from).collect()).unwrap_or_default()
-    };
-    let found = library::search(all, query, &cards);
-    if found.is_empty() {
-        let none = if all.is_empty() {
-            "No replay is kept yet.".to_string()
-        } else {
-            format!("No kept replay matches \u{201c}{query}\u{201d}.")
-        };
-        return Answer::ok(none, "Searched the replay library");
-    }
-    let line = |e: &Entry| {
-        let games = match e.games {
-            n if n <= 0 => String::new(),
-            1 => ", 1 game".into(),
-            n => format!(", {n} games"),
-        };
-        let note = if kotlin::is_blank(&e.note) { String::new() } else { format!(": {}", e.note) };
-        let whence = if e.added() {
-            format!("added by the person{note}")
-        } else {
-            format!("{}, replay {} (ch. {}), {}", e.course_label, e.n, e.chapter, e.state)
-        };
-        format!("[{}] {}{games} \u{2014} {whence}", e.id, e.label())
-    };
-    let mut lines: Vec<String> = found.iter().take(LISTED).map(line).collect();
-    if found.len() > LISTED {
-        lines.push(format!("({} more: narrow the query.)", found.len() - LISTED));
-    }
-    lines.push("(replay_library with open = the id reads one.)".into());
-    let text = untrusted::wrap("the replay library", &lines.join("\n"));
-    Answer::ok(text, format!("Searched the replay library: {} found", found.len()))
+    let source = format!("DuelingBook replay {} ({}){}", e.id, e.url, if notes { " (notes)" } else { "" });
+    let part = chapters::part(&text, tool_spec::int(i, "from").unwrap_or(0), chapters::PART);
+    Answer::ok(untrusted::wrap(&source, &part), format!("Read replay {}", e.label()))
 }

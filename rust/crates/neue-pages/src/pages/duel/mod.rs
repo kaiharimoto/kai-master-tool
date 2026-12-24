@@ -49,11 +49,12 @@ pub mod reviews;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
-mod setup;
+pub(crate) mod setup;
 pub mod solve;
 pub mod store;
 mod table;
 mod wiring;
+pub(crate) mod with_ai;
 
 use duels::Drawer;
 pub(crate) use duels::Duels;
@@ -819,13 +820,6 @@ impl neue_core::duel::verbs::DuelCatalog for Named {
     fn info(&self, code: i32) -> Option<neue_core::duel::verbs::DuelCardInfo> {
         self.0.get(&code).cloned().flatten()
     }
-}
-
-/// The deck Ai plays at the table: its seat's, or the one seat's of a duel played alone.
-pub(crate) fn ais_deck(app: &App) -> Option<String> {
-    let game = app.held::<Duels>()?.game.as_ref()?;
-    let seat = if game.state.solo { 0 } else { usize::try_from(app.settings().duel.ai_seat).ok()? };
-    game.header.seats.get(seat)?.deck_id.clone()
 }
 
 /// The table as it stands with what its cards are called, when Ai's words are read across it: a duel for two on this device

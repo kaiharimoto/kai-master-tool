@@ -57,13 +57,13 @@ fn choices(app: &App) -> Vec<DeckChoice> {
 }
 
 /// `seatNames`: the names last typed, never the old "You" and "Opponent", which read as "You's turn".
-fn seat_names(app: &App) -> [String; 2] {
+pub(crate) fn seat_names(app: &App) -> [String; 2] {
     let typed = app.settings().duel.names.clone();
     let legacy = |n: &str| kotlin::is_blank(n) || ["you", "opponent"].contains(&kotlin::lowercase(n).as_str());
     [0, 1].map(|i| typed.get(i).filter(|n| !legacy(n)).cloned().unwrap_or_else(|| format!("Player {}", i + 1)))
 }
 
-fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup {
+pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup {
     let codes = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect();
     SeatSetup {
         name: name.to_string(),
@@ -74,7 +74,7 @@ fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup 
     }
 }
 
-fn header(seats: Vec<SeatSetup>, solo: bool, opening_roll: bool) -> DuelHeader {
+pub(crate) fn header(seats: Vec<SeatSetup>, solo: bool, opening_roll: bool) -> DuelHeader {
     let at = now();
     let stirred = i64::from_str_radix(&crate::library::new_id().replace('-', "")[..12], 16).unwrap_or(at);
     DuelHeader {

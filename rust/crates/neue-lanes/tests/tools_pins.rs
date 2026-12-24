@@ -14,17 +14,6 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    (
-        "tools::studied (what works from files)",
-        "course/CourseStudies.kt",
-        "37a6a026dc5ee71743e128c4aaf61aa4a8e2db53b955a49cf36b37e158792d3b",
-    ),
-    (
-        "tools::brained (state, search, read)",
-        "AiBrainTools.kt",
-        "d3d72501c0b8c5d5dd4cbdf87770de0135424f22d98ac106628e04d63057fb9e",
-    ),
-    ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     ("tools (policy, mod)", "AiHost.kt", "c9fb596ed9641aeb26638028d979b05e4ef91b39204727cefda5dbca258639c4"),
     (
         "tools (decks, edits, settings)",
@@ -32,17 +21,6 @@ const PINS: &[(&str, &str, &str)] = &[
         "b5722280dd42b6dd28de7e41c5e186194c0cb0bcdfc65273301920011e5133a0",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
-    (
-        "tools::learn, but playbook_check",
-        "AiLearn.kt",
-        "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
-    ),
-    (
-        "tools::learn (Shelf)",
-        "course/ReplayShelf.kt",
-        "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
-    ),
-    ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (
         "tools::memory, tools::guide",
@@ -73,6 +51,36 @@ const PINS: &[(&str, &str, &str)] = &[
     ("tools::prep", "AiPrep.kt", "007a0eb01fa6ad065b5ab1e33e87f68e2d984d16addb537245ddda67dc5577d3"),
     ("tools::predict", "AiPredict.kt", "0d7e10ecc55ec15dfbf340b7e0a72cc7cf213030a214230f89405ec0bbf545bc"),
     ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
+    ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
+    (
+        "tools::courses, tools::learn (courses)",
+        "course/CourseStudies.kt",
+        "37a6a026dc5ee71743e128c4aaf61aa4a8e2db53b955a49cf36b37e158792d3b",
+    ),
+    ("tools::roles", "AiCodeTools.kt", "0bb9e81ad6045622d3935fd9c6f3a0f34087eb37dd492f67291c13845c2bc596"),
+    ("tools::roles", "crew/AiCrewTools.kt", "f54b438ded1f175c325e6031df087dd8b3dfcfb0296b691c34dc25a56dfa5903"),
+    ("tools::duel", "AiDuel.kt", "7f74c114fef1f47ca9bd3b54ae27892173783efdcc634c41a6da93d5c6f207c3"),
+    (
+        "tools::brain, tools::brains, tools::measure",
+        "AiBrainTools.kt",
+        "d3d72501c0b8c5d5dd4cbdf87770de0135424f22d98ac106628e04d63057fb9e",
+    ),
+    (
+        "tools::learn, playbooks (save)",
+        "AiLearn.kt",
+        "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
+    ),
+    (
+        "tools::learn (replays)",
+        "course/ReplayShelf.kt",
+        "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
+    ),
+    (
+        "tools::duel_words",
+        "core/duel/search/SearchVersion.kt",
+        "9c1f484cb5cb87ec1841d490ae323b8ca126e5cda8b9a0361c5849d67c07df5f",
+    ),
     ("tools::meta", "AiMeta.kt", "5ccf03572864e3d2b59b4766784f9405f1df3e536b452e34ec971545eba800d3"),
     (
         "tools::past",

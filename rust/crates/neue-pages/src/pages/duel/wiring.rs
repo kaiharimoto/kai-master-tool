@@ -193,6 +193,8 @@ pub(super) fn dismiss(duels: &mut Duels) -> bool {
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
+    } else if d.ai.playing {
+        d.ai.stop = true;
     } else if !d.selection.is_empty() || d.selecting {
         d.clear_selection();
     } else if d.replay.is_some() {

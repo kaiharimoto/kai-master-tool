@@ -82,7 +82,7 @@ class Kept(val id: String, val name: String, val deck: Deck, val extended: JsonO
 sealed interface By {
     data object Panel : By
     class Agent(val role: String, val crew: String = "conv-crew", val mode: String = AiSession.MODE_CHAT, val connection: AiConnection? = null) : By
-    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null) : By
+    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null, val unit: String? = null) : By
     class Operator(val own: Boolean = true) : By
 }
 
@@ -102,7 +102,7 @@ class Scene(
     val page: Page = Page.BUILDER,
     val session: AiSession? = null,
     val runConnection: AiConnection? = null,
-    /** Files of the app's own folder, by their paths. */
+    /** Files of the app's own folder, by their paths; what is in them may name a moment and a length ([filled]). */
     val files: Map<String, String> = emptyMap(),
     val banlists: List<BanlistDoc> = emptyList(),
     /** The profile the conversation's crew runs under. */
@@ -119,6 +119,10 @@ class Scene(
     val shootout: Pair<String, String?>? = null,
     val calls: List<Call>,
 )
+
+/** [text] with `<ago 5000>` as the moment that long ago, and `<fill 9>` as that many letters. */
+private fun filled(text: String): String = text.replace(Regex("<ago (\\d+)>")) { (System.currentTimeMillis() - it.groupValues[1].toLong()).toString() }
+    .replace(Regex("<fill (\\d+)>")) { "x".repeat(it.groupValues[1].toInt()) }
 
 /** The day [n] days from today, for a scene that is [Scene.near]. */
 internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
@@ -170,7 +174,7 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -188,7 +192,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val data = Platform.dataDir
     (WATCHED + "banlists").forEach { File(data, it).deleteRecursively() }
-    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
+    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(filled(text)) }
     var at: Long? = null
     val asked = Collections.synchronizedList(ArrayList<String>())
     val pages = scene.web?.mapKeys { plainly(it.key) }
@@ -256,6 +260,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 val questions = ArrayList<JsonElement>()
                 asked.clear()
                 val result = answered(h, call, questions)
+                // The duel in play is written a moment after its last move: written now, and never into the next scene.
+                if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
@@ -269,7 +275,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                     if (questions.isNotEmpty()) put("asked", JsonArray(questions.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
                     val changed = TreeMap<String, JsonElement>()
                     (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
-                        changed[said.text(k)] = after[k]?.let(said::element) ?: JsonNull
+                        // A duel dealt is dealt by chance: that it was is all that is held.
+                        val chance = call.tool == "duel_setup" && k == "file duel/current.json"
+                        changed[said.text(k)] = if (chance) JsonPrimitive("<dealt>") else after[k]?.let(said::element) ?: JsonNull
                     }
                     if (changed.isNotEmpty()) put("changed", JsonObject(changed))
                 }
@@ -299,7 +307,7 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     val context = when (val by = call.by) {
         By.Panel -> EmptyCoroutineContext
         is By.Agent -> run(h, by)
-        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
+        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room, by.unit) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
         is By.Operator -> OperatorRun("here", if (by.own) id else "another")
     }
     val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
@@ -449,7 +457,7 @@ private fun by(by: By): JsonObject = buildJsonObject {
             put("agent", by.role); put("crew", by.crew); put("mode", by.mode)
             by.connection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
         }
-        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) } }
+        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) }; by.unit?.let { put("unit", it) } }
         is By.Operator -> put("operator", by.own)
     }
 }

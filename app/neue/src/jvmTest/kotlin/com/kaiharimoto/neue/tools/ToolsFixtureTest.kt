@@ -51,6 +51,18 @@ class ToolsFixtureTest {
     @Test
     fun theShootout() = held("shootout") { play(DeckToolScenes.cards, ShootoutToolScenes.scenes, whole) }
 
+    @Test
+    fun theDuel() = held("duel") { play(DeckToolScenes.cards, DuelToolScenes.scenes, whole) }
+
+    @Test
+    fun whatAiLearned() = held("learn") { play(DeckToolScenes.cards, LearnToolScenes.scenes, whole) }
+
+    @Test
+    fun theBrain() = held("brain") { play(DeckToolScenes.cards, BrainToolScenes.scenes, whole) }
+
+    @Test
+    fun coursesSeminarsAndUsage() = held("study") { play(DeckToolScenes.cards, StudyToolScenes.scenes, whole) }
+
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
     }

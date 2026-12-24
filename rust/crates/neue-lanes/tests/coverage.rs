@@ -1376,6 +1376,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/key_tagline.rs", "CUSTOM", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ai/report/book/key_tagline.rs", "NONE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads each section by it"),
     (
         "store/guide_art.rs",
         "DIR",

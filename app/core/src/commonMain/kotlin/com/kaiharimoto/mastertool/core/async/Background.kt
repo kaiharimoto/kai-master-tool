@@ -54,7 +54,7 @@ object Background {
     fun words(e: Throwable): String {
         val own = "${e::class.simpleName ?: "Error"}${e.message?.let { ": $it" }.orEmpty()}"
         val cause = e.cause?.takeIf { it !== e }?.let { c -> " (${c::class.simpleName}${c.message?.let { ": $it" }.orEmpty()})" }.orEmpty()
-        return KeyScrub.scrub(own + cause).replace('\n', ' ').take(300)
+        return KeyScrub.line(own + cause, 300)
     }
 
     /** The time a failure is stamped with; the tests set it. */
