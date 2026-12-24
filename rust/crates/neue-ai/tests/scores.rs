@@ -555,3 +555,32 @@ fn every_answer_set_passes_an_oracle_and_fails_a_guesser() {
         assert!(guessed * 2 < set.items.len(), "{}: a guesser passed {guessed}", set.id);
     }
 }
+
+/// What cannot be put to the model at all is a fail with its reason, and nothing is asked.
+#[test]
+fn a_question_that_could_not_be_asked_is_never_a_pass() {
+    let folder = DataRoot::scratch().expect("a folder");
+    let traces = Traces::new(folder.root().clone(), Arc::new(Ticking(Mutex::new(1_000))));
+    let (connection, prefs, halt) = (Room::connection(&Object::default()), Room::prefs(), Stop::new());
+    let index = CardIndex::build(Vec::new());
+    let pictured = eval_sets::by_id(eval_sets::DECKLIST_PICTURES).expect("a set").items.first().expect("one").clone();
+    let gone = EvalItem { grader: Grader::Puzzle("no-such".into()), picture: None, ..pictured.clone() };
+    for (item, says) in [(pictured, "no fonts"), (gone, "no puzzle")] {
+        let heard = Arc::default();
+        let mut model =
+            scripted::Model { rounds: [].into(), asked: Arc::clone(&heard), stop: halt.clone(), own_loop: false };
+        let mut asker = Asker {
+            connection: &connection,
+            prefs: &prefs,
+            tools: ai_tools::all(),
+            runner: &mut scripted::two(),
+            traces: &traces,
+            index: &index,
+            draws: &|_| Err("no fonts".into()),
+            stop: &halt,
+        };
+        let (graded, ..) = asker.try_one(&mut model, &item, false).expect("not stopped");
+        assert!(!graded.pass && graded.read.contains(says), "{}", graded.read);
+        assert!(heard.lock().unwrap().is_empty());
+    }
+}

@@ -146,3 +146,87 @@ fn rests(ms: u64, asked: &Asked) {
         thread::sleep(Duration::from_millis(REST_MS.min(ms)));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+
+    use neue_core::ai::seminar::seminar;
+    use neue_core::ai::seminar::seminar_listening::Raw;
+    use neue_profile::DataRoot;
+
+    use super::{Heard, Line, Sound};
+    use crate::seminars::files::Files;
+    use crate::seminars::ways::{Ear, Microphone, Ways};
+    use crate::shell::Waker;
+    use crate::work::{Came, Work};
+
+    /// A microphone that gives thirteen tenths of a second and stops.
+    struct Short(usize);
+
+    impl Microphone for Short {
+        fn rate(&self) -> i32 {
+            48_000
+        }
+
+        fn channels(&self) -> i32 {
+            1
+        }
+
+        fn hear(&mut self) -> Option<Vec<i16>> {
+            self.0 = self.0.checked_sub(1)?;
+            Some(vec![1_000; 4_800])
+        }
+    }
+
+    struct Here;
+
+    impl Ways for Here {
+        fn microphone(&self, _: Option<&str>) -> Option<Box<dyn Microphone>> {
+            Some(Box::new(Short(13)))
+        }
+
+        fn taken(&self) -> bool {
+            false
+        }
+
+        fn ear(&self, _: &str) -> Ear {
+            Ear::None
+        }
+
+        fn segments(&self, _: &str, _: &[f32], _: &str, _: &str) -> Result<Vec<Raw>, String> {
+            Ok(Vec::new())
+        }
+
+        fn event(&self, _: &str) {}
+
+        fn now(&self) -> i64 {
+            0
+        }
+    }
+
+    #[test]
+    fn every_moment_heard_is_kept_the_last_part_of_a_second_too() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
+        let line = Arc::new(Line::default());
+        line.writes.store(true, Ordering::SeqCst);
+        let kept = Arc::clone(&files);
+        let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
+            Sound { files: &kept, line: &line, deck: "a", id: "s1", microphone: None }.records(asked, tell);
+        });
+        let work = work.expect("begun");
+        let mut heard = Vec::new();
+        loop {
+            match work.next() {
+                Some(Came::Found(Heard::Lost)) => work.stop(),
+                Some(Came::Found(what)) => heard.push(what),
+                Some(_) => break,
+                None => std::thread::yield_now(),
+            }
+        }
+        assert_eq!(heard, [Heard::Open]);
+        assert_eq!(folder.root().size(&seminar::audio("a", "s1")), Ok(44 + 2 * 13 * 1_600));
+    }
+}

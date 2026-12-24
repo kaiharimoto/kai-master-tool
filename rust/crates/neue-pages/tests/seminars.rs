@@ -753,6 +753,51 @@ fn a_new_reading_stopped_early_loses_none_of_the_old() {
 }
 
 #[test]
+fn what_is_read_is_kept_each_few_windows_and_done_only_at_the_end() {
+    let desk = Desk::new(None);
+    *desk.ear.lock().unwrap() = Ear::Ready;
+    let mut w = window(&desk);
+    // Held up by another who listens after `n` windows, as the file then stands, and stopped there.
+    let after = |w: &mut Window, seconds: usize, n: usize| {
+        desk.asked.lock().unwrap().clear();
+        desk.taken.store(false, Ordering::SeqCst);
+        spoken(w, "s1", seconds);
+        writes_out(w, "s1", true);
+        until(w, "the windows", |w| {
+            let read = its(w).listening().map_or(0, |at| at.done) / 25_000;
+            desk.taken.store(desk.asked.lock().unwrap().len() >= n, Ordering::SeqCst);
+            read >= n as i64
+        });
+        let stood = one(&root(w), DECK).transcription;
+        with(w, |s, _| s.stop_transcribing());
+        quiet(w);
+        (stood.up_to_ms, one(&root(w), DECK).transcription)
+    };
+    let (stood, now) = after(&mut w, 230, 8);
+    assert!(stood >= 200_000, "the eighth is written before anything stops it: {stood}");
+    assert_eq!(now.state, PARTIAL);
+    // The rest of the sound is read into memory with the second window, and is not yet written out.
+    let (_, now) = after(&mut w, 54, 1);
+    assert!(now.state == PARTIAL && now.up_to_ms < 54_000, "{now:?}");
+}
+
+#[test]
+fn a_silent_stretch_is_not_read_for_the_words_after_it() {
+    let desk = Desk::new(None);
+    *desk.ear.lock().unwrap() = Ear::Ready;
+    let mut w = window(&desk);
+    spoken(&w, "s1", 40);
+    let samples: Vec<i16> = (0..40 * 16_000).map(|i| if i < 30 * 16_000 { 0 } else { 9_000 }).collect();
+    let header = wav::header(16_000, 1, samples.len() as i64 * 2);
+    puts(&root(&w), &format!("seminar-audio/{DECK}/s1.wav"), &[header.to_vec(), bytes(&samples)].concat());
+    writes_out(&mut w, "s1", false);
+    quiet(&mut w);
+    let s = one(&root(&w), DECK);
+    assert_eq!((desk.asked.lock().unwrap().len(), s.speech.len()), (1, 1));
+    assert!(s.speech[0].from >= 28_000 && s.transcription.state == DONE);
+}
+
+#[test]
 fn a_seminar_is_written_out_by_itself_and_its_sound_goes_when_the_person_keeps_none() {
     let desk = Desk::new(Some(voice()));
     *desk.ear.lock().unwrap() = Ear::Ready;
