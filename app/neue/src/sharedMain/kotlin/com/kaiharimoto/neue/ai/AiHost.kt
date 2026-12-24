@@ -62,6 +62,7 @@ import com.kaiharimoto.mastertool.core.deck.DeckValidator
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.core.deck.RejectionReason
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.model.Attribute
@@ -545,6 +546,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             val g = h.duel.game
             val seat = if (g?.state?.solo == true) 0 else neue.prefs.duel.aiSeat
             g?.header?.seats?.getOrNull(seat)?.deckId?.let { return it }
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against (B449).
+            if (acrossTheTable) return null
         }
         return state.deckId
     }
@@ -720,15 +723,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     fun notes(scope: MemoryScope, query: String = ""): String =
         ai.promptMemory(scope.kind, scope.id, if (scope.kind == MemoryKind.WEB) "web" else "deck", query)
 
-    /** What <app_context> says: the date, the device, the page, the open deck, the selection. */
-    fun situation(): List<String> = buildList {
+    /** Whether Ai sits across a table from the person and is to know its own seat's cards alone. */
+    internal val acrossTheTable: Boolean
+        get() = h.duel.game?.state?.solo == false && h.duel.role == null && neue.prefs.duel.aiKnowledge != DuelBrief.FULL
+
+    /** The same, in the duel's own conversation: what is asked in another is the person's to have answered whole. */
+    internal val playsAcross: Boolean get() = ai.session?.mode == AiSession.MODE_DUEL && acrossTheTable
+
+    /**
+     * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
+     * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom
+     * Ai plays against (B449).
+     */
+    fun situation(duel: Boolean = false): List<String> = buildList {
+        val secret = duel && acrossTheTable
         val today = LocalDate.now()
         add("Date: $today (${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)})")
         add("Device: ${if (neue.phone) "phone" else if (neue.touchFirst) "tablet" else "desktop"}; format ${state.format.name}")
         add("Page: ${neue.page.title}")
         val v = state.validation
         val web = webs.webOf(state.deckId)
-        add(
+        if (!secret) add(
             "Open deck: “${state.deckName}” (${state.deckId?.let { "id $it" } ?: "never saved"}${if (state.dirty) ", unsaved changes" else ""}) — " +
                 "main ${state.deck.main.size}, extra ${state.deck.extra.size}, side ${state.deck.side.size}; " +
                 (if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
@@ -737,7 +752,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         pinned?.takeIf { it.deckId != state.deckId }?.let {
             add("This run writes the guide and report for “${it.deckName}” (id ${it.deckId}). Use get_deck with deck_id ${it.deckId} and only that guide's writing style.")
         }
-        neue.selection?.let { add("Selected card: ${it.card.name}") }
+        if (!secret) neue.selection?.let { add("Selected card: ${it.card.name}") }
         if (neue.page == Page.FORMAT || neue.page == Page.SIDING) webs.selected?.let { add("Web on screen: “${it.name}” (id ${it.id}), ${it.entries.size} decks") }
         if (neue.page == Page.PREP) h.prep.active?.let { e -> add("Event being prepared for: “${e.name}” (id ${e.id}) on ${e.date}, tab ${h.prep.tab.title}; prep_state has the rest") }
         if (neue.page == Page.DUEL) h.duel.game?.let { g ->

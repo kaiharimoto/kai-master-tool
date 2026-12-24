@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.tools
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -113,6 +114,13 @@ object DuelToolScenes {
         ),
     )
 
+    /** In the duel's own conversation Ai sits across from the person: its own seat's deck's combos alone (B450). */
+    private val across = Scene(
+        "combos across the table", decks, "deck-lanterns", session = chat(AiSession.MODE_DUEL), settings = table { it.copy(aiPace = 0) }, files = mapOf(current(dealt()), "duel/combos/deck-field.json" to kept),
+        calls = listOf(null, "deck-field", "deck-lanterns", "deck-gone").map { id -> if (id == null) call("duel_combo", "action" to "list") else call("duel_combo", "action" to "list", "deck_id" to id) } +
+            listOf(call("duel_opponent", "deck_id" to "deck-lanterns"), call("duel_combo", "action" to "save", "steps" to listOf("draw"), "deck_id" to "deck-lanterns")),
+    )
+
     private val around = Scene(
         "rulings, watches and the other deck", decks, "deck-lanterns", session = chat(), settings = table { it.copy(aiTriggers = false) }, files = mapOf(current(dealt()), "duel/rulings.json" to """{"rulings":[{"id":"r-1","text":"No free zone, no activation.","card":"Quiet Harbour"},{"id":"r-2","text":"Sleeves on."}]}"""),
         calls = badly("duel_ruling", "action" to 4) + badly("duel_watch", "action" to 4) + badly("duel_opponent", "name" to 4) + listOf(
@@ -170,5 +178,5 @@ object DuelToolScenes {
 
     private val odd = Scene("words that are none", decks, "deck-lanterns", session = chat(), files = mapOf(current(dealt())), calls = misshapen(*every.filter { it != "duel_setup" }.toTypedArray()))
 
-    val scenes = listOf(odd, none, unsaved, reading, moving, both, peeking, alone, combos, around, solving, seen, looking) + setups
+    val scenes = listOf(odd, none, unsaved, reading, moving, both, peeking, alone, combos, across, around, solving, seen, looking) + setups
 }
