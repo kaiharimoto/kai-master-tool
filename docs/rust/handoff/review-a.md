@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 18:20 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 18:25 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -9,8 +9,11 @@ Written 2026-12-23, last on 24 December at 18:20 UTC. The brief is `docs/harness
   `PlaybookSeries.kt` keeps its plan after a run, so Start again judges a second attempt at the first one's bar.
 - **r712**: the data folder in Android's Files app alone, `de95eb448`, `afc9e9e07` and `7d370c9e5`: yes, by reading, no device. Its duel
   voice, seminars and takes were not read here, and the merge `df686e3e8` holds changes of its own.
-- **hunt/duel**, the Lounge's seat rule at `4579c4a8d`: no fault in the rule; hunt/pages read the rest. For kai to decide: whether a watcher who
-  saw both hands may take an empty seat, and whether one whose held seat ran out may sit again. kai's yes covers neither.
+- **hunt/duel**, the Lounge's seat rule at `4579c4a8d`: no fault in the rule; hunt/pages read the rest. Two
+  choices it left open were settled at 18:11 UTC by Claude in kai's main chat, to whom kai had handed them: a player whose held seat ran
+  out counts as having left, and a watcher who has seen both hands takes no empty seat in that duel. `4579c4a8d` allows both, so both
+  are still to be built and read. To mind in reading: whoever enters a room that shows both hands sees them at once, so there nobody new
+  can take a seat until the duel is over; a room that shows only what is face-up is as before.
 
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
 
