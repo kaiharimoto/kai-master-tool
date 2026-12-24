@@ -189,14 +189,22 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            // Ai's face, what it is asked and "Thinking" stand in the log and a phone's bar, and are R7.8's: the table it was
-            // played on is judged, the keys and the moves in the log. The card just drawn has the last half of a pixel to go in
-            // Kotlin's picture, and each hand closes round it: they are other shots'.
+            // Ai's live face in the log's head is not drawn yet. The card just drawn has the last half of a pixel to go in Kotlin's picture, and each hand closes round it: they are
+            // other shots'.
             "search" if self.page == "duel" => {
-                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938]].map(still);
-                Some(table.into_iter().chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4) }]).collect())
+                let table = [
+                    [0, 48, 505, 1080],
+                    [574, 190, 1366, 938],
+                    [1300, 335, 1540, 938],
+                    [1540, 48, 1864, 108],
+                    [1540, 108, 1920, 1080],
+                ];
+                Some(table.map(still).into())
             }
-            "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
+            // Ai's live face in a phone's bar is not drawn yet (R7.8e): all under the bar is judged.
+            "search-phone" | "at-table-phone" | "match-dialog-phone" | "ai-seat-phone" if self.page == "duel" => {
+                Some(vec![still([0, 130, 1080, 2400])])
+            }
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" if self.page == "duel" => {
@@ -211,21 +219,11 @@ impl Shot {
             "join" if self.page == "duel" => dialog(&[[644, 300, 1276, 830]], -24),
             "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], 0),
             "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
-            // It stands from its page's bar down to the tabs, where ours has the window's height; and the combos under it are
-            // R7.3d's.
-            "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
-            "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
-            // Its page's bar stands clear of it there too, and on a phone what it holds is cut off by the tabs.
-            "match-dialog" => dialog(&[[636, 268, 1284, 850]], -24),
-            "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
             "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
-            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
-            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
-            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
             _ => None,
         }
     }

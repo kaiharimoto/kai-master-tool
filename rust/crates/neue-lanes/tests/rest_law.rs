@@ -184,7 +184,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/shot.rs", 1, "the sets came, or did not"),
     ("wake(", "neue-pages/src/site.rs", 1, "a guide went up, came down or did not"),
     ("wake(", "neue-pages/src/sync/centre.rs", 3, "a sync asked something or ended, or more of its questions wait"),
-    ("wake(", "neue-pages/src/tools/mod.rs", 2, "Ai asked for a tool, or let one go"),
+    ("wake(", "neue-pages/src/tools/mod.rs", 3, "Ai asked for a tool or something of the window, or let one go"),
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
     ("wake(", "neue-pages/src/zen.rs", 4, "where zen is woken, and what wakes it"),

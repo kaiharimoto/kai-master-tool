@@ -420,6 +420,6 @@ mod tests {
         assert!(refused("openai", "").ends_with("No key saved for OpenAI."), "a key is asked for, and none is said");
         assert!(refused("custom", "http://example.com/v1").contains("example.com is not encrypted"));
         let none = refused("custom", "  ");
-        assert!(none.contains("No server address."), "{none}");
+        assert!(none.contains("the address is not encrypted"), "one with none yet: {none}");
     }
 }

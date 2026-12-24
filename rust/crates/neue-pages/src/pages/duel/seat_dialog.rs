@@ -86,19 +86,17 @@ pub(super) fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
         parts.push(labelled(kit, "Plays", vec![choices(kit, PLAYS, now, seats.iter().map(String::as_str))]));
         let player = choices(kit, PLAYER, Some(usize::from(searches)), [ai, "Search"].into_iter());
         parts.push(labelled(kit, "Player", vec![player]));
-        parts.push(if searches {
+        if searches {
             let st = Strength::of(&prefs.ai_strength);
-            quiet(&format!(
+            parts.push(quiet(&format!(
                 "The app's own search plays the seat: no key and no tokens. It searches every line the written effects allow \
                  \u{2014} {}: {} engine moves over {} guesses at your hand a decision \u{2014} and a card with no written \
                  effect plays only by its printed facts. A choice its effect gives you is asked in the Shortcut window.",
                 st.label(),
                 thousands(st.moves()),
                 st.worlds()
-            ))
-        } else {
-            Node::space()
-        });
+            )));
+        }
     }
     let of = |table: &[(&str, &str, &str)], kept: &str| table.iter().position(|(key, ..)| *key == kept);
     let knows = of(&EYES, &prefs.ai_knowledge);

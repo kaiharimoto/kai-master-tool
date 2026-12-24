@@ -8,7 +8,7 @@
 mod ambient;
 mod app;
 mod asked;
-mod bar;
+pub(crate) mod bar;
 pub mod choosing;
 mod commands;
 mod dialog;

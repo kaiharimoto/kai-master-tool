@@ -31,7 +31,9 @@ use super::rails::turn_tally;
 use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
+use crate::ai::hands;
 use crate::parts::{Writing, written};
+use crate::shell::bar::badge;
 use crate::shell::{App, Drawn};
 
 /// The box the lines scroll in, and what is pressed in the rail.
@@ -48,6 +50,8 @@ const TOPIC: &str = "duel:log:topic";
 const CUE: &str = "duel:log:cue";
 const CATCH_UP: &str = "duel:log:catch-up";
 const RESPOND: &str = "duel:log:respond";
+/// Ai's own place in the head, this many dp square: the bar has none on this page.
+const BADGE: f32 = 28.0;
 /// A log with no more lines than this out of sight below follows its end.
 const FOLLOWS: i32 = 3;
 /// Each line of it, by its place.
@@ -349,14 +353,17 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // A match's log is read, not written: no box to type in, and nothing to do with a line of it.
     let watching = v.duels.spectating();
     let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    // Combos are played at the person's own table, never into a match being watched.
+    let mut ends = Vec::new();
+    ends.extend((!watching).then(|| action(kit, COMBOS, "Combos", opens, None)));
+    ends.extend(hands::enabled(v.app).then(|| badge(kit, v.app, BADGE)));
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
         vec![kit.section("Log"), kit.label(&played.to_string(), true).weighted(1.0, true)]
             .into_iter()
             .chain(ais_head(v))
-            // Combos are played at the person's own table, never into a match being watched.
-            .chain([if watching { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])
+            .chain([Node::row(kit.px(6.0), Bias::CENTER, ends)])
             .collect(),
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);

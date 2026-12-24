@@ -397,14 +397,18 @@ fn its_decks_guide_is_told_once_and_outlives_a_summary() {
     let bodies = asked.lock().expect("held").clone();
     assert!(last(&bodies[0]).contains("Blow the low note first."), "{}", last(&bodies[0]));
     assert!(!last(&bodies[1]).contains("Blow the low note first."), "once a conversation");
-    // Its model holds little, so the start is soon summed up.
-    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(9_000));
-    let summary = (0..12).find_map(|_| {
+    for _ in 0..2 {
         key(&mut room, "y", false);
         idle(&mut room);
-        room.talk().map(|talk| talk.summary).filter(|summary| !summary.is_empty())
+    }
+    room.host.app.update_settings(|s| s.ai.panel_open = true);
+    room.host.set_window(1900, 1000, 1.0);
+    press(&mut room, "ai:context");
+    press(&mut room, "ai:context:compact");
+    let summary = room.until("a summary", |room| {
+        let talk = room.talk().filter(|talk| !running(room) && !talk.summary.is_empty())?;
+        Some(talk.summary)
     });
-    let summary = summary.expect("a summary");
     assert!(summary.contains("They spoke of turns.") && summary.contains("Blow the low note first."), "{summary}");
     assert!(
         asked.lock().expect("held").iter().all(|body| !body.contains("Light the red one last.")),
