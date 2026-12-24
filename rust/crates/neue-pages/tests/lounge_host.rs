@@ -880,3 +880,72 @@ fn a_list_asked_for_again_checks_no_deck_again() {
     l.legal = true;
     assert_eq!(list(&mut l).1, 2);
 }
+
+// ---- what the second planting came through
+
+/// Another's folder is not reached by a name that leads there, to read or to take away.
+#[test]
+fn a_decks_name_leads_to_no_folder_but_its_owners() {
+    let mut l = Lounge::new();
+    let (ash, _) = l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    let theirs = l.deck(ASH, "#main\n9\n");
+    let way = format!("../{ash}/{theirs}");
+    assert_eq!(l.refusal(MIRA, &LoungeWire::DeckGet(DeckGet { id: way.clone() })), "That deck is gone");
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id: way }));
+    l.say(ASH, &LoungeWire::DeckGet(DeckGet { id: theirs.clone() }));
+    let got = l.last(ASH, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    assert_eq!(got, theirs);
+}
+
+/// What someone sent away says after it, before their connection is shut, is nobody's.
+#[test]
+fn whoever_was_sent_away_says_nothing_more() {
+    let mut l = Lounge::new();
+    l.with(|host, around| host.host_joins(9, " ", around));
+    let (ash, _) = l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    l.say(9, &LoungeWire::Kick(Kick { who: ash }));
+    l.took(MIRA);
+    let still = LoungeWire::Say(Say { text: "still here".into() });
+    assert_eq!(l.refusal(ASH, &still), "Say hi first");
+    assert!(!l.took(MIRA).into_iter().filter_map(said).any(|s| s.text == "still here"));
+    // Nor is anything more told to them.
+    l.took(ASH);
+    l.say(MIRA, &LoungeWire::Say(Say { text: "hello".into() }));
+    assert!(l.took(ASH).is_empty());
+}
+
+/// Two decks and no fewer begin a duel, and no two are shuffled alike.
+#[test]
+fn a_duel_waits_for_both_and_is_shuffled_by_chance() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let room = l.room();
+    let mut seeds = HashSet::new();
+    for _ in 0..3 {
+        l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        assert!(
+            l.host.duel(&room).is_none() && !l.took(KIM).into_iter().filter_map(said).any(|s| s.nick == "The table")
+        );
+        l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+        seeds.insert(l.game().header.seed);
+        l.opens();
+        l.say(ASH, &LoungeWire::End);
+    }
+    assert!(seeds.len() == 3 && !seeds.contains(&0), "{seeds:?}");
+}
+
+/// One player left at the table is a player at the table: whoever watches does not end their duel.
+#[test]
+fn a_watcher_ends_no_duel_somebody_still_sits_at() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let room = l.room();
+    l.say(MIRA, &LoungeWire::Stand);
+    assert_eq!(l.host.lounge.rooms[0].seats.iter().filter(|s| s.member.is_some()).count(), 1);
+    assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
+    assert!(l.host.duel(&room).is_some());
+}
