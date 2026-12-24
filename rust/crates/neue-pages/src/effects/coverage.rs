@@ -1,9 +1,8 @@
 //! What the engine can play of a deck (`effects/Coverage.kt`, `EffectsApp.kt`'s `CardArt`): the line that stands beside every
 //! share, and unfolded, the deck small with the cards that do nothing dimmed, and the way to have them written. One part for
 //! the Mapper, the goldfish and the Effects app.
-//!
-//! Writing an effect is Ai's work and the person's own ask. Neither is in this version yet, and a press here says so.
 
+use neue_core::duel::effects::fx_asks::PANE;
 use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
 use neue_core::model::card::CardId;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -11,7 +10,7 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::Effects;
+use super::{Effects, asks};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::shell::App;
@@ -20,13 +19,12 @@ use crate::shell::App;
 pub(crate) const COVERAGE: &str = "coverage:";
 const WHICH: &str = "coverage:which";
 const CARD: &str = "coverage:card:";
-pub(crate) const WRITE: &str = "coverage:write";
 
 /// How many cards that do nothing are named.
 const NAMED: usize = 6;
 
-/// `CoverageStrip`.
-pub(crate) fn strip(kit: &Kit, app: &App, coverage: &DeckCoverage) -> Node {
+/// `CoverageStrip`; its cards that do nothing are `what`, where they are asked to be written.
+pub(crate) fn strip(kit: &Kit, app: &App, coverage: &DeckCoverage, what: &str) -> Node {
     let gap = kit.px(8.0);
     let open = app.held::<Effects>().is_some_and(|e| e.unfolded.as_ref() == Some(coverage));
     let inert = coverage.inert.len();
@@ -61,21 +59,9 @@ pub(crate) fn strip(kit: &Kit, app: &App, coverage: &DeckCoverage) -> Node {
         parts.push(kit.label("The deck, the inert cards dimmed", false));
         parts.push(Node::flow(kit.px(4.0), Along::Start, kit.px(4.0), art.collect()));
         parts.push(kit.words(&format!("Most copies first: {}{more}", named.join(", ")), false, false));
-        parts.push(write_these(kit, inert, WRITE));
+        parts.push(asks::node(kit, app, (PANE, &coverage.inert, what)));
     }
     Node::column(gap, Bias::START, parts)
-}
-
-/// `WriteThese`: an ask to have `n` cards written, called `name`.
-pub(crate) fn write_these(kit: &Kit, n: usize, name: &str) -> Node {
-    let words = if n <= 1 { "Write it".to_string() } else { format!("Write these {n}") };
-    let act = kit.action(&words, ActionStyle::default()).pressing(Press::new(name));
-    act.outside(vec![kit.flush_start()])
-}
-
-/// What a press that asks for an effect to be written says, until it can be.
-pub(crate) fn not_written(app: &mut App) {
-    app.missing("Having an effect written");
 }
 
 /// `CardArt`: a card's art, `width` dp wide, which a press opens or whatever `caption` says; a card the pool does not know is
@@ -121,13 +107,14 @@ pub(crate) fn thumb(kit: &Kit, app: &App, code: i32, width: f32) -> Option<Node>
 
 /// One of its presses. Whether it was.
 pub(crate) fn chose(app: &mut App, name: &str, coverage: impl FnOnce(&App) -> Option<DeckCoverage>) -> bool {
+    if asks::chose(app, name) {
+        return true;
+    }
     if !name.starts_with(COVERAGE) {
         return false;
     }
     if let Some(code) = name.strip_prefix(CARD).and_then(|code| code.parse().ok()) {
         app.desk.viewing = Some(CardId(code));
-    } else if name == WRITE {
-        not_written(app);
     } else {
         let of = coverage(app);
         app.with(|e: &mut Effects, _| e.unfolded = if e.unfolded == of { None } else { of });

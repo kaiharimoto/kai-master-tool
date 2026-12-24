@@ -9,18 +9,7 @@ use neue_core::kotlin::trim;
 
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
-    ("neue-pages/src/ai/hands.rs", "Writing a card's effect"),
-    ("neue-pages/src/effects/coverage.rs", "Having an effect written"),
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
-    ("neue-pages/src/lounge/lobby.rs", "Ai at a room's table is not in this version yet"),
-    ("neue-pages/src/pages/duel/combos.rs", "Writing a card's effect"),
-    ("neue-pages/src/pages/duel/match_bar.rs", "Reading a player's conversation"),
-    ("neue-pages/src/pages/effects/mod.rs", "Asking Ai about an effect"),
-    ("neue-pages/src/pages/present/bar.rs", "&what"),
-    ("neue-pages/src/pages/present/menus.rs", "&what"),
-    ("neue-pages/src/pages/present/new.rs", "Building a presentation with {ai}"),
-    ("neue-pages/src/pages/present/props/theme.rs", "&what"),
-    ("neue-pages/src/pages/settings/lounge.rs", "Ai at the tables"),
     ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
     ("neue-pages/src/reader/pass.rs", "A writing pass"),

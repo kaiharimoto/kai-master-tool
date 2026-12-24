@@ -31,10 +31,18 @@ pub(super) struct Ended {
 
 impl Ended {
     pub(super) fn of(session: Option<&AiSession>, problem: Option<&str>) -> Self {
-        let answers = |turn: &&ChatTurn| turn.role == Role::Assistant && !kotlin::is_blank(&turn.text());
-        let last = session.and_then(|s| s.turns.iter().rev().find(answers));
-        Self { said: last.map(|turn| first_line(&turn.text())), problem: problem.map(str::to_string) }
+        Self { said: session.and_then(last_line), problem: problem.map(str::to_string) }
     }
+}
+
+/// The first line of the last answer in the conversation on show, which an emulator's walk looks for on the page.
+pub fn last_answer(app: &App) -> Option<String> {
+    last_line(app.held::<AiState>()?.session()?)
+}
+
+fn last_line(session: &AiSession) -> Option<String> {
+    let answers = |turn: &&ChatTurn| turn.role == Role::Assistant && !kotlin::is_blank(&turn.text());
+    session.turns.iter().rev().find(answers).map(|turn| first_line(&turn.text()))
 }
 
 /// `AiState.firstLine(text)`: a reply's first line in plain words, with no markdown and no card's brackets.

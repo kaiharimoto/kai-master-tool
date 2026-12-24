@@ -12,6 +12,7 @@ use super::chrome::key_of;
 use super::duels::Duels;
 use super::matches::Matches;
 use super::table::line_of;
+use crate::ai::hands;
 use crate::shell::App;
 
 const STOP: &str = "duel:match:stop";
@@ -155,8 +156,12 @@ pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
     match name {
         STOP => duels.matches.stop(),
         BACK => duels.close_match(),
-        _ if name.starts_with(READ) => app.missing("Reading a player's conversation"),
-        _ => return false,
+        _ => {
+            let Some(at) = name.strip_prefix(READ).and_then(|at| at.parse::<usize>().ok()) else { return false };
+            if let Some(id) = duels.matches.sessions.get(at).filter(|id| !id.is_empty()) {
+                hands::open_kept(app, id);
+            }
+        }
     }
     true
 }

@@ -21,7 +21,7 @@
   - Done: the crate `neue-ai`, with the folders that are this device's alone (`private_folders.rs`: the command-line apps'
     own, a turn's files, and the move of the keys' file from its place before 1.0.99). The keys are `neue-store`'s
     `secrets.rs`, from `release-prep/installs`: this crate has none of its own.
-  - Open from the review of R6.7a, three mistakes no case asks: `combos::reach` left out of `puzzle_table::step`; who
+  - Open from the review of R6.7a, three mistakes no case asks (closed on 24 December, `hunt/ai`): `combos::reach` left out of `puzzle_table::step`; who
     `puzzle_table::greedy` attacks with, and in what order; the words of the optimization's own bounds.
   - Done: requests that stream, `neue-net/src/live.rs`. An answer comes a line at a time from a thread of its own; a stop
     ends it at once in every state and shuts its connection; no redirect is followed; every address a name leads to is

@@ -118,7 +118,8 @@ jobs:
           - { name: macos-arm64, os: macos-15, ends: -arm64.dmg, cpu: arm64, ffmpeg: macosx-arm64 }
           - { name: macos-x64, os: macos-15-intel, ends: -x64.dmg, cpu: x86_64, ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 135
+    # The Intel Mac builds the app for an hour and more, and then the tests of FFmpeg.
+    timeout-minutes: 210
     defaults:
       run:
         shell: bash
@@ -222,7 +223,7 @@ jobs:
       # in for one. Each says which encoder it used.
       - name: That FFmpeg makes a take into a video here, and keeps an hour's sound and pictures together
         working-directory: rust
-        timeout-minutes: 45
+        timeout-minutes: 90
         env:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'

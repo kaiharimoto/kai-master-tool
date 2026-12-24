@@ -112,7 +112,7 @@ pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String>
 }
 
 /// `files.soul(name)`: who Ai is, of what `kept` says; written first where nothing does. And whether it is to be written.
-pub(crate) fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
+pub fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
     let Some(kept) = kept else { return (persona::default(name), true) };
     // 1.0.43 to 1.0.45 wrote the British "duelling".
     if !kept.contains("uelling") {

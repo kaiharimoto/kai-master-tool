@@ -72,6 +72,9 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
             // On a phone the words give way, never the way to take a move back or the log after them.
             row.push(if phone { words.weighted(1.0, false) } else { words });
         }
+        if !phone {
+            row.extend(super::room::who_hears(kit, duels));
+        }
         row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
         if duels.networked() {
             let left = duels.left();

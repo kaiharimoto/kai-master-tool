@@ -54,8 +54,9 @@ pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
 pub use edits::{apply_proposal, steps_refused};
+pub use files::soul_of;
 pub(crate) use files::{carry_learning, delete, forget_deck};
-pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
+pub(crate) use files::{known as known_file, read as read_file, soul, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
@@ -955,6 +956,9 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
 
 /// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
 pub(crate) fn asked(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let waits = |host: &Host| {
         !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
     };

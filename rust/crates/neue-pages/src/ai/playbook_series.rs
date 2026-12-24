@@ -327,6 +327,13 @@ impl PlaybookSeries {
     }
 }
 
+/// A deck deleted: a run of it is let go of, and its verdict never written.
+pub(crate) fn deck_gone(app: &mut App, id: &str) {
+    if app.held::<PlaybookSeries>().is_some_and(|series| series.deck.as_deref() == Some(id)) {
+        app.with(|series: &mut PlaybookSeries, _| *series = PlaybookSeries::default());
+    }
+}
+
 /// The section opened on the deck in the builder: what was said of another goes, unless a run of it is still playing.
 pub(super) fn load(app: &mut App) {
     let deck = app.builder.deck_id.clone();

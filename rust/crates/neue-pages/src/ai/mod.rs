@@ -43,6 +43,7 @@ pub mod run;
 mod scores;
 pub mod seminar;
 pub mod setup;
+pub mod slides;
 mod state;
 pub(crate) mod stored;
 pub mod swarm;

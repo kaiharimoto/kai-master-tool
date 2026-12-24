@@ -76,7 +76,7 @@ const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
 const WORK: &str = "shell:work";
 /// The least of a page a soft keyboard leaves, dp.
-const CLEAR: f32 = 96.0;
+pub(crate) const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
@@ -302,7 +302,7 @@ impl Shell {
         for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
-        layers.extend(first_setup(kit, app, (width, height)));
+        layers.extend(first_setup(kit, app, (width, clear)));
         let over_page =
             |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..) | Stands::By(..));
         // Those over the whole window and every other come last.
@@ -386,7 +386,8 @@ impl Shell {
             // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
             let tall = height - top - tabs;
             let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
-            let ai = (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
+            let ai =
+                (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside { under: below }));
             side_by_side(room, index, body, (panel, ai))
         } else {
             body
