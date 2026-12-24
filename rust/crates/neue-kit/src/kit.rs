@@ -132,6 +132,18 @@ impl Kit {
         self
     }
 
+    /// The same kit with its letters no larger than lets `words`, each in Label, stand side by side in `room` pixels: a place
+    /// that cannot grow is better read small than cut (`fittedLetters`); never under `least` of the kit's own size.
+    #[must_use]
+    pub fn fitted(&self, words: &[&str], room: i32, least: f32) -> Self {
+        let wide: i32 = words.iter().map(|w| self.width_of(w, Role::Label)).sum();
+        if wide <= room {
+            return self.clone();
+        }
+        let asked = self.text_scale;
+        self.clone().with_text((asked * room as f32 / wide as f32).clamp(least.min(asked), asked))
+    }
+
     /// Pixels an sp: what words are set at.
     pub fn sp(&self) -> f32 {
         self.density * self.text_scale

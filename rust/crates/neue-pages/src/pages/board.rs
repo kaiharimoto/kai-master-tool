@@ -340,7 +340,7 @@ impl<'a> Drawing<'a> {
             over.push(faces::noted(kit, known));
         }
         if marked {
-            over.push(faces::footed(kit, if into { "In" } else { "Out" }, into));
+            over.push(faces::footed(kit, if into { "In" } else { "Out" }, into, width));
         }
         let caption = match (marked, into) {
             (true, _) => "Take back",
