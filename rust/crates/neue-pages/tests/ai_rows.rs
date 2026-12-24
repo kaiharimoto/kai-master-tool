@@ -163,6 +163,7 @@ fn the_line_under_an_answer_says_what_the_check_found() {
     for (claims, says) in [
         (&[][..], "Nothing in it to check"),
         (&["ok"], "Checked 1 claim against the card text"),
+        (&["ok", "ok", "opinion"], "Checked 1 claim against the card text \u{b7} 1 is opinion, unchecked"),
         (&["ok", "ok"], "Checked 2 claims against the card text"),
         (&["ok", "unsure"], "Checked 2 claims against the card text \u{b7} 1 could not be confirmed"),
         (&["wrong"], "1 of 1 claim was wrong \u{2014} corrected below"),
@@ -170,7 +171,8 @@ fn the_line_under_an_answer_says_what_the_check_found() {
     ] {
         assert_eq!(line(claims, true), says, "{claims:?}");
     }
-    assert!(line(&["ok", "left"], false).ends_with("the check ran out of steps: 1 unchecked"));
+    let short = "Checked 1 claim against the card text \u{b7} the check ran out of steps: 1 unchecked";
+    assert_eq!(line(&["ok", "left"], false), short);
     assert_eq!(line(&["left"], false), "The check ran out of steps before it checked anything \u{b7} 1 unchecked");
     let rest = r#"{"claim":"The rest of the answer","verdict":"UNSURE","checked":false}"#;
     let rest = check_line(&check(format!("{},{rest}", claim("ok")), false), "the card text");

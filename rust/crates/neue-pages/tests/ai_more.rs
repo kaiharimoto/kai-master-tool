@@ -218,6 +218,7 @@ fn a_conversation_says_what_it_was_and_where_it_was_kept() {
     assert!(w.says("2026-12-23 \u{b7} 2 messages") || w.says("2026-12-22 \u{b7} 2 messages"), "{:?}", w.said());
     assert!(day(&w, " \u{b7} Ai vs Ai \u{b7} 1 messages") && day(&w, " \u{b7} Fine Tuning \u{b7} 1 messages"));
     w.click("ai:directory:row:0");
+    assert!(w.says("Delete") && w.says("Open conversation"));
     assert!(w.says("Saved on another connection. Sending here starts a new conversation."));
     assert!(w.says("Untitled") && w.says("Back to results") && w.says("You"));
     assert_eq!(
@@ -294,8 +295,14 @@ fn the_head_says_what_the_conversation_is_and_which_model_answers() {
         assert!(w.says(what), "{mode}: {:?}", w.said());
         assert!(w.has("ai:finish") && !w.has("ai:teach"), "{mode}");
         assert_eq!(w.has("ai:read"), mode == MODE_WRITE, "{mode}");
-        let changes = tip(&w, "ai:finish").contains("every change to the guide");
-        assert_eq!(changes, mode == MODE_WRITE || mode == MODE_REFACTOR, "{mode}");
+        let guide = mode == MODE_WRITE || mode == MODE_REFACTOR;
+        let finish = if guide {
+            "Finish: every change to the guide, to keep or undo"
+        } else {
+            "Finish: its report, and what it learned to keep or undo"
+        };
+        assert_eq!(tip(&w, "ai:finish"), finish, "{mode}");
+        assert!(w.says("Finish") && w.says("Read") == (mode == MODE_WRITE));
     }
     show(&mut w, long(1));
     assert!(w.says("paper-lamp-2\u{2026}"));
@@ -355,6 +362,7 @@ fn every_word_to_press_says_what_it_is_for() {
     ] {
         assert_eq!(tip(&w, name), says, "{name}");
     }
+    assert_eq!(press(&w, "ai:more").caption.as_deref(), Some("Find tools and past conversations"));
     assert!(tip(&w, "ai:teach").starts_with("Fine Tuning: teach Ai the open deck"));
     assert!(w.says("Swarm") && w.says("Seminar") && !w.has("ai:groups"));
     assert_eq!(w.why_not("ai:send").as_deref(), Some("Write something first"));
@@ -387,6 +395,10 @@ fn a_phone_and_a_tablet_say_how_a_finger_sends() {
     assert_eq!(hint(PHONE, false), (true, false, false, false));
     assert_eq!(hint(PHONE, true), (false, false, true, false), "a hint is shown whole or not at all");
     assert!(hint(TALL, false).1);
+    let (mut w, _) = open((Form::Tablet, (2560, 1600), 1.0));
+    w.go(PageId::Settings);
+    set(&mut w, |s| s.panel_width = 720.0);
+    assert!(w.says("Tap Send to send \u{b7} Enter for a new line"), "{:?}", w.said());
     let (mut w, _) = open((Form::Desk, (2560, 1440), 1.0));
     w.go(PageId::Settings);
     set(&mut w, |s| s.panel_width = 720.0);
@@ -565,8 +577,14 @@ fn a_conversation_is_found_by_its_title_and_its_words_together() {
     // One that no longer matches is found again once the words are cleared.
     w.typed(" zebra");
     looked(&mut w, |w| w.says("No results."));
+    assert!(w.says("Clear search"));
     w.click("ai:directory:clear");
     looked(&mut w, |w| rows(w).len() == 2);
+    w.click("ai:directory:scope:1");
+    assert!(!rows(&w).iter().any(|row| row == "Kettles"), "a conversation is no tool");
+    w.click("ai:directory:back");
+    w.typed("Hello");
+    assert_eq!(draft(&w), "Hello", "back in the conversation the box has the keys");
 }
 
 #[test]
@@ -624,6 +642,7 @@ fn a_conversation_deleted_takes_its_pictures_and_no_other_s() {
     w.click("ai:directory:delete");
     w.click("ai:directory:really");
     assert!(w.mentions("The conversation could not be deleted."), "{:?}", w.said());
+    assert!(root.read("ai/images/b/p.png").is_ok(), "nor are its pictures, then");
 }
 
 #[test]
