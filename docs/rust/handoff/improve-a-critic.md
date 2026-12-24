@@ -320,3 +320,17 @@ security session's.
 
 - The security session's `78501eae6`: yes, both commits. Two shoulds are with it for later, told by message.
 - Waited for: R7.10d's one must.
+
+## The lead's four of 11:14 (read by 11:55 UTC)
+
+- **hunt/platform B550**: no at `4c1c92ede` (a library changed on another computer while its drive was away was written over);
+  **yes at `fe81f2030`**. `tools/improve/attack_drive.rs` passes there, and so do the drive away twice and a deck deleted elsewhere.
+  Should: a duel in play is still written over the other computer's. **B551**: yes.
+- **rust-work/r710a-sync `5fbc1bf25`** (R7.10a): yes. `editing`'s `ctrl_z…` test is red on its base `fe9810249` too, and green on
+  improve/a. Shoulds, Kotlin's as well: Undo all on a playbook's words leaves its entries; `Review::undo` writes a book without
+  its lock.
+- **R7.10d `a44cd4230`**: yes once the sign-in's state is decoded before it is compared; need not return.
+- **improve/a `ea9d563d9`** (R7.8g): yes. Should, Kotlin's too: a proposal applied whose book cannot be written still offers Apply.
+- hunt/ai B446 `467c98270`: yes.
+
+Nothing is waiting to be read.
