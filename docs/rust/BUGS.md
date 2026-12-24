@@ -312,6 +312,9 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B737 | When the file of messages between Ai and Claude at your desk was there but could not be read, it was taken as empty. A message of Ai's could be lost, and what waits until Claude has read it no longer waited. | `operator/OperatorInbox.kt`; `neue/operator/OperatorCenter.kt` | Mended in 1.3.5: it is read again until it reads, nothing is written over it, and what acts waits meanwhile |
 | B751 | Schedules stop running. The first answer of a plan's command-line app (Claude Code, Codex) after a launch deleted the whole of `ai/run/`, where the app also keeps which desk this is, the person's yes to each schedule, the minutes they last chose and the routes they have seen. From then on no schedule was confirmed, and after the next launch none was this desk's. Found as whole crews were played by both languages. | `neue/ai/PrivateFolders.kt` (`CliRun.prepare`); Rust `neue-ai/src/private_folders.rs`, at every launch | Mended in both, with tests: only what the command-line apps left there is deleted. Kotlin's is to ship in its next release. A schedule already lost has to be made again |
 | B752 | A crew cut off as the app closed is taken up at the next launch, but when its agents end before the person opens its conversation, the run counts as over. Its root is never asked to join their reports, which stay in the crew's log. | `ai/crew/CrewEngine.kt`, `neue/ai/crew/Crews.kt` (`restore`); Rust `neue-ai/src/crews/asked.rs` (`restore`) | Open in both. Decided by the lead: mended after the switch, in Rust alone, by joining them when the root's conversation is next opened. `fixtures/crews/` holds it as it is today |
+| B790 | What is half written to Ai is lost when Android ends the app out of sight, or its window is closed, and nothing says so. | `neue/ai/AiState.kt` (`draft`), `NeueHolders.flushOutOfSight`; Rust `neue-pages/src/ai/unsent.rs` | Mended in Rust: kept with its conversation on this device alone, given back as that is opened. Open in Kotlin. [More](bugs/B790.md) |
+| B794 | With the turn left to the device, a tablet's app opened in a window narrower than a phone's asks to stand upright, and is boxed in between dark bands once it has the whole screen. A folding phone opened shut and then unfolded does the same. | `MainActivity.kt` (`applyOrientation`); Rust `neue-android/src/turns.rs` | Mended in Rust, by the device's own size; not tried on a folding device. Open in Kotlin. [More](bugs/B794.md) |
+
 
 ## Small
 
@@ -559,6 +562,10 @@ These need odd input, or are only words.
 | B67 | Two wrong ports were once reported as missed and caught on the next run. The cause is not known. | `cargo xtask mutants` ([R6](R6.md), R6.2) | Open |
 | B90 | Kotlin's studio keeps the field it last read outside the folder a picture is given, so one picture's lists can stand in the next. | `neue/NeueHolders.kt:372`, `studio` (`--data`) | Open. The lead's drawing script clears it |
 | B619 | With the random inputs on, two of Kotlin's parity tests fail: `ai-evidence` gives two cases one name, and reading everything back runs out of memory. Neither says anything of the app. | `app/core/src/jvmTest/…/parity/` | Open |
+| B791 | Photo beside Ai's box does nothing, and says nothing, once the camera was refused for good. | `MainActivity.kt` (`photo`); Rust `neue-android/src/asks.rs` | Mended in both. [More](bugs/B791.md) |
+| B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Mended in Rust. Open in Kotlin. [More](bugs/B792.md) |
+| B793 | Over a soft keyboard Ai's greeting is squeezed into what is left of the panel, and what does not fit cannot be reached. | `neue/ai/AiChat.kt` (`Greeting`); Rust `neue-pages/src/ai/` | Mended in both. [More](bugs/B793.md) |
+
 
 ## Fixed
 

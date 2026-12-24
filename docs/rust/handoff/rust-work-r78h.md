@@ -150,3 +150,14 @@ time of the processor; the tablet kept the card added with no room left. What wa
   of the whole window**, its actions under the keys. It stands in the middle of what is left, as `NuDialog`'s (`tests/reshaped.rs`).
 - *The app's, in the pictures alone.* A tablet's window made narrow for a moment asked the screen to stand upright, was boxed in for it, and
   stayed so. The screen is asked to turn as the choice or the page changes, as in Kotlin (`turns.rs`); what is left is [B794](../bugs/B794.md).
+
+**B790 to B794, asked for after the join of 7160e66a5.** Each page says what is mended where; the rows are in [BUGS.md](../BUGS.md).
+
+- *Kotlin*, two commits, for critic A: B791 and B793. The studio's `fixtures/ui/ai/course-phone.png` was drawn before the second; drawn
+  again, `course-phone`'s aside in `neue-pages/tests/common/decks.rs` can go.
+- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app opened on the same folder deletes it
+  with the rest of `ai/run`. Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
+- *B792.* No timer of its own: `Host::asks_again` is one more time in the wake chain, there only while a card on the screen misses its
+  picture and somebody will still be there. A network that returns wakes the thread only then (`handed::MISSES`).
+- *B794.* Java hands on the display's size, never the window's; what it makes of the device is `turns::Size::form`. `walk-life.sh` sets
+  another size with `wm size`, which is not of the panel's shape, so the walk's devices stay what they are.
