@@ -924,7 +924,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::duels (house rulings)",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelRulings.kt",
         &[
-            "if (text != null) rulings = HouseRulingCodec.decode(text)",
+            "val book = d.io.withLock { d.store.read(HouseRulingCodec.PATH) }?.let(HouseRulingCodec::read) ?: return@launch",
             "val r = HouseRuling(\"r${Duels.now()}\", text, code, card, Duels.now())",
             "if (rulings.rulings.none { it.id == id }) return false",
             "val text = d.store.read(HouseRulingCodec.PATH)",
