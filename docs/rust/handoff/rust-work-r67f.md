@@ -31,6 +31,9 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     notification says when it asks or a run ends, naming nothing (`AiWorkService.kt`'s part for the remote; Ai's own answers
     out of sight are not in it). It brings four permissions, which the Android check now counts. Written by reading: no
     compiler here has seen the Java, nor `remote_keys.rs` and `shell.rs`.
+  - Held once by hand to Kotlin's picture `desk-tall` of `rust-work/r713` (bd74601cc): every row of words on the same pixel. As
+    those pictures reach this branch: a test over all of them, then `neue-pages/src/ai/remote/`, a second drawing of the same
+    page made there meanwhile, is taken out, and what its tests ask more is kept.
 - **Waits for others.**
   - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
     Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
