@@ -45,5 +45,10 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 - **R6.7c, Ai's tools on the Rust pages**, read whole beside Kotlin's at `911f334d`, some run: two faults of Rust's own
   went to its builder; B426 to B428 are Kotlin's too, and B429 is Kotlin's alone. Not there yet, so not read: Heavy Swarm, crews, the World,
   the Mapper and Present.
+- **Mended in Kotlin after that reading, at the lead's word**, oldest first: `cf1ee2fc` (B428), `c9220070` (B427),
+  `d471655c` (B429), `d45d13aa`, `8ddda37c` (B426, and B84). Each has a test that failed before it. `:neue` whole on
+  `8ddda37c`, no SDK: 714 tests, none failing. Android's compile has not seen them. Rust's halves are with
+  R6.7c's builder. A deck deleted by sync from another device still does only what it did: its guide on this device's site
+  stays up, and Settings can take it down.
 - **Next:** what R6.7b and R6.7c bring next.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.
