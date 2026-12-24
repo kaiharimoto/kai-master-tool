@@ -461,7 +461,7 @@ impl Host {
             folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
         });
         self.app.note(match kept {
-            Ok(()) => format!("Saved {name} in the preview\u{2019}s exports folder"),
+            Ok(()) => format!("Saved {name} in the exports folder"),
             Err(why) => format!("{name} could not be saved: {why}"),
         });
         self.invalidate();

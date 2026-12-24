@@ -238,7 +238,7 @@ fn with_no_dialogs_what_is_written_out_is_kept_in_the_previews_own_folder() {
     ask(&mut host, Ask::Keep { name: "a/b: c?.ydk".into(), text: "#main\n".into() });
     assert_eq!(root.files("exports").expect("the folder"), ["exports/a b  c .ydk"]);
     assert_eq!(root.read("exports/a b  c .ydk").expect("the file"), b"#main\n");
-    assert!(says(&mut host, "Saved a b  c .ydk in the preview\u{2019}s exports folder"));
+    assert!(says(&mut host, "Saved a b  c .ydk in the exports folder"));
     ask(&mut host, Ask::KeepPicture { name: "p.png".into(), png: vec![7], missing: 0 });
     assert_eq!(root.read("exports/p.png").expect("the file"), [7]);
     ask(&mut host, Ask::ImportFile);

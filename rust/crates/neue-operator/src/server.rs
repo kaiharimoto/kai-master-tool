@@ -12,6 +12,7 @@
 //!
 //! Settings' Test knocks at an address of its own (`/probe-neue-desk`), which answers its number and nothing else.
 
+use neue_core::edition::SWITCHED;
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,8 +39,8 @@ use crate::tools::{Tools, Who};
 use crate::words::take;
 use crate::{icons, tools};
 
-/// What the server calls itself: never the shipping app's own name, whose place this preview does not take.
-pub const NAME: &str = "neue-desk-preview";
+/// What the server calls itself: the app's own name where this is the app, and never in the preview, which does not take its place.
+pub const NAME: &str = if SWITCHED { "neue-desk" } else { "neue-desk-preview" };
 /// `MAX_BODY`.
 pub const MAX_BODY: usize = 1024 * 1024;
 /// `MAX_SESSION`: the longest session id kept; a longer header is cut, never trusted.
@@ -111,7 +112,7 @@ pub fn start(desk: Arc<dyn Desk>, port: u16) -> Result<Server, String> {
     let said = ServerWords {
         name: NAME.to_string(),
         version: desk.version().to_string(),
-        instructions: Some(format!("{PREVIEW}{}", operator_tools::INSTRUCTIONS)),
+        instructions: Some(format!("{}{}", if SWITCHED { "" } else { PREVIEW }, operator_tools::INSTRUCTIONS)),
         pictures: true,
         icons: icons::all(),
         sessions: true,

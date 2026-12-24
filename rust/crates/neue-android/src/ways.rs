@@ -22,7 +22,7 @@ use crate::{platform, remote_keys};
 
 /// Where the browser hands back to the app once signed in (the front door's intent filter): the preview's own, since the
 /// Kotlin app's may be beside it.
-const BACK: &str = "neue-rust-preview://signed-in";
+const BACK: &str = neue_core::edition::THIS.back;
 
 /// What keeps the app alive out of sight: a desk followed, a sign-in waited for.
 pub static AWAKE: Awake = Awake::by(remote_keys::follow);

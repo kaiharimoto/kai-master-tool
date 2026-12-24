@@ -482,6 +482,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("update/release_track.rs", "DesktopOs"),
     ("update/release_track.rs", "CpuArch"),
     ("update/release_track.rs", "Track"),
+    ("edition.rs", "edition"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),
@@ -1968,6 +1969,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
+    ("update/release_track.rs", "PHONE", "the APK's track by its word, held by neue-core's tests/edition.rs"),
+    (
+        "edition.rs",
+        "PREVIEW",
+        "which app a build is, which Kotlin has no word for: held by neue-core's tests/edition.rs",
+    ),
+    ("edition.rs", "NEUE", "as PREVIEW"),
+    ("edition.rs", "SWITCHED", "as PREVIEW"),
+    ("edition.rs", "THIS", "as PREVIEW"),
+    ("edition.rs", "NAME", "as PREVIEW"),
+    ("edition.rs", "track", "as PREVIEW"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),

@@ -40,7 +40,7 @@ pub fn seed(root: &DataRoot, folder: &Path, now: i64) -> Result<Seeded, String> 
     let pool = read("pool.json")?;
     let cards = scene::cards_of(&pool)?;
     let document = scene::deck_of(&read("deck.ydkx")?);
-    let mut connection = neue_store::open(root).map_err(|why| format!("the preview's database: {why}"))?;
+    let mut connection = neue_store::open(root).map_err(|why| format!("the database: {why}"))?;
     neue_store::cards::replace_all(&mut connection, &cards, now).map_err(|why| why.to_string())?;
     let record = PoolRecord { version: Some(VERSION.to_string()), bytes: pool.len() as i64, misc: true };
     neue_store::prefs::save_pool_record(&connection, &record).map_err(|why| format!("{why:?}"))?;

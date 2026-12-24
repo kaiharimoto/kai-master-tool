@@ -63,11 +63,11 @@ fn check() -> Option<PoolCheck> {
 fn update(asked: bool, tell: &mut dyn FnMut(PoolEvent)) -> Ended {
     let root = match DataRoot::open() {
         Ok(root) => root,
-        Err(why) => return Ended::failed(format!("The preview's folder cannot be used: {why}")),
+        Err(why) => return Ended::failed(format!("The data folder cannot be used: {why}")),
     };
     let mut connection = match neue_store::open(&root) {
         Ok(connection) => connection,
-        Err(why) => return Ended::failed(format!("The preview's database cannot be used: {why}")),
+        Err(why) => return Ended::failed(format!("The database cannot be used: {why}")),
     };
     let mut steps = Steps::default();
     let mut on_progress = |step: PoolProgress| {

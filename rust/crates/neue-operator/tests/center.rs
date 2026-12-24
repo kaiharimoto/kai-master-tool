@@ -556,7 +556,7 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     };
     let status = text(&ask(&mut host, names::STATUS, "{}"));
     for said in [
-        "the Rust preview 9.9.9-test on a test",
+        "App: Neue (Rust preview) 9.9.9-test on a test",
         "Lounge: closed \u{b7} the tunnel runs for lounge, operator",
         "Running for: 1 h 5 min \u{b7} a little",
         "Page in view: Builder",

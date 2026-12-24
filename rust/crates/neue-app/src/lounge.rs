@@ -2,6 +2,7 @@
 //! page put inside the app, and the cards' pictures, each kept once it was fetched, so a duel's cards cost their server one
 //! request each, ever. What is asked here is asked on the door's own threads, never the window's.
 
+use neue_core::edition::NAME;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -127,7 +128,7 @@ impl Behind for Doorman {
         faces::decode(id, &bytes).ok()?;
         let kept = self.root.create_dir(&folder).and_then(|()| self.root.write(&file, &bytes));
         if let Err(why) = kept {
-            eprintln!("Neue (Rust preview): the picture of {id} was not kept: {why}");
+            eprintln!("{NAME}: the picture of {id} was not kept: {why}");
         }
         Some(bytes)
     }

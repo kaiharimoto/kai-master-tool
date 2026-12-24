@@ -230,7 +230,7 @@ fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
 fn tree(host: &mut Host) -> Result<SightNode, String> {
     open(host)?;
     let laid = host.laid().ok_or("No window is open")?;
-    Ok(sight::tree("Neue (Rust preview)", laid.size, &laid.placed))
+    Ok(sight::tree(neue_core::edition::NAME, laid.size, &laid.placed))
 }
 
 /// The settings whole, with every default, no address in them holding a login: no key is ever a setting.
@@ -259,8 +259,9 @@ fn live(host: &Host, about: &About) -> String {
     let ai = &settings.ai;
     let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };
     let mut out = format!(
-        "App: Neue Master Tool, the Rust preview {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nLast update: \
-         {last} \u{b7} Keep Neue running: {}\nPage in view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
+        "App: {} {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nLast update: {last} \u{b7} Keep Neue running: \
+         {}\nPage in view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
+        neue_core::edition::NAME,
         about.version,
         about.system,
         minutes(about.ran),
