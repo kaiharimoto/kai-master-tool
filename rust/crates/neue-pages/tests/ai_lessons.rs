@@ -305,3 +305,30 @@ fn the_reader_is_left_for_the_launcher_and_only_once_there_is_a_deck_to_write_of
     press(&mut w, "ai:tune:start");
     assert_eq!(told(&made).0.mode, MODE_WRITE);
 }
+
+/// The launcher reached from the teaching notes, which stand over the reader: the lesson leaves both.
+#[test]
+fn a_lesson_begun_from_the_notes_over_the_reader_leaves_the_reader() {
+    let (mut w, made) = open(TALL);
+    w.keep("d", "Lamps", &[1, 2], None);
+    w.hands.app.builder.deck_id = Some("d".into());
+    put(&w, "guides/d.md", GUIDE);
+    w.settled();
+    reader::page::open(&mut w.hands.app, Some("d"));
+    w.settled();
+    let row = |w: &Window, of: &str, says: &str| {
+        called(w, of)
+            .into_iter()
+            .find(|name| name.contains(says))
+            .unwrap_or_else(|| panic!("no {says}: {:?}", w.said()))
+    };
+    press(&mut w, reader::page::TOOLS);
+    let notes = row(&w, "", "teaching");
+    press(&mut w, &notes);
+    let more = row(&w, "ai:living", "teach");
+    press(&mut w, &more);
+    assert!(w.says("Start teaching"));
+    press(&mut w, "ai:tune:start");
+    assert_eq!(told(&made).0.mode, MODE_TUNE);
+    assert!(!w.has(reader::page::CLOSE) && !w.hands.app.dialog_open(), "{:?}", w.said());
+}
