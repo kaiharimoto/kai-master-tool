@@ -384,6 +384,9 @@ fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
         // Its own words would quote what does not read, and that may be the key.
         return Got::Failed(fault("IllegalArgumentException", "the address or a header does not read"));
     };
+    if !request.uri().authority().is_some_and(crate::port_reads) {
+        return Got::Failed(fault("IllegalArgumentException", "the address or a header does not read"));
+    }
     let answer = if ask.body.is_some() { agent.run(request) } else { agent.run(request.map(|_| ())) };
     let answer = match answer {
         Ok(answer) => answer,

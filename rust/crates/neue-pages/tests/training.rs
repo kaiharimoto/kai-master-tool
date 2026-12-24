@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::mapper::{DECK, SCOUT, WARD, WRITTEN, app, mapper, never, on, opened, over, over_with, says, until};
+use common::mapper::{DECK, SCOUT, WARD, WRITTEN, app, asked, mapper, never, on, opened, over, over_with, says, until};
 use common::window::Window;
 use neue_core::duel::mapper::train::gate_set::Stop;
 use neue_core::duel::mapper::train::hardware_plan::HardwareProbe;
@@ -680,4 +680,55 @@ fn where_nothing_trains_there_is_no_tab() {
     never(&w, "Training");
     w.key("n");
     says(&w, "The network is trained on a computer: this device runs no Python.");
+}
+
+// ---- Ai's hands on it --------------------------------------------------------------------------------------------------
+
+/// `AiTrain.kt` over a round: it looks for a Python itself, is told of the round as it runs, pauses it, goes on with it, and has
+/// the gate judge a network that waited, with nobody having opened the tab.
+#[test]
+fn ai_starts_follows_and_pauses_a_round() {
+    let made = Made::default();
+    made.0.slow.store(true, Ordering::SeqCst);
+    let mut w = over(Form::Desk, (1920, 1600), 1.0, PageId::Builder, &WRITTEN);
+    train_over(app(&mut w), Arc::new(made.clone()));
+    app(&mut w).update_settings(|s| s.mapper_train.on = true);
+    small(&mut w);
+    let (refused, said) = asked(&mut w, "train_start", "{}");
+    assert!(!refused && said.starts_with("Started (or carried on) a round on "), "{said}");
+    assert!(said.ends_with("train_status follows it."), "{said}");
+    assert_eq!(made.0.probes.load(Ordering::SeqCst), 1);
+    until(&mut w, "its first steps", |w| training(w).curves.steps.len() == 2);
+    let (_, said) = asked(&mut w, "train_status", "{}");
+    assert!(said.contains("round 1, training (running now)."), "{said}");
+    assert!(said.contains("\nNow: Training") && said.contains("torch, numpy, onnx and onnxruntime found"), "{said}");
+    let (refused, said) = asked(&mut w, "train_tune", r#"{"epochs":2}"#);
+    assert!(refused && said.starts_with("A round is running: its settings are tuned between rounds"), "{said}");
+    assert_eq!(asked(&mut w, "train_start", "{}"), (true, "A round is running already.".into()));
+    assert!(asked(&mut w, "train_gate", "{}").1.starts_with("A round is running: it ends at the gate"));
+    assert!(asked(&mut w, "train_pause", "{}").1.starts_with("Pausing: the round stops at its next step"));
+    rested(&mut w);
+    let log = state(&w).expect("kept").log;
+    assert!(log.iter().any(|n| n.by == "ai" && n.what == "Paused the round"), "{log:?}");
+    let (_, said) = asked(&mut w, "train_status", "{}");
+    assert!(said.contains("training (paused: train_start carries it on)."), "{said}");
+    let (refused, said) = asked(&mut w, "train_tune", r#"{"epochs":2,"why":"It was flat"}"#);
+    assert!(!refused && said.contains(r#""epochs":2"#), "{said}");
+    assert_eq!(training(&w).state.config.epochs, 2, "the tab's too");
+    made.0.slow.store(false, Ordering::SeqCst);
+    let (_, said) = asked(&mut w, "train_start", "{}");
+    assert!(said.ends_with("(round 1 was last)."), "{said}");
+    rested(&mut w);
+    // As the files are when the app closed before the verdict, and it is another run of the app.
+    let mut waits = state(&w).expect("kept");
+    (waits.phase, waits.candidate) = ("gating".into(), 1);
+    fs::write(train(&w).join("loop.json"), waits.encode().expect("a state")).expect("written");
+    app(&mut w).with(|t: &mut Training, app| *t = <Training as neue_pages::shell::Held>::make(app));
+    train_over(app(&mut w), Arc::new(made.clone()));
+    app(&mut w).with(|t: &mut Training, _| {
+        t.python = Some(Found { command: vec!["made".into()], version: "Python 3.12.0".into() });
+    });
+    let (refused, said) = asked(&mut w, "train_gate", "{}");
+    assert!(!refused && said.starts_with("Network 1 did not pass the gate against the hand-written order"), "{said}");
+    assert!(!asked(&mut w, "eval_heldout", "{}").0);
 }

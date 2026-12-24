@@ -16,7 +16,7 @@ use neue_core::present::edit::present_edits::{self, Taken};
 use neue_core::present::guide_profile::{self, Unmade};
 use neue_core::present::present_model::{DeckSnapshot, Presentation};
 use neue_core::present::profile_brief;
-use neue_core::present::profile_plan::{OFF, ProfileInputs, picture_cards};
+use neue_core::present::profile_plan::{OFF, ProfileInputs, ProfilePlan, picture_cards};
 use neue_core::present::stage::webcam_layout::WebcamZone;
 use neue_profile::DataRoot;
 use neue_store::decks::StoredDeck;
@@ -266,7 +266,12 @@ impl Live {
 
 /// `live(p)`: the deck `p` was made of, as it is saved now; none when it was never saved, or is not here.
 pub fn live(app: &App, p: &Presentation) -> Option<Live> {
-    let deck = saved(app, p.deck.as_ref()?.deck_id.as_deref()?)?.snapshot(app);
+    live_deck(app, p.deck.as_ref()?.deck_id.as_deref()?)
+}
+
+/// `saved(id)`: the library's deck called `id` with its guide.
+pub fn live_deck(app: &App, id: &str) -> Option<Live> {
+    let deck = saved(app, id)?.snapshot(app);
     let guide = book(app, deck.deck_id.as_deref());
     let cards = cards(app, deck.distinct());
     Some(Live { deck, guide, cards })
@@ -309,6 +314,17 @@ pub fn import(present: &mut Presentations, bytes: Vec<u8>) {
     present.job("Reading profile", move || Ok(Made::Read(Box::new(archive::read(&bytes)?))));
 }
 
+/// The cards an outline speaks of. It may name one the list does not hold, and says so in its own words; a page's partner
+/// and a point's card are ones like any other.
+fn named(plan: &ProfilePlan) -> Vec<i32> {
+    plan.pages
+        .iter()
+        .flat_map(|page| {
+            page.cards.iter().copied().chain(page.partner).chain(page.points.iter().filter_map(|it| it.card))
+        })
+        .collect()
+}
+
 /// `fromFile(bytes)`'s second half: the whole of what was read is a talk before any of it is kept.
 pub fn imported(app: &App, present: &mut Presentations, input: Input) {
     let deck = match &input.talk {
@@ -316,9 +332,8 @@ pub fn imported(app: &App, present: &mut Presentations, input: Input) {
         Talk::Document(_) => None,
     };
     let guide = deck.as_ref().and_then(|deck| book(app, deck.deck_id.as_deref()));
-    // An outline may name a card the list does not hold, and says so in its own words.
     let named = match &input.talk {
-        Talk::Plan(plan) => plan.pages.iter().flat_map(|page| page.cards.clone()).collect(),
+        Talk::Plan(plan) => named(plan),
         Talk::Document(_) => Vec::new(),
     };
     let ids: Vec<i32> = deck.iter().flat_map(DeckSnapshot::distinct).chain(named).collect();
@@ -368,14 +383,26 @@ pub struct Profile {
     pub chapters: Vec<String>,
 }
 
-/// The deck profile the dialog makes: planned from the deck and its guide, compiled, and its prints attached.
+/// The deck profile the dialog makes, as a job of the holder's.
 pub fn profile(app: &App, present: &mut Presentations, deck: DeckSnapshot, guide: Option<GuideBook>, asked: Profile) {
+    let building = building(app, present, deck, guide, asked);
+    present.job("Building the profile", move || Ok(Made::New(Box::new(building()?))));
+}
+
+/// A deck profile planned from the deck and its guide, compiled, and its prints attached: for a thread to do.
+pub fn building(
+    app: &App,
+    present: &mut Presentations,
+    deck: DeckSnapshot,
+    guide: Option<GuideBook>,
+    asked: Profile,
+) -> impl FnOnce() -> Result<Presentation, String> + Send + use<> {
     let ids = deck.distinct();
     let (cards, prints) = (cards(app, ids.iter().copied()), Prints::of(app, &ids, &deck.arts.0));
     // Ids of its own: drawn on from where the holder's stand, the next element made here would be called what one of these is.
     let mut random = Random::new(present.random().next_long());
     let (files, id) = (present.files().clone(), present.new_id());
-    present.job("Building the profile", move || {
+    move || {
         let card = |id: i32| cards.get(&id);
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
         let ask = guide_profile::Asked {
@@ -387,7 +414,25 @@ pub fn profile(app: &App, present: &mut Presentations, deck: DeckSnapshot, guide
             chapters: &asked.chapters,
         };
         let plan = guide_profile::outline(&data, &ask).map_err(|(Unmade::Argument(why) | Unmade::State(why))| why)?;
-        let draft = data.compile(&plan, &id, now(), &Map::default(), &mut random)?;
-        Ok(Made::New(Box::new(attach(draft, &files, &prints)?)))
-    });
+        attach(data.compile(&plan, &id, now(), &Map::default(), &mut random)?, &files, &prints)
+    }
+}
+
+/// An outline of `deck`'s compiled, and its prints attached: for a thread to do.
+pub fn compiling(
+    app: &App,
+    present: &mut Presentations,
+    plan: ProfilePlan,
+    deck: DeckSnapshot,
+) -> impl FnOnce() -> Result<Presentation, String> + Send + use<> {
+    let guide = book(app, deck.deck_id.as_deref());
+    let ids: Vec<i32> = deck.distinct().into_iter().chain(named(&plan)).collect();
+    let (cards, prints) = (cards(app, ids.iter().copied()), Prints::of(app, &ids, &deck.arts.0));
+    let mut random = Random::new(present.random().next_long());
+    let (files, id) = (present.files().clone(), present.new_id());
+    move || {
+        let card = |id: i32| cards.get(&id);
+        let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
+        attach(data.compile(&plan, &id, now(), &Map::default(), &mut random)?, &files, &prints)
+    }
 }

@@ -3,6 +3,7 @@
 
 pub mod ablation;
 pub mod answer;
+pub(crate) mod at_table;
 pub mod cards;
 pub mod chart;
 mod context;
@@ -46,4 +47,5 @@ pub mod video_key;
 mod voice;
 
 pub use state::{AiState, Standing};
+pub(crate) use state::{Cued, Guide};
 pub use talk::{SCROLL, marked};

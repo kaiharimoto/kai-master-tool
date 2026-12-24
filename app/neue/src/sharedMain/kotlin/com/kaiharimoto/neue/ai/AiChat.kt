@@ -1014,10 +1014,12 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
                     if (!t.state.ended && t.progress.isNotBlank()) append(" · ").append(t.progress)
                     if (t.state.ended && t.why.isNotBlank()) append(" · ").append(t.why)
                 }
-                Words(line, Modifier.weight(1f), quiet = t.state.ended, maxLines = 2)
+                val takesUp = t.state == TaskState.STOPPED && t.resumable && conversation != null
+                val left = if (takesUp) ai.crews.leftBehind(ai.session) else null
+                Words(line + left?.let { " · $it" }.orEmpty(), Modifier.weight(1f), quiet = t.state.ended, maxLines = if (left == null) 2 else 4)
                 if (!t.state.ended) Action("Stop", { ai.crews.cancel(conversation, t.id) })
                 // Stopped by the app closing (O.2b): taken up again from its transcript, on the connection it began on.
-                if (t.state == TaskState.STOPPED && t.resumable && conversation != null) {
+                if (takesUp && left == null && conversation != null) {
                     Action("Go on", { ai.scope.launch { ai.crews.resume(conversation, t.id)?.let { ai.notice = it } } })
                 }
             }

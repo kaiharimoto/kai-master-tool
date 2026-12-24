@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use common::mapper::{
-    CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, desk, folder, mapped, mapper, never, on, opened, over, over_with, phone,
-    said, says, until,
+    CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, asked, desk, folder, mapped, mapper, never, on, opened, over, over_with,
+    phone, said, says, until,
 };
 use common::window::Window;
 use neue_core::duel::action::DuelAction;
@@ -359,6 +359,25 @@ fn a_seat_that_is_not_the_person_s_is_not_saved_from() {
     assert!(puzzle_files(&w).is_empty());
     app(&mut w).update_settings(|s| s.duel.ai_seat = 0);
     assert!(refusal(&w).is_none_or(|why| !why.contains(&ai)), "the seat across is the person's now");
+}
+
+/// Its line could name the person's hidden cards: turned off in the middle of the duel, Ai held its seat all the same.
+#[test]
+fn a_puzzle_of_the_duel_ai_sat_at_is_not_solved_for_it() {
+    let mut w = at_the_table();
+    save(&mut w, "bodies", "Example puzzle");
+    w.click("puzzle:save");
+    let id = puzzles(&w).chosen().expect("one").id.clone();
+    app(&mut w).update_settings(|s| (s.ai.enabled, s.duel.ai_plays, s.duel.ai_seat) = (true, true, 1));
+    let ask = format!(r#"{{"id":"{id}"}}"#);
+    let refused = |w: &mut Window| {
+        let (failed, words) = asked(w, "mapper_solve", &ask);
+        failed && words.starts_with("This puzzle is from the duel in play")
+    };
+    assert!(refused(&mut w));
+    app(&mut w).with(|d: &mut Duels, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+    app(&mut w).update_settings(|s| s.duel.ai_plays = false);
+    assert!(refused(&mut w));
 }
 
 /// A screen that shows one seat's hand keeps that seat's eyes in what it saves, and saves nothing on the other's turn.
@@ -760,6 +779,37 @@ fn a_series_is_begun_against_the_field_stopped_and_shown_as_it_stands() {
     assert!(w.has("compare:play"));
     // A match cut short is not kept.
     assert!(!data(&w).join("duel").join(series_compare::FOLDER).join(format!("{id}.json")).exists());
+}
+
+/// `match_request` and `match_results`: Ai's offer stands on the page filled in and plays nothing until the person presses Play,
+/// and what is played since the app opened is read back beside what is kept.
+#[test]
+fn ais_offer_of_a_series_waits_for_the_person() {
+    let mut w = in_a_web(false);
+    w.go(PageId::Builder);
+    let (refused, words) = asked(&mut w, "match_request", &format!(r#"{{"cut":{SCOUT},"copies":2}}"#));
+    assert!(!refused && words.contains("presses Play the matches if they want it"), "{words}");
+    w.settled();
+    says(&w, "The field \u{b7} Example Open");
+    says(&w, "16 matches, 8 each version");
+    assert!(w.has("compare:play") && w.hands.app.held::<Series>().is_none_or(|s| s.playing().is_none()));
+    assert!(!data(&w).join("duel").join(series_compare::FOLDER).exists());
+    w.click("compare:play");
+    let playing = w.hands.app.held::<Series>().and_then(|s| s.playing().map(String::from)).expect("playing");
+    let (_, list) = asked(&mut w, "match_results", "{}");
+    assert!(list.starts_with(&format!("- {playing}: ")) && list.contains("(0 of "), "{list}");
+    w.click("compare:stop-matches");
+    until(&mut w, "the end", |w| w.hands.app.held::<Series>().is_some_and(|s| s.playing().is_none()));
+    // Against another deck; the last offer's change is not left on it.
+    let other = w.hands.app.held::<Webs>().and_then(|webs| {
+        let own = w.hands.app.builder.deck_id.as_ref();
+        webs.saved().iter().map(|d| &d.entry.id).find(|id| Some(*id) != own).cloned()
+    });
+    let other = other.expect("another deck");
+    w.go(PageId::Builder);
+    assert!(!asked(&mut w, "match_request", &format!(r#"{{"deck_id":"{other}"}}"#)).0);
+    w.settled();
+    assert!(w.has(&format!("compare:other:{other}")) && !w.has(&format!("compare:out:{SCOUT}")));
 }
 
 #[test]

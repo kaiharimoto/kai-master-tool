@@ -10,10 +10,13 @@ use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
+use neue_core::siding::siding_guide::GuideContent;
 use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
+use neue_pages::siding_guide;
 use neue_pages::webs::Webs;
 
 /// The page on the first deck of the field, against the web's deck at `against`.
@@ -1166,4 +1169,126 @@ fn with_no_side_deck_and_nothing_known_the_choice_is_one_quiet_line() {
     assert!(!window.has("choice:play"));
     let set = window.set();
     assert!(set.iter().any(|s| s.starts_with("tq Nothing rates a card for the field yet: ")), "{set:#?}");
+}
+
+// ---- the guide a player prints ---------------------------------------------------------------------------------------
+
+fn made(id: &str, name: &str) -> Matchup {
+    Matchup { id: id.into(), name: name.into(), ..Matchup::default() }
+}
+
+/// The guide made by pressing `button`, its name and its file.
+fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
+    window.asked();
+    window.click(button);
+    // It is made away from the window, which says so and takes no second press for it.
+    if window.hands.app.asked.is_empty() {
+        says(window, "Making the guide\u{2026}");
+        window.click(button);
+    }
+    let end = std::time::Instant::now() + std::time::Duration::from_mins(1);
+    while window.hands.app.asked.is_empty() {
+        assert!(std::time::Instant::now() < end, "never made: {:?}", window.said());
+        window.settled();
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+    window.settled();
+    says(window, "Siding guide \u{b7} PDF");
+    let asked = window.asked();
+    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    (name.clone(), bytes.clone())
+}
+
+fn guide(window: &Window, linked: bool) -> GuideContent {
+    siding_guide::content(&window.hands.app, &window.ids()[0], linked).expect("a deck")
+}
+
+#[test]
+fn the_siding_guide_is_every_opponent_with_both_plans_and_what_is_written_of_nobody_there() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let (a, b) = (card(&window, "main", 0), card(&window, "side", 0));
+    let name = |id: CardId| window.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+    let (first, second) = (name(a), name(b));
+    let plan = |out: CardId, into: CardId, note: &str| SidePlan {
+        out: vec![out, CardId(77), out],
+        into: vec![into],
+        note: note.into(),
+        ..SidePlan::default()
+    };
+    let one = Matchup { note: "Slow.".into(), first: plan(a, b, "Why."), ..made("m-1", "Old name") };
+    let one = Matchup { deck_id: Some(ids[1].clone()), ..one };
+    let alone = Matchup { covers: vec![b], note: "By hand.".into(), ..made("m-2", "Nobody's deck") };
+    let blank = made("m-3", "Nothing said");
+    let theirs = Matchup { deck_id: Some(ids[0].clone()), second: plan(b, a, "Theirs."), ..made("m-4", "Me") };
+    window.hands.app.with(|webs: &mut Webs, app| {
+        webs.save_siding(app, &ids[0], &DeckSiding { matchups: vec![one, alone, blank] }).expect("kept");
+        webs.save_siding(app, &ids[1], &DeckSiding { matchups: vec![theirs] }).expect("kept");
+    });
+    window.settled();
+    let said = guide(&window, true);
+    let webs = window.hands.app.held::<Webs>().expect("the webs");
+    let web = webs.library().web_of(Some(&ids[0])).expect("a web");
+    let deck = window.deck(&ids[0]);
+    assert_eq!((&said.deck_name, &said.web_name, &said.web_notes), (&deck.entry.name, &web.name, &web.notes));
+    let sizes = [&deck.entry.deck.main, &deck.entry.deck.extra, &deck.entry.deck.side].map(|c| c.len().to_string());
+    assert_eq!(said.counts, sizes.join(" \u{b7} "));
+    // Every other deck of the web in its order, the one it is about never; then the one made by name, and not the blank one.
+    let others: Vec<String> =
+        webs.decks_of(web).iter().filter(|d| d.entry.id != ids[0]).map(|d| d.entry.name.clone()).collect();
+    let named: Vec<String> = said.matchups.iter().map(|m| m.name.clone()).collect();
+    assert_eq!(named, [others, vec!["Nobody's deck".to_string()]].concat());
+    let shown = said.matchups.iter().find(|m| m.note == "Slow.").expect("the first");
+    assert_eq!(shown.share, web.entry(&ids[1]).and_then(|entry| entry.share));
+    assert!(!shown.covers.is_empty() && shown.covers.len() <= 3);
+    let ours = shown.turns[0].plan.as_ref().expect("a plan");
+    let read = |cards: &[neue_core::siding::siding_guide::GuideCard]| -> Vec<(String, i32)> {
+        cards.iter().map(|c| (c.name.clone(), c.count)).collect()
+    };
+    assert_eq!(read(&ours.out), [(first.clone(), 2), ("#77".to_string(), 1)]);
+    assert_eq!((read(&ours.into), ours.note.as_str()), (vec![(second.clone(), 1)], "Why."));
+    // What they do going second answers what is done going first.
+    let answer = shown.turns[0].theirs.as_ref().expect("their plan");
+    assert_eq!((read(&answer.into), answer.note.as_str()), (vec![(first, 1)], "Theirs."));
+    assert!(shown.turns[1].theirs.as_ref().is_some_and(|plan| !plan.written()));
+    let last = said.matchups.last().expect("one made by name");
+    assert_eq!((last.share, last.covers.clone(), last.note.as_str()), (None, vec![b], "By hand."));
+    assert!(last.turns.iter().all(|turn| turn.theirs.is_none()));
+    assert!(!said.coverage.is_empty());
+}
+
+#[test]
+fn a_deck_only_linked_is_in_the_guide_from_siding_and_named_alone_from_format() {
+    let mut window = siding(1);
+    window.keep("deck-outside", "Outside", &[0, 0, 1], None);
+    window.settled();
+    let ids = window.ids();
+    let of = Matchup { deck_id: Some("deck-outside".into()), note: "Linked.".into(), ..made("m-1", "By name") };
+    window.hands.app.with(|webs: &mut Webs, app| {
+        webs.reread(app);
+        webs.save_siding(app, &ids[0], &DeckSiding { matchups: vec![of] }).expect("kept");
+    });
+    let last = |said: GuideContent| said.matchups.last().map(|m| (m.name.clone(), m.covers.len())).expect("one");
+    assert_eq!(last(guide(&window, true)), ("Outside".to_string(), 2));
+    assert_eq!(last(guide(&window, false)), ("By name".to_string(), 0));
+}
+
+#[test]
+fn the_siding_guide_is_made_once_and_offered_by_the_decks_name() {
+    let mut window = siding(1);
+    let deck = window.deck(&window.ids()[0]).entry.name;
+    let (name, art) = printed(&mut window, "siding:guide");
+    assert_eq!(name, format!("{deck} \u{b7} siding guide.pdf"));
+    assert!(art.starts_with(b"%PDF-") && art.len() > 5_000);
+    // As the page shows its plans: a list has no picture of a plan's card.
+    window.click("siding:view:list");
+    window.settled();
+    let (_, list) = printed(&mut window, "siding:guide");
+    assert!(list.starts_with(b"%PDF-") && list != art);
+    window.hands.app.go(PageId::Format, None);
+    window.settled();
+    window.click("format:view:2");
+    window.settled();
+    let (again, bytes) = printed(&mut window, "format:guide");
+    assert!(again == name && bytes == list, "{again}");
 }

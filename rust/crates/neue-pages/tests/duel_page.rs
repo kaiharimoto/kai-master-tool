@@ -620,6 +620,8 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
 #[test]
 fn a_phones_log_and_card_are_drawers_that_shut() {
     let mut t = Table::phone();
+    // Words in the log are Ai's where it sits here.
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     t.tap("duel:bar:log");
     assert_eq!(t.duel().drawer, Some(Drawer::Log));
     assert!(t.window.says("Turn 1"));

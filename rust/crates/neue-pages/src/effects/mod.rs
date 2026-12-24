@@ -1,14 +1,15 @@
 //! The library of written effects as a search reads it (`effects/Effects.kt`'s `readAll`, `readOne` and `trust`,
 //! `goldfishKit`): `<data>/effects/`, each card's compiled script, what a person accepted of its warnings, and the marks of the
-//! cards played by hand. It is read whole, on a thread. What a person accepts of a card's warnings is written beside it, and
-//! nothing else is: a file that is there and does not read is said, and never written over.
-//!
-//! Compiling a script is Ai World's, which is not here yet (R7.6): a card whose source has changed since it was compiled is
-//! read as one that does not compile, so nothing plays by an effect it no longer has.
+//! cards played by hand. It is read whole, on a thread, and what has changed since it was compiled is compiled there
+//! ([`compile`]); elsewhere such a card is read as one that does not compile, so nothing plays by an effect it no longer has.
+//! A file that is there and does not read is said, and never written over.
 
 pub(crate) mod card;
+pub mod compile;
 pub(crate) mod coverage;
 pub mod goldfish;
+pub(crate) mod told;
+mod writing;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -36,14 +37,15 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
-use crate::library::now;
+use crate::library::{base36, now};
 use crate::pages::duel::store::{Kept, Store};
 use crate::pages::rows::Rows;
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
+use crate::world::{LineKind, Worlds, on_worlds};
 use goldfish::GoldfishRuns;
 
-const NOT_COMPILED: &str = "Its source has changed since it was compiled, which this version does not do yet.";
+const NOT_COMPILED: &str = "Its source has changed since it was compiled.";
 
 /// What needs the person first: broken, then failing, then warned.
 pub(crate) fn order(status: FxStatus) -> u8 {
@@ -118,8 +120,17 @@ pub struct Shelf {
 }
 
 impl Shelf {
-    /// `readAll`: every card of the library in `root`, checked against `pool`.
+    /// Every card of the library in `root` as it is there, checked against `pool`.
     pub fn read(root: Option<&DataRoot>, pool: &CardIndex) -> Self {
+        Shelf::of(root, pool, None)
+    }
+
+    /// `readAll`: the same, with whatever has changed since it was compiled compiled first. Not on the window's thread.
+    pub fn compiled(root: Option<&DataRoot>, pool: &Arc<CardIndex>) -> Self {
+        Shelf::of(root, pool, Some(pool))
+    }
+
+    fn of(root: Option<&DataRoot>, pool: &CardIndex, compiles: Option<&Arc<CardIndex>>) -> Self {
         let Some(root) = root else { return Shelf::default() };
         let canonical = |code: i32| pool.by_id(CardId(code)).map_or(code, |c| c.id.0);
         let (names, closed) = match root.list(FOLDER) {
@@ -129,8 +140,11 @@ impl Shelf {
             Err(why) => (Vec::new(), Some(why.to_string())),
         };
         let (kept, over) = listed(&names);
-        let entries: Vec<(i32, FxEntry)> =
-            kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect();
+        let one = |card: i32| match compiles {
+            Some(pool) => compile::read_one(root, card, pool, false),
+            None => entry(root, &names, card, pool, &canonical),
+        };
+        let entries: Vec<(i32, FxEntry)> = kept.iter().map(|c| (*c, one(*c))).collect();
         let there = |name: &str| names.iter().any(|n| n == name);
         let (asked, played) = (text(root, ASKED), text(root, PLAYED));
         let lost = |name: &str, reads: bool| (there(name) && !reads).then(|| name.to_string());
@@ -253,6 +267,9 @@ pub struct Effects {
     /// The pool it was checked against, by where its cards are.
     against: usize,
     kit: RefCell<Option<(u32, usize, Rc<GoldfishKit>)>>,
+    compiling: writing::Compiling,
+    authoring: Option<writing::Authoring>,
+    gate: Rc<RefCell<writing::Gate>>,
     today: RefCell<Option<(TodayOf, Rc<Today>)>>,
     /// Moves on as the whole library is another, and what a card's row was changed to since, by how often.
     readings: u32,
@@ -295,8 +312,9 @@ impl Effects {
     pub fn load(&mut self, app: &App) {
         let (root, pool) = (app.folder.clone(), app.builder.cards.clone());
         self.against = place(&pool);
+        self.gate_pool(&pool);
         let begun = Work::begin("the library of effects", app.waker.clone(), move |_, tell| {
-            tell.say(Shelf::read(root.as_ref(), &pool));
+            tell.say(Shelf::compiled(root.as_ref(), &pool));
         });
         match begun {
             Ok(work) => self.reading = Some(work),
@@ -423,7 +441,9 @@ impl Effects {
     /// `offerFor(cards, what, deck)`: what having `cards` written would take on the person's connection.
     pub fn offer(&self, app: &App, cards: &[i32], what: &str, deck: Option<&str>) -> FxOffer {
         let (per, price) = pricing(app, &self.shelf);
-        let about = Offered { id: "", what, deck };
+        // `newRequestId()`.
+        let id = format!("fxr-{}", base36(now().unsigned_abs()));
+        let about = Offered { id: &id, what, deck };
         FxOffer::of(about, cards, |c| canonical(app, c), |c| self.status(app, c), per, price)
     }
 
@@ -464,6 +484,7 @@ impl Effects {
                 Came::Over => self.reading = None,
             }
         }
+        changed |= self.take_compiled(app);
         // A pool brought up to date: every card is checked against it.
         if self.reading.is_none() && self.against != place(&app.builder.cards) {
             self.load(app);
@@ -477,6 +498,7 @@ impl Effects {
         self.loaded = true;
         self.readings += 1;
         self.revision += 1;
+        self.gate_moved();
     }
 }
 
@@ -538,6 +560,11 @@ pub fn goldfish_deck(app: &App) -> GoldfishDeck {
 /// What the library's thread found taken in, when a page has asked for it. Whether anything drawn changed.
 pub(crate) fn follow(app: &mut App) -> bool {
     let took = app.held::<Effects>().is_some() && app.with(|e: &mut Effects, app| e.take(app));
+    // What the person's own save came to is said where they saved it.
+    let said = if took { app.with(|e: &mut Effects, _| e.unheard()) } else { Vec::new() };
+    if !said.is_empty() && app.held::<Worlds>().is_some() {
+        on_worlds(app, |w, _| said.into_iter().for_each(|words| w.line(LineKind::Note, words)));
+    }
     let ran = app.held::<GoldfishRuns>().is_some() && app.with(|runs: &mut GoldfishRuns, app| runs.take(app));
     card::beside(app) || took || ran
 }

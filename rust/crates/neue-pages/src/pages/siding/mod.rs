@@ -38,6 +38,7 @@ use crate::library;
 use crate::pages::board;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
+use crate::siding_guide;
 use crate::webs::{self, Webs};
 
 /// The page. Which matchup it is on and which turn are the webs' ([`webs::Editor`]), so what a note undoes reaches them.
@@ -211,7 +212,12 @@ impl Page for Siding {
             }
             BACK => app.go(PageId::Format, None),
             AS => app.menu = as_menu(app, drawn.below(AS)),
-            GUIDE => app.missing("The siding guide"),
+            GUIDE => {
+                let me = app.held::<Webs>().and_then(|webs| target(app, webs).map(String::from));
+                if let Some(me) = me {
+                    siding_guide::deliver(app, &me, true);
+                }
+            }
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),
             NEW => app.open_dialog(opponent::Opponent::new(None, "")),
             EDIT => {
@@ -670,8 +676,7 @@ impl<'a> Sheet<'a> {
         let views = [("Art", "art", self.art()), ("List", "list", !self.art())]
             .map(|(words, view, on)| kit.chosen_word(words, on, on).pressing(Press::new(format!("{VIEW}{view}"))));
         items.push(Node::row(0, Bias::CENTER, views.into()));
-        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-        items.push(kit.action("Siding guide \u{b7} PDF", primary).pressing(Press::new(GUIDE)));
+        items.push(siding_guide::button(kit, self.app, GUIDE));
         let shown = self.app.settings().siding_theirs;
         let (tip, turn) = if shown {
             ("Hide their plan: more room for the deck", "Turn off")
