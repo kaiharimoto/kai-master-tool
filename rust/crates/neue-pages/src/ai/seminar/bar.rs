@@ -21,6 +21,9 @@ const STOP_WRITING: &str = "seminar:stop-writing";
 
 /// Whether one is being recorded.
 pub fn recording(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.held::<Seminars>().is_some_and(Seminars::recording)
 }
 
