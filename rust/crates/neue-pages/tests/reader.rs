@@ -1260,6 +1260,7 @@ fn a_title_wanted_is_kept_in_a_pass_and_never_changes_the_guide() {
     // The title as it stands takes the suggestion back.
     reading.click("suggest:ask:rename|start");
     reading.click("suggest:field:rename|start");
+    reading.key("end");
     for _ in 0..", first".len() {
         reading.key("backspace");
     }
@@ -1658,4 +1659,48 @@ fn a_card_choice_is_written_in_by_hand() {
     let whys: Vec<&str> =
         all.filter_map(|b| if let guide_book::Block::Choice(b) = b { Some(b.why.as_str()) } else { None }).collect();
     assert!(whys.iter().any(|why| why.contains("Two is right.")), "{whys:?}");
+}
+
+/// `B327`: every field of the reader and of its editors is chosen in, copied from and taken back.
+#[test]
+fn the_reader_s_fields_are_chosen_in() {
+    let mut reading = Reading::desk();
+    reading.click(page::INDEX);
+    reading.click("reader:find");
+    reading.hands.chooses("the search");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:tagline");
+    reading.click("tagline:template:custom");
+    for name in ["tagline:figure", "tagline:caption"] {
+        reading.click(name);
+        reading.hands.chooses(name);
+    }
+    let mut reading = Reading::desk();
+    reading.go("start/why");
+    let marks = reading.hands.page.whole("reader:marks:start/why").expect("the marks' room");
+    reading.hands.dispatch(Input::Moved(marks[0] + 40.0, marks[3] - 4.0));
+    reading.click("reader:highlight:on/start/why");
+    reading.click("reader:note:start/why");
+    reading.hands.chooses("a note");
+    let mut reading = marking(Reading::desk());
+    reading.over("start");
+    reading.click("suggest:ask:rename|start");
+    reading.click("suggest:field:rename|start");
+    reading.hands.chooses("a suggestion");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:design");
+    reading.click("home:importing");
+    reading.click("home:imported");
+    reading.hands.chooses("a design");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:title");
+    reading.click("editor:field:title");
+    reading.hands.chooses("the title");
+    reading.key("escape");
+    assert!(reading.says("Discard your unsaved changes?"));
+    let field = |r: &Reading| r.hands.shell.field(&r.hands.app).map(str::to_string);
+    let (was, dispatch) = (field(&reading), Input::Key("a", true, false, false));
+    reading.hands.dispatch(dispatch);
+    reading.key("delete");
+    assert_eq!(field(&reading), was, "nothing is written while it asks");
 }

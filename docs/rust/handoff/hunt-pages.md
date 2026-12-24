@@ -30,7 +30,8 @@
   mended in both apps by the lead's leave (`keepEditor`, `keep_editor`). B326 is too. Not looked at: the boards (nothing shows them until R7.6c).
 - **The guide's reader**: about 830 random runs of 60 steps at six sizes, marking and editing on. Nothing stopped it; suggestions never
   changed the guide, and marks went only by their own controls. `suggestions.rs`, `shelf.rs` and `editing.rs` are read with no fault found.
-- **Next**: the reader's `tools.rs`, `editors.rs`, `reviews.rs` and `exports.rs` (not read), then a last pass.
+- `tools.rs`, `editors.rs`, `reviews.rs` and `exports.rs` are read. B327 came of it, mended, and B328, open in both. The branch has the lead's `f0505c472`.
+- **Next**: a last pass over what the lead has joined since, then say so to the lead.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.

@@ -23,8 +23,8 @@ use super::library;
 use super::seat_dialog;
 use super::store::Kept;
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote, written};
-use crate::shell::{After, App, Dialog};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{After, App, Dialog, Field};
 
 const TITLE: &str = "Ai and combos";
 const NAME: &str = "duel:combo:name";
@@ -494,6 +494,10 @@ impl Dialog for Combos {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

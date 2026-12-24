@@ -9,6 +9,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Frame};
 use neue_pages::desk::{Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::menus::Ask;
 use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
 /// The builder in a window, with a clock kept by hand and touched by fingers.
@@ -119,6 +120,28 @@ impl Hands {
         }
         self.clock += 16;
         self.finger(0, FingerPhase::Up, to);
+    }
+
+    /// The field that has the keys, whose words are all chosen, copied, taken out and put back by the keys alone (`B327`).
+    pub fn chooses(&mut self, what: &str) {
+        let said = |hands: &Hands| hands.shell.field(&hands.app).map(str::to_string);
+        self.dispatch(Input::Typed("12"));
+        self.lay_out();
+        let whole = said(self).unwrap_or_else(|| panic!("{what} has no keys"));
+        self.app.asked.clear();
+        self.dispatch(Input::Key("a", true, false, false));
+        self.dispatch(Input::Key("c", true, false, false));
+        let copied = self.app.asked.iter().find_map(|ask| match ask {
+            Ask::Copy { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        assert_eq!(copied.as_ref(), Some(&whole), "{what} is chosen and copied whole");
+        self.dispatch(Input::Key("delete", false, false, false));
+        assert_eq!(said(self).as_deref(), Some(""), "{what} lets go of what was chosen");
+        self.dispatch(Input::Key("z", true, false, false));
+        assert_eq!(said(self), Some(whole), "{what} goes back");
+        self.app.asked.clear();
+        self.lay_out();
     }
 
     /// Where the builder's panes and cards stand.
