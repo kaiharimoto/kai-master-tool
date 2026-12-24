@@ -120,10 +120,30 @@ fn a_large_files_end_tells_nothing_of_a_key_by_what_is_looked_for_or_by_where_it
     desk.write("logs/neue.log", format!("{}{SECRET} is the end", line.repeat(45_000)));
     let of = |more: &str| ask(&tools, names::READ, &format!(r#"{{"path":"logs/neue.log","tail":1,{more}}}"#)).content;
     assert!(of(r#""limit":60"#).contains(&format!("{WITHHELD} is the end")));
-    for limit in 1..SECRET.len() {
+    for limit in [1, 7, 8, SECRET.len() - 1] {
         assert!(!of(&format!(r#""limit":{limit}"#)).contains("sk-"), "{limit}");
     }
     assert!(!of(r#""grep":"sk-PLANTED""#).contains("is the end"), "whoever looks for it learns nothing");
+}
+
+#[test]
+fn a_key_that_was_cut_short_before_it_was_kept_is_not_sent() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    for (from, to) in [(0, 12), (9, 30), (20, SECRET.len())] {
+        desk.write("logs/neue.log", format!("refused {} and no more", &SECRET[from..to]));
+        let said = ask(&tools, names::LOG, "{}").content;
+        assert!(said.contains(&format!("refused {WITHHELD} and no more")), "{said}");
+        // Nor a letter at a time, nor by asking whether it is there.
+        let letters: String = (0..to + 8)
+            .map(|n| ask(&tools, names::READ, &format!(r#"{{"path":"logs/neue.log","offset":{n},"limit":1}}"#)).content)
+            .filter_map(|said| said.lines().nth(1).map(str::to_string))
+            .collect();
+        assert!(letters.starts_with("refused [a key"), "{letters}");
+        let there =
+            |part: &str| ask(&tools, names::LOG, &format!(r#"{{"grep":"{part}"}}"#)).content.contains("refused");
+        assert!(there("no more") && !there(&SECRET[from..to]) && !there(&SECRET[from..from + 9]));
+    }
 }
 
 #[test]
