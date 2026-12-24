@@ -10,9 +10,21 @@
   - **Groups edited on their rows and drawn up on the deck**: `drafting.rs`, `panel.rs`, `tests/grouping.rs`, the lane `group-drafts`,
     four pictures `building/group-*`. The questions over the groups were in R7.13 already.
   - **A tablet's builder and Text size there (B315)** were done in R7.11: `plain` is gone, and `ways/tablet*` hold it upright and lying.
+  - **R7.9a and `review/a-tests` are merged**, and the lead's branch as of `f0443924b`. Both zen faults reviewer A sent are mended,
+    with tests in `zen.rs`, `tabbing.rs` and `light.rs`; B315's test is here too.
+  - **A deck just edited is kept before another takes its place** (B162): the lead's branch had it, and its way is the one kept. Kotlin's
+    lost the edit until that same patch. New here: the desktop saves it as it closes too, and nothing replaces a deck that could not be saved.
+  - **What a screen reader is told was walked by ear** (`docs/usability/by-ear.md` on `usability/practice`) and mended:
+    `tests/table_by_ear.rs`. Each card of the duel's table can be pressed and says where it lies. The arrows' place, headings, fields and
+    dialogs are told. Left: signs in words that are no control, a verb's key, and the other hand on a phone lying down while it is folded.
+- **One test fails**: `reader_shots`. The studio drew the reader's 68 pictures after R7.9a's code was written, and nobody has compared
+  them. It is R7.9a's next step, not this branch's.
+- **Android's SDK and NDK were used here**, before the lead's word of 24 December: the studio's pictures of zen, the foil, the panes and the groups,
+  and clippy for Android, last at `9db7375cd`. Neither has been used since. To run where the SDK may be used: Android's clippy from there on.
+- **Not run since the last merge**: all 350 lanes, `shootout`, and the pages' pictures.
 - **Not tried on a machine.** Windows', the Mac's and TalkBack's readers; the APK.
-- **Next.** The deck's name and the search beside `usability/first-deck`, `library::keep_before_another` beside Kotlin, and whatever
-  reviewer A finds.
+- **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
+  (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
 
 ## For `R7.md`
 
@@ -37,7 +49,7 @@ press it and by the studio's pictures.
 - **What it holds.** Zen, its float, its shadows and its hands; the foil on every card, the names stamped in it and a card shown full
   screen; Material's moving ground; the panes on a narrow window, the phone's dock and tabs; Tab and Enter on every control; the deck
   named in its bar; groups edited and drawn up; and the page read aloud on Windows, the Mac, Linux and Android.
-- **How it was checked.** Clippy, Android's too. Pictures of zen, the foil, the narrow window, the tablet and the phone. On Linux a
+- **How it was checked.** Clippy, Android's too. The table played by ear alone in a test. Pictures of zen, the foil, the narrow window, the tablet and the phone. On Linux a
   screen reader's own interface read the page and pressed Export.
 - **Differences from Kotlin.** Enter and Space press the control Tab stands on. Zen stops drawing as soon as the deck is home.
 - **Found in Kotlin.** Deleting a group forgets the order the others stand in when Fitted. Deleting the group seen alone leaves every
