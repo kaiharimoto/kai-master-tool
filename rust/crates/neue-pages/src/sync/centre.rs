@@ -1109,8 +1109,7 @@ pub fn presentation_status(app: &App, p: &Presentation, here: Option<&str>) -> S
     }
     let called = |id: &&String| report.peer_names.iter().find(|(of, _)| of == *id).map(|(_, name)| name.as_str());
     let names: Vec<&str> = peers.iter().filter_map(called).collect();
-    // Kotlin's clock says "at" itself, so it says it twice.
-    format!("Matched {} at at {at}.", names.join(", "))
+    format!("Matched {} at {at}.", names.join(", "))
 }
 
 /// `guideStatus(deckId)`: whether another device has this guide as it is here. Sent and seen are not the same.

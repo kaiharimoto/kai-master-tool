@@ -791,7 +791,7 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
     phone.folder(folder.path());
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Matched Phone at at 22:55.");
+    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
     desk.app().update_settings(|settings| settings.sync.auto = false);
     sync::present_changed(desk.app());
     assert_eq!(said(&mut desk), "Saved here. Tap Sync now.");
