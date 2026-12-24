@@ -672,11 +672,12 @@ pub fn follow(app: &mut App) -> bool {
             centre.request(app, Request::Save);
             any = true;
         }
-        let next = now + centre.looks_every(app);
-        // Looked at oftener from now on, not from the next look on.
-        centre.look_at = centre.look_at.map(|at| at.min(next));
+        if remote::is_open(app) {
+            // Opened a moment ago, its page does not wait for what was due before it.
+            centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
+        }
         if centre.look_at.is_none_or(|at| now >= at) {
-            centre.look_at = Some(next);
+            centre.look_at = Some(now + centre.looks_every(app));
             if auto {
                 centre.request(app, Request::Check);
             }
