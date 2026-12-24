@@ -15,6 +15,7 @@ mod field;
 mod help;
 mod keys;
 mod menu;
+mod meter;
 mod notes;
 mod page;
 mod palette;
@@ -41,6 +42,7 @@ pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
+pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
@@ -48,7 +50,9 @@ pub(crate) use pointer::{SWIPE, WALL};
 pub use waker::Waker;
 
 use crate::builder::Form;
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::operator;
 use crate::pages;
 use pointer::Hands;
 
@@ -71,7 +75,7 @@ const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
 /// What a page's place in the index starts with.
-const TURN: &str = "shell:go:";
+pub(crate) const TURN: &str = "shell:go:";
 
 /// What a press on `page`'s place in the index is called.
 fn turn(page: PageId) -> String {
@@ -175,6 +179,15 @@ impl Shell {
     /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
     /// a phone puts its keyboard away then.
     pub fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        // It keeps its words and its caret while Chessy breaks in, and none of the keys.
+        if stage::plays(app) {
+            return None;
+        }
+        self.own_field(app)
+    }
+
+    /// The same under whatever Chessy covers it with.
+    fn own_field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         match (&app.palette, app.dialogs.last()) {
             (Some(palette), _) => Some(palette.field.text()),
             (None, Some(dialog)) => dialog.field(),
@@ -280,7 +293,7 @@ impl Shell {
         if ime > 0 {
             column.push(Node::space().with(Modifier::Height(ime)));
         } else if below > 0 {
-            column.push(rail::tabs(kit, self.on));
+            column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
         let standing =
@@ -313,10 +326,13 @@ impl Shell {
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
-        if layers.len() == 1 {
-            return layers.remove(0);
-        }
-        Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize)
+        layers.extend(meter::draw(kit, app));
+        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let window = match layers.len() {
+            1 => layers.remove(0),
+            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
+        };
+        stage::over(kit, app, window, (width, height))
     }
 
     /// The window laid out.
@@ -327,6 +343,12 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        if stage::takes_the_keyboard(app) {
+            self.let_go_of_field(app);
+        }
+        if let Some(outcome) = self.on_stage(app, drawn, input, time) {
+            return outcome;
+        }
         // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
         // drawn, found by the search before, and one still looked for changes nothing under it.
         let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
@@ -355,6 +377,7 @@ impl Shell {
                 outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.tick(app, time))) == Some(true);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
@@ -369,6 +392,7 @@ impl Shell {
         let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
         let rested = on.is_some_and(|(press, _)| press.name != VEIL);
         outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
+        outcome.redraw |= operator::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -460,11 +484,11 @@ impl Shell {
         let dialog = app.top_dialog().and_then(|dialog| dialog.ambient(app));
         let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
+        let chessy = stage::wakes(app, time);
         let over = app.top_dialog().and_then(Dialog::wakes);
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over]
-            .into_iter()
-            .flatten()
-            .min()
+        let claude = operator::next(app);
+        let notes = app.notes.next(app.builder.toast.as_ref());
+        [notes, page.wakes(app), ambient, dialog, menu, over, chessy, claude].into_iter().flatten().min()
     }
 }
 

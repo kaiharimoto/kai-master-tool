@@ -181,7 +181,8 @@ class CourseExams(private val ai: AiState) {
         val guideSize = if (control) 0 else ai.guideForPrompt(course.deckId).length
         // A sitting stopped before goes on from the next position (1.1.46), with the same model, thought and exam; one set aside
         // is said so on the monitor, never dropped in silence.
-        val found = if (control) ExamLog.readSitting(files.read(sitting)) else ExamLog.readSitting(files.read(sitting), files.read(oldSitting))
+        val kept = files.known(sitting)
+        val found = if (control) ExamLog.readSitting(kept) else ExamLog.readSitting(kept, files.read(oldSitting))
         ExamLog.afresh(found, course.deckId, connection.model, effort, course.id, playbook, guideSize, version, control)
             // Only this course's own answers set aside are said: the deck's old file may be another course's.
             ?.takeIf { found != null && found.answers.isNotEmpty() && found.course == course.id }

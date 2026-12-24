@@ -135,6 +135,7 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     let mut app = App::new(state, Faces::new()).with_settings(stored);
     app.library = Some(connection);
     app.folder = Some(root.clone());
+    library::set_aside(&mut app);
     webs::start(&mut app);
     library::sweep_versions(&app);
     Ok(app)

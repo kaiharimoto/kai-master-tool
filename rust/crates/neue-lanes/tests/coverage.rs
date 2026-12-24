@@ -36,6 +36,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("settings/card_lists.rs", "card_lists"),
     // R6.7b, reaching a model and the web.
     ("ai/web/redirect.rs", "redirect"),
+    ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("ai/wire/anthropic.rs", "anthropic"),
     ("duel/ai/strength.rs", "strength"),
     ("ai/wire/anthropic_stream.rs", "anthropic_stream"),
@@ -177,6 +178,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/vision/sight.rs", "sight"),
     ("ai/web/reply_cache.rs", "reply_cache"),
     ("ai/web/url_guard.rs", "url_guard"),
+    // R7.14, the app's own health.
+    ("motion/frame_stats.rs", "frame_stats"),
+    ("motion/frame_stats.rs", "FrameStats"),
     // R6.8a, what decides behind the operator.
     ("operator/claude_channel.rs", "claude_channel"),
     ("operator/claude_channel.rs", "ChannelAsk"),
@@ -521,6 +525,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("crash/crash_entry.rs", "crash_journal"),
     ("crash/crash_status.rs", "crash_status"),
     ("crash/crash_status.rs", "release_notes_book"),
+    ("files/key_scrub.rs", "key_scrub"),
     ("data/card_mapper.rs", "card_mapper"),
     ("store/cards.rs", "cards"),
     ("store/guide_art.rs", "guide_art"),
@@ -531,6 +536,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/backup.rs", "backup"),
     ("store/check.rs", "check"),
     ("store/pool.rs", "pool"),
+    ("store/diagnostics.rs", "diagnostics"),
     ("backup/mod.rs", "backup"),
     ("backup/paths.rs", "paths"),
     ("stored/documents.rs", "documents"),
@@ -873,6 +879,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/wire/open_ai_chat.rs", "OpenAiEndpoint"),
     ("ai/wire/open_ai_chat.rs", "OpenAiStream"),
     ("ai/wire/unreachable.rs", "unreachable"),
+    ("ai/withheld.rs", "withheld"),
     ("ai/wire/wire_dialect.rs", "wire_dialect"),
     ("ai/ai_tools.rs", "ai_tools"),
     ("ai/ai_settings.rs", "ai_settings"),
@@ -1020,6 +1027,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/crew/run_profile.rs", "RunProfile"),
     ("ai/crew/schedules.rs", "schedules"),
     ("ai/crew/schedules.rs", "Schedule"),
+    ("ai/crew/review_targets.rs", "review_targets"),
     ("ai/crew/scope_targets.rs", "scope_targets"),
     ("ai/crew/study_claims.rs", "study_claims"),
     ("ai/crew/taint.rs", "taint"),
@@ -1472,6 +1480,38 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7b, an answer another model took over.
+    (
+        "ai/wire/fallback_blocks.rs",
+        "TYPE",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "last",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "sent_back",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "served_by",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "plain",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    ("ai/wire/fallback_blocks.rs", "holds", "anthropic::request flags a request by it, which anthropic-request asks"),
+    (
+        "ai/wire/anthropic_models.rs",
+        "status",
+        "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
     (
         "duel/ai/combos.rs",
         "read",
@@ -1628,6 +1668,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
     // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
     ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
     ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.8a, Ai's face, Chessy and the sounds: what a lane reaches through another function.
@@ -1813,6 +1856,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "teach_back::reading, keeper_calibration::read and the exam's report take their ranges through it",
     ),
     ("ai/remote/remote_approval.rs", "plain", "signed refuses each field through it"),
+    ("ai/remote/remote_messages.rs", "feedback_words", "words says a tap through it"),
     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
     ("ai/swarm/keep/draft.rs", "of_play", "keep_gates::judge asks a run of a line, a decision and a ruling through it"),
     ("ai/swarm/keep/draft.rs", "play", "after, passing and every gate read an entry through it"),
@@ -2003,6 +2047,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/schedules.rs", "MOST", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "fields", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/review_targets.rs", "NONE_YET", "one of the reasons in UNREVIEWED, which crew-review asks whole"),
+    ("ai/evidence/evidence.rs", "plain", "evidence::for_book sorts the notes by it, which ai-evidence asks"),
+    (
+        "ai/evidence/evidence.rs",
+        "unsourced",
+        "reader_guide_tool::run holds a chapter's numbers to it, which guide-writer asks",
+    ),
+    ("ai/withheld.rs", "held", "keys looks for what it gives and for nothing else"),
     ("ai/withheld.rs", "KEY", "what keys puts in a key's place, which ai-wire reads in every answer"),
     ("ai/withheld.rs", "SHORTEST", "keys leaves a shorter one, and ai-wire asks one of seven and one of eight"),
     ("ai/withheld.rs", "host", "from says an address by it, and Unreachable::host is it by another name"),
@@ -2228,6 +2279,39 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
+    (
+        "store/lib.rs",
+        "changes",
+        "the sync centre watches the library by it, and neue-pages' tests/sync.rs presses that",
+    ),
+    (
+        "store/diagnostics.rs",
+        "files",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "runs",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "zip",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "scrub",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "scrub_of",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",
@@ -2370,6 +2454,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check_copy",
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
+    ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
+    ("store/decks.rs", "let_go", "Rust's own, once what it lets go of is kept: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
     ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
@@ -2840,7 +2926,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),
     ("ai/trace/run_trace.rs", "tool_started", "feed opens every call through it"),
-    ("ai/trace/run_trace.rs", "done", "feed takes the loop's own total through it"),
     ("ai/wire/open_ai_chat.rs", "messages", "body writes the conversation through it, which ai-wire's bodies ask"),
     (
         "ai/evidence/evidence.rs",
@@ -3083,6 +3168,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "of",
         "LocalItem.of, a file whose bytes are in hand: neue-core's tests/sync.rs asks it, as the lane's device reads its files late",
     ),
+    ("sync/sync_engine.rs", "joined", "every merge sync-engine makes of two edits is made with it"),
+    ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
+    ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
 ];
 
@@ -3239,6 +3327,16 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
+    ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
+    ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
+    ("store/secrets.rs", "secrets", "../neue-store/tests/secrets.rs"),
+    ("store/secrets.rs", "Secrets", "../neue-store/tests/secrets.rs"),
+    ("store/tree_place.rs", "tree_place", "../neue-store/tests/tree_place.rs"),
+    ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
+    ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
+    ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
+    ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

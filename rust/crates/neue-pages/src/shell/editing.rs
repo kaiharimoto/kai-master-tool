@@ -101,13 +101,13 @@ impl Shell {
 
     /// The keys given to the field called `name` by a press. One that had them already is the same field: what was typed in it
     /// may still be taken back, though its page begins it anew.
-    pub(super) fn give_keys(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    pub(super) fn give_keys(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, time: i64) -> Outcome {
         let mut was = None;
         // The caret of a long text may stand where nothing is laid out: the page says whose keys they are.
         if drawn.placed.caret_inside(name) || !app.covered() && self.shown_mut().typing() == Some(name) {
             self.edits(app, &mut |field| was = Some(field.clone()));
         }
-        let outcome = self.choose(app, drawn, name);
+        let outcome = self.choose(app, drawn, name, time);
         if let Some(was) = was {
             self.edits(app, &mut |field| field.goes_on_from(was.clone()));
         }
@@ -191,7 +191,8 @@ impl Shell {
                 *key = ("delete", false, false, false);
                 None
             }
-            "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
+            // The Builder's search has no caret to move, and is pasted into all the same.
+            "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
                 app.asked.push(Ask::PasteWords);
                 Outcome::done()
             }),

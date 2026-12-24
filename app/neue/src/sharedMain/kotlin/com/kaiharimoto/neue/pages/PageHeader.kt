@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
@@ -34,13 +35,15 @@ fun PageHeader(
     subtitle: String? = null,
     /** A line in Label after the subject in the bar (board `03-settings`: `Stored on this computer · v1.2`). */
     detail: String? = null,
+    /** The page's width under which its subject and actions stand on it: more for a page with more to say in the bar. */
+    barRoom: Dp = 600.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val phone = LocalPhone.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // A phone (v1.3.5), and a phone lying down: 800 wide but 320 tall, where the desk's header took a third of the
         // height and a filling field in an unwrapped row left Import and New deck no width (the red team, 2026-10).
-        if (phone || maxWidth < 600.dp) {
+        if (phone || maxWidth < barRoom) {
             Column(
                 Modifier.fillMaxWidth().padding(start = NuGrid.phoneMargin, end = NuGrid.phoneMargin, top = NuGrid.unit * 3, bottom = NuGrid.unit * 3),
                 verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),

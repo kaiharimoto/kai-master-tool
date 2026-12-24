@@ -15,6 +15,7 @@ use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 
 impl Shell {
@@ -25,6 +26,11 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        if stage::plays(app) {
+            // Esc alone: a key meant for what was being typed is never the page's.
+            let first = matches!(input, Input::Key(..)) && key == "escape" && !(ctrl || shift || alt);
+            return if first { self.run(app, drawn, DeskAction::Dismiss) } else { Outcome::taken() };
+        }
         // The key's own repeats while what it started lasts are nothing.
         if self.holding.iter().any(|(held, _)| held == key) {
             return Outcome::taken();
@@ -130,6 +136,9 @@ impl Shell {
 
     /// An action chosen from the system's menu (`runFromMenu`): only where its key would have worked, and once a press.
     pub(super) fn chosen(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if stage::plays(app) && action != DeskAction::Dismiss {
+            return Outcome::taken();
+        }
         if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
             return Outcome::default();
         }
@@ -244,6 +253,8 @@ impl Shell {
                     app.open_dialog(Help);
                 }
             }
+            // Chessy goes back to the chat box first.
+            DeskAction::Dismiss if stage::back(app) => {}
             DeskAction::Dismiss => {
                 let mut flags = BackFlags { top: app.covered(), immersive: app.immersive(), ..BackFlags::default() };
                 self.shown().unwinds(app, &mut flags);
@@ -279,6 +290,9 @@ impl Shell {
     /// Back, a phone's: one thing put away, or the builder turned to from another page. Whether there was anything; the
     /// system goes home when there was not.
     pub fn back(&mut self, app: &mut App) -> bool {
+        if stage::back(app) {
+            return true;
+        }
         let Some(what) = self.next_back(app) else { return false };
         self.unwind(app, what);
         app.follow_builder();
@@ -287,7 +301,7 @@ impl Shell {
 
     /// Whether Back has anything to put away.
     pub fn may_go_back(&self, app: &App) -> bool {
-        self.next_back(app).is_some()
+        stage::covers(app) || self.next_back(app).is_some()
     }
 
     /// What Back puts away next, if anything.

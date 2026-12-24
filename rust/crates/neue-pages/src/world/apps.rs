@@ -107,6 +107,8 @@ pub struct AppHost {
     pumps: bool,
     /// It has had a window on the desktop.
     windowed: bool,
+    /// Its window is closed, and what was pressed in it is answered out of sight before it is let go.
+    leaving: bool,
 }
 
 impl AppHost {
@@ -122,6 +124,11 @@ impl AppHost {
 
     fn busy_from(&self) -> Option<i64> {
         self.call.as_ref().filter(|call| matches!(call.step, Step::On(..))).map(|call| call.since + BUSY_MS)
+    }
+
+    /// Something pressed or changed in it is not answered yet.
+    fn owes(&self) -> bool {
+        self.call.as_ref().is_some_and(|call| matches!(call.step, Step::On(..))) || self.pumps && self.events.size() > 0
     }
 
     fn went_wrong(&mut self, why: Failed) {
@@ -187,7 +194,7 @@ pub struct Apps {
 impl Apps {
     /// `slug`'s live window, when it has one.
     pub fn live(&self, slug: &str) -> Option<&AppHost> {
-        self.hosts.iter().find(|h| h.slug == slug)
+        self.hosts.iter().find(|h| h.slug == slug && !h.leaving)
     }
 
     /// The same, to be changed.
@@ -210,6 +217,11 @@ impl Apps {
     pub(crate) fn wakes(&self, now: i64) -> Option<i64> {
         let hosts = self.hosts.iter().flat_map(|h| [h.save_at, h.busy_from().filter(|at| *at > now)]);
         hosts.chain([self.pressing.as_ref().map(|p| p.until)]).flatten().min()
+    }
+
+    /// Whether an app has become busy after `was` and by `now`: its bar says so from then on.
+    pub(crate) fn became_busy(&self, was: i64, now: i64) -> bool {
+        self.hosts.iter().filter_map(AppHost::busy_from).any(|at| was < at && at <= now)
     }
 
     fn let_go(&mut self, slug: &str) -> Option<AppHost> {
@@ -256,6 +268,10 @@ impl Worlds {
 
     /// `host(slug)`: its live window, started the first time it is asked for.
     pub fn app_host(&mut self, app: &mut App, slug: &str) -> &mut AppHost {
+        if let Some(host) = self.apps.live_mut(slug).filter(|h| h.leaving) {
+            // Opened again before what was pressed in it was answered: it goes on.
+            (host.leaving, host.windowed) = (false, false);
+        }
         if self.apps.live(slug).is_none() {
             let mut host = AppHost { slug: slug.to_string(), state: "{}".into(), by: YOU.into(), ..AppHost::default() };
             self.start_app(&mut host);
@@ -289,8 +305,14 @@ impl Worlds {
         });
     }
 
-    /// `closed(slug)`: its window is closed: its state is written now, its call stopped, and what was live let go.
+    /// `closed(slug)`: its window is closed: its state is written now, and what was live let go. What was pressed in it and
+    /// not answered yet is answered first, out of sight and within a call's own limits, or a game logged and closed would be
+    /// lost.
     pub fn close_app(&mut self, slug: &str) {
+        if let Some(host) = self.apps.live_mut(slug).filter(|h| h.owes()) {
+            host.leaving = true;
+            return;
+        }
         let Some(host) = self.apps.let_go(slug) else { return };
         if host.save_at.is_some() {
             let _ = self.in_store(|s| s.write_state(slug, &host.state));
@@ -380,6 +402,9 @@ impl Worlds {
                 Came::Over => self.app_threw(app, &slug, broke(&step, "The app did not answer.".to_string())),
             }
         }
+        let left: Vec<String> =
+            self.apps.hosts.iter().filter(|h| h.leaving && !h.owes()).map(|h| h.slug.clone()).collect();
+        left.iter().for_each(|slug| self.close_app(slug));
         // Off the page nothing looks at a clock: what is to be kept is kept at once.
         let due = if self.desk.avatar.shown { self.now() } else { i64::MAX };
         let root = self.disk.root().cloned();
@@ -818,8 +843,13 @@ impl Worlds {
             self.app_host(app, &slug).windowed = true;
         }
         let open = |slug: &str| self.desk.desk.is_open(&AppRef::Made(slug.to_string()).key());
-        let closed: Vec<String> =
-            self.apps.hosts.iter().filter(|h| h.windowed && !open(&h.slug)).map(|h| h.slug.clone()).collect();
+        let closed: Vec<String> = self
+            .apps
+            .hosts
+            .iter()
+            .filter(|h| h.windowed && !h.leaving && !open(&h.slug))
+            .map(|h| h.slug.clone())
+            .collect();
         for slug in closed {
             self.close_app(&slug);
         }

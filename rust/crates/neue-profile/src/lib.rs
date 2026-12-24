@@ -1095,12 +1095,30 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, false)
+    }
+
+    /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
+    /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
+    pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, true)
+    }
+
+    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
         // A name no other write of this process has, so two threads never write into one.
         let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        let make = || fs::OpenOptions::new().write(true).create_new(true).open(&temporary);
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let make = || options.open(&temporary);
         let written = make()
             // One that is there already was left by a process that ended in a write and had this one's number.
             .or_else(|error| match error.kind() {
@@ -1189,9 +1207,14 @@ impl DataRoot {
     /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in
     /// order: a name beginning with `.`, a file ending `.tmp` and a file half written by [`DataRoot::write`] are left
     /// out, as a backup leaves them, and a link is never followed. Nothing when the folder is not there.
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
     pub fn files(&self, relative: &str) -> Result<Vec<String>, Refusal> {
-        let mut out = Vec::new();
+        self.files_and_links(relative).map(|(files, _)| files)
+    }
+
+    /// The same, with the links that were passed by: what lies behind one is not here, and is not gone either.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
+    pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
+        let (mut out, mut links) = (Vec::new(), Vec::new());
         let mut folders = vec![relative.to_string()];
         while let Some(folder) = folders.pop() {
             let path = self.inside(&folder)?;
@@ -1209,10 +1232,11 @@ impl DataRoot {
                 // it points.
                 let seen = path.join(&name);
                 let meta = fs::symlink_metadata(&seen).map_err(|error| io(&seen, &error))?;
+                let child = format!("{folder}/{name}");
                 if meta.file_type().is_symlink() {
+                    links.push(child);
                     continue;
                 }
-                let child = format!("{folder}/{name}");
                 self.inside(&child)?;
                 if meta.is_dir() {
                     folders.push(child);
@@ -1222,7 +1246,8 @@ impl DataRoot {
             }
         }
         out.sort();
-        Ok(out)
+        links.sort();
+        Ok((out, links))
     }
 
     /// Gives a file inside the folder another name in it, one nothing has yet: never written over.

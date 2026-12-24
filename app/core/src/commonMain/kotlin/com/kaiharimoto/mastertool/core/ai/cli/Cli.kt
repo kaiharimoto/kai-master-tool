@@ -227,6 +227,13 @@ class ClaudeStream {
 
     val finished: BackendEvent? get() = result
 
+    /**
+     * Whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own first line
+     * (`init`) does not say so, nor does a message of its own words ([OWN_WORDS]): no login, a limit reached.
+     */
+    var begun = false
+        private set
+
     /** Words arriving: a new message's first words start a new paragraph. */
     private fun words(it: String, out: MutableList<BackendEvent>) {
         if (needsBreak && text.isNotEmpty()) {
@@ -255,6 +262,7 @@ class ClaudeStream {
                 }
             }
             "stream_event" -> {
+                begun = true
                 val event = o["event"] as? JsonObject
                 when (event?.str("type")) {
                     "message_start" -> streamedThisMessage = false
@@ -273,8 +281,9 @@ class ClaudeStream {
             }
             "assistant" -> {
                 val message = o["message"] as? JsonObject
-                message?.str("model")?.takeIf { it.isNotBlank() && it != "<synthetic>" }?.let { served = it }
+                message?.str("model")?.takeIf { it.isNotBlank() && it != OWN_WORDS }?.let { served = it }
                 val content = message?.get("content") as? JsonArray
+                if (message != null && message.str("model") != OWN_WORDS) begun = true
                 content?.mapNotNull { it as? JsonObject }?.forEach { block ->
                     when (block.str("type")) {
                         "text" -> block.str("text")?.takeIf { it.isNotBlank() }?.let { whole ->
@@ -322,6 +331,9 @@ class ClaudeStream {
     }
 
     companion object {
+        /** The model Claude Code names for what it says itself, where no model answered. */
+        private const val OWN_WORDS = "<synthetic>"
+
         fun looksLikeAuth(message: String): Boolean {
             val m = message.lowercase()
             return "/login" in m || "log in" in m || "logged in" in m || "invalid api key" in m ||

@@ -94,7 +94,7 @@ internal fun sourceWord(source: String?): String? = when (source) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, webs: Webs, modifier: Modifier) {
+internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, webs: Webs, modifier: Modifier, scrolls: Boolean = true) {
     val h = LocalEffectsHolders.current ?: return
     val phone = LocalPhone.current
     val mine = decks.filter { web.entry(it.entry.id)?.mine == true }
@@ -121,7 +121,7 @@ internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilde
         // The narrow table by width, not by phone: a tablet held upright gave the desk's columns 431 dp and the
         // names none (the red team, 2026-10).
         val phone = phone || maxWidth < 640.dp
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column((if (scrolls) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxWidth()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (mine.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 mine.forEach { d -> Tag("★ ${d.entry.name}", d.entry.id == me.entry.id, { asId = d.entry.id }, caption = "Read as") }
             }
@@ -147,7 +147,7 @@ internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilde
             EventRows(r, web, decks, me, state, neue, siding, phone)
             Words("Your match win against each deck is best of three from your logged games (Prep), with its 95% range. What it costs you is its share times the matches you lose to it, in points of your event's match win: the deck to work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong decks.", quiet = true)
         }
-        ScrollbarFor(scroll)
+        if (scrolls) ScrollbarFor(scroll)
     }
 }
 

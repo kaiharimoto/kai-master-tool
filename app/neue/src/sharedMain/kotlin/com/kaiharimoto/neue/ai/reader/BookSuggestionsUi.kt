@@ -86,13 +86,16 @@ import kotlin.random.Random
  */
 @Stable
 internal class SuggestionsState(
-    private val load: () -> BookSuggestions,
+    /** The file as it is now; null when it could not be read just now. */
+    private val load: () -> BookSuggestions?,
     private val save: (BookSuggestions) -> Unit,
     initial: BookSuggestions,
     /** The guide as the reader shows it (ids given): what a suggestion's basis is read off. */
     private val book: () -> GuideBook?,
     private val locked: (() -> Unit) -> Unit = { it() },
     private val refused: () -> Unit = {},
+    /** Told when the file could not be read just now: the change is not made. */
+    private val busy: () -> Unit = {},
 ) {
     var doc by mutableStateOf(initial)
         private set
@@ -114,7 +117,7 @@ internal class SuggestionsState(
     /** A remote reply or a change to the book must not switch the pass being worked on. */
     fun refresh() {
         locked {
-            val disk = load()
+            val disk = load() ?: return@locked
             if (disk != doc) {
                 doc = disk
                 if (disk.pass(pass) == null) pass = disk.latest?.id.orEmpty()
@@ -130,7 +133,7 @@ internal class SuggestionsState(
     private fun keep(s: BookSuggestions) {
         if (s == doc) return
         locked {
-            val disk = load()
+            val disk = load() ?: return@locked busy()
             if (disk.whole || doc.whole) {
                 refused()
                 return@locked
@@ -234,7 +237,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
     val state = remember(deckId) {
         val path = BookSuggestions.path(deckId)
         SuggestionsState(
-            load = { BookSuggestions.read(ai.files.read(path)) },
+            load = { runCatching { BookSuggestions.read(ai.files.known(path)) }.getOrNull() },
             save = { s ->
                 ai.files.write(path, BookSuggestions.write(s))
                 ai.bookChanged()
@@ -243,6 +246,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
             book = { current },
             locked = { block -> BookLocks.with(deckId, block) },
             refused = { h.neue.note = Note("This guide's suggestions cannot be read by this version of Neue, so nothing is written over them. Update Neue on this device.") },
+            busy = { h.neue.note = Note("This guide's suggestions could not be read just now, so nothing is written over them. Try again.") },
         )
     }
     LaunchedEffect(state, version) { state.refresh() }

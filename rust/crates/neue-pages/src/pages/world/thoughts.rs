@@ -188,7 +188,7 @@ impl View<'_> {
         let mut opened: Vec<_> = self.page.stream.opened.iter().collect();
         opened.sort();
         let how = &self.app.settings().ai.show_reasoning;
-        let of = (session.map(|s| s.id.as_str()), filter, opened, how, kit.sp().to_bits());
+        let of = (session.map(|s| s.id.as_str()), filter, opened, how, kit.sp(Role::Text).to_bits());
         let gap = self.px(10.0);
         layers.push(self.page.lazy.column(
             &list,

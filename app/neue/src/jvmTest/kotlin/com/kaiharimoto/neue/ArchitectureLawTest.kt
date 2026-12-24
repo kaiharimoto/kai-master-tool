@@ -77,6 +77,10 @@ class ArchitectureLawTest {
         val core = File("../core/src").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(core.size > 100, "read ${core.size} of :core's files")
         val reaching = core.filter { f -> f.readLines().any { it.startsWith("import com.kaiharimoto.neue.") || it.startsWith("import com.kaiharimoto.mastertool.ui.") } }
-        if (reaching.isNotEmpty()) fail(":core imports the app: ${reaching.map { it.path }}")
+        // One test asks a file of the app's: the Rust rewrite's lanes over Anthropic's wire, whose two files :core's tests are
+        // given a copy of to compile (`anthropicWireForParity`). It is named here for itself alone, and only while it does.
+        val named = listOf("../core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAnthropic.kt")
+        val found = reaching.map { it.invariantSeparatorsPath }
+        if (found != named) fail(":core imports the app: $found, and this law names $named")
     }
 }

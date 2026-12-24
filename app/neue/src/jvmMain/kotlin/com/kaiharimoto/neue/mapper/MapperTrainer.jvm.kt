@@ -175,6 +175,6 @@ actual object MapperTrainer {
         } finally {
             stopFile?.let { live -= it }
         }
-        return if (why.isNotEmpty()) Ended(null, why, errors.toList()) else Ended(p.exitValue(), "", errors.toList())
+        return if (why.isNotEmpty()) Ended(null, why, ArrayList(errors)) else Ended(p.exitValue(), "", ArrayList(errors))
     }
 }

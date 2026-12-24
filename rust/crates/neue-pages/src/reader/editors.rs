@@ -48,7 +48,7 @@ pub(super) fn along(row: Vec<Node>) -> Node {
 
 /// How tall a field of between `least` and `most` lines may be, in pixels.
 pub(super) fn of_lines(kit: &Kit, (least, most): (i32, i32)) -> (i32, i32) {
-    let line = (20.0 * kit.sp()).round() as i32;
+    let line = (20.0 * kit.sp(Role::Text)).round() as i32;
     (line * least, line * most)
 }
 

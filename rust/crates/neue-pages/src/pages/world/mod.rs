@@ -619,6 +619,7 @@ impl World {
         let step = if w.desk.turn_since > 0 { 1_000 } else { MINUTE };
         changed |= was.div_euclid(step) != now.div_euclid(step);
         changed |= w.runs().is_some_and(|(_, since)| (was - since).div_euclid(100) != (now - since).div_euclid(100));
+        changed |= w.apps.became_busy(was, now);
         changed |= w.desk.switching.as_ref().is_some_and(|s| crossed(s.since + STRIP_AFTER_MS));
         changed |= self.rests(w);
         let avatar = &w.desk.avatar;
@@ -1180,6 +1181,11 @@ impl Page for World {
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         if action == DeskAction::WorldNew {
             new_world(app);
+            return Outcome::done();
+        }
+        // Here it is the editor's: the person's edit to the file, saved.
+        if action == DeskAction::Save && self.on {
+            self.with(app, |_, app, w| w.save_editor(app));
             return Outcome::done();
         }
         if app_of(action).is_none() && tab_of(action).is_none() && !action.name().starts_with("WORLD_") {

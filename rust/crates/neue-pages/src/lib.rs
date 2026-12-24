@@ -31,6 +31,7 @@
 //! - [`own_art`], [`art_crop`], [`crop_marks`]: which of a card's artworks is drawn, the person's own, and the box one is
 //!   cropped by (`art/`).
 //! - [`shot`]: the picture a deck is shared as (`shot/`).
+//! - [`remote`]: the phone remote, as the window has it (`remote/`).
 //! - [`qr`], [`qr_dialog`]: a deck as QR codes to scan (`qr/`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`imports`]: a deck file opened, and the codes read by a camera or out of pictures (`importFromFile`, `readCode`).
@@ -57,6 +58,7 @@ pub mod deck_files;
 mod decklist_pdf;
 pub mod decode;
 pub mod desk;
+pub mod diagnostics;
 pub mod edits;
 pub mod effects;
 pub mod faces;
@@ -67,9 +69,11 @@ pub mod fingers;
 pub mod foil;
 pub mod ground;
 pub mod groups;
+pub mod guide_page;
 pub mod imports;
 pub mod inspector;
 pub mod installers;
+mod kept_pages;
 mod lean;
 pub mod legality;
 pub mod library;
@@ -77,6 +81,7 @@ pub mod lists;
 pub mod markers;
 pub mod menus;
 pub mod offline;
+pub mod operator;
 pub mod own_art;
 pub mod pages;
 pub mod panel;
@@ -89,15 +94,18 @@ pub mod qr;
 pub mod qr_dialog;
 pub mod questions;
 pub mod reader;
+pub mod remote;
 pub(crate) mod rules;
 pub mod scene;
 pub mod sets;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
+pub mod site;
 pub mod slides;
 pub mod start;
 pub mod studio;
+pub mod sync;
 pub mod tournaments;
 pub mod unsaved;
 pub mod updates;

@@ -388,11 +388,11 @@ impl View<'_> {
             gone: 0,
             loose: false,
         };
-        let of = (path, shown.len(), text.lines.len(), kit.sp().to_bits());
+        let of = (path, shown.len(), text.lines.len(), kit.sp(Role::Text).to_bits());
         let list = self.page.lazy.column(
             &list,
             of,
-            |_| (20.0 * kit.sp()).round() as i32,
+            |_| (20.0 * kit.sp(Role::Text)).round() as i32,
             |i| {
                 let (from, long) = text.lines[i];
                 let number = format!("{:>figures$}", i + 1);
@@ -577,7 +577,7 @@ impl View<'_> {
             loose: false,
         };
         let kinds: Vec<&str> = w.desk.apps.iter().map(|a| a.slug.as_str()).collect();
-        let of = (&world.id, filter, world.boards.len(), &w.files, kinds, groups.len(), kit.sp().to_bits());
+        let of = (&world.id, filter, world.boards.len(), &w.files, kinds, groups.len(), kit.sp(Role::Text).to_bits());
         self.page.lazy.column(&list, of, |_| self.px(32.0), |i| rows[i]())
     }
 

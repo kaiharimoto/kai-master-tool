@@ -134,6 +134,15 @@ on the panel's composer, and the cards an answer names are words.
 - The Browser's tips say `Alt ←` and `Ctrl T` on a Mac too, where the keys are others (`browser/`). Here they are read off the
   keyboard's table.
 
+## After the review of R7.6c
+
+- What was pressed in an app of Ai's is answered and kept though its window is closed first, out of sight (`AppHost::leaving`).
+- "Working" is drawn by the tick that wakes the window for it (`became_busy`).
+- Tests for two of the reviewer's mistakes: a press on a widget that has gone, and a networked table that a script may not fork.
+- The base at `bab2efbeb` did not build where Chessy's page met the letters by Android's table (`kit.sp`): mended in the merge.
+- **To let go of**: `Worlds.create` and `create_file` refuse New file over one that is there. B326 on `hunt/pages` opens it and
+  says so, as the lead decided: take its two commits when they are passed, and drop this half.
+
 ## B669 to B672, mended in both apps
 
 - **B669**: a name a world refuses is said in its dialog, which stays with what was typed. Found beside it: **New file with the

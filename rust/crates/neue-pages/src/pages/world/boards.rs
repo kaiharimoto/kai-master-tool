@@ -21,7 +21,7 @@ use neue_core::world::graph_layout;
 use neue_core::world::world::{Board, BoardKind};
 use neue_core::world::world_graph::{Node as Knot, WorldGraph};
 use neue_core::world::world_show::{Heatmap, Scatter, WorldChart, WorldStat, WorldTable};
-use neue_kit::kit::Kit;
+use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, Painter, Rect, measure};
 use neue_kit::press::Press;
 use neue_kit::text::{Words, asked};
@@ -301,7 +301,7 @@ impl Paints<'_> {
             fonts: self.kit.fonts.clone(),
             role: tokens().types.label.clone(),
             colour: self.kit.colors.ink,
-            density: self.kit.sp(),
+            density: self.kit.sp(Role::Label),
             raster: self.kit.raster,
             text: words.to_string(),
             align,

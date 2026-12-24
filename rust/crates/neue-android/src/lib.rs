@@ -3,20 +3,25 @@
 //! kept in the app's own folder behind the data wall's Android rules. Its APK (`apk/`) has a preview identity of its own
 //! and a debug key; it reads nothing of the Kotlin APK's.
 //!
+//! - [`approvals`]: how the owner answered an approval's prompt, in words.
 //! - [`buttons`]: a mouse's click, told twice, taken once, and its wheel.
 //! - [`keys`]: a hardware keyboard's keys by the shortcut table's names.
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`panics`]: what a debug build's walk can provoke.
+//! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
+//! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
+pub mod approvals;
 pub mod buttons;
 pub mod keys;
 pub mod lean;
 pub mod panics;
+pub mod remote;
 pub mod text;
 pub mod whose;
 
@@ -36,4 +41,8 @@ mod log;
 #[cfg(target_os = "android")]
 mod platform;
 #[cfg(target_os = "android")]
+pub mod remote_keys;
+#[cfg(target_os = "android")]
 mod shell;
+#[cfg(target_os = "android")]
+mod ways;

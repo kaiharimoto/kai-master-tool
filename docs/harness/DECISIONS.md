@@ -718,3 +718,46 @@ decisions are at the top of each section, each with its date (UTC).
 - **Ai World is joined with its fields on the window's own caret** (R7.6b, 2026-12-24). The Editor, the Terminal and Thoughts had
   a caret, choosing and undo of their own; they now use the one every other field has, and the Editor lays out only the lines near
   what is in view, so a caret far down a long file is still the whole file's.
+- **Two repeated check runs on `main` were stopped for the installers of 1.3.2** (02:59 UTC, 2026-12-24). `main` was moved to
+  `0bb9bc0bd`, which had passed every check on its own branch, and the push started all of them again. GitHub gives this account
+  about twenty machines, so the releases waited behind them. The lead stopped the second Rust run (51496046851) and the second
+  Android walk (51496046886), both of the commit that had passed; the build of the Kotlin app went on.
+- **One test in `:core` may import the app, by name** (`ArchitectureLawTest`). The two lanes over Anthropic's wire ask Neue's own
+  file, which `:core`'s tests are given a copy of to compile. The law failed on it in run 51496139660, as it should have. It now
+  names that one test and fails as well when the test no longer needs it, so nothing else gets in.
+- **A key's scan remembers who asked for it.** Android may end the app under its scanner. The remote's scan is kept in the folder
+  as a web's file is (`Whose::Remote`), so a desk's code is never read as a deck by the app that comes after.
+- **The law of what may wake the app reads every crate the app is made of** (`rest_law.rs`), `neue-ai` and `neue-script` too.
+  Each wait and each timer added since the last batch is named there with what ends it.
+- **Who has what since midnight UTC.** R7.3f goes to R7.8e's session, R7.8d to R7.11's. The page a phone follows the desk with
+  goes to R6.7f's session, out of R7.8c. R7.6c is read by the session that tests practising. One more session said it had
+  recorded Android's licence as accepted (R7.8e's, 23 December, 20:58 UTC), and four told their part of the native kit.
+- **neue-v1.3.2 and v1.5.8 are out** (24 December, 03:29 UTC), both from `0bb9bc0bd`. The four installers and the APK are attached, the
+  desktop release is a pre-release and `/releases/latest` answers v1.5.8. Every device is to be updated before it syncs, since an
+  older version can still delete by sync what it cannot read (B198).
+- **The lead stopped its own Rust run on `f94d4dcc6`** (51496139371) for the last step of that release, which had waited for a
+  machine. One of its jobs had failed already, on a package Maven Central refused with a 429, and the next batch runs all of it again.
+- **The patch after it is frozen at `b555d87a5`** on `release-prep/security`: neue-v1.3.3 and v1.5.9. Its three runs were started at
+  03:30 UTC (51500947783, 51500951335, 51500954387).
+- **A deck deleted on another device leaves its guide on the person's site**, and the app says so (B678). Sync never changes a public
+  page by itself.
+- **A batch goes on the branch before its last run here ends, for others to build on** (04:10 UTC, 2026-12-24). R7.8a, R7.14, R6.7f,
+  R6.8b's first four pieces and the hunters' mends were gated whole at `9e5b2bf8e`: clippy, the dependencies and all of `:core` passed;
+  six Rust tests and one lane did not. Four tests were pins Kotlin's joined mends had moved, one asked for a setting that is now here,
+  and the lane was Anthropic's wire, whose newest port was taken from R6.7b's branch with its cases. Those are run again here, and the
+  branch's own checks are started when they have passed. Nothing goes from it to `main` before.
+- **kai accepted Google's Android SDK licence for the cloud sessions** (24 December, 04:22 UTC: "I accept the sdk license", in
+  answer to that question in kai's other chat, passed on with kai's own words). It settles the entries above: a session, the lead's
+  machine included, may fetch and use Google's SDK and native kit. It covers that licence and no other.
+- **The patch 1.3.3 waits for the rewrite's own lists too** (04:20 UTC). At `b555d87a5` every check of the Kotlin app passed (run
+  51500947783) and so did the emulator's walk (51500951335). The Rust run (51500954387) failed on Linux and Windows in seven tests:
+  six lists of Kotlin lines the patch had moved, and one function no lane asks. None of it is in what ships, but nothing goes to
+  `main` with a check that fails. They are put right in a commit that touches `rust/` alone, for which the app's own checks stand.
+  The lead stopped what was left of that run; its Apple silicon job had never been given a machine.
+- **The page a phone follows its desk with is joined** (R6.7f): nine commits picked onto the base, the tree the same to the byte as the
+  one its builder tested. The rule that counts Android's permissions now allows seven, the four new ones for following out of sight.
+- **The batch grows by four pieces that passed review** (24 December, 04:55 UTC): the phone's page and its following of the desk
+  (platform's hunter and the security session), Chessy's drawing (reviewer B at `e5ec29429`), sync and Your site running
+  (reviewer C at `81454f901`), and the hunters' mends to B543. At `94cc448f9` every Rust test passed but one, which went by the
+  real clock and has one of its own now, every lane agreed with Kotlin, and Kotlin's own answers and laws passed. The joined
+  whole is being asked again here. It is pushed before that ends as the others' base; nothing of it goes to `main` before.

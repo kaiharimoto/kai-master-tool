@@ -18,8 +18,10 @@ rules on code, tests and commits are for all of them.
   `cd app && ./gradlew -Pmastertool.android=false :core:jvmTest`.
   Before the first Gradle run, `tools/rewrite/maven.sh`: Maven Central refuses a machine that asks for much (429).
   `:neue`'s tests and a page's reference pictures need none either: `tools/rewrite/neue-tests.sh '*SomeTest'` and
-  `tools/rust/page_shots.py <page> --out <folder>`. Never fetch Android's SDK or NDK and never accept their licence, which is
-  kai's to accept (`docs/harness/DECISIONS.md`, 24 December): what is built or linted for Android comes from CI. Ask the lead.
+  `tools/rust/page_shots.py <page> --out <folder>`. kai accepted Google's Android SDK licence for these sessions
+  (`docs/harness/DECISIONS.md`, 24 December), so a slice with code for Android may fetch the SDK and the NDK from Google
+  (platform 36, build tools 35.0.0 and 36.0.0, NDK 27.3.13750724) and build and lint for it. Accept no other licence: that is
+  kai's. A slice with none needs neither.
 
 ## Read first, in this order
 

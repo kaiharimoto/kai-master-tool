@@ -47,7 +47,9 @@ mod frame;
 mod goldfish;
 mod guide;
 mod guide_layout;
+mod health;
 mod input;
+mod key_scrub;
 mod lab;
 mod layout;
 mod learn_brain;
@@ -127,6 +129,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    key_scrub::MUTANTS,
     course::MUTANTS,
     crew::MUTANTS,
     exam::MUTANTS,
@@ -165,6 +168,7 @@ pub const SETS: &[&[Mutant]] = &[
     prep_kept::MUTANTS,
     ai_outside::MUTANTS,
     operator::MUTANTS,
+    health::MUTANTS,
     ai_servers::MUTANTS,
     eval::MUTANTS,
     ai_reach::MUTANTS,
@@ -2481,8 +2485,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ?\"",
-        to: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ? AND 0\"",
+        from: "let created = there.map_or(now, |(created, _)| created);",
+        to: "let created = there.map_or(now, |_| now);",
         what: "a deck saved again takes the time of this save as its first",
     },
     Mutant {

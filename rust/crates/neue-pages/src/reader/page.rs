@@ -52,6 +52,7 @@ use crate::menus::Ask;
 use crate::pages::duel::glide::ease;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
+use crate::sync;
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
@@ -287,6 +288,7 @@ pub fn open(app: &mut App, deck: Option<&str>) {
         return;
     };
     app.scrolls.remove(LIST);
+    sync::open_guide(app, &id);
     let reader = Reader::new(app, id);
     app.open_dialog(reader);
 }
@@ -1315,6 +1317,7 @@ impl Dialog for Reader {
         if let Some(deck) = name.strip_prefix(OTHER) {
             // The reader alone turns to it: the deck on the builder may not be saved.
             self.put_away(app);
+            sync::open_guide(app, deck);
             *self = Reader::new(app, deck.to_string());
             app.scrolls.remove(LIST);
             return After::Stays;
@@ -1377,6 +1380,7 @@ impl Dialog for Reader {
     fn put_away(&mut self, app: &mut App) {
         let (deck, place) = (self.deck.clone(), self.place.borrow().clone());
         app.with(|books: &mut Books, _| books.places.insert(deck, place));
+        sync::close_guide(app);
         exports::forget(app);
         app.scrolls.remove(LIST);
         app.scrolls.remove(SHEET);
@@ -1706,7 +1710,8 @@ impl Reader {
             item::WRITE => tools::not_here(app, "Writing the guide"),
             PASS => tools::not_here(app, "A writing pass"),
             TEACHING => tools::not_here(app, "Teaching notes"),
-            PUBLISH => tools::publish(app),
+            PUBLISH => crate::site::ask(app, &self.deck),
+            tools::SYNC_NOW => sync::sync_now(app),
             _ => {
                 let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };
                 let edits = self.passages_of(row);

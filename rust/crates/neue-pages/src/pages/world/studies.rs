@@ -325,7 +325,7 @@ impl View<'_> {
         let mut read = vec![Modifier::FillMaxWidth, Modifier::Editable(said.to_string()), Modifier::Silent];
         if said.is_empty() {
             // A line tall, as a note with nothing in it is.
-            read.push(Modifier::Height((20.0 * kit.sp()).round() as i32));
+            read.push(Modifier::Height((20.0 * kit.sp(Role::Text)).round() as i32));
         }
         inside.push(kit.typed(said, caret, None).outside(read));
         let scroll = format!("scroll:world:study:{}", f.name);

@@ -692,3 +692,82 @@ fn addresses_pressed_in_an_app_go_on_in_the_tab_in_view_and_back_goes_back() {
     let back = on(&mut w, |x, _| x.tabs().current().map(|t| t.back.clone())).expect("a tab");
     assert_eq!(back.last().map(String::as_str), Some("world://boards/b2"), "{back:?}");
 }
+
+/// An app that logs a game and takes its time over it.
+const TARRIES: &str = "function init() { return { n: 0 }; } \
+    function view(s) { return ui.col([ui.stat({ value: String(s.n), label: 'Logged' }), ui.button({ id: 'log', label: 'Log it' })]); } \
+    function on(s, e) { var end = Date.now() + 700; while (Date.now() < end) {} s.n = s.n + 1; return s; }";
+
+/// What was pressed in a window is answered and kept though the window is closed first, and it holds nothing up.
+#[test]
+fn a_press_is_kept_though_its_window_is_closed_before_the_answer() {
+    let mut w = over(Form::Desk, (1366, 768), 1.0);
+    made(&mut w, "form", TARRIES);
+    click(&mut w, "press", "log");
+    on(&mut w, |x, app| x.send_app(app, "form", ("log", "press", Element::literal("true")), YOU));
+    on(&mut w, |x, _| x.desk.close(&key("form")));
+    w.settled();
+    assert!(on(&mut w, |x, _| x.apps.live("form").is_none()), "nothing of it is in sight");
+    let kept = |w: &mut Window| on(w, |x, _| x.app_state_for_ai("form")).expect("words").replace(' ', "");
+    let end = Instant::now() + Duration::from_secs(20);
+    while !kept(&mut w).contains("\"n\":2") {
+        assert!(Instant::now() < end, "both presses are kept: {}", kept(&mut w));
+        std::thread::sleep(Duration::from_millis(5));
+        w.hands.dispatch(Input::Tick);
+    }
+    // Opened again while it is at one, it goes on with it.
+    on(&mut w, |x, _| x.desk.open(&AppRef::Made("form".into())));
+    until(&mut w, "its screen", |x| x.apps.live("form").is_some_and(|h| h.tree.is_some()));
+    click(&mut w, "press", "log");
+    on(&mut w, |x, _| x.desk.close(&key("form")));
+    w.settled();
+    on(&mut w, |x, _| x.desk.open(&AppRef::Made("form".into())));
+    w.settled();
+    until(&mut w, "the answer", |x| x.apps.live("form").is_some_and(neue_pages::world::AppHost::idle));
+    assert!(w.says("3"), "{:?}", w.said());
+}
+
+/// The window sleeps until the call has been at it for a while, and that tick alone draws the word.
+#[test]
+fn a_tick_alone_says_that_an_app_is_working() {
+    let mut w = over(Form::Desk, (1366, 768), 1.0);
+    made(&mut w, "form", TARRIES);
+    click(&mut w, "press", "log");
+    let end = Instant::now() + Duration::from_millis(650);
+    while !w.says("Working") {
+        assert!(Instant::now() < end, "it is never said");
+        std::thread::sleep(Duration::from_millis(5));
+        w.hands.dispatch(Input::Tick);
+    }
+}
+
+/// The screen is another by the time a press on it is heard: it is no press on what stands there now.
+#[test]
+fn a_press_on_a_widget_that_has_gone_does_nothing_to_the_one_in_its_place() {
+    let mut w = window(
+        "function init() { return { heard: [], turn: false }; } function view(s) { \
+         return ui.col([ui.button({ id: s.turn ? 'other' : 'one', label: 'Press' })]); }",
+    );
+    let one = of(&w, "press", "one");
+    let r = w.hands.page.press_at(&one).expect("the button");
+    let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    w.point(at);
+    w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    // Its app answers something else while the button is down, and nothing is laid out yet.
+    w.hands.app.with(|x: &mut Worlds, app| x.send_app(app, "form", ("turn", "press", Element::literal("true")), YOU));
+    let end = Instant::now() + Duration::from_secs(20);
+    while !w.hands.app.with(|x: &mut Worlds, app| {
+        x.hear(app);
+        x.apps.live("form").is_some_and(|h| h.answered == 1 && h.idle())
+    }) {
+        assert!(Instant::now() < end, "it never answered");
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    w.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    w.settled();
+    let _ = of(&w, "press", "other");
+    let all = heard(&mut w);
+    assert_eq!(all.len(), 1, "only the turn: {all:?}");
+    click(&mut w, "press", "other");
+    assert_eq!(heard(&mut w).len(), 1, "and it is pressed as it stands");
+}

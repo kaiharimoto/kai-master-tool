@@ -92,6 +92,29 @@ impl Fonts {
         self.collection.clone()
     }
 
+    /// The same fonts, and for a letter none of them has the system's own: for content alone, which may be written in any
+    /// letters (Chessy's emoticons, somebody's own words). What chrome draws never asks the system.
+    #[must_use]
+    pub fn reaching(&self) -> Self {
+        thread_local! {
+            static REACHING: std::cell::RefCell<Option<Fonts>> = const { std::cell::RefCell::new(None) };
+        }
+        REACHING.with_borrow_mut(|kept| {
+            kept.get_or_insert_with(|| {
+                let mut provider = TypefaceFontProvider::new();
+                for (file, face) in &self.faces {
+                    provider.register_typeface(face.clone(), *file);
+                }
+                let mut collection = FontCollection::new();
+                collection.set_asset_font_manager(FontMgr::from(provider));
+                collection.set_default_font_manager(FontMgr::new(), None);
+                collection.enable_font_fallback();
+                Fonts { faces: self.faces.clone(), collection }
+            })
+            .clone()
+        })
+    }
+
     /// A file's typeface.
     pub fn face(&self, file: &str) -> Option<&Typeface> {
         self.faces.get(file)
@@ -125,5 +148,26 @@ mod tests {
             assert!(fonts.face(file).is_some(), "{file}");
         }
         assert!(!fonts.collection().font_fallback_enabled(), "no system font by accident");
+    }
+
+    /// B307. Linux alone, where it is known which letters the machine has fonts for: the other two have one for every letter.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_person_s_words_are_drawn_whole_and_the_family_s_letters_stay_its_own() {
+        use skia_safe::textlayout::{ParagraphBuilder, ParagraphStyle, TextStyle};
+        let laid = |fonts: &Fonts, words: &str| {
+            let mut style = TextStyle::new();
+            style.set_font_families(&[REGULAR]);
+            let mut builder = ParagraphBuilder::new(&ParagraphStyle::new(), fonts.collection());
+            builder.push_style(&style);
+            builder.add_text(words);
+            let mut paragraph = builder.build();
+            paragraph.layout(1_000.0);
+            (paragraph.unresolved_glyphs().unwrap_or(0), paragraph.max_intrinsic_width(), paragraph.height())
+        };
+        let (bare, person) = (Fonts::new().expect("the fonts"), Fonts::for_a_person().expect("the fonts"));
+        let katakana = "\u{30fb}";
+        assert_eq!((laid(&bare, katakana).0, laid(&person, katakana).0), (1, 0));
+        assert_eq!(laid(&bare, "Lantern, 40"), laid(&person, "Lantern, 40"));
     }
 }

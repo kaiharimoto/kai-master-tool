@@ -33,6 +33,7 @@ use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -50,7 +51,8 @@ use crate::log::{
     say_walk,
 };
 use crate::panics::Provoked;
-use crate::{crashes, keys, platform, text};
+use crate::remote::Follows;
+use crate::{crashes, keys, platform, remote_keys, text, ways};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -222,6 +224,7 @@ pub fn run(app: &AndroidApp) {
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
+    host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
@@ -268,7 +271,16 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
     if let Some(root) = root {
         keep_match(host, root);
+        // This phone as a remote of the person's desk, once they scan its code in Settings.
+        let keys = Box::new(remote_keys::PhoneKeys);
+        let follows = Follows { follow: remote_keys::follow, notice: remote_keys::notice };
+        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, follows);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
+        // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
+        let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
+        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
@@ -459,6 +471,7 @@ impl Shell {
                     say(SURFACE, &format!("GL made: {}", gl.said));
                     self.gl = Some(gl);
                 }
+                self.host.set_hidden(false);
                 self.surfaces += 1;
                 self.frames = 0;
                 self.pictured = false;
@@ -487,6 +500,7 @@ impl Shell {
             say(SURFACE, &why);
         }
         say(SURFACE, &format!("surface {} let go after {} frames", self.surfaces, self.frames));
+        self.host.set_hidden(true);
     }
 
     fn resize(&mut self) {
@@ -900,6 +914,7 @@ impl Shell {
         if self.owed && self.target.is_some() {
             self.draw();
         }
+        crashes::at(self.host.shell.page().title());
     }
 
     /// What the network's threads found: pictures for the page, and the pool brought up to date, read again.
@@ -967,6 +982,7 @@ impl Shell {
         target.skia.canvas().restore();
         gl.skia.flush_and_submit();
         self.frames += 1;
+        crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
         // that has it, since pictures come from the preview's folder or the network after the page is up.
         let mut read =

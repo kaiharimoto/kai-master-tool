@@ -89,6 +89,7 @@ public final class NeueActivity extends GameActivity {
     static final int BROWSE = 11;
     static final int COPY = 12;
     static final int WORDS = 13;
+    static final int CHOOSE_FOLDER = 14;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -123,6 +124,7 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<String[]> openPicture;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
+    private ActivityResultLauncher<Uri> openTree;
     /** What the export the picker answers is to hold. */
     private String exportContent;
     /** A debug build's export: written to this file of the app's, as the picker's answer would be. */
@@ -160,8 +162,11 @@ public final class NeueActivity extends GameActivity {
         Rust.pinnable(canPin());
         Rust.device(getResources().getConfiguration().fontScale, name());
         tilt = new Tilt(this);
+        Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
+        Rust.phoneKeys(PhoneKeys.class, getApplicationContext());
+        PhoneKeys.here(this);
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -179,6 +184,7 @@ public final class NeueActivity extends GameActivity {
         });
         createDocument = registerForActivityResult(new ActivityResultContracts.CreateDocument(MIME_TYPE),
                 uri -> off(() -> export(uri)));
+        openTree = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::folder);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
@@ -260,6 +266,12 @@ public final class NeueActivity extends GameActivity {
         if (tilt != null) {
             tilt.front(true);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        PhoneKeys.gone(this);
+        super.onDestroy();
     }
 
     @Override
@@ -432,6 +444,9 @@ public final class NeueActivity extends GameActivity {
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
                         break;
+                    case CHOOSE_FOLDER:
+                        openTree.launch(null);
+                        break;
                     case COPY:
                         clipboard().setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
                         Rust.answered(COPY, DONE, second, "");
@@ -472,6 +487,22 @@ public final class NeueActivity extends GameActivity {
         }
         String name = displayName(uri);
         Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    /** The folder the picker granted, the app's to read and write after a restart ({@code pickTree}); none, put away. */
+    private void folder(Uri uri) {
+        if (uri == null) {
+            Rust.answered(CHOOSE_FOLDER, CANCELLED, "", "");
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (RuntimeException e) {
+            // A provider that keeps no grant: the folder is the app's until it ends, and is then asked for again.
+            Say.line(ASK, "the folder's grant was not kept: " + e.getClass().getSimpleName());
+        }
+        Rust.answered(CHOOSE_FOLDER, DONE, uri.toString(), "");
     }
 
     /** A picture the picker answered: the codes in it to Rust ({@code scanQr(PICTURE)}); none found, said so. */

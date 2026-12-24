@@ -324,6 +324,10 @@ impl Worlds {
             self.refresh(app);
             self.load_desk(app, &id);
             self.reload_apps();
+            // The file in the editor as it is now, unless the person's own words or Ai's typing are in it.
+            if !self.edited && !self.is_typing() {
+                self.show_file(self.editor_path.clone());
+            }
         }
     }
 

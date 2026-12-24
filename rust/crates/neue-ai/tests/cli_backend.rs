@@ -20,6 +20,8 @@ use neue_net::live::Stop;
 
 const TOKEN: &str = "tok-in-memory";
 const INIT: &str = r#"out {"type":"system","subtype":"init","session_id":"s1","model":"made-up-1","mcp_servers":[]}"#;
+/// The model has begun to answer.
+const ANSWERS: &str = r#"out {"type":"stream_event","event":{"type":"message_start"}}"#;
 const NOTED: &str =
     r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"text","text":"Noted."}]}}"#;
 const DONE: &str =
@@ -102,7 +104,7 @@ fn finished(events: &[BackendEvent]) -> (&str, &str) {
 /// `aQueuedMessageIsThePersonsAsSoonAsItIsWrittenWhileTheAppIsSilent`.
 #[test]
 fn a_queued_message_is_the_persons_as_soon_as_it_is_written_while_the_app_is_silent() {
-    let mut one = One::claude(&["args args", "line first", INIT, "line second", NOTED, DONE, "all rest"]);
+    let mut one = One::claude(&["args args", "line first", INIT, ANSWERS, "line second", NOTED, DONE, "all rest"]);
     let asked = Cell::new(0);
     let mut inbox = || {
         asked.set(asked.get() + 1);
@@ -186,13 +188,30 @@ fn a_queue_is_left_alone_until_the_app_has_begun() {
         let mut there = vec![Queued { text: "And the side deck".into() }];
         move || std::mem::take(&mut there)
     };
-    let gone = ["sleep 700", "err Please run /login", "exit 1"];
-    let mut inbox = queue();
-    let events = One::claude(&gone).fed(&request("x"), Some(&mut inbox));
-    assert_eq!((events.len(), failed(&events).1, inbox().len()), (1, true, 1));
+    let login = r#"out {"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Please run /login"}]}}"#;
+    let refused = r#"out {"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}"#;
+    // It ends without a line; its first line is the refusal; it says who it is, and only then finds that nobody is signed in.
+    let limit = r#"out {"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your limit"}]}}"#;
+    let gone: [&[&str]; 5] = [
+        &["line first", INIT, "sleep 700", limit, "sleep 700", refused],
+        &["sleep 700", "err Please run /login", "exit 1"],
+        &[refused, "sleep 700"],
+        &["line first", INIT, "sleep 700", login, "sleep 700", refused],
+        &["line first", INIT, "sleep 700", "err Please run /login", "exit 1"],
+    ];
+    for plan in gone {
+        let mut inbox = queue();
+        let events = One::claude(plan).fed(&request("x"), Some(&mut inbox));
+        assert!(!events.iter().any(|e| matches!(e, BackendEvent::Delivered(_))), "{plan:?}");
+        assert_eq!((failed(&events).1, inbox().len()), (true, 1), "{plan:?}");
+    }
+    // A whole message is an answer too, though no word of it came before.
+    let mut one = One::claude(&["line first", INIT, NOTED, "line second", DONE]);
+    assert_eq!(finished(&one.fed(&request("x"), Some(&mut queue()))).0, "Noted.");
+    assert!(one.app.read("second").contains("And the side deck"));
 
     let lost = "resumed No conversation found with session ID: x";
-    let mut one = One::claude(&["sleep 700", lost, "line first", INIT, "line second", NOTED, DONE]);
+    let mut one = One::claude(&["sleep 700", lost, "line first", INIT, ANSWERS, "line second", NOTED, DONE]);
     let mut asks = request("Read the field");
     asks.resume = Some("x".into());
     let events = one.fed(&asks, Some(&mut queue()));
@@ -328,6 +347,27 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
     for file in ["ai/images/s/a.png", "ai/images/s/b.png", "outside.png"] {
         fs::write(one.app.at(file), "made up").expect("written");
     }
+    fs::write(one.app.at("ai/MEMORY.md"), "made up").expect("written");
+    fs::write(one.app.at("ai/images-of.png"), "made up").expect("written");
+    #[cfg(unix)]
+    for (to, link) in [("outside.png", "linked.png"), ("ai/MEMORY.md", "kept.png"), ("ai", "s/up")] {
+        std::os::unix::fs::symlink(one.app.at(to), one.app.at("ai/images").join(link)).expect("linked");
+    }
+    let not = [
+        "MEMORY.md",
+        "images",
+        "images/s",
+        "images-of.png",
+        "./images/s/a.png",
+        "images/../MEMORY.md",
+        "images/s/../s/a.png",
+        "images/linked.png",
+        "images/kept.png",
+        "images/s/up/MEMORY.md",
+        "/images/s/a.png",
+        "",
+    ];
+    asks.history[0].parts.extend(not.map(picture));
     // A name that is a whole path stands under Ai's folder or nowhere.
     let away = one.app.at("outside.png").display().to_string();
     asks.history[0].parts.push(picture(&away));

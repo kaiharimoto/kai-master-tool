@@ -14,11 +14,12 @@ use neue_core::ydk::ydk_codec;
 use neue_host::Host;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::webs;
+use neue_pages::{sync, webs};
 use neue_profile::DataRoot;
 
 use crate::log::{ASK, say};
 use crate::platform;
+use crate::remote;
 use crate::whose::Whose;
 
 /// `NeueActivity.ask`'s numbers: what Rust asks of Java.
@@ -49,6 +50,8 @@ pub mod what {
     pub const COPY: i32 = 12;
     /// The words on the clipboard, for the field that has the keys. They are never said in the log.
     pub const WORDS: i32 = 13;
+    /// A folder to sync with, from the system's picker, its grant kept.
+    pub const CHOOSE_FOLDER: i32 = 14;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -180,6 +183,9 @@ impl Asks {
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
                             "Saving a backup elsewhere"
                         }
+                        Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => {
+                            "Saving the diagnostics file"
+                        }
                         Ask::KeepDocument { .. } => "Saving a document",
                         Ask::ChooseBackup => "Choosing a backup's file",
                         Ask::ChooseFindings => "Choosing a file of findings",
@@ -189,13 +195,26 @@ impl Asks {
                     });
                     host.invalidate();
                 }
+                Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android. Nor does the app fetch an installer here yet.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
+                // The soft keyboard pastes by itself.
+                Ask::Companion
+                | Ask::Rotate
+                | Ask::Web { .. }
+                | Ask::DataFolder
+                | Ask::OpenInstaller(_)
+                | Ask::PasteWords => {}
             }
+        }
+        // The remote's own scan, which reads a desk's code and no deck.
+        if let Some(camera) = remote::asked() {
+            self.asked_by(host, Whose::Remote);
+            self.reading = None;
+            ask(app, if camera { what::SCAN_CAMERA } else { what::SCAN_PICTURE }, "", "");
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
@@ -237,7 +256,7 @@ impl Asks {
             {
                 let into = match self.whose.taken(host.app.folder.as_ref()) {
                     Whose::Web(id) => Some(id),
-                    Whose::Builder | Whose::WebFile => None,
+                    Whose::Builder | Whose::WebFile | Whose::Remote => None,
                 };
                 say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
@@ -254,6 +273,24 @@ impl Asks {
                     ),
                 );
                 host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+            }
+            Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
+                self.whose.taken(host.app.folder.as_ref());
+                // Never what it says: a desk's code is a secret while it is good.
+                say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
+                neue_pages::remote::code_read(&mut host.app, &texts);
+            }
+            Answer::Ended { ask: from @ (what::SCAN_CAMERA | what::SCAN_PICTURE), outcome: ended, .. }
+                if matches!(self.whose, Whose::Remote) =>
+            {
+                self.whose.taken(host.app.folder.as_ref());
+                let how = match ended {
+                    outcome::CANCELLED => remote::Ended::PutAway,
+                    outcome::NO_CAMERA => remote::Ended::NoCamera,
+                    _ => remote::Ended::NotFound,
+                };
+                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+                remote::ended(&mut host.app, how);
             }
             Answer::Codes { ask: from, texts } => {
                 say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
@@ -278,6 +315,13 @@ impl Asks {
                         ask(app, what::SCAN_PICTURE, "", "");
                     }
                 }
+            }
+            // A chooser put away is no news.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
+            // Its address may name a folder of the person's: the log says that one was chosen and no more.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::DONE, name, .. } => {
+                say(ASK, "folder: chosen");
+                sync::folder_chosen(&mut host.app, &name);
             }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
@@ -323,6 +367,7 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
         what::WORDS => "clipboard",
         _ => "an ask",

@@ -20,6 +20,8 @@ pub struct Field {
     undone: Vec<Said>,
     /// Where typing letter by letter has left the caret: the next letter there is of the same step.
     run: Option<usize>,
+    /// It holds what is never handed out again: a password, drawn as dots.
+    hidden: bool,
 }
 
 /// What a field said, and its caret then.
@@ -37,6 +39,13 @@ impl Field {
     pub fn new(text: impl Into<String>) -> Self {
         let text = text.into();
         Field { caret: text.len(), from: text.len(), text, ..Field::default() }
+    }
+
+    /// The same, its words a password: none of them is ever copied out of it, as Compose copies none out of a password's field.
+    #[must_use]
+    pub fn hidden(mut self) -> Self {
+        self.hidden = true;
+        self
     }
 
     /// The same, its caret at the byte `caret` of it.
@@ -61,8 +70,11 @@ impl Field {
         self.caret().chosen()
     }
 
-    /// The words chosen.
+    /// The words chosen, to be copied; none of a password's.
     pub fn marked(&self) -> Option<&str> {
+        if self.hidden {
+            return None;
+        }
         self.marking().map(|(from, to)| &self.text[from..to])
     }
 
@@ -125,6 +137,11 @@ impl Field {
         if self.text == was.text {
             (self.before, self.undone) = (was.before, was.undone);
         }
+    }
+
+    /// It made to say `text`, as an input method has it.
+    pub fn say(&mut self, text: String) {
+        *self = Field { hidden: self.hidden, ..Field::new(text) };
     }
 
     /// It made to say `text`, the caret after it, with no step taken: what a page keeps of what is typed.
@@ -282,6 +299,18 @@ impl Field {
 #[cfg(test)]
 mod tests {
     use super::Field;
+
+    /// A password's field is typed in, marked and cleared as any is, and gives none of its words out.
+    #[test]
+    fn a_password_is_never_copied_out() {
+        let mut field = Field::new("lantern").hidden();
+        field.mark();
+        assert_eq!((field.marking(), field.marked()), (Some((0, 7)), None));
+        field.say("parade".into());
+        field.mark();
+        assert_eq!((field.text(), field.marked()), ("parade", None));
+        assert!(field.typed("x") && field.text() == "x");
+    }
 
     #[test]
     fn typing_and_the_editing_keys_go_at_the_caret() {
