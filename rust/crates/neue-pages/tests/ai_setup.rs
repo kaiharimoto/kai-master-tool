@@ -1278,7 +1278,7 @@ fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after(
     assert!(s.w.menu().iter().any(|row| row == "lantern-2"), "{:?}", s.w.menu());
     s.w.key("escape");
     // The other's own list is slow to come, and then does not.
-    s.fake.has(|m| (m.models, m.slow) = (Some(Err("nobody there".into())), SLOW));
+    s.fake.has(|m| (m.models, m.holds) = (Some(Err("nobody there".into())), true));
     s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
     s.w.settled();
     for _ in 0..2 {
