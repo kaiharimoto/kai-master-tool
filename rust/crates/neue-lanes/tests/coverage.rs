@@ -1510,6 +1510,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // The Lounge's seats.
+    ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has a player who left a duel refused with it"),
     // R6.7c, the numbers a round of training is asked for with.
     ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
@@ -2506,9 +2508,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "damaged",
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
-    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
-    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
-    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
     ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),

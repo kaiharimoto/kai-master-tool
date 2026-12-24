@@ -166,8 +166,7 @@ fn a_room_is_made_sat_at_and_dueled_in_from_the_window() {
     tick(&mut t);
     assert!(t.window.says("Kim: nice opening"), "{:?}", t.window.said());
     // Leaving is going back to the lobby; the seat is given up, and what was on the page before is back. It is asked first.
-    let asks = 
-        "Leave? It cannot be undone: once you have seen both hands, you may not sit down in this duel again.";
+    let asks = "Leave? It cannot be undone: once you have seen both hands, you may not sit down in this duel again.";
     t.duels(|d, _| d.leave_table());
     tick(&mut t);
     assert!(t.duel().in_room() && t.window.says(asks), "{:?}", t.window.said());

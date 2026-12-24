@@ -283,10 +283,8 @@ impl Lobby {
         let mut parts = vec![line(kit, 12.0, head)];
         if let Some(words) = room.leaving(&me.id).filter(|_| self.leaving) {
             // The answer that keeps the duel last.
-            let presses = vec![
-                does(kit, LEAVE, "Leave the duel", plain(), None),
-                does(kit, STAY, "Stay", primary(), None),
-            ];
+            let presses =
+                vec![does(kit, LEAVE, "Leave the duel", plain(), None), does(kit, STAY, "Stay", primary(), None)];
             let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
             parts.push(section(vec![kit.words(words, true, false), presses]));
         }

@@ -100,9 +100,8 @@ fn asks(input: &Value) -> Value {
                 json!(if all { t } else { short(&t) })
             }
         };
-        let room = |r: &Room| {
-            format!("{}:{}:{}:{}:{}", r.id, r.can_start(), r.siding(), said(r.seated("m1")), r.barred("m1"))
-        };
+        let room =
+            |r: &Room| format!("{}:{}:{}:{}:{}", r.id, r.can_start(), r.siding(), said(r.seated("m1")), r.barred("m1"));
         let rooms: Vec<String> = l.rooms.iter().map(room).collect();
         let seat = |m: &str| said(l.seat_of(m).map(|(r, i)| format!("{}/{i}", r.id)));
         let seats = ["host", "m1", "m2", "m3"].map(seat);
