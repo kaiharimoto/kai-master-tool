@@ -1997,6 +1997,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/routes.rs", "panels", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "no_family", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "is_plan", "resolve, route_for, budgetable and the routes kept read it"),
+    ("ai/crew/routes.rs", "capital", "a route's words and resolve's name a family by it, which the lane routes asks"),
     (
         "ai/crew/run_profile.rs",
         "NONE",
@@ -2336,6 +2337,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads a deck through it, which the lane ydke asks"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",
