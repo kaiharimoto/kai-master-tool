@@ -966,3 +966,48 @@ fn a_library_that_comes_back_is_kept_where_the_kotlin_app_was_last() {
         assert_eq!(root.read("backups/last-version.txt").expect("read"), b"2.0.0");
     }
 }
+
+/// The library of a folder taken over is asked whether it opens before a byte of the folder is written: a newer app's is refused, one
+/// with a write cut off beside it is not, and one that a way back may mend is left to that.
+#[test]
+fn whether_the_library_opens_is_asked_with_nothing_written() {
+    let dir = tempfile::tempdir().expect("done");
+    let root = taken(dir.path(), "1.3.3");
+    let library = dir.path().join(check::DATABASE);
+    let before = everything(dir.path());
+    start::opens(&root).expect("it opens");
+    assert_eq!(everything(dir.path()), before);
+
+    // A write cut off: the file and its journal as they stood in the middle of one.
+    let cut = tempfile::tempdir().expect("done");
+    let whole = taken(cut.path(), "1.3.3");
+    let db = Connection::open(&library).expect("done");
+    db.execute_batch("PRAGMA cache_size = 1; BEGIN; CREATE TABLE made_up (words TEXT);").expect("done");
+    for _ in 0..200 {
+        db.execute("INSERT INTO made_up VALUES (?1)", ["lantern ".repeat(200)]).expect("done");
+    }
+    for name in [check::DATABASE.to_string(), format!("{}-journal", check::DATABASE)] {
+        fs::copy(dir.path().join(&name), cut.path().join(&name)).expect("done");
+    }
+    db.execute_batch("ROLLBACK").expect("done");
+    drop(db);
+    let halves = everything(cut.path());
+    start::opens(&whole).expect("opening it settles that");
+    assert_eq!(everything(cut.path()), halves);
+    let settled = neue_store::open(&whole).expect("settled");
+    assert!(settled.prepare("SELECT words FROM made_up").is_err(), "what was cut off is not there");
+
+    let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!("kept") };
+    used(&root, "2.0.0");
+    Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
+    let other = Connection::open(&library).expect("done");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
+    drop(other);
+    let before = everything(dir.path());
+    let why = start::opens(&root).expect_err("a newer app's");
+    assert!(why.to_string().contains("written by a newer app") && !start::busy(&why), "{why}");
+    assert_eq!(everything(dir.path()), before);
+    start::ask_back(&root, &kept.place).expect("done");
+    start::opens(&root).expect("what is put back is what opens");
+}

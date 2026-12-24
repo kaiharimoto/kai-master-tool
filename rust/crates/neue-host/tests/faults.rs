@@ -381,6 +381,9 @@ fn a_library_that_is_busy_or_newer_is_left_where_it_is() {
     let newer = neue_store::open(&root).expect("opened");
     newer.pragma_update(None, "user_version", 99).expect("a later app's");
     drop(newer);
+    // The app itself does not open so, and says this: the preview opens, and keeps nothing.
+    let why = builder::own(Ok(&root)).unkept.expect("why nothing is kept");
+    assert!(why.contains("database cannot be used"), "{why}");
     let (mut host, _said) = open(&root);
     assert!(host.app.library.is_none() && says(&mut host, "Nothing you do here will be kept"));
     assert!(!files(&root).iter().any(|name| name.contains(".damaged-")));
