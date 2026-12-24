@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::open_ai::OpenAiBackend;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::chat::{ChatTurn, StopReason};
 use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::ai::wire::unreachable;
 use neue_net::live::Stop;
@@ -176,6 +176,8 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
         r#"{"error":{"message":"bad made-up\/key+1"}}"#.to_string(),
         r#"{"error":{"message":"bad made-up/key\u002b1"}}"#.to_string(),
         r#"{"error":{"message":"bad other-made-up"}}"#.to_string(),
+        // So deep in slashes that it is a key only once it was read.
+        format!(r#"{{"error":{{"message":"bad made-up{}/key+1"}}}}"#, "\\".repeat(30)),
         // One that does not read is shown as it is, cut short: not in the middle of a key.
         format!("{}made-up\\/key+1", "x".repeat(195)),
     ];
@@ -187,12 +189,35 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
     for n in 0..bodies.len() {
         let (all, _) = events(&mut backend);
         let Some(BackendEvent::Failed { message, .. }) = all.last() else { panic!("{all:?}") };
-        if n < 3 {
+        if n < 4 {
             assert_eq!(message, "HTTP 401: bad [your key]");
         } else {
             assert!(message.contains("xxx") && !message.contains("made") && !message.contains("key+"), "{message}");
         }
     }
+}
+
+/// A key of nothing is none, and what a header says that is no key's is said as it came.
+#[test]
+fn no_key_is_no_header_and_no_secret() {
+    let (at, asked) = server(vec![answer("400 Bad Request", r#"{"error":{"message":"No such app: made-up-title"}}"#)]);
+    let mut endpoint = OpenAiEndpoint::new(&at);
+    endpoint.api_key = Some(" ".to_string());
+    endpoint.headers = vec![("X-Title".to_string(), "made-up-title".to_string())];
+    let (all, _) = events(&mut OpenAiBackend::new(endpoint, Stop::new(), Box::new(|| 7)));
+    let Some(BackendEvent::Failed { message, .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!(message, "HTTP 400: No such app: made-up-title");
+    assert!(!asked.recv().expect("asked").to_ascii_lowercase().contains("authorization"));
+}
+
+/// A server that gives no reason but says that it is done has answered whole.
+#[test]
+fn words_and_the_last_word_are_a_whole_answer() {
+    let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", words)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { stop, turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!((*stop, turn.text().as_str()), (StopReason::End, "Hello"));
 }
 
 /// An address that holds a key is said without it.

@@ -300,7 +300,27 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::base64;
+    use super::{DataRoot, READY, Talks, base64, held};
+
+    #[test]
+    fn so_many_pictures_are_kept_ready_and_no_more() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let talks = Talks::new(folder.root().clone());
+        let shown: Vec<String> = (0..READY + 3)
+            .map(|n| {
+                talks.put_picture("t", &[u8::try_from(n).expect("a few")], "image/png", (1, 1)).expect("kept").file
+            })
+            .collect();
+        for file in shown.iter().chain([&shown[3]]).chain(&shown[READY..]) {
+            assert!(talks.0.picture(file).is_some());
+        }
+        let ready = held(&talks.0.pictures);
+        assert_eq!(
+            (ready.len(), ready[0].0.as_str()),
+            (READY, shown[4].as_str()),
+            "the one used longest ago goes first"
+        );
+    }
 
     #[test]
     fn bytes_are_written_as_java_writes_them() {

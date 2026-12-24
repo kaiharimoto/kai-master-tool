@@ -154,6 +154,32 @@ fn letting_go_of_a_request_ends_it_and_no_other() {
     assert_eq!(all(&mut live::ask(model(&at), &stop))[1..], [line("data: one"), line("data: two"), Got::End]);
 }
 
+/// One request that ends shuts its own connection and not that of another begun before it on the same stop.
+#[test]
+fn a_request_that_ends_leaves_the_others_under_way() {
+    let held = std::sync::Mutex::new(None);
+    let (at, _asked) = server(move |who, n| {
+        let _ = who.write_all(STREAM.as_bytes());
+        let mut held = held.lock().expect("the first");
+        if n == 0 {
+            let _ = who.write_all(b"data: one\n");
+            *held = who.try_clone().ok();
+        } else {
+            thread::sleep(Duration::from_millis(200));
+            let first: &mut TcpStream = held.as_mut().expect("the first");
+            let _ = first.write_all(b"data: two\n").and_then(|()| first.shutdown(std::net::Shutdown::Both));
+        }
+    });
+    let stop = Stop::new();
+    let mut first = live::ask(model(&at), &stop);
+    assert!(matches!(first.got(), Got::Head(_)));
+    assert_eq!(first.got(), line("data: one"));
+    let mut second = live::ask(model(&at), &stop);
+    assert!(matches!(second.got(), Got::Head(_)));
+    drop(second);
+    assert_eq!((first.got(), first.got()), (line("data: two"), Got::End));
+}
+
 #[test]
 fn a_redirect_is_handed_back_and_never_followed() {
     let (other, elsewhere) = server(|_, _| {});

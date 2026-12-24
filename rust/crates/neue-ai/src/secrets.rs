@@ -89,6 +89,7 @@ mod tests {
             "made-up%2Fkey%2b1",
             "\\u006d\\u0061de-up/key+1",
             "made\\u002Dup/key+1",
+            "made\\U002Dup/key+1",
         ] {
             assert_eq!(held_back(&format!("bad {written}, no"), [key]), format!("bad {HELD}, no"), "{written}");
         }
@@ -117,6 +118,7 @@ mod tests {
             format!("{HELD} and {HELD}")
         );
         assert_eq!(held_back("a key of one", ["", "a", "key"]), "a key of one");
+        assert_eq!(held_back("a word of one", ["word"]), format!("a {HELD} of one"));
         assert_eq!(held_back("made-made-up", ["made-up"]), format!("made-{HELD}"));
     }
 

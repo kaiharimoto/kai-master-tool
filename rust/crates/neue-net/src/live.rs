@@ -751,6 +751,29 @@ mod tests {
         );
     }
 
+    /// Whoever waits is told at once, though the name is still being looked up; and a line that was on its way when it was
+    /// stopped is not told in its place.
+    #[test]
+    fn whoever_waits_is_told_of_a_stop() {
+        let stop = Stop::new();
+        let (send, come) = sync_channel(4);
+        let its = Arc::new(());
+        assert!(stop.begin(&its, &agent(&Ask::new(Place::Page, "https://example.org")), &send));
+        stop.stop();
+        assert_eq!(come.try_recv().ok(), Some(Got::Stopped));
+
+        let stop = Stop::new();
+        let (send, come) = sync_channel(4);
+        let mut live = Live { its: Arc::new(()), come, stop: stop.clone(), over: false };
+        let stopping = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            stop.stop();
+            let _ = send.send(Got::Line("late".to_string()));
+        });
+        assert_eq!((live.got(), live.got()), (Got::Stopped, Got::Stopped));
+        stopping.join().expect("stopped");
+    }
+
     #[test]
     fn a_stop_ends_what_is_no_request_too() {
         let stop = Stop::new();
