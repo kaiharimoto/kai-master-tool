@@ -50,12 +50,13 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words say what this version does: it reads and changes nothing.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
-- **Where it stands, 24 December, 04:00 UTC**: the lead joins `6342a1450` with R7.14; merge that push before anything else
-  here. Since then, on this branch alone: `3125c0dcc` and `704bef4bf` (pieces of a cut key), `6927921a4` (R6.7b's newest taken in) and
-  `b2267dda1` (`rest_law.rs`). Look for three things in the lead's join, and mend what is missing:
-  - `Host::hidden` and `covered` belong to each window, and are swapped with the phone's preview (`swap_windows`);
-  - an open Lounge is one of `guard.rs`'s `blockers`, as Kotlin's list has it;
-  - the duel's log lays out only the lines in view, so `follow` counts what is out of sight from the last line seen.
+- **Where it stands, 24 December, 04:40 UTC**:
+  - The lead's base, `f0505c472`, holds this at `704bef4bf`, and R7.14. It is **not merged here yet**: this branch holds
+    R6.7b's newest, which clashes with it in 22 files, most of them "keep both". R6.7b's own branch settles those; merge that
+    one first, and then the base.
+  - `fcf0a7c87` is the mend to take, by `git cherry-pick`: what is known of being seen belongs to each window (`Host::hidden`,
+    `covered`), and tests of that and of a reader far up the duel's log. It goes on the base as it is, and passed there.
+  - An open Lounge holds a restart up: `guard.rs` and its test here (`6927921a4`), to go in with R6.7b's Lounge.
 - **Next**: R6.7c's tools are on `rust-work/r67c`. `neue-net`'s `Tunnel`, the Lounge's, is to take the place of
   `neue-operator/src/tunnel.rs`: one program for both doors.
 - **Reviewed**: critic A said yes at `6342a1450`, and at `704bef4bf` for the pieces of a cut key.
