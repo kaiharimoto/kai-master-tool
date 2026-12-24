@@ -621,6 +621,11 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// The newest dialog of type `T`, while one is open.
+    pub(crate) fn dialog_of<T: Dialog>(&mut self) -> Option<&mut T> {
+        self.dialogs.iter_mut().rev().find_map(|dialog| (dialog.as_mut() as &mut dyn Any).downcast_mut())
+    }
+
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());

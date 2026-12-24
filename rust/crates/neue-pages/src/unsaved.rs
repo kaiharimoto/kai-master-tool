@@ -2,6 +2,8 @@
 //! there and not saved is saved first, and a deck never saved is asked about unless Auto save is on. Undo is no way back
 //! from it, since the next deck opened clears it.
 
+use std::collections::VecDeque;
+
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::Node;
 use neue_kit::press::Press;
@@ -28,7 +30,14 @@ pub fn replace(app: &mut App, by: &'static str, then: impl FnOnce(&mut App) + 's
     let state = &app.builder;
     let never = state.dirty && state.deck_id.is_none() && state.deck.total_cards() > 0;
     if never && !state.prefs.auto_save && app.library.is_some() {
-        app.open_dialog(Unsaved { by, then: Some(Box::new(then)) });
+        // Several decks dropped together are one question, and wait for its answer one after another (B871).
+        if let Some(asked) = app.dialog_of::<Unsaved>() {
+            asked.then.push_back(Box::new(then));
+        } else {
+            // The first of them turns to the builder, which puts away what is on top; the question is not that page's.
+            let turning = app.going().is_some();
+            app.open_dialog(Unsaved { by, then: VecDeque::from([Box::new(then) as Then]), turning });
+        }
         return Took::Question;
     }
     if !library::keep_standing(app) {
@@ -53,7 +62,10 @@ fn begin(app: &mut App) {
 /// Before a deck never saved gives way to another, by whatever way that one comes.
 struct Unsaved {
     by: &'static str,
-    then: Option<Then>,
+    /// What is to take its place, and what comes after that, each saved before the next.
+    then: VecDeque<Then>,
+    /// Whether it was asked with a page still to be turned to, whose turning is no answer to it.
+    turning: bool,
 }
 
 impl Dialog for Unsaved {
@@ -63,7 +75,11 @@ impl Dialog for Unsaved {
 
     fn describes(&self, app: &App) -> Option<String> {
         let name = library::named(&app.builder.name);
-        Some(format!("\u{201c}{name}\u{201d} has never been saved. {} replaces it on the builder.", self.by))
+        let asked = format!("\u{201c}{name}\u{201d} has never been saved. {} replaces it on the builder.", self.by);
+        Some(match self.then.len() {
+            0 | 1 => asked,
+            n => format!("{asked} {n} are waiting: each is saved before the next, and the last stays open."),
+        })
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
@@ -78,9 +94,29 @@ impl Dialog for Unsaved {
         if name == "unsaved:save" && !library::keep_standing(app) {
             return After::Stays;
         }
-        if let Some(then) = self.then.take() {
+        while let Some(then) = self.then.pop_front() {
             then(app);
+            // Whatever was said of the deck that stood there, one that came is let go of only once it is saved.
+            if !self.then.is_empty() && !library::keep_standing(app) {
+                self.turning = app.going().is_some();
+                return After::Stays;
+            }
         }
         After::Closes
+    }
+
+    fn back(&mut self, _: &mut App) -> bool {
+        std::mem::take(&mut self.turning)
+    }
+
+    /// Put away unanswered: nothing takes the deck's place, which is said where several were to.
+    fn put_away(&mut self, app: &mut App) {
+        let left = self.then.len();
+        if left > 1 {
+            app.note(format!(
+                "{left} decks were not taken in. \u{201c}{}\u{201d} stays",
+                library::named(&app.builder.name)
+            ));
+        }
     }
 }

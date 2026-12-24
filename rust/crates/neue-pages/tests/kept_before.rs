@@ -316,3 +316,52 @@ fn a_code_with_no_deck_in_it_asks_nothing() {
     let builder = &window.hands.app.builder;
     assert!(!window.hands.app.dialog_open() && builder.dirty && builder.deck_id.as_deref() == Some("a"));
 }
+
+/// Four files dropped together with Auto save off are one question, and none of them is lost by its answer (B871).
+#[test]
+fn several_files_dropped_together_are_asked_about_once_and_all_come() {
+    let dropped = || {
+        let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+        window.hands.app.update_settings(|s| s.auto_save_on = false);
+        for name in ["One", "Two", "Three", "Four"] {
+            window.hands.app.given(&format!("{name}.ydk"), b"#main\n900000001\n900000002\n");
+        }
+        window.settled();
+        assert!(
+            window.mentions("3 are waiting: each is saved before the next, and the last stays open."),
+            "{:?}",
+            window.said()
+        );
+        window
+    };
+    let kept = |window: &Window| {
+        let mut names: Vec<_> = window.kept().into_iter().map(|d| d.entry.name).collect();
+        names.sort();
+        names
+    };
+    for (answer, first) in [("unsaved:save", true), ("unsaved:discard", false)] {
+        let mut window = dropped();
+        window.click(answer);
+        window.settled();
+        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Four", "{answer}");
+        let all = if first { vec!["One", "Three", "Two"] } else { vec!["Three", "Two"] };
+        assert_eq!(kept(&window), all, "{answer}: only what the person let go of is gone");
+    }
+    // Put away, the first stays on the builder and it is said that the others did not come.
+    let mut window = dropped();
+    window.key("escape");
+    window.settled();
+    assert!(window.hands.app.builder.name == "One" && kept(&window).is_empty());
+    assert!(window.mentions("3 decks were not taken in."), "{:?}", window.said());
+    // The library refusing partway leaves the question up with the rest in it, and they come once it takes them.
+    let mut window = dropped();
+    refuses(&window, "on");
+    window.click("unsaved:discard");
+    window.settled();
+    assert!(window.hands.app.dialog_open() && window.hands.app.builder.name == "Two");
+    refuses(&window, "off");
+    window.click("unsaved:save");
+    window.settled();
+    assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Four");
+    assert_eq!(kept(&window), ["Three", "Two"]);
+}
