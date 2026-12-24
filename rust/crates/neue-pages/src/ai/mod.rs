@@ -7,6 +7,7 @@ pub mod chart;
 mod context;
 pub mod demo;
 mod directory;
+pub mod eval_pictures;
 pub mod hands;
 mod lazy;
 pub mod panel;
