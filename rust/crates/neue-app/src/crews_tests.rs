@@ -190,6 +190,25 @@ fn a_conversation_starts_an_agent_and_answers_with_its_report() {
     assert!(!agent.is_empty());
 }
 
+/// A tool that asks a model of its own is behind the window: a video with no key to watch it by asks for one, under the answer.
+#[test]
+fn a_video_nobody_has_a_key_for_leaves_a_box_for_one_under_the_answer() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("watch_video", r#"{"url":"https://youtu.be/abcdefghijk"}"#),
+        _ => Says::Words("It needs a key first."),
+    });
+    assert!(room.host.app.models.is_some(), "Shootout asks there too");
+    room.says("Watch this for me.");
+    room.answered();
+    let last = asked.lock().expect("held").last().cloned().expect("asked");
+    assert!(last.contains("Watching a video needs a Gemini API key"), "{last}");
+    room.press("ai:video:key");
+    room.press("ai:video:later");
+    room.host.dispatch(Input::Tick);
+    let laid = room.host.lay_out().expect("a page");
+    assert!(laid.placed.press_at("ai:video:key").is_none());
+}
+
 fn form(brief: &str) -> Fields {
     Fields {
         brief: brief.into(),

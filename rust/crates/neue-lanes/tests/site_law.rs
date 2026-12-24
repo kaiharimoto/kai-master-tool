@@ -17,6 +17,8 @@ const REACHES: &[&str] =
 /// The files that may: the site's own, the dialog where the person says yes and the settings where they update it and take it
 /// down, the lane that asks it and that lane's lists. Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
+    // What the memory guard waits for, a guide on its way up among it.
+    "neue-host/tests/waits.rs",
     "neue-core/src/site/mod.rs",
     "neue-core/src/site/git_blob.rs",
     "neue-core/src/site/site_head.rs",
