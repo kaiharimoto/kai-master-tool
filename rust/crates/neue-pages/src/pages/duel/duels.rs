@@ -265,6 +265,7 @@ impl Held for Duels {
             Kept::Read((game, record)) => {
                 duels.origin = record.parent.map(|id| (id, record.parent_at.unwrap_or(0)));
                 duels.game = Some(game);
+                duels.read_back();
             }
             Kept::None => {}
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
@@ -409,6 +410,7 @@ impl Duels {
         self.replay = None;
         self.changed(game);
         self.origin = None;
+        self.dealt();
         self.bottom = 0;
         self.clear_selection();
         self.chain_menu = None;
@@ -818,7 +820,7 @@ impl Duels {
 
     /// `swap()`: sit at the other seat.
     pub fn swap(&mut self, app: &App) {
-        if self.networked() || self.game.as_ref().is_none_or(|g| g.state.solo) {
+        if self.between_two() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
         if self.searched_seat(app).is_some() {
@@ -1039,7 +1041,7 @@ impl Duels {
 
     /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
     pub fn viewers(&self, app: &App) -> Vec<i32> {
-        if self.networked() {
+        if self.between_two() {
             // Each player sees with their own seat's eyes, whatever this screen's setting is.
             vec![self.my_seat()]
         } else if self.state().is_some_and(|s| s.solo) {

@@ -20,7 +20,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::LabPrefs;
 use neue_core::sync::sha256::hex_text;
-use neue_parity::double_bits;
+use neue_parity::{Within, double_bits, near};
 use serde_json::{Value, json};
 
 use crate::course::{double, field, flag, int, list, long, maybe, text, word, words};
@@ -37,6 +37,9 @@ fn held(t: &str) -> String {
 fn short(t: &str) -> String {
     if kotlin::length(t) <= 700 { t.to_string() } else { held(t) }
 }
+
+/// How far a chance may be from Kotlin's: R4's tolerance.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
 
 fn num(x: Option<f64>) -> Value {
     x.map_or(Value::Null, double_bits)
@@ -300,7 +303,12 @@ fn reading(op: &str, input: &Value) -> Option<Value> {
                 judges,
             };
             let r = lab_reading::read("t-1", "baseline", text(input, "armB"), &runs, &said);
-            json!({ "kept": written(&r, &LabPaths::JSON), "words": r.words() })
+            let mut bare = r.clone();
+            let each = std::iter::once(&mut bare.kai_p)
+                .chain(bare.judges.iter_mut().map(|j| &mut j.p))
+                .chain(bare.measures.iter_mut().map(|m| &mut m.p));
+            let chances: Vec<Value> = each.map(|p| near(std::mem::take(p), NEAR)).collect();
+            json!({ "kept": written(&bare, &LabPaths::JSON), "chances": chances, "words": r.words() })
         }
         "reading-file" => {
             let t = text(input, "text");
@@ -317,7 +325,7 @@ fn reading(op: &str, input: &Value) -> Option<Value> {
             };
             let m = lab_reading::measure("m", &list(input, "pairs").iter().map(pair).collect::<Vec<_>>());
             json!({
-                "numbers": [num(Some(m.a)), num(Some(m.b)), num(Some(m.mean_diff)), num(m.low), num(m.high), num(Some(m.p))],
+                "numbers": [num(Some(m.a)), num(Some(m.b)), num(Some(m.mean_diff)), num(m.low), num(m.high), near(m.p, NEAR)],
                 "n": [m.n.to_string(), m.a_up.to_string(), m.b_up.to_string(), m.call],
             })
         }

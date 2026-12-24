@@ -117,7 +117,7 @@ impl Duels {
     /// `refusal()`: why the turn on the table cannot be solved now.
     pub fn solve_refusal(&self, app: &App) -> Option<String> {
         let Some(g) = self.shown() else { return Some("No duel is on the table.".to_string()) };
-        if self.networked() {
+        if self.between_two() {
             return Some("A table with another player is theirs and yours: nothing is solved there.".to_string());
         }
         let seat = g.state.active;

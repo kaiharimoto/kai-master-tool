@@ -216,6 +216,7 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
 fn new_deck(app: &mut App) {
+    library::keep_before_another(app);
     app.builder.new_deck();
     app.go(PageId::Builder, None);
 }
@@ -241,8 +242,13 @@ fn failed(app: &mut App, what: &str, why: &str) {
 /// never saved is asked about.
 fn open_deck(app: &mut App, id: &str) {
     let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) || !state.dirty || state.prefs.auto_save {
-        go(app, id);
+    if state.deck_id.as_deref() == Some(id) {
+        // As it stands there, never read again over changes not saved yet.
+        app.go(PageId::Builder, None);
+    } else if !state.dirty || state.prefs.auto_save {
+        if library::keep_before_another(app) {
+            go(app, id);
+        }
     } else if state.deck_id.is_some() {
         match library::save_builder(app) {
             Ok(()) => go(app, id),
