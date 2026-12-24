@@ -52,6 +52,9 @@ struct Desk {
 
 /// `LoungeDialog`, opened once.
 pub fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !center::available(app) {
         return app.missing(TITLE);
     }

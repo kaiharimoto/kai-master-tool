@@ -937,6 +937,9 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
 
 /// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
 pub(crate) fn asked(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let waits = |host: &Host| {
         !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
     };
