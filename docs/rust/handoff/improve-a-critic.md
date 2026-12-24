@@ -376,5 +376,7 @@ security session's.
 - **usability/practice `201b35bde`** (R7.8f, Ai's face): read whole by reviewer B. From here: the takeover's rules and Ai turned off are
   Kotlin's, seven suites pass; **one must**: with the panel open its faces ask for frames each at its own moment, 80 a second, where one
   beat gives 54. `tools/improve/attack_face_cost.rs` measures it. **Yes at `b1d17dacf`**, where it is mended and tested.
+- **hunt/duel `7b5558b52`, `7456b9e6d`** (the Kotlin half): yes, once compiled. A must that is older than them is with their author and the
+  lead, by message.
 
-Nothing is waiting to be read.
+Expected: B733 from hunt/ai, and the hunt/duel mend.
