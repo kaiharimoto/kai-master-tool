@@ -247,8 +247,10 @@ impl Host {
             return self.agents(app, j, spec, &agent);
         }
         let mode = self.talk.session.as_ref().map(|s| s.mode.clone());
-        // At the duel table only the table's tools answer, whatever list a command-line app was given.
-        if mode.as_deref() == Some(MODE_DUEL) && !ai_tools::duel().iter().any(|t| t == name) {
+        // At the duel table only the table's tools answer, whatever list a command-line app was given. A study's calls are its own,
+        // whatever conversation the panel is on.
+        if mode.as_deref() == Some(MODE_DUEL) && j.caller.study.is_none() && !ai_tools::duel().iter().any(|t| t == name)
+        {
             return no(format!("{name} is not used at the duel table."));
         }
         if j.input.get(BROKEN_ARGS).is_some() {

@@ -7,18 +7,21 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::chat::ToolUse;
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::ZoneKind;
 use neue_core::input::desk_menu_bar::ECHO_MS;
+use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_pages::ai::AiState;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use neue_pages::tools::{Caller, Host as Tools, Study};
 
 use crate::crews::tests::{Room, Says};
 use crate::tools_tests::{heard, press, results, waits};
@@ -655,4 +658,29 @@ fn a_seat_with_no_saved_deck_reads_nothing_kept() {
     idle(&mut room);
     let said = results(&room.talk().expect("a talk"));
     assert_eq!(said[0].content, "Your seat plays no saved deck, so there is nothing kept of it to read.");
+}
+
+/// B454: a course studied while the panel is on the duel's conversation keeps the tools of a study, and the table its own.
+#[test]
+fn a_study_keeps_its_tools_while_the_panel_is_on_the_duel() {
+    let (mut room, _) = table(|_| Says::Words("So."));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    assert!(room.talk().is_some_and(|talk| talk.mode == "duel"));
+    let calls = room.host.app.with(|tools: &mut Tools, _| tools.calls());
+    let asks = |room: &mut Room, study: Option<Study>| {
+        let call = ToolUse {
+            id: "one".into(),
+            name: "get_deck".into(),
+            input: Object::default(),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let waiting = calls.ask(call, move || Caller { study, ..Caller::default() });
+        room.until("an answer", |_| waiting.now()).content
+    };
+    let study = Study { course: "made-up".into(), deck: "deck-1".into(), ..Study::default() };
+    let refused = "get_deck is not used at the duel table.";
+    assert_ne!(asks(&mut room, Some(study)), refused);
+    assert_eq!(asks(&mut room, None), refused);
 }

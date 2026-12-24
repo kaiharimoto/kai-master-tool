@@ -9,11 +9,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, SESSION_JSON};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, SESSION_JSON, Text};
 use neue_core::ai::queued::Queued;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
-use neue_pages::ai::run::{Begin, Inbox, Run, Told, Work};
+use neue_pages::ai::run::{Begin, Checking, Inbox, Run, Told, Work};
 use neue_pages::shell::Waker;
 use neue_pages::tools::Calls;
 use neue_profile::{DataRoot, Scratch};
@@ -344,4 +344,31 @@ fn the_tools_door_closes_with_a_run_that_is_refused() {
     let why = desk.begin(begin(connection("claude-code", ""))).expect_err("refused");
     assert!(why.contains("runs on the desktop app only."), "{why}");
     assert!(desk.served.is_none() && desk.talk.is_none());
+}
+
+/// A plan's command-line app runs its own loop: no answer of it is looked at, though another connection's is.
+#[test]
+fn a_plans_own_app_checks_no_answer() {
+    let (at, _) = server("Nothing to check.", true);
+    for (provider, checked) in [("custom", true), ("claude-code", false)] {
+        let (_folder, _root, mut desk) = desk();
+        let mut session = AiSession::new("talk");
+        let words = "You should attack with [[Paper Lantern 1]] now: a chain cannot negate it, and it is better to attack \
+                     before they respond than to wait for a turn.";
+        session.turns = vec![
+            ChatTurn::user("Can it attack?", None, 0, Vec::new()),
+            ChatTurn::new(Role::Assistant, vec![Part::Text(Text { text: words.into() })], 0),
+        ];
+        let begun = desk.check(Checking {
+            session,
+            connection: connection(provider, &at),
+            prefs: kotlinx::decode("{}", &SESSION_JSON).expect("settings"),
+            tools: Vec::new(),
+            calls: Calls::default(),
+            cards: Arc::default(),
+            asked: false,
+            waker: Waker::default(),
+        });
+        assert_eq!(begun, checked, "{provider}");
+    }
 }
