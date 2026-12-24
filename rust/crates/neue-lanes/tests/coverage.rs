@@ -2941,7 +2941,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "fast", "LadderRoster names each version's player through it"),
     ("duel/search/ladder/ladder.rs", "in_use_version", "LadderRoster::in_use reads it"),
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),
-    ("duel/search/ladder/ladder.rs", "PAIRING", "LadderBook::on keeps the games named by place by it"),
     ("duel/search/ladder/ladder.rs", "owed", "ratings::reading counts the games owed through it"),
     (
         "duel/search/ladder/ladder.rs",

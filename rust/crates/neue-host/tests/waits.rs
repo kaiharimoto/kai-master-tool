@@ -569,12 +569,12 @@ const BEGUN: [(&str, Begins); 22] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
+    ("the playbook's series", plays_the_series),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
     }),
-    ("the playbook's series", plays_the_series),
     // Held at its first word: the first game takes a while.
     ("the ladder", plays_the_ladder),
     ("a take recording or rendering", records),
