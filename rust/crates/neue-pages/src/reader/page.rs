@@ -40,6 +40,7 @@ use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
 use super::layout::{ReaderLayout, cover_grid};
 use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
+use super::pass::ChapterPass;
 use super::passages::{self, Topic};
 use super::recovered::Recovered;
 use super::reviews::{Reviews, Update};
@@ -1745,7 +1746,11 @@ impl Reader {
                 crate::ai::hands::set_open(app, true);
                 crate::ai::tune::ask(app, Some(MODE_WRITE));
             }
-            PASS => tools::not_here(app, "A writing pass"),
+            PASS => {
+                let at = self.chapter_in_sight(app);
+                let chapter = at.and_then(|i| Some(self.book.as_ref()?.chapters.get(i)?.id.clone()));
+                app.open_dialog(ChapterPass::new(app, &self.deck, chapter));
+            }
             TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),
             tools::SYNC_NOW => sync::sync_now(app),
