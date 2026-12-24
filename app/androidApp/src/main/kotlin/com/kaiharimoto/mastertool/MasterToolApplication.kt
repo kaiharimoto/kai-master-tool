@@ -58,7 +58,7 @@ class MasterToolApplication : Application() {
         val crashFile = java.io.File(filesDir, CRASH_FILE)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { crashFile.writeText(systemLine() + "\n\n" + KeyScrub.scrub(error.stackTraceToString())) }
+            runCatching { crashFile.writeText(systemLine() + "\n\n" + KeyScrub.whole(error.stackTraceToString())) }
             // Kept in the crash journal too (Phase K, `K.md` §3½), under the app's files, as the desk keeps it under its data.
             runCatching {
                 val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0.0.0-dev"
