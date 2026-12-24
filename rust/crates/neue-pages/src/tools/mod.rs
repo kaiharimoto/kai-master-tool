@@ -665,8 +665,7 @@ impl Host {
                     }
                 }
                 Step::Over(answer) => {
-                    self.finish(app, &judged, &answer);
-                    let Answer { content, summary, is_error, pictures, .. } = answer;
+                    let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
                     let _ = to.0.send(Some(result));

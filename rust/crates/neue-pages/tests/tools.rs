@@ -132,25 +132,36 @@ impl Crews for Reviewed {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) {
-        let Read::Outside(what) = read else { return };
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
+        let Read::Outside(what) = read else { return Ok(()) };
         let kept = self.outside.entry(task.to_string()).or_default();
         if kept.contains(what) {
-            return;
+            return Ok(());
         }
         kept.push(what.clone());
         let dir = format!("ai/crews/{crew}");
         self.folder.create_dir(&dir).expect("made");
         let said = serde_json::to_string(&self.outside).expect("JSON");
         self.folder.write(&format!("{dir}/outside.json"), said.as_bytes()).expect("written");
+        Ok(())
     }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         self.outside.get(task).cloned().unwrap_or_default()
     }
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Nothing is the person's alone.

@@ -238,14 +238,26 @@ impl Crews for OneClaim {
             Poll::Ready(None)
         })
     }
-    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
-        Vec::new()
+    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Result<Before, String> {
+        Ok(Vec::new())
     }
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What a file of Ai's says.
