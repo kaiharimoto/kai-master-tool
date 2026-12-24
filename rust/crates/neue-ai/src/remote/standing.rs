@@ -67,6 +67,11 @@ impl Follows for NoneRuns {
         Err(NOT_YET.to_string())
     }
 
+    /// Nothing of this version writes a book beside the person's own hand, which asks for the undo.
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
+    }
+
     fn undone(&self, _: &CrewWrite) {}
 }
 

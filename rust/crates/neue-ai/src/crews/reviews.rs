@@ -9,7 +9,7 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 use super::outside::Outside;
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 
 const DECIDED: &str = "That write is decided already.";
 
@@ -21,6 +21,9 @@ pub trait Follows: Send + Sync {
     ///
     /// It was not.
     fn playbook(&self, book: &Playbook) -> Result<(), String>;
+
+    /// `BookLocks.with(deck)`: `step` run while nothing else writes the deck's guide book.
+    fn with_book(&self, deck: &str, step: &mut dyn FnMut());
 
     /// A write was taken back: the reader's book is another, or a package's numbers are stale.
     fn undone(&self, write: &CrewWrite);
@@ -125,6 +128,7 @@ impl Reviews {
         now: i64,
     ) -> Result<(), String> {
         let _turn = self.turn();
+        kept(&*self.files, &core::path(by.crew))?;
         let mut all = self.of(by.crew);
         let outside = self.outside.of(by.crew, by.task);
         for (resource, was) in before {
@@ -212,7 +216,7 @@ impl Reviews {
         if all.iter().any(|other| core::after(w, other)) {
             return Err("A later write to the same place waits: decide it first.".to_string());
         }
-        let stands = self.files.read(&w.path);
+        let stands = kept(&*self.files, &w.path)?;
         match w.kind.as_str() {
             MEMORY => self.files.write(&w.path, core::undo_memory(w, stands.as_deref()).as_deref())?,
             PLAYBOOK => {
@@ -221,7 +225,17 @@ impl Reviews {
                 let book = book.ok_or("The playbook could not be read; nothing was undone.")?;
                 follows.playbook(&core::undo_playbook(w, &book)?)?;
             }
-            BOOK => self.files.write(&w.path, core::undo_book(w, stands.as_deref(), now)?.as_deref())?,
+            // Read again under its own lock: a chapter anyone wrote meanwhile stays.
+            BOOK => {
+                let deck = w.resource.split_once(':').map_or(w.resource.as_str(), |(_, deck)| deck);
+                let mut undone = Err("The guide could not be held; nothing was undone.".to_string());
+                follows.with_book(deck, &mut || {
+                    undone = kept(&*self.files, &w.path)
+                        .and_then(|stands| core::undo_book(w, stands.as_deref(), now))
+                        .and_then(|next| self.files.write(&w.path, next.as_deref()));
+                });
+                undone?;
+            }
             _ => self.files.write(&w.path, core::undo_file(w, stands.as_deref())?.as_deref())?,
         }
         follows.undone(w);

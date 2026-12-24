@@ -138,7 +138,7 @@ impl View<'_> {
         if lines <= AT_ONCE {
             return LinesShown { first: 0, end: lines, over: 0, under: 0, all: true };
         }
-        let tall = LINE * self.kit.sp();
+        let tall = LINE * self.kit.sp(Role::Text);
         let px = |lines: usize| (lines as f32 * tall).round() as i32;
         let whole = px(lines) + 2 * self.px(10.0);
         let from = self.app.scrolled(SCROLL).min(whole - height).max(0);
@@ -152,7 +152,7 @@ impl View<'_> {
     /// How wide a long text is, in pixels: its longest lines measured, and kept for as long as it is the same text.
     fn widest(&self, text: &str) -> i32 {
         let mut hash = DefaultHasher::new();
-        (text, self.kit.sp().to_bits()).hash(&mut hash);
+        (text, self.kit.sp(Role::Text).to_bits()).hash(&mut hash);
         let of = hash.finish();
         let (was, wide) = self.page.code_wide.get();
         if was == of {

@@ -577,6 +577,8 @@ mod tests {
         from_root.create_dir("ai").expect("a folder");
         from_root.write("ai/MEMORY.md", b"- kept\n").expect("notes");
         from_root.write("ai/credentials.json", b"key").expect("a key");
+        from_root.create_dir("operator").expect("a folder");
+        from_root.write("operator/log.jsonl", b"{}").expect("a log");
         from_root.create_dir("deckversions/d1").expect("a folder");
         from_root.write("deckversions/d1/p1.json", b"{}").expect("a version");
         from_root.write("deckversions/d1/p1.txt", b"x").expect("not a version");
@@ -589,6 +591,7 @@ mod tests {
         assert_eq!(backup.manifest.files, 3, "the replay, the notes and the version");
         assert_eq!(backup.entries().last().map(|(n, _)| n), Some("manifest.json"), "the manifest last");
         assert!(backup.get("ai/credentials.json").is_none(), "never a key");
+        assert!(backup.get("operator/log.jsonl").is_none(), "nor what Claude did here");
         assert!(backup.get("deckversions/d1/p1.txt").is_none());
 
         let (to, to_root) = store(&dir.path().join("b"));
@@ -666,6 +669,7 @@ mod tests {
             ("ai/swarm/c1/campaign.json", b"{}"),
             ("ai/swarm/c1/drafts/x.json", b"{}"),
             ("secrets/key.bin", b"key"),
+            ("operator/log.jsonl", b"{}"),
             ("duel/../escape.json", b"{}"),
             ("decks/bad.json", b"not json"),
             ("manifest.json", manifest),
@@ -678,6 +682,7 @@ mod tests {
         assert_eq!(done.files, 0);
         assert!(done.left.iter().any(|(n, _)| n == "ai/swarm/c1/campaign.json"), "a campaign's record left for R6");
         assert!(done.left.iter().any(|(n, _)| n == "decks/bad.json"));
+        assert!(root.read("operator/log.jsonl").is_err(), "what the operator wrote is this device's");
         assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
     }
 

@@ -21,8 +21,10 @@ use neue_net::door_relay;
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::phone_link::{self, PhoneLink};
 use neue_net::remote_server::{self, Desk, RemoteServer};
+use rustls::client::ResolvesClientCert;
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, ServerConnection, StreamOwned, version};
+use rustls::sign::CertifiedKey;
+use rustls::{ClientConfig, ClientConnection, ServerConnection, SignatureScheme, StreamOwned, version};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
@@ -189,6 +191,8 @@ struct Told {
     feed: Mutex<String>,
     fails: AtomicBool,
     full: AtomicBool,
+    /// Its phones are let go of as a message is judged.
+    goes: AtomicBool,
     /// How far the desk's clock has gone on by itself.
     later: AtomicI64,
 }
@@ -209,6 +213,9 @@ impl Desk for TheDesk {
     }
 
     fn profiles(&self) -> Vec<String> {
+        if self.0.goes.load(Ordering::SeqCst) {
+            self.0.devices.lock().expect("mine").clear();
+        }
         vec!["look-only".into(), "study".into()]
     }
 
@@ -623,10 +630,13 @@ fn a_revoked_phones_every_line_is_cut_off() {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     let gone = one.pair(&phone);
-    let mut lines: Vec<Raw> = (0..3).map(|_| Raw::new(&one, &phone)).collect();
-    for line in &mut lines {
+    // Each is known before the next comes: of those the desk does not know yet, one address may hold two.
+    let known = |_| {
+        let mut line = Raw::new(&one, &phone);
         line.nonce();
-    }
+        line
+    };
+    let mut lines: Vec<Raw> = (0..3).map(known).collect();
     drop(lines.remove(1));
     thread::sleep(Duration::from_millis(200));
     one.server.revoke(&gone.fingerprint).expect("let go");
@@ -656,6 +666,49 @@ fn a_phone_whose_pin_went_is_not_heard() {
     one.desk.devices.lock().expect("mine").clear();
     line.send(&encode(&stop()));
     assert_eq!((line.read(), one.applied()), (None, 0));
+
+    // Not even told that what it says does not read.
+    one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    one.desk.devices.lock().expect("mine").clear();
+    line.send("{");
+    assert_eq!(line.read(), None);
+    // Gone while its message was being judged: judged, and not done.
+    one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    one.desk.goes.store(true, Ordering::SeqCst);
+    line.send(&encode(&stop()));
+    assert_eq!((line.read(), one.applied()), (None, 0));
+}
+
+/// A certificate that brings another with it is no phone's of this app, though the first is pinned.
+#[test]
+fn a_chain_of_certificates_is_nobodys() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let mut two = (*phone.tls).clone();
+    two.client_auth_cert_resolver = Arc::new(Twice(phone.tls.client_auth_cert_resolver.clone()));
+    assert!(refused_at_the_door(&one, &Arc::new(two)));
+    assert!(!refused_at_the_door(&one, &phone.tls));
+}
+
+/// Shows its certificate twice.
+#[derive(Debug)]
+struct Twice(Arc<dyn ResolvesClientCert>);
+
+impl ResolvesClientCert for Twice {
+    fn resolve(&self, hints: &[&[u8]], schemes: &[SignatureScheme]) -> Option<Arc<CertifiedKey>> {
+        let own = self.0.resolve(hints, schemes)?;
+        let chain = [own.cert.clone(), own.cert.clone()].concat();
+        Some(Arc::new(CertifiedKey::new(chain, own.key.clone())))
+    }
+
+    fn has_certs(&self) -> bool {
+        true
+    }
 }
 
 /// `theDoorIsOnTheLanAlone`.
@@ -688,8 +741,11 @@ fn the_desks_addresses_are_those_a_home_network_has() {
 fn the_desks_identity_is_made_once_and_kept() {
     let kept = Mutex::new(std::collections::BTreeMap::new());
     let own = || {
-        let get = |key: &str| kept.lock().expect("mine").get(key).cloned();
-        let put = |key: &str, value: String| drop(kept.lock().expect("mine").insert(key.to_string(), value));
+        let get = |key: &str| Ok(kept.lock().expect("mine").get(key).cloned());
+        let put = |key: &str, value: String| {
+            kept.lock().expect("mine").insert(key.to_string(), value);
+            Ok(())
+        };
         Identity::kept(get, put, "A desk", now()).expect("one")
     };
     let first = own();
@@ -704,6 +760,11 @@ fn the_desks_identity_is_made_once_and_kept() {
         assert_ne!(print(&first), print(&next));
         assert_eq!(print(&next), print(&own()));
     }
+    // Keys that cannot be read just now are not none: nothing is made, and nothing is written.
+    let unread = Identity::kept(|_| Err("not now".into()), |_, _| panic!("written"), "A desk", now());
+    assert_eq!(unread.err().as_deref(), Some("not now"));
+    let unkept = Identity::kept(|_| Ok(None), |_, _| Err("full".into()), "A desk", now());
+    assert_eq!(unkept.err().as_deref(), Some("full"));
 }
 
 /// `aTls12PhoneIsHeardWithForwardSecrecyOnly`.

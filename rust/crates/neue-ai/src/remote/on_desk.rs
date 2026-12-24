@@ -58,6 +58,10 @@ impl Follows for OnDesk {
         self.window.playbook(book)
     }
 
+    fn with_book(&self, deck: &str, step: &mut dyn FnMut()) {
+        self.window.with_book(deck, step);
+    }
+
     fn undone(&self, write: &CrewWrite) {
         self.window.undone(write);
     }

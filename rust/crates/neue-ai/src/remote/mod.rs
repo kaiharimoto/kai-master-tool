@@ -60,6 +60,19 @@ pub trait Files: Send + Sync {
     }
 }
 
+/// A file the next writing stands on. One that is there and will not be read (another program holds it, or the disk fails) is
+/// not taken for none: what it holds would be written over.
+///
+/// # Errors
+///
+/// It is there, and was not read.
+pub fn kept(files: &dyn Files, path: &str) -> Result<Option<String>, String> {
+    match files.read(path) {
+        None if files.size(path).is_some() => Err("What this app kept could not be read. Try again.".to_string()),
+        read => Ok(read),
+    }
+}
+
 /// `PhoneRemote.SYNCED_MOST`: the most a synced file may hold before it is read: a sealed feed at its largest, with room.
 pub const SYNCED_MOST: u64 = 4 * neue_core::ai::remote::remote_feed::BYTES_MOST as u64;
 

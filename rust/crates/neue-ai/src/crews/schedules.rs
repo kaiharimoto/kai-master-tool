@@ -7,7 +7,7 @@ use neue_core::ai::crew::schedules::{self as core, CONFIRMED_PATH, Confirmed, PA
 use neue_core::kotlin;
 
 use super::uuid;
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 
 /// `DESK_FILE`: under Ai's folder, this device's alone.
 pub const DESK_FILE: &str = "run/desk-id";
@@ -47,6 +47,7 @@ impl Schedules {
     /// It has none and none could be kept.
     pub fn desk(&self) -> Result<String, String> {
         let _turn = self.turn();
+        kept(&*self.files, DESK_FILE)?;
         if let Some(id) = self.id() {
             return Ok(id);
         }
@@ -105,6 +106,7 @@ impl Schedules {
 
     /// `keepYes(s)`: this desk's yes to `s` as it is now.
     fn keep_yes(&self, s: &Schedule) -> Result<(), String> {
+        kept(&*self.files, CONFIRMED_PATH)?;
         let (mut next, print) = (self.confirmed(), core::print(s));
         match next.0.iter_mut().find(|(of, _)| *of == s.id) {
             Some((_, kept)) => *kept = print,
@@ -120,6 +122,7 @@ impl Schedules {
     /// It was not kept.
     pub fn add(&self, s: &Schedule) -> Result<(), String> {
         let _turn = self.turn();
+        kept(&*self.files, PATH)?;
         let mut all = self.read();
         all.retain(|other| other.id != s.id);
         all.push(s.clone());

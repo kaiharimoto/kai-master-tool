@@ -43,6 +43,7 @@ libc = "0.2"
 neue-net = { workspace = true }
 
 [dev-dependencies]
+neue-net = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 

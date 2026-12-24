@@ -98,7 +98,7 @@ const PINS: &[(&str, &[&str])] = &[
             "\"<instructions>\\n${request.system}\\n</instructions>\\n\\n$words\" else words",
             "last?.images.orEmpty().mapNotNull { PictureFiles.ofConversation(aiRoot, it.file) }.map { it.absolutePath }",
             "if (wire == Wire.CLAUDE_CLI && !request.resume.isNullOrBlank() && !run.spoke && run.lostSession) {",
-            "(listOf(CliCarry.message(request.history, message)) + told.map { QueuedWords.line(it) }).joinToString(\"\\n\\n\")",
+            "val words = (listOf(CliCarry.message(request.history, message)) + told.map { QueuedWords.line(it) }).joinToString(\"\\n\\n\")",
             "run = run(launch(words, null), request.inbox, told)",
             "if (claude.begun && claude.finished == null) began.complete(Unit)",
             "\"${File(program).name} stopped (exit ${exit?.code ?: \"?\"}).\"",

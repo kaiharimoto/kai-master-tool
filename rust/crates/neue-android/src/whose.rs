@@ -1,4 +1,4 @@
-//! Whose the file being chosen is: the builder's deck, a web's own file, or a deck for a web. Android may end the app while
+//! Whose the file being chosen is: the builder's deck, a web's own file, a deck for a web, or the remote's. Android may end the app while
 //! its picker stands over it, and hands the file to the app it makes after; so who asked is kept in the preview's folder
 //! until the answer comes. Without it a deck chosen for a web was put on the builder.
 
@@ -9,6 +9,7 @@ const FILE: &str = "asked-for.txt";
 
 const WEB_FILE: &str = "a web's file";
 const WEB: &str = "web ";
+const REMOTE: &str = "the remote";
 
 /// Who asked for what is being read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,6 +21,8 @@ pub enum Whose {
     WebFile,
     /// A deck for the web of this id.
     Web(String),
+    /// The remote's: a desk's code, to pair this phone by.
+    Remote,
 }
 
 impl Whose {
@@ -28,6 +31,7 @@ impl Whose {
         let kept = root.and_then(|root| root.read(FILE).ok()).and_then(|bytes| String::from_utf8(bytes).ok());
         match kept.as_deref() {
             Some(WEB_FILE) => Whose::WebFile,
+            Some(REMOTE) => Whose::Remote,
             Some(other) => other.strip_prefix(WEB).map_or(Whose::Builder, |id| Whose::Web(id.to_string())),
             None => Whose::Builder,
         }
@@ -41,6 +45,7 @@ impl Whose {
             Whose::Builder if root.read(FILE).is_err() => Ok(()),
             Whose::Builder => root.remove_file(FILE),
             Whose::WebFile => root.write(FILE, WEB_FILE.as_bytes()),
+            Whose::Remote => root.write(FILE, REMOTE.as_bytes()),
             Whose::Web(id) => root.write(FILE, format!("{WEB}{id}").as_bytes()),
         };
     }
@@ -64,7 +69,7 @@ mod tests {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let root = Some(&root);
         assert_eq!(Whose::kept(root), Whose::Builder, "nobody asked");
-        for asked in [Whose::WebFile, Whose::Web("w-1 a".into())] {
+        for asked in [Whose::WebFile, Whose::Remote, Whose::Web("w-1 a".into())] {
             asked.keep(root);
             // The app made again while the picker stood over it.
             let mut after = Whose::kept(root);

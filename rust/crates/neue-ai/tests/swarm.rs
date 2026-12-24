@@ -1274,6 +1274,10 @@ impl neue_ai::crews::reviews::Follows for Window {
         Ok(())
     }
 
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
+    }
+
     fn undone(&self, _: &neue_core::ai::crew::crew_review::CrewWrite) {}
 }
 

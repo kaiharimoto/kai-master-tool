@@ -65,12 +65,13 @@ impl Secrets {
     /// Every key; none where the file is not there or is blank.
     fn read(&self) -> Result<Vec<(String, String)>, String> {
         let Inner { root, seal, .. } = &*self.0;
-        let there =
-            root.list(FOLDER).is_ok_and(|names| names.iter().any(|name| self.at().ends_with(&format!("/{name}"))));
-        if !there {
-            return Ok(Vec::new());
-        }
         let unread = || "The keys file could not be read.".to_string();
+        // Only one that is not there is empty: a folder the system would not look into may hold every key.
+        match std::fs::symlink_metadata(root.file_path(self.at()).map_err(|_| unread())?) {
+            Ok(_) => {}
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(_) => return Err(unread()),
+        }
         let kept = root.read(self.at()).map_err(|_| unread())?;
         let plain = match seal {
             Some(seal) => seal.open(&kept)?,
@@ -111,8 +112,17 @@ impl Secrets {
     /// `get(key)`: its value; none where there is none, or where the file cannot be read.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<String> {
+        self.look(key).unwrap_or_default()
+    }
+
+    /// `get(key)`, for one that would be made anew where there is none.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be read: whether there is one is not known.
+    pub fn look(&self, key: &str) -> Result<Option<String>, String> {
         let _turn = self.0.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        self.read().ok()?.into_iter().rev().find(|(k, _)| k == key).map(|(_, value)| value)
+        Ok(self.read()?.into_iter().rev().find(|(k, _)| k == key).map(|(_, value)| value))
     }
 
     /// `put(key, value)`.

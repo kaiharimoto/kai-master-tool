@@ -41,6 +41,7 @@ pub(super) const OVER: &str = "suggest:over:";
 
 const NOT_WRITTEN: &str = "This guide's suggestions cannot be read by this version of Neue, so nothing is written over \
                            them. Update Neue on this device.";
+const BUSY: &str = "This guide's suggestions could not be read just now, so nothing is written over them. Try again.";
 
 /// `target` as it is named in a control.
 pub(super) fn named(target: &Target) -> String {
@@ -113,13 +114,16 @@ impl Suggestions {
         }
     }
 
-    fn load(&self, app: &App) -> BookSuggestions {
-        book_suggestions::read(shelf::read(app, &self.path).as_deref())
+    /// The file as it is now; none when it is there and could not be read just now.
+    fn load(&self, app: &App) -> Option<BookSuggestions> {
+        let there = shelf::read(app, &self.path);
+        (there.is_some() || !shelf::there(app, &self.path)).then(|| book_suggestions::read(there.as_deref()))
     }
 
-    /// The file read again. A remote reply or a change to the book never turns to another pass.
+    /// The file read again; what is shown stays where it cannot be. A remote reply or a change to the book never turns to
+    /// another pass.
     pub fn refresh(&mut self, app: &App) {
-        let disk = self.load(app);
+        let Some(disk) = self.load(app) else { return };
         if disk != self.doc {
             self.doc = disk;
             if self.doc.pass(&self.pass).is_none() {
@@ -129,14 +133,16 @@ impl Suggestions {
     }
 
     /// The person's change put into the file as it is now, by entry: an answer that arrived meanwhile is kept. A file this
-    /// version cannot read is never written over.
+    /// version cannot read, or that could not be read just now, is never written over.
     fn keep(&mut self, app: &mut App, next: BookSuggestions) {
         if next == self.doc {
             return;
         }
-        let there = shelf::read(app, &self.path);
-        let disk = book_suggestions::read(there.as_deref());
-        if disk.whole() || self.doc.whole() || (there.is_none() && shelf::there(app, &self.path)) {
+        let Some(disk) = self.load(app) else {
+            app.note(BUSY);
+            return;
+        };
+        if disk.whole() || self.doc.whole() {
             app.note(NOT_WRITTEN);
             return;
         }

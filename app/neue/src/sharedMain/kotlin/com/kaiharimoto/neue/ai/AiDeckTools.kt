@@ -740,7 +740,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         state.setCards(a.deck, "${p.title}: ${a.done.take(3).joinToString(", ")}. Save to keep it.")
         neue.go(Page.BUILDER)
         val byId = index::byId.takeIf { index.cards.isNotEmpty() }
-        ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId)))
+        ai.orSay { ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId))) }
         return "Applied: ${a.done.joinToString("; ")}" + if (a.problems.isNotEmpty()) " (${a.problems.joinToString(" ")})" else ""
     }
 

@@ -733,7 +733,7 @@ pub const MUTANTS: &[Mutant] = &[
         what: "whatever came beside a page's citations",
     },
     Mutant {
-        lane: "anthropic-stream",
+        lane: "anthropic-request",
         file: BLOCKS,
         from: "static MODEL: Shape = shape(",
         to: "static MODEL: Shape = kept(",

@@ -7,10 +7,11 @@ use neue_ai::crews::reviews::{Follows, Reviews};
 use neue_ai::crews::schedules::{DESK_FILE, Schedules};
 use neue_ai::remote::Files;
 use neue_ai::remote::ai_files::AiFiles;
-use neue_ai::remote::desk::{App, OpenDeck, RemoteDesk};
-use neue_ai::remote::standing::{NOT_YET, NoneRuns, Now, Standing};
+use neue_ai::remote::desk::{App, Live, OpenDeck, RemoteDesk, Swarm, Waiting};
+use neue_ai::remote::standing::{NOT_YET, NoneRuns, Now, Runs, Standing};
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
-use neue_core::ai::crew::run_profile;
+use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::feedback;
 use neue_core::ai::playbook::playbook::{self, Play, Playbook};
@@ -87,7 +88,12 @@ fn a_schedule_runs_here_only_as_this_desk_said_yes_to_it() {
     assert!(kept.standing().is_empty() && room.get(DESK_FILE).is_none(), "looking makes no desk");
     let desk = kept.desk().expect("made");
     assert_eq!((desk.len(), kept.desk()), (36, Ok(desk.clone())));
-    assert_eq!(desk.matches('-').count(), 4);
+    let parts: Vec<&str> = desk.split('-').collect();
+    assert_eq!(parts.iter().map(|part| part.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+    assert!(parts[2].starts_with('4') && parts[3].starts_with(['8', '9', 'a', 'b']), "{desk}");
+    room.put(DESK_FILE, " \n");
+    let desk = kept.desk().expect("made anew where the file is blank");
+    assert_eq!(room.get(DESK_FILE).as_deref(), Some(desk.as_str()));
     let (ours, theirs) = (schedule("n1", &desk), schedule("n2", "another"));
     room.put(schedules::PATH, &schedules::write(&[ours.clone(), theirs.clone()]).expect("written"));
     let here = || kept.standing().into_iter().map(|(s, here)| (s.id, s.paused, here)).collect::<Vec<_>>();
@@ -106,6 +112,8 @@ fn a_schedule_runs_here_only_as_this_desk_said_yes_to_it() {
     let yes = schedules::read_confirmed(room.get(schedules::CONFIRMED_PATH).as_deref());
     assert_eq!(yes.0, [("n1".to_string(), print)]);
 
+    kept.pause("n2", true).expect("kept");
+    assert_eq!(here().iter().map(|s| s.1).collect::<Vec<_>>(), [false, true]);
     kept.pause("n1", true).expect("kept");
     assert!(here()[0].1);
     kept.pause("n1", false).expect("kept");
@@ -119,6 +127,46 @@ fn a_schedule_runs_here_only_as_this_desk_said_yes_to_it() {
     assert_eq!(room.get(schedules::PATH).as_deref(), Some("{"));
 }
 
+/// Files of which one is held by another program: there, and not read.
+struct Held(Arc<AiFiles>, &'static str);
+
+impl Files for Held {
+    fn read(&self, path: &str) -> Option<String> {
+        if path == self.1 { None } else { self.0.read(path) }
+    }
+
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+        self.0.write(path, text)
+    }
+
+    fn size(&self, path: &str) -> Option<u64> {
+        self.0.size(path)
+    }
+
+    fn list(&self, folder: &str) -> Vec<String> {
+        self.0.list(folder)
+    }
+}
+
+#[test]
+fn what_is_there_and_is_not_read_is_not_written_over() {
+    let room = Room::new();
+    let kept = Schedules::new(room.files.clone());
+    let desk = kept.desk().expect("made");
+    let ours = schedule("n1", &desk);
+    room.put(schedules::PATH, &schedules::write(std::slice::from_ref(&ours)).expect("written"));
+    room.put(schedules::CONFIRMED_PATH, r#"{"n0":"a yes before"}"#);
+    let unread = "What this app kept could not be read. Try again.";
+    assert_eq!(Schedules::new(Arc::new(Held(room.files.clone(), DESK_FILE))).desk(), no(unread));
+    assert_eq!(kept.desk(), Ok(desk));
+    let held = Schedules::new(Arc::new(Held(room.files.clone(), schedules::CONFIRMED_PATH)));
+    assert_eq!(held.confirm_from_remote("n1", &schedules::print(&ours)), no(unread));
+    assert_eq!(room.get(schedules::CONFIRMED_PATH).as_deref(), Some(r#"{"n0":"a yes before"}"#));
+    // A byte that is no letter spoils that letter, as Kotlin reads it.
+    room.folder.root().write("ai/odd.md", b"a\xffb").expect("written");
+    assert_eq!(room.get("odd.md").as_deref(), Some("a\u{fffd}b"));
+}
+
 #[derive(Default)]
 struct After(Mutex<Vec<String>>, bool);
 
@@ -129,6 +177,11 @@ impl Follows for After {
         }
         self.0.lock().expect("mine").push(format!("saved {}", book.entries.len()));
         Ok(())
+    }
+
+    fn with_book(&self, deck: &str, step: &mut dyn FnMut()) {
+        self.0.lock().expect("mine").push(format!("held {deck}"));
+        step();
     }
 
     fn undone(&self, write: &CrewWrite) {
@@ -173,10 +226,14 @@ fn a_write_is_kept_or_taken_back_as_it_was_made() {
     let states = || reviews.of("s1").into_iter().map(|w| w.state).collect::<Vec<_>>().join(" ");
 
     // What was written after it stays.
+    let held = Reviews::new(Arc::new(Held(room.files.clone(), "guides/d1.md")));
+    assert_eq!(held.undo("s1", 1, &after, 9), no("What this app kept could not be read. Try again."));
+    assert_eq!((room.get("guides/d1.md").as_deref(), told().len()), (Some("- one\n- two\n- three"), 0));
     assert_eq!(undo(1), Ok(()));
     let left = room.get("guides/d1.md").expect("there");
     assert!(left.contains("one") && !left.contains("two") && left.contains("three"), "{left}");
     assert_eq!(told(), ["undone 1"]);
+    assert_eq!((undo(1), reviews.keep("s1", 1, "")), (no(decided), no(decided)), "though others wait");
     // The later of two on one file goes first.
     assert_eq!(undo(2), no("A later write to the same place waits: decide it first."));
     assert_eq!((undo(3), room.get("x.md").as_deref()), (Ok(()), Some("b")));
@@ -237,4 +294,84 @@ fn a_phone_reaches_the_desk_by_its_files() {
     let said: Vec<_> = taps.iter().map(|t| (t.target.as_str(), t.kind.as_str(), t.at, t.via.len())).collect();
     assert_eq!(said, [("crew:s1/4", "good", 77, 21), ("crew:s1/4", "not_now", 77, 80)]);
     assert_ne!(taps[0].id, taps[1].id);
+}
+
+/// Whoever runs the crews, as it was asked.
+#[derive(Clone, Default)]
+struct Asked(Arc<Mutex<Vec<String>>>);
+
+impl Asked {
+    fn note(&self, what: String) {
+        self.0.lock().expect("mine").push(what);
+    }
+}
+
+impl Follows for Asked {
+    fn playbook(&self, _: &Playbook) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
+    }
+
+    fn undone(&self, write: &CrewWrite) {
+        self.note(format!("undone {}", write.n));
+    }
+}
+
+impl Runs for Asked {
+    fn crews(&self) -> Vec<Live> {
+        vec![Live { conversation: "s1".into(), title: None, crew: CrewSnapshot::default() }]
+    }
+
+    fn waiting(&self) -> Vec<Waiting> {
+        let word = |w: &str| w.to_string();
+        vec![Waiting { conversation: word("s1"), id: word("q"), who: word("w"), title: word("t"), detail: word("d") }]
+    }
+
+    fn reply(&self, question: &str, yes: bool) {
+        self.note(format!("reply {question} {yes}"));
+    }
+
+    fn stop(&self, conversation: &str) {
+        self.note(format!("stop {conversation}"));
+    }
+
+    fn cancel(&self, conversation: &str, task: &str) {
+        self.note(format!("cancel {conversation} {task}"));
+    }
+
+    fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
+        self.note(format!("start {brief} {}", profile.name));
+        no("Not now.")
+    }
+
+    fn swarm(&self) -> Option<&dyn Swarm> {
+        None
+    }
+}
+
+/// What the crews do is asked of whoever runs them, and their writes are decided in the files.
+#[test]
+fn the_crews_are_asked_of_whoever_runs_them() {
+    let room = Room::new();
+    let asked = Asked::default();
+    let desk = Standing::new(room.files.clone(), Box::new(asked.clone()), Box::new(|_| {}), || 77);
+    assert_eq!((desk.crews().len(), desk.waiting().len(), desk.swarm().is_none()), (1, 1, true));
+    desk.reply("q", true);
+    desk.stop("s1");
+    desk.cancel("s1", "t1");
+    assert_eq!(desk.start("read", &run_profile::preset("study", "ask", None, None)), no("Not now."));
+    let made = |n: i32, path: &str| crew_review::file(&base(n, path, path), None, Some("new")).expect("a change");
+    room.put(&crew_review::path("s1"), &crew_review::write(&[made(1, "x.md"), made(2, "y.md")]).expect("written"));
+    room.put("x.md", "new");
+    room.put("y.md", "new");
+    assert_eq!((desk.undo("s1", 1), desk.keep("s1", 2)), (Ok(()), Ok(())));
+    assert_eq!((room.get("x.md"), room.get("y.md").as_deref()), (None, Some("new")));
+    assert_eq!(desk.reviews("s1").iter().map(|w| w.state.as_str()).collect::<Vec<_>>(), ["undone", "kept"]);
+    assert_eq!(
+        *asked.0.lock().expect("mine"),
+        ["reply q true", "stop s1", "cancel s1 t1", "start read study", "undone 1"]
+    );
 }

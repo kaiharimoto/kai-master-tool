@@ -9,6 +9,8 @@ use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
+const BOOK: &str = "../guides/d-1.book.json";
+
 struct Saves<'a>(&'a Room);
 
 impl Follows for Saves<'_> {
@@ -17,7 +19,20 @@ impl Follows for Saves<'_> {
         Ok(())
     }
 
+    /// Whoever held the book before this wrote a chapter of the person's to it.
+    fn with_book(&self, deck: &str, step: &mut dyn FnMut()) {
+        assert_eq!(deck, "d-1");
+        self.0.put(BOOK, &chapters(&[("c-1", "Openings"), ("c-2", "Agent's"), ("c-3", "Person's")]));
+        step();
+    }
+
     fn undone(&self, _: &CrewWrite) {}
+}
+
+fn chapters(of: &[(&str, &str)]) -> String {
+    let all: Vec<String> =
+        of.iter().map(|(id, title)| format!(r#"{{"id":"{id}","title":"{title}","sections":[]}}"#)).collect();
+    format!(r#"{{"title":"Made up","chapters":[{}]}}"#, all.join(","))
 }
 
 const WORKER: Writer<'static> = Writer { crew: "s", task: "t1", role: "worker" };
@@ -94,4 +109,22 @@ fn a_books_write_is_what_the_call_itself_left() {
     reviews.wrote(WORKER, ("reader_guide", "x"), &before, None, 7).expect("written down");
     reviews.wrote(WORKER, ("reader_guide", "x"), &before, Some(&BookWrite::default()), 7).expect("written down");
     assert!(reviews.of("s").is_empty(), "{kind}: it wrote nothing itself");
+}
+
+/// An undo reads the book again once it holds it: a chapter written while it waited stays.
+#[test]
+fn a_books_write_is_undone_over_the_book_as_it_is_once_held() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let (file, _) = neue_core::ai::crew::review_targets::target("reader_guide", "deck:d-1").expect("a file");
+    assert_eq!(format!("../{file}"), BOOK);
+    let (was, is) = (chapters(&[("c-1", "Openings")]), chapters(&[("c-1", "Openings"), ("c-2", "Agent's")]));
+    room.put(BOOK, &was);
+    let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]);
+    room.put(BOOK, &is);
+    let wrote = BookWrite { before: Some(was), after: Some(is) };
+    reviews.wrote(WORKER, ("reader_guide", "x"), &before, Some(&wrote), 7).expect("written down");
+    assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
+    let left = room.read(BOOK).expect("there");
+    assert!(left.contains("Person's") && left.contains("Openings") && !left.contains("Agent's"), "{left}");
 }
