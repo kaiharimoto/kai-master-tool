@@ -119,7 +119,8 @@ pub fn ground(canvas: &Canvas, bounds: Rect, ground: Ground, tile: Option<&Tile>
         (Ground::Paper(colour) | Ground::Over(colour) | Ground::Veil(colour), _) => colour,
     };
     let mut paint = Paint::default();
-    paint.set_color(colour);
+    // As Compose fills it: nothing to see on whole pixels, and a soft edge where a layer moves it by a part of one.
+    paint.set_anti_alias(true).set_color(colour);
     let rect = skia_safe::Rect::from_xywh(bounds.x as f32, bounds.y as f32, bounds.width as f32, bounds.height as f32);
     canvas.draw_rect(rect, &paint);
 }

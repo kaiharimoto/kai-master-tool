@@ -102,9 +102,13 @@ fn every_moment_of_kotlins_for_whoever_asks() {
 }
 
 /// Kotlin's moments kept as pictures: whose window, in which look, when, and what of them is alive or hers and so is not
-/// compared, left, top, right and bottom. Each is grey there in the picture.
+/// compared, left, top, right and bottom. Each is grey there in the picture. At 6.6 seconds one of them is a warning's words:
+/// they want a tenth of a pixel more than they have, which Compose's own build of Skia lets by and this one does not, so the
+/// line breaks a word sooner.
 type Kept = (&'static str, &'static [[u32; 4]]);
-const KEPT: [Kept; 8] = [
+const KEPT: [Kept; 10] = [
+    ("wide-light-6.6", &[[50, 125, 175, 275], [560, 135, 700, 295], [720, 210, 855, 365], [515, 472, 640, 506]]),
+    ("wide-light-5.5", &[]),
     ("wide-light-8.7", &[]),
     ("wide-dark-3.4", &[]),
     ("tall-light-3.4", &[]),

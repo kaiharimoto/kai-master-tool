@@ -30,10 +30,6 @@ const SPLIT_PINK: Color = Color::from_rgb(0xFF, 0x28, 0x78);
 const SPLIT_CYAN: Color = Color::from_rgb(0x3C, 0xDC, 0xFF);
 const PIXEL: Color = Color::from_rgb(0xF4, 0xF0, 0xFF);
 
-/// How far past its room a warning's line may go, in pixels: Compose keeps 113.12 pixels of words in 113 and breaks 128.37
-/// in 128, as its pictures at two sizes have it.
-const SLIVER: f32 = 0.2;
-
 /// How many grains of static a tile is each way, two pixels each.
 const GRAINS: i32 = 128;
 
@@ -440,7 +436,7 @@ fn warning(canvas: &Canvas, own: &Warning, (i, fr): (i32, i32), (w, h): (f32, f3
     let tx = left + side + bar * 0.45;
     let words = Mono { size: body * 0.16, high: Some(1.2), bold: false, tracked: 0.0, tone: Tone::Words };
     let room = ((w - tx - bar * 0.3).ceil(), (body * 0.45).ceil());
-    write(canvas, (tx, bar + body * 0.22), room, &words.set(kit, own.text, room.0 + SLIVER, Some(2)));
+    write(canvas, (tx, bar + body * 0.22), room, &words.set(kit, own.text, room.0, Some(2)));
     let wide = (w - tx - bar * 0.4) / 8.0;
     for b in 0..8i16 {
         let on = rnd(fr / 4, i * 17 + i32::from(b)) < 0.55;
