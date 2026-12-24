@@ -397,7 +397,7 @@ impl Round {
     /// kept beside it.
     fn the_lounge(root: &DataRoot) {
         let mut host = LoungeHost::new(Some(root.clone()), || 7);
-        let around = Around { now: NOW, catalog: &NoCards, cards: None, rules: None, mark: 0 };
+        let around = Around { now: NOW, catalog: &NoCards, cards: None, rules: None, mark: 0, ai: None };
         let token = Some("not-a-token".to_string());
         host.hear(1, LoungeWire::Hi(Hi { proto: lounge_wire::PROTO, nick: "Made up".into(), token }), &around);
         host.hear(1, LoungeWire::DeckGet(DeckGet { id: "one".into() }), &around);

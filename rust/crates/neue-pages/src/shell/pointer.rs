@@ -1143,7 +1143,8 @@ fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
 pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
-    if list.starts_with(ai::SCROLL)
+    if !crate::GUESTS_ALONE
+        && list.starts_with(ai::SCROLL)
         && let Some(moved) = app.with(|ai: &mut AiState, _| ai.scrolls(list, pixels))
     {
         return moved;

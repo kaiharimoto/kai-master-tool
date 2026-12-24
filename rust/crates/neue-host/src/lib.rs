@@ -65,6 +65,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
+use neue_pages::present::takes;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
@@ -1397,6 +1398,10 @@ impl Host {
     /// for, and a save that is owed is made. When the window should look again, the earliest of all of them; none while
     /// nothing moves and nothing is owed.
     pub fn tick(&mut self) -> Option<Instant> {
+        // Out of sight a camera and a microphone are let go of whatever stands over the page.
+        if takes::leaves_in(&self.app) == Some(0) && takes::follow(&mut self.app) {
+            self.invalidate();
+        }
         if self.app.introduce() {
             self.follow();
             self.invalidate();
@@ -1455,7 +1460,10 @@ impl Host {
             self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
         let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
+        let leaves = takes::leaves_in(&self.app)
+            .map(|left| Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or(0)));
         tick.into_iter()
+            .chain(leaves)
             .chain(step)
             .chain(due)
             .chain(self.save_at)

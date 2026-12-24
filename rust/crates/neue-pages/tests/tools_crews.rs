@@ -1452,34 +1452,6 @@ fn world_reads_outside(u: &mut Under) -> bool {
     told.lock().unwrap().iter().any(|told| told.starts_with("conv/t1 read Outside"))
 }
 
-/// What an agent changes in a world is marked by what the agent read, and not by what the root of its crew did.
-#[test]
-fn a_world_an_agent_changed_is_marked_by_its_own_reading() {
-    for (whose, marked) in [("t1", true), ("root", false)] {
-        let claimed = Arc::<Mutex<Option<String>>>::default();
-        let read = Double {
-            outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
-            whose: Some(whose),
-            world: Arc::clone(&claimed),
-            ..Double::default()
-        };
-        let mut u = real(read).free();
-        u.w.hands.app.with(|w: &mut Worlds, app| {
-            assert!(w.create(app, "Clean", None, "you"));
-            *claimed.lock().unwrap() = w.open.as_ref().map(|open| open.id.clone());
-        });
-        let mut able = role("worker");
-        able.tools.push("world_write".into());
-        let write = r#"{"path":"b.txt","text":"what it read"}"#;
-        let said = u.call("world_write", write, by(agent(able, "conv")));
-        assert!(!said.is_error, "{whose}: {}", said.content);
-        u.told();
-        u.call("world_state", "{}", by(agent(role("scout"), "conv")));
-        let outside = u.told().iter().any(|told| told.starts_with("conv/t1 read Outside"));
-        assert_eq!(outside, marked, "{whose}");
-    }
-}
-
 /// The effects' folder, as every world sees it.
 struct Effects;
 

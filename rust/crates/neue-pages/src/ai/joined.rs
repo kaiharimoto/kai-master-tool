@@ -117,6 +117,9 @@ fn takes(app: &mut App, turned: bool) -> bool {
 
 /// The person's answer to what a tool or the run waits on.
 pub(super) fn answers(app: &mut App, answer: Answer) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let Some(ask) = app.with(|ai: &mut AiState, _| ai.answered(&answer)) else { return };
     let said = match answer {
         Answer::Confirmed(yes) => Said::Confirmed(yes),

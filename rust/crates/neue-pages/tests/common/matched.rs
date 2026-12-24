@@ -142,7 +142,7 @@ impl Connect for Scripts {
         Arc::new(|_| {})
     }
 
-    fn traces(&self, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
+    fn traces(&self, _: &str, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
         None
     }
 

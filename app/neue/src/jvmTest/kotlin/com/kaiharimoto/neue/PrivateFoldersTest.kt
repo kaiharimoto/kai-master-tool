@@ -117,6 +117,18 @@ class PrivateFoldersTest {
         }
     }
 
+    /** Which desk this is and what the person said yes to on it live there since: a schedule runs on after a launch. */
+    @Test
+    fun whatTheAppKeepsInAisRunFolderOutlivesALaunch() {
+        val data = data()
+        File(data, "ai/run").mkdirs()
+        File(data, "ai/run/mcp.json").writeText("Bearer old")
+        CliRun.KEPT_IN_RUN.forEach { File(data, "ai/$it").writeText(it) }
+        repeat(2) { CliRun.prepare(data) }
+        CliRun.KEPT_IN_RUN.forEach { assertEquals(it, File(data, "ai/$it").readText()) }
+        assertEquals(CliRun.KEPT_IN_RUN.size, File(data, "ai/run").list()!!.size)
+    }
+
     @Test
     fun claudeCodeRunsInTheEmptyFolderAndItsTokenFileLastsTheTurnOnly() = runBlocking {
         if (!posix) return@runBlocking
