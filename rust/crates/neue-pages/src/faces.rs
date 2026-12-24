@@ -1183,7 +1183,9 @@ pub(crate) fn skia_rect(r: Rect) -> skia_safe::Rect {
 
 #[cfg(test)]
 mod tests {
-    use super::{Faces, KEPT, Slot, whole};
+    use super::{Arc, Faces, KEPT, Library, Slot, whole};
+    use crate::art_library::{Manners, Ways};
+    use crate::shell::Waker;
     use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
     fn picture() -> skia_safe::Image {
@@ -1199,6 +1201,91 @@ mod tests {
         assert_eq!(size(held(of((3000, 4000)))), (ORIGINAL_WIDTH, 1084));
         assert_eq!(size(held(of((813, 1185)))), (813, 1185));
         assert_eq!(size(held(of((2000, 1)))), (ORIGINAL_WIDTH, 1));
+    }
+
+    /// Faces drawn from a library whose server never answers.
+    fn from_a_library() -> (Faces, tempfile::TempDir) {
+        struct Away;
+        impl Ways for Away {
+            fn may_ask(&self, _: &str) -> bool {
+                true
+            }
+            fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
+                Err("away".into())
+            }
+            fn free(&self) -> bool {
+                true
+            }
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = neue_profile::DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut faces = Faces::new();
+        faces.drawn_from(&Library::open(root, Arc::new(Away), Manners::default(), Waker::default()));
+        (faces, dir)
+    }
+
+    fn blank(width: i32, height: i32) -> Option<skia_safe::Image> {
+        surfaces::raster_n32_premul((width, height)).map(|mut surface| surface.image_snapshot())
+    }
+
+    #[test]
+    fn a_face_takes_the_least_decode_that_is_wide_enough_and_the_widest_until_there_is_one() {
+        let (mut faces, _dir) = from_a_library();
+        assert!(faces.sharp(7, 100).is_none() && faces.best(7).is_none());
+        let wide = |faces: &Faces, reach| faces.sharp(7, reach).map(|image| image.width());
+        for width in [192, 512] {
+            assert!(!faces.put_sharp(7, width, blank(width, 10)), "nothing drawn changes");
+        }
+        assert_eq!((wide(&faces, 100), wide(&faces, 192), wide(&faces, 193)), (Some(192), Some(192), Some(512)));
+        assert_eq!(wide(&faces, 700), Some(512), "the best there is");
+        assert_eq!(faces.best(7).map(|image| image.width()), Some(512));
+        // Of the same width, the newer.
+        faces.put_sharp(7, 192, blank(190, 10));
+        assert_eq!(wide(&faces, 100), Some(190));
+        // The person's own pictures have none, and no face is no wide.
+        assert!(faces.sharp(-7, 100).is_none() && faces.sharp(7, 0).is_none());
+    }
+
+    #[test]
+    fn past_what_they_may_hold_the_decodes_drawn_longest_ago_go_and_never_one_that_is_waited_for() {
+        let (mut faces, _dir) = from_a_library();
+        // 16 MB each: ten are all they may hold.
+        for id in 1..=12 {
+            faces.frame();
+            faces.put_sharp(id, 813, blank(2048, 2048));
+        }
+        faces.pose(vec![2]);
+        faces.frame();
+        assert!(faces.sharp(1, 100).is_some(), "drawn now");
+        faces.settle();
+        let here: Vec<i32> = (1..=12).filter(|id| faces.has_sharp(*id)).collect();
+        assert_eq!(here, [1, 2, 5, 6, 7, 8, 9, 10, 11, 12]);
+        faces.settle();
+        assert_eq!((1..=12).filter(|id| faces.has_sharp(*id)).count(), 10);
+    }
+
+    #[test]
+    fn something_being_made_waits_for_the_whole_original_or_for_it_to_be_nowhere() {
+        let (mut faces, _dir) = from_a_library();
+        faces.fetch(true);
+        faces.need(vec![7, 8, -3]);
+        faces.pose(vec![7]);
+        assert_eq!(faces.owed(), [7, 8, -3, 7]);
+        for id in [7, 8, -3] {
+            faces.put(id, picture());
+        }
+        assert!(faces.owed().is_empty() && !faces.all_here() && !faces.all_posed());
+        assert!(
+            !faces.put_sharp(7, 192, blank(192, 10)) || !faces.all_posed(),
+            "a small decode of it is not all of it"
+        );
+        assert!(faces.put_sharp(7, 813, blank(813, 1185)), "waited for");
+        assert!(faces.all_posed() && !faces.all_here());
+        faces.put_sharp(8, 813, None);
+        assert!(faces.all_here(), "8 cannot be had, and the person's own has no other");
+        // Asked for again, it is tried again.
+        faces.need(vec![8]);
+        assert!(!faces.all_here());
     }
 
     #[test]

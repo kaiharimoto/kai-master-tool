@@ -290,7 +290,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let partly = [
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
-        (SettingsTopic::Offline, 1),
+        (SettingsTopic::Offline, 0),
         (SettingsTopic::Diagnostics, 2),
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
