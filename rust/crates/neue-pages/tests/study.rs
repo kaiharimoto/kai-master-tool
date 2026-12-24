@@ -1147,7 +1147,7 @@ fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
         let (id, name) = ("other-deck".to_string(), "Other".to_string());
         let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
         decks::put(w.hands.app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
-        assert_eq!(studies(&mut w, |s, _| s.repoint(&c.id, (&id, "Other"), &[id.clone()])), None);
+        assert_eq!(studies(&mut w, |s, _| s.repoint(&c.id, (&id, "Other"), std::slice::from_ref(&id))), None);
         assert_eq!((course(&mut w).note, studies(&mut w, |s, _| s.shown().line)), (String::new(), String::new()));
         played.0.seen.lock().unwrap().cut = None;
         studies(&mut w, Studies::reopen);

@@ -600,9 +600,11 @@ impl Studies {
 
     fn settle(&mut self, app: &mut App) -> bool {
         let mut any = false;
-        let lost = |after: &Vec<After>| matches!(after.first(), Some(After::Lost { .. }));
-        // A sitting of the deck's writes until it has ended too.
-        while !self.runs() && !self.after.is_empty() && !(lost(&self.after) && self.exams.runs()) {
+        while !self.runs() && !self.after.is_empty() {
+            // A sitting of the deck's writes until it has ended too.
+            if matches!(self.after.first(), Some(After::Lost { .. })) && self.exams.runs() {
+                break;
+            }
             any = true;
             let Some(engine) = self.engine.clone() else { break };
             match self.after.remove(0) {
