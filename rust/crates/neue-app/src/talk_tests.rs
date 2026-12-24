@@ -17,7 +17,7 @@ use neue_pages::ai::run::{Begin, Inbox, Run, Told};
 use neue_pages::shell::Waker;
 use neue_profile::{DataRoot, Scratch};
 
-use super::{Desktop, Here, model};
+use super::{Desktop, Here, NoTools, Queue, endpoint, model, now};
 use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
@@ -157,9 +157,10 @@ fn a_stop_gives_back_the_words_so_far_and_says_no_more() {
     let (_folder, _, mut desk) = desk();
     desk.begin(begin(connection("custom", &at))).expect("begun");
     told(&mut desk, |told| matches!(told, Told::Event(AgentEvent::Text(_))));
+    desk.talk.as_ref().expect("under way").change(|session| session.context = 900);
     assert!(desk.clear_results(1), "the run alone changes the conversation meanwhile");
     let left = desk.stop().expect("what was left");
-    assert_eq!(left.cleared_before, 1);
+    assert_eq!((left.cleared_before, left.context), (1, 0), "and how full it is is counted anew");
     assert!(!desk.clear_results(1), "and nothing does once it is over");
     assert!(left.turns.last().expect("a turn").text().starts_with("Three of"));
     assert!(desk.next().is_none() && desk.stop().is_none());
@@ -211,4 +212,73 @@ fn an_answer_that_landed_as_it_was_stopped_is_not_lost() {
     let left = desk.stop().expect("the conversation");
     assert_eq!((left.turns.len(), left.turns[1].text().as_str()), (2, "Three of them."));
     assert!(desk.next().is_none());
+}
+
+#[test]
+fn ai_is_told_who_it_is_by_what_it_keeps_of_itself_and_by_its_name_until_then() {
+    for soul in [None, Some("You are Wick, a quiet lamplighter.")] {
+        let (at, asked) = server("So.", true);
+        let (_folder, root, mut desk) = desk();
+        if let Some(soul) = soul {
+            root.create_dir("ai").expect("a folder");
+            root.write("ai/SOUL.md", soul.as_bytes()).expect("kept");
+        }
+        let mut of = begin(connection("custom", &at));
+        of.prefs.name = "Lantern".into();
+        let waker = of.waker.clone();
+        desk.begin(of).expect("begun");
+        told(&mut desk, |told| matches!(told, Told::Over { .. }));
+        assert!(waker.take(), "the window is woken for what was said");
+        let asked = asked.recv().expect("asked");
+        assert!(asked.contains("Lantern"), "{asked}");
+        assert_eq!(asked.contains("a quiet lamplighter"), soul.is_some(), "{asked}");
+    }
+}
+
+/// One thing waits, once.
+struct One(std::sync::Mutex<Vec<Queued>>);
+
+impl Inbox for One {
+    fn take(&self) -> Vec<Queued> {
+        std::mem::take(&mut *self.0.lock().expect("the queue"))
+    }
+}
+
+#[test]
+fn the_panel_s_queue_is_the_conversation_s_and_a_tool_asked_for_is_refused() {
+    use neue_ai::talk::Inbox as _;
+    let queue = Queue(Arc::new(One(vec![Queued { text: "And lamps?".into() }].into())));
+    assert_eq!(queue.take().iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["And lamps?"]);
+    assert!(queue.take().is_empty());
+    let call = neue_core::ai::chat::ToolUse {
+        id: "t".into(),
+        name: "card_info".into(),
+        input: neue_core::json::Object::default(),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let refused = neue_core::ai::agent_loop::ToolRunner::run(&mut NoTools, &call).expect("an answer");
+    assert!(refused.is_error);
+}
+
+#[test]
+fn an_address_left_empty_is_the_provider_s_own() {
+    use neue_core::ai::providers::providers;
+    let of = |provider: &str, base: &str| {
+        let own = providers::by_id(Some(provider)).expect("a provider");
+        let made = endpoint(&connection(provider, base), own).expect("an address");
+        assert_eq!(made.sends_effort, own.sends_effort, "{provider}");
+        made.base_url
+    };
+    assert_eq!(of("ollama", "  "), "http://localhost:11434/v1");
+    assert_eq!(of("ollama", "http://192.168.1.20:11434/v1"), "http://192.168.1.20:11434/v1");
+}
+
+#[test]
+fn the_day_is_the_one_it_is_here() {
+    use neue_ai::traces::Clock;
+    const DAY: i64 = 86_400_000;
+    let day = |ahead: fn(i64) -> i64| Here { ahead }.today();
+    let of = |days: i64| neue_core::prep::prep_plan::iso_of((now() + days * DAY).div_euclid(DAY));
+    assert_eq!((day(|_| DAY), day(|_| -DAY)), (of(1), of(-1)));
 }
