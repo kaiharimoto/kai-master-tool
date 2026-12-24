@@ -98,6 +98,8 @@ public final class NeueActivity extends GameActivity {
     static final int FAILED = 4;
     /** A file larger than its kind may be ({@link Rust#most}), or than this device can hold. */
     static final int TOO_LARGE = 5;
+    /** Its words where the file is under its limit and there is no memory for it ({@code src/limits.rs}). */
+    static final String NO_MEMORY = "no memory";
 
     /** What a debug build's walk provokes ({@code src/panics.rs}'s {@code Provoked}). */
     private static final int PANIC = 1;
@@ -492,7 +494,7 @@ public final class NeueActivity extends GameActivity {
         } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
         } catch (OutOfMemoryError e) {
-            Rust.answered(what, TOO_LARGE, "", "");
+            Rust.answered(what, TOO_LARGE, "", NO_MEMORY);
         }
     }
 
@@ -523,6 +525,9 @@ public final class NeueActivity extends GameActivity {
             bytes = bytes(uri, Rust.most(true));
         } catch (IOException e) {
             Rust.answered(SCAN_PICTURE, FAILED, "", "the picture could not be read");
+            return;
+        } catch (OutOfMemoryError e) {
+            Rust.answered(SCAN_PICTURE, TOO_LARGE, "", NO_MEMORY);
             return;
         }
         if (bytes == null) {
@@ -623,7 +628,7 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    /** What {@code uri} holds; null where that is more than {@code most} bytes, or than this device can hold. */
+    /** What {@code uri} holds; null where that is more than {@code most} bytes. One this device cannot hold is thrown. */
     private byte[] bytes(Uri uri, long most) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {

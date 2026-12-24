@@ -218,7 +218,7 @@ impl Asks {
         let changed = !answers.is_empty();
         for answer in answers {
             match answer {
-                Answer::Ended { ask, outcome: outcome::TOO_LARGE, .. } => self.too_large(host, ask),
+                Answer::Ended { ask, outcome: outcome::TOO_LARGE, text, .. } => self.too_large(host, ask, &text),
                 other => self.take(app, host, other),
             }
         }
@@ -226,7 +226,7 @@ impl Asks {
     }
 
     /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
-    fn too_large(&mut self, host: &mut Host, from: i32) {
+    fn too_large(&mut self, host: &mut Host, from: i32, why: &str) {
         let picture = from == what::SCAN_PICTURE;
         if picture {
             self.reading = None;
@@ -235,7 +235,7 @@ impl Asks {
             self.whose.taken(host.app.folder.as_ref());
         }
         say(ASK, &format!("{}: too large", source(from)));
-        host.app.note(limits::refused(picture));
+        host.app.note(limits::refused(picture, why));
         host.invalidate();
     }
 
