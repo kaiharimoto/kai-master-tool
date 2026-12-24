@@ -589,7 +589,7 @@ fn caller(by: &Value) -> Caller {
         return Caller {
             study: Some(study),
             agent: by["crew"].is_object().then(|| agent(&by["crew"])),
-            operator: None,
+            ..Caller::default()
         };
     }
     if let Some(own) = by["operator"].as_bool() {
