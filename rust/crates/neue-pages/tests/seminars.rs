@@ -794,6 +794,24 @@ fn the_list_shows_what_is_kept_and_a_seminar_goes_with_all_that_is_beside_it() {
 }
 
 #[test]
+fn the_seminar_recording_is_neither_deleted_nor_written_out_and_another_may_be() {
+    let desk = Desk::new(voice().into());
+    *desk.ear.lock().unwrap() = Ear::Ready;
+    let mut w = records(&desk);
+    spoken(&w, "old", 1);
+    let id = format!("s{BEGAN}");
+    with(&mut w, |s, app| s.delete(app, DECK, &id, false));
+    assert!(raw(&w).is_some() && working(&w).is_some() && its(&w).recording());
+    with(&mut w, Seminars::pause);
+    writes_out(&mut w, &id, false);
+    assert!(its(&w).listening().is_none() && raw(&w).is_some(), "its sound is still being written");
+    with(&mut w, |s, app| s.delete(app, DECK, "old", false));
+    until(&mut w, "the other gone", |w| !kept(&root(w)).keys().any(|path| path.contains("/old.")));
+    with(&mut w, Seminars::stop);
+    until(&mut w, "it kept", |w| one(&root(w), DECK).transcription.state == DONE);
+}
+
+#[test]
 fn a_duel_it_played_opens_as_a_replay_that_is_not_kept() {
     let desk = Desk::new(None);
     let mut w = window(&desk);
