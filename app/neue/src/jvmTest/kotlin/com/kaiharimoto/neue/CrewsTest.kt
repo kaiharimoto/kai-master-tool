@@ -1035,6 +1035,26 @@ class CrewsTest {
         h.ai.files.write(Schedules.PATH, Schedules.write(emptyList()))
     }
 
+    /** B452: with the connection its conversation is on gone, nobody can tell what limit it began under: it stays stopped. */
+    @Test
+    fun aTaskWhoseConversationsConnectionIsGoneStaysStopped() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-left-" + UUID.randomUUID()
+        val route = AiConnection("c-r-left", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(route), active = route.id)) }
+        var asked = 0
+        h.ai.agentBackends = { asked++; error("no model is asked") }
+        h.ai.session = AiSession(id, connection = "c-p-left", turns = listOf(ChatTurn.user("Find the tops")))
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:${route.id}")
+        h.ai.crews.restore(id)
+        val why = h.ai.crews.resume(id, "t1")
+        assertTrue(why != null && "has been removed" in why, "$why")
+        assertTrue(h.ai.crews.leftBehind(h.ai.session) != null, "its row says so")
+        assertEquals(TaskState.STOPPED, h.ai.crews.of(id).snapshot().task("t1")!!.state)
+        assertEquals(0, asked)
+        assertEquals(null, h.ai.crews.leftBehind(h.ai.session!!.copy(connection = route.id)))
+    }
+
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */
     @Test
     fun aPhoneConfirmsOnlyTheScheduleItWasShown() = runBlocking {
