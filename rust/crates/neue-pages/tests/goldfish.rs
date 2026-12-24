@@ -204,9 +204,20 @@ fn a_run_says_what_it_was_counted_over_and_every_number_opens_its_hands() {
     assert_eq!(rows(&w), usize::try_from(r.held_unknown).expect("a count").min(24));
     if r.held_unknown > 24 {
         w.click("goldfish:more");
-        assert_eq!(rows(&w), usize::try_from(r.held_unknown).expect("a count").min(48));
+        // More than are laid out at once: each is there where the page is scrolled to it.
+        let mut listed = std::collections::BTreeSet::new();
+        let most = w.hands.page.scroll("scroll:effects").expect("it scrolls").1;
+        for by in (0..most).step_by(700).chain([most]) {
+            w.hands.app.scrolls.insert("scroll:effects".into(), by as f32);
+            w.hands.lay_out();
+            let hands = w.hands.page.presses().into_iter().map(|(press, _)| press.name.clone());
+            listed.extend(hands.filter(|name| name.starts_with("goldfish:hand:")));
+        }
+        assert_eq!(listed.len(), usize::try_from(r.held_unknown).expect("a count").min(48));
     }
     // A hand is played again on the duel's page, and is not kept unless it is asked for.
+    w.hands.app.scrolls.clear();
+    w.settled();
     w.click("goldfish:pick:reached");
     let k = hands[0].index;
     w.click(&format!("goldfish:hand:{k}"));

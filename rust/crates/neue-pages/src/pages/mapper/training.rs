@@ -116,6 +116,9 @@ pub(super) fn find(app: &mut App) {
 pub(super) fn follow(app: &mut App, came: bool) -> bool {
     app.with(|t: &mut Training, app| {
         let read = t.open(app, came);
+        if came {
+            t.opened();
+        }
         t.look_once(app) || read
     })
 }
@@ -263,7 +266,8 @@ impl Sheet<'_> {
             self.words(&prefs.probe.as_ref().map_or_else(|| "Not probed yet.".to_string(), train_words::probe)),
             self.flush(self.unless("Probe again", PLAIN, PROBE, off)),
             self.label("The plan"),
-            self.words(&train_words::plan(&Training::plan(self.app))),
+            // A round maps on one thread here, however many the plan names.
+            self.words(&train_words::plan(&HardwarePlan { workers: 1, ..Training::plan(self.app) })),
             self.words("Yours, if you set it: a new probe never replaces it, and Ai never changes it."),
         ]);
         let mine = prefs.plan.as_ref();

@@ -46,7 +46,7 @@ pub const WHY: &str = "Training is the desk's alone. A phone or tablet maps in t
 /// Where the trainer's own files are laid out, beside the decks' folders (`TRAINER`).
 const TRAINER: &str = "effects/mapper/trainer";
 /// At most this often how far a mapping is is told (`POST_MS`).
-const POST: Duration = Duration::from_millis(120);
+const POST: Duration = Duration::from_millis(150);
 
 /// Where a deck's training is kept, from the app's folder.
 fn folder(deck: &str) -> String {
@@ -390,6 +390,11 @@ impl Training {
     pub(crate) fn set_python(&mut self, app: &mut App, path: &str) {
         app.update_settings(|s| s.mapper_train.python = kotlin::trim(path).to_string());
         (self.python, self.missing, self.typing) = (None, None, None);
+    }
+
+    /// The tab is opened: a Python not found the last time may be there now.
+    pub(crate) fn opened(&mut self) {
+        self.looked = false;
     }
 
     /// The tab is on show and the switch is on: a Python is looked for, once, when none was.

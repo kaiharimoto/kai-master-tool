@@ -17,7 +17,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Files) => self.files(size),
             AppRef::BuiltIn(BuiltInApp::Editor) => self.editor(size),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
-            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size.0),
+            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size),
             AppRef::BuiltIn(_) | AppRef::Made(_) => {
                 let name = self.worlds.desk.title(&app.key());
                 let pad = self.px(12.0);

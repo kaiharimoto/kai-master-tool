@@ -62,6 +62,13 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **Mended in R7.3e's search**: turned off just as a move of its came, it ended with nothing made, and that was taken to say
   there is nothing to make on this table, so turned on again it never took its turn. A test that failed in three runs of ten
   showed it.
+- **Long lists** (reviewer A): the library of effects, a run's hands and the starter table are laid out only where they are in
+  view (`pages/rows.rs`), each row measured once and kept; up to 40 rows a list is whole. What they say is counted once for the
+  files, the library, the pool and the deck (`Effects::today`, `Mappers::starters`). `tests/long_lists.rs` holds every row to
+  its place. The first layout after a reading still measures every row.
+- **Small things with it**: a folder of effects that cannot be looked into is said; a reading that died is not begun again by
+  itself; Python is looked for again as the Training tab is opened; the plan's words say one engine worker, which is what a
+  round has here, where Kotlin's has every core but one.
 - **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,
   a replay or another duel opened, and the app closing; here the search is let go of at each.
 

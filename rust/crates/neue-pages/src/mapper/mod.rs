@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
 use neue_core::duel::mapper::board_query::{self, BoardFilter, BoardPreset, Ranked};
@@ -30,9 +31,11 @@ use neue_core::duel::mapper::stress::stress_run::Report;
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite};
 use neue_core::kotlin;
 use neue_core::kotlinx::Failure;
+use neue_core::model::card::CardId;
 
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
+use crate::pages::rows::Rows;
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
 
@@ -168,6 +171,19 @@ pub struct Only {
     pub keys: Vec<String>,
 }
 
+/// The boards ranked, the order they are put in, and them in it.
+type Ordered = (Rc<Vec<Ranked>>, Order, Rc<Vec<Ranked>>);
+
+/// What [`Starters`] were read of: the files, the side, the query, the written effects, the pool, the open deck and its groups.
+pub(crate) type StartersOf = (u32, bool, BoardPreset, u32, usize, Vec<CardId>, StoredGroups);
+
+/// What the Starters tab says of a table's rows: each one's best board, and the chance of opening one over them.
+pub(crate) struct Starters {
+    pub best: Vec<Option<String>>,
+    pub odds: Option<String>,
+    pub audit: Vec<String>,
+}
+
 type Remembered<K, V> = RefCell<Option<(K, V)>>;
 /// What a ranking is of: the revision, the side, the query and the starter it is cut to.
 type Asked = (u32, bool, BoardPreset, Option<Only>);
@@ -238,6 +254,8 @@ pub struct Mappers {
     /// The line being made again: to be watched, or taught.
     opening: Option<(MapLine, Option<runs::Lesson>, Work<Opened>)>,
     reading: Option<Work<(String, Files)>>,
+    /// The last reading died: it is not begun again by itself.
+    failed: bool,
     /// Moves on with everything put in the deck's files here, and where it was as they were last asked for: what was read
     /// before the newest of it is read again.
     wrote: u32,
@@ -245,7 +263,12 @@ pub struct Mappers {
     /// Files came for the deck while a run went on, which are read once it is over.
     came: bool,
     ranked: Remembered<Asked, Rc<Vec<Ranked>>>,
-    ordered: Remembered<(*const Vec<Ranked>, Order), Rc<Vec<Ranked>>>,
+    ordered: RefCell<Option<Ordered>>,
+    starter_rows: Remembered<(u32, bool), Rc<Vec<Row>>>,
+    /// What the Starters tab says of them.
+    pub(crate) starters: Remembered<StartersOf, Rc<Starters>>,
+    /// How tall their rows are.
+    pub(crate) rows: Rows,
     shares: Remembered<(u32, bool), HashMap<BoardTraits, f64>>,
     /// What orders a run's moves, with a word on it: a network the person trained, once there is one.
     pub priors: Option<runs::Priors>,
@@ -290,11 +313,15 @@ impl Held for Mappers {
             stopping: false,
             opening: None,
             reading: None,
+            failed: false,
             wrote: 0,
             read_at: 0,
             came: false,
             ranked: RefCell::default(),
             ordered: RefCell::default(),
+            starter_rows: RefCell::default(),
+            starters: RefCell::default(),
+            rows: Rows::default(),
             shares: RefCell::default(),
             priors: None,
         }
@@ -388,7 +415,7 @@ impl Mappers {
             }
             return;
         };
-        if self.deck_id.as_deref() == Some(id) && (self.loaded || self.reading.is_some()) {
+        if self.deck_id.as_deref() == Some(id) && (self.loaded || self.failed || self.reading.is_some()) {
             return;
         }
         if self.deck_id.as_deref() != Some(id) {
@@ -416,6 +443,7 @@ impl Mappers {
 
     fn begin_reading(&mut self, app: &App, id: &str) {
         self.read_at = self.wrote;
+        self.failed = false;
         let (store, id) = (self.store.clone(), id.to_string());
         let begun = Work::begin("the Mapper's files", app.waker.clone(), move |_, tell| {
             let files = read(&store, &id);
@@ -423,7 +451,7 @@ impl Mappers {
         });
         match begun {
             Ok(work) => self.reading = Some(work),
-            Err(why) => self.said = Some(why),
+            Err(why) => (self.said, self.failed) = (Some(why), true),
         }
     }
 
@@ -438,6 +466,7 @@ impl Mappers {
         self.stress_starter = None;
         self.stressed = HashMap::new();
         self.reading = None;
+        self.failed = false;
         self.came = false;
         self.revision += 1;
     }
@@ -599,14 +628,14 @@ impl Mappers {
     /// `ordered()`: the same in the order on show.
     pub fn ordered(&self) -> Rc<Vec<Ranked>> {
         let ranked = self.ranked();
-        let key = (Rc::as_ptr(&ranked), self.order);
-        if let Some((of, ordered)) = &*self.ordered.borrow()
-            && *of == key
+        if let Some((of, order, ordered)) = &*self.ordered.borrow()
+            && Rc::ptr_eq(of, &ranked)
+            && *order == self.order
         {
             return ordered.clone();
         }
         let ordered = Rc::new(mapper_view::order(&ranked, self.order, &|e| self.share_of(e)));
-        *self.ordered.borrow_mut() = Some((key, ordered.clone()));
+        *self.ordered.borrow_mut() = Some((ranked, self.order, ordered.clone()));
         ordered
     }
 
@@ -630,8 +659,16 @@ impl Mappers {
     }
 
     /// `starterRows()`: the starter table, the ones that reach the most boards first.
-    pub fn starter_rows(&self) -> Vec<Row> {
-        rows_of(self.side())
+    pub fn starter_rows(&self) -> Rc<Vec<Row>> {
+        let of = (self.revision, self.first);
+        if let Some((was, rows)) = &*self.starter_rows.borrow()
+            && *was == of
+        {
+            return rows.clone();
+        }
+        let rows = Rc::new(rows_of(self.side()));
+        *self.starter_rows.borrow_mut() = Some((of, rows.clone()));
+        rows
     }
 
     /// `step(step)`: the board, or the starter, so many after the one chosen; the first when none is.
@@ -852,10 +889,45 @@ impl Mappers {
             changed = true;
             match came {
                 Came::Found((id, files)) => self.took_files(app, &id, files),
-                Came::Died(why) => self.said = Some(format!("The deck's boards could not be read: {why}")),
+                Came::Died(why) => {
+                    self.said = Some(format!("The deck's boards could not be read: {why}"));
+                    self.failed = true;
+                }
                 Came::Over => self.reading = None,
             }
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::Waker;
+
+    /// A reading that dies is said once, and not begun again by the next layout: the next deck, or a sync, reads.
+    #[test]
+    fn a_reading_that_dies_is_not_begun_again_by_itself() {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let app = App::new(builder, Faces::new());
+        let mut m = <Mappers as Held>::make(&app);
+        m.open(&app, Some("a"));
+        m.reading = Some(Work::begin("a death", Waker::default(), |_, _| panic!("made for this test")).expect("begun"));
+        while m.is_reading() {
+            m.take_files(&app);
+        }
+        assert!(m.said.as_ref().is_some_and(|said| said.starts_with("The deck's boards could not be read: ")));
+        m.open(&app, Some("a"));
+        assert!(!m.is_reading() && !m.loaded());
+        m.reload(&app);
+        assert!(m.is_reading());
+        m.open(&app, Some("b"));
+        assert!(m.is_reading() && m.deck_id() == Some("b"));
     }
 }

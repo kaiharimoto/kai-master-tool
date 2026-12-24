@@ -10,6 +10,7 @@ mod effects;
 mod format;
 mod mapper;
 mod prep;
+pub(crate) mod rows;
 mod settings;
 mod sheet;
 pub(crate) use settings::SyncStep;
