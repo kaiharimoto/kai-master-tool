@@ -416,7 +416,8 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
         ("tiers.write = ", &["rows/assistant.rs"]),
         ("tiers.outward = ", &["rows/assistant.rs"]),
         ("tiers.destructive = ", &["rows/assistant.rs"]),
-        ("ceiling = ", &["rows/assistant.rs"]),
+        // A local of that name is judged by, not kept.
+        (".ceiling = ", &["rows/assistant.rs"]),
         ("hands::enable }", &["rows/assistant.rs"]),
         ("hands::enable(", &[]),
     ];
