@@ -17,6 +17,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
 use neue_core::kotlin;
+use neue_core::shootout::store::shootout_paths;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
@@ -40,6 +41,8 @@ use crate::work::{Came, Work};
 
 /// The folder of the data folder's Ai keeps its files in.
 const FOLDER: &str = "ai";
+/// What a file reviewed with Ai's begins with when it is not in its folder: a rubric, kept with its trials.
+pub(super) const OUT: &str = "../";
 /// The folder there is none of: what is known of a deck, worked out as it is opened (`BRAIN`).
 const KNOWN: &str = "brain/";
 /// What a file's row begins with, then its place down the list; and what is done with the one open.
@@ -72,7 +75,7 @@ const BESIDE: f32 = 600.0;
 ///
 /// It is there and does not read.
 pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, String> {
-    let name = format!("{FOLDER}/{path}");
+    let name = place(path);
     if !root.file_path(&name).is_ok_and(|at| at.exists()) {
         return Ok(None);
     }
@@ -80,9 +83,14 @@ pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, Str
     String::from_utf8(bytes).map(Some).map_err(|_| "it does not hold words".to_string())
 }
 
+/// Where a path of Ai's folder is, from the app's: one that begins with [`OUT`] is beside Ai's folder and not in it.
+pub(super) fn place(path: &str) -> String {
+    path.strip_prefix(OUT).map_or_else(|| format!("{FOLDER}/{path}"), String::from)
+}
+
 /// A file of Ai's written, its folder made where there is none yet.
 pub(super) fn to_disk(root: &DataRoot, path: &str, text: &str) -> Result<(), String> {
-    let name = format!("{FOLDER}/{path}");
+    let name = place(path);
     if let Some((folder, _)) = name.rsplit_once('/') {
         root.create_dir(folder).map_err(|why| why.to_string())?;
     }
@@ -146,6 +154,7 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
+        _ if path.ends_with(shootout_paths::RUBRIC) => "Shootout rubric".to_string(),
         _ => path.to_string(),
     }
 }

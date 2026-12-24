@@ -89,6 +89,7 @@ fn answer(input: &Value) -> Value {
             let book = proposals::decode(maybe(input, "text"));
             json!([proposals::encode(&book).expect("it writes"), book.proposals.len()])
         }
+        "known" => json!(proposals::read_book(text(input, "text")).map(|book| book.proposals.len())),
         "paths" => {
             let mut out = vec![proposals::FOLDER.to_string()];
             out.extend(texts(input, "ids").iter().map(|id| proposals::path(id)));

@@ -127,11 +127,17 @@ fn here(app: &App) -> bool {
 
 /// When the bar next lets go of it; at once for a call just seen, which is not given its time yet.
 pub(crate) fn next(app: &App) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     app.held::<Operator>().filter(|held| held.here).map(|held| held.until.unwrap_or(i64::MIN))
 }
 
 /// Time passed. Whether the bar let go of it.
 pub(crate) fn tick(app: &mut App, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if next(app).is_none() {
         return false;
     }

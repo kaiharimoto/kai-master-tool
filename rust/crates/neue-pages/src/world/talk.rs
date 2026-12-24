@@ -3,6 +3,7 @@
 
 use neue_core::ai::chat::{AiSession, WORLD_MODES};
 use neue_core::kotlin;
+use neue_core::world::desk::avatar_status::AiNow;
 
 use super::Worlds;
 
@@ -19,6 +20,8 @@ pub struct Talk {
     pub reasoning: String,
     /// And what it is saying.
     pub streaming: String,
+    /// What its avatar says of it, wherever it is at work.
+    pub now: AiNow,
 }
 
 impl Talk {

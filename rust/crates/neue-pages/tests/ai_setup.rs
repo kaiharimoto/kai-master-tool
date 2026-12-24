@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use common::ai::{Made, called};
@@ -17,6 +18,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
+use neue_pages::tools::Host;
 use neue_store::secrets::{Seal, Secrets};
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
@@ -614,6 +616,78 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.press("Remove the key");
     assert!(s.w.says("Removed.") && s.secrets.get("video:gemini").is_none());
     assert_eq!(s.asked(), [format!("watches {KEY}"), format!("watches {KEY}")]);
+}
+
+/// A video needed a key: its box stands under the answer, with nothing else asked.
+fn needs_a_key() -> Setup {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.press("Next");
+    s.on("Ready");
+    s.press("Start chatting");
+    common::ai::show(&mut s.w, common::ai::long(2));
+    assert!(!s.w.has("ai:video:key"));
+    s.w.hands.app.with(|host: &mut Host, _| host.talk.video_key_asked.store(true, Ordering::Release));
+    s.w.settled();
+    s
+}
+
+#[test]
+fn a_video_with_no_key_asks_for_one_under_the_answer_and_goes_once_one_works() {
+    const OTHER: &str = "another-made-up-key";
+    let mut s = needs_a_key();
+    assert!(s.w.says("Watch videos with Gemini") && s.w.mentions("3. Ask again."), "{:?}", s.w.said());
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query(&format!(" {OTHER} ")));
+    s.w.settled();
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
+    s.nowhere(OTHER);
+    s.press("Show");
+    s.nowhere(OTHER);
+    s.press("Hide");
+    s.fake.has(|m| m.models = Some(Err(format!("The Gemini key was refused: {OTHER}"))));
+    s.w.click("ai:video:key");
+    s.w.key("enter");
+    s.until("Not saved: The Gemini key was refused");
+    s.nowhere(OTHER);
+    assert!(s.secrets.get("video:gemini").is_none() && s.w.has("ai:video:key"));
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.press("Save the key");
+    s.until("Gemini key saved. Ask again, and Ai will watch the video.");
+    assert!(!s.w.has("ai:video:key") && !s.w.hides());
+    assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(OTHER));
+    s.nowhere(OTHER);
+}
+
+#[test]
+fn the_box_for_a_video_s_key_is_put_away_and_comes_back_when_one_is_needed_again() {
+    let mut s = needs_a_key();
+    s.w.click("ai:video:key");
+    s.w.typed("half");
+    s.press("Not now");
+    assert!(!s.w.has("ai:video:key") && !s.w.hides());
+    s.w.hands.app.with(|host: &mut Host, _| host.talk.video_key_asked.store(true, Ordering::Release));
+    s.w.settled();
+    s.w.click("ai:video:key");
+    assert!(!s.w.mentions("\u{2022}"), "what was typed is gone with it");
+    s.w.key("escape");
+    assert!(s.w.has("ai:video:key") && !s.w.hides(), "Esc lets go of the field alone");
+}
+
+#[test]
+fn a_key_a_soft_keyboard_writes_is_a_key_still() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.w.click("ai:setup:field:2");
+    s.w.hands.dispatch(Input::Query(KEY));
+    s.w.settled();
+    assert!(s.w.hides(), "nothing of it is learned, copied or told");
+    s.nowhere(KEY);
 }
 
 #[test]

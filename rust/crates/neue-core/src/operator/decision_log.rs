@@ -309,6 +309,17 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
     Refusal { code: operator_codes::LAW, words }
 }
 
+/// `DecisionLaw.unread(source, doing)`: a record the law judges by is there and does not read: what kai decided is not known,
+/// so `doing` is kai's until it reads. Never taken for a record that holds nothing.
+#[must_use]
+pub fn unread(source: &str, doing: &str) -> Refusal {
+    let source = one_line::of(source, one_line::MAX, false);
+    let words = format!(
+        "Whether {doing} would reverse a decision of kai's is not known: {source} is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."
+    );
+    Refusal { code: operator_codes::LAW, words }
+}
+
 /// `DecisionLaw.swarm(draft, to, decisions, now)`: deciding a draft otherwise than kai's own recent word on it.
 #[must_use]
 pub fn swarm_refusal(draft: &str, to: &str, decisions: &[Decision], now: i64) -> Option<Refusal> {
@@ -470,7 +481,13 @@ pub const FILE: &str = "settings.json";
 /// `ClaudeSettings.read(text)`.
 #[must_use]
 pub fn read_changes(text: Option<&str>) -> Vec<SettingChange> {
-    text.and_then(|t| kotlinx::decode::<Doc>(t, &LENIENT).ok()).map(|d| d.changes).unwrap_or_default()
+    text.and_then(known_changes).unwrap_or_default()
+}
+
+/// `ClaudeSettings.known(text)`: none where it says nothing this version can read.
+#[must_use]
+pub fn known_changes(text: &str) -> Option<Vec<SettingChange>> {
+    kotlinx::decode::<Doc>(text, &LENIENT).ok().map(|d| d.changes)
 }
 
 /// `ClaudeSettings.write(kept, added, now)`: each older than the window let go.

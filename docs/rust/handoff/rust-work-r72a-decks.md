@@ -34,3 +34,21 @@ A card set face down shows its front in the reader, for Kotlin measures its back
 **Reviewed: R7.8a, Chessy's logic** (024b462cc, read again to 13a10ad6e). No fault found. Of 9,272 mistakes planted 8,592 were
 noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
 what came after 13a10ad6e.
+
+**In hand: R6.7c from the end of its table** (`docs/rust/handoff/rust-work-r67c.md`), `rust-work/r67c` merged in at 9751d7518.
+
+| Tools | State |
+| --- | --- |
+| `seminar_search`, `seminar_read` (`AiSeminarTools`) | answered (`tools/seminars.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin** |
+| `playbook_search`, `_read`, `_write`, `_gaps`, `course_search`, `course_open`, `replay_library` (`AiLearn`) | answered (`tools/learn.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin**. `playbook_check` waits for the effects' library and the Mapper (R7.5); Heavy Swarm's units for their campaigns, and are refused as Kotlin refuses one with none running |
+| `brain_state`, `brain_search`, `brain_read` (`AiBrainTools`), `usage_status` (`AiUsageTools`) | answered (`tools/brained.rs`, `tools/usage.rs`); **not yet held to Kotlin**. `brain_check` and `brain_measure` wait for the effects, the Mapper's page and the duels' records, the insights with them; a crew's budget for the crews (R6.7d) |
+| The study's own course tools, the rest of the brain, code, sleep, usage, crews, schedules, a word to Claude, videos | not begun |
+
+This session cannot write a fixture (no Android SDK), so the session on `rust-work/r67c` runs the writer. In `ToolsFixtureTest.kt`:
+`@Test fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }` and
+`@Test fun whatADeckIsLearnedWith() = held("learn") { play(DeckToolScenes.cards, LearnToolScenes.scenes, whole) }` and
+`@Test fun aDecksBrain() = held("brain") { play(DeckToolScenes.cards, BrainToolScenes.scenes, whole) }`; then hold all three in
+`tests/tools.rs` with `held("seminars")`, `held("learn")` and `held("brain")`. The Kotlin scenes were never compiled here.
+
+**Kept apart from Kotlin on purpose**, at critic A's word: a DuelingBook replay that a course of any deck holds out for its exam is
+never read through `course_search` or `course_open`. Kotlin asks only the courses of the deck in view (`AiLearn.heldOut`).

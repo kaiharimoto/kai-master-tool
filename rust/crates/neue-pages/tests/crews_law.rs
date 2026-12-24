@@ -17,10 +17,11 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 
 const BLOCK: &str = "ai/crews/block.rs";
 const RUNS: &str = "pages/settings/running.rs";
+const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
-/// What asks, and where it may: a press's own file. Sleep's Keep and Undo join by the brain's pane.
-const LAW: [(&str, &[&str]); 18] = [
+/// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
+const LAW: [(&str, &[&str]); 22] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -29,6 +30,10 @@ const LAW: [(&str, &[&str]); 18] = [
     ("engine.confirm(", &[RUNS]),
     ("engine.pause(", &[RUNS]),
     ("engine.delete(", &[RUNS]),
+    ("sleeps.decide(", &[SLEEP]),
+    ("sleeps.light(", &[SLEEP]),
+    ("sleeps.with_ai(", &[SLEEP]),
+    ("sleeps.deep(", &[SLEEP]),
     // Forget everything, asked on a card of its own.
     ("engine.forget(", &["ai/memory.rs"]),
     ("swarm.start(", &["ai/swarm/start.rs"]),
@@ -43,7 +48,7 @@ const LAW: [(&str, &[&str]); 18] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 11] = [
+const HOLDS: [&str; 12] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
@@ -54,6 +59,7 @@ const HOLDS: [&str; 11] = [
     "ai/swarm/start.rs",
     BLOCK,
     RUNS,
+    SLEEP,
     SWARM,
 ];
 
@@ -79,7 +85,8 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
             }
         }
         // `hears.rs` stops a conversation left and restores one come to, and decides nothing.
-        let has = ["crews::engine(", "super::engine(", "crews::swarm(", "crews::swarms(", "crews::does("];
+        let has =
+            ["crews::engine(", "super::engine(", "crews::swarm(", "crews::swarms(", "crews::does(", "crews::sleeps("];
         let own = HOLDS.contains(&name.as_str()) || name == "ai/crews/hears.rs";
         if !own && has.iter().any(|way| text.contains(way)) {
             wrong.push(format!("{name} has what runs the crews"));
@@ -94,7 +101,12 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 3] = ["neue-app/src/brains.rs", "neue-app/src/crews.rs", "neue-app/src/crews_tests.rs"];
+    const ANSWERS: [&str; 4] = [
+        "neue-app/src/brains.rs",
+        "neue-app/src/crews.rs",
+        "neue-app/src/crews_tests.rs",
+        "neue-app/src/learning_tests.rs",
+    ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut wrong = Vec::new();
     let mut met = 0;

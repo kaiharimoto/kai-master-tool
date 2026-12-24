@@ -36,7 +36,7 @@ their syntax. **Windows and the Macs have not run at all.** Expect a fault or tw
 - **FFmpeg did not start on a Linux without `libva2`.** bytedeco's build brings a copy of it and never looks there. The `.deb` asks for
   `libva2`, `libva-drm2` and `libdrm2` now, and `tools/rewrite/ffmpeg-linux.sh` installs it on a bare Ubuntu 22.04 and 24.04, starts
   FFmpeg from its folder and draws a second of video.
-- **The Kotlin `.deb` does not ask for `libpulse0`**, which its camera library needs. A desktop Ubuntu has it. On a bare 24.04 every
+- **The Kotlin `.deb` did not ask for `libpulse0`**, which its camera library needs, up to 1.3.3. The next one does. A desktop Ubuntu has it. On a bare 24.04 every
   other library is found once its Depends are in, since Java loads the copies FFmpeg brings.
 
 ## What a stranger meets
