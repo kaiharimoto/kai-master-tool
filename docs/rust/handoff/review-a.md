@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 05:40 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 06:35 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Held and sent to the lead: `05a391a8e`**, with R7.8b, R7.11 and R7.9a's pictures, over R7.13. The records and ticks are in it.
 
