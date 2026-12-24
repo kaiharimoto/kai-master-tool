@@ -86,7 +86,8 @@ jobs:
           - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg', ffmpeg: macosx-arm64 }
           - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg', ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    # The Intel Mac builds the app for an hour and more.
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash

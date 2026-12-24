@@ -1,6 +1,7 @@
 //! The conversation drawn (`AiChat.kt`'s `Transcript` and what stands in it): only the rows on show are laid out, from the one
 //! at the top of the box or, while the reader stands at the end, back from the last.
 
+use crate::effects;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -672,7 +673,7 @@ impl Talk<'_> {
 
     /// What became of an offer once it was answered; none while it waits.
     fn became(&self, offer: &FxOffer) -> Option<String> {
-        let asked = &self.ai.asked;
+        let asked = effects::asked(self.app).unwrap_or(&self.ai.asked);
         if !asked.requests.iter().any(|request| request.id == offer.id) {
             return self.ai.not_now.contains(&offer.id).then(|| "Not now: nothing was asked.".to_string());
         }
