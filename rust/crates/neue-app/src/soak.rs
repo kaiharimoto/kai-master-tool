@@ -99,7 +99,9 @@ fn draw(host: &mut Host, surface: &mut Surface) {
 #[test]
 fn a_night_of_frames_of_every_page_holds_no_more_memory_than_its_first() {
     let itself = std::env::current_exe().expect("this program");
-    let alone = std::process::Command::new(itself).args(["--exact", "soak::the_night_alone", "--ignored", "--nocapture"]).status();
+    let alone = std::process::Command::new(itself)
+        .args(["--exact", "soak::the_night_alone", "--ignored", "--nocapture"])
+        .status();
     assert!(alone.expect("it starts").success(), "a page holds more memory the longer it is drawn: it is named above");
 }
 
