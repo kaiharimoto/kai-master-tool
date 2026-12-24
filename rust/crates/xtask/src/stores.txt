@@ -52,28 +52,28 @@ ai/guides/*.notes.json | The person's marks on a guide, and private reviews | op
   core/sync/Sync.kt : .notes.json
   core/sync/SyncEngine.kt : *notes.json
   neue/sync/SyncCenter.kt : *notes.json
-ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | format | neue-core/src/ai/report/book/book_suggestions.rs :: .suggestions.json
+ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | opened | neue-pages/src/reader/suggestions.rs :: book_suggestions::path
   core/ai/report/book/BookSuggestions.kt : guides/*.suggestions.json
   core/sync/InboundPath.kt : suggestions.json
   core/sync/Sync.kt : .suggestions.json
   core/sync/SyncEngine.kt : *suggestions.json
-ai/sessions/*.json | Conversations with Ai | format | neue-core/src/ai/chat.rs :: sessions/
+ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
   neue/ai/AiFiles.kt : *.json sessions/*.json
   neue/ai/AiClaudeTurns.kt : ai/sessions/*.json
-ai/images/ | Pictures shown to Ai in a conversation | format | neue-core/src/ai/deck_learning.rs :: images
+ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
   core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md
   neue/ai/AiFiles.kt : SKILL.md
   neue/ai/MemoryDialog.kt : SKILL.md
-ai/reports/*.json | Fine Tuning's reports | format | neue-core/src/ai/report/session_report.rs :: reports/
+ai/reports/*.json | Fine Tuning's reports | opened | neue-pages/src/tools/memory.rs :: session_report::path
   core/ai/report/SessionReport.kt : reports/*.json
 ai/evidence/*.json | The proof behind each number in a guide | opened | neue-pages/src/tools/memory.rs :: ledger::
   core/ai/evidence/Ledger.kt : evidence/*.json
-ai/evals/*.json | Test scores | none
+ai/evals/*.json | Test scores | opened | neue-pages/src/ai/exams.rs :: eval::path
   core/ai/eval/Eval.kt : evals/*.json
 ai/playbooks/*.json | What Ai knows of a deck, play by play, with the same in words beside it | opened | neue-pages/src/playbooks.rs :: root.write(&file
   core/ai/playbook/Playbook.kt : */*.json
-ai/exams/ | Ai's exams on a course's author | format | neue-core/src/ai/exam/author_exam.rs :: sitting.json
+ai/exams/ | Ai's exams on a course's author | opened | neue-pages/src/ai/course/studies.rs :: author_exam::path
   core/ai/exam/AuthorExam.kt : */**.control.sitting.json */*.*.sitting.json */*.json */*.sitting.json
   core/ai/DeckLearning.kt : .sitting.json
 ai/proposals/*.json | Changes to a deck that Ai proposed | opened | neue-pages/src/tools/edits.rs :: proposals::encode
@@ -82,55 +82,55 @@ ai/predictions.json | Chances Ai gave, and how they came out | opened | neue-pag
   core/ai/predict/Predictions.kt : predictions.json
 ai/feedback.jsonl | Good, not good and not now | opened | neue-pages/src/ai/feedback.rs :: root.append
   core/ai/feedback/Feedback.kt : feedback.jsonl
-ai/traces/*.jsonl | What each run of Ai did and cost | format | neue-core/src/ai/trace/run_trace.rs :: "traces"
+ai/traces/*.jsonl | What each run of Ai did and cost | opened | neue-ai/src/traces.rs :: run_trace::file
   core/ai/trace/RunTrace.kt : *.jsonl
   neue/platform/Diagnostics.kt : @"ai/${TraceBook.FOLDER}"
-ai/brain/*/ | Sleep's marks, archive and records | format | neue-core/src/ai/brain/sleep/sleep.rs :: items.json
+ai/brain/*/ | Sleep's marks, archive and records | opened | neue-ai/src/sleep/mod.rs :: sleep::archive_path
   core/ai/brain/sleep/Sleep.kt : /archive.json /items.json /sleep/*.json
   core/sync/InboundPath.kt : archive.json items.json
   core/sync/Sync.kt : /archive.json /items.json
-ai/brain/*.checks.json | The brain's own checks | format | neue-core/src/ai/brain/brain_checks.rs :: checks.json
+ai/brain/*.checks.json | The brain's own checks | opened | neue-pages/src/tools/brain.rs :: brain_checks::path
   core/ai/brain/BrainChecks.kt : */*.checks.json
-ai/brain/*/hypotheses.json | What the app is testing of a deck's games | format | neue-core/src/ai/brain/insight/hypotheses.rs :: hypotheses.json
+ai/brain/*/hypotheses.json | What the app is testing of a deck's games | opened | neue-pages/src/tools/brains.rs :: hypotheses::path
   core/ai/brain/insight/Hypotheses.kt : brain/*/hypotheses.json
-ai/brain/*/admitted.json | Which of Ai's code this device let in | format | neue-core/src/ai/code/code_tools.rs :: admitted.json
+ai/brain/*/admitted.json | Which of Ai's code this device let in | opened | neue-pages/src/tools/code/library.rs :: code_tools::admitted_path
   core/ai/code/CodeTools.kt : brain/*/admitted.json
 ai/brain/*/playbook-series.json | The playbook tried in games | format | neue-core/src/duel/matches/series/playbook_series_record.rs :: playbook-series
   core/duel/match/series/PlaybookSeriesRecord.kt : brain/*/playbook-series.json
   neue/ai/PlaybookSeries.kt : brain/*/playbook-series.txt
-ai/code/*/ | Ai's own code, by package, and what it read | opened | neue-pages/src/pages/prep/plan.rs :: code_reading::dir
+ai/code/*/ | Ai's own code, by package, and what it read | opened | neue-pages/src/tools/code/library.rs :: code_package::version
   core/ai/code/CodePackage.kt : */manifest.json
   core/ai/code/CodeReading.kt : */*.json
-ai/courses/*/ | A course studied: its plan, pages, notes, replays and pictures | format | neue-core/src/ai/course/course.rs :: course.json
+ai/courses/*/ | A course studied: its plan, pages, notes, replays and pictures | opened | neue-pages/src/ai/course/studies.rs :: course::course_path
   core/backup/Restores.kt : /course.json
   core/ai/course/Course.kt : */course.json */notes/*.md */pages/*.md */pages/*.page.json */replay-notes/*.md */replays/*.json */replays/*.md
   neue/ai/course/CourseStudies.kt : *.jpg /wrote.json course.json
   neue/operator/OperatorHost.kt : ai/courses/*/course.json course.json
-ai/courses/pace.txt | How fast the study reads pages | none
+ai/courses/pace.txt | How fast the study reads pages | opened | neue-pages/src/study/engine.rs :: courses/pace.txt
   neue/ai/course/CourseStudies.kt : courses/pace.txt
-ai/replays/ | The person's own DuelingBook replays | format | neue-core/src/ai/course/replay_library.rs :: library.json
+ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/course/replays.rs :: replay_library::index
   core/ai/course/ReplayLibrary.kt : */*.json */*.md */library.json
-ai/seminars/*/*.json | A deck taught aloud, on one clock | format | neue-core/src/ai/seminar/seminar.rs :: "seminars"
+ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/seminars/files.rs :: seminar::FOLDER
   core/ai/seminar/Seminar.kt : */*.json
-ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | format | neue-core/src/ai/crew/crew_log.rs :: "crews"
+ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
   core/ai/crew/CrewReview.kt : */*/wrote.json
   neue/ai/crew/CrewReviews.kt : */*/outside.json
   neue/ai/crew/Crews.kt : session.json
   neue/operator/OperatorDecisions.kt : ai/crews/*/wrote.json wrote.json
   neue/operator/OperatorHost.kt : session.json
-ai/crewhistory/*/*.json | Crews that ended, for the other devices | format | neue-core/src/ai/crew/crew_history.rs :: "crewhistory"
+ai/crewhistory/*/*.json | Crews that ended, for the other devices | opened | neue-ai/src/crews/running.rs :: crew_history::path
   core/ai/crew/CrewHistory.kt : */*.json
 ai/schedules.json | Work set to start by itself | format | neue-core/src/ai/crew/schedules.rs :: schedules.json
   core/ai/crew/Schedules.kt : schedules.json
-ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | format | neue-core/src/ai/swarm/swarm_paths.rs :: campaign.json
+ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
   core/ai/swarm/SwarmPaths.kt : */gates-*/gates.jsonl /*.json /campaign.json /gates.jsonl /journal.jsonl /log.jsonl campaign.json gates.jsonl journal.jsonl log.jsonl
   neue/operator/OperatorHost.kt : ai/swarm/*/campaign.json campaign.json gates.jsonl journal.jsonl
   neue/operator/OperatorDecisions.kt : */journal.jsonl ai/swarm/*/journal.jsonl journal.jsonl
   neue/ai/swarm/SwarmScheduler.kt : /ratings.json
-ai/swarm/desk.lock | Held by the one app that runs campaigns | none
+ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
   neue/ai/swarm/SwarmCampaigns.kt : */desk.lock
-ai/run/ | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | format | neue-core/src/ai/crew/schedules.rs :: run/confirmed.json
+ai/run/ | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
   core/ai/crew/Schedules.kt : run/confirmed.json
   core/ai/crew/Routes.kt : run/routes-seen.json
   neue/remote/RemoteDesk.kt : run/start-minutes.json
@@ -159,7 +159,7 @@ duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.
   neue/world/WorldSnapshot.kt : @"duel"
   neue/backup/BackupCenter.kt : @"duel"
   neue/sync/NeueSyncLocal.kt : @"duel"
-duel/lines.txt | Lines typed lately at the table | none
+duel/lines.txt | Lines typed lately at the table | opened | neue-pages/src/pages/duel/spotlight.rs :: lines.txt
   neue/duel/Duels.kt : lines.txt
 duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/duel/duels.rs :: house_rulings::PATH
   core/duel/HouseRulings.kt : rulings.json
@@ -173,7 +173,7 @@ duel/combos/*.json | Combos recorded for a deck | opened | neue-pages/src/pages/
   neue/versions/VersionsWiring.kt : @"duel/" + ComboCodec.path(from @"duel/" + ComboCodec.path(to
 duel/coach/*.json | Replays reviewed | opened | neue-pages/src/pages/duel/reviews.rs :: review::decode
   neue/duel/Reviews.kt : *.json @"duel"
-duel/series/*.json | Two versions of a deck played against each other | format | neue-core/src/duel/matches/series/series_compare.rs :: "series"
+duel/series/*.json | Two versions of a deck played against each other | opened | neue-pages/src/mapper/series.rs :: series_compare::FOLDER
   neue/duel/Series.kt : *.json @"duel"
 duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/pages/duel/reviews.rs :: search_version::decode
   core/duel/search/SearchVersion.kt : value-*.json
@@ -224,7 +224,7 @@ custom-art/ | The person's own card pictures | opened | neue-pages/src/own_art.r
   neue/NeueHolders.kt : @"custom-art"
   neue/backup/BackupCenter.kt : @"custom-art"
   neue/sync/NeueSyncLocal.kt : @"custom-art"
-guide-art/*.zip | A guide's own covers | none
+guide-art/*.zip | A guide's own covers | opened | neue-store/src/guide_art.rs :: guide-art
   neue/ai/GuideArtwork.kt : *.zip @"guide-art" art.zip
 present/*.json, media/ | Presentations and their pictures | opened | neue-pages/src/present/files.rs :: root.write(&file
   neue/present/Presentations.kt : *.json
@@ -253,7 +253,7 @@ seminar-audio/*/ | The sound of a seminar, and one not finished | format | neue-
   core/ai/seminar/SeminarAudio.kt : .raw.wav
   neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(r.deckId
   neue/ai/AiFiles.kt : @SeminarPaths.audioDir(deckId
-lab/ | Trials of Ai's own workings | format | neue-core/src/ai/lab/lab_trial.rs :: kept.jsonl
+lab/ | Trials of Ai's own workings | opened | neue-pages/src/ai/lab/mod.rs :: LabPaths::LOG
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, and the version last seen | opened | neue-pages/src/backups.rs :: last-version.txt
@@ -266,7 +266,7 @@ sync/state.json, seen.json, place.txt | What this device last sent and took | op
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE
-lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | none
+lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | opened | neue-pages/src/lounge/host.rs :: members.json
   neue/lounge/LoungeCenter.kt : @"lounge"
   neue/lounge/LoungeHost.kt : *.json members.json
   neue/lounge/NeueLoungeAi.kt : ai-spend.json
@@ -315,7 +315,7 @@ updates/neue-master-tool-* | The installers kept to go back with, and their scri
   neue/update/NeueUpdates.kt : @Unattended.UPDATES
 updates/class-archive.json, class-archive-off | The JVM's archive of the app: nothing the Rust app has | device
   neue/platform/ClassArchiveCare.kt : @"updates" @ClassArchive.OFF_FILE class-archive.json
-operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | none
+operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | opened | neue-operator/src/inbox.rs :: AI_FILE
   core/operator/OperatorLog.kt : log.jsonl
   core/operator/OperatorInbox.kt : channel.json inbox.jsonl readers.json
   core/operator/OperatorLock.kt : delivered.json

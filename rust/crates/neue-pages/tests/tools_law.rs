@@ -41,10 +41,6 @@ const NOT_YET: &[&str] = &[
     "agent_cancel",
     "profile_propose",
     "schedule_run",
-    "code_propose",
-    "code_run",
-    "code_admit",
-    "code_apply",
     "tell_claude",
 ];
 

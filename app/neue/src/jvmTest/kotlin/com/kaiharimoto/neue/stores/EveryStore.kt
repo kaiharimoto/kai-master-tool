@@ -92,6 +92,7 @@ import com.kaiharimoto.mastertool.core.shootout.store.ShootoutLog
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPriors
 import com.kaiharimoto.mastertool.core.shootout.teach.JudgeAblation
 import com.kaiharimoto.mastertool.core.site.SiteState
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.core.world.World
@@ -118,6 +119,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Base64
 import java.util.Properties
 
@@ -160,8 +163,8 @@ internal object EveryStore {
         }
 
         /** A document of [of], every field of it filled, read and written by the serializer the app keeps it with. */
-        fun <T> doc(path: String, of: KSerializer<T>, json: Json = plain, kind: String = "type", named: Map<String, JsonElement> = emptyMap(), line: Boolean = false) {
-            val made = Samples(named, kind).of(of.descriptor)
+        fun <T> doc(path: String, of: KSerializer<T>, json: Json = plain, kind: String = "type", named: Map<String, JsonElement> = emptyMap(), line: Boolean = false, given: JsonElement? = null) {
+            val made = given ?: Samples(named, kind).of(of.descriptor)
             val stored = runCatching { json.encodeToJsonElement(of, json.decodeFromJsonElement(of, made)) }
                 .getOrElse {
                     wrong += "$path: ${it.message?.take(300)}"
@@ -198,6 +201,16 @@ internal object EveryStore {
         side = List(3) { CardId(CARD + 30 + it) },
     )
 
+    /** Two seconds that are not silence, at 16 kHz. */
+    private fun sound(): ByteArray {
+        val samples = ShortArray(32_000) { if (it / 40 % 2 == 0) 8_000 else -8_000 }
+        val out = ByteBuffer.allocate(44 + samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        out.put("RIFF".toByteArray()).putInt(36 + samples.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+        out.putInt(16_000).putInt(32_000).putShort(2).putShort(16).put("data".toByteArray()).putInt(samples.size * 2)
+        samples.forEach(out::putShort)
+        return out.array()
+    }
+
     private fun game(id: String, seed: Long): DuelGame {
         val d = deck()
         val seat = { name: String -> SeatSetup(name, d.main.map { it.value }, d.extra.map { it.value }, DECK, "Example Lanterns") }
@@ -211,6 +224,7 @@ internal object EveryStore {
             database(root, later)
             by["kai_master_tool.db"] = "DeckRepository, and the core's serializers for its documents"
             words()
+            UnderWay.write { path, text -> put(path, text, "the core's own codec") }
             ai()
             duel()
             pages()
@@ -269,16 +283,20 @@ internal object EveryStore {
         put("ai/skills/made-up/SKILL.md", "---\nname: made-up\ndescription: A made-up skill\n---\nMade-up words.\n", hand)
         put("ai/images/made-up/one.png", picture, hand)
         put("ai/playbooks/$DECK.md", "# Made-up plays\n", hand)
-        put("ai/courses/pace.txt", "1.5", hand)
+        put("ai/courses/pace.txt", "20808 3", hand)
         put("ai/courses/made-up/pages/one.md", "A made-up page.\n", hand)
         put("ai/courses/made-up/notes/one.md", "Made-up notes.\n", hand)
-        put("ai/replays/made-up.md", "A made-up replay.\n", hand)
+        // Two the person added: one of them is taken out again.
+        for (n in 1..2) {
+            put("ai/replays/100-$n.json", """{"player1":{"username":"Reed"},"player2":{"username":"Rowan"},"plays":[{"play":"End turn","username":"Reed"}]}""", hand)
+            put("ai/replays/100-$n.md", "A made-up replay.\n", hand)
+        }
         put("ai/swarm/desk.lock", "", hand)
         put("ai/remote/mail-seq.txt", "3", hand)
         put("ai/cache/made-up.txt", "A made-up page.\n", hand)
         put("cli-run/made-up.txt", "made up", hand)
         put("browser/made-up.txt", "made up", hand)
-        put("duel/lines.txt", "draw\ns h2 m3\n", hand)
+        put("duel/lines.txt", "0\tdraw\n0\ts h2 m3", hand)
         put("duel/net/seat-made-up.txt", "a-made-up-seat", hand)
         put("effects/$CARD.js", "// A made-up effect.\n", hand)
         put("fxcache/made-up.txt", "made up", hand)
@@ -289,7 +307,7 @@ internal object EveryStore {
         put("present/media/made-up.png", picture, hand)
         put("present/made-up/takes/one/audio.wav", ByteArray(44), hand)
         put("world/made-up/files/one.js", "print('made up')\n", hand)
-        put("seminar-audio/$DECK/one.wav", ByteArray(44), hand)
+        put("seminar-audio/$DECK/one.wav", sound(), hand)
         put("backups/last-version.txt", "1.3.3", hand)
         put("backups/unread/neue.webs-1.json", "{\"webs\":", hand)
         put("sync/place.txt", "folder:/made/up", hand)
@@ -335,12 +353,20 @@ internal object EveryStore {
         doc("ai/code/$DECK/readings/made-up.json", CodeReading.serializer())
         doc("ai/courses/made-up/course.json", Course.serializer(), named = id)
         doc("ai/courses/made-up/pages/one.page.json", PageSnapshot.serializer())
-        doc("ai/replays/library.json", ListSerializer(ReplayLibrary.Added.serializer()))
-        doc("ai/seminars/$DECK/one.json", Seminar.serializer(), named = mapOf("id" to s("one")))
+        val added = List(2) { ReplayLibrary.Added("100-${it + 1}", "https://www.duelingbook.com/replay?id=100-${it + 1}", "Reed vs Rowan", 1, AT, "A made-up note") }
+        doc("ai/replays/library.json", ListSerializer(ReplayLibrary.Added.serializer()), given = plain.encodeToJsonElement(ListSerializer(ReplayLibrary.Added.serializer()), added))
+        doc("ai/seminars/$DECK/one.json", Seminar.serializer(), named = mapOf("id" to s("one"), "upToMs" to JsonPrimitive(0), "soundFrom" to JsonPrimitive(0)))
         doc("ai/crews/made-up/log-$AT.jsonl", CrewEntry.serializer(), line = true)
-        doc("ai/crews/made-up/wrote.json", ListSerializer(CrewWrite.serializer()))
+        doc("ai/crews/made-up/wrote.json", ListSerializer(CrewWrite.serializer()), named = mapOf("state" to s(CrewWrite.PENDING)))
         doc("ai/crewhistory/made-up/one.json", CrewHistory.serializer())
-        doc("ai/schedules.json", ListSerializer(Schedule.serializer()))
+        // One the app may have written: what is no choice of its is read as the strictest there is.
+        doc(
+            "ai/schedules.json", ListSerializer(Schedule.serializer()),
+            named = mapOf(
+                "write" to s("ask"), "outward" to s("off"), "destructive" to s("ask"), "writeEffects" to s("ask"), "asks" to s("wait"),
+                "kind" to s("clock"), "minutes" to JsonPrimitive(60), "planPercent" to JsonPrimitive(0), "dollars" to JsonPrimitive(0.0), "everyMinutes" to JsonPrimitive(120),
+            ),
+        )
         put("ai/run/confirmed.json", """{"made-up":"up"}""", "the core's serializer")
         put("ai/run/routes-seen.json", """{"made-up":{"scout":"up"}}""", "the core's serializer")
         doc("ai/swarm/made-up/campaign.json", Campaign.serializer(), named = id)
@@ -363,7 +389,7 @@ internal object EveryStore {
         record("duel/current.json", game("duel-now", 7), "", 0L)
         record("duel/replays/duel-one.json", game("duel-one", 8), "A made-up replay", AT)
         doc("duel/rulings.json", HouseRulingBook.serializer())
-        doc("duel/records/duel-one.json", DuelResult.serializer(), named = mapOf("id" to s("duel-one")))
+        doc("duel/records/duel-one.json", DuelResult.serializer(), named = mapOf("id" to s("duel-one"), "winner" to JsonPrimitive(0)))
         doc("duel/combos/$DECK.json", ComboBook.serializer(), moves, "t")
         doc("duel/coach/duel-one.json", ReviewBook.serializer(), moves, "t", mapOf("replay" to s("duel-one")))
         doc("duel/series/one.json", SeriesRun.serializer(), moves, "t", mapOf("id" to s("one")))
@@ -399,6 +425,9 @@ internal object EveryStore {
         doc("shootout/$DECK/alone.priors.json", ShootoutPriors.serializer())
         doc("shootout/$DECK/alone.ablation.json", JudgeAblation.Log.serializer())
         doc("deckversions/$DECK/one.json", DeckVersion.serializer(), named = mapOf("print" to s("one")))
+        // An older list of the other deck, to be put back.
+        val older = DeckVersion("example-kites", "older", "Example Kites", AT, main = List(40) { CARD + 10 + it / 3 }, extra = listOf(CARD + 25), side = listOf(CARD + 31), label = "Made up")
+        doc("deckversions/example-kites/older.json", DeckVersion.serializer(), given = plain.encodeToJsonElement(DeckVersion.serializer(), older))
         doc("present/made-up.json", Presentation.serializer(), named = mapOf("Presentation.id" to s("made-up")))
         doc("present/made-up/takes/one/take.json", Take.serializer(), named = mapOf("Take.id" to s("one"), "Take.presentationId" to s("made-up")))
         doc("world/made-up/world.json", World.serializer(), named = mapOf("World.id" to s("made-up")))
@@ -410,14 +439,16 @@ internal object EveryStore {
         CompanionFile(File(root, "companion/match.json")).write(match)
         by["companion/match.json"] = "CompanionFile"
         doc("lounge/ai-spend.json", AiSpend.serializer())
-        doc("lounge/decks/made-up/one.json", LoungeDecks.Kept.serializer())
-        put("lounge/members.json", """[{"id":"made-up","nick":"Made up","token":"not-a-token"${if (later) ",\"$UNKNOWN\":\"kept\"" else ""}}]""", "by hand, in the app's own shape")
-        doc("site/site.json", SiteState.serializer())
+        // A friend who may come back by the token their browser kept, of which the file has the hash alone.
+        doc("lounge/decks/friend1/one.json", LoungeDecks.Kept.serializer(), named = mapOf("id" to s("one"), "text" to s("#main\n$CARD\n#extra\n!side\n")))
+        put("lounge/members.json", """[{"id":"friend1","nick":"Made up","token":"${Sha256.hex("not-a-token".encodeToByteArray())}"${if (later) ",\"$UNKNOWN\":\"kept\"" else ""}}]""", "by hand, in the app's own shape")
+        // A repository as a person writes one, so that it can be put up again (a stand-in answers for GitHub).
+        doc("site/site.json", SiteState.serializer(), named = mapOf("repo" to s("rowan/reeds"), "branch" to s("main"), "address" to s("reeds.example")))
     }
 
     private fun Writer.device() {
         doc("sync/state.json", SyncState.serializer())
-        put("sync/seen.json", """{"made-up":"up"}""", "by hand, in the app's own shape")
+        put("sync/seen.json", """{"made-up":{"hash":"made-up","at":1797800000000,"size":-1,"modified":-1}}""", "by hand, in the app's own shape")
         doc("banlists/tcg.json", BanlistDoc.serializer())
         doc("banlists/regions.json", RegionDoc.serializer())
         doc("field/latest.json", FieldSnapshot.serializer())

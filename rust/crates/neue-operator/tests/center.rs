@@ -643,6 +643,44 @@ fn an_inbox_that_has_grown_keeps_its_last_five_hundred() {
     );
 }
 
+/// The round trip of every store (`docs/release/DATA.md`): what the Kotlin app and its Ai had to say to Claude at the desk
+/// (`UnderWay.kt`). What was read there stays read, what was not is unread here, the next message is numbered after them, and the log
+/// of the calls goes on. `tools/rewrite/stores.sh` runs it on the folder the app just left.
+#[test]
+fn what_kotlin_left_to_be_read_is_read_here() {
+    let Ok(back) = std::env::var("NEUE_STORES_BACK") else { return };
+    for back in [back.clone(), back + "-plain"] {
+        let theirs = PathBuf::from(&back).join("operator");
+        let place = Place::new();
+        for file in std::fs::read_dir(&theirs).expect("its folder").map(|f| f.expect("a file")) {
+            place.write(&format!("operator/{}", file.file_name().display()), "");
+            std::fs::copy(file.path(), place.data().join("operator").join(file.file_name())).expect("copied");
+        }
+        let read_before = place.read("operator/delivered.json").expect("what was read");
+        let (center, _) = place.open();
+        let tools = Tools::new(Arc::clone(&center) as Arc<dyn Desk>, Arc::default());
+        let came = ask(&tools, names::INBOX, "{}").content;
+        for words in ["A made-up notice.", "The first is done.", "The second is done."] {
+            assert!(came.contains(words), "{words}: {came}");
+        }
+        let read = place.read("operator/delivered.json").expect("kept");
+        let one = |text: &str| text.trim_matches(['{', '}']).split(',').map(str::to_string).collect::<Vec<_>>();
+        assert!(one(&read).contains(&one(&read_before)[0]) && read.contains("\"3@"), "{read_before} then {read}");
+        center.tell("notice", "One more.", &[]);
+        assert_eq!(center.inbox().expect("one").last(), 4, "numbered on from Kotlin's");
+        center.called(OperatorCall::new(now(), "here", "127.0.0.1", "ping"));
+        drop(tools);
+        center.close();
+        for name in ["log.jsonl", "inbox.jsonl", "channel.json", "delivered.json"] {
+            std::fs::copy(place.data().join("operator").join(name), theirs.join(name)).expect("copied back");
+        }
+        let changed = "operator/log.jsonl\t/9999\noperator/inbox.jsonl\t/9999\noperator/delivered.json\t/9999\n";
+        let list = format!("{back}.changed.tsv");
+        let had = std::fs::read_to_string(&list).expect("what the app changed");
+        std::fs::write(list, had + changed).expect("written");
+    }
+}
+
 // ---- the tunnel --------------------------------------------------------------------------------------------------------
 
 /// What a program in `cloudflared`'s place is told by, one for each that was started, and how many were stopped.
