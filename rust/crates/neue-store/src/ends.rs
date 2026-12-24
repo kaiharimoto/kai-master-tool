@@ -117,11 +117,12 @@ fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
 
 /// What Kotlin agreed with its place before the switch, and what was agreed after it, with a library set aside in between.
 const KEPT_AGREED: [(&str, &[u8]); 2] = [("sync/place.txt", b"folder:kept"), ("sync/state.json", b"{\"kept\":1}")];
-const SINCE: [(&str, &[u8]); 4] = [
+const SINCE: [(&str, &[u8]); 5] = [
     ("sync/aside.txt", b"made-up"),
     ("sync/library.txt", b"mark"),
     ("sync/place.txt", b"folder:since"),
     ("sync/state.json", b"{\"since\":1}"),
+    ("sync/taken.jsonl", b"{\"device\":\"mark\"}\n"),
 ];
 
 /// What a person has: all but `backups`.
@@ -259,4 +260,26 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
             assert!(!start::is_asked(&root), "{at}: asked for still");
         });
     }
+}
+
+/// A Heavy Swarm campaign that ran when the copy was kept and has ended since: put back, it waits for the person's Go on.
+#[test]
+fn a_campaign_that_ended_since_is_put_back_paused() {
+    use neue_core::ai::swarm::campaign_log::{self, kinds};
+    let dir = tempfile::tempdir().expect("a folder");
+    let (folder, log) = (dir.path(), "ai/swarm/c1/log.jsonl");
+    let line = |n: i32, kind: &str| format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
+    home(folder);
+    // The last line cut off, as a crash leaves it.
+    put(folder, log, format!("{}{}", line(1, kinds::MADE), line(2, kinds::CYCLE_BEGAN).trim_end()).as_bytes());
+    let root = DataRoot::open_taken_at(folder).expect("the folder");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    put(folder, log, format!("{}{}{}", line(1, kinds::MADE), line(2, kinds::CYCLE_BEGAN), line(3, "over")).as_bytes());
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+    let text = fs::read_to_string(folder.join(log)).expect("the log");
+    let said: Vec<_> = campaign_log::read(Some(&text)).into_iter().map(|entry| (entry.n, entry.kind)).collect();
+    let expected = [(1, kinds::MADE), (2, kinds::CYCLE_BEGAN), (3, kinds::PAUSED)];
+    assert_eq!(said, expected.map(|(n, kind)| (n, kind.to_string())), "{text}");
 }

@@ -15,6 +15,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use neue_core::ai::swarm::campaign_log::{self, kinds};
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use rusqlite::Connection;
@@ -37,11 +39,13 @@ pub(crate) const SUMS: &str = "sums.txt";
 /// What [`put_back`] took the place of, inside the data folder.
 const REPLACED: &str = "backups/replaced";
 
-/// What this device and its place last agreed (`SyncMemory.kt`, `neue_pages::sync`), the place last. It holds for the one library it
+/// What this device and its place last agreed (`SyncMemory.kt`, `neue_pages::sync`), with what a sync that was cut off took, the
+/// place last. It holds for the one library it
 /// was agreed with: beside an older one, every deck that lacks would be taken for deleted here, and deleted on every other device. So
 /// it goes back whole with its library or is taken out, and until the last of it is there the place is met afresh, which
 /// deletes nothing.
-const AGREED: [&str; 4] = ["sync/state.json", "sync/aside.txt", "sync/library.txt", "sync/place.txt"];
+const AGREED: [&str; 5] =
+    ["sync/taken.jsonl", "sync/state.json", "sync/aside.txt", "sync/library.txt", "sync/place.txt"];
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
 /// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only.
@@ -500,6 +504,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     let aside = if stood.is_empty() { None } else { Some(set_aside(folder, &stood)?) };
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new)
+        .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
         .and_then(|()| settled(new.iter().map(|(_, new)| new)).map_err(|error| refused(folder, folder, &error)));
     let clear = || {
         for (_, new) in &new {
@@ -544,6 +549,27 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     settled(put.iter()).map_err(|error| Stops::Midway(error.to_string()))?;
     let since = files_in(folder)?.iter().filter(|file| files.binary_search(file).is_err()).count();
     Ok(Back { put: puts.len(), aside, since })
+}
+
+/// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
+/// pauseRestored`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
+fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
+    let name = to.strip_prefix(folder).unwrap_or(to).to_string_lossy().replace('\\', "/");
+    if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
+        return Ok(());
+    }
+    let said = |error: io::Error| refused(folder, to, &error);
+    let mut text = String::from_utf8_lossy(&fs::read(new).map_err(said)?).into_owned();
+    let n = campaign_log::next(&campaign_log::read(Some(&text)));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
+    let why = "put back from before this Neue: press Go on to run it again";
+    let line = format!(r#"{{"n":{n},"at":{now},"kind":"{}","why":"{why}"}}"#, kinds::PAUSED);
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    fs::write(new, text + &line + "\n").map_err(said)?;
+    moment();
+    Ok(())
 }
 
 /// The files `stood` of `folder` copied under [`REPLACED`], on the disk: where.
