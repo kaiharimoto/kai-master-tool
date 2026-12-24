@@ -92,3 +92,8 @@ Android passed. Windows installed the Kotlin app, and the trial did not find it 
 Windows Installer, reads all three lists, and prints what it finds when it fails. On Linux the budget for a slow computer passed, and
 the Kotlin package would not go on Ubuntu 22.04 (it asks for `libasound2t64`): the Rust one is tried alone there, and the switch on
 24.04 in a container. Neither mend has been run. The two Macs had not ended when this was written: read them.
+
+**To join when this branch and `rust-work/r67b-apps` meet**, in `neue-pages/src/sync/centre.rs` (Kotlin's `SyncCenter.kt`): where a sync has
+ended well (`synced`, the `Some(Ok(report))` arm, after the note of what waits), `remote::synced(app)`; in `follow`, while `prefs.auto` is on,
+`remote::owes_a_sync(app)` offers `Request::Save`; and the ten seconds of an open guide (`READING_MS`) hold for the remote's open page too,
+by the `is_open` that branch adds.
