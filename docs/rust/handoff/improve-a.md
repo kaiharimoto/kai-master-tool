@@ -53,7 +53,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.12, R7.7b and R7.7d: **yes**, at `72f6ce462`, in the lead's base `39a44602d`; the record is in `R7.md`.
 - R7.3f, Ai against Ai (`rust-work/r78a`): **yes**, at `365228975`. The whole workspace's tests last ran at `784629d20`; after it, the tests of what changed, and clippy.
 - `hunt/ai`'s site mends: **yes**, at `99949e40a`. `hunt/platform`'s list of what the memory guard waits for: **yes**, at `e94f53243`.
-- The panel's run with its tools (`rust-work/r78a`, `e1e57594d`): read, no musts; its tests and 22 planted mistakes are next. After it `rust-work/r710a-sync`'s mend of B703, drawing slow since the foil.
+- The panel's run with its tools (`rust-work/r78a`, `e1e57594d`): **not yet**, for tests alone. It reads right; 6 of 22 planted mistakes were caught, and `told.rs` is held by almost nothing. Read only what changes after it. Then `rust-work/r710a-sync`'s mend of B703, drawing slow since the foil.
 - This session's own after those: the time `key_scrub` takes on a line of dashes and on one of backslashes (`flag` tries five names at up to 41 places).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
@@ -65,7 +65,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 
 **Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes. `:neue`'s desktop build needs no Android SDK: `./gradlew -Pmastertool.android=true -Pmastertool.web=false :neue:jvmTest`.
 
-**The crews’ learning** (`rust-work/r64b-studying`, `461a54242`): read beside Kotlin, no musts, three points sent; its tests and 20 planted mistakes run after r78a’s.
+**The crews’ learning** (`rust-work/r64b-studying`, `7ea6e0ae8`): read beside Kotlin, no musts, three points mended; its tests and 22 planted mistakes run now. Its record goes in `R6.md`.
 
 **R7.8g, in hand** (every button that begins a conversation of its own kind; the list is its row in `REMAINING.md`). Done, needing no run: a proposal's Apply (`ai/proposed.rs`), a
 drill's position on the Duel page (`pages/prep/drills.rs`), "What can you do?" in the palette. Critic A passed these at `ea9d563d9`. The rest waits for r78a's run. Two differences: a proposal decided elsewhere
