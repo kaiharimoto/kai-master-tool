@@ -89,29 +89,61 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         return Ok(Began::AsEver);
     }
     is_there(root)?;
+    let asking = said(root, ASKED);
+    let mut asked = asking.lines();
+    if let Some(place) = asked.next()
+        && ours(root)
+    {
+        let database = root.file_path(DATABASE).map_err(refused)?;
+        let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
+        let tried = asked.count();
+        let done = adopt::put_back_held(folder, place);
+        if let Err(why @ Stops::Midway(_)) = &done
+            && tried + 1 < TRIES
+        {
+            root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+            moment();
+            return Err(why.clone());
+        }
+        root.remove_file(ASKED).map_err(refused)?;
+        moment();
+        return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
+    }
+    keep(root, version)
+}
+
+/// Whether the last to open the folder was this app, in any of its versions.
+fn ours(root: &DataRoot) -> bool {
+    said(root, TAKEN_BY).lines().any(|one| one == said(root, LAST))
+}
+
+/// The library of `root`, which is held, came back while `version` is open: one the Kotlin app left is kept before it is opened, as at
+/// a start, and this app is the last to have opened it. A way back that was asked for stays the next start's: this one goes on with
+/// what is in its memory.
+///
+/// # Errors
+///
+/// As [`begin`]'s.
+pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
+    if !root.taken() {
+        return Ok(());
+    }
+    is_there(root)?;
+    if let Began::Kept(_) = keep(root, version)? {
+        root.write(LAST, version.as_bytes()).map_err(refused)?;
+        moment();
+    }
+    Ok(())
+}
+
+/// What a start does but for a way back.
+fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     let database = root.file_path(DATABASE).map_err(refused)?;
     let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
-
     let last = said(root, LAST);
     let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
     let ours = by.contains(&last);
-    let asking = said(root, ASKED);
-    let mut asked = asking.lines();
-    if let Some(place) = asked.next() {
-        if ours {
-            let tried = asked.count();
-            let done = adopt::put_back_held(folder, place);
-            if let Err(why @ Stops::Midway(_)) = &done
-                && tried + 1 < TRIES
-            {
-                root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
-                moment();
-                return Err(why.clone());
-            }
-            root.remove_file(ASKED).map_err(refused)?;
-            moment();
-            return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
-        }
+    if !ours && is_asked(root) {
         // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
         root.remove_file(ASKED).map_err(refused)?;
         moment();

@@ -1406,7 +1406,9 @@ fn an_address_is_typed_with_its_strokes() {
 
 #[test]
 fn a_folder_is_chosen_from_its_settings_and_let_go_of() {
-    let folder = tempfile::tempdir().expect("a folder");
+    // As long as a person's own may be, and as a Mac's scratch folders are: Change stands beside it all the same.
+    let long = format!("{}-", "a synced folder ".repeat(6));
+    let folder = tempfile::Builder::new().prefix(&long).tempdir().expect("a folder");
     let mut desk = Device::new("Desk", &Made::default());
     desk.settings();
     assert!(!desk.window.has("settings:sync:now"), "nothing more is asked while it is off");

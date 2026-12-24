@@ -472,9 +472,17 @@ fn data_that_cannot_be_kept_is_left_as_it_was_and_why_is_said() {
 #[ignore = "the_disk_is_full runs it as a process of its own"]
 fn on_a_full_disk() {
     let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
-    let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
-    assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
-    assert!(!folder.join("backups").exists() || fs::read_dir(folder.join("backups")).expect("listed").next().is_none());
+    if cfg!(target_os = "macos") {
+        // A Mac's own disk keeps one file twice in the room of one, so a copy is made though there is no room for another: whole,
+        // and read back as any is.
+        let kept = adopt::keep(&folder, "1.3.0", NOW).expect("it needs no room");
+        assert_eq!(name_in(&kept.copy.held), "Made up");
+    } else {
+        let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
+        assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
+        let backups = folder.join("backups");
+        assert!(!backups.exists() || fs::read_dir(backups).expect("listed").next().is_none());
+    }
 
     // A save of the preview's own: the file that was there stays whole.
     let own = tempfile::tempdir().expect("a scratch folder");
@@ -882,4 +890,19 @@ fn an_app_s_file_and_a_pool_saved_at_no_time_are_not_lost() {
     library.execute(card, []).expect("a card");
     drop(library);
     assert_eq!(check::check_copy(dir.path()).expect("run").lost, Vec::<String>::new());
+}
+
+/// A library that comes back while the app is open is kept once if the Kotlin app was the last to use it, and is not kept again.
+#[test]
+fn a_library_that_comes_back_is_kept_where_the_kotlin_app_was_last() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    root.create_dir("backups").expect("made");
+    root.write("backups/last-version.txt", b"1.3.3").expect("written");
+    for _ in 0..2 {
+        start::came_back(&root, "2.0.0").expect("kept");
+        assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
+        assert_eq!(root.read("backups/last-version.txt").expect("read"), b"2.0.0");
+    }
 }

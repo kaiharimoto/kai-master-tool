@@ -362,3 +362,39 @@ fn a_database_that_comes_back_after_the_app_made_an_empty_one_is_kept_too() {
         assert!(matches!(start::begin(&root, "2.0.1"), Ok(Began::AsEver)), "{last}: once");
     }
 }
+
+/// The drive went in the middle of a write: the library stands all the same, and what the write had done is undone as it is opened.
+/// One that is not whole, or not there, does not stand.
+#[test]
+fn a_library_a_write_was_cut_off_in_stands_and_is_opened_as_it_was() {
+    let (there, back) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = home(there.path(), "1.3.3", 0);
+    let print = neue_store::print(&root).expect("there");
+    let library = Connection::open(there.path().join(check::DATABASE)).unwrap();
+    // More than its memory holds, so that a part is in the file already.
+    library
+        .execute_batch(
+            "PRAGMA cache_size = 5; BEGIN; UPDATE deckEntity SET name = 'Half'; CREATE TABLE half (a);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+             INSERT INTO half SELECT zeroblob(9000) FROM n;",
+        )
+        .unwrap();
+    let to = DataRoot::open_taken_at(back.path()).unwrap();
+    assert!(!neue_store::stands(&to) && neue_store::again(&to).is_none());
+    assert_eq!(fs::read_dir(back.path()).unwrap().count(), 0, "nothing is made there");
+    for name in [check::DATABASE.to_string(), format!("{}-journal", check::DATABASE)] {
+        fs::copy(there.path().join(&name), back.path().join(&name)).expect("cut off");
+    }
+    assert!(neue_store::stands(&to));
+    assert_ne!(neue_store::print(&to), Some(print), "a part of it is in the file");
+    let library = neue_store::again(&to).expect("opened");
+    assert_eq!(decks::all(&library).unwrap()[0].entry.name, "First");
+    assert_eq!(neue_store::print(&to), Some(print));
+    drop(library);
+    let file = back.path().join(check::DATABASE);
+    let whole = fs::read(&file).unwrap();
+    for part in [0, 50, whole.len() / 2, whole.len() - 1] {
+        fs::write(&file, &whole[..part]).unwrap();
+        assert!(!neue_store::stands(&to), "{part} bytes of it are down");
+    }
+}

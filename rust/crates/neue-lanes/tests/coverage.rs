@@ -2508,8 +2508,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),
+    ("store/lib.rs", "stands", "neue-store's tests of a library that is not down yet, or was cut off in a write"),
     ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
-    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
