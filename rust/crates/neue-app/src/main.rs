@@ -389,6 +389,7 @@ impl App {
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
+        // First: a room's duel kept as it shuts is owed like the rest.
         neue_pages::lounge::center::shut(&mut self.host.app);
         self.host.closing();
         if let Some(operator) = &self.operator {
@@ -976,7 +977,7 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "self.host.set_focused(focused);",
+            "                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
@@ -1017,8 +1018,9 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.contains("        self.host.closing();\n"), "{closing}");
-        assert!(closing.contains("operator.close();"));
+        let (first, rest) = closing.split_once("self.host.closing();").expect("what is owed is kept");
+        assert!(first.contains("center::shut(&mut self.host.app);") && first.lines().count() == 3, "{closing}");
+        assert!(rest.contains("operator.close();"), "{closing}");
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"

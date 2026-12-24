@@ -12,9 +12,28 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "reader/recovered",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideRecoveryDialog.kt",
+        &[
+            "var selected by remember(deckId) { mutableStateOf(copies.firstOrNull()) }",
+            "val path = selected?.takeIf { it in copies } ?: copies.firstOrNull()",
+            "\"Recovered copies\", onDismiss = close,",
+            "description = \"These originals are read-only. Copy the words you need, then use Edit in the guide.\",",
+            "Action(\"Copy source\", { Platform.copy(text); feedback = \"Source copied.\" })",
+            "val name = \"recovered-\" + path.substringAfterLast('/')",
+            "val label = if (\".notes.json/\" in file) \"Notes\" else \"Guide\"",
+            "path == null -> Words(\"No recovered copies for this deck.\")",
+            "text == null -> Words(\"This copy is unavailable. Close this window and sync again.\")",
+            "val pages = remember(text) { text.chunked(3000).ifEmpty { listOf(\"\") } }",
+            "Action(\"Previous\", { page-- }, Modifier.flushStart(), enabled = page > 0)",
+            "Action(\"Copy page\", { Platform.copy(pages[page]); feedback = \"Page copied.\" })",
+        ],
+    ),
+    (
         "reader/{page,chrome,item,card,tools}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/BookReader.kt",
         &[
+            "GuideSync(h, deckId, { more = false; reviewCopies() })",
             "fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @Suppress(\"UNUSED_PARAMETER\") margin: BookMargin = BookMargin.None) {",
             "\"light\" -> NuLook.LIGHT",
             "\"dark\" -> NuLook.DARK",
@@ -1219,6 +1238,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_store::guide_art, reader/home",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideArtwork.kt",
         &[
+            "fun exportSynced(id: String): ByteArray = export(id).also { validatePack(archive(id), it) }",
             "require(ID.matches(id)) { \"Choose an imported art pack.\" }",
             "require(!Files.isSymbolicLink(root)) { \"The artwork folder must be local.\" }",
             "return POSTERS.firstNotNullOfOrNull { images[it] } ?: error(\"This art pack has no still cover.\")",
