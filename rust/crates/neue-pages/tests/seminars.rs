@@ -998,7 +998,10 @@ fn a_deck_that_came_back_is_taught_and_nothing_of_it_is_lost() {
         library::delete(&mut w.hands.app, DECK).expect("deleted");
         assert!(!its(&w).recording());
         if undone {
-            w.hands.app.builder.undo();
+            // The note's own Undo, as the person presses it.
+            w.settled();
+            assert!(w.says("Started a new deck."));
+            w.click("shell:toast");
             w.settled();
             assert_eq!(w.hands.app.builder.deck_id.as_deref(), Some(DECK));
         } else {

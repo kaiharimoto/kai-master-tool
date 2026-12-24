@@ -1165,6 +1165,21 @@ fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
     assert!(wrote, "no cut fell after something of the deck was written");
 }
 
+/// A study at its end, its review on screen, as the deck goes: the review goes too, and the course is done yet (improve-a's).
+#[test]
+fn a_finished_course_is_done_yet_when_its_deck_goes_and_its_review_is_not() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    let review = |w: &mut Window| w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().is_some());
+    settle(&mut w, &played, "its review", |w| !runs(w) && review(w));
+    library::delete(&mut w.hands.app, "lantern-deck").expect("deleted");
+    assert!(!review(&mut w), "its Undo would write the guide again");
+    w.settled();
+    assert_eq!((course(&mut w).state, course(&mut w).reviewed), (CourseState::Done, true));
+    assert_eq!(of_the_deck(&w), Vec::<String>::new());
+}
+
 /// A sync's one place, a folder.
 struct AFolder;
 
