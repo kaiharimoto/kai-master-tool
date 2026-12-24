@@ -217,10 +217,7 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     ]);
     let refused = r#"{"type":"error","error":{"message":"bad [your key]"}}"#;
     assert_eq!(failure(&at), (format!("Anthropic did not accept the key: 401: {refused}"), true, false));
-    assert_eq!(
-        failure(&at),
-        ("The key cannot use claude-opus-5-5: 403: \"no [your key]\"".to_string(), true, false)
-    );
+    assert_eq!(failure(&at), ("The key cannot use claude-opus-5-5: 403: \"no [your key]\"".to_string(), true, false));
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
     assert_eq!(failure(&at), ("Anthropic answered 529: 529: Unknown".to_string(), false, true));
