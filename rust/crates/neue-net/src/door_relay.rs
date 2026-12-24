@@ -555,7 +555,7 @@ mod tests {
         let (phone, door) = secure(move |mut both| {
             let mut came = vec![0; sent.len()];
             both.read_exact(&mut came).expect("all of it");
-            assert!(came == sent);
+            assert_eq!(identity::fingerprint(&came), identity::fingerprint(&sent));
             both.write_all(&came).and_then(|()| both.flush()).expect("said");
             both.conn.send_close_notify();
             both.flush().expect("goodbye");
@@ -569,7 +569,7 @@ mod tests {
                 n => back.extend_from_slice(&chunk[..n]),
             }
         }
-        assert!(back == long);
+        assert_eq!(identity::fingerprint(&back), identity::fingerprint(&long));
         door.join().expect("no complaint");
     }
 
