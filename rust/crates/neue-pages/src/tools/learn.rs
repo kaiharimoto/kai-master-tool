@@ -1,10 +1,9 @@
 //! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
 //! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
-
-use std::sync::Arc;
 
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
@@ -436,7 +435,7 @@ pub(super) type Followed = Vec<(String, Option<Ran>)>;
 
 /// What lines are followed with, on a thread of its own.
 pub(super) struct Lines {
-    pub pool: Arc<CardIndex>,
+    pub cards: Arc<CardIndex>,
     pub root: Option<DataRoot>,
     pub deck: GoldfishDeck,
     pub plays: Vec<(String, Option<Play>)>,
@@ -469,7 +468,7 @@ pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
     Ok(Ok(Lines {
-        pool: app.builder.cards.clone(),
+        cards: app.builder.cards.clone(),
         root: app.folder.clone(),
         deck: goldfish(app, deck, &d),
         plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
@@ -515,7 +514,7 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     };
     let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
     let run = move |stop: &Stop| {
-        let pool = lines.pool.clone();
+        let pool = lines.cards.clone();
         let kit = effects::kit(lines.root.as_ref(), &pool);
         follow(lines, (&kit, &pool), stop)
     };

@@ -15,10 +15,11 @@ use neue_core::site::{git_blob, site_head};
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::ydk::deck_exports::base64;
 use neue_pages::builder::Form;
+use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::site::{self, Reach};
-use neue_pages::{guide_page, library};
+use neue_store::guide_art;
 use neue_store::secrets::Secrets;
 
 const TOKEN: &str = "a-made-up-token";
@@ -718,11 +719,29 @@ fn how_far_the_review_got_is_said_before_it_goes_up() {
 }
 
 #[test]
-fn a_guide_with_a_home_page_of_its_own_is_not_put_up_without_it() {
+fn a_guide_with_a_home_page_of_its_own_goes_up_with_it() {
     let mut desk = Desk::ready();
-    let text = guide("Rowing upstream", 5, "").replacen('{', r#"{"home":{"enabled":true,"artwork":"none"},"#, 1);
-    desk.write("ai/guides/d1.book.json", &text);
+    let home = |home: &str| guide("Rowing upstream", 5, "").replacen('{', &format!(r#"{{"home":{home},"#), 1);
+    let at = "ai/guides/d1.book.json";
+    // Its artwork is not on this device: said, and nothing goes up in its place.
+    let id = "a".repeat(64);
+    desk.write(at, &home(&format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#)));
     desk.publish("d1");
-    assert!(desk.holds(guide_page::OWN_HOME), "{:?}", desk.window.said());
+    assert!(desk.holds("Import this guide\u{2019}s art pack on this device."), "{:?}", desk.window.said());
     assert_eq!(desk.github.writes(), 0);
+    // Here, all of it is inside the one page: the artwork's files, and the pulse of the cover as the preview has it.
+    let root = desk.app().folder.clone().expect("a folder");
+    let id = guide_art::install(&root, b"<p>A made-up cover</p>", "cover.html").expect("taken");
+    desk.write(at, &home(&format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#)));
+    desk.publish("d1");
+    let page = desk.github.page();
+    assert!(page.contains("A made-up cover") && page.contains("Rowing upstream"), "{}", page.len());
+    assert!(page.contains(r#"sandbox="allow-scripts""#) && !page.contains(&id), "its pack's name stays here");
+    let parts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/neue/src/commonMain/composeResources/files/guide/");
+    for part in ["contents.css", "layouts.css", "navigation.js", "reader.css"] {
+        let part = std::fs::read_to_string(format!("{parts}{part}")).expect("a part");
+        assert!(page.contains(&part), "what the preview has, as it is");
+    }
+    assert!(page.contains("@keyframes guide-cover-pulse"));
+    assert!(!page.contains(r#"id="tune-art""#), "a preview's own links do not go up");
 }

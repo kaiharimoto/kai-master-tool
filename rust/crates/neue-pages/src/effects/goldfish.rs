@@ -69,21 +69,41 @@ enum Doing {
 /// A change to a deck's file.
 pub(crate) type Change = Box<dyn FnOnce(&GoldfishDoc) -> GoldfishDoc + Send>;
 
+/// `Effects.GOLDFISH_HELD`: said when a deck's goldfish file is there and could not be read, so a change to it was not made.
+pub(crate) const HELD: &str = "This deck's goldfish targets and results are there but could not be read just now, so nothing was \
+                    written and they are as they were. Try again in a moment.";
+/// How often a file that is there is asked for before it counts as one that cannot be read (`FileToChange.TRIES`).
+const TRIES: u32 = 3;
+
+/// What was done to a deck's file, which the page shows once it is kept and not before.
+#[derive(Debug, Clone, PartialEq)]
+enum Does {
+    /// The board made or edited, by its id.
+    Put(String),
+    /// A board deleted.
+    Drop(String),
+    /// The result on show.
+    Keep(Box<GoldfishResult>),
+    /// Ai's own, which moves nothing the person has on show.
+    Beside,
+}
+
 /// A deck's file as it is after what was asked of it, and why it could not be written.
 struct Filed {
     deck: String,
     doc: Kept<GoldfishDoc>,
     problem: Option<String>,
-    /// The result that was to be kept, once it is.
-    kept: Option<GoldfishResult>,
+    /// The change was not made: the file is there, and does not read.
+    held: bool,
+    /// What was done, once it is.
+    did: Option<Does>,
     ticket: Option<u64>,
 }
 
-/// Something asked of a deck's file: a change, or only to be read; and the result it keeps.
+/// Something asked of a deck's file: a change and what it does, or only to be read.
 struct Job {
     deck: String,
-    change: Option<Change>,
-    keeps: Option<GoldfishResult>,
+    change: Option<(Change, Does)>,
     /// The deck is deleted: its file goes.
     gone: bool,
     /// Who asked, when somebody waits for it.
@@ -107,6 +127,8 @@ pub struct GoldfishRuns {
     tickets: u64,
     /// The result on show is on its way to the file.
     keeping: bool,
+    /// How many boards are; the one in the editor stays there until it is kept.
+    saving: usize,
     /// The board chosen to run, by its id.
     pub target_id: Option<String>,
     /// The board asked to be deleted, until it is said whether.
@@ -153,6 +175,7 @@ impl Held for GoldfishRuns {
             told: Vec::new(),
             tickets: 0,
             keeping: false,
+            saving: 0,
             target_id: None,
             deleting: None,
             first: true,
@@ -178,27 +201,35 @@ impl Held for GoldfishRuns {
 fn file(store: &Store, job: Job) -> Filed {
     let (path, ticket) = (goldfish_result::path(&job.deck), job.ticket);
     if job.gone {
-        return Filed { deck: job.deck, doc: Kept::None, problem: store.remove(&path).err(), kept: None, ticket };
+        return Filed {
+            deck: job.deck,
+            doc: Kept::None,
+            problem: store.remove(&path).err(),
+            held: false,
+            did: None,
+            ticket,
+        };
     }
-    let doc = store.read(&path, GoldfishDoc::read);
-    let (deck, keeps) = (job.deck, job.keeps);
-    let Some(change) = job.change else { return Filed { deck, doc, problem: None, kept: None, ticket } };
-    let was = match &doc {
-        Kept::Unread => {
-            let why = format!("{FOLDER}/{path} could not be read. It is left as it is, and nothing was written.");
-            return Filed { deck, doc, problem: Some(why), kept: None, ticket };
-        }
-        Kept::Read(doc) if !doc.deck.is_empty() => doc.clone(),
-        Kept::Read(doc) => GoldfishDoc { deck: deck.clone(), ..doc.clone() },
-        Kept::None => GoldfishDoc { deck: deck.clone(), ..GoldfishDoc::default() },
+    let deck = job.deck;
+    let filed =
+        |doc: Kept<GoldfishDoc>| Filed { deck: deck.clone(), doc, problem: None, held: false, did: None, ticket };
+    let Some((change, does)) = job.change else { return filed(store.read(&path, GoldfishDoc::read)) };
+    let Ok(held) = store.to_change(&path, TRIES, GoldfishDoc::read) else {
+        return Filed { held: true, ..filed(Kept::Unread) };
     };
+    let none = held.is_none();
+    let was = held.unwrap_or_default();
+    let was = if was.deck.is_empty() { GoldfishDoc { deck: deck.clone(), ..was } } else { was };
     let next = change(&was);
     if next == was {
-        return Filed { deck, doc, problem: None, kept: keeps, ticket };
+        return Filed { did: Some(does), ..filed(if none { Kept::None } else { Kept::Read(was) }) };
     }
     match store.write(&path, &next.encode()) {
-        Ok(()) => Filed { deck, doc: Kept::Read(next), problem: None, kept: keeps, ticket },
-        Err(why) => Filed { deck, doc, problem: Some(format!("It could not be kept: {why}")), kept: None, ticket },
+        Ok(()) => Filed { did: Some(does), ..filed(Kept::Read(next)) },
+        Err(why) => {
+            let problem = Some(format!("It could not be kept: {why}"));
+            Filed { problem, ..filed(if none { Kept::None } else { Kept::Read(was) }) }
+        }
     }
 }
 
@@ -209,12 +240,23 @@ impl GoldfishRuns {
         if self.deck.as_ref() == id {
             return false;
         }
+        // A board being made is the deck's it was begun on; one begun on no deck yet goes with the deck that is saved.
+        if self.deck.is_some() {
+            self.editing = None;
+        }
         self.deck = id.cloned();
         (self.doc, self.deleting) = (None, None);
         if let Some(deck) = id {
-            self.ask(app, Job { deck: deck.clone(), change: None, keeps: None, gone: false, ticket: None });
+            self.ask(app, Job { deck: deck.clone(), change: None, gone: false, ticket: None });
         }
         true
+    }
+
+    /// The file read again: a sync or a restore put another there.
+    pub(crate) fn read_again(&mut self, app: &App) {
+        if let Some(deck) = self.deck.clone() {
+            self.ask(app, Job { deck, change: None, gone: false, ticket: None });
+        }
     }
 
     /// The open deck's boards and kept results; none until they are read, or where they do not read.
@@ -244,7 +286,8 @@ impl GoldfishRuns {
     pub(crate) fn asked_of(&mut self, app: &App, deck: &str, change: Option<Change>) -> u64 {
         self.tickets += 1;
         let ticket = Some(self.tickets);
-        self.ask(app, Job { deck: deck.to_string(), change, keeps: None, gone: false, ticket });
+        let change = change.map(|change| (change, Does::Beside));
+        self.ask(app, Job { deck: deck.to_string(), change, gone: false, ticket });
         self.tickets
     }
 
@@ -272,25 +315,27 @@ impl GoldfishRuns {
     }
 
     /// `updateGoldfish(deckId, change)`: one change at a time, each to the file as it is then.
-    fn update(&mut self, app: &App, change: impl FnOnce(&GoldfishDoc) -> GoldfishDoc + Send + 'static) {
-        if let Some(deck) = self.deck.clone() {
-            self.ask(app, Job { deck, change: Some(Box::new(change)), keeps: None, gone: false, ticket: None });
-        }
+    fn update(&mut self, app: &App, deck: String, does: Does, change: Change) {
+        self.ask(app, Job { deck, change: Some((change, does)), gone: false, ticket: None });
     }
 
-    /// `putTarget`: the person's board kept.
+    /// `putTarget`: the person's board kept, and used from then on; what was made stays in the editor until it is.
     pub fn put_target(&mut self, app: &App, target: EndBoard) {
-        self.target_id = Some(target.id.clone());
-        self.update(app, move |doc| doc.put_target(&target));
+        let Some(deck) = self.deck.clone() else { return };
+        self.saving += 1;
+        self.update(app, deck, Does::Put(target.id.clone()), Box::new(move |doc| doc.put_target(&target)));
+    }
+
+    /// A board is on its way to the file: a second press on Save meanwhile is the same board.
+    pub fn saving(&self) -> bool {
+        self.saving > 0
     }
 
     /// A board deleted; kept results have their copy of it.
     pub fn drop_target(&mut self, app: &App, id: &str) {
-        if self.target_id.as_deref() == Some(id) {
-            self.target_id = None;
-        }
+        let Some(deck) = self.deck.clone() else { return };
         let id = id.to_string();
-        self.update(app, move |doc| doc.drop_target(&id));
+        self.update(app, deck, Does::Drop(id.clone()), Box::new(move |doc| doc.drop_target(&id)));
     }
 
     /// `keep()`: the result on show put in its deck's file. It is said to be kept once it is.
@@ -302,8 +347,7 @@ impl GoldfishRuns {
         }
         self.keeping = true;
         let r = result.clone();
-        let change: Change = Box::new(move |doc| doc.keep(&r));
-        self.ask(app, Job { deck, change: Some(change), keeps: Some(result), gone: false, ticket: None });
+        self.update(app, deck, Does::Keep(Box::new(result)), Box::new(move |doc| doc.keep(&r)));
     }
 
     /// The board a run uses: the one chosen, else the first.
@@ -447,12 +491,33 @@ impl GoldfishRuns {
         true
     }
 
-    fn take_filed(&mut self, app: &App) -> bool {
+    /// What was done to the file of `deck`, now that it is kept.
+    fn did(&mut self, deck: &str, does: Does) {
+        let here = self.deck.as_deref() == Some(deck);
+        match does {
+            Does::Put(id) if here => (self.target_id, self.editing) = (Some(id), None),
+            Does::Put(_) | Does::Beside => {}
+            Does::Drop(id) => {
+                self.target_id.take_if(|chosen| *chosen == id);
+                self.editing.take_if(|e| e.id.as_ref() == Some(&id));
+            }
+            Does::Keep(result) => {
+                if let Some(shown) = self.shown.as_mut().filter(|s| s.result == *result) {
+                    shown.kept = true;
+                }
+            }
+        }
+    }
+
+    fn take_filed(&mut self, app: &mut App) -> bool {
         let mut changed = false;
         while let Some(came) = self.filing.as_ref().and_then(Work::next) {
             match came {
                 Came::Found(filed) => {
                     changed = true;
+                    if let Some(does) = filed.did {
+                        self.did(&filed.deck, does);
+                    }
                     if let Some(ticket) = filed.ticket {
                         let told = match (&filed.doc, &filed.problem) {
                             (Kept::Unread, _) => Ok(None),
@@ -461,13 +526,11 @@ impl GoldfishRuns {
                             (Kept::None, None) => Ok(Some(GoldfishDoc::default())),
                         };
                         self.told.push((ticket, told));
+                    } else if filed.held {
+                        app.note(HELD);
                     }
-                    if let Some(result) = &filed.kept
-                        && let Some(shown) = self.shown.as_mut().filter(|s| s.result == *result)
-                    {
-                        shown.kept = true;
-                    }
-                    if self.deck.as_ref() == Some(&filed.deck) {
+                    // What was on show stays there when the file could not be read for a change to it.
+                    if self.deck.as_ref() == Some(&filed.deck) && !(filed.held && self.doc.is_some()) {
                         self.doc = Some(filed.doc);
                     }
                     if filed.problem.is_some() {
@@ -479,7 +542,11 @@ impl GoldfishRuns {
                     self.said = Some(format!("The deck's goldfish file could not be read: {why}"));
                 }
                 Came::Over => {
-                    self.keeping &= self.jobs.iter().any(|job| job.keeps.is_some());
+                    let left = |is: fn(&Does) -> bool| {
+                        self.jobs.iter().filter(|job| job.change.as_ref().is_some_and(|(_, does)| is(does))).count()
+                    };
+                    self.keeping &= left(|does| matches!(does, Does::Keep(_))) > 0;
+                    self.saving = left(|does| matches!(does, Does::Put(_)));
                     self.filing = None;
                     self.next_job(app);
                 }
@@ -496,7 +563,8 @@ impl GoldfishRuns {
             match came {
                 Came::Found(Doing::Far(p)) => self.progress = Some(p),
                 Came::Found(Doing::Made(r)) => {
-                    if let Some(setup) = self.running.clone() {
+                    // Over as its result is on show: a page drawn between the two would move under it once more.
+                    if let Some(setup) = self.running.take() {
                         let deck_id = setup.deck.id.clone();
                         self.put(Shown { result: *r, setup: Ok(setup), kept: false, deck_id });
                     }
@@ -517,9 +585,16 @@ impl GoldfishRuns {
         if self.deck.as_deref() == Some(deck) {
             (self.deck, self.doc, self.editing) = (None, None, None);
         }
+        // Kept from here on, a result of it would make the file again.
+        if self.running.as_ref().is_some_and(|setup| setup.deck.id.as_deref() == Some(deck)) {
+            (self.running, self.doing, self.progress) = (None, None, None);
+        }
+        if self.shown.as_ref().is_some_and(|shown| shown.deck_id.as_deref() == Some(deck)) {
+            (self.shown, self.picked) = (None, None);
+        }
         if self.filing.is_some() {
             // What is being written now may be this deck's.
-            self.jobs.push_back(Job { deck: deck.to_string(), change: None, keeps: None, gone: true, ticket: None });
+            self.jobs.push_back(Job { deck: deck.to_string(), change: None, gone: true, ticket: None });
         }
         self.store.remove(&goldfish_result::path(deck))
     }
@@ -538,4 +613,49 @@ fn again(setup: &GoldfishSetup, recipe: &Recipe, k: i32) -> Opened {
     let replay = goldfish_replay::of(setup, &recipe.kit(), k)?;
     let record = DuelCodec::encode(&replay.game.record("", None, None, 0)).map_err(|why| why.to_string())?;
     Ok((record, replay.problem))
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
+    use neue_core::kotlinx;
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::Waker;
+
+    /// Whenever its result is on show the run is over: the line that says how far it is stands over the result, and going later
+    /// it would move what was brought into sight.
+    #[test]
+    fn a_result_is_on_show_only_once_its_run_is_over() {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let result: GoldfishResult = kotlinx::constant(
+            r#"{"deck":"d","library":"l","target":{"id":"t","deck":"d","name":"Any"},"first":true,"hands":1,"seed":1,"budget":1,"reached":0,"noLine":1,"undecided":0}"#,
+        );
+        let setup = GoldfishSetup::new(GoldfishDeck::new(Vec::new(), Vec::new()), result.target.clone());
+        let mut runs = <GoldfishRuns as Held>::make(&app);
+        runs.running = Some(setup);
+        let (end, ends) = std::sync::mpsc::channel::<()>();
+        let begun = Work::begin("a run", Waker::default(), move |_, tell| {
+            tell.say(Doing::Made(Box::new(result)));
+            // Its thread is a moment longer about its end.
+            let _ = ends.recv();
+        });
+        runs.doing = Some(begun.expect("begun"));
+        while runs.shown.is_none() {
+            assert!(runs.running().is_some());
+            runs.take(&mut app);
+        }
+        assert!(runs.doing.is_some() && runs.running().is_none());
+        drop(end);
+        while runs.doing.is_some() {
+            runs.take(&mut app);
+        }
+        assert!(runs.shown.is_some());
+    }
 }

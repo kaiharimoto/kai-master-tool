@@ -75,9 +75,9 @@ impl Brain {
         let Some(root) = app.folder.clone() else {
             return Brain { items: Some(Ok(Vec::new())), work: None, list: Lazy::default() };
         };
-        let (deck, prints, cards) = (deck.to_string(), prints(app, deck), app.builder.cards.clone());
+        let (deck, prints, pool) = (deck.to_string(), prints(app, deck), app.builder.cards.clone());
         let work = Work::begin("What Ai knows", app.waker.clone(), move |_, tell| {
-            tell.say(items(&root, &deck, &prints, &cards));
+            tell.say(items(&root, &deck, &prints, &pool));
         });
         match work {
             Ok(work) => Brain { items: None, work: Some(work), list: Lazy::default() },

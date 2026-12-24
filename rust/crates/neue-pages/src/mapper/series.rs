@@ -321,6 +321,22 @@ fn play(p: &Plays, asked: &work::Asked, tell: &Tell<Told>) {
     });
 }
 
+/// The players of a match. Each seat guesses the other's hidden cards from what it is told is known of their deck, their lists
+/// as registered, never the list they sided into: no deck is in reach here.
+fn seats<'a>(version: &'a SearchVersion, asked: &'a work::Asked) -> impl FnMut(i32, &Deck) -> Box<dyn DoorPlayer> + 'a {
+    move |_, known| {
+        let list: Vec<i32> = known.main.iter().map(|id| id.0).collect();
+        let asked = asked.clone();
+        Box::new(SearchPlayer::new(
+            Rc::new(move |_| Prior::Decklist { main: list.clone(), extra: Vec::new() }),
+            Strength::Fast,
+            Rc::new(move || asked.stopped()),
+            version.clone(),
+            Box::new(|_, _| {}),
+        ))
+    }
+}
+
 /// One match played whole; none when it was stopped in the middle.
 fn one(
     p: &Plays,
@@ -332,18 +348,7 @@ fn one(
     let rig = Rig { kit, is_extra: &is_extra, turns: match_series::TURNS };
     let against = &p.opponents[job.opponent];
     let mine = against.versus(job.version, &p.versions[job.version]);
-    // Each seat guesses the other's hidden cards from their lists as registered, never the list they sided into.
-    let mut players = |_: i32, known: &Deck| {
-        let list: Vec<i32> = known.main.iter().map(|id| id.0).collect();
-        let asked = asked.clone();
-        Box::new(SearchPlayer::new(
-            Rc::new(move |_| Prior::Decklist { main: list.clone(), extra: Vec::new() }),
-            Strength::Fast,
-            Rc::new(move || asked.stopped()),
-            p.version.clone(),
-            Box::new(|_, _| {}),
-        )) as Box<dyn DoorPlayer>
-    };
+    let mut players = seats(&p.version, asked);
     let stop = asked.clone();
     let stopped: match_series::Stopped = Rc::new(move || stop.stopped());
     let decks = [&mine, &against.deck];

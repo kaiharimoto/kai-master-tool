@@ -2,7 +2,9 @@
 //! over the builder's made-up scene with its deck saved in a library of its own.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::report::book::guide_book::{self, Block};
 use neue_core::ai::report::book::{book_notes, book_suggestions};
@@ -14,6 +16,9 @@ use neue_core::search::card_filter::CardFilter;
 use neue_core::search::effect_kinds::EffectKind;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
+use neue_core::sync::http::Http;
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form, Selection};
@@ -32,10 +37,13 @@ use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::start;
+use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::versions::Versions;
 use neue_pages::webs::{self, View, Webs};
 use neue_profile::DataRoot;
 use neue_specimen::picture::Picture;
+use neue_store::folder_place::FolderPlace;
+use neue_store::secrets::Secrets;
 use tempfile::TempDir;
 
 use super::demo::{self, bare};
@@ -44,6 +52,9 @@ use super::shootout as made_up;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
+
+/// The reader's shots where the note of the deck saved still stands once all is pressed.
+const NOTED: [&str; 2] = ["contents-phone", "tools-copies-phone"];
 
 /// A part of the window that is judged.
 pub struct Part {
@@ -196,6 +207,20 @@ impl Shot {
                 Some(table.into_iter().chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4) }]).collect())
             }
             "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
+            // Over a show: the bar of a take, and the camera in its zone but for its edge. The slide is other shots'. The studio is too slow
+            // for its own count-in, so that one records already.
+            "countdown" | "bar" | "paused" if self.page == "takes" => {
+                Some(vec![still([16, 16, 330, 48]), still([1388, 772, 1892, 1052])])
+            }
+            // The page behind stands as the show's end left it, its list of slides scrolled on.
+            "takes" | "takes-dark" => Some(vec![still([576, 400, 1344, 680])]),
+            // But for the picture of the frame just made, which the studio's own render had come to.
+            "rendering" => {
+                Some(vec![still([576, 275, 1344, 439]), still([924, 439, 1344, 621]), still([576, 621, 1344, 805])])
+            }
+            "takes-lying" => Some(vec![still([192, 124, 2208, 972])]),
+            "setup" if self.page == "takes" => Some(vec![still([656, 72, 1264, 1008])]),
+            "setup-lying" => Some(vec![still([402, 36, 1998, 1044])]),
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" if self.page == "duel" => {
@@ -219,6 +244,37 @@ impl Shot {
             "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
+            // Present's own dialogs stand in its page's column as well.
+            "new" => dialog(&[[592, 236, 1328, 892]], -24),
+            // Taller than the page has room for, so theirs shows less of its form: what both show, and what stands under it.
+            "add-combo" => {
+                let foot = Part { at: [1090, 1026, 1364, 1062], moved: (0, -10) };
+                Some(vec![Part { at: [556, 62, 1364, 992], moved: (0, -38) }, foot])
+            }
+            "new-lying" => {
+                let form = Part { at: [310, 200, 2240, 820], moved: (-74, -148) };
+                Some(vec![form, Part { at: [1520, 910, 2240, 1000], moved: (-74, 0) }])
+            }
+            "add-odds-dark" => dialog(&[[556, 300, 1364, 800]], -24),
+            // The studio reads the page behind the presenter's view as well, and its clocks run on while it is drawn: the first
+            // shows eight seconds.
+            "console" | "console-pen" => Some(vec![still([0, 0, 1750, 1080]), still([1750, 56, 1920, 1080])]),
+            "console-narrow" => Some(vec![still([0, 0, 1110, 720]), still([1110, 56, 1280, 720])]),
+            // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
+            "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
+            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
+            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
+            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
+            _ => self.mapper_parts(),
+        }
+    }
+
+    /// The same of the Mapper's shots and the Effects app's.
+    fn mapper_parts(&self) -> Option<Vec<Part>> {
+        let dialog =
+            |parts: &[[i32; 4]], down: i32| Some(parts.iter().map(|at| Part { at: *at, moved: (0, down) }).collect());
+        match self.name.as_str() {
             // The Mapper's dialogs stand in its page's column too.
             "puzzle-save" => dialog(&[[676, 308, 1244, 820]], -24),
             "compare" if self.page == "mapper" => dialog(&[[576, 190, 1344, 950]], -24),
@@ -240,12 +296,6 @@ impl Shot {
                     .into(),
             ),
             "target-phone" => dialog(&[[0, 126, 1080, 1195], [560, 1200, 1080, 1345]], 0),
-            // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
-            "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
-            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
-            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
-            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
-            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
             _ => None,
         }
     }
@@ -277,15 +327,13 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // Its day is the one it was shot on.
+            "library" if self.page == "present" => vec![[24, 364, 199, 384]],
+            "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
             "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
-            _ if self.page == "world" => {
-                self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
-            }
-            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
-            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             // With Ai on, its cell stands after the clock; and the cards of a hand are as tall as their pictures were decoded.
             _ if self.page == "effects" && !self.says("form", "phone") => {
                 let mut aside = vec![[1630, 1040, 1680, 1076]];
@@ -293,6 +341,11 @@ impl Shot {
                 aside.into_iter().chain(self.face()).collect()
             }
             _ if self.page == "effects" => self.taskbar_clock(),
+            _ if self.page == "world" => {
+                self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
+            }
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
     }
@@ -413,6 +466,7 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.page == "ai"
+            || self.page == "present"
             || self.page == "world"
             || self.page == "effects"
             || self.name.starts_with("drills")
@@ -538,6 +592,7 @@ impl Shot {
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
             Some("mapper") => Some(PageId::Mapper),
+            Some("present") => Some(PageId::Present),
             Some("world") => Some(PageId::World),
             _ => None,
         };
@@ -571,6 +626,7 @@ impl Shot {
         if self.says("drawer", "issues") {
             framed.run(DeskAction::Issues);
         }
+        super::present::put(self, &mut framed);
         // Before the duel, whose dice are thrown by the clock.
         self.built(&mut framed);
         self.duelled(&mut framed);
@@ -651,8 +707,8 @@ impl Shot {
             lit(framed);
             last = Some((x + 1.0, y));
         }
-        if self.page == "reader" && self.arg("mouse").is_some() && self.name != "contents-phone" {
-            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in one.
+        if self.page == "reader" && self.arg("mouse").is_some() && !NOTED.contains(&&*self.name) {
+            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in these.
             framed.app.builder.toast = None;
         }
         for step in self.arg("mouse").into_iter().flat_map(|steps| steps.split(';')) {
@@ -755,6 +811,9 @@ impl Shot {
             books.asked = self.arg("reader-suggest").map(|_| "reader:suggest".to_string());
         });
         page::open(&mut framed.app, Some(&deck));
+        if let Some(from) = self.arg("recovered") {
+            recovered(&mut framed.app, &deck, Path::new(&repo(from)));
+        }
     }
 
     /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
@@ -1048,4 +1107,52 @@ fn scored(framed: &mut Framed) {
         framed.dispatch(Input::Tick);
     }
     panic!("the questions were never read");
+}
+
+/// The way to a folder and to nothing else.
+struct ToFolder;
+
+impl Ways for ToFolder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("There is none.".into())
+    }
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody comes back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
+
+/// `--recovered=<folder>`: the originals sync kept of `deck`'s guide, and one real sync with an empty place, which is what makes
+/// the reader offer them; and the guide written since, so no time of day is said.
+fn recovered(app: &mut App, deck: &str, from: &Path) {
+    let root = app.folder.clone().expect("a folder");
+    let path = guide_book::path(deck);
+    let leaf = path.rsplit('/').next().and_then(|leaf| leaf.strip_suffix("book.json")).expect("a guide's");
+    for kind in ["book", "notes"] {
+        let text = fs::read(from.join(format!("{kind}.json"))).expect("an original");
+        let folder = format!("ai/guide-recovery/{leaf}{kind}.json");
+        root.create_dir(&folder).expect("a folder");
+        root.write(&format!("{folder}/{}.json", sha256::hex(&text)), &text).expect("kept");
+    }
+    let place = tempfile::tempdir().expect("a place");
+    sync::reached_by(app, Arc::new(ToFolder), Secrets::new(root, None));
+    app.update_settings(|s| s.sync.auto = false);
+    sync::folder_chosen(app, place.path().to_str().expect("its name"));
+    let until = Instant::now() + Duration::from_mins(1);
+    while sync::guide_recoveries(app, deck).len() < 2 || sync::running(app) {
+        assert!(Instant::now() < until, "{}", sync::status(app));
+        sync::follow(app);
+    }
+    sync::book_changed(app);
 }

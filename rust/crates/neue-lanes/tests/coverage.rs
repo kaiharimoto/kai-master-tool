@@ -583,6 +583,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/duel_input.rs", "duel_input"),
     ("input/mapper_input.rs", "mapper_input"),
     ("input/present_input.rs", "present_input"),
+    ("input/present_input.rs", "PresentPress"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
     ("look/material/cadence.rs", "cadence"),
@@ -670,6 +671,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("layout/group_rows.rs", "group_rows"),
     ("layout/group_rows.rs", "RowInput"),
     ("layout/pane_budget.rs", "pane_budget"),
+    ("layout/tool_fold.rs", "tool_fold"),
     ("deck/card_marks.rs", "CardFailures"),
     ("deck/card_marks.rs", "CardMarks"),
     ("deck/deck_counts.rs", "deck_counts"),
@@ -1058,6 +1060,13 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R7.3a, the duel's words.
     ("ai/vision/name_match.rs", "name_match"),
     ("ai/voice/hints.rs", "hints"),
+    ("ai/voice/command_clip.rs", "command_clip"),
+    ("ai/voice/command_tuning.rs", "command_tuning"),
+    ("ai/voice/pcm.rs", "pcm"),
+    ("ai/voice/speech_gate.rs", "speech_gate"),
+    ("ai/voice/speech_gate.rs", "SpeechGate"),
+    ("ai/voice/spoken.rs", "spoken"),
+    ("ai/voice/voice_model.rs", "VoiceModel"),
     ("duel/selection.rs", "selection"),
     ("duel/shortcut_asking.rs", "ReplayChooser"),
     ("duel/shortcut_asking.rs", "ShortcutAsking"),
@@ -1529,18 +1538,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
-    // R7.5, a series stopped between two moves.
-    (
-        "duel/matches/series/match_series.rs",
-        "play_until",
-        "play is it with nothing to stop it, which match-series asks",
-    ),
-    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
-    (
-        "duel/effects/goldfish/goldfish_result.rs",
-        "read",
-        "GoldfishDoc::decode is it, and an empty file of what does not read",
-    ),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -1572,6 +1569,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/wire/anthropic_models.rs",
         "status",
         "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
     ),
     (
         "duel/ai/combos.rs",
@@ -1701,6 +1710,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     (
         "store/guide_art.rs",
         "export",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "export_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install_synced",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
     (
@@ -2528,6 +2547,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "cargo xtask exchange reads every database Kotlin wrote through it, held to the fixture",
     ),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section with it"),
+    ("present/profile_plan.rs", "pictures", "make asks for every picture of a page through it"),
+    ("present/profile_reasons.rs", "explanation", "field is it, for a card's slide"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("kotlin.rs", "contains_ignore_case", "Card's category, Extra Deck and playability are read through it"),
     ("json.rs", "parse_stream", "card_dto::decode reads a card through it"),
@@ -2898,10 +2920,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mapper/map_work.rs", "zones_matter", "MapPlan::new decides by it whether the zones matter"),
     (
         "duel/mapper/map_work.rs",
-        "here",
+        "all",
         "mapper::run, starter_table::run and version_compare::run map their deals through it",
     ),
     ("duel/mapper/map_work.rs", "each", "version_compare::run runs its stress tests through it"),
+    (
+        "duel/mapper/map_work.rs",
+        "ordered_by",
+        "GateRun's maps and a round's go by it to more workers than one, held in neue-core's tests/workers.rs",
+    ),
     ("duel/mapper/mapper_words.rs", "head", "mapper_report and stress_run::report name a head through it"),
     (
         "duel/mapper/mapper_words.rs",
@@ -3587,6 +3614,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
+        ("neue-pages/src", "sync/art.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

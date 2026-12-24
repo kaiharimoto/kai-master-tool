@@ -7,6 +7,7 @@
 //!
 //! Parity lane: `mapper-run`.
 
+use crate::duel::mapper::map_work::Crew;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use std::collections::{HashMap, HashSet};
@@ -54,6 +55,8 @@ pub struct MapperSetup {
     pub start: i32,
     /// `prior`.
     pub prior: Rc<dyn MovePrior>,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 impl MapperSetup {
@@ -70,6 +73,7 @@ impl MapperSetup {
             deal: hands::DEAL,
             start: 0,
             prior: map_search::none(),
+            crew: Crew::default(),
         }
     }
 }
@@ -201,11 +205,13 @@ impl MapperRun {
         let ok: Vec<bool> = self.traits.iter().map(passes).collect();
         let mut sum: i32 = 0;
         for p in &self.parts {
-            sum = sum.wrapping_add(if p.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok[e])) {
-                p.hands
-            } else {
-                0
-            });
+            sum = sum.wrapping_add(
+                if p.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok.get(e) == Some(&true))) {
+                    p.hands
+                } else {
+                    0
+                },
+            );
         }
         sum
     }
@@ -353,11 +359,11 @@ pub fn run_here(
 ) -> Result<(MapperRun, BoardLibrary), String> {
     let plan = Plan::new(setup, kit);
     let never: Rc<dyn Fn() -> bool> = Rc::new(|| false);
-    let dones = map_work::here(&plan.maps, &plan.deals, &never, &mut |_| {});
+    let dones = map_work::all(&plan.maps, &Crew::default(), &plan.deals, &never, &mut |_| {});
     fold(setup, kit, &plan, &dones, library, now)
 }
 
-/// `Mapper.run(setup, kit, library, workers = 1, stop, now)`: as [`run_here`], `stop` asked between engine moves; what
+/// `Mapper.run(setup, kit, library, workers, stop, now)`: as [`run_here`], on the setup's workers, `stop` asked between engine moves; what
 /// was mapped is kept and a hand never mapped is left out.
 ///
 /// # Errors
@@ -388,7 +394,7 @@ pub fn run_telling(
 ) -> Result<(MapperRun, BoardLibrary), String> {
     let plan = Plan::new(setup, kit);
     let total = plan.deals.len();
-    let dones = map_work::here(&plan.maps, &plan.deals, stop, &mut |n| progress(n, total));
+    let dones = map_work::all(&plan.maps, &setup.crew, &plan.deals, stop, &mut |n| progress(n, total));
     fold(setup, kit, &plan, &dones, library, now)
 }
 

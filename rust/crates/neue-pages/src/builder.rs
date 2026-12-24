@@ -430,7 +430,7 @@ pub struct BuilderState {
     /// Whose colours are out.
     pub(crate) swatches: Swatches,
     /// The field of the page's own that is being written, its words and its caret, as the page was last drawn.
-    pub(crate) written: RefCell<Option<(String, String, Caret)>>,
+    pub(crate) typing: RefCell<Option<(String, String, Caret)>>,
     /// Every palette of the groups' colours out (`groupPalettesOpen`).
     pub palettes_open: bool,
     /// The last card read, which a phone's Details keeps when nothing is (`lastRead`).
@@ -586,7 +586,7 @@ impl BuilderState {
             draft: None,
             alone: None,
             swatches: Swatches::default(),
-            written: RefCell::new(None),
+            typing: RefCell::new(None),
             palettes_open: false,
             last_read: None,
             dock: Sliding::default(),

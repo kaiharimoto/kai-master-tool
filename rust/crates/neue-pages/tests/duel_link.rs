@@ -472,11 +472,13 @@ fn a_guest_takes_back_only_its_own() {
     t.played("lp -100");
     let (was, stood) = (t.log(), t.entries());
     say(&mut t, &asks);
+    let _ = said();
     t.click("duel:net:allow");
-    // Whoever asked is told why, not the one who was asked.
+    // Whoever asked hears why, and not the host who allowed it.
+    assert_eq!((t.note().as_str(), t.log() == was), ("", true));
     let all = said();
-    let [.., Some(Wire::Refused(no))] = &all[..] else { panic!("a refusal: {all:?}") };
-    assert_eq!((no.seq, no.reason.as_str(), t.log() == was), (0, "The last move is not theirs to take back", true));
+    let [Some(Wire::Refused(no))] = &all[..] else { panic!("one refusal: {all:?}") };
+    assert_eq!((no.seq, no.reason.as_str()), (0, "The last move is not theirs to take back"));
     say(&mut t, &intent(1, lp(1, -100)));
     let _ = said();
     say(&mut t, &asks);

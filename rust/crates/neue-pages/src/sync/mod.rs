@@ -2,6 +2,7 @@
 //! remembers of the last (`memory.rs`, `seen.rs`, `shelf.rs`), what of it is the window's (`window.rs`), and when it runs (`centre.rs`). What is decided about
 //! each item is `neue-core`'s (`sync/sync_engine.rs`), and the places are `neue-store`'s and `neue-net`'s.
 
+mod art;
 mod centre;
 mod items;
 mod memory;
@@ -19,6 +20,7 @@ use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
 
+use art::Art;
 use items::{Changed, Items, Window};
 
 /// The library's mark taken off: what was agreed is no longer of it, and every place is met afresh, where nothing is deleted.
@@ -42,20 +44,21 @@ struct Who<'a> {
 
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
 /// only once all of it is done. What came is told beside it, whether it ended early or not: files put in place before another
-/// could not be fetched are there to be read. And how many edits here wait for an app that reads what came for them.
+/// could not be fetched are there to be read. And how many edits here wait for an app that reads what came for them, and what
+/// went and came of the guides' artwork.
 fn run_once(
     place: &dyn SyncStore,
     at: &str,
     who: &Who<'_>,
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
-) -> (Result<SyncReport, SyncError>, Changed, usize) {
+) -> (Result<SyncReport, SyncError>, Changed, usize, Art) {
     let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
         Ok(items) => items,
-        Err(why) => return (Err(why), Changed::new(), 0),
+        Err(why) => return (Err(why), Changed::new(), 0, Art::default()),
     };
     let done = run(place, at, who, window, known, &items);
-    (done, items.changed.take(), items.waiting.get())
+    (done, items.changed.take(), items.waiting.get(), items.art.get())
 }
 
 fn run(

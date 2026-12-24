@@ -355,6 +355,8 @@ fn files(t: &Table, folder: &str) -> Vec<String> {
 fn two_sessions_play_a_short_match_to_the_end_each_seeing_only_its_own_seat() {
     let Played { mut t, sent, kept, runs, .. } = begun([Plays::Script; 2], rules());
     assert!(t.duel().spectating(), "the match is on the table");
+    let refused = neue_pages::mapper::puzzles::save_refusal(&t.window.hands.app);
+    assert_eq!(refused.as_deref(), Some("An Ai vs Ai match is on the table."), "no puzzle is made of it");
     let draw = DuelAction::Draw(action::Draw { seat: 0, n: 1 });
     assert!(!t.duels(|d, app| d.act(app, &[draw], Some(0))), "the person never plays into it");
     over(&mut t);

@@ -38,7 +38,7 @@ use super::{Answer, Desk, Group, Reply};
 use crate::effects::{self, Effects, Recipe};
 use crate::library::now;
 use crate::mapper::puzzles::Puzzles;
-use crate::mapper::runs::{Ask, COMPARE_HANDS, RUN_BUDGET, Running, Sizes, WITHOUT_HANDS};
+use crate::mapper::runs::{Ask, COMPARE_HANDS, RUN_BUDGET, Running, Sizes, WITHOUT_HANDS, crew};
 use crate::mapper::{Mappers, Side};
 use crate::pages::duel::duels::Duels;
 use crate::pages::mapper::ratios::field_hold;
@@ -552,9 +552,9 @@ fn ablate(app: &mut App, i: &Object) -> Go {
         }
         let (recipe, pool, seed) = (recipe(app), app.builder.cards.clone(), seed(&i).unwrap_or(1));
         let measured = move |stop: &crate::work::Asked| {
-            let (kit, name, stop) = (recipe.kit(), names(&pool), stop.clone());
+            let (kit, name, crew, stop) = (recipe.kit(), names(&pool), crew(&recipe), stop.clone());
             let stop: Rc<dyn Fn() -> bool> = Rc::new(move || stop.stopped());
-            let set = ablation::Settings { first, seed, hands, budget: RUN_BUDGET, stop };
+            let set = ablation::Settings { first, seed, hands, budget: RUN_BUDGET, stop, crew };
             let row = ablation::run(&deck, code, copies, &ask.read(), &kit, &mut MapCache::default(), &set);
             let row = row.ok_or_else(|| format!("{} is not in the deck.", name(code)))?;
             let c = &row.comparison;

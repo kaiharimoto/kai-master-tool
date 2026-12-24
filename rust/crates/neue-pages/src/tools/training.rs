@@ -272,9 +272,15 @@ fn gate(app: &mut App, i: &Object) -> Go {
     if elsewhere(app, i) {
         return Err("The gate runs on the builder's deck: open that deck first.".into());
     }
-    // Its files are read first: which network waits is there.
-    trainer(app, |t, app| t.open(app, false));
-    let ready = |app: &mut App| effects_read(app) && trainer(app, |t, _| !t.reading());
+    // Its files are read first: which network waits is there (B440). And a Python is looked for as for a round, where the person
+    // has the trainer on.
+    trainer(app, |t, app| {
+        t.open(app, false);
+        if app.settings().mapper_train.on && t.python.is_none() {
+            t.check(app, false);
+        }
+    });
+    let ready = |app: &mut App| effects_read(app) && trainer(app, |t, _| !t.reading() && t.checking.is_none());
     Ok(once(ready, |app| {
         let gates = trainer(app, |t, _| t.ladder.gates.len());
         trainer(app, |t, app| t.gate(app, AI))?;

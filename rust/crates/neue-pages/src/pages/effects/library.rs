@@ -5,22 +5,13 @@ use neue_core::duel::effects::fx_asks;
 use neue_core::duel::effects::fx_check::FxFinding;
 use neue_core::duel::effects::fx_library::{FxEntry, FxStatus};
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
 use neue_kit::layout::{Bias, Modifier, Node};
 
 use super::{ABOUT, ACCEPT, ACCEPTED, CANCEL, CARD, REPAIR, Sheet, WHY, WITHDRAW};
 use crate::effects::coverage::card_art;
+use crate::effects::order;
+use crate::pages::rows::{List, hash};
 use crate::pages::sheet::{OPENS, PLAIN, PRIMARY};
-
-/// What needs the person first: broken, then failing, then warned.
-fn order(status: FxStatus) -> u8 {
-    match status {
-        FxStatus::Broken => 0,
-        FxStatus::Failing => 1,
-        FxStatus::Warned => 2,
-        _ => 3,
-    }
-}
 
 /// What a finding is said with: its kind, its effect and its words.
 fn finding(kind: &str, found: &FxFinding) -> String {
@@ -30,21 +21,24 @@ fn finding(kind: &str, found: &FxFinding) -> String {
 
 impl Sheet<'_> {
     /// `LibrarySection`.
-    pub fn library_section(&self) -> Node {
+    pub fn library_section(&self, width: i32) -> Node {
         let e = self.m;
-        let mut rows: Vec<(FxStatus, String, &FxEntry)> =
-            e.shelf().entries().iter().map(|(card, entry)| (entry.status(), self.called(*card), entry)).collect();
-        rows.sort_by(|a, b| order(a.0).cmp(&order(b.0)).then_with(|| kotlin::compare(&a.1, &b.1)));
+        let rows = e.sorted(self.app);
         let mut parts = vec![self.label("The library")];
-        parts.push(self.words(&if rows.is_empty() {
-            "No card's effect is written yet. Ask for one above, from a card's Write its effect, or in the chat.".into()
-        } else {
-            let by = FxStatus::ENTRIES.iter().filter_map(|status| {
-                let n = rows.iter().filter(|row| row.0 == *status).count();
-                (n > 0).then(|| format!("{n} {}", status.words()))
-            });
-            let n = rows.len();
-            format!("{n} card{}: {}", if n == 1 { "" } else { "s" }, by.collect::<Vec<_>>().join(" \u{b7} "))
+        // Why it is not shown is said over it.
+        let shut = rows.is_empty() && e.problem.is_some();
+        parts.extend((!shut).then(|| {
+            self.words(&if rows.is_empty() {
+                "No card's effect is written yet. Ask for one above, from a card's Write its effect, or in the chat."
+                    .into()
+            } else {
+                let by = FxStatus::ENTRIES.iter().filter_map(|status| {
+                    let n = rows.iter().filter(|row| row.0 == *status).count();
+                    (n > 0).then(|| format!("{n} {}", status.words()))
+                });
+                let n = rows.len();
+                format!("{n} card{}: {}", if n == 1 { "" } else { "s" }, by.collect::<Vec<_>>().join(" \u{b7} "))
+            })
         }));
         parts.push(self.quiet(
             "One script a card, read by every deck that plays it, in any printing. Everything here is unverified until it \
@@ -59,13 +53,19 @@ impl Sheet<'_> {
                 self.words(&format!("{name} could not be read. It is left as it is, and nothing is written over it.")),
             );
         }
-        parts.extend(rows.iter().map(|(status, name, entry)| self.library_row(*status, name, entry)));
+        let entry = |i: usize| &e.shelf().entries()[rows[i].2];
+        let of =
+            hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone, &self.app.settings().ai.name));
+        let of = hash((of, self.app.settings().ai.enabled));
+        let list = List { name: "effects:rows", of, width, gap: self.px(12.0) };
+        // One whose reason is being typed is measured each time.
+        let id = |i: usize| {
+            let card = entry(i).0;
+            let typed = e.pane.whys.iter().any(|((c, _), _)| *c == card);
+            (!typed).then(|| hash(e.told(self.app, card)))
+        };
+        parts.extend(e.rows.list(&list, rows.len(), id, |i| self.library_row(rows[i].0, &rows[i].1, &entry(i).1)));
         self.column(12.0, parts).with(Modifier::FillMaxWidth)
-    }
-
-    /// A card's name in the pool, else its number.
-    fn called(&self, card: i32) -> String {
-        self.app.builder.cards.by_id(CardId(card)).map_or_else(|| card.to_string(), |c| c.name.clone())
     }
 
     /// `LibraryRow`.

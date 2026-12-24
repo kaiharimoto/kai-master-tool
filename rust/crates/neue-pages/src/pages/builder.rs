@@ -81,7 +81,7 @@ impl Page for Builder {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let written = self.writing.as_ref().map(|w| (w.name.clone(), w.field.text().to_string(), w.field.caret()));
-        app.builder.written.replace(written);
+        app.builder.typing.replace(written);
         app.builder.scrolled.set(Scrolled {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),

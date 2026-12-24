@@ -311,34 +311,7 @@ impl Making {
 
     /// The deck laid out in its groups for the page, where the guide shows it that way.
     fn fit(&self) -> Option<GuideDeckFit> {
-        let overview = |b: &Block| matches!(b, Block::Cells(cells) if cells.overview);
-        let blocks = self.book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
-        if !self.book.home.enabled || !blocks.into_iter().any(overview) {
-            return None;
-        }
-        let FittedDeck { deck, groups, shown } = self.fitted.as_ref()?;
-        let (cards, palette) = (&self.cards, self.palette);
-        let Deck { main, extra, side } = deck;
-        let mut ids: Vec<(String, i32)> = Vec::new();
-        for id in main.iter().chain(extra).chain(side) {
-            let Some(card) = cards.by_id(*id) else { continue };
-            // Two printings share a name: the last is the one the name goes by.
-            match ids.iter_mut().find(|(name, _)| *name == card.name) {
-                Some((_, was)) => *was = id.0,
-                None => ids.push((card.name.clone(), id.0)),
-            }
-        }
-        let colour = |index: i32| {
-            let at = usize::try_from(index.rem_euclid(palette.colors.len() as i32)).unwrap_or(0);
-            palette.colors[at].cast_signed()
-        };
-        let named = main
-            .iter()
-            .all(|id| cards.by_id(*id).is_some_and(|c| ids.iter().any(|(name, of)| *name == c.name && *of == id.0)));
-        let shown = shown.clone().filter(|_| named);
-        let shown_ids = if shown.is_some() { main.iter().map(|id| id.0).collect() } else { Vec::new() };
-        let palette = groups.groups.iter().map(|g| (g.color, colour(g.color))).collect();
-        Some(GuideDeckFit { groups: groups.clone(), ids, palette, shown, shown_ids })
+        deck_fit(&self.book, &self.cards, self.fitted.as_ref()?, self.palette)
     }
 
     /// The guide as one page for a browser, everything it shows inside it.
@@ -404,6 +377,42 @@ impl Making {
             _ => Ok(Files::new()),
         }
     }
+}
+
+/// `guideHtmlDeck`: a deck in its groups' colours for an overview of it in a guide's own home; none for a guide without either.
+pub(crate) fn deck_fit(
+    book: &GuideBook,
+    cards: &CardIndex,
+    fitted: &FittedDeck,
+    palette: &Palette,
+) -> Option<GuideDeckFit> {
+    let overview = |b: &Block| matches!(b, Block::Cells(cells) if cells.overview);
+    let blocks = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+    if !book.home.enabled || !blocks.into_iter().any(overview) {
+        return None;
+    }
+    let FittedDeck { deck, groups, shown } = fitted;
+    let Deck { main, extra, side } = deck;
+    let mut ids: Vec<(String, i32)> = Vec::new();
+    for id in main.iter().chain(extra).chain(side) {
+        let Some(card) = cards.by_id(*id) else { continue };
+        // Two printings share a name: the last is the one the name goes by.
+        match ids.iter_mut().find(|(name, _)| *name == card.name) {
+            Some((_, was)) => *was = id.0,
+            None => ids.push((card.name.clone(), id.0)),
+        }
+    }
+    let colour = |index: i32| {
+        let at = usize::try_from(index.rem_euclid(palette.colors.len() as i32)).unwrap_or(0);
+        palette.colors[at].cast_signed()
+    };
+    let named = main
+        .iter()
+        .all(|id| cards.by_id(*id).is_some_and(|c| ids.iter().any(|(name, of)| *name == c.name && *of == id.0)));
+    let shown = shown.clone().filter(|_| named);
+    let shown_ids = if shown.is_some() { main.iter().map(|id| id.0).collect() } else { Vec::new() };
+    let palette = groups.groups.iter().map(|g| (g.color, colour(g.color))).collect();
+    Some(GuideDeckFit { groups: groups.clone(), ids, palette, shown, shown_ids })
 }
 
 fn data(jpeg: &[u8]) -> String {

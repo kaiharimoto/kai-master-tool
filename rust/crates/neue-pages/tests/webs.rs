@@ -97,7 +97,11 @@ fn a_long_note_is_scrolled_to_what_is_being_written_and_the_wheel_may_look_elsew
         window.click("format:notes");
         let words = "Everyone sides the same three cards. ".repeat(60);
         // A key at a time, and as an input method hands over all of it.
-        window.hands.dispatch(if query { Input::Query(&words) } else { Input::Typed(&words) });
+        if query {
+            window.hands.dispatch(Input::Query(&words));
+        } else {
+            window.typed(&words);
+        }
         assert!(caret_in_sight(&window, SCROLL), "the end, where the caret is");
         let foot = window.hands.app.scrolled(SCROLL);
         let (_, most) = window.hands.page.scroll("format:notes").expect("a box that scrolls");

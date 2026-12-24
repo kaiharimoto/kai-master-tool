@@ -28,7 +28,7 @@ use neue_core::model::deck::Deck;
 
 use super::decks::stored;
 use super::{Answer, Desk, Group, Reply};
-use crate::effects::goldfish::{Change, GoldfishRuns};
+use crate::effects::goldfish::{Change, GoldfishRuns, HELD};
 use crate::effects::{Effects, canonical, told};
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
@@ -350,8 +350,6 @@ pub(super) fn under_profile(host: &mut super::Host, app: &mut App, (agent, offer
 
 /// Whose Ai's targets are (`EndBoard.AI`).
 const AI: &str = "ai";
-/// `Effects.GOLDFISH_HELD`.
-const HELD: &str = "This deck's goldfish targets and results are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment.";
 
 /// A deck's goldfish file as it is once `change` was made to it, or only read.
 fn file(

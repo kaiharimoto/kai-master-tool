@@ -37,7 +37,7 @@
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
 | Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, but the session that writes (`Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (`duel_ladder`, `value_propose`: Test scores', on rust-work/r713) |
-| Present | needs its page: no holder of it is here |
+| Present (`AiPresent`) | next: its holder is here now |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
 | What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
 | The brain (`tools/brains.rs`, `tools/measure.rs`) | done; on the desk `brain_check` is a task of the conversation's crew, and here it runs by itself until the crews come (R6.7d) |
@@ -105,15 +105,10 @@
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**The merge of fe9810249** (27 conflicts), settled by hand in R7.5's files or where they meet the lead's, for reviewer C:
-- `inspector.rs`, `viewer.rs`, `builder.rs`, `effects/card.rs`, `pages/duel/rails.rs`: the card's effect as code is `BuilderState::effect`, since the
-  lead's `written` is the name being typed; "Do" stands once, under the effect.
-- `shell/mod.rs`: `mapper::follow` is ticked in `hears`; the viewer is drawn over every page but the builder with Ai's panel shut too.
-- `shell/app.rs`, `shell/pointer.rs`, `pages/builder.rs`, `pages/duel/{bar,mod}.rs`, `pages/world/{apps,mod}.rs`, `world/{mod,snapshot}.rs`: both kept.
-- `ai/memory/brain.rs`, `pages/duel/matches.rs` (no conflict, but did not build): `effects::kit` takes the one shared pool.
-- `pages/duel/search_seat.rs`: the lead's mend of B331 and its test; R7.5's own of the same (`Cue::gone`) is gone.
-- `pages/mapper/{puzzles,compare,dialogs}.rs`: four dialogs with a field hand it to the window (`edits`).
-- `tests/common/{decks,worlds,compare,mod}.rs`: the parts and asides of both; Ai's face is drawn now, so `faced_alone` is gone.
+**Merged**: review/c 361d9184f, which has the lead's base 39a44602d and R7.5 joined; wherever R7.5 is concerned its files are
+review/c's. By hand on top of it: `effects/goldfish.rs` (a job may have a ticket, for Ai's `fx_target`; Ai's own change moves nothing
+the person has on show, `Does::Beside`), `effects/mod.rs` (`Shelf::compiled`), `mapper/series.rs` (what Ai offers, the kept runs read),
+`tools/mapper.rs` (`in_play` asks the duel's own record too), `tests/mapper_tabs.rs`.
 
 **Still owed here**: the ends the crews (R6.7d, `Crews`, `sleep::Home`, `swarm::Home`) ask of this host.
 

@@ -16,7 +16,15 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Seal;
 use neue_store::tree_place::{self, Document, Documents, TreePlace};
 
-use crate::platform;
+use crate::awake::Awake;
+use crate::{platform, remote_keys};
+
+/// Where the browser hands back to the app once signed in (the front door's intent filter): the preview's own, since the
+/// Kotlin app's may be beside it.
+const BACK: &str = "neue-rust-preview://signed-in";
+
+/// What keeps the app alive out of sight: a desk followed, a sign-in waited for.
+pub static AWAKE: Awake = Awake::by(remote_keys::follow);
 
 /// The device's.
 pub struct Device;
@@ -74,9 +82,10 @@ impl Ways for Device {
         Carrier::web_dav(address).map(|carrier| Box::new(carrier) as Box<dyn Http>)
     }
 
-    /// As on the desk: it comes with the switch.
+    /// Where this build is registered with Google; elsewhere it is said that it comes.
     fn drive(&self) -> Option<Drive> {
-        None
+        let (id, secret) = sign_in::registration()?;
+        Some(Drive { http: Box::new(Carrier::drive()), id, secret })
     }
 
     fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
@@ -85,6 +94,14 @@ impl Ways for Device {
 
     fn random(&self, length: usize) -> Result<String, SyncError> {
         sign_in::random(length).map_err(SyncError::Said)
+    }
+
+    fn way_back(&self) -> Option<&'static str> {
+        Some(BACK)
+    }
+
+    fn wait_awake(&self, waiting: Option<(&str, &str)>) {
+        AWAKE.hold("sign-in", waiting);
     }
 }
 

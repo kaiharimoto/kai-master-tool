@@ -143,7 +143,7 @@ fn parts(kit: &Kit, state: &BuilderState, stands: Stands) -> Vec<Node> {
 
 /// A field of the panel's called `name`, saying `kept` or what is being typed in it.
 fn field(kit: &Kit, state: &BuilderState, name: &str, kept: &str) -> Node {
-    let written = state.written.borrow();
+    let written = state.typing.borrow();
     let own = written.as_ref().filter(|(field, ..)| field == name);
     let (said, caret) = own.map_or((kept, None), |(_, words, caret)| (words.as_str(), Some(*caret)));
     kit.dense_typed(said, "Name it", caret).pressing(Press::field(name))

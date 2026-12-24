@@ -17,6 +17,7 @@ use neue_core::duel::effects::goldfish::goldfish_result::{GoldfishDoc, HandEnd};
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
+use neue_pages::desk::Button;
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::effects::goldfish_deck;
 use neue_pages::library;
@@ -204,9 +205,20 @@ fn a_run_says_what_it_was_counted_over_and_every_number_opens_its_hands() {
     assert_eq!(rows(&w), usize::try_from(r.held_unknown).expect("a count").min(24));
     if r.held_unknown > 24 {
         w.click("goldfish:more");
-        assert_eq!(rows(&w), usize::try_from(r.held_unknown).expect("a count").min(48));
+        // More than are laid out at once: each is there where the page is scrolled to it.
+        let mut listed = std::collections::BTreeSet::new();
+        let most = w.hands.page.scroll("scroll:effects").expect("it scrolls").1;
+        for by in (0..most).step_by(700).chain([most]) {
+            w.hands.app.scrolls.insert("scroll:effects".into(), by as f32);
+            w.hands.lay_out();
+            let hands = w.hands.page.presses().into_iter().map(|(press, _)| press.name.clone());
+            listed.extend(hands.filter(|name| name.starts_with("goldfish:hand:")));
+        }
+        assert_eq!(listed.len(), usize::try_from(r.held_unknown).expect("a count").min(48));
     }
     // A hand is played again on the duel's page, and is not kept unless it is asked for.
+    w.hands.app.scrolls.clear();
+    w.settled();
     w.click("goldfish:pick:reached");
     let k = hands[0].index;
     w.click(&format!("goldfish:hand:{k}"));
@@ -285,18 +297,89 @@ fn a_board_no_line_can_reach_says_which_cards_it_needs() {
 
 // ---- the file -----------------------------------------------------------------------------------------------------------
 
+/// `Effects.GOLDFISH_HELD`.
+const HELD: &str = "This deck's goldfish targets and results are there but could not be read just now, so nothing was \
+                    written and they are as they were. Try again in a moment.";
+const BROKEN: &str = "{\"version\":1,\"deck\":\"example-scouts\",\"targets\":[";
+
+fn noted(w: &mut Window) {
+    until(w, "the note", |w| w.hands.app.notes.said().is_some_and(|note| note.words() == HELD));
+    app(w).note("Said");
+    w.settled();
+}
+
+/// A file that did not read at the opening is asked for again by the next change, and the board made meanwhile is kept in the
+/// editor until its file is.
 #[test]
-fn a_file_that_does_not_read_is_never_written_over() {
-    let broken = "{\"version\":1,\"deck\":\"example-scouts\",\"targets\":[";
-    let mut w = tall(Some(broken));
+fn a_file_that_does_not_read_is_never_written_over_and_is_asked_for_again() {
+    let mut w = tall(Some(BROKEN));
     says(&w, "This deck's end boards and results could not be read. Their file is left as it is");
-    assert!(w.why_not("goldfish:new").is_some());
-    // Nor by a board that was being made when it went wrong.
-    let board = scout();
-    app(&mut w).with(|g: &mut GoldfishRuns, app| g.put_target(app, board));
-    until(&mut w, "the refusal", |w| runs(w).said.is_some());
-    says(&w, "could not be read. It is left as it is, and nothing was written.");
-    assert_eq!(fs::read_to_string(file(&w)).expect("there"), broken);
+    w.click("goldfish:new");
+    w.click("goldfish:add:0:");
+    w.click(&format!("goldfish:art:0:{SCOUT}"));
+    let made = runs(&w).editing.as_ref().map(|e| e.draft.clone());
+    w.click("goldfish:save");
+    noted(&mut w);
+    assert_eq!(runs(&w).editing.as_ref().map(|e| e.draft.clone()), made, "what was made stays in the editor");
+    assert_eq!(runs(&w).target_id, None);
+    assert_eq!(fs::read_to_string(file(&w)).expect("there"), BROKEN);
+    // Whole again, with a board of its own: both are in it.
+    fs::write(file(&w), with(&scout())).expect("written");
+    w.click("goldfish:save");
+    until(&mut w, "the board kept", |w| runs(w).editing.is_none());
+    let kept = doc(&w);
+    assert_eq!(kept.targets.len(), 2);
+    assert_eq!(kept.targets[0].id, "t1");
+    assert_eq!(runs(&w).target_id.as_ref(), Some(&kept.targets[1].id));
+}
+
+/// Save pressed again before the board is kept is the same board.
+#[test]
+fn a_board_saved_twice_at_once_is_one_board() {
+    let mut w = tall(None);
+    w.click("goldfish:new");
+    w.click("goldfish:add:0:");
+    w.click(&format!("goldfish:art:0:{SCOUT}"));
+    // What is asked before it, so that it is not kept at once.
+    app(&mut w).with(|g: &mut GoldfishRuns, app| (0..50).for_each(|_| g.drop_target(app, "none")));
+    let save = w.at("goldfish:save");
+    w.click_at(save, Button::Primary);
+    assert!(runs(&w).saving() && runs(&w).editing.is_some());
+    std::thread::sleep(Duration::from_millis(5));
+    w.click_at(save, Button::Primary);
+    until(&mut w, "the board kept", |w| runs(w).editing.is_none() && !runs(w).filing());
+    assert_eq!(doc(&w).targets.len(), 1);
+}
+
+#[test]
+fn a_board_is_gone_only_once_its_file_says_so() {
+    let mut w = tall(Some(&with(&scout())));
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.target_id = Some("t1".into()));
+    fs::write(file(&w), BROKEN).expect("written");
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.drop_target(app, "t1"));
+    noted(&mut w);
+    assert_eq!(runs(&w).target_id.as_deref(), Some("t1"));
+    assert!(runs(&w).doc().is_some_and(|doc| doc.targets.len() == 1), "the list on show stays");
+    assert_eq!(fs::read_to_string(file(&w)).expect("there"), BROKEN);
+    fs::write(file(&w), with(&scout())).expect("written");
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.drop_target(app, "t1"));
+    until(&mut w, "the board gone", |w| runs(w).doc().is_some_and(|doc| doc.targets.is_empty()));
+    assert_eq!(runs(&w).target_id, None);
+}
+
+#[test]
+fn a_result_is_kept_only_once_its_file_has_it() {
+    let mut w = tall(Some(&with(&scout())));
+    dealt(&mut w, 5);
+    fs::write(file(&w), BROKEN).expect("written");
+    w.click("goldfish:keep");
+    noted(&mut w);
+    assert!(runs(&w).shown.as_ref().is_some_and(|shown| !shown.kept));
+    assert_eq!(fs::read_to_string(file(&w)).expect("there"), BROKEN);
+    fs::write(file(&w), with(&scout())).expect("written");
+    w.click("goldfish:keep");
+    until(&mut w, "the result kept", |w| runs(w).shown.as_ref().is_some_and(|shown| shown.kept));
+    assert_eq!(doc(&w).results.len(), 1);
 }
 
 #[test]
@@ -345,6 +428,38 @@ fn a_deck_s_file_is_its_own_whatever_is_being_written() {
     assert!(!file(&w).exists(), "nothing written after it was deleted is left");
 }
 
+/// The board being made is its deck's, and what a deleted deck left on show makes no file again.
+#[test]
+fn a_board_and_a_result_stay_with_the_deck_they_were_made_for() {
+    let mut w = tall(Some(&with(&scout())));
+    w.keep("other", "Another deck", &[0, 1], None);
+    w.click("goldfish:new");
+    w.click("goldfish:add:0:");
+    w.click(&format!("goldfish:art:0:{SCOUT}"));
+    assert!(runs(&w).editing.is_some());
+    app(&mut w).builder.deck_id = Some("other".into());
+    w.settled();
+    assert!(runs(&w).editing.is_none() && !w.has("goldfish:save"), "it is not the other's");
+    app(&mut w).builder.deck_id = Some(DECK.into());
+    w.settled();
+    until(&mut w, "the deck's file again", |w| runs(w).doc().is_some_and(|doc| doc.targets.len() == 1));
+    dealt(&mut w, 12);
+    assert!(runs(&w).shown.is_some());
+    library::delete(app(&mut w), DECK).expect("deleted");
+    assert!(runs(&w).shown.is_none());
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.keep(app));
+    until(&mut w, "nothing being written", |w| !runs(w).filing());
+    assert!(!file(&w).exists());
+    // Nor does a run of it that was under way put a result on show.
+    let mut w = tall(Some(&with(&scout())));
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(2_000));
+    w.settled();
+    w.click("goldfish:run");
+    assert!(runs(&w).running().is_some());
+    library::delete(app(&mut w), DECK).expect("deleted");
+    assert!(runs(&w).running().is_none());
+}
+
 /// What a press asks for twice is done once, and a board deleted is no longer the one a run uses.
 #[test]
 fn what_is_asked_twice_is_done_once() {
@@ -357,13 +472,15 @@ fn what_is_asked_twice_is_done_once() {
     app(&mut w).with(|g: &mut GoldfishRuns, app| {
         g.target_id = Some("t2".into());
         g.drop_target(app, "t1");
-        assert_eq!(g.target_id.as_deref(), Some("t2"), "another's going changes nothing");
-        g.drop_target(app, "t2");
-        assert!(g.target_id.is_none());
-        g.put_target(app, scout());
-        assert_eq!(g.target_id.as_deref(), Some("t1"), "one kept is the one chosen");
     });
-    until(&mut w, "the boards", |w| doc(w).targets.len() == 1 && !runs(w).filing());
+    until(&mut w, "the first gone", |w| doc(w).targets.len() == 1 && !runs(w).filing());
+    assert_eq!(runs(&w).target_id.as_deref(), Some("t2"), "another's going changes nothing");
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.drop_target(app, "t2"));
+    until(&mut w, "the other gone", |w| doc(w).targets.is_empty() && !runs(w).filing());
+    assert!(runs(&w).target_id.is_none());
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.put_target(app, scout()));
+    until(&mut w, "the board kept", |w| doc(w).targets.len() == 1 && !runs(w).filing());
+    assert_eq!(runs(&w).target_id.as_deref(), Some("t1"), "one kept is the one chosen");
     // A run is one at a time, and as long as is asked, from the first moment.
     let deck = goldfish_deck(&w.hands.app);
     let setup = GoldfishSetup { hands: 400, ..GoldfishSetup::new(deck, scout()) };

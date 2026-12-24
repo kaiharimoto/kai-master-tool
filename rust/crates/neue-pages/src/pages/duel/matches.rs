@@ -471,7 +471,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
-    let (kit, pool) = (effects::kit(root.as_ref(), &cards), cards);
+    let kit = effects::kit(root.as_ref(), &cards);
     let clock = Arc::new(Clock {
         asked: asked.clone(),
         from: Instant::now(),
@@ -493,7 +493,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
     let reaches = Reaches {
-        card_text: Box::new(move |name| pool.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
+        card_text: Box::new(move |name| cards.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
         now: Box::new(now),
         playbook: Box::new(move |seat| books.get(of(seat))?.playbook.clone()),
         knowledge: Box::new(move |seat, tool, input| studied.get(of(seat))?.studied.as_ref()?(tool, input)),

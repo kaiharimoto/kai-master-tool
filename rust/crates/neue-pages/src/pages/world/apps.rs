@@ -16,7 +16,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Files) => self.files(size),
             AppRef::BuiltIn(BuiltInApp::Editor) => self.editor(size),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
-            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size.0),
+            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size),
             AppRef::BuiltIn(BuiltInApp::Library) => self.library(size),
             AppRef::BuiltIn(BuiltInApp::Instruments) => self.instruments(size),
             AppRef::BuiltIn(BuiltInApp::Thoughts) => self.thoughts(size),
@@ -67,8 +67,8 @@ impl View<'_> {
                 worlds.library.opened.as_ref().map_or_else(|| "Everything Ai knows".into(), |o| o.doc.title.clone())
             }
             AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
-            AppRef::BuiltIn(BuiltInApp::Thoughts) => super::thoughts::summary(&worlds.talk),
             AppRef::BuiltIn(BuiltInApp::Effects) => crate::pages::effects::summary(self.app),
+            AppRef::BuiltIn(BuiltInApp::Thoughts) => super::thoughts::summary(&worlds.talk),
             AppRef::Made(slug) => {
                 worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| a.description.clone()).unwrap_or_default()
             }
