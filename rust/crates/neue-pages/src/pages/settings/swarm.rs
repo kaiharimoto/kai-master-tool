@@ -1,12 +1,14 @@
 //! Heavy Swarm's settings (`SettingsPage.kt`'s `SwarmRows`): its switch, a unit started by hand, the campaigns and the
-//! advisor's journal. What a campaign does is not here yet: what would start, stop or go on with one says so.
+//! advisor's journal.
 
+use neue_core::kotlin;
 use neue_core::stored::generated::AiPrefs;
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Bias, Node};
 use neue_kit::press::Press;
 
 use super::rows::{Sheet, Switch};
+use crate::ai::crews;
 use crate::ai::swarm::campaigns::{self, Campaigns};
 use crate::ai::swarm::{journal, start};
 use crate::desk::Outcome;
@@ -20,6 +22,9 @@ const PAUSE: &str = "settings:swarm:pause:";
 const GO_ON: &str = "settings:swarm:go:";
 const STOP: &str = "settings:swarm:stop:";
 
+/// What an action of a campaign asks of whatever runs it, given its id.
+type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
+
 /// Whether it is on: this device's alone, and the person's alone.
 pub(super) const HEAVY: Switch = Switch {
     name: "settings:swarm:heavy:",
@@ -27,11 +32,28 @@ pub(super) const HEAVY: Switch = Switch {
     write: |app, on| {
         app.update_settings(|s| s.ai.heavy_swarm = on);
         campaigns::reread(app);
+        crews::swarms(app, move |swarm| {
+            swarm.switched(on);
+            None
+        });
+    },
+};
+
+/// Whether this computer is held awake while a campaign runs: this device's alone.
+pub(super) const AWAKE: Switch = Switch {
+    name: "settings:swarm:awake:",
+    read: |app| app.settings().ai.swarm_keep_awake,
+    write: |app, on| {
+        app.update_settings(|s| s.ai.swarm_keep_awake = on);
+        crews::swarms(app, move |swarm| {
+            swarm.keep_awake(on);
+            None
+        });
     },
 };
 
 fn said_name(ai: &AiPrefs) -> &str {
-    if neue_core::kotlin::is_blank(&ai.name) { "Ai" } else { &ai.name }
+    if kotlin::is_blank(&ai.name) { "Ai" } else { &ai.name }
 }
 
 impl Sheet<'_> {
@@ -53,20 +75,27 @@ impl Sheet<'_> {
                             Keep.";
                 let off = self.app.builder.deck_id.is_none().then_some("Open a saved deck first");
                 let start = self.action(LINE, "Start", ActionStyle::default(), off);
-                self.row("Study a line", help, None, start);
+                let last = crews::swarm(self.app).map(|swarm| swarm.last_unit()).filter(|said| !kotlin::is_blank(said));
+                let mut parts = vec![start];
+                parts.extend(last.map(|said| self.kit.words(&said, false, false)));
+                self.row("Study a line", help, None, Node::column(self.px(4.0), Bias::START, parts));
             }
             "Campaigns" => self.campaigns(),
-            "Keep the computer awake" => self.not_here(
-                "Keep the computer awake",
-                "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still sleeps on \
-                 most computers.",
-            ),
+            "Keep the computer awake" => {
+                let help = "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still \
+                            sleeps on most computers.";
+                let mut parts = vec![self.toggle(&AWAKE)];
+                let why = crews::swarm(self.app).and_then(|swarm| swarm.awake_why());
+                parts.extend(why.map(|why| self.kit.words(&why, false, false)));
+                self.row("Keep the computer awake", help, None, Node::column(self.px(4.0), Bias::START, parts));
+            }
             "Start when you log in" => self.not_here(
                 "Start when you log in",
                 "The app opens when you log in to this computer, so a running campaign is taken up.",
             ),
             "The advisor's journal" => {
-                let help = "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.";
+                let help =
+                    "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.";
                 let open = self.action(JOURNAL, "Open", ActionStyle { goes: true, ..ActionStyle::default() }, None);
                 self.row("The advisor's journal", help, None, open);
             }
@@ -99,11 +128,25 @@ impl Sheet<'_> {
 /// What pressing `name` does, if it is one of these.
 pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
     match name {
-        LINE => app.missing("A unit of Heavy Swarm"),
+        LINE => {
+            let deck = app.builder.deck_id.clone()?;
+            crews::swarms(app, move |swarm| {
+                swarm.study_line(&deck);
+                None
+            });
+        }
         START => start::open(app),
         JOURNAL => journal::open(app),
-        name if [PAUSE, GO_ON, STOP].iter().any(|of| name.starts_with(of)) => app.missing("A campaign of Heavy Swarm"),
-        _ => return None,
+        name => {
+            let ways: [(&str, Does); 3] = [
+                (PAUSE, |swarm, id| swarm.pause(id)),
+                (GO_ON, |swarm, id| swarm.go_on(id)),
+                (STOP, |swarm, id| swarm.stop(id)),
+            ];
+            let (id, does) =
+                ways.into_iter().find_map(|(of, does)| Some((name.strip_prefix(of)?.to_string(), does)))?;
+            crews::swarms(app, move |swarm| does(swarm, &id).err());
+        }
     }
     Some(Outcome::done())
 }

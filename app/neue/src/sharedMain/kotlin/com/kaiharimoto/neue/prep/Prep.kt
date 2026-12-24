@@ -70,11 +70,11 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
         if (pending === next) pending = null
     }
 
-    /** The last change written now: the window closing. */
-    fun flush() {
-        val last = pending ?: return
+    /** The last change written now: the window closing. That write, for whoever waits on it. */
+    fun flush(): Job? {
+        val last = pending ?: return null
         saveJob?.cancel()
-        flushScope.launch { write(last) }
+        return flushScope.launch { write(last) }
     }
 
     /** The last change written and waited for, before something reads the stored document (a backup). */

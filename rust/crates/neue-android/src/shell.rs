@@ -56,6 +56,11 @@ use crate::reader::{self, Reader};
 use crate::remote::Follows;
 use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
 
+/// The version it was packaged as (`build.gradle.kts`), which an update is held against; the workspace's own where it was not.
+const VERSION: &str = match option_env!("NEUE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
 const SEED: &str = "seed";
@@ -225,7 +230,7 @@ pub fn run(app: &AndroidApp) {
         Box::new(fetch::Pictures::start(Arc::clone(root))) as Box<dyn neue_host::Pictures>
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
-    host.app.version = env!("CARGO_PKG_VERSION").to_string();
+    host.app.version = VERSION.to_string();
     host.app.waker.bind(platform::wake);
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;

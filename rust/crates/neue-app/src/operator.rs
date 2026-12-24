@@ -62,6 +62,11 @@ pub fn begin(app: &mut App, proxy: &EventLoopProxy<AppEvent>, secrets: Secrets) 
 }
 
 impl Operator {
+    /// What tells Claude of the app.
+    pub fn center(&self) -> Arc<Center> {
+        Arc::clone(&self.center)
+    }
+
     /// Between two events: the server made to match the switches where they changed, and whatever it asked answered.
     pub fn follow(&mut self, host: &mut Host) {
         let prefs = &host.app.settings().operator;

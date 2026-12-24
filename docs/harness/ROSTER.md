@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Its tests of the panel's run and R7.8c's record are joined. Shootout's Test scores, and the Lounge (R7.10c) first the moment its hash is there | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C | Passed R7.5 (`d00fa111e`) and its speed (`4ea7bb483`); joins both and R7.10d on the lead's newest base, one hash | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Its two mends are joined. The World's words (`33ed1f7a9`), then R6.8b's operating half on the newest base | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | Passed the Siding page's Undo (B333, joined). The study's browser as its second reader, then R6.7e | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | Crews, reviews, schedules, Sleep and Heavy Swarm behind the panel (`464129888`), with critic A | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | R7.10d: one thing left from critic A, then the base and its hash | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | The effects' tools are up. The goldfish's, Present's and the matches' tools | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | B703, the drawing ten times slower since the foil; then Learn About You's interview, Sleep and Android's key store | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | R7.5 is with reviewer C. Training over the cores; then every store there and back through the app itself, with the installs' session | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | R6.8b's operating half on the newest base; then one tunnel for the Lounge's door and the operator's | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | The panel's run with the app's tools (`e1e57594d`), with improve-a. Ai's own seat, its cues and watches | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | The World's words with reviewer B; R6.7g, then the rubric's interview, delegate and consult | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | Shootout's Test scores, then duel_ladder and value_propose | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | R7.12, R7.7b and R7.7d in one hash (`bd45e267a`): read, nothing left to mend; merges the newest base, then it joins | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder | R7.10c's musts mended, its whole tests running; then R6.7e's hash | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | B702 with critic A. B334 and B339 in both apps, then twenty runs of each test file under load | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | B439 joined. B440 to B444 and two smaller with critic A; then the panel's run with crews | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | Passed to `e94f53243`, joined. Builds and walks R7.12's Android half | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | R7.12's runs; the panel's run with its tools; the time `key_scrub` takes; then B703's mend | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | The release's mends first; R7.10d, the installs again, then the crews behind the panel | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | Walked the joined app itself (`docs/usability/whole-walk.md`). The four walks it left out, then second reader of the crews | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | 1.3.3 and 1.5.9 are out. The study's browser and three smaller ones in Kotlin, for the next | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | The start that offers the move: three things to mend from critic A. Then the Rust release's workflow | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | The Lounge (R7.10c) at `49a11f0f1`, its page built and walked there; then Shootout's Test scores | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C | R7.5 with the Mapper's tools, the workers and R7.10d joined on one tree, its whole tests running: one hash about 12:30 UTC | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Passed the World's words. R6.8b's operating half at `7ed3de376`, then R6.7g with the World's conversation | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Gave the second yes to the study's browser. Builds R7.2c, the library of every card's picture; reads R6.7e when it is up again | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | The crews and Heavy Swarm behind the panel are joined. B444 and B441 in Rust, then studies as swarms with R6.7e | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | R7.10d is in reviewer C's join. Present's half of what is built with Ai, and three pictures of the reader | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | The effects' and the matches' tools are up and join after reviewer C's. The goldfish's and Present's | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | B703's second half: what shading one card costs, held to the same pixels. Then Learn About You, Sleep's pane and Android's key store | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | Every store there and back through the app, nothing lost (`docs/release/DATA.md`). Ai's own code, then the kinds only opened over, ten at a time | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | R6.8b's operating half is with reviewer B. `tell_claude`, one tunnel for two doors, start when you log in | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | Ai's own seat, its cues and watches on the newest base; then the fact-check | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | R6.7g and the World's conversation; then delegate, consult and judging on Shootout | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | Shootout's Test scores with reviewer A. The ladder, then its tools and agents together against one | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | The rest of hearing: the microphone at the box, talk mode, reading aloud; then a seminar recorded | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder | The Lounge by itself (`49a11f0f1`) with reviewer A; then R6.7e and the duel's mends | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | B334, B339 and B707 joined. B710, B712 and B714 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | B445 joined. B446, then reads Ai's seat at the table and R6.7g | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | Android's walk records and shares a take. B550 and B551 with critic A | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | The takes' and hearing's record is joined. R7.8g at `ea9d563d9`, with critic A | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Passed the crews, the first start and the study's browser. B550 and B551, `5fbc1bf25`, R7.10d's last must, R7.8g | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | R7.8f is built (`97d4de3fa`): Ai's face on the window, Chessy's ways in, three steps of the setup. On the newest base, then with reviewer B. The redesigns stand at `51d58dfd9` in its history | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | The study's browser is joined, read by two. Two smaller mends in Kotlin for the release after | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | The first start, FFmpeg in every installer and the Rust release's workflow are joined. Tries the workflow and reads what it says | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

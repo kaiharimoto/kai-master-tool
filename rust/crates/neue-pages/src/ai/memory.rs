@@ -707,6 +707,10 @@ impl Dialog for Forgetting {
 /// synced list, and every file of its memory, its skills and its conversations is deleted. How many would not go.
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
+    // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
+    if let Some(engine) = super::crews::engine(app) {
+        engine.forget();
+    }
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let unkept = usize::from(forget_schedules(&root).is_err());

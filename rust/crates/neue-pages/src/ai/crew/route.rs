@@ -3,22 +3,25 @@
 
 use std::collections::HashSet;
 
-use neue_core::ai::crew::routes::{self, EFFORTS, FAMILIES, FAMILY_PROVIDERS};
+use neue_core::ai::crew::routes::{self, CUSTOM, EFFORTS, FAMILIES, FAMILY_PROVIDERS, PRESETS, ROLES};
 use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, Route};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use super::listed;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Drawn, Held, Menu, Row};
 
-/// What each of a route's menus and its field begin with, then the role.
-const ON: &str = "ai:route:on:";
-const KIND: &str = "ai:route:kind:";
-const THINKS: &str = "ai:route:thinks:";
-const ID: &str = "ai:route:id:";
+/// What each of a route's menus and its field begin with, then the role. Not the panel's `ai:`, whose presses are the
+/// panel's wherever they are: these stand in Settings too.
+const ON: &str = "agents:route:on:";
+const KIND: &str = "agents:route:kind:";
+const THINKS: &str = "agents:route:thinks:";
+const ID: &str = "agents:route:id:";
+const OF: &str = "agents:route:model:";
 /// The choice of a model by its id.
 const PINNED: &str = "pinned";
 
@@ -32,9 +35,48 @@ impl Held for Pinning {
     }
 }
 
-/// None of the roles is being pinned, as an editor opens.
+/// None of the roles is being pinned, as an editor opens, and what their connections offer is asked for.
 pub fn afresh(app: &mut App) {
     app.with(|pinning: &mut Pinning, _| *pinning = Pinning::default());
+    lists(app);
+}
+
+/// The models of each role's connection asked for, where the person sets each by hand.
+fn lists(app: &mut App) {
+    if app.settings().ai.routes.preset != CUSTOM {
+        return;
+    }
+    let all: Vec<AiConnection> = ROLES.iter().filter_map(|role| on(app, &of(app, role)).cloned()).collect();
+    for connection in &all {
+        listed::ask(app, connection);
+    }
+}
+
+/// The preset's name alone.
+pub fn short(preset: &str) -> &str {
+    let words = routes::words(preset);
+    words.split_once(':').map_or(words, |(name, _)| name)
+}
+
+/// The presets to choose from.
+pub fn presets(app: &App, under: (f32, f32)) -> Menu {
+    let now = &app.settings().ai.routes.preset;
+    let rows = PRESETS.iter().map(|preset| {
+        let to = (*preset).to_string();
+        Row::new(*preset, short(preset), move |app: &mut App| {
+            app.update_settings(|s| {
+                // One's own start from what was chosen before.
+                if to == CUSTOM {
+                    s.ai.routes = s.ai.routes.custom();
+                } else {
+                    s.ai.routes.preset.clone_from(&to);
+                }
+            });
+            lists(app);
+        })
+        .chosen(preset == now)
+    });
+    Menu::new("ai-agents", under, rows.collect())
 }
 
 /// `role`'s route as this device has it.
@@ -99,8 +141,12 @@ fn connection_words(app: &App, id: &str) -> String {
     on.map_or_else(|| id.to_string(), called)
 }
 
-/// The editor of what `role` runs on. The connection's own list of models is not asked for here yet, so one is chosen by its
-/// id.
+/// The models `route`'s connection offers; none until it has said, and where it cannot: one is then typed.
+fn listing<'a>(app: &'a App, route: &Route) -> Option<&'a [String]> {
+    listed::of(app, &on(app, route)?.id)
+}
+
+/// The editor of what `role` runs on.
 pub fn draw(kit: &Kit, app: &App, role: &str, writing: Option<&Writing>) -> Node {
     let route = of(app, role);
     let menu = |words: &str, of: &str, says: &str| {
@@ -113,7 +159,10 @@ pub fn draw(kit: &Kit, app: &App, role: &str, writing: Option<&Writing>) -> Node
         menu(&effort_words(&route.effort), THINKS, "thinking"),
     ];
     let mut parts = vec![kit.label(routes::role_words(role), false), Node::row(kit.px(6.0), Bias::CENTER, row)];
-    if kind == PINNED {
+    if kind == PINNED && listing(app, &route).is_some() {
+        let model = if kotlin::is_blank(&route.model) { "Choose a model" } else { &route.model };
+        parts.push(menu(model, OF, "model"));
+    } else if kind == PINNED {
         let name = format!("{ID}{role}");
         let (said, caret) = parts::written(writing, &name, &route.model);
         let own = on(app, &route).map(|on| on.model.as_str()).filter(|model| !kotlin::is_blank(model));
@@ -144,6 +193,7 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str, writing: &mut Option<
                     // Another connection's models are not the last one's, so it starts from its own.
                     let route = Route { connection: id.clone(), model: String::new(), family: String::new(), ..route };
                     set(app, &role, &route);
+                    lists(app);
                 }
             })
             .chosen(chosen)
@@ -173,6 +223,18 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str, writing: &mut Option<
             .chosen(of_it == now)
         });
         Menu::new("ai-route-kind", under, rows.collect())
+    } else if let Some(role) = role(OF) {
+        let route = of(app, &role);
+        let Some(offered) = listing(app, &route) else { return false };
+        let rows = std::iter::once("").chain(offered.iter().map(String::as_str)).map(|model| {
+            let (role, to) = (role.clone(), model.to_string());
+            Row::new(model, if model.is_empty() { "Choose a model" } else { model }, move |app: &mut App| {
+                let route = Route { model: to.clone(), family: String::new(), ..of(app, &role) };
+                set(app, &role, &route);
+            })
+            .chosen(model == route.model)
+        });
+        Menu::new("ai-route-model", under, rows.collect())
     } else if let Some(role) = role(THINKS) {
         let now = of(app, &role).effort;
         let rows = std::iter::once("").chain(EFFORTS.iter().copied()).map(|effort| {

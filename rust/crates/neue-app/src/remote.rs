@@ -8,13 +8,14 @@ use std::sync::Arc;
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk::OpenDeck;
 use neue_ai::remote::remote_door::{Around, RemoteDoor};
-use neue_ai::remote::standing::{NoneRuns, Now as Told, Standing};
+use neue_ai::remote::standing::{Now as Told, Standing};
 use neue_net::identity::{Identity, Signs};
 use neue_net::remote_server;
 use neue_pages::library::now;
 use neue_pages::remote::{Desk, Now, Paired};
-use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+
+use super::crews::Runs;
 
 /// What the desk's certificate is called.
 const NAME: &str = "Neue Master Tool";
@@ -53,15 +54,21 @@ pub struct Door {
 }
 
 impl Door {
-    /// The door of the app whose folder is `root` and whose keys are `secrets`; `log` is its log's.
-    pub fn new(root: DataRoot, secrets: Secrets, log: fn(&str)) -> Self {
-        Self::on(root, secrets, log, remote_server::addresses)
+    /// The door of the app whose crews are `runs` and whose keys are `secrets`; `log` is its log's.
+    pub fn new(runs: &Arc<Runs>, secrets: Secrets, log: fn(&str)) -> Self {
+        // One hand on each of the crews' files: a phone's Keep and the desk's are one after the other.
+        let files = runs.files();
+        let standing = Standing::new(files.clone(), Box::new(runs.on_desk()), Box::new(log), now);
+        Self::on((files, standing.over(runs.crews().clone())), secrets, log, remote_server::addresses)
     }
 
-    fn on(root: DataRoot, secrets: Secrets, log: fn(&str), addresses: fn() -> Vec<(String, IpAddr)>) -> Self {
-        let files = Arc::new(AiFiles::new(root));
-        // Its crews do not run yet (R6.7d): a phone that would start one is told so.
-        let standing = Arc::new(Standing::new(files.clone(), Box::new(NoneRuns), Box::new(log), now));
+    fn on(
+        (files, standing): (Arc<AiFiles>, Standing),
+        secrets: Secrets,
+        log: fn(&str),
+        addresses: fn() -> Vec<(String, IpAddr)>,
+    ) -> Self {
+        let standing = Arc::new(standing);
         let door = RemoteDoor::new(standing.clone(), files, Arc::new(Here { secrets, log, addresses }));
         Self { standing, door }
     }
@@ -136,18 +143,22 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use neue_ai::remote::Files;
+    use neue_ai::remote::standing::NoneRuns;
     use neue_core::ai::remote::remote_feed::RemoteFeed;
     use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
     use neue_core::ai::remote::remote_pairing;
     use neue_net::identity;
     use neue_net::phone_link::{self, PhoneLink};
-    use neue_profile::Scratch;
+    use neue_profile::{DataRoot, Scratch};
 
     use super::*;
 
     fn a_door(folder: &Scratch) -> Door {
         let here = || vec![("Made-up".to_string(), IpAddr::V4(Ipv4Addr::LOCALHOST))];
-        Door::on(folder.root().clone(), Secrets::new(folder.root().clone(), None), |_| {}, here)
+        // A desk whose crews do not run: a phone that would start one is told so.
+        let files = Arc::new(AiFiles::new(folder.root().clone()));
+        let standing = Standing::new(files.clone(), Box::new(NoneRuns), Box::new(|_| {}), now);
+        Door::on((files, standing), Secrets::new(folder.root().clone(), None), |_| {}, here)
     }
 
     fn on() -> Now {
