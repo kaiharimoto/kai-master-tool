@@ -97,7 +97,7 @@ KNOWN = {
     "(what it says of itself)": (r'"(name|title|version|instructions)":', "the preview says which app it is"),
     "hello": (r"the operator's contract", "the app's name"),
     "status": (r"^App: |^Running for: ", "the app's name, and what a Java program says of its memory"),
-    "files": (r"kai_master_tool|neue-rs-|neue\.lock|nmtbackup|ai/$|run/$|cli-run/|updates/|notes\.json|desk\.id", "each app's own files"),
+    "files": (r"kai_master_tool|neue-rs-|neue\.lock|nmtbackup|ai/$|run/$|cli-run/|updates/|notes\.json|desk\.id|tunnel\.txt", "each app's own files"),
     "the log": (r"^<when>", "each app's own words"),
     "settings": (r'"window"|"(x|y|width|height|maximised)": |^    },$|"seen": ', "where the window stood, kept as it is moved"),
     "a crew with nothing to run on": (r"^Not started: ", "Rust says which of the two it is"),
@@ -270,9 +270,9 @@ def talked(app, answers):
     asks(app, answers, "what came of it", "desk_runs", {})
     # The crew's end and its root's answer are told by two threads, either first.
     told = asks(app, answers, "and is told", "desk_inbox", {})
-    # Told second, it is wrongly said that messages were let go: the inbox asks its own list alone.
-    lines = [re.sub(r"^#\d+ ", "", line) for line in told.splitlines() if "were let go before" not in line]
-    answers["and is told"] = "\n".join(sorted(lines))
+    if "were let go" in told:
+        fail(f"{app.name}: messages are said to be let go, and none was: {told}")
+    answers["and is told"] = "\n".join(sorted(re.sub(r"^#\d+ ", "", line) for line in told.splitlines()))
     asks(app, answers, "status with a model", "desk_status", {})
     heard = [turn["content"] for ask in app.model.asked for turn in ask["messages"] if turn["role"] == "user"]
     if not any("Claude (working for the person from outside the app)" in json.dumps(words) for words in heard):
