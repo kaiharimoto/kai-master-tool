@@ -59,6 +59,9 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **Left out.** Everything Ai does here (R7.8): writing an effect, `mapper_*` and `train_*`. A combo's "Write its cards" (R7.3d).
 - **Found as the Effects app moved into its window**: a window as large as the desktop has a line round it that ours cut off,
   over the page's bar and the taskbar. The desktop is no longer clipped, as Kotlin's is not.
+- **Mended in R7.3e's search**: turned off just as a move of its came, it ended with nothing made, and that was taken to say
+  there is nothing to make on this table, so turned on again it never took its turn. A test that failed in three runs of ten
+  showed it.
 - **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,
   a replay or another duel opened, and the app closing; here the search is let go of at each.
 
