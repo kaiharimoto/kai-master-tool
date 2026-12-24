@@ -477,6 +477,40 @@ fn allowed(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Checks 2 and 3 for a folder on the way to the preview's, made because it was missing: it may hold Kotlin's folders, as
+/// `~/.local` does on a computer that never had one, but may not be one or be inside one.
+fn on_the_way(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
+    named(path)?;
+    match roots.iter().find(|root| path.is_within(root)) {
+        Some(root) => Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within }),
+        None => Ok(()),
+    }
+}
+
+/// Makes one folder that only the person who runs the app may open, on Linux and the Mac. On Windows a folder takes the
+/// rights of the one it is in, and the person's own folders are theirs alone already.
+fn make_private(path: &Path) -> io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+/// A data folder an earlier build left open to other people of this computer, closed to them. What is in it is reached
+/// through it alone. A disk that keeps no such rights says no, and the folder is used as it is.
+#[cfg(unix)]
+fn close_to_others(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(mode) = fs::metadata(path).map(|metadata| metadata.permissions().mode()) else { return };
+    if mode & 0o077 != 0 {
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o700));
+    }
+}
+
+#[cfg(not(unix))]
+fn close_to_others(_: &Path) {}
+
 /// Where the preview's data folder would be for `env`, by the path's text alone: nothing on disk is read or made.
 ///
 /// The folder [`DIR_ENV`] names when it is set, else `%LOCALAPPDATA%\NeueRsPreview`,
@@ -780,16 +814,24 @@ fn lineage(path: &Lexical) -> Vec<(u64, u64)> {
 /// one. `roots` are the Kotlin folders that are there, each with its identity and the identities above it.
 fn identified(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
     let Some(mine) = identity(Path::new(&path.text())) else { return Ok(()) };
-    let above_me = lineage(path);
-    for (root, id, above_root) in roots {
-        if above_me.contains(id) {
-            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within });
+    within_none(path, roots)?;
+    match roots.iter().find(|(_, _, above_root)| above_root.contains(&mine)) {
+        Some((root, _, _)) => {
+            Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds })
         }
-        if above_root.contains(&mine) {
-            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds });
-        }
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The first half of [`identified`]: `path` is not one of the Kotlin app's folders, nor inside any of them.
+fn within_none(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    let above_me = lineage(path);
+    match roots.iter().find(|(_, id, _)| above_me.contains(id)) {
+        Some((root, _, _)) => {
+            Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within })
+        }
+        None => Ok(()),
+    }
 }
 
 /// The Kotlin folders of `roots` that are there, with their identities.
@@ -820,7 +862,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     };
     for folder in missing.iter().rev() {
         let path = PathBuf::from(folder.text());
-        match fs::create_dir(&path) {
+        match make_private(&path) {
             Ok(()) => made.push(path.clone()),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => {
@@ -829,7 +871,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
             }
         }
         let checked = resolved(os, &path).and_then(|real| {
-            allowed(&real, roots)?;
+            if folder == target { allowed(&real, roots) } else { on_the_way(&real, roots) }?;
             above(&real)
         });
         if let Err(refusal) = checked {
@@ -904,7 +946,7 @@ impl DataRoot {
         let dir = loop {
             let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let candidate = base.join(format!("neue-rs-scratch-{}-{n}", std::process::id()));
-            match fs::create_dir(&candidate) {
+            match make_private(&candidate) {
                 Ok(()) => break candidate,
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(io(&candidate, &error)),
@@ -994,7 +1036,7 @@ impl DataRoot {
         }
         inspect(&real_path)?;
         inspect_deep(&real_path)?;
-        identified_or_above(&real, &known)?;
+        identified_or_beside(&real, &known)?;
 
         // The first write, a folder at a time. Everything is then checked once more on what is really there, since
         // the checks above and the making are not one step.
@@ -1014,6 +1056,7 @@ impl DataRoot {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(io(&marker, &error)),
         }
+        close_to_others(&made_path);
         Ok(Self { path: made_path, real: made, roots, identified: known })
     }
 
@@ -1179,7 +1222,7 @@ impl DataRoot {
             }
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
-            match fs::create_dir(&path) {
+            match make_private(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
@@ -1274,6 +1317,23 @@ fn identified_or_above(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
             return identified(&folder, roots);
         }
         current = folder.parent();
+    }
+    Ok(())
+}
+
+/// [`identified`] on a data folder that is there. One that is still to be made is judged by the nearest folder above it
+/// that is: that one may hold the Kotlin app's folder, as the folder of every app's data does where the two apps lie side
+/// by side, but may not be inside one. What is then made is checked by itself ([`make`], and [`identified`] after it).
+fn identified_or_beside(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    if identity(Path::new(&path.text())).is_some() {
+        return identified(path, roots);
+    }
+    let mut above = path.parent();
+    while let Some(folder) = above {
+        if identity(Path::new(&folder.text())).is_some() {
+            return within_none(&folder, roots);
+        }
+        above = folder.parent();
     }
     Ok(())
 }
