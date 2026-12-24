@@ -982,6 +982,31 @@ class CrewsTest {
         assertTrue("Which of the two lists?" in waited + inbox, "$waited\n---\n$inbox")
     }
 
+    /** What a long conversation's summary costs is its swarm's budget's too. */
+    @Test
+    fun aSummaryIsCountedAgainstTheSwarmsBudget() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-sum-" + UUID.randomUUID()
+        val conn = AiConnection("c-sum", "anthropic", model = "scripted", window = 12_000)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, factCheck = false, connections = listOf(conn), active = conn.id)) } }
+        val asked = Collections.synchronizedList(mutableListOf<Int>())
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow {
+                asked += request.tools.size
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("In short: a plan."), Usage(input = 1_000, output = 10)))
+            }
+        }
+        val long = "word ".repeat(1_200)
+        h.ai.session = AiSession(id, connection = conn.id, system = "You help.", turns = (1..12).flatMap { listOf(ChatTurn.user("$it $long"), ChatTurn.assistant("$it $long")) })
+        h.ai.crews.begin(id, RunProfile.preset(RunProfile.LOOK_ONLY).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30)))
+        withContext(Dispatchers.Main) { h.ai.send("Go on.") }
+        withTimeout(20_000) { while (h.ai.running) delay(20) }
+        assertTrue(asked.first() == 0 && asked.size > 1, "a summary, then the answer: $asked")
+        assertEquals(asked.size * 1_000L, h.ai.session!!.usage.input.toLong())
+        assertEquals(asked.size * 1_000L, h.ai.crews.of(id).snapshot().spent.input.toLong(), "$asked")
+    }
+
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */
     @Test
     fun aPhoneConfirmsOnlyTheScheduleItWasShown() = runBlocking {
