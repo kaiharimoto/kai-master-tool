@@ -61,8 +61,8 @@ const TITLE: &str = "Neue (Rust preview)";
 /// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
 /// packaged.
 const VERSION: &str = match option_env!("NEUE_VERSION") {
-    Some(version) => version,
-    None => env!("CARGO_PKG_VERSION"),
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
 };
 
 /// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then

@@ -121,23 +121,27 @@ function Operator($how) {
   python "$PSScriptRoot\switch-operator.py" "$rustData\neue-rs-store.db" $how
   if ($LASTEXITCODE -ne 0) { Fail "the operator could not be turned $how" }
 }
-function Update($how, $expected) {
+function Update($how, $script, $expected) {
   Operator $how
   Remove-Item "$work\update.log" -ErrorAction SilentlyContinue
-  Run-Script 'update.cmd' $Rust $Kotlin $new $old
+  Run-Script $script $Rust $Kotlin $new $old
   Get-Content "$work\update.log" | ForEach-Object { Say "the update's log, the operator $how`: ``$_``" }
   $last = Get-Content "$work\update.log" | Select-Object -Last 1
   if ($last -notmatch $expected) { Fail "the operator's update, the operator $how, ended with: $last" }
 }
-Update 'off' "rolled back $new to $old"
+Update 'off' 'update.cmd' "rolled back $new to $old"
 Check $old $true 'The operator''s update of an app that does not say it is alive, put back'
 Close-Neue
-Update 'on' "alive $new"
+# As a desk really asks for it: through the operator, so its server was open, and the script waits for the new one's too.
+Update 'on' 'update-served.cmd' "alive $new"
 Check $new $false 'The operator''s update of one that does, kept'
 Say "What it said: ``$(Get-Content "$rustData\operator\alive.json")``"
 Close-Neue
 
-# A failed install leaves the app that was there: the new installer cut short.
+# A failed install leaves the app that was there: Kotlin's, and the new installer cut short.
+$ended = Install $Kotlin '/passive' 'again'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended before the half download" }
+Check $old $true 'Kotlin again'
 $bytes = [IO.File]::ReadAllBytes($Rust)
 [IO.File]::WriteAllBytes("$work\cut.msi", $bytes[0..([int]($bytes.Length / 2))])
 $there = @(Products)[0].Version

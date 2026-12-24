@@ -61,18 +61,19 @@ close
 
 # The operator's update. An app says it is alive only while the operator is on; until R8's wall is gone the Rust app says so in a
 # folder of its own, so that is where the script is sent to look. Silent, it is put back; heard, it is kept.
-update() { # <on|off> <how it is to end>
+update() { # <on|off> <script> <how it is to end>
   python3 "$(dirname "$0")/switch-operator.py" "$rust_data/neue-rs-store.db" "$1" || fail "the operator could not be turned $1"
   rm -f "$work/update.log"
-  run update.sh "$rust"
+  run "$2" "$rust"
   sed "s/^/the update, the operator $1: /" "$work/update.log" | while read -r line; do say "$line"; done
-  tail -1 "$work/update.log" | grep -q "$2" || fail "the operator's update, the operator $1, did not end with: $2"
+  tail -1 "$work/update.log" | grep -q "$3" || fail "the operator's update, the operator $1, did not end with: $3"
 }
-update off "rolled back $new to $old"
+update off update.sh "rolled back $new to $old"
 check "$old" kotlin "The operator's update of an app that does not say it is alive, put back"
 sleep 5
 close
-update on "alive $new"
+# As a desk really asks for it: through the operator, so its server was open, and the script waits for the new one's too.
+update on update-served.sh "alive $new"
 check "$new" rust "The operator's update of one that does, kept"
 say "What it said: \`$(cat "$rust_data/operator/alive.json")\`"
 close
