@@ -1,0 +1,1 @@
+{"card":900000049,"vocab":1,"name":"Made-up Quarry","text":"f608b1dd5b49","summon":{"normal":false,"procs":[{"t":"link","each":{"t":"kind","type":"MONSTER"}}]},"effects":[{"id":"e1","label":"Stop","kind":"QUICK","from":["MONSTER_ZONE"],"respond":{"seat":"THEM"},"opt":{"t":"name"},"does":[{"op":{"t":"negate"}}]}],"source":"43b6bda2efc6"}

@@ -155,7 +155,7 @@ impl Worlds {
     }
 
     /// The run under way, for whoever waits for it: it stops as this is let go of.
-    pub(crate) fn let_go(&self) -> Option<LetGo> {
+    pub(crate) fn stopper(&self) -> Option<LetGo> {
         self.running.as_ref().map(|r| r.work.let_go())
     }
 

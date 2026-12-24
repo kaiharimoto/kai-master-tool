@@ -91,7 +91,7 @@ object DuelMoreScenes {
 
     private fun result(n: Int) = "duel/records/rec-$n.json" to """{"id":"rec-$n","duel":"rec-$n","ended":${BEGAN + n * DAY / 2 - 1},"seats":[{"name":" ","deckName":" ","player":"person"},{"name":"Ai","deckName":"Embers","player":"ai"}],"winner":${n % 2},"how":"life","turns":$n,"ai":{"seat":1,"knows":"self"}}"""
     private val records = Scene(
-        "two hundred records", decks, "deck-plain", session = chat(), settings = table(), files = (1..202).associate(::result),
+        "two hundred records", decks, "deck-plain", session = chat(), settings = table(), files = ((1..202) + 610).associate(::result),
         calls = listOf(call("duel_records", "action" to "list"), call("duel_records", "action" to "list", "count" to 0), call("duel_records", "action" to "list", "count" to 2), call("duel_records", "action" to "list", "count" to 199), call("duel_records", "action" to "list", "count" to 300), call("duel_records", "action" to "summary"), call("duel_ruling", "action" to "list"), call("duel_ruling", "action" to "save", "text" to "It stays.", "card" to "Tidecaller"), call("duel_ruling", "action" to "save", "text" to "By its number.", "card" to "${id(1).value}")),
     )
     private val empty = Scene("nothing finished yet", decks, "deck-plain", session = chat(), settings = table(), calls = listOf(call("duel_records", "action" to "list"), call("duel_records", "action" to "summary"), call("duel_ruling", "action" to "list")))

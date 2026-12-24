@@ -121,7 +121,8 @@ impl Quat {
     pub const IDENTITY: Self = Self { w: 1.0, x: 0.0, y: 0.0, z: 0.0 };
 
     /// A turn by its four numbers.
-    pub(crate) const fn of(w: f64, x: f64, y: f64, z: f64) -> Self {
+    #[must_use]
+    pub const fn of(w: f64, x: f64, y: f64, z: f64) -> Self {
         Self { w, x, y, z }
     }
 

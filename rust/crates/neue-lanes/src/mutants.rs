@@ -33,6 +33,7 @@ mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_stores;
 mod duel_table;
 mod duel_talk;
 mod duel_verbs;
@@ -183,6 +184,7 @@ pub const SETS: &[&[Mutant]] = &[
     sync_cloud::MUTANTS,
     site::MUTANTS,
     train::MUTANTS,
+    duel_stores::MUTANTS,
     face::MUTANTS,
     chessy::MUTANTS,
     petting::MUTANTS,
@@ -2485,8 +2487,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ?\"",
-        to: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ? AND 0\"",
+        from: "let created = there.map_or(now, |(created, _)| created);",
+        to: "let created = there.map_or(now, |_| now);",
         what: "a deck saved again takes the time of this save as its first",
     },
     Mutant {

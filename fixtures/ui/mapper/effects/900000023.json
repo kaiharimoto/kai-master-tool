@@ -1,0 +1,1 @@
+{"card":900000023,"vocab":1,"name":"Made-up Pergola","text":"9363d602aa03","effects":[{"id":"e1","label":"Call","kind":"ACTIVATION","from":["HAND","SPELL_ZONE"],"opt":{"t":"name"},"does":[{"op":{"t":"special","pick":{"from":[{"area":"DECK"}],"where":{"t":"name","card":900000002}}}}]}],"source":"6d2eba3c4554"}

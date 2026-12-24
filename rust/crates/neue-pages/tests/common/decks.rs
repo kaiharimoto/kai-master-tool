@@ -171,10 +171,9 @@ impl Shot {
             // do: each is judged where it is.
             "opponent" => moved([616, 304, 1304, 878], -52),
             "opponent-phone" => moved([0, 505, 1080, 1900], -309),
-            // The same, down to the last line of the suggestion: playing it out is not here yet, and a line stands for it until
-            // then.
-            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
-            "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The same.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 816], -24),
+            "choose-phone" => moved([0, 330, 1080, 2050], -1),
             // The studio has no keyboard to put a phone's tabs away for: only the box over the table stands as ours does.
             // Kotlin's caret there is a window's, half as wide as a phone's: the line is judged on both sides of it.
             "spot-phone" => Some(vec![still([21, 411, 380, 908]), still([390, 411, 1059, 908])]),
@@ -225,6 +224,27 @@ impl Shot {
             "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
+            // The Mapper's dialogs stand in its page's column too.
+            "puzzle-save" => dialog(&[[676, 308, 1244, 820]], -24),
+            "compare" if self.page == "mapper" => dialog(&[[576, 190, 1344, 950]], -24),
+            "compare-phone" if self.page == "mapper" => dialog(&[[0, 480, 1080, 1960]], -148),
+            "ratios" | "ratios-setup" if self.page == "mapper" => dialog(&[[576, 280, 1344, 840]], -24),
+            "series" if self.page == "mapper" => dialog(&[[576, 351, 1344, 777]], -24),
+            "stress-line-phone" => dialog(&[[0, 940, 1080, 2090]], -306),
+            // Kotlin gives a card of the Effects app no height of its own, so each is as tall as the picture it was decoded
+            // from, on a phone narrower than its place too: the row of cards to write is not judged, and what is under it is
+            // where ours leaves it, as far as the phone's window shows it. A phone's bar has Ai's face (R7.8).
+            "pane" | "pane-dark" => Some(
+                [([0, 0, 1920, 252], 0), ([0, 402, 1920, 1036], -1)]
+                    .map(|(at, down)| Part { at, moved: (0, down), over: false })
+                    .into(),
+            ),
+            "pane-phone" => Some(
+                [([0, 126, 1080, 720], 0), ([0, 1680, 1080, 1860], 231)]
+                    .map(|(at, down)| Part { at, moved: (0, down), over: false })
+                    .into(),
+            ),
+            "target-phone" => dialog(&[[0, 126, 1080, 1195], [560, 1200, 1080, 1345]], 0),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
                 Some(vec![still([0, 48, 1920, 1080])])
@@ -265,7 +285,13 @@ impl Shot {
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
-            _ if self.page == "world" => self.taskbar_clock(),
+            // With Ai on, its cell stands after the clock; and the cards of a hand are as tall as their pictures were decoded.
+            _ if self.page == "effects" && !self.says("form", "phone") => {
+                let mut aside = vec![[1630, 1040, 1680, 1076]];
+                aside.extend(self.name.starts_with("result").then_some([79, 178, 340, 1036]));
+                aside.into_iter().chain(self.face()).collect()
+            }
+            _ if self.page == "world" || self.page == "effects" => self.taskbar_clock(),
             _ => Vec::new(),
         }
     }
@@ -317,11 +343,24 @@ impl Shot {
         aside
     }
 
+    /// What of the window only this app says, and is left out of what is read and of how much of it differs.
+    pub fn ours_alone(&self) -> Vec<[i32; 4]> {
+        match self.name.as_str() {
+            // Google Drive is offered in Kotlin only by a build with its registration, which the studio's is not. Here it
+            // stands among the choices, not to be chosen, and says that it comes.
+            "sync" | "sync-folder" | "sync-webdav" | "sync-webdav-dark" => vec![[1588, 136, 1700, 168]],
+            "sync-webdav-phone" => vec![[480, 980, 800, 1070]],
+            "start-sync" => vec![[1038, 256, 1140, 288]],
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
             || self.page == "world"
+            || self.page == "effects"
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }
@@ -334,6 +373,11 @@ impl Shot {
             "start-lying" => Some("phone-lying"),
             _ => None,
         }
+    }
+
+    /// Whether Ai's face is all that is set aside, which ours does not say yet (R7.8).
+    pub fn faced_alone(&self) -> bool {
+        self.page == "effects" && self.says("form", "phone")
     }
 
     /// Whether what it opens covers the whole page.
@@ -363,6 +407,8 @@ impl Shot {
         let mut app = super::scene();
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
+        // What the machine the studio drew on is called.
+        app.device = "vm".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
         let mut framed = Framed { app, shell: Shell::new(), size, density };
@@ -408,12 +454,17 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("mapper") => Some(PageId::Mapper),
             Some("world") => Some(PageId::World),
             _ => None,
         };
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        if self.says("mapper", "demo") {
+            super::mapper::demo(&mut framed.app, self);
+        }
+        super::effects::demo(&mut framed.app, self);
         self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
@@ -444,6 +495,8 @@ impl Shot {
         self.set(&mut framed);
         self.read_by(&mut framed);
         self.offered(&mut framed);
+        super::mapper::over_page(&mut framed.app, self);
+        super::effects::over_page(&mut framed, self);
         settle(&mut framed);
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);

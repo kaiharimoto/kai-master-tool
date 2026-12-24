@@ -46,6 +46,11 @@ pub(crate) fn head(kit: &Kit, subject: &str, detail: Option<&str>, actions: Vec<
 
 /// Nothing to show (`EmptyState`): a sentence, a line under it, and what to do about it.
 pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) -> Node {
+    empty_in(kit, title, line, action, 32.0)
+}
+
+/// The same, `inset` dp from the sides.
+pub(crate) fn empty_in(kit: &Kit, title: &str, line: &str, action: Option<Node>, inset: f32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let title = kit
@@ -54,7 +59,7 @@ pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) ->
     let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, px(448))]);
     let mut said = vec![title, line];
     said.extend(action.map(|node| node.outside(vec![Modifier::Padding(0, px(grid.unit * 2), 0, 0)])));
-    let (across, down) = (px(32), px(grid.line * 2));
+    let (across, down) = (kit.px(inset), px(grid.line * 2));
     Node::column(px(grid.unit * 2), Bias::START, said).with(Modifier::Padding(across, down, across, down))
 }
 
@@ -155,9 +160,20 @@ impl Writing {
                 true
             }
             Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
+            // Pasted, and of several lines.
+            Input::Typed(words) if self.lines && words != "\n" => {
+                let mut lines = words.split('\n');
+                let mut took = lines.next().is_some_and(|first| self.field.typed(first));
+                for line in lines {
+                    self.field.broken();
+                    self.field.typed(line);
+                    took = true;
+                }
+                took
+            }
             Input::Typed(words) => self.field.typed(words),
             Input::Query(words) => {
-                self.field = Field::new(if self.lines { words.to_string() } else { words.replace('\n', " ") });
+                self.field.say(if self.lines { words.to_string() } else { words.replace('\n', " ") });
                 true
             }
             _ => false,
@@ -244,6 +260,10 @@ mod tests {
         assert_eq!(line.field.text(), "a b");
         assert_eq!(line.takes(&Input::Key("enter", false, false, false)), Wrote::Done);
         let mut note = Writing::new("notes", "ab", true);
+        assert_eq!(note.takes(&Input::Typed("\n")), Wrote::Nothing, "Enter's own character");
+        assert_eq!(note.takes(&Input::Typed("1\n2")), Wrote::Changed);
+        assert_eq!(note.field.text(), "ab1\n2");
+        note = Writing::new("notes", "ab", true);
         note.takes(&Input::Key("left", false, false, false));
         assert_eq!(note.takes(&Input::Key("enter", false, false, false)), Wrote::Changed);
         assert_eq!((note.field.text(), note.field.caret().at), ("a\nb", 2));

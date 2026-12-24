@@ -26,6 +26,7 @@ mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
+mod ways;
 mod zone;
 
 use std::sync::Arc;
@@ -42,9 +43,10 @@ use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
-use neue_pages::{backups, offline, start, updates};
+use neue_pages::{backups, effects, offline, start, updates};
 use neue_store::secrets::Secrets;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -98,8 +100,8 @@ enum AppEvent {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The look and the scale the triangle was last drawn in.
-    worn: Option<(Look, bool, f32)>,
+    /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -129,9 +131,10 @@ struct App {
 /// The other window: what of [`App`] is one window's own.
 struct Beside {
     shown: Option<Shown>,
-    worn: Option<(Look, bool, f32)>,
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     modifiers: ModifiersState,
     full: FullScreen,
+    covered: bool,
     stands_at: Option<Instant>,
     scale: f32,
     /// What the preview was last made for.
@@ -270,12 +273,17 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
-        if self.worn == Some((look, high, scale)) {
+        let paw = self.host.shell.paw(&self.host.app);
+        if self.worn == Some((look, high, scale, paw)) {
             return;
         }
-        self.worn = Some((look, high, scale));
+        self.worn = Some((look, high, scale, paw));
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
-        if let Some(image) = cursor::triangle_image(&kit) {
+        let image = match paw {
+            Some(pressed) => cursor::paw_image(&kit, pressed),
+            None => cursor::triangle_image(&kit),
+        };
+        if let Some(image) = image {
             pointer::wear(&shown.window, event_loop, image);
         }
     }
@@ -301,6 +309,7 @@ impl App {
         std::mem::swap(&mut self.worn, &mut beside.worn);
         std::mem::swap(&mut self.modifiers, &mut beside.modifiers);
         std::mem::swap(&mut self.full, &mut beside.full);
+        std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
         self.host.swap_windows()
@@ -349,6 +358,7 @@ impl App {
             worn: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
+            covered: false,
             stands_at: None,
             scale,
             view,
@@ -377,11 +387,14 @@ impl App {
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    ///
+    /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     fn closing(&mut self) {
         self.host.closing();
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        training::close(&self.host.app);
     }
 
     /// One of the window's events.
@@ -492,7 +505,7 @@ impl App {
             operator.follow(&mut self.host);
         }
         if let Some(guard) = &mut self.guard {
-            self.again |= self.host.start_again(guard, &memory::read());
+            self.again |= self.host.start_again(guard, memory::read);
         }
         if self.again {
             event_loop.exit();
@@ -502,6 +515,7 @@ impl App {
         self.wear_triangle(event_loop);
         self.ask_frame();
         self.in_preview(|phone| {
+            phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
             phone.ask_frame();
@@ -656,6 +670,8 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     // The door for the person's paired phones: it is here, and listens to nothing until they open it.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         let door = remote::Door::new(root, secrets.clone(), crashes::event);
@@ -678,6 +694,13 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
         }),
     );
     backups::opened(app);
+    effects::start(app);
+    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
+    }
     start::offer(app, false);
     updates::check(app, false);
 }
@@ -929,8 +952,13 @@ mod tests {
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
-            "self.again |= self.host.start_again(guard, &memory::read());",
+            "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // A key held to speak ends as it comes up, whether the hand or the system let go of it.
+            "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
+            // The phone's preview is covered or not by itself.
+            "std::mem::swap(&mut self.covered, &mut beside.covered);",
+            "self.in_preview(|phone| {\n            phone.follow_hidden();",
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }

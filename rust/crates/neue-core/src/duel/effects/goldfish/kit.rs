@@ -8,10 +8,12 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::duel::state::CardInst;
 use crate::duel::verbs::{CachedCatalog, DuelCardInfo, DuelCatalog};
-use crate::model::card::Card;
+use crate::model::card::{Card, CardId};
+use crate::search::card_index::CardIndex;
 
 use super::super::card_script::CardScript;
 use super::super::fx_check::FxReport;
@@ -57,6 +59,15 @@ impl GoldfishKit {
         Self::with(Rc::new(trust), Rc::new(FxFacts::of_cards(pool)), pool)
     }
 
+    /// `GoldfishKit(trust) { index.byId(CardId(it)) }`: what `trust` trusts, over the app's own pool, shared as it is: a
+    /// card is read when it is first asked for, so a kit costs next to nothing to make.
+    #[must_use]
+    pub fn shared(trust: FxTrust, index: &Arc<CardIndex>) -> Self {
+        let pool = index.clone();
+        let known = CachedCatalog::new(Box::new(move |code| pool.by_id(CardId(code)).map(DuelCardInfo::of)));
+        Self::made(Rc::new(trust), Rc::new(FxFacts::over(index)), known)
+    }
+
     /// `GoldfishKit.of(FxTrust(scripts, canonical = facts::canonical), pool)`: every one of `scripts` trusted as
     /// written, over `pool`.
     #[must_use]
@@ -85,8 +96,12 @@ impl GoldfishKit {
                 by_id.insert(p.0, c.clone());
             }
         }
-        let known = Rc::new(CachedCatalog::new(Box::new(move |code| by_id.get(&code).map(DuelCardInfo::of))));
-        Self { book: Rc::new(trust.book()), facts, catalog: PoolCatalog { known }, trust }
+        let known = CachedCatalog::new(Box::new(move |code| by_id.get(&code).map(DuelCardInfo::of)));
+        Self::made(trust, facts, known)
+    }
+
+    fn made(trust: Rc<FxTrust>, facts: Rc<FxFacts>, known: CachedCatalog) -> Self {
+        Self { book: Rc::new(trust.book()), facts, catalog: PoolCatalog { known: Rc::new(known) }, trust }
     }
 
     /// `canonical(code)`.

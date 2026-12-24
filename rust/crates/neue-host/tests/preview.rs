@@ -104,6 +104,39 @@ fn the_preview_has_no_preview_of_its_own() {
     assert_eq!(there, Some(false));
 }
 
+/// A main window that is minimised or covered leaves the preview drawn, and the other way round.
+#[test]
+fn a_window_nobody_can_see_is_the_only_one_that_is_not_drawn() {
+    let mut desk = opened();
+    let host = &mut desk.host;
+    host.set_hidden(true);
+    host.invalidate();
+    assert_eq!(taken(host), (false, Some(true)));
+    host.set_hidden(false);
+    host.in_preview(|phone| phone.set_hidden(true));
+    host.invalidate();
+    assert_eq!(taken(host), (true, Some(false)));
+    host.in_preview(|phone| phone.set_hidden(false));
+    assert_eq!(taken(host), (false, Some(true)), "what changed meanwhile is owed");
+}
+
+#[test]
+fn what_moves_by_itself_goes_on_until_neither_window_can_be_seen() {
+    let mut desk = opened();
+    let host = &mut desk.host;
+    let awake = |host: &Host| host.app.ambient.awake(host.now());
+    host.dispatch(Input::Moved(5.0, 5.0));
+    host.in_preview(|phone| phone.set_hidden(true));
+    assert!(awake(host), "the main window is there");
+    host.set_hidden(true);
+    assert!(!awake(host));
+    host.in_preview(|phone| phone.set_hidden(false));
+    assert!(awake(host), "the preview is back");
+    host.app.preview = None;
+    host.follow_preview();
+    assert!(!awake(host), "closed, it leaves nobody who sees the other");
+}
+
 #[test]
 fn a_press_in_either_window_is_seen_in_both() {
     let mut desk = opened();

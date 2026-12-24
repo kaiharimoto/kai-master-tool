@@ -460,6 +460,11 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
         next
     }
 
+    /** The person's code for [slug] kept as its next version, at once: the app is closing ([Worlds.flush]). */
+    fun keep(slug: String, code: String) {
+        store()?.change(slug, code, System.currentTimeMillis(), WorldEvent.YOU, null)?.getOrThrow()
+    }
+
     /** *Back to v[to]*: that version's code as the next version (a version only rises). */
     suspend fun back(slug: String, to: Int, by: String = WorldEvent.YOU): Result<AppManifest> = runCatching {
         val store = store() ?: error("No world is open.")

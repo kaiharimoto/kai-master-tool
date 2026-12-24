@@ -20,6 +20,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
 use crate::desk::{Button, Holding, Input, Outcome};
+use crate::effects::coverage;
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -781,6 +782,10 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        if name == coverage::WRITE {
+            coverage::not_written(app);
+            return Outcome::done();
+        }
         let known = self.on_table(app, |page, app, duels| {
             if name == chrome::PHASE_NOW {
                 if let Some(s) = duels.state() {
@@ -897,8 +902,9 @@ impl Page for Duel {
         self.writing.as_ref().is_some_and(Writing::many_lines)
     }
 
-    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
+            || (self.on && app.with(|duels: &mut Duels, _| duels.spot_edits(change)))
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

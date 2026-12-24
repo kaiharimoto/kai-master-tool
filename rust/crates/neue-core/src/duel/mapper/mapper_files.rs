@@ -156,6 +156,12 @@ kotlinx_class! {
     }
 }
 
+impl Default for MapperPresets {
+    fn default() -> Self {
+        crate::kotlinx::constant("{}")
+    }
+}
+
 impl MapperPresets {
     /// `put(p)`: saved in place of one of its id, at the end.
     #[must_use]

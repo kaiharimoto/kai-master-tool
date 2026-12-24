@@ -3,18 +3,23 @@
 //! of [`all`]; nothing else in the window changes.
 
 mod board;
-mod builder;
+pub(crate) mod builder;
 mod decks;
 pub mod duel;
+mod effects;
 mod format;
+mod mapper;
 mod prep;
 mod settings;
+mod sheet;
+pub(crate) use settings::SyncStep;
 mod shootout;
 mod siding;
 mod unported;
 pub mod world;
 
 use crate::shell::{Page, PageId};
+pub use mapper::{save_puzzle, show_compare, show_line, show_ratios};
 pub use shootout::{choose_substitute, list_hands, offer_write_up};
 pub(crate) use siding::side_choice;
 pub use siding::{choose_side, new_opponent};
@@ -41,7 +46,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<shootout::Shootout>::default(),
         //
-        Box::new(Unported(PageId::Mapper)),
+        Box::<mapper::Mapper>::default(),
         //
         Box::<settings::Settings>::default(),
     ]

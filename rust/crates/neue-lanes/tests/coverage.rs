@@ -741,6 +741,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/board_library.rs", "board_library"),
     ("duel/mapper/board_library.rs", "BoardLibrary"),
     ("duel/mapper/board_library.rs", "BoardEntry"),
+    ("duel/search/ladder/ladder.rs", "ladder"),
     ("duel/mapper/board_query.rs", "board_query"),
     ("duel/mapper/board_query.rs", "pareto"),
     ("duel/mapper/board_query.rs", "BoardPreset"),
@@ -764,6 +765,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/map_line.rs", "map_line"),
     ("duel/mapper/map_line.rs", "MapLine"),
     ("duel/mapper/map_line.rs", "MapStep"),
+    ("duel/mapper/map_replay.rs", "map_replay"),
+    ("duel/mapper/map_replay.rs", "Replay"),
     ("duel/mapper/map_work.rs", "map_work"),
     ("duel/mapper/map_work.rs", "MapPlan"),
     ("duel/mapper/mapper.rs", "mapper"),
@@ -772,6 +775,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/mapper_lines.rs", "mapper_lines"),
     ("duel/mapper/mapper_report.rs", "mapper_report"),
     ("duel/mapper/mapper_view.rs", "mapper_view"),
+    ("duel/mapper/mapper_view.rs", "Order"),
     ("duel/mapper/mapper_words.rs", "mapper_words"),
     ("duel/mapper/puzzle/board_goal.rs", "board_goal"),
     ("duel/mapper/puzzle/board_goal.rs", "BoardGoal"),
@@ -1483,6 +1487,18 @@ const NAMED_AS: &[(&str, &str)] = &[
 const THROUGH: &[(&str, &str, &str)] = &[
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
+    ),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -2284,6 +2300,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
     (
+        "store/lib.rs",
+        "changes",
+        "the sync centre watches the library by it, and neue-pages' tests/sync.rs presses that",
+    ),
+    (
         "store/diagnostics.rs",
         "files",
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
@@ -2308,7 +2329,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "scrub_of",
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
+    ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",
@@ -2451,6 +2474,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check_copy",
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
+    ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
+    ("store/decks.rs", "let_go", "Rust's own, once what it lets go of is kept: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
     ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
@@ -2772,6 +2797,23 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "untested",
         "BoardLibrary::rebased, mapper::run and version_compare::run read a board without its stress results through it",
     ),
+    (
+        "duel/effects/fx_facts.rs",
+        "over",
+        "FxFacts::of_cards is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    (
+        "duel/effects/goldfish/kit.rs",
+        "shared",
+        "GoldfishKit::over is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    ("duel/mapper/board_library.rs", "revalidated_telling", "BoardLibrary::revalidated is it, never stopped"),
+    ("duel/mapper/compare/ablation.rs", "engine_telling", "ablation::engine is it, telling nobody"),
+    ("duel/mapper/compare/ratio_search.rs", "run_telling", "ratio_search::run is it, telling nobody"),
+    ("duel/mapper/compare/version_compare.rs", "run_telling", "version_compare::run is it, telling nobody"),
+    ("duel/mapper/mapper.rs", "run_telling", "mapper::run is it, telling nobody"),
+    ("duel/mapper/starter_table.rs", "run_telling", "starter_table::run is it, telling nobody"),
+    ("duel/mapper/stress/stress_run.rs", "run_telling", "stress_run::run is it, telling nobody"),
     ("duel/mapper/compare/paired.rs", "newcombe", "Paired::interval is it"),
     ("duel/mapper/compare/paired.rs", "mcnemar", "Paired::p_value is it"),
     ("duel/mapper/compare/ratio_search.rs", "change", "ratio_search::run makes every swap's variant through it"),
@@ -3163,6 +3205,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "of",
         "LocalItem.of, a file whose bytes are in hand: neue-core's tests/sync.rs asks it, as the lane's device reads its files late",
     ),
+    ("sync/sync_engine.rs", "joined", "every merge sync-engine makes of two edits is made with it"),
+    ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
+    ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
 ];
 
@@ -3319,8 +3364,16 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
+    ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
+    ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
     ("store/secrets.rs", "secrets", "../neue-store/tests/secrets.rs"),
     ("store/secrets.rs", "Secrets", "../neue-store/tests/secrets.rs"),
+    ("store/tree_place.rs", "tree_place", "../neue-store/tests/tree_place.rs"),
+    ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
+    ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
+    ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
+    ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

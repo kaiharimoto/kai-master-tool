@@ -2,5 +2,6 @@
 //! written to the repository, what its answers mean and what may never go up ([`site_publish`]). Only the person's click
 //! publishes, updates or takes down: no action, tool or setting names it (`neue-lanes/tests/site_law.rs`).
 
+pub mod git_blob;
 pub mod site_head;
 pub mod site_publish;

@@ -112,7 +112,8 @@ fn scene() -> CrashScene {
 pub fn panicked(info: &PanicHookInfo<'_>) {
     let current = std::thread::current();
     let thread = current.name().unwrap_or("a thread with no name").to_string();
-    if thread == SCENE_THREAD {
+    // A tool of Ai's that breaks down is caught, and its last words are the tool's answer: the app has not crashed.
+    if thread == SCENE_THREAD || neue_pages::tools::held::is_held() {
         return;
     }
     let Some(root) = ROOT.get() else { return };
