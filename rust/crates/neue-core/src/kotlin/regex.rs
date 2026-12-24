@@ -64,7 +64,8 @@ enum Op {
     Enter(usize),
     /// A loop's head.
     Loop(Turns),
-    /// The end of a loop's body, back to its head. A turn that took nothing ends the loop, as Java's does.
+    /// The end of a loop's body, back to its head. A turn that took nothing ends the loop, as Java's does, and
+    /// what comes after it goes on.
     Again {
         count: usize,
         from: usize,
@@ -80,11 +81,10 @@ enum Op {
     },
 }
 
-/// A loop's head: its slots, how often it goes round, and the step after it.
+/// A loop's head: its count's slot, how often it goes round, and the step after it.
 #[derive(Debug, Clone, Copy)]
 struct Turns {
     count: usize,
-    from: usize,
     min: usize,
     max: usize,
     greedy: bool,
@@ -502,7 +502,7 @@ impl Compiler {
                 let (count, from) = (self.slot(), self.slot());
                 ops.push(Op::Enter(count));
                 let head = ops.len();
-                let turns = Turns { count, from, min, max, greedy, exit: 0 };
+                let turns = Turns { count, min, max, greedy, exit: 0 };
                 ops.push(Op::Loop(turns));
                 ops.push(Op::Note(from));
                 self.write(*inner, ops);
@@ -756,9 +756,7 @@ impl Run<'_> {
                 Some(Op::Loop(turns)) => {
                     let done = now.slots[turns.count];
                     if done < turns.min {
-                        // A turn that must be made may take nothing: past the note of where it began.
-                        now.note(turns.from, NOWHERE);
-                        at += 2;
+                        at += 1;
                         continue;
                     }
                     let (first, then) = if turns.greedy { (at + 1, turns.exit) } else { (turns.exit, at + 1) };
@@ -772,12 +770,13 @@ impl Run<'_> {
                 }
                 Some(Op::Again { count, from, head }) => {
                     if now.slots[*from] == pos {
-                        false
+                        let Some(Op::Loop(turns)) = ops.get(*head) else { return None };
+                        at = turns.exit;
                     } else {
                         now.note(*count, now.slots[*count] + 1);
                         at = *head;
-                        continue;
                     }
+                    continue;
                 }
                 Some(look @ Op::Look { .. }) => self.look(look, pos, now),
             };
@@ -973,5 +972,28 @@ mod tests {
         assert_eq!(groups("(ab??){2,3}?c", "aababc"), said(&["aababc", "ab"]));
         assert_eq!(groups("(?=(a+))a*b\\w", "aabx"), said(&["aabx", "aa"]));
         assert_eq!(groups("(?<!a)(b)(?!c)", "abbcb"), said(&["b", "b"]));
+    }
+
+    /// A turn that takes nothing is the loop's last, however many it asked for: as JDK 21 answers each of these.
+    #[test]
+    fn a_turn_that_takes_nothing_ends_its_loop_and_what_follows_goes_on() {
+        for (pattern, text, groups) in [
+            (r"(c{0,3})*", "cc", &["cc", ""][..]),
+            (r"(?:a??)*", "a", &[""][..]),
+            (r"(a?)*b", "aab", &["aab", ""][..]),
+            (r"(a?){2,4}", "a", &["a", ""][..]),
+            (r"(a??){2,3}b", "aab", &["aab", ""][..]),
+            (r"(|a)*", "aa", &["", ""][..]),
+            (r"(|a)+", "aa", &["", ""][..]),
+            (r"(a|b?)*c", "abc", &["abc", ""][..]),
+            (r"(?:(a)|(b?))*", "ab", &["ab", "a", ""][..]),
+            (r"(a*)+", "aa", &["aa", ""][..]),
+            (r"(a*)*?b", "aab", &["aab", "aa"][..]),
+            (r"(?:a|()){3}", "aa", &["aa", ""][..]),
+            (r"(a?){3}b", "aab", &["aab", ""][..]),
+        ] {
+            let found = Regex::new(pattern, false).find(text).expect(pattern);
+            assert_eq!(found.groups, groups, "{pattern} on {text}");
+        }
     }
 }
