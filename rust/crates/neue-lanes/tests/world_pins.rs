@@ -65,7 +65,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "WorldPane.EDITOR -> AiDoes.Read(pane.app.ref, editorPath?.substringAfterLast('/') ?: \"a file\")",
             "WorldPane.THOUGHTS, WorldPane.ACTIVITY -> AiDoes.Read(pane.app.ref, \"its thoughts\")",
             "list = listOf(next) + list.filterNot { it.id == next.id }",
-            "val runs = activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5)",
+            "val runs = if (w.id == open?.id) activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5) else emptyList()",
             "appendLine(\"Boards:\" + if (w.boards.isEmpty()) \" none\" else \"\")",
             "if (w.id == open?.id) append(describeDesk())",
             "const val MAX_FILE = WorldLimits.MAX_FILE",
