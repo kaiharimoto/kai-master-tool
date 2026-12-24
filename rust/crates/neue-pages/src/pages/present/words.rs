@@ -129,8 +129,11 @@ impl Words {
         let now: Vec<u16> = text.encode_utf16().collect();
         let same = |a: &mut dyn Iterator<Item = (&u16, &u16)>| a.take_while(|(a, b)| a == b).count();
         let head = same(&mut was.iter().zip(&now));
+        // Two characters may share a half: what stays is whole ones.
+        let head = head - usize::from(head > 0 && (0xD800..0xDC00).contains(&now[head - 1]));
         let most = was.len().min(now.len()) - head;
         let tail = same(&mut was.iter().rev().zip(now.iter().rev())).min(most);
+        let tail = tail - usize::from(tail > 0 && (0xDC00..0xE000).contains(&now[now.len() - tail]));
         if was != now {
             let words = String::from_utf16_lossy(&now[head..now.len() - tail]);
             self.replace(present, &was, (head, was.len() - tail), &words);

@@ -1,7 +1,7 @@
 //! A talk written out (`SlideExport.kt`'s `ExportOverlay`): each frame drawn at its full size once every picture on it is here,
 //! pressed away from the window, and the next one asked for, with a preview of the one at hand and a way to stop.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,6 +25,8 @@ use crate::work::{Came, Work};
 const STOP: &str = "present:export:stop";
 /// How long a frame waits for its pictures, in milliseconds (`capture`'s limit).
 const PATIENCE: i64 = 10_000;
+/// How soon after it is asked for a window that is seen draws itself again.
+const SEEN: i64 = 1_000;
 
 /// What is written out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +50,10 @@ struct Export {
     at: usize,
     /// When the frame at hand was asked for.
     since: i64,
+    /// When it was last drawn with a picture still on its way.
+    waited: Cell<i64>,
+    /// When, its time being up, it was asked to be drawn once more: a window nobody can see is not drawn, and gets no pictures.
+    asked: Option<i64>,
     /// It, once it is drawn whole.
     drawn: RefCell<Option<Picture>>,
     /// The file so far, but while a frame is being pressed into it.
@@ -95,7 +101,19 @@ pub(super) fn ask(app: &mut App, what: What) {
     }
     let file = Some(SlideFile::new(kind, &p, slides.len()));
     let (drawn, since) = (RefCell::default(), app.time);
-    let export = Export { kind, of: p, show, frames, at: 0, since, drawn, file, pressing: None };
+    let export = Export {
+        kind,
+        of: p,
+        show,
+        frames,
+        at: 0,
+        since,
+        drawn,
+        file,
+        pressing: None,
+        waited: Cell::new(since),
+        asked: None,
+    };
     app.with(|out: &mut Out, _| out.0 = Some(export));
     app.open_dialog(Exporting);
 }
@@ -111,7 +129,8 @@ pub(super) fn job(app: &mut App, begin: impl FnOnce(&mut Presentations, &App)) {
 /// When one under way gives up on the pictures of the frame at hand.
 pub(super) fn wakes(app: &App) -> Option<i64> {
     let export = app.held::<Out>()?.0.as_ref()?;
-    export.pressing.is_none().then_some(export.since + PATIENCE)
+    // Asked to be drawn again, it waits for that and for no time.
+    (export.pressing.is_none() && export.asked.is_none()).then_some(export.since + PATIENCE)
 }
 
 /// The one under way taken on: a frame that is drawn pressed, one that was pressed put away and the next asked for. Whether
@@ -131,7 +150,8 @@ pub(super) fn follow(app: &mut App) -> bool {
         Some(Came::Found(Ok(Pressed::More(file)))) => {
             (export.file, export.pressing) = (Some(file), None);
             export.at += 1;
-            export.since = app.time;
+            (export.since, export.asked) = (app.time, None);
+            export.waited.set(app.time);
             changed = true;
         }
     }
@@ -141,7 +161,14 @@ pub(super) fn follow(app: &mut App) -> bool {
             wrong = export.press(app, picture).err();
         } else if app.time - export.since >= PATIENCE {
             let why = "Some slide artwork did not load. Check sync or repair the pictures before exporting.";
-            wrong = Some(why.to_string());
+            match export.asked {
+                None => (export.asked, changed) = (Some(app.time), true),
+                // Not drawn since: the window is not seen.
+                Some(asked) if export.waited.get() < asked => {}
+                Some(asked) if export.waited.get() <= asked + SEEN => wrong = Some(why.to_string()),
+                // Drawn again after a while out of sight: its pictures have their time again.
+                Some(_) => (export.since, export.asked) = (export.waited.get(), None),
+            }
         }
     }
     if let Some(why) = wrong {
@@ -200,6 +227,8 @@ impl Dialog for Exporting {
         lines.push(marks::edged(kit, stand::shrunk(&picture, export.kind.size(), small), small, false));
         if export.pressing.is_none() && !cards.waiting.get() {
             *export.drawn.borrow_mut() = Some(picture);
+        } else {
+            export.waited.set(app.time);
         }
         let what = if export.kind == Kind::Html { "Frame" } else { "Slide" };
         lines.push(kit.working(what, Some(&format!("{} of {}", export.at + 1, export.frames.len()))));

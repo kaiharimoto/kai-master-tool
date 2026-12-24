@@ -349,6 +349,46 @@ fn words_are_written_where_they_stand() {
 }
 
 #[test]
+fn an_input_methods_words_are_changed_by_whole_characters() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    let at = place(&window, (500.0, 280.0));
+    window.point(at);
+    for _ in 0..2 {
+        window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        window.hands.clock += 40;
+        window.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        window.hands.clock += 100;
+    }
+    // Some share their first half, some their second: \u{1f600}, \u{1f601}, and \u{1fa00}, whose second half is the first's.
+    let all = [
+        "\u{1f600}",
+        "\u{1f601}\u{1f600}",
+        "a \u{1f600}",
+        "a \u{1f601}",
+        "\u{1fa00}",
+        "\u{1f600}",
+        "\u{1f600}\u{1f600}",
+        "b",
+    ];
+    for words in all {
+        window.hands.dispatch(Input::Query(words));
+        assert_eq!(element(&window, "t").plain_text(), words);
+    }
+}
+
+#[test]
+fn a_cut_with_nothing_selected_copies_the_slide_and_takes_nothing() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.with(|present: &mut Presentations, _| present.selection.clear());
+    window.settled();
+    let before = opened(&window).slides.len();
+    window.hands.dispatch(Input::Key("x", true, false, false));
+    assert_eq!(opened(&window).slides.len(), before);
+    window.hands.dispatch(Input::Key("v", true, false, false));
+    assert_eq!(opened(&window).slides.len(), before + 1, "it was copied");
+}
+
+#[test]
 fn a_field_pressed_while_words_are_written_takes_the_keys() {
     let mut window = blank(Form::Desk, (1920, 1080), 1.0);
     window.hands.app.with(|present: &mut Presentations, _| {

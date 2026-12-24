@@ -157,6 +157,66 @@ fn a_pdf_and_a_slideshow_are_written_a_slide_at_a_time() {
     assert!(name.ends_with(" thumbnail.png") && bytes.starts_with(b"\x89PNG"));
 }
 
+/// A picture on the first slide, whose reader waits until it is written into the pipe that stands where its file would, and
+/// the talk's pictures being written out.
+#[cfg(unix)]
+fn waiting() -> (Window, std::path::PathBuf) {
+    let mut window = profiled(true);
+    let name = neue_pages::present::files::media_name(&picture(140), "jpg").expect("a name");
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("present/media").expect("made");
+    let pipe = root.file_path(&format!("present/media/{name}")).expect("a place");
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().expect("mkfifo").success());
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.edit("Test", None, |mut p, _| {
+            let mut own = Element::new("late", Element::IMAGE);
+            (own.media, own.w, own.h) = (Some(name.clone()), 100.0, 100.0);
+            p.slides[0].elements.push(own);
+            p
+        });
+    });
+    window.click("present:bar:export");
+    window.click("menu:export:pictures");
+    window.settled();
+    assert!(!present(&window).settled([name.as_str()]), "it is on its way");
+    (window, pipe)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_export_gives_up_on_a_picture_that_does_not_come() {
+    let (mut window, _pipe) = waiting();
+    window.hands.wait(8_000);
+    says(&window, "Saving pictures");
+    window.hands.wait(3_000);
+    says(&window, "Slide 1. Some slide artwork did not load. Check sync or repair the pictures before exporting.");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_export_waits_while_its_window_is_not_seen() {
+    let (mut window, pipe) = waiting();
+    // Woken as it asks, and never drawn.
+    let end = window.hands.clock + 120_000;
+    let mut woken = 0;
+    while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|at| *at <= end) {
+        let hands = &mut window.hands;
+        hands.clock = if at == i64::MIN { hands.clock + 16 } else { hands.clock.max(at) };
+        let drawn = neue_pages::shell::Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
+        hands.shell.input(&mut hands.app, &drawn, Input::Tick, hands.clock);
+        woken += 1;
+        assert!(woken < 100, "it is not asked again and again");
+    }
+    // Seen again, it has its time again.
+    window.hands.clock = end;
+    window.settled();
+    window.hands.wait(8_000);
+    says(&window, "Saving pictures");
+    std::fs::write(pipe, picture(140)).expect("it comes");
+    until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
+    assert!(matches!(window.asked().pop(), Some(Ask::KeepDocument { .. })) && !window.hands.app.dialog_open());
+}
+
 #[test]
 fn an_export_is_stopped() {
     let mut window = profiled(true);

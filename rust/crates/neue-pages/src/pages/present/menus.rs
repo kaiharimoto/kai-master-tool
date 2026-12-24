@@ -35,12 +35,11 @@ pub(super) fn copy(app: &mut App) -> bool {
     true
 }
 
-/// The same, and then deleted.
+/// The same, and then what is selected deleted. With nothing selected the slide is only copied: it is never taken for want of a
+/// selection.
 pub(super) fn cut(app: &mut App) {
     if copy(app) {
-        with(app, |present| {
-            if present.selection.is_empty() { actions::delete_slides(present) } else { actions::delete(present) }
-        });
+        with(app, |present| if present.selection.is_empty() { None } else { actions::delete(present) });
     }
 }
 
