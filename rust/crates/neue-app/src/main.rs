@@ -347,10 +347,11 @@ impl App {
     }
 
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
-    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
-    /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
-    /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
+    /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
+    /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
+        neue_pages::library::keep_before_another(&mut self.host.app);
         self.host.keep_settings();
     }
 

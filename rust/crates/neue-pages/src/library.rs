@@ -274,6 +274,30 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
+/// The builder's deck saved before another takes its place, or the app closes, while Auto save is on and still owes it.
+/// Whether the other may: not when it could not be saved, which is said. Kotlin's loses what was changed in Auto save's last
+/// second and a half (`DeckBuilderState.newDeck`, `openDeck`, `Main.kt`).
+pub fn keep_before_another(app: &mut App) -> bool {
+    let state = &app.builder;
+    let owed = state.prefs.auto_save && state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+    if owed
+        && app.library.is_some()
+        && let Err(why) = save_builder(app)
+    {
+        app.note(format!("The deck was not saved: {why}"));
+        return false;
+    }
+    true
+}
+
+/// A new deck begun on the builder (`NEW_DECK`), the one before it kept.
+pub(crate) fn begin_another(app: &mut App) {
+    if keep_before_another(app) {
+        app.builder.new_deck();
+        app.go(crate::shell::PageId::Builder, None);
+    }
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
 /// version. Its new id.
 ///
