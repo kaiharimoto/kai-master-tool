@@ -2391,3 +2391,178 @@ fn ctrl_s_saves_the_file_and_not_the_deck() {
     w.go(PageId::Decks);
     assert!(save(&mut w).save);
 }
+
+type Switch = (&'static str, fn(&mut Window));
+
+/// Every way another file takes the place of the one in the editor.
+const SWITCHES: [Switch; 6] = [
+    ("New world", |w| w.click("world:bar:new")),
+    ("another world", |w| {
+        let id = world(w, |x, _| {
+            x.list.iter().map(|o| o.id.clone()).find(|id| x.open.as_ref().is_some_and(|o| o.id != *id))
+        });
+        w.click("world:bar:worlds");
+        w.click(&format!("menu:worlds:{}", id.expect("another")));
+    }),
+    ("another file", |w| {
+        w.click("world:editor:files");
+        w.click("menu:files:openings.js");
+    }),
+    ("the launcher", |w| {
+        w.click("world:apps");
+        w.typed("engine.py");
+        w.key("enter");
+    }),
+    ("another page", |w| w.go(PageId::Decks)),
+    ("closing the app", |w| neue_pages::world::keep(&mut w.hands.app)),
+];
+
+fn editor(w: &mut Window) -> (Option<String>, String, bool) {
+    world(w, |x, _| (x.editor_path.clone(), x.editor_text.clone(), x.edited))
+}
+
+/// `B324`: what is typed in the editor and not saved is saved before another file takes its place, and stays where it is while
+/// it cannot be.
+#[test]
+fn what_is_typed_is_saved_before_another_file_takes_its_place() {
+    for (way, takes) in SWITCHES {
+        let mut w = desk();
+        long(&mut w);
+        let first = world(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+        world(&mut w, |x, app| x.create(app, "Second", None, YOU));
+        world(&mut w, |x, app| assert!(x.open_world(app, &first)));
+        let (id, text) = typed_into(&mut w);
+        // The library's folder will not have it: a folder stands where the file did.
+        let files = w.dir.path().join("data").join("world").join(&id).join("files");
+        std::fs::remove_file(files.join("long.js")).expect("gone");
+        std::fs::create_dir(files.join("long.js")).expect("a folder in its place");
+        takes(&mut w);
+        w.settled();
+        assert_eq!(editor(&mut w), (Some("long.js".to_string()), text.clone(), true), "{way}");
+        assert_eq!(world(&mut w, |x, _| x.open.as_ref().map(|o| o.id.clone())), Some(id.clone()), "{way}");
+        let said = w.hands.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+        assert!(said.starts_with("long.js was not saved: "), "{way}: {said}");
+        // Once it can be kept it is, and the other takes its place.
+        std::fs::remove_dir(files.join("long.js")).expect("gone again");
+        w.go(PageId::World);
+        takes(&mut w);
+        w.settled();
+        assert_eq!(on_disk(&w, &id), text, "{way}");
+    }
+}
+
+/// `B324`: Ai's own file, written while the person writes in another, leaves the editor and what is in it alone, and says so.
+#[test]
+fn ai_s_file_leaves_the_person_s_words_where_they_are() {
+    for pace in [0, 240] {
+        let mut w = desk();
+        w.hands.app.update_settings(|s| s.world.typing = pace);
+        long(&mut w);
+        let (_, text) = typed_into(&mut w);
+        let said = world(&mut w, |x, app| x.write(app, "other.js", "var other = 1;", AI)).expect("written");
+        let neue_pages::world::Written::Done(said) = said else { panic!("typed over the person's words") };
+        assert!(said.contains("The Editor stays on long.js"), "{said}");
+        assert_eq!(world(&mut w, |x, _| x.peek("other.js")).as_deref(), Some("var other = 1;"));
+        assert_eq!(editor(&mut w), (Some("long.js".to_string()), text.clone(), true));
+        w.typed("still ");
+        assert!(editor(&mut w).1.contains("// mine still "));
+        // Nor is the file they write in taken away or written over.
+        assert!(world(&mut w, |x, app| x.delete(app, "long.js", AI)).is_err());
+        assert!(world(&mut w, |x, app| x.write(app, "long.js", "", AI)).is_err());
+        // Saved, the editor is Ai's to show its file in again.
+        world(&mut w, Worlds::save_editor);
+        world(&mut w, |x, app| x.write(app, "other.js", "var other = 2;", AI)).expect("written");
+        assert_eq!(editor(&mut w).0.as_deref(), Some("other.js"));
+    }
+}
+
+/// `B326`: New file given the name of one that is there emptied it.
+#[test]
+fn a_new_file_of_a_name_that_is_there_opens_the_one_that_is() {
+    let mut w = desk();
+    let was = world(&mut w, |x, _| x.peek("openings.js"));
+    assert!(was.as_ref().is_some_and(|text| !text.is_empty()));
+    open(&mut w, &[BuiltInApp::Files]);
+    let make = |w: &mut Window, name: &str| {
+        w.click("world:files:new");
+        w.typed(name);
+        w.key("enter");
+        w.settled();
+    };
+    make(&mut w, "openings.js");
+    assert_eq!(world(&mut w, |x, _| x.peek("openings.js")), was);
+    assert_eq!(editor(&mut w), (Some("openings.js".to_string()), was.clone().expect("words"), false));
+    let said = |w: &Window| w.hands.app.notes.said().map(|n| n.words().to_string());
+    assert_eq!(said(&w).as_deref(), Some("openings.js is there already, so it is opened as it is."));
+    make(&mut w, "lib/new.js");
+    assert_eq!(world(&mut w, |x, _| x.peek("lib/new.js")).as_deref(), Some(""));
+    assert_eq!(editor(&mut w).0.as_deref(), Some("lib/new.js"));
+}
+
+/// A folder of the app's that a world only reads.
+struct Own;
+
+impl neue_pages::world::WorldMount for Own {
+    fn prefix(&self) -> &'static str {
+        "lib/own/"
+    }
+    fn dir(&self) -> &'static str {
+        "own"
+    }
+    fn readable(&self, _: &str) -> bool {
+        true
+    }
+    fn writable(&self, _: &str) -> bool {
+        false
+    }
+    fn listed(&self, _: &App) -> Vec<String> {
+        vec!["own.js".into()]
+    }
+}
+
+/// `B324`: a file that is only read takes no words, so none can be stuck in it.
+#[test]
+fn a_file_that_is_only_read_is_never_typed_in() {
+    let mut w = desk();
+    let own = w.dir.path().join("data").join("own");
+    std::fs::create_dir_all(&own).expect("a folder");
+    std::fs::write(own.join("own.js"), "theirs").expect("written");
+    open(&mut w, &[BuiltInApp::Editor]);
+    world(&mut w, |x, app| {
+        assert_eq!(x.read_only(), None);
+        x.mounts.push(Box::new(Own));
+        x.open_in_editor(app, "lib/own/own.js");
+    });
+    assert!(w.says("Read only") && w.why_not("world:field:code").is_some());
+    let at = w.at("world:field:code");
+    w.click_at(at, Button::Primary);
+    w.typed("mine");
+    world(&mut w, |x, _| x.person_edited("mine".into()));
+    assert_eq!(editor(&mut w), (Some("lib/own/own.js".to_string()), "theirs".to_string(), false));
+    assert!(world(&mut w, |x, app| x.create(app, "Next", None, YOU)), "nothing holds it here");
+}
+
+/// `B324`: an edit that would not be saved is let go of by the person's press alone, on the note or beside Save.
+#[test]
+fn an_edit_that_cannot_be_saved_may_be_let_go_of() {
+    for by_note in [true, false] {
+        let mut w = desk();
+        long(&mut w);
+        let (id, text) = typed_into(&mut w);
+        let file = w.dir.path().join("data").join("world").join(&id).join("files").join("long.js");
+        std::fs::remove_file(&file).expect("gone");
+        std::fs::create_dir(&file).expect("a folder in its place");
+        assert!(!w.has("world:editor:let-go"), "nothing was refused yet");
+        w.click("world:editor:save");
+        w.settled();
+        assert!(w.says("Not saved") && editor(&mut w).1 == text);
+        if by_note {
+            w.click("shell:note");
+        } else {
+            w.click("world:editor:let-go");
+        }
+        w.settled();
+        assert_eq!(editor(&mut w), (Some("long.js".to_string()), String::new(), false));
+        assert!(world(&mut w, |x, app| x.create(app, "Next", None, YOU)), "nothing holds it here");
+    }
+}
