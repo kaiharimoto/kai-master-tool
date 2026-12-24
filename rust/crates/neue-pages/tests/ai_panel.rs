@@ -505,6 +505,35 @@ fn its_name_is_changed_where_it_stands() {
 }
 
 #[test]
+fn a_name_given_in_the_middle_of_a_conversation_is_said_with_the_next_message_once() {
+    let (mut w, made) = open(DESK);
+    let told = |made: &Made| {
+        let made = made.0.borrow();
+        let turn = made.begun.last().expect("begun").session.turns.last().expect("a message").clone();
+        let said = turn.parts.iter().filter_map(|part| match part {
+            Part::Context(context) => Some(context.text.clone()),
+            _ => None,
+        });
+        said.collect::<Vec<_>>()
+    };
+    // Before anything is said there is nothing it was called by.
+    hands::rename(&mut w.hands.app, "Lamp");
+    show(&mut w, long(1));
+    send(&mut w, "Hello");
+    assert!(told(&made).is_empty(), "{:?}", told(&made));
+    tell(&mut w, &made, [OVER]);
+    show(&mut w, long(1));
+    hands::rename(&mut w.hands.app, "Lantern");
+    send(&mut w, "Who are you?");
+    let line = "The person renamed you: you are Lantern from now on, whatever the instructions above call you.";
+    assert_eq!(told(&made), [line]);
+    tell(&mut w, &made, [OVER]);
+    show(&mut w, long(1));
+    send(&mut w, "And now?");
+    assert!(told(&made).is_empty(), "it is said once: {:?}", told(&made));
+}
+
+#[test]
 fn past_conversations_are_found_read_opened_and_deleted() {
     let (mut w, _) = open((Form::Desk, (1920, 1600), 1.0));
     kept(&w, "a", "Lanterns", "How many lanterns do I play in the deck of paper?");

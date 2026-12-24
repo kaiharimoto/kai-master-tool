@@ -571,7 +571,12 @@ pub(super) fn rename(app: &mut App, to: &str) {
             app.note(format!("What {old} knows of itself could not be written again: {why}"));
         }
     }
-    app.update_settings(|s| s.ai.name = clean);
+    app.update_settings(|s| s.ai.name.clone_from(&clean));
+    app.with(|ai: &mut AiState, _| {
+        if ai.session().is_some_and(|s| !s.turns.is_empty()) {
+            ai.renamed = Some(clean);
+        }
+    });
 }
 
 /// A press on something of the setup's, by its name.

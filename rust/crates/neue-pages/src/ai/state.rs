@@ -12,6 +12,7 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC,
     MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
@@ -174,6 +175,9 @@ pub struct AiState {
     pub(super) ways: Option<Arc<dyn Ways>>,
     /// Where keys are kept; none where nothing is kept.
     pub(super) secrets: Option<Secrets>,
+    /// The name it was given since the conversation on screen began (`renamedTo`): what it was begun with is never written
+    /// again, so the next message says so, once.
+    pub(super) renamed: Option<String>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
     /// The connection it is answered on and its setting, as they were when it began.
@@ -392,7 +396,11 @@ impl AiState {
         self.notice = None;
         self.draft = Field::default();
         let images = std::mem::take(&mut self.attached).into_iter().map(image).collect();
-        session.turns.push(ChatTurn::user(&words, None, at, images));
+        let renamed = self.renamed.take().map(|name| {
+            format!("The person renamed you: you are {name} from now on, whatever the instructions above call you.")
+        });
+        let context = renamed.map(|line| prompt_builder::context(&[line], None, None, false));
+        session.turns.push(ChatTurn::user(&words, context.as_deref(), at, images));
         session.updated_at = at;
         let session = session.titled();
         self.show(Some(session.clone()));
