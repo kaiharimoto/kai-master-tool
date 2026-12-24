@@ -50,5 +50,10 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
   `8ddda37c`, no SDK: 714 tests, none failing. Android's compile has not seen them. Rust's halves are with
   R6.7c's builder. A deck deleted by sync from another device still does only what it did: its guide on this device's site
   stays up, and Settings can take it down.
+- **After reviewer B's reading of those**: `234d7e3f`, `0431df1c` (B427), `fcbdccae` (B426), `7b70e66c` (B428).
+  All nine were picked, in order, onto `release-prep/security` at `009bd0b5` in a scratch copy: eight clean, and `:neue` whole
+  there: 819 tests, none failing. `8ddda37c` conflicts in four files. Take its `h.deckGone(id)` for both old lists, keep
+  both lines of `NeueHolders`' `init`, and in `DeckGone.kt` say `KeepFirst.NEVER` to both `load` and `newDeck`: without it
+  the builder saves the deleted deck back, and two of `DeckGoneTest`'s tests fail (seen).
 - **Next:** what R6.7b and R6.7c bring next.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.
