@@ -13,6 +13,7 @@ use skia_safe::{
     TileMode, images, surfaces,
 };
 
+use super::copies::Copies;
 use super::mesh::Mesh;
 use crate::shell::Waker;
 use crate::work::{Came, Work};
@@ -135,9 +136,6 @@ fn points(file: &[u8]) -> Option<Points> {
     Some((width, height, out))
 }
 
-/// How much the copies of her pictures made for the sizes she is drawn at may take, in bytes. What she wears in one mood takes a
-/// third of a megabyte in the chat box, and nineteen at the most. Past this all are let go of, and those still drawn are made again.
-const KEPT: usize = 32 << 20;
 /// How many steps a halving of her size has: a window drawn out asks for new copies this often, and no oftener.
 pub(super) const STEPS: f32 = 8.0;
 
@@ -203,9 +201,6 @@ fn sized(image: &Image, halved: f32) -> Option<(Sized, usize)> {
     Some((Sized { paint, by }, taken))
 }
 
-/// Her pictures' copies by file and size in steps, and what they take in bytes.
-type Copies = (HashMap<(String, i32), Sized>, usize);
-
 /// `ChessyAssets`: her pack, her mood parts, her pictures, and the grids they are bent by.
 pub struct Assets {
     /// Her sheet: the layers, back to front, and the parts of her face.
@@ -213,7 +208,7 @@ pub struct Assets {
     /// Her moods' parts.
     pub parts: Option<ChessyParts>,
     images: HashMap<String, Image>,
-    /// Made once a size, so the same picture drawn every frame makes nothing new; and what they take.
+    /// Made once a size, so the same picture drawn every frame makes nothing new.
     sizes: RefCell<Copies>,
     meshes: RefCell<HashMap<(String, i32), Rc<Mesh>>>,
     /// How much smaller again she is put down than she is drawn.
@@ -266,18 +261,28 @@ impl Assets {
         } else {
             0
         };
-        let key = (p.file.clone(), step);
-        let mut sizes = self.sizes.borrow_mut();
-        if let Some(had) = sizes.0.get(&key) {
-            return Some(had.clone());
-        }
-        let (made, taken) = sized(self.images.get(&p.file)?, step as f32 / STEPS)?;
-        if sizes.1 + taken > KEPT {
-            *sizes = Default::default();
-        }
-        sizes.1 += taken;
-        sizes.0.insert(key, made.clone());
-        Some(made)
+        self.sizes.borrow_mut().of((p.file.clone(), step), || sized(self.images.get(&p.file)?, step as f32 / STEPS))
+    }
+
+    /// The window was painted at `time`, on the clock its inputs are on: what no painting needs of her copies goes.
+    pub(super) fn painted(&self, time: i64) {
+        self.sizes.borrow_mut().painted(time);
+    }
+
+    /// How many copies of her pictures there are, and what they take in bytes.
+    #[must_use]
+    pub fn copies(&self) -> (usize, usize) {
+        self.sizes.borrow().held()
+    }
+
+    /// When her copies are to be let go of, unless she is drawn before ([`Assets::rest`]).
+    pub(super) fn rests_at(&self) -> Option<i64> {
+        self.sizes.borrow().go_at()
+    }
+
+    /// Her copies let go of, where she has not been drawn for a while at `time`.
+    pub(super) fn rest(&self, time: i64) {
+        self.sizes.borrow_mut().rest(time);
     }
 
     /// `p`'s grid with cells of `cell` sheet pixels, made once a size of cell.
@@ -372,22 +377,19 @@ mod tests {
     }
 
     #[test]
-    fn a_size_makes_its_copies_once_and_no_more_are_kept_than_may_be() {
+    fn a_size_makes_its_copies_once_and_one_put_down_smaller_shares_them() {
         let all = Assets::read().expect("her pictures");
         let every = |scale: f32| {
             for (file, _) in FILES {
                 let p = Pic { file: (*file).to_string(), x: 0, y: 0, w: 1, h: 1 };
                 all.sized(&p, scale).expect("one of hers");
             }
-            (all.sizes.borrow().0.len(), all.sizes.borrow().1)
+            all.sizes.borrow().held()
         };
         let once = every(0.2);
-        assert!(once.0 == FILES.len() && once.1 < KEPT / 2, "{once:?}");
+        assert_eq!(once.0, FILES.len());
         assert_eq!((every(0.2), every(0.201)), (once, once));
         assert_eq!(all.put_down_at(0.5, || every(0.4)), once, "drawn at twice the size and put down at half");
-        for step in 0..60 {
-            assert!(every(1.0 - step as f32 / 70.0).1 <= KEPT);
-        }
     }
 
     #[test]

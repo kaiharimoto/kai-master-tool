@@ -225,7 +225,8 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 
 ## Ai's face on Android
 
-In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended, and the walk has to say so**: no device ran it.
+In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended**: in run 51663019638 pictures 39 and 40 show it whole
+on the phone and on the tablet (the lead's reading).
 
 - **What it is**: Skia draws a curved path on GL by tessellating it. The emulator's log names the programs the app linked, and those
   of the tessellator are the only ones for a path (`resolveLevel_and_idx`, `p01`, `p23`, `curveType`, then `fillBounds`,
@@ -246,9 +247,11 @@ In the walk's pictures (run 51645647711) every one of its faces was blank. **Men
   it mixed as a card mixes them, with Skia's own half step sharper. A new copy each eighth of a halving.
 - **Held to Kotlin's own sampling drawn by GL** (`neue-android/tests/paths.rs`), eight moods at six sizes from 104 to 330: 4 to 11 pixels
   differ by more than 48. Without the mend, 3,532 at 104.
-- **What it costs**: the twenty-eight pictures of one mood take 0.3 MB at 132 pixels, 4.7 MB at 600 and 18.8 MB at 1,000, and at most
-  32 MB is kept. The first frame at a size takes 5, 30 and 160 ms in a debug build, those after it make nothing. Nothing more is asked
-  for at rest.
+- **What it costs**: the twenty-eight pictures of one mood take 0.3 MB at 132 pixels, 4.7 MB at 600 and 18.8 MB at 1,000. The first
+  frame at a size takes 5, 30 and 160 ms in a debug build, those after it make nothing.
+- **How long they are kept** (`chessy/copies.rs`, after reviewer A): never let go of while a painting is under way; after it, down to
+  twice the most one painting needed in the last sixty to a hundred and twenty; and all of them five seconds after she was last drawn,
+  on one wake that paints nothing. Her pictures themselves stay, as Kotlin's do.
 - **The studio's fixtures are rough too**, since Kotlin's studio draws without a card. `Assets::as_kotlin_asks` samples as Kotlin asks,
   for the tests alone, so they hold her shape to those pictures with their bounds as they were.
 - **Every other picture was right already**: cards, the back, the viewer, zen, the Lounge and slides are put down flat with the part

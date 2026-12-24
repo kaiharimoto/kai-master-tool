@@ -57,6 +57,7 @@ use neue_kit::reader::Does;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
+use neue_pages::chessy;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
 use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
@@ -997,6 +998,7 @@ impl Host {
         }
         // Another card may be under a pointer that did not move.
         self.app.faces.lights().settle();
+        chessy::stage::painted(&self.app, self.now());
         self.shine();
         let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
         if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
