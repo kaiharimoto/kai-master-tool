@@ -12,6 +12,7 @@ use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
+use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -19,7 +20,7 @@ use crate::builder::{BuilderState, Selection, section_word};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
-use crate::shell::{After, App, Dialog, Stands};
+use crate::shell::{After, App, Dialog, Field, Stands};
 
 /// What Show is called: `show:<section>:<card>`.
 const SHOW: &str = "show:";
@@ -315,6 +316,10 @@ impl Dialog for Legality {
         self.takes(app, &Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -328,7 +333,7 @@ impl Legality {
 }
 
 /// A field of the drawer's, `width` dp wide.
-fn field(kit: &Kit, name: &str, (said, caret): (&str, Option<usize>), placeholder: &str, width: f32) -> Node {
+fn field(kit: &Kit, name: &str, (said, caret): (&str, Option<Caret>), placeholder: &str, width: f32) -> Node {
     let field = kit.field_typed(said, None, placeholder, caret, None);
     field.outside(vec![Modifier::Width(kit.px(width)), Modifier::Press(Press::field(name))]).named(name)
 }
@@ -341,7 +346,7 @@ pub(crate) fn cap_head(kit: &Kit) -> Node {
 }
 
 /// The cap's field, called [`CAP`].
-pub(crate) fn cap_field(kit: &Kit, said: &str, caret: Option<usize>) -> Node {
+pub(crate) fn cap_field(kit: &Kit, said: &str, caret: Option<Caret>) -> Node {
     field(kit, CAP, (said, caret), "100", 120.0)
 }
 

@@ -193,6 +193,9 @@ com/squareup/okhttp3/okhttp-android/5.3.2/okhttp-android-5.3.2.pom	a426409e978b8
 com/squareup/okhttp3/okhttp-jvm/5.3.2/okhttp-jvm-5.3.2.jar	c771f48075b763f6c322055e21129a94b7de4c1faf3f8f58ace320b0c9517a30
 com/squareup/okhttp3/okhttp-jvm/5.3.2/okhttp-jvm-5.3.2.module	39130cf6065280d90de2e827350c3170bb55eb2f4835c2b4416f3b83b1f1ab85
 com/squareup/okhttp3/okhttp-jvm/5.3.2/okhttp-jvm-5.3.2.pom	aee87197bbfb2d7424b6241d300eb0cbffb1844c9cab0129cae5390408b33fa4
+com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.jar	b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0
+com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.module	607e220ff8215b929d829bbf54f332894f1459b4d795979aeafcbcc1cea54cf3
+com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.pom	7c737040a9419522e7c50cc027416a70fe7c7629e52b219935ade6b4119c7d38
 com/squareup/okhttp3/okhttp/5.3.2/okhttp-5.3.2.module	0b7774203a736b5d22fc45b522ec927bbe2c90487dd5865b64e57e00605e4711
 com/squareup/okhttp3/okhttp/5.3.2/okhttp-5.3.2.pom	f947372c4dd848f752aef6837d1517461c444c1d43af5aeb15e6f2bd737bb072
 com/squareup/okio/okio-jvm/3.17.0/okio-jvm-3.17.0.jar	3b13dcc3e1573047c2d507fc4f7fcb0bb0cbcd9d395da21d20e09406e2cd6a73
@@ -872,6 +875,8 @@ org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.22/kotlin-stdlib-jdk8-1.8.22.jar	419
 org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.22/kotlin-stdlib-jdk8-1.8.22.pom	928f2187217476313cb816d48070bc7654aa3b9a5ae81d3fc5f8c279cc8f8d9e
 org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.0/kotlin-stdlib-jdk8-1.9.0.jar	a59fa24fdf1ffb594baecdbf0fd10010f977cea10236d487fe3464977a7377fa
 org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.0/kotlin-stdlib-jdk8-1.9.0.pom	64d598dd88e250466731e20304ab6f06cbbbbab7ee322b4703b6b59f881c4f92
+org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.jar	a4c74d94d64ce1abe53760fe0389dd941f6fc558d0dab35e47c085a11ec80f28
+org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.pom	5f4b94dd3065a7764c37fa15de2ad6d81f40d59f8cb33f17d181c6384fb7a72e
 org/jetbrains/kotlin/kotlin-stdlib-jdk8/2.2.0/kotlin-stdlib-jdk8-2.2.0.jar	adc16648dbbcf35b0d10e7ec301c35d746d1c2fe460c606aba59f12b117cf9b0
 org/jetbrains/kotlin/kotlin-stdlib-jdk8/2.2.0/kotlin-stdlib-jdk8-2.2.0.pom	234d06fdbdc29dcbc07447e28c4a26abab9599d5c3daa3d92a34e6aedea236a6
 org/jetbrains/kotlin/kotlin-stdlib-wasm-js/2.4.10/kotlin-stdlib-wasm-js-2.4.10.klib	4da1327c168060f0f4a08f41f2e9db9ec76f161cc5765470a03a7c7e0f815925

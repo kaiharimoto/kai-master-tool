@@ -72,6 +72,7 @@ impl Page for Builder {
 
     fn close(&mut self, app: &mut App) {
         self.leave(app);
+        app.desk.put_down(&mut app.builder);
         app.builder.tuck_away();
         // Come back to, it is as it was first opened.
         (self.drawing, app.builder.ai_layer) = (false, (false, false));
@@ -333,7 +334,7 @@ impl Page for Builder {
     fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         match action {
             DeskAction::NewDeck => {
-                library::begin_another(app);
+                crate::unsaved::new_deck(app);
                 return Outcome::done();
             }
             DeskAction::Import => {

@@ -37,7 +37,7 @@ use crate::groups::pct_bare;
 use crate::library;
 use crate::pages::board;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Drawn, Menu, Note, Page, PageId, Room, Row};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::webs::{self, Webs};
 
 /// The page. Which matchup it is on and which turn are the webs' ([`webs::Editor`]), so what a note undoes reaches them.
@@ -80,6 +80,7 @@ const SIDE_AS: &str = "siding:side-as";
 const LIST: &str = "scroll:siding:list";
 const PLANS: &str = "scroll:siding:plans";
 const BODY: &str = "scroll:siding:body";
+const EMPTY: &str = "scroll:siding:empty";
 const THEIR: &str = "scroll:siding:theirs";
 
 /// Sizes in dp: under this a page is one column, and from this their plan stands beside the deck; the matchups' column,
@@ -127,6 +128,18 @@ impl Page for Siding {
         self.writing = None;
         self.hovered = None;
         app.with(|webs: &mut Webs, _| webs.asked.against = None);
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -534,7 +547,14 @@ fn unsaved(kit: &Kit, app: &App, room: Room) -> Node {
     let line =
         "A side plan is kept with its deck, so the deck needs saving first. Then add the decks you expect to face.";
     said.push(parts::empty(kit, "Save this deck to side it.", line, Some(save)));
-    Node::column(0, Bias::START, said).with(Modifier::FillMaxSize)
+    // It scrolls: with large letters on a phone its one action was under the page's foot (B529).
+    empty_scrolls(kit, app, Node::column(0, Bias::START, said))
+}
+
+/// A page's few words, which scroll where they are taller than the page.
+fn empty_scrolls(kit: &Kit, app: &App, said: Node) -> Node {
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(EMPTY));
+    said.outside(vec![Modifier::FillMaxSize, scrolls]).named(EMPTY)
 }
 
 /// A matchup's two marks, going first and then second: sided with a reason, sided, or not yet.
@@ -603,7 +623,7 @@ impl<'a> Sheet<'a> {
             };
             let primary = ActionStyle { primary: true, ..ActionStyle::default() };
             let new = self.kit.action("New opponent", primary).pressing(Press::new(NEW));
-            parts::empty(self.kit, "No matchups yet.", &line, Some(new))
+            empty_scrolls(self.kit, self.app, parts::empty(self.kit, "No matchups yet.", &line, Some(new)))
         } else {
             self.body(left)
         };

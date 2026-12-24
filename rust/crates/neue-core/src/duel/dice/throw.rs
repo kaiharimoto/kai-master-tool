@@ -1,5 +1,7 @@
 //! `core/duel/dice/DiceThrow.kt`: [`DieStart`] and the opening roll's [`DiceThrow`], with the throw made from stamped
-//! randomness when no hand made one ([`DiceThrow::random`]).
+//! randomness when no hand made one ([`DiceThrow::random`]) and the one a hand lets go ([`DiceThrow::from_drag`]).
+//!
+//! Parity lane: `duel-toss`.
 
 use std::f64::consts::PI;
 
@@ -58,11 +60,11 @@ kotlinx_class! {
 }
 
 /// `HELD`: how high the dice are held over the table.
-pub(crate) const HELD: f64 = 1.6;
+pub const HELD: f64 = 1.6;
 /// `SPREAD`: how far apart the two dice sit in the hand.
-const SPREAD: f64 = 1.3;
+pub const SPREAD: f64 = 1.3;
 /// `MAX_SPEED`: the fastest a fling throws.
-pub(crate) const MAX_SPEED: f64 = 42.0;
+const MAX_SPEED: f64 = 42.0;
 
 /// `coerceIn` for a double, as Kotlin's: the bounds checked in order, so NaN stays NaN.
 pub(crate) fn coerce_in(value: f64, low: f64, high: f64) -> f64 {
@@ -77,7 +79,8 @@ pub(crate) fn coerce_in(value: f64, low: f64, high: f64) -> f64 {
 
 impl DiceThrow {
     /// `rounded()`: every number rounded, so the throw read back from the log is the throw simulated.
-    pub(crate) fn rounded(&self) -> Self {
+    #[must_use]
+    pub fn rounded(&self) -> Self {
         Self { dice: self.dice.iter().map(|d| d.rounded()).collect() }
     }
 
@@ -87,12 +90,9 @@ impl DiceThrow {
     }
 
     /// `fromDrag`: the dice let go at `at`, turned `held`, at `velocity`, twisted by `wobble`.
-    fn from_drag(at: V3, held: &[Quat], velocity: V3, wobble: f64) -> Self {
-        let mut v = V3::of(velocity.x, velocity.y, 0.0);
-        let speed = v.length();
-        if speed > MAX_SPEED {
-            v = v.times(MAX_SPEED / speed);
-        }
+    #[must_use]
+    pub fn from_drag(at: V3, held: &[Quat], velocity: V3, wobble: f64) -> Self {
+        let v = slowed(velocity);
         let heading = if v.length() > 1e-6 { v.normalized() } else { V3::of(0.0, -1.0, 0.0) };
         let side = V3::UP.cross(heading);
         let dice: Vec<DieStart> = [0.0_f64, 1.0]
@@ -140,6 +140,13 @@ impl DiceThrow {
         let wobble = (r.next_double() - 0.5) * 16.0;
         Self::from_drag(V3::of(x, y, 0.0), &held, v, wobble)
     }
+}
+
+/// `capped`: a release's speed along the table, no faster than [`MAX_SPEED`].
+pub(crate) fn slowed(velocity: V3) -> V3 {
+    let v = V3::of(velocity.x, velocity.y, 0.0);
+    let speed = v.length();
+    if speed > MAX_SPEED { v.times(MAX_SPEED / speed) } else { v }
 }
 
 /// `randomTurn(r)`: a turn chosen evenly among all turns (Shoemake's).

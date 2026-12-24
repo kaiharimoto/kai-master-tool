@@ -133,7 +133,8 @@ pub fn lab_book(input: &Value) -> Value {
         "run" => run(input),
         "actions" => json!(lab_book::ACTIONS.iter().chain(lab_book::WRITES).collect::<Vec<_>>()),
         "measure" => {
-            let proofs = Proofs { sources: all(input, "sources"), calculated: all(input, "calculated") };
+            let proofs =
+                Proofs { sources: all(input, "sources"), calculated: all(input, "calculated"), ..Proofs::default() };
             let against = Against {
                 deck: &deck(input),
                 field: &all(input, "field"),

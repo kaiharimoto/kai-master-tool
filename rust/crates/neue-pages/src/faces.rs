@@ -100,11 +100,15 @@ pub enum Slot {
     /// That card.
     Read,
     /// A card of an answer of Ai's, by passcode.
-    Said(i32),
+    Answered(i32),
+    /// A card on a board of the World's: its place there, and its passcode.
+    Pinned(usize, i32),
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
     /// The same face down, or whose face is not to be seen.
     Back(i32),
+    /// The same on a row of what a line typed at the table comes to.
+    Said(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
@@ -438,6 +442,10 @@ impl Faces {
 
 /// `original` scaled to `width` × `height` by the nearest pixel, as Coil's desktop decoder samples a picture down.
 fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
+    sampled(original, width, height, SamplingOptions::new(FilterMode::Nearest, MipmapMode::None))
+}
+
+fn sampled(original: &Image, width: i32, height: i32, sampling: SamplingOptions) -> Option<Image> {
     let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None)?;
     let src = skia_safe::Rect::from_iwh(original.width(), original.height());
@@ -446,10 +454,22 @@ fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
         original,
         Some((&src, SrcRectConstraint::Strict)),
         dst,
-        SamplingOptions::new(FilterMode::Nearest, MipmapMode::None),
+        sampling,
         &Paint::default(),
     );
     Some(surface.image_snapshot())
+}
+
+/// A person's own picture as it is held: no wider than a card's whole original, which no face is drawn past. A phone's photo
+/// is fifty megabytes decoded, and one is held for every card given one for as long as the app is open.
+pub(crate) fn held(image: Image) -> Image {
+    if image.width() <= ORIGINAL_WIDTH {
+        return image;
+    }
+    let height = i64::from(image.height()) * i64::from(ORIGINAL_WIDTH) / i64::from(image.width());
+    let height = i32::try_from(height).unwrap_or(i32::MAX).max(1);
+    let smooth = SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear);
+    sampled(&image, ORIGINAL_WIDTH, height, smooth).unwrap_or(image)
 }
 
 /// Whether Coil hands a request for `wanted` (`Scale.FIT`, `Precision.INEXACT`) the decode `image` it cached, `sampled`
@@ -925,9 +945,9 @@ fn on_face(at: (Bias, Bias), mark: Node) -> Node {
     Node::stack(at, vec![mark]).with(Modifier::FillMaxSize)
 }
 
-/// A mark on the foot of a card on the siding board (`CountMark`): `In`, or `Out`.
-pub(crate) fn footed(kit: &Kit, words: &str, turned: bool) -> Node {
-    let mark = block(kit, words, turned, MARK_LEAST);
+/// A mark on the foot of a card on the siding board, `width` pixels wide (`CountMark`): `In`, or `Out`, as large as fits it.
+pub(crate) fn footed(kit: &Kit, words: &str, turned: bool, width: i32) -> Node {
+    let mark = block(&kit.fitted(&[words], width - kit.px(8.0), 0.5), words, turned, MARK_LEAST);
     on_face((Bias::CENTER, Bias::END), mark.outside(vec![Modifier::Padding(0, 0, 0, kit.px(3.0))]))
 }
 
@@ -955,6 +975,16 @@ mod tests {
     fn picture() -> skia_safe::Image {
         let info = ImageInfo::new((2, 3), ColorType::N32, AlphaType::Premul, None);
         surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
+    }
+
+    #[test]
+    fn a_large_picture_of_the_persons_own_is_held_no_wider_than_an_original() {
+        use super::{Image, ORIGINAL_WIDTH, held};
+        let of = |size| surfaces::raster_n32_premul(size).expect("a surface").image_snapshot();
+        let size = |image: Image| (image.width(), image.height());
+        assert_eq!(size(held(of((3000, 4000)))), (ORIGINAL_WIDTH, 1084));
+        assert_eq!(size(held(of((813, 1185)))), (813, 1185));
+        assert_eq!(size(held(of((2000, 1)))), (ORIGINAL_WIDTH, 1));
     }
 
     #[test]

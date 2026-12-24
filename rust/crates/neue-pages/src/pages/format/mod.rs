@@ -24,8 +24,8 @@ use crate::library;
 use crate::menus::{Ask, From};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
-use crate::shell::{App, Bar, Claim, Confirm, Drawn, Menu, Page, PageId, Room, Row};
-use crate::webs::{View, Webs};
+use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
+use crate::webs::{self, View, Webs};
 
 /// The webs' page.
 #[derive(Default)]
@@ -97,9 +97,22 @@ impl Page for Format {
         Self::event_read(app);
     }
 
-    fn close(&mut self, _app: &mut App) {
+    fn close(&mut self, app: &mut App) {
         self.writing = None;
+        webs::keep_typed(app);
         self.hovered = None;
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -110,9 +123,10 @@ impl Page for Format {
         flags.focus = self.writing.is_some();
     }
 
-    fn unwind(&mut self, _app: &mut App, what: Unwind) {
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
         if what == Unwind::Focus {
             self.writing = None;
+            webs::keep_typed(app);
         }
     }
 
@@ -124,14 +138,21 @@ impl Page for Format {
         match input {
             Input::Moved(x, y) => return self.hover(tile_under(drawn, (x, y))),
             Input::Left => return self.hover(None),
-            Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            Input::Pressed(..) if self.writing.take().is_some() => {
+                webs::keep_typed(app);
+                return Outcome::done();
+            }
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(&input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
-            Wrote::Done => self.writing = None,
+            // Let go of, what was typed is kept at once.
+            Wrote::Done => {
+                self.writing = None;
+                webs::keep_typed(app);
+            }
             Wrote::Changed => {
                 let (name, said) = (writing.name.clone(), writing.field.text().to_string());
                 app.with(|webs: &mut Webs, app| {
@@ -486,6 +507,17 @@ impl Sheet<'_> {
             let page = self.web(web, room.width - list).weighted(1.0, true);
             Node::row(0, Bias::START, vec![self.list(web), page]).with(Modifier::FillMaxSize)
         };
+        if self.phone {
+            // The whole page scrolls as one: its head, the webs and the notes alone are taller than a phone lying down (B81).
+            above.push(page);
+            return Node::column(0, Bias::START, above)
+                .with(Modifier::FillMaxWidth)
+                .outside(vec![
+                    Modifier::FillMaxSize,
+                    Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(GRID)),
+                ])
+                .named(GRID);
+        }
         above.push(page.weighted(1.0, true));
         Node::column(0, Bias::START, above).with(Modifier::FillMaxSize)
     }
@@ -545,7 +577,12 @@ impl Sheet<'_> {
                 self.tiles(web, &decks, width - 2 * gutter).outside(vec![Modifier::Padding(gutter, 0, gutter, 0)])
             }
         };
-        let parts = vec![self.about(web, gutter), self.views(web, gutter), shown.weighted(1.0, true)];
+        let above = vec![self.about(web, gutter), self.views(web, gutter)];
+        if self.phone {
+            let parts = above.into_iter().chain([shown]).collect();
+            return Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth);
+        }
+        let parts = above.into_iter().chain([shown.weighted(1.0, true)]).collect();
         Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
     }
 
@@ -568,7 +605,7 @@ impl Sheet<'_> {
         let (said, caret) = parts::written(self.page.writing.as_ref(), NAME, &web.name);
         self.kit.typed_as(said, Role::Title, caret, None).outside(vec![
             Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, self.px(4.0) + (28.0 * self.kit.sp()).ceil() as i32),
+            Modifier::HeightIn(0, self.px(4.0) + (28.0 * self.kit.sp(Role::Title)).ceil() as i32),
             Modifier::Clip,
             Modifier::Press(Press::field(NAME).caption("Rename")),
             Modifier::Padding(0, 0, 0, self.px(4.0)),
@@ -623,7 +660,8 @@ impl Sheet<'_> {
             };
             line.push(kit.words(&said, false, true));
         }
-        Node::row(self.px(10.0), Bias::CENTER, line).with(Modifier::FillMaxWidth).with(Modifier::Padding(
+        // The line goes under the views where there is no room beside them: squeezed there, it ran down a letter at a time.
+        Node::flow(self.px(10.0), Along::Start, 0, line).with(Modifier::FillMaxWidth).with(Modifier::Padding(
             gutter,
             0,
             gutter,
@@ -635,16 +673,23 @@ impl Sheet<'_> {
     fn tiles(&self, web: &DeckWeb, decks: &[&StoredDeck], width: i32) -> Node {
         let between = self.px(10.0);
         let least = self.px(if self.phone { PHONE_TILE_LEAST } else { TILE_LEAST });
-        let wide = parts::columns(width, least, between);
+        let wide = if self.phone {
+            // A page's own rows share it alike, where a list's columns give the pixels over to the first.
+            let n = ((width + between) / (least + between)).max(1);
+            parts::shares(width - between * (n - 1), n)
+        } else {
+            parts::columns(width, least, between)
+        };
         let rows = decks.chunks(wide.len()).map(|decks| {
             let cells =
                 decks.iter().zip(&wide).map(|(deck, w)| self.tile(web, deck).outside(vec![Modifier::Width(*w)]));
             Node::row(between, Bias::START, cells.collect())
         });
-        Node::column(between, Bias::START, rows.collect())
-            .with(Modifier::FillMaxWidth)
-            .outside(vec![Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(GRID))])
-            .named(GRID)
+        let rows = Node::column(between, Bias::START, rows.collect()).with(Modifier::FillMaxWidth);
+        if self.phone {
+            return rows;
+        }
+        rows.outside(vec![Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(GRID))]).named(GRID)
     }
 
     /// A deck of the field: its faces, whether it is the person's, its name, its counts and its share.

@@ -343,7 +343,7 @@ fn turns_written(ts: &[ChatTurn]) -> String {
     kotlinx::encode(&ts.to_vec(), &SESSION_JSON).expect("turns write")
 }
 
-fn turns_read(text: &str) -> Vec<ChatTurn> {
+pub(crate) fn turns_read(text: &str) -> Vec<ChatTurn> {
     kotlinx::decode(text, &SESSION_JSON).expect("turns read")
 }
 
@@ -849,7 +849,7 @@ pub fn ai_loop(input: &Value) -> Value {
 
 // ---- ai-wire -----------------------------------------------------------------------------------------------------
 
-fn backend_json(e: &BackendEvent) -> Value {
+pub(crate) fn backend_json(e: &BackendEvent) -> Value {
     match e {
         BackendEvent::TextDelta(t) => json!({ "k": "TextDelta", "text": t }),
         BackendEvent::ReasoningDelta(t) => json!({ "k": "ReasoningDelta", "text": t }),
@@ -871,7 +871,7 @@ fn backend_json(e: &BackendEvent) -> Value {
     }
 }
 
-fn tools_of(v: &Value) -> Vec<ToolSpec> {
+pub(crate) fn tools_of(v: &Value) -> Vec<ToolSpec> {
     v.as_array()
         .expect("tools")
         .iter()
@@ -945,7 +945,7 @@ pub fn ai_wire(input: &Value) -> Value {
                     Err(_) => json!({ "throws": true }),
                 })
                 .collect();
-            json!({ "lines": lines, "finish": backend_json(&stream.finish(whole(input, "at"))) })
+            json!({ "lines": lines, "finish": backend_json(&stream.finish(whole(input, "at"))), "done": stream.done() })
         }
         "think" => {
             let mut t = ThinkSplitter::default();

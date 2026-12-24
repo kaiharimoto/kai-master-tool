@@ -28,6 +28,13 @@ const MAY: &[&str] = &[
     "neue-pages/tests/guide_pins.rs",
 ];
 
+/// The check of a copied data folder reads `site/site.json` and writes it again beside it, in memory. That is all of the site
+/// it may name: with these three taken out of it, nothing that reaches the site is left.
+const CHECKS: (&str, [&str; 3]) = (
+    "neue-store/src/files.rs",
+    ["use neue_core::site::site_publish;", "site_publish::read(Some(t))", "site_publish::write(&"],
+);
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a folder of sources") {
         let path = entry.expect("a file").path();
@@ -49,7 +56,13 @@ fn only_the_persons_own_way_reaches_the_site() {
     assert!(all.len() > 500, "read {} files", all.len());
     let mut found = Vec::new();
     for file in all {
-        let text = fs::read_to_string(&file).expect("a source file");
+        let mut text = fs::read_to_string(&file).expect("a source file");
+        if file.ends_with(CHECKS.0) {
+            for allowed in CHECKS.1 {
+                assert_eq!(text.matches(allowed).count(), 1, "{} names {allowed} once", CHECKS.0);
+                text = text.replace(allowed, "");
+            }
+        }
         if REACHES.iter().any(|word| text.contains(word)) {
             found.push(file.strip_prefix(&crates).expect("under the crates").to_string_lossy().replace('\\', "/"));
         }

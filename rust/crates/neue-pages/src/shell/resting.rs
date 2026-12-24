@@ -50,7 +50,7 @@ impl Shell {
         };
         let touch = app.builder.form.touch() || app.listened;
         match input {
-            Input::Tick | Input::Holding(_) | Input::Asked(..) => None,
+            Input::Tick | Input::Holding(_) | Input::LetGo(_) | Input::Asked(..) => None,
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => {
                 app.zen.wake(time);
                 Some(Outcome::done())

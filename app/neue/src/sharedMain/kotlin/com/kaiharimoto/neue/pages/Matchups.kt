@@ -64,7 +64,7 @@ internal fun SidingHost(webs: Webs, web: DeckWeb, deckId: String, state: DeckBui
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, modifier: Modifier) {
+internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, modifier: Modifier, scrolls: Boolean = true) {
     val phone = LocalPhone.current
     val mine = decks.filter { web.entry(it.entry.id)?.mine == true }
     if (mine.isEmpty()) {
@@ -81,7 +81,7 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
     val written = opponents.sumOf { o -> siding.against(o.entry.id, o.entry.name)?.let { m -> Turn.entries.count { m.plan(it).sided } } ?: 0 }
     val scroll = rememberScrollState()
     Box(modifier) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column((if (scrolls) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxWidth()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (mine.size > 1) mine.forEach { d -> Tag("★ ${d.entry.name}", d.entry.id == me.entry.id, { asId = d.entry.id }, caption = "Side as") }
                 else Label("★ ${me.entry.name}")
@@ -147,7 +147,7 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
                 }
             }
         }
-        ScrollbarFor(scroll)
+        if (scrolls) ScrollbarFor(scroll)
     }
 }
 

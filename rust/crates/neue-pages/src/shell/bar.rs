@@ -14,6 +14,7 @@ use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
 use crate::ai::hands;
+use crate::operator;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -93,6 +94,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         after.push(kit.action(&words, UPDATES).pressing(press));
     }
     gap(&mut after);
+    after.extend(operator::badge(kit, app));
     if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
         after.push(badge(kit, app, BADGE));
     }

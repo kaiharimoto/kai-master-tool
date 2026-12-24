@@ -18,9 +18,12 @@ use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
 use neue_pages::webs;
+use neue_profile::DataRoot;
 
 use crate::log::{ASK, say};
 use crate::platform;
+use crate::remote;
+use crate::whose::Whose;
 
 /// `NeueActivity.ask`'s numbers: what Rust asks of Java.
 pub mod what {
@@ -50,12 +53,14 @@ pub mod what {
     pub const PICTURE: i32 = 12;
     /// The picture on the clipboard.
     pub const PASTE: i32 = 13;
-    /// Words put on the clipboard.
+    /// Words to the clipboard; the second are the note said once they are there.
     pub const COPY: i32 = 14;
     /// A backup's file, from the system's document picker.
     pub const BACKUP: i32 = 15;
     /// A file of bytes to the share sheet (`deliverFile`), by `NeueActivity.give`.
     pub const GIVE: i32 = 16;
+    /// The words on the clipboard, for the field that has the keys. They are never said in the log.
+    pub const WORDS: i32 = 17;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -128,31 +133,27 @@ pub fn scan_offer(text: &str) -> String {
     }
 }
 
-/// Whose what is being read is.
-#[derive(Default)]
-enum Whose {
-    /// The builder's deck.
-    #[default]
-    Builder,
-    /// A web's own file.
-    WebFile,
-    /// A deck for the web of this id.
-    Web(String),
-}
-
 /// The asks in flight and the codes read so far.
-#[derive(Default)]
 pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
     whose: Whose,
-    /// What is said once the words are on the clipboard.
-    copied: String,
     /// What is said once a file is on the share sheet: nothing for one whose sheet says it all.
     given: String,
 }
 
 impl Asks {
+    /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
+    pub fn after(root: Option<&DataRoot>) -> Self {
+        Asks { reading: None, whose: Whose::kept(root) }
+    }
+
+    /// Who asks now, kept for the app Android may make in this one's place.
+    fn asked_by(&mut self, host: &Host, whose: Whose) {
+        whose.keep(host.app.folder.as_ref());
+        self.whose = whose;
+    }
+
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
@@ -160,7 +161,7 @@ impl Asks {
             // What a web asked for is read as the builder's is, and goes to the web.
             let asked = match asked {
                 Ask::Web { into, from } => {
-                    self.whose = into.map_or(Whose::WebFile, Whose::Web);
+                    self.asked_by(host, into.map_or(Whose::WebFile, Whose::Web));
                     match from {
                         From::File => Ask::ImportFile,
                         From::Camera => Ask::ScanCamera,
@@ -169,7 +170,7 @@ impl Asks {
                 }
                 other => {
                     if matches!(other, Ask::ImportFile | Ask::ScanCamera | Ask::ScanPicture) {
-                        self.whose = Whose::Builder;
+                        self.asked_by(host, Whose::Builder);
                     }
                     other
                 }
@@ -184,10 +185,8 @@ impl Asks {
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
-                Ask::Copy { text, said } => {
-                    self.copied = said;
-                    ask(app, what::COPY, &text, "");
-                }
+                Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
                 Ask::PastePicture => ask(app, what::PASTE, "", ""),
                 Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
@@ -215,9 +214,15 @@ impl Asks {
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder => {}
+                // Settings has no such row on Android. Nor does the app fetch an installer here yet.
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
             }
+        }
+        // The remote's own scan, which reads a desk's code and no deck.
+        if let Some(camera) = remote::asked() {
+            self.asked_by(host, Whose::Remote);
+            self.reading = None;
+            ask(app, if camera { what::SCAN_CAMERA } else { what::SCAN_PICTURE }, "", "");
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
@@ -227,12 +232,10 @@ impl Asks {
         changed
     }
 
-    /// What is said once `from` ended, where anything is: a picture, a backup, the clipboard or the share sheet.
+    /// What is said once `from` ended, where anything is: a picture, a backup or the share sheet.
     fn ended(&mut self, from: i32, ended: i32, name: &str, text: String) -> Option<String> {
         let done = ended == outcome::DONE;
         let said = match from {
-            what::COPY if done => std::mem::take(&mut self.copied),
-            what::COPY => format!("That could not be copied: {text}"),
             what::GIVE if done => std::mem::take(&mut self.given),
             // Java says why in the words Kotlin has for it (`deliverFile`).
             what::GIVE => text,
@@ -253,12 +256,29 @@ impl Asks {
                 }
                 host.pinned(asked);
             }
+            Answer::Ended { ask: what::COPY, outcome: ended, name, text } => {
+                let copied = ended == outcome::DONE;
+                say(ASK, if copied { "copied" } else { "not copied" });
+                match copied {
+                    true if name.is_empty() => {}
+                    true => host.app.note(name),
+                    false => host.app.note(format!("It could not be copied: {text}")),
+                }
+            }
+            Answer::Ended { ask: what::WORDS, outcome: ended, text, .. } => {
+                say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
+                match ended {
+                    outcome::DONE => host.pasted(&text),
+                    outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
+                    _ => {}
+                }
+            }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
             {
-                let into = match std::mem::take(&mut self.whose) {
+                let into = match self.whose.taken(host.app.folder.as_ref()) {
                     Whose::Web(id) => Some(id),
-                    Whose::Builder | Whose::WebFile => None,
+                    Whose::Builder | Whose::WebFile | Whose::Remote => None,
                 };
                 say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
@@ -276,19 +296,36 @@ impl Asks {
                 );
                 host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
             }
+            Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
+                self.whose.taken(host.app.folder.as_ref());
+                // Never what it says: a desk's code is a secret while it is good.
+                say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
+                neue_pages::remote::code_read(&mut host.app, &texts);
+            }
+            Answer::Ended { ask: from @ (what::SCAN_CAMERA | what::SCAN_PICTURE), outcome: ended, .. }
+                if matches!(self.whose, Whose::Remote) =>
+            {
+                self.whose.taken(host.app.folder.as_ref());
+                let how = match ended {
+                    outcome::CANCELLED => remote::Ended::PutAway,
+                    outcome::NO_CAMERA => remote::Ended::NoCamera,
+                    _ => remote::Ended::NotFound,
+                };
+                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+                remote::ended(&mut host.app, how);
+            }
             Answer::Codes { ask: from, texts } => {
                 say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
                 let reading = self.reading.get_or_insert_with(Reading::default);
                 if let Some(whole) = reading.read(&texts) {
                     self.reading = None;
-                    if let Whose::Web(into) = std::mem::take(&mut self.whose) {
+                    if let Whose::Web(into) = self.whose.taken(host.app.folder.as_ref()) {
                         say(ASK, "codes: a whole deck's code, for a web");
                         webs::code(&mut host.app, &into, &whole);
                         host.invalidate();
                         return;
                     }
-                    neue_pages::library::keep_before_another(&mut host.app);
-                    let said = imports::code(&mut host.app.builder, &whole);
+                    let said = imports::scanned(&mut host.app, &whole);
                     say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
                     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
                 } else {
@@ -307,7 +344,7 @@ impl Asks {
                 host.answered(neue_host::system::Answer::Opened(what, name, Ok(bytes)));
             }
             Answer::Ended {
-                ask: from @ (what::PICTURE | what::PASTE | what::BACKUP | what::COPY | what::GIVE),
+                ask: from @ (what::PICTURE | what::PASTE | what::BACKUP | what::GIVE),
                 outcome: ended,
                 name,
                 text,
@@ -334,6 +371,9 @@ impl Asks {
                     outcome::FAILED => format!("failed: {text}"),
                     other => format!("ended as {other}: {text}"),
                 };
+                if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
+                    self.whose.taken(host.app.folder.as_ref());
+                }
                 if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
                     host.app.builder.say(said.clone());
                 }
@@ -363,6 +403,7 @@ fn source(what: i32) -> &'static str {
         what::COPY => "copy",
         what::BACKUP => "backup",
         what::GIVE => "give",
+        what::WORDS => "clipboard",
         _ => "an ask",
     }
 }

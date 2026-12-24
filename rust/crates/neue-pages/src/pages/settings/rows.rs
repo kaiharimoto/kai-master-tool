@@ -19,11 +19,11 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::ROW;
+use super::{ROW, operator, remote};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
-use crate::{backups, offline, start, updates};
+use crate::{backups, diagnostics, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
@@ -47,6 +47,7 @@ const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
+const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
 const PHONE: &str = "settings:phone";
 const PHONE_TURNED: &str = "settings:phone-turned";
@@ -66,11 +67,11 @@ const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"
 const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
 
 /// A setting that is on or off: what it is called, and how it is read and written.
-struct Switch {
+pub(super) struct Switch {
     /// What its two words are called, each with `on` or `off` after it, and its whole row alone.
-    name: &'static str,
-    read: fn(&App) -> bool,
-    write: fn(&mut App, bool),
+    pub(super) name: &'static str,
+    pub(super) read: fn(&App) -> bool,
+    pub(super) write: fn(&mut App, bool),
 }
 
 const TILT: Switch = Switch {
@@ -99,7 +100,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, ZEN, MOTION];
+const SWITCHES: [Switch; 7] = [TILT, MARKS, EFFECTS, ZEN, MOTION, operator::ON, remote::THROUGH];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -184,9 +185,9 @@ pub(super) struct Listed {
 }
 
 /// One topic being drawn.
-struct Sheet<'a> {
-    kit: &'a Kit,
-    app: &'a App,
+pub(super) struct Sheet<'a> {
+    pub(super) kit: &'a Kit,
+    pub(super) app: &'a App,
     /// How wide the settings are, in pixels.
     width: i32,
     rows: Vec<Node>,
@@ -208,6 +209,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
+        SettingsTopic::Operator if sheet.operator() => {}
         _ => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
@@ -225,7 +227,7 @@ fn percent(scale: f32) -> String {
 }
 
 impl Sheet<'_> {
-    fn px(&self, dp: f32) -> i32 {
+    pub(super) fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
     }
 
@@ -235,7 +237,7 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+    pub(super) fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
         // Its words are of this setting: a reader hears which before what each says.
@@ -264,7 +266,7 @@ impl Sheet<'_> {
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    fn not_here(&mut self, label: &'static str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &'static str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -280,13 +282,13 @@ impl Sheet<'_> {
     }
 
     /// A value with its choices a press away (`Choice.menu`): `name` is what a press is called, `what` what is chosen.
-    fn menu(&self, name: &str, value: &str, what: &str) -> Node {
+    pub(super) fn menu(&self, name: &str, value: &str, what: &str) -> Node {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         self.kit.choice_menu(value).outside(vec![Modifier::Describes(what.to_string()), Modifier::Press(press)])
     }
 
     /// `On` and `Off`, each a press of its own (`Toggle`).
-    fn toggle(&self, switch: &Switch) -> Node {
+    pub(super) fn toggle(&self, switch: &Switch) -> Node {
         let on = (switch.read)(self.app);
         let ways =
             [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
@@ -298,7 +300,7 @@ impl Sheet<'_> {
     }
 
     /// An action called `name`, which cannot be pressed while `off`, for that reason.
-    fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+    pub(super) fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
         let style = ActionStyle { disabled: off.is_some(), ..style };
         self.kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
     }
@@ -512,10 +514,15 @@ impl Sheet<'_> {
     }
 
     fn diagnostics(&mut self) {
-        self.not_here(
+        let working = diagnostics::working(self.app);
+        let off = working.map(|_| "Working");
+        let save = self.action(DIAGNOSTICS, working.unwrap_or("Save the file"), ActionStyle::default(), off);
+        self.row(
             "Diagnostics",
             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs \u{2014} \
              rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
+            None,
+            save,
         );
         if desk(self.app) {
             if !self.app.previewing() {
@@ -561,7 +568,7 @@ impl Sheet<'_> {
     /// A topic whose part is not here at all: its settings by their names.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) {
+            if shows(self.app, topic, label) && !(label == "Remote" && self.remote()) {
                 self.not_here(label, "");
             }
         }
@@ -618,6 +625,9 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         }
         return Outcome::done();
     }
+    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) {
+        return Outcome::done();
+    }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
         if app.look_word() != *word {
             app.update_settings(|s| wear(s, word));
@@ -649,6 +659,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             UPDATE_POOL => offline::update(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
@@ -691,6 +702,13 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    turned(app);
+}
+
+/// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
+pub(super) fn turned(app: &mut App) {
+    crate::remote::left(app);
+    crate::remote::reread(app);
 }
 
 #[cfg(test)]

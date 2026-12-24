@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,10 +27,22 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 NOWHERE = " ".join(f"-D{kind}.proxyHost=127.0.0.1 -D{kind}.proxyPort=1" for kind in ("http", "https"))
 
 
+# What would lead Gradle to an Android SDK, whose licence is kai's to accept (docs/harness/DECISIONS.md, 24 December).
+SDK_NAMES = ("ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT")
+
+
+def without_an_sdk():
+    """The surroundings to draw in, with no Android SDK named; it stops where the build's own file names one."""
+    named = REPO / "app" / "local.properties"
+    if named.exists() and re.search(r"^\s*(sdk|ndk|android)\.dir", named.read_text(encoding="utf-8"), re.MULTILINE):
+        sys.exit(f"{named} names an Android SDK, and none is needed: take its line out first")
+    return {name: value for name, value in os.environ.items() if name not in SDK_NAMES}
+
+
 def built():
     """The studio compiled once with the network, since its packages may not be on the machine yet."""
     flags = ["--quiet", "-Pmastertool.android=true", "-Pmastertool.studio=true"]
-    subprocess.run(["./gradlew", *flags, ":studio:jvmJar"], cwd=REPO / "app", check=True)
+    subprocess.run(["./gradlew", *flags, ":studio:jvmJar"], cwd=REPO / "app", check=True, env=without_an_sdk())
 
 
 def here(name, out):
@@ -56,7 +69,7 @@ def drawn(shot, out):
             capture_output=True,
             text=True,
             # The studio keeps the field it last read under the system's own data folder, so that is made anew as well.
-            env={**os.environ, "JAVA_TOOL_OPTIONS": NOWHERE, "XDG_DATA_HOME": f"{home}/share"},
+            env={**without_an_sdk(), "JAVA_TOOL_OPTIONS": NOWHERE, "XDG_DATA_HOME": f"{home}/share"},
         )
     # What the studio said of it (where zen's cards settled), beside the picture and never committed.
     (out / f"{name}.log").write_text(run.stdout, encoding="utf-8")

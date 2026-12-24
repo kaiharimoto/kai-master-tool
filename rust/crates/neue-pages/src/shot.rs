@@ -624,7 +624,7 @@ fn finish(app: &mut App, mut model: Model) {
         sets.kept.as_ref().and_then(|kept| card_set_release::latest(kept, &model.date).cloned())
     };
     model.latest = app.with(latest);
-    let drawn = Fonts::new().and_then(|fonts| draw(&fonts, &model, &app.faces));
+    let drawn = Fonts::for_a_person().and_then(|fonts| draw(&fonts, &model, &app.faces));
     match drawn {
         Ok((png, missing)) => app.asked.push(Ask::KeepPicture { name: model.file_name(), png, missing }),
         Err(why) => app.note(format!("The picture could not be saved: {why}")),
@@ -729,7 +729,9 @@ fn words(kit: &Kit, said: &Said, at: At) -> Node {
         max_lines: Some(1),
         composing: None,
         struck: false,
+        first: 0,
         caret: None,
+        chosen: None,
         field: false,
         spans: Vec::new(),
     });

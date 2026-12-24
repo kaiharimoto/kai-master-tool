@@ -3,6 +3,7 @@
 
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -16,6 +17,7 @@ use neue_store::Database;
 use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
+use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
 use super::page::{Drawn, PageId};
 use super::palette::Palette;
@@ -29,7 +31,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{field, imports, offline, own_art, rules, shootout, shot};
+use crate::{field, imports, offline, own_art, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -110,6 +112,8 @@ pub struct App {
     pub palette: Option<Palette>,
     /// The passing notes.
     pub notes: Notes,
+    /// How many pixels of the page's foot the soft keyboard stands over: 0 while it is away, and at a desk.
+    pub ime: i32,
     /// Where each scrolling box called `scroll:…` is scrolled to, in pixels.
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
@@ -123,6 +127,12 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// The person asked for the app to end and start again.
+    pub start_again: bool,
+    /// The frame meter, while it is shown.
+    pub meter: Option<FrameMeter>,
+    /// The memory of the app and of the computer in words, where a window reads it.
+    pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// The dialogs, the newest last.
@@ -133,6 +143,8 @@ pub struct App {
     pub(crate) worn: own_art::Worn,
     /// Whether they changed since they were last kept.
     unsaved: bool,
+    /// The dialog being told something is done with ([`App::finish_dialog`]).
+    finished: bool,
     /// What pages share, by its type.
     held: HashMap<TypeId, Box<dyn Any>>,
     /// What of it is being changed now, off its shelf.
@@ -218,16 +230,21 @@ impl App {
             menu: None,
             palette: None,
             notes: Notes::default(),
+            ime: 0,
             scrolls: HashMap::new(),
             asked: Vec::new(),
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            start_again: false,
+            meter: None,
+            memory: None,
             waker: Waker::default(),
             dialogs: Vec::new(),
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
+            finished: false,
             held: HashMap::new(),
             out: HashSet::new(),
             going: None,
@@ -264,6 +281,7 @@ impl App {
         self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
         rules::follow(self);
+        remote::follow(self);
     }
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
@@ -379,6 +397,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);
@@ -393,6 +416,7 @@ impl App {
         let judged = shootout::follow(self);
         let taken = shot::follow(self);
         let listed = lists::follow(self);
+        remote::follow(self);
         let found = self.builder.seek() || listed;
         field::beside(self) || ruled || read || judged || taken || found
     }
@@ -433,11 +457,11 @@ impl App {
             }
             return;
         }
-        match std::str::from_utf8(bytes) {
-            Ok(text) if imports::is_deck(name) => {
-                imports::document(self, name, text);
-            }
-            _ => self.note("That is not a deck file or a picture Neue can read."),
+        if imports::is_deck(name) {
+            // What is not UTF-8, a comment in an old program's file, is passed over, as Import passes over it.
+            imports::document(self, name, &String::from_utf8_lossy(bytes));
+        } else {
+            self.note("That is not a deck file or a picture Neue can read.");
         }
     }
 
@@ -473,7 +497,9 @@ impl App {
     pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
+        self.finished = false;
         let (after, said) = change(dialog.as_mut(), self);
+        let after = if std::mem::take(&mut self.finished) { After::Closes } else { after };
         if after == After::Stays {
             // Under any it opened itself.
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
@@ -493,6 +519,12 @@ impl App {
         open.append(&mut self.dialogs);
         self.dialogs = open;
         changed
+    }
+
+    /// The dialog being told something closes once it has heard it, as one closes by the action pressed on it: Enter in its
+    /// one field.
+    pub fn finish_dialog(&mut self) {
+        self.finished = true;
     }
 
     /// The newest dialog, while one is open.

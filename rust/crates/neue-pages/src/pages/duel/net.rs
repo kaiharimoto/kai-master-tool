@@ -452,6 +452,7 @@ impl Duels {
     fn host_hears(&mut self, app: &App, wire: &Wire) {
         match wire {
             Wire::Hello(hello) => self.greet(app, hello),
+            // The code comes before anything else.
             _ if !self.net.greeted => {
                 let reason = "The code is not this table's.".to_string();
                 self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
@@ -823,8 +824,8 @@ impl Duels {
     /// The link's end, which the other side made or the network did.
     fn link_ended(&mut self) {
         self.net.link = None;
-        // Whoever never gave the code was nobody at the table.
-        if self.net.role == Some(Role::Host) && !self.net.greeted {
+        // Whoever never gave the code was not at the table, and did not leave it.
+        if self.net.role == Some(Role::Host) && !std::mem::take(&mut self.net.greeted) {
             return;
         }
         self.says(match self.net.role {

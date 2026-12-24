@@ -171,6 +171,11 @@ pub fn export(app: &mut App, which: &Which, format: Format) {
     }
 }
 
+/// The builder's deck as it stands, whole, as a `.ydkx` holds it.
+pub fn whole(app: &App) -> Option<String> {
+    Out::of(app, &Which::Builder)?.file(true, "ydkx").map(|(_, text)| text)
+}
+
 fn share_code(app: &mut App, which: &Which) {
     let Some(out) = Out::of(app, which) else { return };
     let name = if kotlin::is_blank(&out.name) { "Deck".to_string() } else { out.name };

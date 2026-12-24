@@ -10,14 +10,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::guard::Guard;
+use neue_host::health::{HERE, Health, Memory};
 use neue_host::log::Log;
 use neue_host::panics;
 use neue_profile::DataRoot;
+
+use crate::memory;
 
 /// What the hook writes a crash with.
 struct Keeper {
     root: Arc<DataRoot>,
     log: Log,
+    health: Arc<Health>,
     version: String,
     system: String,
     /// The window's own thread: a crash there is the app's.
@@ -42,7 +47,9 @@ pub struct Before {
 /// before anything of the app is read. `system` is the app and the machine in a line.
 pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let root = Arc::new(root);
-    let log = Log::started(Arc::clone(&root), system);
+    let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
+    let log = Log::started(Arc::clone(&root), &about);
+    let health = Health::new(log.clone(), version, memory::read);
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
@@ -54,8 +61,14 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
         // Where it cannot be started, the journal waits for the next launch.
         let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
     }
-    let keeper =
-        Keeper { root, log, version: version.to_string(), system: system.to_string(), main: thread::current().id() };
+    let keeper = Keeper {
+        root,
+        log,
+        health,
+        version: version.to_string(),
+        system: system.to_string(),
+        main: thread::current().id(),
+    };
     if KEEPER.set(keeper).is_ok() {
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
@@ -73,10 +86,27 @@ pub fn event(words: &str) {
     }
 }
 
+/// The memory and the frames now, as the minute line says them.
+pub fn health() -> String {
+    KEEPER.get().map_or_else(|| memory::read().words(HERE), |keeper| keeper.health.now())
+}
+
+/// A line a minute from now on, `told` handed the memory read for each.
+pub fn watch(told: impl Fn(Memory) + Send + 'static) {
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.watch(told);
+    }
+}
+
+/// The memory guard of this run; none for a scene's, which writes nothing anywhere.
+pub fn guard() -> Option<Guard> {
+    KEEPER.get().map(|keeper| Guard::new(keeper.log.clone(), &keeper.version, &keeper.system))
+}
+
 /// The app closed as a program should.
 pub fn closed() {
     if let Some(keeper) = KEEPER.get() {
-        keeper.log.closed();
+        keeper.health.closed();
     }
 }
 
@@ -86,6 +116,16 @@ pub fn at(title: &str) {
         && *page != title
     {
         title.clone_into(&mut page);
+        if let Some(keeper) = KEEPER.get() {
+            keeper.health.note("page", Some(title));
+        }
+    }
+}
+
+/// The window drew a frame.
+pub fn drew() {
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.drew("software");
     }
 }
 
@@ -97,7 +137,7 @@ fn panicked(info: &PanicHookInfo<'_>) {
     if thread == SCENE_THREAD {
         return;
     }
-    let message = info.payload_as_str().unwrap_or("a panic with no words");
+    let message = &panics::said(info);
     let place = info.location().map(|l| (l.file(), l.line()));
     if current.id() != keeper.main {
         let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));

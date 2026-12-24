@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.start.StartSteps
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.AiCodeTools
@@ -486,14 +487,8 @@ class NeueHolders(
         val state = builder
         neue.go(Page.BUILDER)
         if (id == state.deckId) return
-        if (state.dirty && (state.deckId != null || !state.deck.isEmpty)) {
-            state.save(quiet = true) {
-                decksReload++
-                state.load(id)
-            }
-        } else {
-            state.load(id)
-        }
+        val owed = state.dirty
+        state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }
 
     /** The deck [step] along in the web of the deck on the builder: `Alt ←`/`Alt →`, and the bar's ‹ ›. */

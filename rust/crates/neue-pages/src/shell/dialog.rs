@@ -16,6 +16,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::VEIL;
 use super::app::App;
+use super::field::Field;
 use super::page::Drawn;
 
 /// Whether a dialog stands after it was pressed.
@@ -214,6 +215,12 @@ pub trait Dialog: Any {
 
     /// After every input and tick while it is the newest, `rested` whether the pointer is on it. Whether it is drawn anew.
     fn lives(&mut self, _app: &mut App, _rested: bool, _time: i64) -> bool {
+        false
+    }
+
+    /// Hands its field that has the keys to `change`, which moves the caret in it or chooses some of its words, and never changes
+    /// them: what does is typed, or a key. Whether one has them.
+    fn edits(&mut self, _change: &mut dyn FnMut(&mut Field)) -> bool {
         false
     }
 

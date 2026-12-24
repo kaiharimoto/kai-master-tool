@@ -1545,6 +1545,7 @@ impl Dialog for Reader {
             changed = true;
         }
         let Some(list) = self.list(&kit, app, drawn.size.0) else { return changed };
+        let stood = app.scrolls.get(LIST).copied();
         if let Some(id) = landing {
             self.jump(app, &kit, &id);
             changed = true;
@@ -1579,6 +1580,7 @@ impl Dialog for Reader {
             changed = true;
         }
         self.note_place(app, tall);
+        changed |= app.scrolls.get(LIST).copied() != stood;
         changed | self.follow_contents(app, drawn, &list, (&tops, by, tall))
     }
 

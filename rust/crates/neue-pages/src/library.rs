@@ -215,7 +215,7 @@ pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> 
     let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
     let notes = decks::by_id(library, &id).map_err(|why| why.to_string())?;
     let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
-    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| format!("{why:?}"))?;
+    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| why.to_string())?;
     state.deck_id = Some(id);
     state.extended = extended;
     state.dirty = false;
@@ -269,13 +269,9 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// The builder's deck kept before another takes its place, while Auto save is on and still owes it (B162). Whether the
-/// other may take it: not where it could not be kept, which is said.
-pub fn keep_before_another(app: &mut App) -> bool {
-    !app.builder.prefs.auto_save || keep_standing(app)
-}
-
-/// The same whatever Auto save says, a deck never saved included.
+/// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
+/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320).
+#[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
     if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
@@ -287,14 +283,6 @@ pub fn keep_standing(app: &mut App) -> bool {
             app.note(format!("The deck was not saved: {why}"));
             false
         }
-    }
-}
-
-/// A new deck begun on the builder (`NEW_DECK`), the one before it kept.
-pub(crate) fn begin_another(app: &mut App) {
-    if keep_before_another(app) {
-        app.builder.new_deck();
-        app.go(crate::shell::PageId::Builder, None);
     }
 }
 
@@ -317,7 +305,7 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
         &entry.notes,
         now(),
     )
-    .map_err(|why| format!("{why:?}"))?;
+    .map_err(|why| why.to_string())?;
     carry(app, id, &copy);
     let own = covers(app, id).to_vec();
     if !own.is_empty() {

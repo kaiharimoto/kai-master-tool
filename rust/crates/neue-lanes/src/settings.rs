@@ -226,7 +226,9 @@ fn release(value: &Value) -> Release {
         notes: text(value, "notes").to_string(),
         html_url: text(value, "page").to_string(),
         pre_release: flag(value, "pre"),
-        assets: files.map(|(i, name)| ReleaseAsset { name, url: format!("file {i}"), size_bytes: 10 }).collect(),
+        assets: files
+            .map(|(i, name)| ReleaseAsset { name, url: format!("file {i}"), size_bytes: 10, digest: None })
+            .collect(),
     }
 }
 
