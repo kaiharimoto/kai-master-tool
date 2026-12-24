@@ -62,7 +62,9 @@ use neue_pages::{backups, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
+use neue_store::adopt::Stops;
 use neue_store::secrets::Secrets;
+use neue_store::start::Began;
 use neue_takes::capture::Desk;
 use neue_takes::program::Program;
 use winit::application::ApplicationHandler;
@@ -692,7 +694,12 @@ impl App {
 }
 
 /// The app read and hosted, its window not opened yet; or why it could not be.
-fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
+fn hosted(
+    source: builder::Source,
+    proxy: &EventLoopProxy<AppEvent>,
+    crashed: Option<&str>,
+    began: &Began,
+) -> Result<App, String> {
     let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
     let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
@@ -729,6 +736,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
     host.app.builder.away = Some(host.app.waker.clone());
+    backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));
     }
@@ -892,6 +900,8 @@ struct Preview {
     source: Option<builder::Source>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
+    /// What this start did with the Kotlin app's data, said once the window is open.
+    began: Began,
     proxy: EventLoopProxy<AppEvent>,
     #[cfg(target_os = "macos")]
     bar: Option<menu::MenuBar>,
@@ -904,7 +914,7 @@ impl Preview {
     /// The app read, unless it was already, and its window opened; the loop ends where either cannot be.
     fn begin(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(source) = self.source.take() {
-            match hosted(source, &self.proxy, self.crashed.take().as_deref()) {
+            match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
                 Ok(app) => self.app = Some(app),
                 Err(why) => {
                     eprintln!("{TITLE}: {why}");
@@ -1028,6 +1038,21 @@ fn main() -> std::process::ExitCode {
         system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
         return std::process::ExitCode::SUCCESS;
     }
+    // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
+    // opened: the program ends, so an update that waits to hear from it puts the old one back.
+    let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
+        if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
+            return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
+        }
+        neue_store::start::begin(root, VERSION)
+    }) {
+        Ok(began) => began,
+        Err(why) => {
+            eprintln!("{TITLE}: {why}");
+            system::say(TITLE, &why.to_string());
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
@@ -1050,6 +1075,7 @@ fn main() -> std::process::ExitCode {
     let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
+        began,
         report,
         desk: None,
         app: None,

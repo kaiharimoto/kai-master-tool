@@ -17,6 +17,7 @@ use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Decks, Page};
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
 /// A phone upright at 2 pixels a dp.
@@ -229,6 +230,25 @@ fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
     w.host.app.builder.prefs.orientation = None;
     w.host.app.builder.form = Form::Tablet;
     assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "a tablet lies down");
+}
+
+/// `MainActivity`'s `presenting`: slides are 16:9, whatever the settings say, but not under the companion.
+#[test]
+fn a_phone_lies_down_on_present_and_stands_up_after_it() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    let go = |w: &mut Window, page: PageId| {
+        w.host.app.go(page, None);
+        w.host.dispatch(Input::Tick);
+        w.host.orientation()
+    };
+    assert_eq!(go(&mut w, PageId::Present), ScreenOrientation::Landscape);
+    assert_eq!(w.host.app.builder.prefs.orientation, None, "nothing is chosen for the person");
+    w.host.open_companion();
+    assert_eq!(w.host.orientation(), ScreenOrientation::Portrait);
+    w.host.companion_back();
+    assert_eq!(w.host.orientation(), ScreenOrientation::Landscape);
+    assert_eq!(go(&mut w, PageId::Builder), ScreenOrientation::Portrait);
 }
 
 /// `MatchBoardTest.keypadPreviewsBeforeApplyingToTheChosenPlayerAndUndoRestoresBothTotals`.
