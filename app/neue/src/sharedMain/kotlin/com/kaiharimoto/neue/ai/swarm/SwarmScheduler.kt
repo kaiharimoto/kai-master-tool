@@ -270,7 +270,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
      * ahead of the allocation while any part is unread. A seminar still being transcribed is read once it is done.
      */
     fun nextSeminarPart(c: Campaign): Pair<String, String>? {
-        val taken = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.UNIT_QUEUED && it.unitKind == SEMINAR_READ }.map { it.target }.toSet()
+        val taken = seminarPartsTaken(c)
         // Written out part-way it has words already, and its parts are not yet what they will be: one taken then is never read
         // again (B445).
         seminars(c.deck).filter { it.transcription.state == Transcription.DONE || (it.transcription.state != Transcription.PARTIAL && it.speech.isNotEmpty()) }.forEach { s ->
@@ -280,6 +280,21 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             }
         }
         return null
+    }
+
+    /**
+     * The parts no unit is to be given: each that is queued, being read or read. One whose unit broke off with nothing drafted
+     * was not read (B446), and is given again, [SEMINAR_TRIES] times in all: a part that fails for its own sake is not paid for
+     * for ever.
+     */
+    private fun seminarPartsTaken(c: Campaign): Set<String> {
+        val log = swarms.campaigns.log(c.id)
+        val brokeOff = log.filter { e ->
+            e.kind == CampaignKinds.UNIT_ENDED && e.unitKind == SEMINAR_READ && e.why.startsWith(BROKE_OFF) &&
+                e.drafts.all { swarms.draft(c.id, it)?.ops.isNullOrEmpty() }
+        }.map { it.unit }.toSet()
+        return log.filter { it.kind == CampaignKinds.UNIT_QUEUED && it.unitKind == SEMINAR_READ }.groupBy { it.target }
+            .filterValues { units -> units.size >= SEMINAR_TRIES || units.any { it.unit !in brokeOff } }.keys
     }
 
     /** A seminar-read unit's brief: the part of the timeline it reads, and how its drafts cite it. */
@@ -420,6 +435,10 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         const val MATCHUP_STUDY = "matchup-study"
         const val CHECK = "check"
         const val SEMINAR_READ = SeminarCite.SEMINAR_READ
+        /** How many units a seminar's part is given to, when each breaks off. */
+        private const val SEMINAR_TRIES = 3
+        /** How a unit's end begins that failed: its task's state, or the unit's own throw (`SwarmCampaigns.runOne`). */
+        private const val BROKE_OFF = "failed"
         private const val Z80 = 1.2816
         /** How many of each a part's coverage counts toward: the deck's openers, its decisions, its rulings, its plan. */
         const val TARGET_LINES = 6

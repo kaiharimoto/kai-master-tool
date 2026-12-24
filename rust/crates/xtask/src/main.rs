@@ -18,6 +18,7 @@
 //! - `exchange --write <folder> | --read <folder>`: a database written for the Kotlin app to read, or the ones it
 //!   wrote read back, each held to `fixtures/exchange/store.json`.
 //! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
+//! - `stored --against <tag>…`: every key a Kotlin release stores in its settings, webs and Prep rows is one the port knows.
 //! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
 //!   written to `docs/release/STORES.md`, or checked.
 //! - `traced [--check]`: Ai's head and Chessy's ears written into the port from Kotlin's traced numbers, or checked.
@@ -86,7 +87,7 @@ cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
-cargo xtask stored [--check] [--from <folder>]
+cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…
 cargo xtask stores [--check]
 cargo xtask traced [--check] [--from <folder>]
 cargo xtask copy-check <a copy of a data folder>

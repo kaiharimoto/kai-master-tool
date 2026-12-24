@@ -296,7 +296,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
         (SettingsTopic::Teaching, 4),
-        (SettingsTopic::Memory, 1),
+        (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
     for (topic, many) in partly {

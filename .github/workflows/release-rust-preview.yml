@@ -64,11 +64,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, os: ubuntu-24.04 }
+          - { name: linux, os: ubuntu-24.04, ffmpeg: linux-x86_64 }
           # WiX v3 is on the 2022 image.
-          - { name: windows, os: windows-2022 }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos-x64, os: macos-15-intel }
+          - { name: windows, os: windows-2022, ffmpeg: windows-x86_64 }
+          - { name: macos-arm64, os: macos-15, ffmpeg: macosx-arm64 }
+          - { name: macos-x64, os: macos-15-intel, ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -91,7 +91,7 @@ jobs:
         if: matrix.name == 'linux'
         run: >-
           sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
-          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libasound2-dev clang cmake
+          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
@@ -100,9 +100,10 @@ jobs:
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: Build the preview
-        env:
-          NEUE_VERSION: ${{ env.VERSION }}
-        run: cargo build --locked --release --package neue-app
+        run: NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
+
+      - name: FFmpeg, which films and draws a take
+        run: packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
 
       # The program the installer carries runs §3's copy check (docs/rust/R2.md), so kai can check a copy of their data
       # from the installed preview: here on a copy of made-up decks and the backup the Kotlin app made.
@@ -141,6 +142,9 @@ jobs:
           mkdir -p "$root/DEBIAN" "$root/opt/neue-rs-preview" "$root/usr/share/applications"
           sed "s/@VERSION@/$VERSION/" packaging/linux/control > "$root/DEBIAN/control"
           cp target/release/neue-preview "$root/opt/neue-rs-preview/"
+          cp -R "$RUNNER_TEMP/ffmpeg" "$root/opt/neue-rs-preview/ffmpeg"
+          cp packaging/licenses/*.txt "$root/opt/neue-rs-preview/ffmpeg/"
+          chmod -R u=rwX,go=rX "$root/opt/neue-rs-preview"
           cp packaging/linux/neue-rs-preview.desktop "$root/usr/share/applications/"
           mkdir -p "$RUNNER_TEMP/out"
           dpkg-deb --build --root-owner-group "$root" "$RUNNER_TEMP/out/neue-rs-preview-$VERSION-amd64.deb"
@@ -153,10 +157,10 @@ jobs:
           Xvfb :99 -ac -screen 0 1600x1000x24 &
           sleep 2
           docker run --rm -e DISPLAY=:99 -v /tmp/.X11-unix:/tmp/.X11-unix \
-            -v "$RUNNER_TEMP/out:/out:ro" -v "$PWD/../fixtures/ui/builder:/scene:ro" ubuntu:24.04 bash -c '
+            -v "$RUNNER_TEMP/out:/out:ro" -v "$PWD/../fixtures/ui/builder:/scene:ro" -v "$PWD/../tools:/tools:ro" \
+            -e NEUE_THROWAWAY=1 ubuntu:24.04 bash -c '
               set -e
-              apt-get update -q
-              apt-get install -y -q --no-install-recommends /out/neue-rs-preview-*.deb
+              /tools/rewrite/ffmpeg-linux.sh /out/neue-rs-preview-*.deb
               /opt/neue-rs-preview/neue-preview --scene /scene &
               pid=$!
               sleep 15
@@ -170,15 +174,20 @@ jobs:
           $out = "$env:RUNNER_TEMP\out"; New-Item -ItemType Directory -Force $out | Out-Null
           & "$env:WIX\bin\candle.exe" -nologo -dVersion="$env:VERSION" -dExe="target\release\neue-preview.exe" -out "$env:RUNNER_TEMP\preview.wixobj" packaging\windows\neue-preview.wxs
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          & packaging\windows\ffmpeg.ps1 -FFmpeg "$env:RUNNER_TEMP\ffmpeg" -Parent INSTALLFOLDER -Guid '4C2E8A17-60D5-4F3B-8B0A-71D9F5E2C386' -Key 'Software\NeueRsPreview' -Out "$env:RUNNER_TEMP\ffmpeg.wxs"
+          & "$env:WIX\bin\candle.exe" -nologo -out "$env:RUNNER_TEMP\ffmpeg.wixobj" "$env:RUNNER_TEMP\ffmpeg.wxs"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           # The .wixpdb (light's debug file) goes beside the object, not into the installers.
-          & "$env:WIX\bin\light.exe" -nologo -out "$out\neue-rs-preview-$env:VERSION.msi" -pdbout "$env:RUNNER_TEMP\preview.wixpdb" "$env:RUNNER_TEMP\preview.wixobj"
+          & "$env:WIX\bin\light.exe" -nologo -out "$out\neue-rs-preview-$env:VERSION.msi" -pdbout "$env:RUNNER_TEMP\preview.wixpdb" "$env:RUNNER_TEMP\preview.wixobj" "$env:RUNNER_TEMP\ffmpeg.wixobj"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Package (.dmg)
         if: startsWith(matrix.name, 'macos')
         run: |
           app="$RUNNER_TEMP/dmg/Neue Rust Preview.app"
-          mkdir -p "$app/Contents/MacOS"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp -R "$RUNNER_TEMP/ffmpeg" "$app/Contents/Resources/ffmpeg"
+          cp packaging/licenses/*.txt "$app/Contents/Resources/ffmpeg/"
           sed "s/@VERSION@/$VERSION/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
           cp target/release/neue-preview "$app/Contents/MacOS/"
           mkdir -p "$RUNNER_TEMP/out"

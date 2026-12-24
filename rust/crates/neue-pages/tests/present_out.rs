@@ -188,6 +188,7 @@ fn waiting() -> (Window, std::path::PathBuf) {
 }
 
 /// Whether the late picture is seen, at `at` in `pixels` of a picture so many wide.
+#[cfg(unix)]
 fn late((r, g, b): (u8, u8, u8)) -> bool {
     r.abs_diff(140) < 12 && g.abs_diff(90) < 12 && b.abs_diff(30) < 12
 }
