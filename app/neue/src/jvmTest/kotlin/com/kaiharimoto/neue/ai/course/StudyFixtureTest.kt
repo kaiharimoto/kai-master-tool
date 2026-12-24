@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.course
 
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.course.Course
 import com.kaiharimoto.mastertool.core.ai.course.PageElement
 import com.kaiharimoto.mastertool.core.ai.course.PageImage
@@ -9,10 +10,14 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.deckGone
 import com.kaiharimoto.neue.browser.WebSurface
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.sync.SeenTimes
 import com.kaiharimoto.neue.tools.DeckToolScenes
 import com.kaiharimoto.neue.tools.Said
 import com.kaiharimoto.neue.tools.card
@@ -54,6 +59,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -83,6 +90,15 @@ class StudyFixtureTest {
         if (!file.isFile) fail("there is no ${file.path}. $HOW")
         file.readText().lines().zip(now.lines()).forEachIndexed { n, (was, is_) -> assertEquals(was, is_, "line ${n + 1} is not what Kotlin does. $HOW") }
         assertEquals(file.readText().length, now.length, HOW)
+    }
+
+    /** A deck deleted under its study (B342): the study ends, nothing it wrote of the deck stays, and the course waits. */
+    @Test
+    fun aDeckDeletedEndsItsStudyAndLeavesNothingOfIt() {
+        val given = Json.parseToJsonElement(File(folder, "courses.json").readText()).jsonObject
+        val scene = given.getValue("scenes").jsonArray.map { it.jsonObject }.first { it.str("start").contains("short") && it["cuts"] != null }
+        val had = listOf(1, 5, 12, 27, 29, 31).map { at -> Play(scene, at).losesItsDeck(bySync = at == 12) }
+        assertTrue(had.any { it }, "no cut fell after something of the deck was written")
     }
 
     private fun scene(scene: JsonObject): String {
@@ -192,6 +208,56 @@ class StudyFixtureTest {
                 server.stop(0)
             }
             return Ran(log.toList(), files(), points.get())
+        }
+
+        /** The study cut at [cut], its deck deleted there. Whether anything of the deck had been written by then. */
+        fun losesItsDeck(bySync: Boolean): Boolean {
+            val data = Platform.dataDir
+            listOf("ai", "logs").forEach { File(data, it).deleteRecursively() }
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            server.executor = Executors.newCachedThreadPool()
+            server.createContext("/v1/chat/completions") { ex -> runCatching { answer(ex) }.onFailure { ex.close() } }
+            server.start()
+            fun ofTheDeck() = DeckLearning.paths("lantern-deck", File(data, "ai/exams").list()?.toList().orEmpty()).filter { File(data, "ai/$it").exists() }
+            try {
+                return runBlocking {
+                    val h = opens(server.address.port)
+                    val c = h.ai.courses
+                    withContext(Dispatchers.Main) { c.prepare(scene.str("start")) ?: error("not prepared: ${c.problem}") }
+                    settle { c.awaitingLogin && log.any { "opened the browser" in it.toString() } }
+                    withContext(Dispatchers.Main) { c.begin() }
+                    settle { reached.isCompleted }
+                    val had = ofTheDeck().isNotEmpty()
+                    withContext(Dispatchers.Main) {
+                        if (bySync) {
+                            val local = NeueSyncLocal(h, SeenTimes(File(java.nio.file.Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+                            check(local.apply(SyncedDeck.path("lantern-deck"), null))
+                        } else {
+                            h.deps.deckRepository.delete("lantern-deck")
+                            h.deckGone("lantern-deck")
+                        }
+                        // A press meanwhile begins nothing.
+                        c.resume()
+                    }
+                    settle { !c.running && c.line == CourseStudies.DECK_GONE }
+                    val asked = log.size
+                    withContext(Dispatchers.Main) { c.resume(); c.reopen() }
+                    delay(200)
+                    settle { !c.running && c.line == CourseStudies.DECK_GONE }
+                    assertEquals(asked, log.size, "it went on, cut at $cut")
+                    assertEquals(emptyList(), ofTheDeck(), "cut at $cut")
+                    val left = c.courses().single()
+                    assertEquals(Triple(Course.State.BLOCKED, CourseStudies.DECK_GONE, true), Triple(left.state, left.note, left.reviewed))
+                    assertNull(h.ai.review, "its Undo would write the guide again")
+                    h.deps.deckRepository.save("other-deck", "Other", Deck(main = listOf(DeckToolScenes.cards[0].id), extra = emptyList(), side = emptyList()), null)
+                    withContext(Dispatchers.Main) { assertNull(c.repoint(left.id, "other-deck", "Other", setOf("other-deck"))) }
+                    assertEquals("" to "", c.courses().single().note to c.line)
+                    h.scopes.forEach { it.cancel() }
+                    had
+                }
+            } finally {
+                server.stop(0)
+            }
         }
 
         /** One thing done with the replay library, and what is there after. */
