@@ -16,6 +16,7 @@ use super::app::App;
 use super::page::{Page, PageId};
 use super::palette::keys;
 use super::{HELP, PIN, SEARCH, THEME, turn};
+use crate::art_library;
 
 /// `TouchMetrics.MIN_PITCH`: a finger's least row, in dp.
 const LEAST_ROW: f32 = 44.0;
@@ -83,8 +84,10 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
         pages.iter().filter(|p| p.id().numeral().is_some()).map(|p| row(p.id(), p.count(app))).collect();
     parts.push(Node::space().weighted(1.0, true));
     // What the app is fetching, when it is.
-    if let Some(status) = status(app) {
-        parts.push(Node::column(px(grid.unit), Bias::START, vec![kit.working(status, None)]).outside(vec![
+    let fetched = status(app).map(str::to_string).into_iter().chain(art_library::line(app));
+    let fetched: Vec<Node> = fetched.map(|words| kit.working(&words, None)).collect();
+    if !fetched.is_empty() {
+        parts.push(Node::column(px(grid.unit), Bias::START, fetched).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Padding(px(grid.margin), px(grid.unit * 3), px(grid.margin), px(grid.unit * 3)),
         ]));

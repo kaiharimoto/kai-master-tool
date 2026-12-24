@@ -7,6 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::deck::card_marks::CornerMark;
 use neue_core::layout::art_frame::ArtFrame;
@@ -21,6 +22,7 @@ use skia_safe::{
     RoundOut, SamplingOptions, images, surfaces,
 };
 
+use crate::art_library::Library;
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
 use crate::light::{Foil, Key, Lies, Lights};
@@ -54,6 +56,10 @@ const FAILED_LINES: usize = 4;
 /// (`ImageLoading.kt:29-33`); YGOPRODeck's small render is 268 × 391, about 420 KB decoded, so this is about 170 MB,
 /// a few pools' screens and a whole deck over.
 pub const KEPT: usize = 400;
+
+/// The most the decodes of the originals may hold together, in bytes, beside those drawn now: a window full of a deck and a
+/// pool on a large screen, several times over.
+const SHARP: usize = 160 * 1024 * 1024;
 
 /// Where a face is drawn, as Compose keeps a box's state from one frame to the next: a pool cell by its card (the grid's
 /// key), a deck cell by its section, its card and which copy of it it is (`key(id, copy)`).
@@ -139,6 +145,13 @@ pub struct Faces {
     /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
     whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
+    /// Every card's original on this device, where they are kept ([`crate::art_library`]).
+    library: Option<Arc<Library>>,
+    /// Their decodes, by passcode: how wide each was asked for, itself, and when it was last drawn.
+    sharp: RefCell<HashMap<i32, Vec<Sharp>>>,
+    /// Those asked for in the frame being drawn, and the passcodes whose original does not read.
+    sharper: RefCell<Vec<(i32, i32)>>,
+    blurred: HashSet<i32>,
     /// The card whose whole original is wanted though none is drawn alone: the one being given the person's own art.
     wanted: Option<i32>,
     /// The picture drawn larger than a small render has pixels for (`library?.want(card)`), whose whole original is wanted
@@ -146,6 +159,8 @@ pub struct Faces {
     large: Cell<Option<i32>>,
     /// The cards whose pictures something being made waits for though they are not drawn: kept while it does.
     needed: Vec<i32>,
+    /// The same, of the picture being taken of the deck.
+    posed: Vec<i32>,
     /// Whether anyone fetches what is not here.
     fetched: bool,
     /// The picture each card is drawn with where that is not its own, by the card's passcode (`LocalArts`).
@@ -168,6 +183,9 @@ pub(crate) struct Boxes {
     reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
     lights: Rc<Lights>,
 }
+
+/// A decode of a card's original: the width it was asked for, the picture, and the frame it was last drawn in.
+type Sharp = (i32, Image, u64);
 
 /// The decode a box shows: the passcode and the width it was asked for, and the bitmap.
 type Shows = (i32, i32, Image);
@@ -258,10 +276,7 @@ impl Faces {
     /// to the step the face has reached.
     pub(crate) fn decoded_whole(&self, passcode: i32, drawn: i32) -> Option<Image> {
         let (_, original) = self.whole.as_ref().filter(|(p, _)| *p == passcode)?;
-        let asked = decode::width(drawn, 0, ORIGINAL_WIDTH);
-        let source = (original.width(), original.height());
-        let (width, height) = decode::bitmap(source, (asked, decode::height(asked)));
-        if (width, height) == source { Some(original.clone()) } else { scaled(original, width, height) }
+        scaled_for(original, decode::width(drawn, 0, ORIGINAL_WIDTH))
     }
 
     /// The number the person's own picture `file` is held by, beside the passcodes: below every one of theirs, and never
@@ -303,13 +318,43 @@ impl Faces {
     /// for again.
     pub fn need(&mut self, passcodes: Vec<i32>) {
         self.failed.retain(|p| !passcodes.contains(p));
+        self.blurred.retain(|p| !passcodes.contains(p));
         self.needed = passcodes;
+    }
+
+    /// The same, for the picture being taken of the deck.
+    pub fn pose(&mut self, passcodes: Vec<i32>) {
+        self.failed.retain(|p| !passcodes.contains(p));
+        self.blurred.retain(|p| !passcodes.contains(p));
+        self.posed = passcodes;
     }
 
     /// Those of them still to come: neither here nor known to be nowhere. None where nobody fetches any.
     pub fn owed(&self) -> Vec<i32> {
-        let to_come = |p: &&i32| self.fetched && !self.has(**p) && !self.failed(**p);
-        self.needed.iter().filter(to_come).copied().collect()
+        self.needed.iter().chain(&self.posed).filter(|p| self.small_to_come(**p)).copied().collect()
+    }
+
+    fn small_to_come(&self, passcode: i32) -> bool {
+        self.fetched && !self.has(passcode) && !self.failed(passcode) && !self.has_sharp(passcode)
+    }
+
+    /// Whether the original of `passcode` is still to come, for something being made.
+    fn whole_to_come(&self, passcode: i32) -> bool {
+        let whole = |made: &Vec<Sharp>| made.iter().any(|(width, ..)| *width == ORIGINAL_WIDTH);
+        self.library.is_some()
+            && passcode > 0
+            && !self.blurred.contains(&passcode)
+            && !self.sharp.borrow().get(&passcode).is_some_and(whole)
+    }
+
+    /// Whether what [`Faces::need`] asked for is all here, small and whole, or known to be nowhere.
+    pub fn all_here(&self) -> bool {
+        !self.needed.iter().any(|p| self.small_to_come(*p) || self.whole_to_come(*p))
+    }
+
+    /// The same, of what [`Faces::pose`] did.
+    pub fn all_posed(&self) -> bool {
+        !self.posed.iter().any(|p| self.small_to_come(*p) || self.whole_to_come(*p))
     }
 
     /// The whole original of `passcode` asked for, as the one shown alone is, until another is or none.
@@ -341,9 +386,108 @@ impl Faces {
         self.whole.as_ref().filter(|(p, _)| *p == passcode).map(|(_, image)| image.clone())
     }
 
-    /// The best picture here for `passcode`: its whole original, else its small render.
+    /// The best picture here for `passcode`: its whole original, else the widest decode of it, else its small render.
     pub fn best(&self, passcode: i32) -> Option<Image> {
-        self.whole(passcode).or_else(|| self.originals.get(&passcode).cloned())
+        let widest = || {
+            let sharp = self.sharp.borrow();
+            sharp.get(&passcode)?.iter().max_by_key(|(width, ..)| *width).map(|(_, image, _)| image.clone())
+        };
+        self.whole(passcode).or_else(widest).or_else(|| self.originals.get(&passcode).cloned())
+    }
+
+    /// Cards are drawn from the originals `library` has from now on.
+    pub(crate) fn drawn_from(&mut self, library: &Arc<Library>) {
+        self.library = Some(Arc::clone(library));
+    }
+
+    /// The original of `passcode` for a face that has been `reach` pixels wide at the most: the decode for it, else the best
+    /// there is while that is made; none until the first is.
+    fn sharp(&self, passcode: i32, reach: i32) -> Option<Image> {
+        let library = self.library.as_ref().filter(|_| passcode > 0 && reach > 0)?;
+        let asked = decode::width(reach, 0, ORIGINAL_WIDTH);
+        let mut all = self.sharp.borrow_mut();
+        let made = all.entry(passcode).or_default();
+        let enough = made.iter().enumerate().filter(|(_, one)| one.0 >= asked).min_by_key(|(_, one)| one.0);
+        let best = enough.or_else(|| made.iter().enumerate().max_by_key(|(_, one)| one.0)).map(|(at, _)| at);
+        if enough.is_none() && !self.blurred.contains(&passcode) && library.has(passcode) {
+            let mut wanted = self.sharper.borrow_mut();
+            if !wanted.contains(&(passcode, asked)) {
+                wanted.push((passcode, asked));
+            }
+        }
+        let one = &mut made[best?];
+        one.2 = self.frame.get();
+        Some(one.1.clone())
+    }
+
+    /// Whether a decode of its original is here.
+    pub fn has_sharp(&self, passcode: i32) -> bool {
+        self.sharp.borrow().get(&passcode).is_some_and(|made| !made.is_empty())
+    }
+
+    /// An original decoded `width` pixels wide, or (`None`) one that does not read. Whether it changes what is drawn.
+    pub(crate) fn put_sharp(&mut self, passcode: i32, width: i32, image: Option<Image>) -> bool {
+        let Some(image) = image else {
+            self.blurred.insert(passcode);
+            return false;
+        };
+        self.lights.forget(passcode);
+        let made = self.sharp.get_mut().entry(passcode).or_default();
+        made.retain(|(had, ..)| *had != width);
+        made.push((width, image, self.frame.get()));
+        self.on.contains(&passcode) || self.beside.contains(&passcode) || self.waited(passcode)
+    }
+
+    /// The originals of `came` are on the disk now: one that could not be had before is tried again. Whether any of them is a
+    /// card on screen, or one that something being made waits for.
+    pub(crate) fn arrived(&mut self, came: &[i32]) -> bool {
+        let mut drawn = false;
+        for id in came {
+            self.blurred.remove(id);
+            drawn |= self.on.contains(id) || self.beside.contains(id) || self.waited(*id);
+        }
+        drawn
+    }
+
+    /// The decodes the frames since this was last asked have wanted, and the whole of what something being made waits for.
+    fn asks_sharp(&mut self) {
+        let Some(library) = &self.library else { return };
+        let mut wanted = std::mem::take(self.sharper.get_mut());
+        for passcode in self.needed.iter().chain(&self.posed) {
+            if self.whole_to_come(*passcode) && !wanted.contains(&(*passcode, ORIGINAL_WIDTH)) {
+                wanted.push((*passcode, ORIGINAL_WIDTH));
+            }
+        }
+        library.decodes(wanted);
+        // What was drawn longest ago goes first, and nothing drawn in this frame or the one before.
+        let (sharp, now) = (self.sharp.get_mut(), self.frame.get());
+        let size = |image: &Image| image.image_info().compute_min_byte_size();
+        let mut held: usize = sharp.values().flatten().map(|(_, image, _)| size(image)).sum();
+        if held <= SHARP {
+            return;
+        }
+        let mut old: Vec<(u64, i32, i32)> =
+            sharp.iter().flat_map(|(p, made)| made.iter().map(|(width, _, at)| (*at, *p, *width))).collect();
+        old.sort_unstable();
+        for (at, passcode, width) in old {
+            if held <= SHARP || at + 1 >= now {
+                break;
+            }
+            if self.needed.contains(&passcode) || self.posed.contains(&passcode) {
+                continue;
+            }
+            if let Some(made) = sharp.get_mut(&passcode)
+                && let Some(gone) = made.iter().position(|(had, ..)| *had == width)
+            {
+                held -= size(&made.remove(gone).1);
+            }
+        }
+        sharp.retain(|_, made| !made.is_empty());
+    }
+
+    /// Whether something being made waits for `passcode`.
+    fn waited(&self, passcode: i32) -> bool {
+        self.needed.contains(&passcode) || self.posed.contains(&passcode)
     }
 
     /// Whether there is a picture for `passcode`.
@@ -391,6 +535,7 @@ impl Faces {
     /// for again; and past [`KEPT`] pictures, the ones drawn longest ago are let go.
     pub fn settle(&mut self) -> Vec<i32> {
         let (mut order, mut now) = std::mem::take(self.drawn.get_mut());
+        self.asks_sharp();
         // What something being made waits for is wanted as if it were drawn.
         order.extend(self.also.iter().filter(|passcode| now.insert(**passcode)));
         self.on = now;
@@ -405,6 +550,7 @@ impl Faces {
         self.failed.retain(|p| {
             on_screen.contains(p)
                 || self.needed.contains(p)
+                || self.posed.contains(p)
                 || (*p < 0 && on_screen.contains(&whole(*p)))
                 || wanted.contains(&Some(*p))
         });
@@ -413,7 +559,7 @@ impl Faces {
                 .originals
                 .keys()
                 // One of the person's own is not asked for again, so it is kept.
-                .filter(|p| **p >= 0 && !on_screen.contains(p) && !self.needed.contains(p))
+                .filter(|p| **p >= 0 && !on_screen.contains(p) && !self.waited(**p))
                 .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
                 .collect();
             old.sort_unstable();
@@ -424,6 +570,11 @@ impl Faces {
             Self::forget_shown(self.reach.get_mut(), |p| gone.contains(&p));
         }
         order
+    }
+
+    /// The widest `slot` has been drawn, in `DecodeSize`'s steps.
+    fn reached(&self, slot: Slot) -> i32 {
+        self.reach.borrow().iter().find(|(s, ..)| *s == slot).map_or(0, |(_, reach, _)| *reach)
     }
 
     /// The bitmap Coil hands a card drawn `drawn` pixels wide in `slot`: the box keeps the decode it shows while it asks
@@ -471,6 +622,13 @@ impl Faces {
         boxes[at].2 = Some((passcode, asked, image.clone()));
         Some(image)
     }
+}
+
+/// An original for a face asked for `asked` pixels wide (`hdDecode`): its own size, or scaled down.
+pub(crate) fn scaled_for(original: &Image, asked: i32) -> Option<Image> {
+    let source = (original.width(), original.height());
+    let (width, height) = decode::bitmap(source, (asked, decode::height(asked)));
+    if (width, height) == source { Some(original.clone()) } else { scaled(original, width, height) }
 }
 
 /// `original` scaled to `width` × `height` by the nearest pixel, as Coil's desktop decoder samples a picture down.
@@ -571,20 +729,23 @@ struct Print {
 impl Print {
     /// `card`'s in `slot`, for a face `width` pixels wide; none while there is none.
     fn of(faces: &Faces, slot: Slot, card: &Card, width: i32) -> Option<Self> {
-        let small = faces.decoded(slot, faces.drawn_in(slot, card), width);
+        let own = faces.drawn_in(slot, card);
+        let small = faces.decoded(slot, own, width);
         // The card shown alone is drawn from its whole original once it is here, as smoothly as Compose draws it
         // (`FilterQuality.High`); every other from its small render, at Compose's default, `FilterQuality.Low`: bilinear,
         // no mipmaps.
         let whole = match slot {
-            Slot::Reader | Slot::Shown => faces.decoded_whole(faces.drawn_in(slot, card), width),
+            Slot::Reader | Slot::Shown => faces.decoded_whole(own, width),
             // Drawn wider than the small render: the original is asked for.
             Slot::Viewer | Slot::Read if width > decode::SMALL_WIDTH => {
-                let own = faces.drawn_in(slot, card);
-                faces.large.set(Some(own).filter(|own| *own >= 0));
+                let here = faces.library.as_ref().is_some_and(|library| library.has(own));
+                faces.large.set(Some(own).filter(|own| *own >= 0 && !here));
                 faces.decoded_whole(own, width)
             }
             _ => None,
         };
+        // Any card whose original is in the library is drawn from that, the small one only until it is decoded.
+        let whole = whole.or_else(|| faces.sharp(own, faces.reached(slot)));
         let sampling = if whole.is_some() {
             SamplingOptions::from(CubicResampler::mitchell())
         } else {
@@ -861,7 +1022,7 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
     let shines = shown.shines && faces.shine.get().style != Style::Off;
     let draw = if shines { foiled(kit, faces, slot, card, width) } else { picture(kit, faces, slot, card, width) };
     let drawn = faces.drawn_in(slot, card);
-    let failed = !faces.has(drawn) && faces.failed(drawn);
+    let failed = !faces.has(drawn) && faces.failed(drawn) && !faces.has_sharp(drawn);
     let mut marks = Vec::new();
     if failed {
         marks.push(unavailable(kit, &card.name));
@@ -1083,7 +1244,9 @@ pub(crate) fn skia_rect(r: Rect) -> skia_safe::Rect {
 
 #[cfg(test)]
 mod tests {
-    use super::{Faces, KEPT, Slot, whole};
+    use super::{Arc, Faces, KEPT, Library, Slot, whole};
+    use crate::art_library::{Manners, Ways};
+    use crate::shell::Waker;
     use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
     fn picture() -> skia_safe::Image {
@@ -1099,6 +1262,91 @@ mod tests {
         assert_eq!(size(held(of((3000, 4000)))), (ORIGINAL_WIDTH, 1084));
         assert_eq!(size(held(of((813, 1185)))), (813, 1185));
         assert_eq!(size(held(of((2000, 1)))), (ORIGINAL_WIDTH, 1));
+    }
+
+    /// Faces drawn from a library whose server never answers.
+    fn from_a_library() -> (Faces, tempfile::TempDir) {
+        struct Away;
+        impl Ways for Away {
+            fn may_ask(&self, _: &str) -> bool {
+                true
+            }
+            fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
+                Err("away".into())
+            }
+            fn free(&self) -> bool {
+                true
+            }
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = neue_profile::DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut faces = Faces::new();
+        faces.drawn_from(&Library::open(root, Arc::new(Away), Manners::default(), Waker::default()));
+        (faces, dir)
+    }
+
+    fn blank(width: i32, height: i32) -> Option<skia_safe::Image> {
+        surfaces::raster_n32_premul((width, height)).map(|mut surface| surface.image_snapshot())
+    }
+
+    #[test]
+    fn a_face_takes_the_least_decode_that_is_wide_enough_and_the_widest_until_there_is_one() {
+        let (mut faces, _dir) = from_a_library();
+        assert!(faces.sharp(7, 100).is_none() && faces.best(7).is_none());
+        let wide = |faces: &Faces, reach| faces.sharp(7, reach).map(|image| image.width());
+        for width in [192, 512] {
+            assert!(!faces.put_sharp(7, width, blank(width, 10)), "nothing drawn changes");
+        }
+        assert_eq!((wide(&faces, 100), wide(&faces, 192), wide(&faces, 193)), (Some(192), Some(192), Some(512)));
+        assert_eq!(wide(&faces, 700), Some(512), "the best there is");
+        assert_eq!(faces.best(7).map(|image| image.width()), Some(512));
+        // Of the same width, the newer.
+        faces.put_sharp(7, 192, blank(190, 10));
+        assert_eq!(wide(&faces, 100), Some(190));
+        // The person's own pictures have none, and no face is no wide.
+        assert!(faces.sharp(-7, 100).is_none() && faces.sharp(7, 0).is_none());
+    }
+
+    #[test]
+    fn past_what_they_may_hold_the_decodes_drawn_longest_ago_go_and_never_one_that_is_waited_for() {
+        let (mut faces, _dir) = from_a_library();
+        // 16 MB each: ten are all they may hold.
+        for id in 1..=12 {
+            faces.frame();
+            faces.put_sharp(id, 813, blank(2048, 2048));
+        }
+        faces.pose(vec![2]);
+        faces.frame();
+        assert!(faces.sharp(1, 100).is_some(), "drawn now");
+        faces.settle();
+        let here: Vec<i32> = (1..=12).filter(|id| faces.has_sharp(*id)).collect();
+        assert_eq!(here, [1, 2, 5, 6, 7, 8, 9, 10, 11, 12]);
+        faces.settle();
+        assert_eq!((1..=12).filter(|id| faces.has_sharp(*id)).count(), 10);
+    }
+
+    #[test]
+    fn something_being_made_waits_for_the_whole_original_or_for_it_to_be_nowhere() {
+        let (mut faces, _dir) = from_a_library();
+        faces.fetch(true);
+        faces.need(vec![7, 8, -3]);
+        faces.pose(vec![7]);
+        assert_eq!(faces.owed(), [7, 8, -3, 7]);
+        for id in [7, 8, -3] {
+            faces.put(id, picture());
+        }
+        assert!(faces.owed().is_empty() && !faces.all_here() && !faces.all_posed());
+        assert!(
+            !faces.put_sharp(7, 192, blank(192, 10)) || !faces.all_posed(),
+            "a small decode of it is not all of it"
+        );
+        assert!(faces.put_sharp(7, 813, blank(813, 1185)), "waited for");
+        assert!(faces.all_posed() && !faces.all_here());
+        faces.put_sharp(8, 813, None);
+        assert!(faces.all_here(), "8 cannot be had, and the person's own has no other");
+        // Asked for again, it is tried again.
+        faces.need(vec![8]);
+        assert!(!faces.all_here());
     }
 
     #[test]

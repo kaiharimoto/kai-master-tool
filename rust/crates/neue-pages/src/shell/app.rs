@@ -627,10 +627,17 @@ impl App {
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
-        let mut open = std::mem::take(&mut self.dialogs);
+        let mut open = Vec::new();
         let mut changed = false;
-        for dialog in &mut open {
+        for mut dialog in std::mem::take(&mut self.dialogs) {
+            self.shut = None;
             changed |= dialog.settle(self, drawn);
+            if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
+                self.scrolls.remove(&dialog::scroll(open.len()));
+                changed = true;
+            } else {
+                open.push(dialog);
+            }
         }
         open.append(&mut self.dialogs);
         self.dialogs = open;

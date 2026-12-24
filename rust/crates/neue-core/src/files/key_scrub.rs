@@ -161,10 +161,17 @@ fn header_line(t: Text<'_>, at: usize) -> Option<Match> {
 const FLAGS: [&str; 5] = ["key", "token", "secret", "password", "passcode"];
 const FLAG_MOST: usize = 40;
 
+/// Whether one of [`FLAGS`] may begin with `c`: asked first, since a line of dashes asks for all of them at every one of its
+/// places. What is not ASCII may be a letter whose capital is.
+fn begins_flag(c: char) -> bool {
+    !c.is_ascii() || matches!(c, 'k' | 'K' | 't' | 'T' | 's' | 'S' | 'p' | 'P')
+}
+
 /// What a program is started with: `--token value`, or the two as members of a list.
 fn flag(t: Text<'_>, at: usize) -> Option<Match> {
     let from = word(t, at, "--")?;
-    let ends = |at| {
+    let ends = |at: usize| {
+        t.get(at).filter(|c| begins_flag(**c))?;
         let end = FLAGS.iter().find_map(|w| any_case(t, at, w))?;
         least(t, end, 1, is_blank).or_else(|| {
             let quote = optional(t, end, '\\');
@@ -454,6 +461,22 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    /// The first letters looked at are the names' own, in either case, and a letter that is one of them only once folded.
+    #[test]
+    fn a_flag_is_known_by_its_first_letter_whatever_its_case() {
+        for name in FLAGS {
+            let (small, large) = (name.to_string(), name.to_uppercase());
+            for name in [small.as_str(), large.as_str()] {
+                assert!(name.starts_with(begins_flag), "{name}");
+                assert_eq!(scrub(&format!("run --my-{name} abc1")), format!("run --my-{name} {PLACE}"));
+            }
+        }
+        for folded in ["\u{212a}ey", "\u{17f}ecret"] {
+            assert_eq!(scrub(&format!("--{folded} abc1")), format!("--{folded} {PLACE}"));
+        }
+        assert_eq!(scrub("--level abc1"), "--level abc1");
+    }
 
     /// A line that begins the same thing over and over is not read again from each beginning (`aVeryLongLineIsGoneOver`).
     #[test]

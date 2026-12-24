@@ -298,7 +298,9 @@ impl Shell {
     /// One of the desk's actions done (`run(action)`), however it was asked for.
     pub fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         // `TableKeys`: a friend's page has the duel's keys and no others.
-        let duels = action.name().starts_with("DUEL_");
+        // A new duel and a turn solved are the app's own, and its dialogs with them.
+        let own = matches!(action, DeskAction::DuelNew | DeskAction::DuelSolve);
+        let duels = action.name().starts_with("DUEL_") && !own;
         let theirs = duels || matches!(action, DeskAction::Dismiss | DeskAction::Undo | DeskAction::Redo);
         if app.guest && !theirs {
             return Outcome::default();

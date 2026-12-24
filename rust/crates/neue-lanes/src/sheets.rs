@@ -1,5 +1,6 @@
 //! R6.3's lanes of the app's plain sheets, in the shapes `ParitySheets.kt` wrote Kotlin's answers: `session-report`, a Fine
-//! Tuning session's report kept, compared and printed, and `sheet-pages`, the decklist to hand in.
+//! Tuning session's report kept, compared and printed, `sheet-pages`, the decklist to hand in, and `siding-guide`, the plans
+//! against a field.
 
 use std::rc::Rc;
 
@@ -8,9 +9,12 @@ use neue_core::ai::report::report_measures;
 use neue_core::ai::report::report_pdf::{self, KeyCard, Printing};
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::kotlinx::{self, Config};
+use neue_core::model::card::CardId;
 use neue_core::pdf::decklist_page::{self, Decklist, Row};
 use neue_core::pdf::pdf_document::PdfImage;
 use neue_core::pdf::typeset::SheetFonts;
+use neue_core::siding::deck_siding::Turn;
+use neue_core::siding::siding_guide::{self, GuideCard, GuideContent, GuideMatchup, GuidePlan, GuideStyle, GuideTurn};
 use neue_parity::sha256_hex;
 use serde_json::{Value, json};
 
@@ -149,4 +153,47 @@ pub fn sheet_pages(input: &Value) -> Value {
         extra: rows(4),
     };
     file(&decklist_page::write(&list, &fonts(input), None))
+}
+
+fn plan(v: &Value) -> Option<GuidePlan> {
+    let card = |v: &Value| GuideCard {
+        id: CardId(int(&v[0])),
+        name: v[1].as_str().expect("a name").to_string(),
+        count: int(&v[2]),
+    };
+    let cards = |key: &str| field(v, key).as_array().expect("cards").iter().map(card).collect();
+    (!v.is_null()).then(|| GuidePlan { out: cards("out"), into: cards("into"), note: text(v, "note").to_string() })
+}
+
+fn matchup(v: &Value) -> GuideMatchup {
+    let turn = |v: &Value| GuideTurn {
+        turn: if field(v, "first") == true { Turn::First } else { Turn::Second },
+        plan: plan(field(v, "plan")),
+        theirs: plan(field(v, "theirs")),
+    };
+    let all = |key: &str| field(v, key).as_array().expect("a list");
+    let share = field(v, "share");
+    GuideMatchup {
+        name: text(v, "name").to_string(),
+        share: (!share.is_null()).then(|| int(share)),
+        note: text(v, "note").to_string(),
+        covers: all("covers").iter().map(|id| CardId(int(id))).collect(),
+        turns: all("turns").iter().map(turn).collect(),
+    }
+}
+
+pub fn siding_guide(input: &Value) -> Value {
+    let words = list(input, "words");
+    let content = GuideContent {
+        deck_name: words[0].clone(),
+        web_name: words[1].clone(),
+        counts: words[2].clone(),
+        web_notes: words[3].clone(),
+        coverage: list(input, "coverage"),
+        matchups: field(input, "matchups").as_array().expect("matchups").iter().map(matchup).collect(),
+    };
+    let print = |id: i32| PdfImage::rgb(1, 1, vec![1, 2, u8::try_from(id % 100).expect("a byte")]).expect("one pixel");
+    let image = |id: CardId| (id.0 % 3 != 0).then(|| Rc::new(print(id.0)));
+    let style = if field(input, "list") == true { GuideStyle::List } else { GuideStyle::Art };
+    file(&siding_guide::write(&content, &fonts(input), &image, None, style))
 }
