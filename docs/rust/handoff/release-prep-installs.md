@@ -92,8 +92,10 @@ Android and the Apple silicon Mac, from Kotlin 1.3.2 to the Rust app and back, w
 and had not ended in the third when this was written. In those runs the operator's unattended update was put back
 after 120 seconds, since the app called itself 0.0.0. It now has the version it is packaged as (`NEUE_VERSION` when `neue-app` is built), and on
 Linux here it said `1.90.0` in `operator/alive.json` a second after it opened, its server open. The trial now runs that update twice, the operator
-off (put back) and on (kept): **not run yet**. Still to come before the switch: the quit file that holds Keep Neue running off
-(proposed to R6.8b's session), and `release-rust-preview.yml` could give `NEUE_VERSION` too.
+off (put back) and on (kept): **not run yet**. The quit file that holds Keep Neue running
+off is written in `rust-work/r68a` (`7f987c71`, not read yet), where Keep Neue running and the operator's own update and restart come too.
+`release-rust-preview.yml` could give `NEUE_VERSION` as well. On a Linux home with no `~/.local/share` the preview refuses its own folder and
+keeps nothing (`neue-profile`; the lead knows).
 The trial holds a runner's clean machine and not a person's.
 
 This branch has the lead's batch `bab2efbe`, which holds reviewer C's joining of R7.10b. That commit does not compile (Chessy's words met the
