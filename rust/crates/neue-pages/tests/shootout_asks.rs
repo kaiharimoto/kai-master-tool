@@ -355,8 +355,12 @@ fn no_exam_is_sat_where_the_answers_could_be_read_off_the_disk() {
     assert_eq!(sat(&window).1.len(), 1);
 }
 
-/// The person's own hands: whatever Ai does, they stay as they gave them.
+/// The hands kept that `judge` answered in a session of `mode`; none before the first is written.
 fn of(window: &Window, judge: &str, mode: &str) -> Vec<StoredTrial> {
+    let ids = window.ids();
+    if !data(window, &shootout_paths::file(&ids[0], Some(&ids[1]))).exists() {
+        return Vec::new();
+    }
     kept(window).trials.into_iter().filter(|t| t.judge == judge && t.mode.as_deref() == Some(mode)).collect()
 }
 

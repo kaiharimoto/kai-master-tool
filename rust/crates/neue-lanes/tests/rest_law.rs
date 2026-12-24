@@ -42,6 +42,10 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/shell/mod.rs", "the page's and a note's, and what moves by itself only while somebody is there"),
     ("neue-pages/src/shell/page.rs", "none, unless the page says"),
     (
+        "neue-pages/src/world/apps.rs",
+        "an app's state to write, one busy for a while, a press of Ai's whose time runs out",
+    ),
+    (
         "neue-pages/src/world/desk.rs",
         "a desk to keep, a toast to put away, a window that waits for Ai, Ai's walk to its end",
     ),
@@ -49,8 +53,13 @@ const WAKES: &[(&str, &str)] = &[
 
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
+    ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's root is cued to carry on"),
+    ("neue-ai/src/crews/hosted.rs", 1, "for the crews' next moment due, while a crew has one"),
+    ("neue-ai/src/crews/schedule_runs.rs", 1, "between two looks at the schedules, while there is one here"),
+    ("neue-ai/src/crews/tray.rs", 1, "for the person's answer to an agent, until it comes, is late or is let go of"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
+    ("neue-ai/src/swarm/mod.rs", 1, "for another campaign's turn to end, until it does or the wait is stopped"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
@@ -82,6 +91,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
+    ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
