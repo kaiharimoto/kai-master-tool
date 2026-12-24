@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -26,16 +27,25 @@ internal object OperatorDeckLaw {
     /** Whether this call is Claude's at the desk: an [OperatorRun] in its context, whatever call it is inside. */
     suspend fun operating(): Boolean = currentCoroutineContext()[OperatorRun] != null
 
-    private suspend fun decisions(h: NeueHolders, deck: String): List<Decision> = withContext(Dispatchers.IO) {
-        runCatching { DecisionLog.proposals(h.ai.proposalBook(deck).proposals, "ai/${ProposalPaths.of(deck)}") }.getOrDefault(emptyList())
+    /** What was decided of [deck]'s proposals; null when their file is there and does not read, which is never none. */
+    private suspend fun decisions(h: NeueHolders, deck: String): List<Decision>? = withContext(Dispatchers.IO) {
+        val text = try {
+            h.ai.files.readToChange(ProposalPaths.of(deck))
+        } catch (e: UnreadableFile) {
+            return@withContext null
+        } ?: return@withContext emptyList()
+        ProposalCodec.read(text)?.let { DecisionLog.proposals(it.proposals, source(deck)) }
     }
+
+    private fun source(deck: String) = "ai/${ProposalPaths.of(deck)}"
 
     /** Why [deck]'s cards going from [before] to [after] is kai's to do, or null. */
     suspend fun change(h: NeueHolders, deck: String?, before: Deck, after: Deck): String? {
         if (deck == null || before == after) return null
+        val decided = decisions(h, deck) ?: return DecisionLaw.unread(source(deck), "this change to the deck").said
         val index = h.builder.index
         return DecisionLaw.deckChange(
-            deck, before, after, decisions(h, deck), System.currentTimeMillis(),
+            deck, before, after, decided, System.currentTimeMillis(),
             card = { (CardWords.resolve(it, index) as? Resolved.Found)?.card?.id },
             canonical = { CardIdentity.canonical(it, index::byId) },
         )?.said
@@ -55,6 +65,8 @@ internal object OperatorDeckLaw {
     }
 
     /** Why deleting [deck] is kai's to do, or null. */
-    suspend fun deleting(h: NeueHolders, deck: String): String? =
-        DecisionLaw.deleting(deck, decisions(h, deck), System.currentTimeMillis())?.said
+    suspend fun deleting(h: NeueHolders, deck: String): String? {
+        val decided = decisions(h, deck) ?: return DecisionLaw.unread(source(deck), "deleting the deck").said
+        return DecisionLaw.deleting(deck, decided, System.currentTimeMillis())?.said
+    }
 }
