@@ -586,7 +586,7 @@ impl Duels {
             version,
             strength: Strength::of(&prefs.ai_strength),
             knows: if all { brief::FULL } else { brief::SELF },
-            list: list_told(&g.header, seat, all).or_else(|| Some(self.named()?.main.clone())),
+            list: list_told(&g.header, seat, all).or_else(|| Some(self.named(seat)?.main.clone())),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
             book,

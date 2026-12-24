@@ -144,7 +144,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "?: sessionId?.takeUnless { fresh }?.let { id -> stored(id)?.takeIf { it.connection == connection.id && it.mode == AiSession.MODE_DUEL } }?.also { session = it }",
             "?: begin(connection, AiSession.MODE_DUEL)",
             "val guideBlock = guide?.takeIf { it.first != current.guideShown }?.second?.invoke()?.takeIf { it.isNotBlank() }",
-            "val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(), null, null, false)",
+            "val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(duel = true), null, null, false)",
             "val next = current.copy(turns = current.turns + turn, updatedAt = System.currentTimeMillis(), guideShown = guide?.first ?: current.guideShown).titled()",
         ],
     ),
@@ -176,6 +176,18 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "neue_pages::pages::duel::answering (another duel ends what was Ai's of the last)",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelAiWatch.kt",
+        &["if (!byAi) endAnswer?.invoke()", "d.aiAskedTurn = -1"],
+    ),
+    (
+        "neue_pages::pages::duel::at_table::mind (whose answer ends)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt",
+        &[
+            "d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }",
+        ],
+    ),
+    (
         "neue_core::duel::turn_start::FOR_AI (what every cue tells Ai while the table draws)",
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/TurnStart.kt",
         &[
@@ -202,5 +214,5 @@ fn the_kotlin_lines_ai_at_the_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 122, "pinned lines were lost: {held}");
+    assert!(held >= 125, "pinned lines were lost: {held}");
 }

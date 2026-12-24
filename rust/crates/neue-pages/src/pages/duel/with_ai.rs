@@ -134,10 +134,19 @@ impl Duels {
 
     // ---- what it guesses from -----------------------------------------------------------------------------------------
 
-    /// `SearchSeat.opponent`, while it is this duel's and has a list.
-    pub(super) fn named(&self) -> Option<&Opponent> {
-        let duel = &self.game.as_ref()?.header.id;
-        self.ai.opponent.as_ref().filter(|o| o.duel == *duel && !o.main.is_empty())
+    /// `SearchSeat.opponent`, while it is this duel's and has a list that `seat` may guess from. The very list dealt to the other
+    /// seat is a secret kept from this one, whoever named it: its name brings the matchup's notes, never its cards. A copy of it
+    /// under another id is the same list, and so is the deck dealt, edited since.
+    pub(super) fn named(&self, seat: i32) -> Option<&Opponent> {
+        let header = &self.game.as_ref()?.header;
+        let other = usize::try_from(1 - seat).ok().and_then(|i| header.seats.get(i));
+        let sorted = |main: &[i32]| {
+            let mut main = main.to_vec();
+            main.sort_unstable();
+            main
+        };
+        let dealt = |o: &Opponent| other.is_some_and(|s| s.deck_id == o.deck_id || sorted(&s.main) == sorted(&o.main));
+        self.ai.opponent.as_ref().filter(|o| o.duel == header.id && !o.main.is_empty() && !dealt(o))
     }
 
     /// `SearchSeat.prior(g, seat, knows)`: the other seat's list where the seat may see everything, else the deck Ai named for
@@ -149,18 +158,7 @@ impl Duels {
         if let Some(other) = other.filter(|s| full && !s.main.is_empty()) {
             return (decklist(other.main.clone()), None);
         }
-        // The very list dealt to them is a secret kept from this seat, whoever named it: its name brings the matchup's notes,
-        // never its cards. A copy of it under another id is the same list, and so is the deck dealt, edited since.
-        let sorted = |main: &[i32]| {
-            let mut main = main.to_vec();
-            main.sort_unstable();
-            main
-        };
-        let theirs = |o: &Opponent| {
-            o.deck_id == other.and_then(|s| s.deck_id.clone())
-                || sorted(&o.main) == other.map(|s| sorted(&s.main)).unwrap_or_default()
-        };
-        if let Some(named) = self.named().filter(|o| !theirs(o)) {
+        if let Some(named) = self.named(seat) {
             return (decklist(named.main.clone()), Some(named.name.clone()));
         }
         (prior_of(field_of(app).map(|(cards, _)| cards).unwrap_or_default()), None)
@@ -259,5 +257,44 @@ impl Duels {
     /// The search in use (`Ladders.inUse`).
     pub(crate) fn version(&self) -> SearchVersion {
         version_in_use(&self.store)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::duel::log::{DuelHeader, SeatSetup};
+
+    use super::{App, Duels, Opponent};
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::Held;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    /// `AiAcrossTheTableTest.theirVeryListIsNeverRead`: named by its id, by a copy of it in another order or edited since, the
+    /// list dealt to them is never what is guessed from; any other deck is, and only for the duel it was named in.
+    #[test]
+    fn their_very_list_is_never_read() {
+        let seat = |id: &str, main: &[i32]| SeatSetup {
+            deck_id: Some(id.into()),
+            main: main.to_vec(),
+            ..SeatSetup::default()
+        };
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "abc", StoredGroups::default(), "2026-12-15");
+        let mut duels = Duels::make(&App::new(builder, Faces::new()));
+        let theirs: Vec<i32> = (900_000_001..900_000_009).collect();
+        let seats = vec![seat("lanterns", &theirs), seat("own", &[900_000_020; 8])];
+        let header = DuelHeader { id: "one".into(), seats, ..DuelHeader::default() };
+        duels.game = Some(neue_core::duel::log::DuelGame::start(&header, 0).expect("a duel"));
+        let mut read = |duel: &str, id: &str, main: Vec<i32>| {
+            let named = Opponent { duel: duel.into(), name: "Named".into(), deck_id: Some(id.into()), main };
+            duels.ai.opponent = Some(named);
+            duels.named(1).is_some()
+        };
+        assert!(!read("one", "lanterns", theirs.clone()));
+        assert!(!read("one", "lanterns", vec![900_000_030; 8]), "edited since");
+        assert!(!read("one", "copy", theirs.iter().rev().copied().collect()), "a copy of it");
+        assert!(read("one", "other", vec![900_000_030; 8]));
+        assert!(!read("two", "other", vec![900_000_030; 8]), "another duel's");
     }
 }
