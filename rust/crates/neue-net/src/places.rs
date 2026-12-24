@@ -155,7 +155,7 @@ fn origin(url: &Uri) -> Option<Origin> {
         _ => return None,
     };
     let authority = url.authority()?;
-    if authority.as_str().contains('@') || authority.host().is_empty() {
+    if authority.as_str().contains('@') || authority.host().is_empty() || !crate::port_reads(authority) {
         return None;
     }
     Some((scheme, authority.host().to_ascii_lowercase(), authority.port_u16().unwrap_or(port)))
@@ -218,6 +218,8 @@ mod tests {
             "https://me:word@example.org/",
             "file:///etc",
             "https://",
+            "https://example.org:x/dav",
+            "https://[::1]:99999/dav",
         ] {
             let why = Carrier::web_dav(wrong).err().expect(wrong);
             assert!(why.starts_with("That is not a WebDAV address"), "{wrong}: {why}");
