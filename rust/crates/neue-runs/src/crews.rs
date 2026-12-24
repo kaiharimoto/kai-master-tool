@@ -369,6 +369,11 @@ impl Runs {
         self.standing.decides(row, to, why)
     }
 
+    /// Whether Heavy Swarm runs.
+    pub(crate) fn swarms(&self) -> bool {
+        self.swarms.get().is_some()
+    }
+
     /// What a paired phone reaches of what runs.
     pub fn on_desk(&self) -> OnDesk {
         OnDesk::new(self.crews.clone(), self.swarms.clone(), self.window.clone())
