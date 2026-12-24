@@ -346,7 +346,7 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiContext.kt",
         &[
             "internal fun AiState.budgetFor(connection: AiConnection): Int = windowOf(connection)",
-            "val next = s.copy(summary = summary + standingContext(s), summarized = cut, context = 0)",
+            "val next = now.copy(summary = summary + standingContext(s), summarized = cut, context = 0)",
             "\"\\n\\nThe person asked that the summary keep: $it\"",
             "val pieces = Compaction.chunks(s.turns.subList(s.summarized.coerceAtMost(cut), cut))",
             "model.turn(TurnRequest(s.system, listOf(ask), emptyList(), connection.model, \"low\")).turnTracedFor(this, \"compact\", s.id, connection)",
