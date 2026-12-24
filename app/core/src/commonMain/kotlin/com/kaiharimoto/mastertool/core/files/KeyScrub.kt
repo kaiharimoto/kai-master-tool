@@ -11,7 +11,8 @@ object KeyScrub {
 
     /** Text from a file or an answer, to the trace's first frame, or its line's end where none follows. */
     private val QUOTED = Regex("""JSON input:(?:[\s\S]{0,4000}?(?=\n\tat |\\n\\tat )|[^\n]*)""")
-    private val LITERAL = Regex("""((?:for input|parse literal|input string:) ?)('[^'\n]*'|"[^"\n]*")""", RegexOption.IGNORE_CASE)
+    /** What a reader was given, to its closing quote, or to its line's end where a cut took that. */
+    private val LITERAL = Regex("""((?:for input|parse literal|input string:) ?)('[^'\n]*'?|"[^"\n]*"?)""", RegexOption.IGNORE_CASE)
 
     /** The shapes services give their keys. No group is repeated in one, since the JVM goes a step deeper each time. */
     private val SHAPES = Regex(
@@ -73,7 +74,8 @@ object KeyScrub {
             val start = from + 3
             val stop = run.indexOfAny(BREAKS, start)
             if (stop < 0 || stop >= at) return run
-            if (run[stop] == ':') return if (port(run, stop + 1, at)) run else run.substring(0, start) + PLACE + run.substring(at)
+            // One with a port has no login of its own; one after it may.
+            if (run[stop] == ':' && !port(run, stop + 1, at)) return run.substring(0, start) + PLACE + run.substring(at)
             from = run.indexOf("://", start)
         }
         return run

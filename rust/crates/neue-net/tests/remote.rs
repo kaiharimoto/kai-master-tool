@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_core::ai::remote::remote_approval::{self, Approval};
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
-use neue_core::ai::remote::remote_feed::{self, Profile, RemoteFeed};
+use neue_core::ai::remote::remote_feed::{self, Crew, Profile, RemoteFeed};
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, Answer, RemoteMessage, Start, Stop};
 use neue_core::ai::remote::remote_pairing::{self, Code, Request};
@@ -650,9 +650,43 @@ fn a_revoked_phones_every_line_is_cut_off() {
 /// What the desk holds at once and how long it waits, as Kotlin has it.
 #[test]
 fn the_desks_limits_are_kotlins() {
-    use neue_net::remote_server::{DOOR_MOST_OPEN, FEED, HANDSHAKE, IDLE, MOST_OPEN, UNPROVED_PER_ADDRESS};
+    use neue_net::remote_server::{AGAIN, DOOR_MOST_OPEN, FEED, HANDSHAKE, IDLE, MOST_OPEN, UNPROVED_PER_ADDRESS};
     assert_eq!((MOST_OPEN, DOOR_MOST_OPEN, UNPROVED_PER_ADDRESS), (5, 4, 2));
     assert_eq!((HANDSHAKE.as_secs(), IDLE.as_secs(), FEED.as_secs()), (10, 30 * 60, 2));
+    assert_eq!(AGAIN.as_secs(), 10 * 60);
+}
+
+/// B540: a phone that follows a run says nothing, and is not taken for one that is gone; with nothing going, a silent line
+/// closes.
+#[test]
+fn a_phone_that_only_follows_keeps_its_line_while_a_run_goes() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let crew = |over| {
+        let crew = Crew {
+            conversation: "c1".into(),
+            title: "A made-up run".into(),
+            over,
+            tasks: Vec::new(),
+            limit: String::new(),
+        };
+        remote_feed::encode(&RemoteFeed { crews: vec![crew], ..RemoteFeed::default() }).expect("a feed")
+    };
+    *one.desk.feed.lock().expect("mine") = crew(false);
+    // Looked at every two seconds, whatever the silence allowed.
+    let (idle, again) = (Duration::from_secs(5), Duration::from_secs(1));
+    let quick = RemoteServer::patient(one.who.clone(), Box::new(TheDesk(one.desk.clone())), idle, again);
+    let at = quick.start(HERE, 0).expect("open");
+    let mut line = Raw::over(TcpStream::connect(at).expect("there"), &phone.tls).expect("a handshake");
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(11) {
+        assert!(line.line().is_some(), "closed after {:?} with a run going", began.elapsed());
+    }
+    *one.desk.feed.lock().expect("mine") = crew(true);
+    while line.line().is_some() {
+        assert!(began.elapsed() < Duration::from_secs(40), "a silent line with nothing going stays");
+    }
 }
 
 /// Let go of by its pin alone, while it is connected: nothing more is taken from it.

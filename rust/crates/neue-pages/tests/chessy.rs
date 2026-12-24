@@ -52,22 +52,35 @@ fn drawn(draws: impl FnOnce(&Canvas)) -> Picture {
     Picture::new(w, h, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
 }
 
-/// How far `ours` is from the `i`th cell of `sheet`: on average, and the share of its points that are seen to be off.
-fn off(sheet: &Picture, ours: &Picture, i: usize) -> (f64, f64) {
+/// A square of a cell, so that a small thing left out of her is not lost in the rest: an eye is about two of them.
+const SQUARE: u32 = 20;
+/// Her marks alone are judged a cell at a time: their foil is a level or two off along its bands, all over them.
+const WHOLE: u32 = 400;
+
+/// How far the worst square of `ours` is from the `i`th cell of `sheet`: on average, and the share of its points that are seen
+/// to be off.
+fn off(sheet: &Picture, ours: &Picture, i: usize, square: u32) -> (f64, f64) {
     let (x, y) = (i as u32 % 5 * 256 + 8, i as u32 / 5 * 332 + 8);
-    let (mut sum, mut seen) = (0.0, 0.0);
-    for py in 0..CELL.1 {
-        for px in 0..CELL.0 {
-            let most = distance(sheet.rgb(x + px, y + py), ours.rgb(px, py));
-            sum += f64::from(most);
-            seen += f64::from(u8::from(most > SEEN));
+    let mut worst = (0.0, 0.0);
+    let corners = (0..CELL.1)
+        .step_by(square as usize)
+        .flat_map(|top| (0..CELL.0).step_by(square as usize).map(move |left| (left, top)));
+    for (left, top) in corners {
+        let (mut sum, mut seen, mut all) = (0.0, 0.0, 0.0);
+        for py in top..(top + square).min(CELL.1) {
+            for px in left..(left + square).min(CELL.0) {
+                let most = distance(sheet.rgb(x + px, y + py), ours.rgb(px, py));
+                sum += f64::from(most);
+                seen += f64::from(u8::from(most > SEEN));
+                all += 1.0;
+            }
         }
+        worst = (f64::max(worst.0, sum / all), f64::max(worst.1, seen / all));
     }
-    let all = f64::from(CELL.0 * CELL.1);
-    (sum / all, seen / all)
+    worst
 }
 
-fn holds(name: &str, cells: &[(String, Picture)]) {
+fn holds(name: &str, square: u32, cells: &[(String, Picture)]) {
     if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
         for (i, (_, ours)) in cells.iter().enumerate() {
             std::fs::write(format!("{out}/{name}-{i}.png"), ours.encode().expect("a PNG")).expect("written");
@@ -77,7 +90,7 @@ fn holds(name: &str, cells: &[(String, Picture)]) {
     let sheet = Picture::decode(&std::fs::read(&path).expect("the studio's sheet")).expect("a PNG");
     let mut wrong = Vec::new();
     for (i, (what, ours)) in cells.iter().enumerate() {
-        let (mean, share) = off(&sheet, ours, i);
+        let (mean, share) = off(&sheet, ours, i, square);
         if mean > MEAN || share > SHARE {
             wrong.push(format!("{i} {what}: {mean:.3} on average, {:.3} % seen", share * 100.0));
         }
@@ -112,7 +125,7 @@ fn her_poses_are_kotlins() {
             cells.push((format!("{worn:?}, pose {i}"), ours));
         }
     }
-    holds("chessy-poses.png", &cells);
+    holds("chessy-poses.png", SQUARE, &cells);
 }
 
 #[test]
@@ -129,7 +142,7 @@ fn her_moods_are_kotlins() {
     let halfway = Figure { blend: Some(&between), ..figure(&rest, Expression::Angry) };
     cells.push(one("loving to angry".into(), &halfway));
     cells.push(one("her head".into(), &Figure { head: true, ..figure(&rest, Expression::Idle) }));
-    holds("chessy-moods.png", &cells);
+    holds("chessy-moods.png", SQUARE, &cells);
 }
 
 #[test]
@@ -143,7 +156,7 @@ fn her_marks_are_kotlins() {
         }
         cells.push((format!("{e:?}"), drawn(|canvas| figure::marks_alone(canvas, SIZE, &body, (-0.4, -0.6)))));
     }
-    holds("chessy-marks.png", &cells);
+    holds("chessy-marks.png", WHOLE, &cells);
 }
 
 /// `ChessyMeshLeakTest`: what this process holds of the machine's memory, in kilobytes.

@@ -12,6 +12,16 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
+    (
+        "neue-pages/src/chessy/petting.rs",
+        "her room while somebody is there; else a line half typed, what flies or a press",
+    ),
+    ("neue-pages/src/chessy/stage.rs", "her copies', her room's and the takeover's, none of them hidden"),
+    (
+        "neue-pages/src/chessy/takeover.rs",
+        "a film the person started, to its end; then her face while somebody is there",
+    ),
     ("neue-pages/src/desk.rs", "a press until it is a hold"),
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
@@ -46,10 +56,12 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
+    ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
     ("neue-net/src/door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/live.rs", 1, "between a request that failed and its next try, until it is stopped"),
     ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),
     ("neue-net/src/remote_server.rs", 1, "a moment, after a connection the system would not hand over"),
+    ("neue-net/src/sign_in.rs", 1, "for the browser to come back, until it does, is let go of or five minutes are up"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
     (
         "neue-operator/src/center.rs",
@@ -68,6 +80,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
@@ -113,8 +126,11 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    ("wake(", "neue-pages/src/remote.rs", 1, "a letter for the desk was written, for whoever syncs"),
     ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
     ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
+    ("wake(", "neue-pages/src/site.rs", 1, "a guide went up, came down or did not"),
+    ("wake(", "neue-pages/src/sync/centre.rs", 3, "a sync asked something or ended, or more of its questions wait"),
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),

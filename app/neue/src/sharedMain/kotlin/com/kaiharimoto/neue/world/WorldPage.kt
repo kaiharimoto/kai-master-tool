@@ -100,8 +100,7 @@ internal fun worldMenu(h: NeueHolders): List<MenuEntry> = buildList {
     if (world.list.isEmpty()) add(MenuEntry("No worlds yet"))
     world.list.forEach { other ->
         add(MenuEntry(other.title, hint = "${other.boards.size} pages", enabled = other.id != world.open?.id, reason = "Open now") {
-            world.saveEditor()
-            world.openWorld(other.id)
+            world.turnTo(other.id)
         })
     }
     add(MenuEntry("New world", hint = "Alt N", separatorBefore = true) { newWorld(h) })

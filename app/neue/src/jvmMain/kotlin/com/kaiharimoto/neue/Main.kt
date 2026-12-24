@@ -56,6 +56,7 @@ import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.WindowFrames
@@ -360,6 +361,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 h.neue.flush()
                 h.prep.flush()
                 h.flushDuel()
+                h.flushWorld()
                 h.flushPresent()
                 h.flushSeminar()
                 exit()
@@ -453,6 +455,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 h.neue.flush()
                 h.prep.flush()
                 h.flushDuel()
+                h.flushWorld()
                 h.flushPresent()
                 h.flushSeminar()
                 exit()
@@ -514,8 +517,8 @@ private fun buildDependencies(): AppDependencies {
     val api = YgoProDeckApi(http)
     return AppDependencies(
         cardRepository = CardRepository(database = database, api = api, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-        deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-        preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
+        deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO, unread = UnreadDocuments),
+        preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = UnreadDocuments),
         fileAccess = NeueFileAccess(),
         // The shared state holders take the tablet's updater types; Neue has its
         // own (`NeueUpdates`), so these are present and never asked.
