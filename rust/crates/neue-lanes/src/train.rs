@@ -1,6 +1,7 @@
 //! `train-gate`, `train-words`, `train-prior`, `train-loop` and `mapper-files`, in the shapes `ParityTrain.kt` wrote Kotlin's
 //! answers. The trainer, the network and the folder are made up here as they are there.
 
+use neue_core::duel::mapper::map_work::Crew;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -857,7 +858,8 @@ fn held_out(input: &Value) -> Value {
     let deck = deck_of(field(input, "deck"));
     let sizes = GateSizes { hands: int(input, "hands"), budget: 40, exhaustive: 260 };
     let never: gate_set::Stop = Rc::new(|| false);
-    let set = gate_set::build(&deck, &kit, &sizes, 1, &never, &mut || {}).expect("nothing stopped it");
+    let set =
+        gate_set::build(&deck, &kit, &sizes, (1, &Crew::default()), &never, &mut || {}).expect("nothing stopped it");
     let cards: Vec<i32> = deck.main.iter().chain(&deck.extra).map(|c| kit.canonical(*c)).collect();
     let vocab = Rc::new(MapperVocab::new(&cards, &[]));
     let run = GateRun::new(&set, &deck, &kit, vocab.clone());
@@ -867,14 +869,14 @@ fn held_out(input: &Value) -> Value {
     let kept =
         |key: &str, words: &str| Confirmed { deal: first.deal.clone(), key: key.to_string(), words: words.to_string() };
     let kept = [kept(&first.front[0], "Found"), kept("no such", " "), kept("nor this", "Lost")];
-    let m = run.measure(&net, &never, &mut || {}).expect("nothing stopped it");
+    let m = run.measure(&net, None, &never, &mut || {}).expect("nothing stopped it");
     let nears = |of: &[(String, f64)]| of.iter().map(|(k, x)| json!([k, close(*x)])).collect::<Vec<_>>();
     json!([
         set.encode().expect("a set is written"),
         rows(&m.recall),
         nears(&m.value_error),
         nears(&run.mean_error(&heads, &[1.0, 0.5])),
-        run.regressions(&net, &kept, &never),
+        run.regressions(&net, None, &kept, &never),
     ])
 }
 
@@ -973,6 +975,7 @@ fn script(input: &Value) -> Value {
             confirmed: &confirmed,
             now: &now,
             told: &tell,
+            crew: Crew::default(),
         };
         match word(0) {
             // Killed: the app closed after a write, so nothing the round does from there is on the disk.

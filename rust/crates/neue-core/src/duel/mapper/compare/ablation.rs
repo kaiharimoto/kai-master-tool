@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `mapper-compare`.
 
+use crate::duel::mapper::map_work::Crew;
 use std::rc::Rc;
 
 use crate::duel::effects::goldfish::deck::GoldfishDeck;
@@ -108,6 +109,8 @@ pub struct Settings {
     pub budget: i32,
     /// `stop`.
     pub stop: Rc<dyn Fn() -> bool>,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 /// `run(deck, card, copies, ask, kit, cache, …)`: the deck as it is against the deck without `copies` of `card`, never
@@ -131,6 +134,7 @@ pub fn run(
         budget: set.budget,
         recheck: 1,
         sequential: false,
+        crew: set.crew.clone(),
         ..CompareSetup::new(deck.clone(), without, ask.clone())
     };
     Some(Row { card: kit.canonical(card), copies, comparison: version_compare::run(&setup, kit, cache, &set.stop) })
@@ -146,8 +150,23 @@ pub fn engine(
     cache: &mut MapCache,
     set: &Settings,
 ) -> Vec<Row> {
+    engine_telling(deck, copies, ask, kit, cache, set, &mut |_, _, _| {})
+}
+
+/// [`engine`], told each card's row as it is done: which of how many it is.
+#[must_use]
+pub fn engine_telling(
+    deck: &GoldfishDeck,
+    copies: Copies,
+    ask: &CompareAsk,
+    kit: &GoldfishKit,
+    cache: &mut MapCache,
+    set: &Settings,
+    done: &mut dyn FnMut(&Row, usize, usize),
+) -> Vec<Row> {
     let mut out: Vec<Row> = Vec::new();
-    for c in starter_table::engine(&deck.main, kit) {
+    let cards = starter_table::engine(&deck.main, kit);
+    for (i, c) in cards.iter().copied().enumerate() {
         if (set.stop)() {
             break;
         }
@@ -155,6 +174,7 @@ pub fn engine(
         if row.comparison.stopped {
             break;
         }
+        done(&row, i + 1, cards.len());
         out.push(row);
     }
     out

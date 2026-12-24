@@ -238,7 +238,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(if (copied) \"Copied\" else \"Copy\", { Platform.copy(command); copied = true })",
             "internal fun SecretField(value: String, onChange: (String) -> Unit, placeholder: String) {",
             "var shown by remember { mutableStateOf(false) }",
-            "Field(value, onChange, Modifier.weight(1f), placeholder = placeholder, secret = !shown)",
+            "Field(value, onChange, Modifier.weight(1f), placeholder = placeholder, secret = !shown, holdsKey = true)",
             "Action(if (shown) \"Hide\" else \"Show\", { shown = !shown })",
         ],
     ),

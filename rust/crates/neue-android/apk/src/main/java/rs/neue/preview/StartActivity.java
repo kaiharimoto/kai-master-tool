@@ -43,6 +43,9 @@ import java.util.Locale;
 public final class StartActivity extends Activity {
     static final String CRASH = "NeueCrash";
 
+    /** The browser's way back after a sign-in ({@code ways.rs}): it brings the preview to the front, and is no file. */
+    private static final String BACK = "neue-rust-preview";
+
     /** The preview's own folder, made and marked by Rust's data wall: {@code files/neue-rs-preview}. */
     static File folder(Context context) {
         return new File(context.getFilesDir(), "neue-rs-preview");
@@ -108,7 +111,7 @@ public final class StartActivity extends Activity {
         if (from != null && (from.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             if (NeueActivity.COMPANION.equals(from.getAction())) {
                 builder.setAction(NeueActivity.COMPANION);
-            } else if (from.getData() != null) {
+            } else if (from.getData() != null && !BACK.equals(from.getData().getScheme())) {
                 builder.setAction(from.getAction());
                 builder.setDataAndType(from.getData(), from.getType());
                 builder.addFlags(from.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);

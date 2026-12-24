@@ -1,3 +1,82 @@
+# rust-work/r62-book: R7.5, Gameplay Mapper, the effects and training
+
+In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what R7.3e left is below it.
+
+- **Done.** The files, each held by one Kotlin wrote (lane `duel-stores`): `duel/ladder.json` by `ladder::decode`,
+  `duel/puzzles/*.json` by `map_puzzle::decode`, and in `effects/mapper/<deck>/` the library by `board_library::decode`, the run
+  by `mapper::decode_run`, the starter table by `mapper_files::decode_starters`, the presets by `mapper_files::decode_presets`
+  and the suite by `stress_suite::decode`: as `xtask/src/stores.txt` now names them. A kept
+  line made again (lane `mapper-replay`). The holder, `neue-pages/src/mapper/`: every run of `Mappers.kt` on a thread of its own.
+- **The page**, `neue-pages/src/pages/mapper/`: the library at its densities and as a map, the weights, the board and the
+  starters, held to 14 of the studio's pictures (`fixtures/ui/mapper/`, whose `effects/` are the studio's own scripts compiled).
+- **The other tabs and the dialogs**: Stress, Puzzles (`mapper/puzzles.rs`, *Save as puzzle* in the duel's Table menu),
+  "Compare with…", "Search the ratios" and simulated series (`mapper/series.rs`), which Siding's "Play them out" uses too.
+  28 pictures now (`stress/` and `puzzles/` beside `effects/` are what the studio made for them).
+- **A kept line** opens on the duel's page as an unsaved replay, and *Teach Ai* keeps one that still plays, with its proof.
+- **The Effects app** (`Alt 8`, `pages/effects/`, holder `effects/`) is a window of World's desktop: `pages/effects/mod.rs`'s
+  `Program`, which `pages/world` holds and hands its presses and its typing. The library, the open deck's cards to write with the cost, a
+  warning accepted or taken back, "Effect as code" beside a card in the builder and the duel, and in the card opened large, which the
+  shell now draws over every page. Every ask says it is R7.8's.
+  Its files' readers: `effects/asked.json` and `played.json` by `Shelf::read`, `effects/<card>.review.json` by
+  `FxReview::decode`, `effects/goldfish/<deck>.json` by `GoldfishDoc::read`, `duel/combos/<deck>.json` by `ComboBook::read`.
+- **The goldfish** (`effects/goldfish.rs`, `pages/effects/{goldfish,target}.rs`): boards made and edited, a run with its Stop, a
+  number's hands, kept results, a hand as a replay. 9 pictures in `fixtures/ui/effects/` (`library/` and `scripts/` are the
+  studio's own scripts compiled); slow in a debug build, so run `effects_shots` with `--release`.
+- **Training** (`pages/mapper/training.rs`, holder `mapper/training.rs`): the switch, the Python, the machine, a round paused,
+  gone on with and judged. The process and the network are `neue-prior`'s (`Desk`), which `neue-app` hands in by `train_over` and
+  closes as it goes; the core, the pages, the lanes and Android do not see it, and `cargo xtask deps` holds that. `tract` runs the
+  trainer's graph within a thousandth of ONNX Runtime (`tests/tiny.rs`), so `ort` was not needed. A whole round with a real
+  Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
+- **Held to Kotlin's source**: `neue-lanes/tests/mapper_pins.rs` (1,077 lines of the 21 files outside `:core`) and
+  `duel_words.rs`, which now reads every sentence of this slice too.
+- **Next.** Nothing of the slice: it is with its reviewer. The round trip of every store
+  through the app itself (R8) is done: `tools/rewrite/stores.sh`, and what came of it in `docs/release/DATA.md`. After it: Ai's
+  own code (`code_*`), then R6.7e's lab and exams beside `hunt/duel`'s.
+- **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
+  `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
+- **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
+  reading is left; presets, sets and the goldfish's file are changed as they are on disk at that moment, and left when they do not read. Playing every line again can be stopped,
+  which Kotlin's cannot. The card pool is shared with the threads that search, no longer copied, and an effects kit reads a card
+  when it is first asked for.
+
+## R7.5: Gameplay Mapper, the effects, the goldfish and the training
+
+*(The record for `docs/rust/R7.md`, in the lead's hands from here.)*
+
+- **The holder** runs each of Kotlin's runs on a thread of its own, stopped within a second and said when it dies. A library only
+  grows: one that changed on disk while a run went on is put together with the run's.
+- **The pages**: the Mapper's five tabs, its dialogs, the Effects app and the goldfish, held to 40 of the studio's pictures. 1,077 lines of 21 Kotlin files outside `:core` are pinned.
+- **Training** runs the person's own Python, off until they turn it on. `tract` runs the graph on the processor, 1.4 ms an
+  answer here. One whole round with PyTorch: mapped, trained, exported, judged, and four whole maps with the same boards in
+  the network's order as in the hand-written one.
+- **The search at the table** is held to what its seat has seen: with other cards in the person's hand and Deck it makes the same
+  moves, on six deals.
+- **Differences from Kotlin.** A file that does not read is left and said, never written over; since B430 Kotlin does so for the
+  presets, the suite and the goldfish too, and ours is as Kotlin's there. Playing every line again can be stopped. A round's name while it runs is the round being run.
+- **Small mistakes**: 8,283 planted in 21 files; one in three of those that change more than words was tried on the tests of its
+  own file, 2,153 of them. 816 got past at the last count (947 and 207 never reached before the tests they showed the need of,
+  715 and 101 after). Most of what is left is a style, a default, a number of the page's layout, or the words of a fault.
+  One was a fault of ours: a series that was stopped played its match on to the end. It ends between two moves now.
+- **Left out.** Everything Ai does here (R7.8): writing an effect, `mapper_*` and `train_*`. A combo's "Write its cards" (R7.3d).
+- **Found as the Effects app moved into its window**: a window as large as the desktop has a line round it that ours cut off,
+  over the page's bar and the taskbar. The desktop is no longer clipped, as Kotlin's is not.
+- **Mended in R7.3e's search**: turned off just as a move of its came, it ended with nothing made, and that was taken to say
+  there is nothing to make on this table, so turned on again it never took its turn. A test that failed in three runs of ten
+  showed it.
+- **Long lists** (reviewer A): the library of effects, a run's hands and the starter table are laid out only where they are in
+  view (`pages/rows.rs`), each row measured once and kept; up to 40 rows a list is whole. What they say is counted once for the
+  files, the library, the pool and the deck (`Effects::today`, `Mappers::starters`). `tests/long_lists.rs` holds every row to
+  its place. The first layout after a reading still measures every row.
+- **Small things with it**: a folder of effects that cannot be looked into is said; a reading that died is not begun again by
+  itself; Python is looked for again as the Training tab is opened.
+- **Every core but one** (`map_work.rs`'s `Crew`): the Mapper's runs, a round of training and its gate are spread as Kotlin's
+  are, and come to the same answers with any number of workers (`neue-core/tests/workers.rs`, `training.rs`). 200 hands at
+  20,000 moves, in release on four cores: 41 s with one worker, 11 s with four.
+- **A goldfish's result** was on show a moment before its run was over, and slid from where it was brought when the page was
+  drawn between the two; both change at once now.
+- **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,
+  a replay or another duel opened, and the app closing; here the search is let go of at each.
+
 # rust-work/r62-book: R7.3e, the duel page past the table
 
 Replays, records, Solve this turn, the misplay finder, a duel on two devices and the app's own player at the table. All six are

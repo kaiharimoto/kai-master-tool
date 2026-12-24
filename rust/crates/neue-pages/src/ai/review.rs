@@ -217,6 +217,15 @@ impl Review {
 
     /// What `change` says of one file taken back, and whatever anyone else wrote there meanwhile left.
     fn undo(&self, app: &mut App, change: &MemoryChange) -> Result<(), String> {
+        if is_book(&change.path) {
+            // Read and written with no other writer at it.
+            let books = app.books.clone();
+            return books.with(|| self.undone(app, change));
+        }
+        self.undone(app, change)
+    }
+
+    fn undone(&self, app: &mut App, change: &MemoryChange) -> Result<(), String> {
         let root = app.folder.clone().ok_or("there is no folder to keep it in")?;
         let path = change.path.as_str();
         let now = on_disk(&root, path)?;

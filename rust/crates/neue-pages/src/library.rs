@@ -443,11 +443,14 @@ pub(crate) fn gone(app: &mut App, id: &str) {
     }
 }
 
-/// Everything kept for a deck deleted with it: its Shootout's hands, its versions, and all that Ai learned of it, from the one
-/// list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's site.
+/// Everything kept for a deck deleted with it: its Shootout's hands, the Mapper's boards, the goldfish's, its versions, and all
+/// that Ai learned of it, from the one list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's
+/// site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     crate::seminars::forget_deck(app, id);
+    crate::mapper::forget(app, id);
+    crate::effects::forget(app, id);
     shelf::forget(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };

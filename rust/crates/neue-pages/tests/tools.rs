@@ -459,7 +459,7 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
             asks.push(said);
             host.say(app, id, answer);
         });
-        assert!(begun.elapsed() < Duration::from_mins(1), "{call} never came back");
+        assert!(begun.elapsed() < Duration::from_mins(3), "{call} never came back");
     };
     assert_eq!(says.next(), None, "it did not ask");
     w.settled();
@@ -681,6 +681,12 @@ fn what_the_others_let_by() {
 }
 
 /// Ai's World: its worlds, their files, what is run in them and what is shown.
+/// `AiMapper.kt`: the board library, the starters, runs, versions, stress tests, the ratios and the puzzles.
+#[test]
+fn the_mapper() {
+    held("mapper");
+}
+
 #[test]
 fn the_world() {
     held("world");

@@ -116,7 +116,7 @@ class SyncCenter(private val h: NeueHolders) {
         if (files.any { it !in report.presentationPeers }) return "Some files have not synced. Check pictures and sync again."
         val peers = files.map { report.presentationPeers.getValue(it) }.reduce { a, b -> a intersect b }
         return if (peers.isEmpty()) "Synced ${clock(report.at)}. No other device has confirmed this copy yet."
-            else "Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} at ${clock(report.at)}."
+            else "Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} ${clock(report.at)}."
     }
 
     fun openGuide(deckId: String) {
@@ -352,9 +352,9 @@ class SyncCenter(private val h: NeueHolders) {
     private suspend fun access(cloud: Cloud): String {
         val t = tokens(cloud) ?: throw SyncException("Sign in to ${cloud.label} in Settings › Sync.")
         if (t.access.isNotBlank() && t.expiresAt > h.deps.now()) return t.access
-        val fresh = CloudSignIn.refresh(http, cloud, t, h.deps.now())
-        SecretStore.put(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), fresh))
-        return fresh.access
+        return keptIfSame(t, CloudSignIn.refresh(http, cloud, t, h.deps.now()), { tokens(cloud) }) {
+            SecretStore.put(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), it))
+        }
     }
 
     private fun tokens(cloud: Cloud): CloudTokens? = SecretStore.get(key(cloud))?.let { runCatching { Sync.json.decodeFromString(CloudTokens.serializer(), it) }.getOrNull() }
@@ -478,5 +478,15 @@ class SyncCenter(private val h: NeueHolders) {
         private const val SIGN_IN = "sign-in"
 
         fun key(cloud: Cloud) = "sync:${cloud.id}"
+
+        /**
+         * [fresh], asked for with [was], kept only while [was]'s sign-in is still the one here (B701): the person may have
+         * signed out, or in to another account, while it was on its way, and theirs is never written over or brought back.
+         */
+        internal fun keptIfSame(was: CloudTokens, fresh: CloudTokens, now: () -> CloudTokens?, keep: (CloudTokens) -> Unit): String {
+            if (now()?.refresh != was.refresh) throw SyncException("The sync account changed. Sync again.")
+            keep(fresh)
+            return fresh.access
+        }
     }
 }

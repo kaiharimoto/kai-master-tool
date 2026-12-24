@@ -350,7 +350,9 @@ fn a_no_at_the_prompt_sends_nothing() {
     assert!(!one.phone.send(&other, now(), "") && one.note().starts_with("The desk refused: "));
     // The desk gone: said so, and the line is no more.
     one.server.close();
-    assert!(!one.phone.send(&stop(), now(), "") && one.note().starts_with("The desk did not answer ("));
+    // What the message came to and that the line ended are both said, by a thread each: either may be last, as in Kotlin.
+    let said = |note: String| note.starts_with("The desk did not answer (") || note == ENDED;
+    assert!(!one.phone.send(&stop(), now(), "") && said(one.note()), "{}", one.note());
     assert!(!one.phone.seen().connected);
     // Nor can it be called again, which the page says too.
     let why = one.phone.connect().expect_err("nobody there");
@@ -452,6 +454,9 @@ fn the_page_opened_as_a_feed_comes_lets_the_phone_sleep() {
     assert!(!one.pocket.awake.load(Ordering::SeqCst) && one.phone.seen().connected);
 }
 
+/// What the phone says of a line that ended by itself (`PhoneRemote.ENDED`).
+const ENDED: &str = "The line to your desk ended. Try again to reach it.";
+
 /// The desk gone, its line is not said to be there, and the phone is not held awake for it.
 #[test]
 fn a_line_that_ends_by_itself_is_let_go_of() {
@@ -471,7 +476,7 @@ fn a_line_that_ends_by_itself_is_let_go_of() {
     one.server.close();
     eventually("the line's end", || !one.phone.seen().connected);
     eventually("and nothing held for it", || !one.pocket.awake.load(Ordering::SeqCst));
-    assert!(one.note().starts_with("The desk did not answer"), "{}", one.note());
+    assert_eq!(one.note(), ENDED);
 }
 
 /// Asked for twice at once, one line stands, and it is the one that is used.

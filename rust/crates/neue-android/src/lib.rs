@@ -4,6 +4,7 @@
 //! and a debug key; it reads nothing of the Kotlin APK's.
 //!
 //! - [`approvals`]: how the owner answered an approval's prompt, in words.
+//! - [`awake`]: what keeps the app alive out of sight.
 //! - [`buttons`]: a mouse's click, told twice, taken once, and its wheel.
 //! - [`keys`]: a hardware keyboard's keys by the shortcut table's names.
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
@@ -21,6 +22,7 @@
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
 pub mod approvals;
+pub mod awake;
 pub mod buttons;
 pub mod keys;
 pub mod lean;

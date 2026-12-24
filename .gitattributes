@@ -1,7 +1,17 @@
 # The parity fixtures and the Rust workspace keep their bytes on every system: the fixtures' hashes are of these
-# bytes, and rustfmt holds Unix line ends. Scoped to these two folders on purpose: the rest of the tree is as it was.
+# bytes, and rustfmt holds Unix line ends. Scoped on purpose: the rest of the tree is as it was.
 /fixtures/** text=auto eol=lf
 /rust/** text=auto eol=lf
+# The port's tests read Kotlin's own lines, some of them several at once, and hold whole files by their sums.
+/app/**/*.kt text eol=lf
+/app/**/*.kts text eol=lf
+/app/**/*.sq text eol=lf
+/app/**/*.sqm text eol=lf
+/app/**/*.java text eol=lf
+/app/**/*.xml text eol=lf
+/.github/** text=auto eol=lf
+/tools/** text=auto eol=lf
+/docs/**/*.md text eol=lf
 # The specimen's pictures are pixels, whatever a system would guess from their first bytes.
 /fixtures/**/*.png binary
 /fixtures/**/*.nmtbackup binary

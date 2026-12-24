@@ -643,7 +643,9 @@ class AiState(internal val h: NeueHolders) {
         // The person speaking where Claude has been talking closes Claude's thread there (S6): said to Claude by code.
         if (by.isEmpty()) personSpoke(current)
         val images = pictures.map { files.putImage(current.id, it.bytes, it.mime, it.width, it.height) }
-        val scope = host.scope()
+        // Words typed in the duel's own conversation: what the builder shows is the person's, and Ai sits across from them (B449).
+        val secret = current.mode == AiSession.MODE_DUEL && host.acrossTheTable
+        val scope = if (secret) null else host.scope()
         val scopeChanged = scope?.path != current.scopeShown
         val renamed = renamedTo?.let { listOf("The person renamed you: you are $it from now on, whatever the instructions above call you.") }.orEmpty()
         renamedTo = null
@@ -656,13 +658,13 @@ class AiState(internal val h: NeueHolders) {
         val deckId = pinned?.deckId ?: h.builder.deckId
         val deckName = pinned?.deckName ?: h.builder.deckName
         // Within its room on this model (1.1.11): the entries most relevant to these words, and a line for the rest.
-        val guide = if (deckId != null && deckId != current.guideShown) {
+        val guide = if (!secret && deckId != null && deckId != current.guideShown) {
             guideBlock(deckId, deckName, words)?.let { listOf("", it) }.orEmpty()
         } else {
             emptyList()
         }
         val style = listOfNotNull(guideWritingStyle(current.mode, deckId))
-        val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
+        val context = PromptBuilder.context(revoiced + renamed + host.situation(duel = secret) + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
         // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
         val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
@@ -671,7 +673,7 @@ class AiState(internal val h: NeueHolders) {
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
             scopeShown = scope?.path ?: current.scopeShown,
-            guideShown = deckId ?: current.guideShown,
+            guideShown = deckId.takeUnless { secret } ?: current.guideShown,
             voiceShown = voice,
         ).titled()
         commit(next)
@@ -714,7 +716,7 @@ class AiState(internal val h: NeueHolders) {
             ?: sessionId?.takeUnless { fresh }?.let { id -> stored(id)?.takeIf { it.connection == connection.id && it.mode == AiSession.MODE_DUEL } }?.also { session = it }
             ?: begin(connection, AiSession.MODE_DUEL)
         val guideBlock = guide?.takeIf { it.first != current.guideShown }?.second?.invoke()?.takeIf { it.isNotBlank() }
-        val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(), null, null, false)
+        val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(duel = true), null, null, false)
         val turn = ChatTurn.user(text, block, System.currentTimeMillis())
         val next = current.copy(turns = current.turns + turn, updatedAt = System.currentTimeMillis(), guideShown = guide?.first ?: current.guideShown).titled()
         commit(next)

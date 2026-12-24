@@ -3,7 +3,6 @@
 //! read from the folder on that thread, when they are asked for.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::ai::library::library_catalog::{self, LibraryCatalog};
@@ -315,7 +314,7 @@ impl WorldKnowledge for WorldSnapshot {
 
 impl GoldfishHost for WorldSnapshot {
     fn trust(&self) -> FxTrust {
-        effects::trust(self.root.as_ref(), &Rc::new((*self.index).clone()))
+        effects::trust(self.root.as_ref(), &self.index)
     }
     fn doc(&self, deck: &str) -> GoldfishDoc {
         GoldfishDoc::decode(self.text(&format!("{FOLDER}/{}", goldfish_result::path(deck))).as_deref())

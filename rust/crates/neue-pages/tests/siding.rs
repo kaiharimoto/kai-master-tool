@@ -616,13 +616,12 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     says(&window, "Nothing rates a card against Glass Heron");
     let points = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out \
                   before keeping any of it.";
-    let not_yet = "Playing a choice out is not in this version yet. The app you have now has it.";
     window.is_set(&[
         ("l", "The Side Deck, 15"),
         ("tq", "kept from your Side Deck"),
         ("l", "The plans"),
         ("tq", points),
-        ("tq", not_yet),
+        ("tm", "Play them out"),
     ]);
     let set = window.set();
     let said = |start: &str| set.iter().any(|s| s.starts_with(start));
@@ -633,6 +632,15 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
         found.unwrap_or_else(|| panic!("no {words}")).exact
     };
     assert!((edge("kept from your Side Deck")[2] - edge("Marsh Choir +")[2]).abs() <= 1.0, "at one edge");
+    // Played out by simulated matches only where the engine plays enough of the deck; here nothing is written.
+    let begun = std::time::Instant::now();
+    while !window.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded) {
+        assert!(begun.elapsed().as_secs() < 60);
+        window.hands.dispatch(neue_pages::desk::Input::Tick);
+    }
+    window.click("choice:play");
+    let name = window.names()[0].clone();
+    says(&window, &format!("The engine plays less than half of {name}: write its cards' effects first."));
     window.click("choice:close");
     assert_eq!(kept(&window), before, "and nothing is written");
     // A plan that would leave no legal deck is said to.
@@ -948,7 +956,8 @@ fn hands_judged_on_shootout_are_evidence_too() {
     judge(&window, 1, 24);
     window.click("siding:choose");
     let said = window.said();
-    window.is_set(&[("tq", "Playing a choice out is not in this version yet. The app you have now has it.")]);
+    // Nothing is chosen to take out, so there is no plan to play out.
+    assert_eq!(window.why_not("choice:play").as_deref(), Some("No plan to play out"));
     let unrated = said.iter().find(|s| s.starts_with("Nothing rates a card against ")).expect("the others");
     assert!(!unrated.contains("Marsh Choir") && unrated.contains("Glass Heron"), "{unrated}");
     // The same hands kept for a deck nobody can read say nothing.
@@ -1154,7 +1163,7 @@ fn with_no_side_deck_and_nothing_known_the_choice_is_one_quiet_line() {
     window.click("siding:to:coverage");
     window.click("siding:choose");
     silent(&window, "The Side Deck, ");
-    window.is_set(&[("tq", "Playing a choice out is not in this version yet. The app you have now has it.")]);
+    assert!(!window.has("choice:play"));
     let set = window.set();
     assert!(set.iter().any(|s| s.starts_with("tq Nothing rates a card for the field yet: ")), "{set:#?}");
 }

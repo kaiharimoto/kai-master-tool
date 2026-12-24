@@ -1123,6 +1123,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (runsAsCli(connection) && !AiDesk.canRunCli) return \"A plan's command-line app runs on the desktop app only.\"",
         ],
     ),
+    (
+        "shootout/asks",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiShootout.kt",
+        &["val answer = if (brief.compare) null else JudgeBrief.parseAnswer(ToolArgs.string(i, \"answer\"))"],
+    ),
 ];
 
 fn repository() -> PathBuf {
