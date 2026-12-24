@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The switch on a Mac, there and back, with the real images and the Kotlin app's own scripts (docs/release/INSTALLERS.md):
-#   switch-mac.sh <the Kotlin .dmg> <the Rust .dmg> <MacScriptsExportTest's folder> <a report to write>
+#   switch-mac.sh <the Kotlin .dmg> <the Rust .dmg> <MacScriptsExportTest's folder> <what the Rust app wrote (switch-read.py)> <a report to write>
 # It installs and runs Neue in /Applications, so it runs only on a machine made to be thrown away: NEUE_THROWAWAY=1.
 set -euo pipefail
 [ "${NEUE_THROWAWAY:-}" = 1 ] || { echo "NEUE_THROWAWAY=1 says this machine may be changed"; exit 2; }
-kotlin=$1 rust=$2 scripts=$3 report=$4
+kotlin=$1 rust=$2 scripts=$3 wrote=$4 report=$5
 app=/Applications/NeueMasterTool.app
 data="$HOME/Library/Application Support/NeueMasterTool"
 rust_data="$HOME/Library/Application Support/NeueRsPreview"
@@ -87,6 +87,17 @@ close
 update on update-served.sh "alive $new"
 check "$new" rust "The operator's update of one that does, kept"
 say "What it said: \`$(cat "$rust_data/operator/alive.json")\`"
+close
+
+# The Kotlin app put back opens what the Rust app wrote.
+run manual.sh "$kotlin"
+check "$old" kotlin "Kotlin again"
+sleep 5
+close
+python3 "$(dirname "$0")/switch-read.py" put "$data" "$wrote" "$new"
+open --env SKIKO_RENDER_API=SOFTWARE "$app"
+python3 "$(dirname "$0")/switch-read.py" read "$data" "$wrote" "$old" > "$work/read.txt" 2>&1 || { cat "$work/read.txt"; fail "the Kotlin app did not read what the Rust app wrote"; }
+say "$(cat "$work/read.txt")"
 close
 
 # What a stranger's Mac thinks of a downloaded one. Said, not judged: neither app is signed today.

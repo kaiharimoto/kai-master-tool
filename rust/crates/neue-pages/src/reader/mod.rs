@@ -16,6 +16,7 @@ pub mod layout;
 pub mod list;
 pub mod page;
 pub mod passages;
+pub mod recovered;
 pub mod reviewing;
 pub mod reviews;
 pub mod rows;

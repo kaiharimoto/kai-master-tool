@@ -19,7 +19,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "fcfd54b0062306c21721a635ef3347e83b2bc6b7805c3e20df1498a1c1fb921d",
+        "57b5064facce94ce283dfeef8c0c6c95d0a980b35c153665744294321d9b3690",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
@@ -93,7 +93,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::shootout, shootout::asks",
         "AiShootout.kt",
-        "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd",
+        "deed696afe9da8d6111d322524e0b681529213454fd4c0668320759e4f89e06c",
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),
@@ -117,6 +117,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiVideo.kt",
         "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
     ),
+    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",
@@ -161,7 +162,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::edits (steps_refused) and tools::Law",
         "OperatorDeckLaw.kt",
-        "2dcc2824dff298cad05be1ea48e490075c2e04e2432476962ad8dd855c4a1c6f",
+        "ae5245c4b688377db9c16a1cc252420073830d3364ddaaeaa30b5a2f1f31874f",
     ),
 ];
 

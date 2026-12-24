@@ -1,0 +1,139 @@
+package com.kaiharimoto.neue.duel
+
+import com.kaiharimoto.mastertool.core.ai.BackendEvent
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.ModelBackend
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.StopReason
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.ai.Combo
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
+import com.kaiharimoto.mastertool.core.duel.search.Prior
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.ydk.YdkDocument
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.TestHolders
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Ai across the table from the person, knowing its own seat alone, is never handed the person's deck (B449). */
+class AiAcrossTheTableTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Nothing of these apps works on under the tests after them. */
+    @AfterTest
+    fun over() = scope.cancel()
+    private val lanterns = List(40) { if (it < 20) 1 else 2 }
+
+    private suspend fun table(knowledge: String): NeueHolders {
+        val h = TestHolders.make(scope, fill = { decks, _ ->
+            decks.saveImported("deck-lanterns", "Lantern Parade", YdkDocument(Deck(main = lanterns.map(::CardId))))
+            decks.saveImported("deck-copy", "Lantern Parade again", YdkDocument(Deck(main = lanterns.reversed().map(::CardId))))
+            decks.saveImported("deck-other", "Quiet Harbour", YdkDocument(Deck(main = List(40) { CardId(3) })))
+        })
+        val conn = AiConnection("c-across", "anthropic", model = "scripted")
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow { emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Yes."), Usage(input = 10, output = 1))) }
+        }
+        withContext(Dispatchers.Main) {
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true, factCheck = false, connections = listOf(conn), active = conn.id), duel = it.duel.copy(aiPlays = false, aiSeat = 1, aiKnowledge = knowledge)) }
+            h.builder.load("deck-lanterns")
+        }
+        withTimeout(20_000) { while (h.builder.deckId != "deck-lanterns") delay(20) }
+        withContext(Dispatchers.Main) {
+            h.duel.start(DuelHeader("e1", 3, listOf(SeatSetup("Sam", lanterns, deckId = "deck-lanterns", deckName = "Lantern Parade"), SeatSetup("Ai", List(40) { 4 }))))
+        }
+        return h
+    }
+
+    /** Ai cued at the table, then spoken to in the same conversation from the panel: what each turn told it. */
+    private suspend fun told(knowledge: String): List<String> {
+        val h = table(knowledge)
+        withContext(Dispatchers.Main) { askAiToPlay(h) }
+        withTimeout(20_000) { while (h.ai.running) delay(20) }
+        withContext(Dispatchers.Main) { h.ai.send("How do you like your hand?") }
+        withTimeout(20_000) { while (h.ai.running) delay(20) }
+        val turns = h.ai.session!!.turns.mapNotNull { t -> t.parts.filterIsInstance<Part.Context>().singleOrNull()?.text }
+        assertEquals(2, turns.size)
+        return turns
+    }
+
+    /** What the builder shows is the person's, most often the very deck they play. */
+    @Test
+    fun aCueNamesNothingOfTheBuilders() = runBlocking {
+        for (knowledge in listOf(DuelBrief.SELF, DuelBrief.AUTO)) for (turn in told(knowledge)) {
+            assertFalse("Lantern Parade" in turn || "deck-lanterns" in turn || "Open deck" in turn, turn)
+        }
+        assertTrue("deck-lanterns" in told(DuelBrief.FULL).first(), "full knowledge reads it all")
+    }
+
+    private suspend fun NeueHolders.name(id: String): String = withContext(Dispatchers.Main) {
+        ai.host.run(Part.ToolUse("o1", "duel_opponent", JsonObject(mapOf("deck_id" to JsonPrimitive(id))))).content
+    }
+
+    /** Named rightly, the deck brings the matchup's notes and never its list; and nothing said tells that it was right. */
+    @Test
+    fun theirVeryListIsNeverRead() = runBlocking {
+        val h = table(DuelBrief.SELF)
+        val game = h.duel.game!!
+        val field = h.searchSeat.prior(game, 1, DuelBrief.SELF)
+        val right = h.name("deck-lanterns")
+        assertEquals("deck-lanterns", knownOpponent(h, 1))
+        assertEquals(field, h.searchSeat.prior(game, 1, DuelBrief.SELF))
+        h.name("deck-copy")
+        assertEquals(field, h.searchSeat.prior(game, 1, DuelBrief.SELF), "a copy of it is the same list")
+        val wrong = h.name("deck-other")
+        assertEquals(Prior.Decklist(List(40) { 3 }), h.searchSeat.prior(game, 1, DuelBrief.SELF), "any other deck is Ai's own guess")
+        assertNotEquals(right, wrong)
+        assertEquals(right.replace("Lantern Parade", "Quiet Harbour"), wrong, "said alike, right or wrong")
+        assertEquals(Prior.Decklist(lanterns), h.searchSeat.prior(game, 1, DuelBrief.FULL))
+    }
+
+    private suspend fun NeueHolders.combos(vararg more: Pair<String, String>): Part.ToolResult = withContext(Dispatchers.Main) {
+        ai.host.run(Part.ToolUse("c1", "duel_combo", JsonObject((listOf("action" to "list") + more).associate { (k, v) -> k to JsonPrimitive(v) })))
+    }
+
+    /** B450: the person's deck's combos are its plan; any other deck's id is answered as that one is, or as one that is none. */
+    @Test
+    fun itsOwnDecksCombosAlone() = runBlocking {
+        suspend fun with(knowledge: String, own: String?): NeueHolders = table(knowledge).also { h ->
+            withContext(Dispatchers.Main) {
+                h.duel.start(DuelHeader("e2", 3, listOf(SeatSetup("Sam", lanterns, deckId = "deck-lanterns"), SeatSetup("Ai", List(40) { 3 }, deckId = own))))
+                h.duel.changeCombos("deck-lanterns") { it.copy(combos = listOf(Combo("c-1", "Light the way", "deck-lanterns", listOf("Lantern"), listOf("draw"), "", 1))) }
+                h.duel.changeCombos("deck-other") { it.copy(combos = listOf(Combo("c-2", "Drop anchor", "deck-other", listOf("Anchor"), listOf("draw"), "", 1))) }
+            }
+            assertTrue("Light the way" in h.combos("deck_id" to "deck-lanterns").content, "in another conversation the person may ask of any deck")
+            withContext(Dispatchers.Main) { askAiToPlay(h) }
+            withTimeout(20_000) { while (h.ai.running) delay(20) }
+        }
+        val h = with(DuelBrief.SELF, "deck-other")
+        assertTrue("Drop anchor" in h.combos().content)
+        assertTrue("Drop anchor" in h.combos("deck_id" to "deck-other").content)
+        val others = listOf("deck-lanterns", "deck-copy", "deck-gone").map { h.combos("deck_id" to it) }
+        assertTrue(others.all { it.isError && it.content == others.first().content }, others.joinToString { it.content })
+        val unsaved = with(DuelBrief.SELF, null).combos()
+        assertTrue(unsaved.isError && "Light the way" !in unsaved.content, unsaved.content)
+        assertTrue("Light the way" in with(DuelBrief.FULL, "deck-other").combos("deck_id" to "deck-lanterns").content)
+    }
+}

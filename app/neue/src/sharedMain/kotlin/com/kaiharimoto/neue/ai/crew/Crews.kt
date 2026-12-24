@@ -151,12 +151,26 @@ class Crews(private val ai: AiState) {
      * a run of the app), never a part of this one, and is read as its own.
      */
     private fun opened(conversation: String): CrewEngine {
-        // The latest by the time in its name, as a number: a name is not ordered as text once its digits differ in count.
-        val file = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
-            .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L }
+        val file = latestLog(conversation)
         val history = file?.let { f -> runCatching { CrewLog.read(f.readText()) }.getOrNull() }.orEmpty()
         val was = CrewFold.fold(history, live = true)
         return if (file == null || history.isEmpty() || was.over) engine(conversation, null) else engine(conversation, was.profile, history, file)
+    }
+
+    /** The latest by the time in its name, as a number: a name is not ordered as text once its digits differ in count. */
+    private fun latestLog(conversation: String): File? =
+        dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+            .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L }
+
+    /**
+     * The providers of the connections [conversation]'s tasks began on, [task]'s alone when it is given: a task taken up again
+     * runs there ([resume]), whatever the panel and the routes use now. Read from its log while the crew is not open.
+     */
+    fun providersBegunOn(conversation: String, task: String? = null): List<String> {
+        val crew = synchronized(engines) { engines[conversation] }?.snapshot()
+            ?: latestLog(conversation)?.let { f -> runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() }
+        val ids = crew?.tasks.orEmpty().filter { task == null || it.id == task }.map { it.lane.substringAfter(':', "") }.toSet()
+        return ai.prefs.connections.filter { it.id in ids }.map { it.provider }.distinct()
     }
 
     /**

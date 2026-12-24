@@ -10,7 +10,7 @@ use std::thread;
 use crate::shell::Waker;
 
 /// A search goes deep: the frames of a long line of play need more than a thread is given by itself.
-const STACK: usize = 64 << 20;
+pub(crate) const STACK: usize = 64 << 20;
 
 /// What the thread was asked: whether to stop.
 #[derive(Clone, Default)]

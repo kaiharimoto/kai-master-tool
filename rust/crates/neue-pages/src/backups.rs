@@ -35,7 +35,7 @@ use crate::own_art;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{After, App, Dialog, Held, Note, Waker};
 use crate::webs::{self, Webs};
-use crate::{prep, world};
+use crate::{prep, present, world};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
 const DIR: &str = "backups";
@@ -345,6 +345,7 @@ fn settle(app: &mut App) {
     prep::keep(app);
     webs::keep_typed(app);
     world::keep(app);
+    present::holder::flushed(app);
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());

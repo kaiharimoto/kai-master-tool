@@ -218,9 +218,6 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **A phone** has the engine too, with Kotlin's words for what only the desk does. An exam there says it is not here yet. Its few
   lines in `neue-android` are not compiled: there is no Android SDK here.
 - A list of added replays that does not read is not written over, as an added one is put in it or taken out.
-- **The base's own, mended on the way**: `watch_video` is in `tools_law.rs`'s list again, since the app's helpers answer it; and the
-  wrong port "a turn of nothing read as a turn of results" names the line as R6.7e left it. That it fails its lane was not run.
-- **Left to whoever ports `641db22d0`**: `tools_pins` still fails on `AiDeckTools.kt` and `OperatorDeckLaw.kt`.
 - **Not here**: a video without captions is not heard (no voice model that listens yet), and a lesson of Fine Tuning is another
   slice's.
 

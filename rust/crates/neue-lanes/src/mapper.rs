@@ -3,10 +3,14 @@
 //! A kit is the bench's less the scripts a case withholds, built from the reference cards on both sides, so a withheld
 //! card is played as inert here as there.
 
+use neue_core::duel::mapper::map_work::Crew;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use neue_core::ai::meta::field_profile::{CardCopies, FieldProfile, Opens, StrategyProfile};
+use neue_core::ai::playbook::playbook::{Confidence, Going, Playbook};
+use neue_core::ai::playbook::playbook_edits;
 use neue_core::duel::ai::brief;
 use neue_core::duel::effects::fx_engine::FxMove;
 use neue_core::duel::effects::fx_fold;
@@ -32,12 +36,14 @@ use neue_core::duel::mapper::compare::version_compare::{
 use neue_core::duel::mapper::elite_archive::{self, EliteArchive, EliteAxis};
 use neue_core::duel::mapper::map_deal::MapDeal;
 use neue_core::duel::mapper::map_line::{MapLine, MapStep};
+use neue_core::duel::mapper::map_replay::{self, Replay};
 use neue_core::duel::mapper::map_search::{self, MapSearch};
 use neue_core::duel::mapper::map_work::{MapEnd, MapPlan};
 use neue_core::duel::mapper::mapper::{self, MapperRun, MapperSetup, RunPart};
 use neue_core::duel::mapper::mapper_lines;
 use neue_core::duel::mapper::mapper_report;
 use neue_core::duel::mapper::mapper_view::{self, Density, Moment, Order};
+use neue_core::duel::mapper::mapper_words;
 use neue_core::duel::mapper::puzzle::board_goal::{self, BoardGoal};
 use neue_core::duel::mapper::puzzle::map_puzzle::{self, MapPuzzle};
 use neue_core::duel::mapper::puzzle::puzzle_solve;
@@ -50,7 +56,9 @@ use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::turn_search::TurnStep;
 use neue_core::duel::search::turn_value::{self, TurnValue};
+use neue_core::model::card::CardId;
 use neue_core::shootout::bench::shootout_results;
+use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, near};
 use serde_json::{Value, json};
 
@@ -934,6 +942,57 @@ fn result_el(r: &StressResult, set: &str) -> Value {
     })
 }
 
+// ---- mapper-replay --------------------------------------------------------------------------------------------
+
+/// `mapper-replay`: kept lines made again on a deck, and a library whose deck changed.
+pub fn mapper_replay(input: &Value) -> Value {
+    packed(match text(input, "op") {
+        "replay" => replay_case(input),
+        "again" => again_case(input),
+        op => panic!("no such op {op}"),
+    })
+}
+
+fn replay_el(r: &Replay) -> Value {
+    json!({
+        "problem": r.problem,
+        "key": r.key(),
+        "log": r.game.as_ref().map(|g| {
+            hex_text(&DuelCodec::encode(&g.record("", None, None, 0)).expect("a record"))
+        }),
+        "table": r.table.as_ref().map(|t| key_text(TableKey::new(t, true).key())),
+        "set": r.table.as_ref().map(|t| {
+            let mut set: Vec<i32> = t.fx.set_cards.iter().copied().collect();
+            set.sort_unstable();
+            set
+        }),
+    })
+}
+
+fn mains_of(input: &Value) -> Vec<Vec<i32>> {
+    field(input, "mains").as_array().expect("mains").iter().map(ints_of).collect()
+}
+
+fn replay_case(input: &Value) -> Value {
+    let kit = kit_of(&ints(input, "withheld"));
+    let (mains, extra) = (mains_of(input), ints(input, "extra"));
+    let lines: Vec<MapLine> = field(input, "lines").as_array().expect("lines").iter().map(line_of).collect();
+    let on = |main: &[i32], lines: &[MapLine]| {
+        lines.iter().map(|l| replay_el(&map_replay::of(l, main, &extra, &kit))).collect::<Vec<_>>()
+    };
+    json!({ "whole": on(&mains[0], &lines), "less": on(&mains[1], &lines[..2]) })
+}
+
+fn again_case(input: &Value) -> Value {
+    let kit = kit_of(&ints(input, "withheld"));
+    let (mains, extra) = (mains_of(input), ints(input, "extra"));
+    let lib = library_of(field(input, "library"));
+    json!({
+        "same": library_el(&lib.revalidated(&mains[0], &extra, &kit)),
+        "changed": library_el(&lib.revalidated(&mains[1], &extra, &kit)),
+    })
+}
+
 /// `mapper-stress`: the suite, stress tests, a board's lines answered at their worst point, and a run.
 pub fn mapper_stress(input: &Value) -> Value {
     packed(match text(input, "op") {
@@ -1024,8 +1083,31 @@ fn suite_case(input: &Value) -> Value {
     s = s.remove("nothing");
     log.push(show(&s));
     let keys = strs_of(field(input, "keys"));
+    let copies = strs_of(field(input, "field"));
+    let copies = copies.iter().filter_map(|c| c.split_once(':')).map(|(card, share)| CardCopies {
+        card: CardId(card.parse().expect("a card")),
+        share: double(&json!(share)),
+        mean: 2.0,
+    });
+    let strategy = StrategyProfile {
+        name: "Example".to_string(),
+        share: 100,
+        lists: 4,
+        hand_traps: copies.collect(),
+        negates: Vec::new(),
+        opens: Opens::default(),
+        side: Vec::new(),
+    };
+    let profile = FieldProfile { strategies: vec![strategy], field: Opens::default() };
+    let proposed = [(5, 0), (2, 0), (1, 0), (5, veil)].map(|(top, but)| {
+        let known = |id: CardId| id.0 != 900_000_999 && id.0 != but;
+        let sets = stress_suite::from_field(&profile, &known, top, 7);
+        let at: Vec<i64> = stress_suite::from_field(&profile, &|_| true, top, 7).iter().map(|s| s.at).collect();
+        format!("{}@{at:?}", show(&StressSuite { sets, ..StressSuite::default() }))
+    });
     json!({
         "log": log,
+        "proposed": proposed,
         "byKey": keys.iter().map(|k| s.by_key(k).map_or("-".to_string(), StressSet::key)).collect::<Vec<_>>(),
         "cardsOf": keys.iter().map(|k| join(&stress_suite::cards_of(k), ",")).collect::<Vec<_>>(),
         "words": keys.iter().map(|k| stress_suite::words(k, &name_of)).collect::<Vec<_>>(),
@@ -1441,7 +1523,9 @@ fn hold_of(kit: &GoldfishKit, against: Option<&Value>) -> Option<FieldHold> {
         .collect();
     sets.push(StressSet::new(vec![fx_ref::ECHO, 900_000_047]));
     let veil = 900_000_052;
-    FieldHold::of(&StressSuite { sets }, &|c| kit.book.has(c), &move |c| if c == veil { Some(2.0) } else { None })
+    FieldHold::of(&StressSuite { sets, ..StressSuite::default() }, &|c| kit.book.has(c), &move |c| {
+        if c == veil { Some(2.0) } else { None }
+    })
 }
 
 fn never() -> Rc<dyn Fn() -> bool> {
@@ -1528,6 +1612,7 @@ fn ablation_case(input: &Value) -> Value {
         hands: int(input, "hands"),
         budget: int(input, "budget"),
         stop: never(),
+        crew: Crew::default(),
     };
     let mut cache = MapCache::default();
     let rows: Vec<ablation::Row> = if flag(input, "engine") {
@@ -1572,6 +1657,7 @@ fn ratio_case(input: &Value) -> Value {
         hands: int(input, "hands"),
         budget: int(input, "budget"),
         stop: counted_stop(input),
+        crew: Crew::default(),
     };
     let result = ratio_search::run(&deck, &swaps, &ask_of(text(input, "ask")), &kit, &mut MapCache::default(), &set);
     json!({
@@ -1826,7 +1912,7 @@ fn run_of(v: &Value) -> MapperRun {
                 cards: ints(p, "cards"),
                 fodder: Vec::new(),
                 hands: int(p, "hands"),
-                ends: ints(p, "ends").iter().map(|e| usize::try_from(*e).expect("an index")).collect(),
+                ends: ints(p, "ends"),
                 complete: flag(p, "complete"),
                 moves: int(p, "moves"),
             })
@@ -1912,8 +1998,7 @@ fn moment_case() -> Value {
         .iter()
         .flat_map(|n| [true, false].map(|p| density_name(mapper_view::auto_density(*n, p))))
         .collect();
-    let orders: Vec<String> =
-        [Order::Asked, Order::Often, Order::Shortest].iter().map(|o| format!("{}:{}", o.words(), o.help())).collect();
+    let orders: Vec<String> = Order::ENTRIES.iter().map(|o| format!("{}:{}", o.words(), o.help())).collect();
     let heads = [
         "interruptions".to_string(),
         "negates".to_string(),
@@ -1962,6 +2047,10 @@ fn moment_case() -> Value {
         "autoOverview": mapper_view::AUTO_OVERVIEW,
         "orders": orders,
         "labels": labels,
+        "shorts": heads
+            .iter()
+            .map(|h| format!("{}|{}", mapper_words::short(h, None), mapper_words::short(h, Some(&name_of))))
+            .collect::<Vec<_>>(),
         "pct": pct,
         "asks": asks,
         "askOf": tried.iter().map(|t| mapper_view::ask_of(t).map_or("-".to_string(), |p| p.id)).collect::<Vec<_>>(),
@@ -2060,14 +2149,24 @@ fn view_case(input: &Value) -> Value {
                 mapper_lines::draft(e, l, &name_of).map_or("-".to_string(), |d| {
                     format!(
                         "{}|{}|{}|{}|{}|{}|{}|{}",
-                        d.title,
-                        d.body,
-                        kotlin_list(&d.needs),
-                        d.steps.iter().map(|(c, a)| format!("{c}>{a}")).collect::<Vec<_>>().join(";"),
-                        d.end_board,
-                        d.going,
-                        d.sources.iter().map(|(r, n)| format!("{r}>{n}")).collect::<Vec<_>>().join(";"),
-                        d.confidence
+                        said(d.title),
+                        said(d.body),
+                        kotlin_list(&d.needs.unwrap_or_default()),
+                        d.steps
+                            .iter()
+                            .flatten()
+                            .map(|s| format!("{}>{}", s.card, s.action))
+                            .collect::<Vec<_>>()
+                            .join(";"),
+                        said(d.end_board),
+                        if d.going == Some(Going::First) { "FIRST" } else { "SECOND" },
+                        d.sources
+                            .iter()
+                            .flatten()
+                            .map(|s| format!("{}>{}", s.ref_, s.note))
+                            .collect::<Vec<_>>()
+                            .join(";"),
+                        if d.confidence == Some(Confidence::Verified) { "VERIFIED" } else { "-" }
                     )
                 })
             })
@@ -2084,12 +2183,33 @@ fn view_case(input: &Value) -> Value {
         )).collect::<Vec<_>>(),
         "pct": lib.boards.iter().map(|e| share_of(e).map_or_else(|| mapper_view::often(None).to_string(), |s| format!("{}|{}", mapper_view::pct(s), mapper_view::often(Some(s))))).collect::<Vec<_>>(),
         "lines": lines,
+        "proofs": proofs(&lib),
         "refs": lib.boards.iter().map(|b| mapper_lines::reference(&b.key, b.run % 2 == 0)).collect::<Vec<_>>(),
         "runWords": mapper_report::run(&run),
         "starters": starters,
         "manyStarters": many,
         "tied": tied_words,
     })
+}
+
+fn said(words: Option<String>) -> String {
+    words.unwrap_or_else(|| "null".to_string())
+}
+
+/// The proof each line that can be taught carries, of the entry as the playbook keeps it.
+fn proofs(lib: &BoardLibrary) -> Vec<String> {
+    let lines = lib.boards.iter().flat_map(|e| e.lines.iter().map(move |l| (e, l)));
+    let proof = |(e, l): (&BoardEntry, &MapLine)| {
+        let book = Playbook::new("example");
+        let kept = playbook_edits::add(&book, &[mapper_lines::draft(e, l, &name_of)?], 5, true).book;
+        let c = mapper_lines::check(kept.entries.first()?, l, "scripts", 7, "print");
+        let (seed, first) = (c.seed.expect("a seed"), c.first.expect("a side"));
+        Some(format!(
+            "{}|{}|{seed}|{}|{}|{}|{}|{first}|{:?}",
+            c.tool, c.at, c.note, c.entry, c.deck, c.library, c.cards
+        ))
+    };
+    lines.filter_map(proof).collect()
 }
 
 fn report_case(input: &Value) -> Value {

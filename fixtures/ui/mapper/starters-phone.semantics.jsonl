@@ -1,0 +1,87 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{"Shape":"RectangleShape"}}
+{"id":532,"parent":3,"owner":0,"bounds":[42.0,11.0,1059.0,137.0],"props":{"Shape":"RectangleShape"}}
+{"id":534,"parent":532,"owner":0,"bounds":[42.0,53.0,80.0,95.0],"props":{"Text":"[10]"}}
+{"id":535,"parent":532,"owner":0,"bounds":[101.0,37.0,287.0,111.0],"props":{"Text":"[Mapper]"}}
+{"id":538,"parent":532,"owner":0,"bounds":[903.0,11.0,1059.0,137.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":540,"parent":538,"owner":0,"bounds":[924.0,48.0,1013.0,101.0],"props":{"Text":"[More]"}}
+{"id":541,"parent":538,"owner":0,"bounds":[1013.0,48.0,1038.0,101.0],"props":{}}
+{"id":544,"parent":3,"owner":0,"bounds":[0.0,148.0,1080.0,2253.0],"props":{}}
+{"id":1102,"parent":544,"owner":0,"bounds":[42.0,180.0,827.0,233.0],"props":{"Text":"[deck · Going first · 71 boards · 60 hands counted]"}}
+{"id":1107,"parent":544,"owner":0,"bounds":[42.0,254.0,204.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1108,"parent":1107,"owner":0,"bounds":[63.0,291.0,183.0,344.0],"props":{"Text":"[Library]"}}
+{"id":1109,"parent":544,"owner":0,"bounds":[204.0,254.0,384.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":1110,"parent":1109,"owner":0,"bounds":[225.0,291.0,363.0,344.0],"props":{"Text":"[Starters]"}}
+{"id":1111,"parent":544,"owner":0,"bounds":[384.0,254.0,534.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1112,"parent":1111,"owner":0,"bounds":[405.0,291.0,513.0,344.0],"props":{"Text":"[Stress]"}}
+{"id":1113,"parent":544,"owner":0,"bounds":[534.0,254.0,706.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1114,"parent":1113,"owner":0,"bounds":[555.0,291.0,685.0,344.0],"props":{"Text":"[Puzzles]"}}
+{"id":1115,"parent":544,"owner":0,"bounds":[706.0,254.0,887.0,380.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1116,"parent":1115,"owner":0,"bounds":[727.0,291.0,866.0,344.0],"props":{"Text":"[Training]"}}
+{"id":1119,"parent":544,"owner":0,"bounds":[42.0,401.0,263.0,527.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":1120,"parent":1119,"owner":0,"bounds":[63.0,438.0,242.0,491.0],"props":{"Text":"[Going first]"}}
+{"id":1121,"parent":544,"owner":0,"bounds":[263.0,401.0,542.0,527.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":1122,"parent":1121,"owner":0,"bounds":[284.0,438.0,521.0,491.0],"props":{"Text":"[Going second]"}}
+{"id":1252,"parent":544,"owner":0,"bounds":[42.0,617.0,770.0,670.0],"props":{"Text":"[Counted from 60 hands dealt with seed 1]"}}
+{"id":1253,"parent":544,"owner":0,"bounds":[796.0,580.0,1038.0,706.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1255,"parent":1253,"owner":0,"bounds":[817.0,617.0,992.0,670.0],"props":{"Text":"[Map again]"}}
+{"id":1256,"parent":1253,"owner":0,"bounds":[992.0,617.0,1017.0,670.0],"props":{}}
+{"id":1261,"parent":544,"owner":0,"bounds":[42.0,785.0,1038.0,838.0],"props":{"Text":"[9 starters, 3,858 engine moves]"}}
+{"id":1264,"parent":544,"owner":0,"bounds":[42.0,922.0,1038.0,1134.0],"props":{"Text":"[Opening a mapped starter that reaches at least 1 interruption: 50.7 % going first, 57.7 % going second — counted exactly over every hand. Singles and pairs only, so at least this.]"}}
+{"id":1266,"parent":544,"owner":0,"bounds":[42.0,1150.0,652.0,1415.0],"props":{"Text":"[Without it: each engine card's copies cut one at a time for a blank, the same hands dealt, and the hands that lose at least 1 interruption counted.]"}}
+{"id":1267,"parent":544,"owner":0,"bounds":[678.0,1220.0,1038.0,1346.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1269,"parent":1267,"owner":0,"bounds":[699.0,1257.0,1017.0,1310.0],"props":{"Text":"[Measure each card]"}}
+{"id":1271,"parent":544,"owner":0,"bounds":[0.0,1473.0,1080.0,2253.0],"props":{"CollectionInfo":"CollectionInfo(rowCount=9, columnCount=1)","IndexForKey":"androidx.compose.foundation.lazy.layout.LazyLayoutSemanticsModifierNode$$Lambda/0x00007f2398504fe0@124f395b","IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@e583201","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)"}}
+{"id":1273,"parent":1271,"owner":0,"bounds":[0.0,1473.0,1080.0,1674.0],"props":{}}
+{"id":1275,"parent":1273,"owner":0,"bounds":[42.0,1516.0,121.0,1631.0],"props":{"Shape":"RectangleShape"}}
+{"id":1331,"parent":1275,"owner":0,"bounds":[42.0,1516.0,121.0,1631.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":1280,"parent":1273,"owner":0,"bounds":[142.0,1516.0,221.0,1631.0],"props":{"Shape":"RectangleShape"}}
+{"id":1332,"parent":1280,"owner":0,"bounds":[142.0,1516.0,221.0,1631.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
+{"id":1285,"parent":1273,"owner":0,"bounds":[242.0,1494.0,870.0,1547.0],"props":{"Text":"[Made-up Lantern + Made-up Pergola]"}}
+{"id":1286,"parent":1273,"owner":0,"bounds":[242.0,1547.0,1038.0,1600.0],"props":{"Text":"[Best: 2 interruptions (1 negate, 1 removal), 1 body, 1 set, 0 kept in hand]"}}
+{"id":1287,"parent":1273,"owner":0,"bounds":[242.0,1600.0,937.0,1653.0],"props":{"Text":"[Opened 6.8 % · 16 boards · 8 only together]"}}
+{"id":1289,"parent":1271,"owner":0,"bounds":[0.0,1674.0,1080.0,1875.0],"props":{}}
+{"id":1291,"parent":1289,"owner":0,"bounds":[42.0,1717.0,121.0,1832.0],"props":{"Shape":"RectangleShape"}}
+{"id":1333,"parent":1291,"owner":0,"bounds":[42.0,1717.0,121.0,1832.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":1296,"parent":1289,"owner":0,"bounds":[142.0,1717.0,221.0,1832.0],"props":{"Shape":"RectangleShape"}}
+{"id":1334,"parent":1296,"owner":0,"bounds":[142.0,1717.0,221.0,1832.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
+{"id":1301,"parent":1289,"owner":0,"bounds":[242.0,1695.0,837.0,1748.0],"props":{"Text":"[Made-up Heron + Made-up Pergola]"}}
+{"id":1302,"parent":1289,"owner":0,"bounds":[242.0,1748.0,1038.0,1801.0],"props":{"Text":"[Best: 2 interruptions (1 negate, 1 removal), 1 body, 1 set, 0 kept in hand]"}}
+{"id":1303,"parent":1289,"owner":0,"bounds":[242.0,1801.0,937.0,1854.0],"props":{"Text":"[Opened 6.8 % · 11 boards · 8 only together]"}}
+{"id":1305,"parent":1271,"owner":0,"bounds":[0.0,1875.0,1080.0,2076.0],"props":{}}
+{"id":1307,"parent":1305,"owner":0,"bounds":[42.0,1918.0,121.0,2033.0],"props":{"Shape":"RectangleShape"}}
+{"id":1335,"parent":1307,"owner":0,"bounds":[42.0,1918.0,121.0,2033.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":1312,"parent":1305,"owner":0,"bounds":[142.0,1918.0,221.0,2033.0],"props":{"Shape":"RectangleShape"}}
+{"id":1336,"parent":1312,"owner":0,"bounds":[142.0,1918.0,221.0,2033.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":1317,"parent":1305,"owner":0,"bounds":[242.0,1896.0,840.0,1949.0],"props":{"Text":"[Made-up Lantern + Made-up Heron]"}}
+{"id":1318,"parent":1305,"owner":0,"bounds":[242.0,1949.0,993.0,2002.0],"props":{"Text":"[Best: 0 interruptions, 0 bodies, 1 kept in hand]"}}
+{"id":1319,"parent":1305,"owner":0,"bounds":[242.0,2002.0,663.0,2055.0],"props":{"Text":"[Opened 9.8 % · 10 boards]"}}
+{"id":1321,"parent":1271,"owner":0,"bounds":[0.0,2076.0,1080.0,2253.0],"props":{}}
+{"id":1323,"parent":1321,"owner":0,"bounds":[42.0,2119.0,121.0,2234.0],"props":{"Shape":"RectangleShape"}}
+{"id":1337,"parent":1323,"owner":0,"bounds":[42.0,2119.0,121.0,2234.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":1328,"parent":1321,"owner":0,"bounds":[142.0,2097.0,437.0,2150.0],"props":{"Text":"[Made-up Lantern]"}}
+{"id":1329,"parent":1321,"owner":0,"bounds":[142.0,2150.0,1038.0,2203.0],"props":{"Text":"[Best: 2 interruptions (1 negate, 1 removal), 1 body, 1 set, 0 kept in hand]"}}
+{"id":1330,"parent":1321,"owner":0,"bounds":[142.0,2203.0,563.0,2253.0],"props":{"Text":"[Opened 33.8 % · 8 boards]"}}
+{"id":550,"parent":3,"owner":0,"bounds":[21.0,2253.0,1059.0,2400.0],"props":{"Shape":"RectangleShape"}}
+{"id":551,"parent":550,"owner":0,"bounds":[21.0,2253.0,170.0,2400.0],"props":{"ContentDescription":"[Builder]","Focused":"false"}}
+{"id":552,"parent":551,"owner":0,"bounds":[77.0,2285.0,115.0,2327.0],"props":{"Text":"[01]"}}
+{"id":553,"parent":551,"owner":0,"bounds":[44.0,2327.0,148.0,2369.0],"props":{"Text":"[Builder]"}}
+{"id":554,"parent":550,"owner":0,"bounds":[170.0,2253.0,305.0,2400.0],"props":{"ContentDescription":"[Decks]","Focused":"false"}}
+{"id":555,"parent":554,"owner":0,"bounds":[219.0,2285.0,257.0,2327.0],"props":{"Text":"[02]"}}
+{"id":556,"parent":554,"owner":0,"bounds":[192.0,2327.0,283.0,2369.0],"props":{"Text":"[Decks]"}}
+{"id":557,"parent":550,"owner":0,"bounds":[305.0,2253.0,442.0,2400.0],"props":{"ContentDescription":"[Siding]","Focused":"false"}}
+{"id":558,"parent":557,"owner":0,"bounds":[355.0,2285.0,393.0,2327.0],"props":{"Text":"[03]"}}
+{"id":559,"parent":557,"owner":0,"bounds":[327.0,2327.0,420.0,2369.0],"props":{"Text":"[Siding]"}}
+{"id":560,"parent":550,"owner":0,"bounds":[442.0,2253.0,593.0,2400.0],"props":{"ContentDescription":"[Format]","Focused":"false"}}
+{"id":561,"parent":560,"owner":0,"bounds":[499.0,2285.0,537.0,2327.0],"props":{"Text":"[04]"}}
+{"id":562,"parent":560,"owner":0,"bounds":[464.0,2327.0,571.0,2369.0],"props":{"Text":"[Format]"}}
+{"id":563,"parent":550,"owner":0,"bounds":[593.0,2253.0,707.0,2400.0],"props":{"ContentDescription":"[Prep]","Focused":"false"}}
+{"id":564,"parent":563,"owner":0,"bounds":[631.0,2285.0,669.0,2327.0],"props":{"Text":"[05]"}}
+{"id":565,"parent":563,"owner":0,"bounds":[615.0,2327.0,685.0,2369.0],"props":{"Text":"[Prep]"}}
+{"id":566,"parent":550,"owner":0,"bounds":[707.0,2253.0,890.0,2400.0],"props":{"ContentDescription":"[Shootout]","Focused":"false"}}
+{"id":567,"parent":566,"owner":0,"bounds":[780.0,2285.0,818.0,2327.0],"props":{"Text":"[09]"}}
+{"id":568,"parent":566,"owner":0,"bounds":[730.0,2327.0,868.0,2369.0],"props":{"Text":"[Shootout]"}}
+{"id":569,"parent":550,"owner":0,"bounds":[890.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]","Focused":"false"}}
+{"id":571,"parent":569,"owner":0,"bounds":[913.0,2327.0,1037.0,2369.0],"props":{"Text":"[Settings]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}

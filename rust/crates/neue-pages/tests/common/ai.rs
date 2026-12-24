@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
@@ -11,6 +12,8 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::eval::eval_sets;
 use neue_core::ai::providers::setup_steps::SetupStep;
+use neue_core::ai::remote::remote_feed;
+use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::{json, kotlinx};
@@ -21,6 +24,7 @@ use neue_pages::ai::seminar::{self, list as seminars};
 use neue_pages::ai::swarm::{journal, start as campaign};
 use neue_pages::ai::{AiState, Standing, demo, hands, lab};
 use neue_pages::builder::Form;
+use neue_pages::remote::{self, Letters, Live, Phone};
 use neue_pages::shell::{App, Held};
 use serde_json::Value;
 
@@ -236,6 +240,46 @@ fn study(talk: &Value, app: &mut App) {
     }
 }
 
+/// A phone whose line to its desk is open, and which signs and sends nothing: what it shows is the talk's (`StudioTalk.paired`).
+struct Paired(Live);
+
+fn live(desk: &Value) -> Live {
+    Live {
+        connected: word(desk, "connected").as_deref() != Some("false"),
+        busy: false,
+        note: word(desk, "note"),
+        feed: desk.get("feed").map(|feed| remote_feed::decode(&feed.to_string()).expect("a feed")),
+    }
+}
+
+impl Phone for Paired {
+    fn called(&self, _: &str) {}
+    fn desk(&self) -> Option<(String, i64)> {
+        Some(("192.168.1.20".into(), 0))
+    }
+    fn refusal(&self) -> Option<String> {
+        None
+    }
+    fn scan(&self, _: bool) {}
+    fn pair(&self, _: &str, _: &str, _: i64) -> Result<(), String> {
+        Err("It is paired.".into())
+    }
+    fn unpair(&self) {}
+    fn live(&self) -> Live {
+        self.0.clone()
+    }
+    fn watched(&self) {}
+    fn closed(&self) {}
+    fn connect(&self) {}
+    fn send(&self, _: &RemoteMessage, _: i64, _: &str) {}
+    fn send_by_sync(&self, _: &RemoteMessage, _: i64, _: &str) -> bool {
+        false
+    }
+    fn letters(&self) -> Letters {
+        Letters::default()
+    }
+}
+
 /// Time for what is read on a thread of its own.
 fn read_away() {
     std::thread::sleep(std::time::Duration::from_millis(150));
@@ -318,6 +362,10 @@ fn opens(talk: &Value, app: &mut App) {
             hands::open_context(app);
         }
         Some("quick") => hands::open_settings(app),
+        Some("desk") => {
+            remote::phone_by(app, Arc::new(Paired(live(&talk["desk"]))));
+            remote::open_desk(app);
+        }
         _ => {}
     }
     if word(talk, "open").as_deref() == Some("history") {

@@ -72,6 +72,25 @@ impl Door {
         let door = RemoteDoor::new(standing.clone(), files, Arc::new(Here { secrets, log, addresses }));
         Self { standing, door }
     }
+
+    /// The port on this computer alone where a phone comes in that the Lounge's door carried; none while the door is shut, or
+    /// the person lets nobody come that way.
+    pub fn end(&self) -> Option<u16> {
+        self.door.door_end()
+    }
+
+    /// The door of an app at `root` with no crews, for a test.
+    #[cfg(test)]
+    pub(crate) fn alone(
+        root: neue_profile::DataRoot,
+        secrets: Secrets,
+        addresses: fn() -> Vec<(String, IpAddr)>,
+    ) -> Self {
+        let files = Arc::new(AiFiles::new(root));
+        let none = Box::new(neue_ai::remote::standing::NoneRuns);
+        let standing = Standing::new(files.clone(), none, Box::new(|_| {}), now);
+        Self::on((files, standing), secrets, |_| {}, addresses)
+    }
 }
 
 impl Desk for Door {
@@ -143,7 +162,6 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use neue_ai::remote::Files;
-    use neue_ai::remote::standing::NoneRuns;
     use neue_core::ai::remote::remote_feed::RemoteFeed;
     use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
     use neue_core::ai::remote::remote_pairing;
@@ -156,9 +174,7 @@ mod tests {
     fn a_door(folder: &Scratch) -> Door {
         let here = || vec![("Made-up".to_string(), IpAddr::V4(Ipv4Addr::LOCALHOST))];
         // A desk whose crews do not run: a phone that would start one is told so.
-        let files = Arc::new(AiFiles::new(folder.root().clone()));
-        let standing = Standing::new(files.clone(), Box::new(NoneRuns), Box::new(|_| {}), now);
-        Door::on((files, standing), Secrets::new(folder.root().clone(), None), |_| {}, here)
+        Door::alone(folder.root().clone(), Secrets::new(folder.root().clone(), None), here)
     }
 
     fn on() -> Now {

@@ -243,6 +243,9 @@ fn a_way_back_refused_in_the_middle_is_undone() {
     drop(db);
     put(dir.path(), "ai/decks/f0.md", b"since");
     fs::remove_file(dir.path().join("ai/decks/f1.md")).expect("removed");
+    // What was agreed with a place since is taken out before the library goes in, and has to come back too.
+    put(dir.path(), "sync/state.json", b"{}");
+    put(dir.path(), "sync/place.txt", b"folder:made-up");
     // A folder where SQLite's third file goes cannot be removed as a file.
     put(dir.path(), &format!("{}-shm/inside", check::DATABASE), b"in the way");
     let own = |all: BTreeMap<PathBuf, Vec<u8>>| {
@@ -330,4 +333,68 @@ fn an_empty_place_opens_as_new_and_the_data_that_comes_back_is_kept_whole() {
     fs::rename(&own, &under).expect("covered");
     fs::rename(&away, &own).expect("back");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.files == 2));
+}
+
+/// The same, and the app was used in between: it made an empty library in the place, was opened on it again, and wrote down its own
+/// version. The one that comes back is Kotlin's still, and is kept under the version that made it.
+#[test]
+fn a_database_that_comes_back_after_the_app_made_an_empty_one_is_kept_too() {
+    for (last, place) in [("1.3.3", "backups/before-1.3.3"), ("", "backups/before-earlier")] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = home(dir.path(), last, 2);
+        let elsewhere = tempfile::tempdir().expect("a folder");
+        let (db, away) = (dir.path().join(check::DATABASE), elsewhere.path().join("away"));
+        fs::rename(&db, &away).expect("away");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Gone)), "{last}");
+        used(&root, "2.0.0");
+        for version in ["2.0.0", "2.0.0", "2.0.1"] {
+            // The window, after the start: it makes the library and writes its version down.
+            drop(neue_store::open(&root).expect("an empty library"));
+            let again = start::begin(&root, version);
+            assert!(matches!(again, Ok(Began::AsEver)), "{last}: an empty library is nothing to keep: {again:?}");
+            used(&root, version);
+        }
+        fs::rename(&away, &db).expect("back");
+        let began = start::begin(&root, "2.0.1");
+        assert!(matches!(&began, Ok(Began::Kept(kept)) if kept.place == place), "{last}: {began:?}");
+        assert_eq!(names(dir.path()), ["First"]);
+        used(&root, "2.0.1");
+        assert!(matches!(start::begin(&root, "2.0.1"), Ok(Began::AsEver)), "{last}: once");
+    }
+}
+
+/// The drive went in the middle of a write: the library stands all the same, and what the write had done is undone as it is opened.
+/// One that is not whole, or not there, does not stand.
+#[test]
+fn a_library_a_write_was_cut_off_in_stands_and_is_opened_as_it_was() {
+    let (there, back) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = home(there.path(), "1.3.3", 0);
+    let print = neue_store::print(&root).expect("there");
+    let library = Connection::open(there.path().join(check::DATABASE)).unwrap();
+    // More than its memory holds, so that a part is in the file already.
+    library
+        .execute_batch(
+            "PRAGMA cache_size = 5; BEGIN; UPDATE deckEntity SET name = 'Half'; CREATE TABLE half (a);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+             INSERT INTO half SELECT zeroblob(9000) FROM n;",
+        )
+        .unwrap();
+    let to = DataRoot::open_taken_at(back.path()).unwrap();
+    assert!(!neue_store::stands(&to) && neue_store::again(&to).is_none());
+    assert_eq!(fs::read_dir(back.path()).unwrap().count(), 0, "nothing is made there");
+    for name in [check::DATABASE.to_string(), format!("{}-journal", check::DATABASE)] {
+        fs::copy(there.path().join(&name), back.path().join(&name)).expect("cut off");
+    }
+    assert!(neue_store::stands(&to));
+    assert_ne!(neue_store::print(&to), Some(print), "a part of it is in the file");
+    let library = neue_store::again(&to).expect("opened");
+    assert_eq!(decks::all(&library).unwrap()[0].entry.name, "First");
+    assert_eq!(neue_store::print(&to), Some(print));
+    drop(library);
+    let file = back.path().join(check::DATABASE);
+    let whole = fs::read(&file).unwrap();
+    for part in [0, 50, whole.len() / 2, whole.len() - 1] {
+        fs::write(&file, &whole[..part]).unwrap();
+        assert!(!neue_store::stands(&to), "{part} bytes of it are down");
+    }
 }

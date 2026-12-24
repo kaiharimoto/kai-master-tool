@@ -200,9 +200,6 @@ impl Engine {
         let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
         if started == "ok" {
             self.play((&video, &stands), &shots, listen, &mut played)?;
-            if played.left && played.reached <= 0.0 {
-                return Err(MOVED.into());
-            }
             if !played.left && (!listen || partial) {
                 let again = self.captions();
                 if self.watches(&stands)? {
