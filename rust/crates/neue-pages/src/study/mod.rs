@@ -133,6 +133,9 @@ pub fn shut(app: &mut App) {
 
 /// The window's tick. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let any = app.held::<Studies>().is_some() && app.with(|studies: &mut Studies, app| studies.hear(app));
     shelf::hear(app) | any
 }

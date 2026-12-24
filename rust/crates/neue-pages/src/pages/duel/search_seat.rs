@@ -653,6 +653,9 @@ impl Duels {
 
     /// What the search has told since it was last asked. Whether anything drawn changed.
     pub(super) fn hear_the_search(&mut self, app: &App) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.search.cue.as_ref().and_then(|c| c.work.next()) {
             heard = true;

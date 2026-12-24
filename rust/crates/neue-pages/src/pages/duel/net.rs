@@ -120,6 +120,9 @@ pub struct Net {
     pub force_next: bool,
     /// The other player's device was there, and is not now.
     pub gone: bool,
+    /// Whether a look through the host's own Deck is kept true in the log (`look`). Off until it has been read by a second pair
+    /// of eyes: its tests alone turn it on.
+    pub says_looks: bool,
     network: Option<Network>,
     /// Numbers nobody can tell beforehand, which a duel and its code are made from.
     pub chance: fn() -> u64,
@@ -172,6 +175,7 @@ impl Default for Net {
             asked: None,
             force_next: false,
             gone: false,
+            says_looks: false,
             network: None,
             chance,
             tells,
@@ -634,7 +638,8 @@ impl Duels {
 
     /// Whether the host has their own Deck laid open at the table a guest sits at, whose screen shows only its backs.
     pub(super) fn looking(&self) -> bool {
-        self.strip == Some((look::HOST, PileKind::Deck))
+        self.net.says_looks
+            && self.strip == Some((look::HOST, PileKind::Deck))
             && self.replay.is_none()
             && self.game.as_ref().is_some_and(|g| self.sits_in(g))
     }

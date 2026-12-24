@@ -81,6 +81,14 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
+  - *On the base with the crews, Sleep and Heavy Swarm* (`fe032db40`): today's app judges a page and a press as this one does, and
+    both run one press script. A player that writes its place in the address is watched to its end, `here` and a turn that is not
+    answered are asked once more, and the study's page is brought in front of a tab that opened late before a picture. The tests
+    for the mistakes the review planted are in `study.rs`, `seminars.rs`, `neue-ai/tests/scores.rs`, `lounge_guest.rs` and
+    `lounge_desk.rs`.
+    `StudyFixtureTest`'s made-up browser was changed to the new `WebSurface` and **not compiled here** (no Android SDK).
+- **The guest's page is small again** (`docs/rust/LOUNGE-PAGE.md`, *What is not in it*): the join with the crews had made it 11.9 MB
+  as sent. A new page or a dialog asks nothing of anyone; only what the shell itself reaches at every input needs a line.
 - **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,
   `lounge-rules` and `duel-wire` here and with `ulp.sh`, the five pictures of the Lounge, and `tools/lounge/walk-rust.sh`. Every lane
   answers as Kotlin does. The other crates' tests pass but for `webs_shots`, which was stopped after eight minutes: in a build

@@ -472,6 +472,9 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let ruled = rules::follow(self);
         let read = field::follow(self);
@@ -511,6 +514,9 @@ impl App {
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
     /// take, else the card's that is read; a deck's file is the builder's next deck.
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.dropping = false;
         if own_art::is_picture(bytes) {
             // Ai's panel takes it where it stands open: its head says so while one is carried over the window.

@@ -147,6 +147,9 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>) {
 
 /// What the person did since the last look, stamped, while a seminar records. Asked after every input.
 pub(crate) fn follow(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.held::<Seminars>().is_some_and(Seminars::recording) && !app.previewing() {
         app.with(|s: &mut Seminars, app| s.looks(app));
     }
@@ -154,6 +157,9 @@ pub(crate) fn follow(app: &mut App) {
 
 /// What came of the threads. Whether anything drawn changed.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.held::<Seminars>().is_some_and(Seminars::busy) && app.with(|s: &mut Seminars, app| s.hears(app))
 }
 

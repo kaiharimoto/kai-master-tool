@@ -154,6 +154,9 @@ impl Duels {
 
     /// What the search has told since it was last asked. Whether it told anything.
     pub(super) fn hear_the_solver(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.solver.work.as_ref().and_then(Work::next) {
             heard = true;
@@ -193,6 +196,9 @@ impl Duels {
 
 /// The search begun and its dialog opened, once.
 pub(super) fn open(app: &mut App, duels: &mut Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     duels.solve(app);
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if !app.top_dialog().is_some_and(titled) {

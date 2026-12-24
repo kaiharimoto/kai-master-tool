@@ -405,6 +405,9 @@ impl PlaybookSeries {
 
 /// The window's tick. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.held::<PlaybookSeries>().is_some_and(|s| s.running.is_some())
         && app.with(|series: &mut PlaybookSeries, app| series.hear(app))
 }

@@ -108,6 +108,9 @@ pub fn shut(app: &mut App) {
 
 /// The window's tick: what a trial asked of it, done. Whether there was any.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let Some(main) = app.held::<Labs>().and_then(|labs| labs.bench.as_ref()).map(|b| b.main.clone()) else {
         return false;
     };

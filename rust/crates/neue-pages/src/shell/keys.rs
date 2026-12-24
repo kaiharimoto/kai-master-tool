@@ -303,19 +303,22 @@ impl Shell {
         if app.guest && !theirs {
             return Outcome::default();
         }
+        if crate::GUESTS_ALONE && action != DeskAction::Dismiss {
+            return self.asked(app, drawn, action);
+        }
         if let Some(page) = turned_by(action) {
             self.go(app, page, None);
             return Outcome::done();
         }
         match action {
-            DeskAction::Palette => {
+            DeskAction::Palette if !crate::GUESTS_ALONE => {
                 app.scrolls.remove(palette::LIST);
                 app.palette = match app.palette {
                     Some(_) => None,
                     None => Some(Palette::new(commands::commands(app, &self.pages, self.on, ""))),
                 };
             }
-            DeskAction::Help => {
+            DeskAction::Help if !crate::GUESTS_ALONE => {
                 // Open already (`helpOpen = true`), it stays the one it is.
                 let title = Help.title(app);
                 if !app.dialogs.iter().any(|dialog| dialog.title(app) == title) {
@@ -344,7 +347,7 @@ impl Shell {
             DeskAction::AiPanel => hands::toggle(app),
             // What is recording is stopped and marked from here; else the dialog that begins one.
             DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
-            DeskAction::SeminarRecord => crate::ai::seminar::start::open(app),
+            DeskAction::SeminarRecord if !crate::GUESTS_ALONE => crate::ai::seminar::start::open(app),
             DeskAction::SeminarMark if recording(app) => app.with(|s: &mut Seminars, app| s.mark(app)),
             // There is no moment to mark while none is recorded.
             DeskAction::SeminarMark => {}

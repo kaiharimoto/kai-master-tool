@@ -43,17 +43,26 @@ pub const EDGE: &str = panel::EDGE;
 
 /// Whether Ai is wanted at all: off, nothing of it is left on any page.
 pub fn enabled(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.settings().ai.enabled
 }
 
 /// Whether the panel is open: with a connection, since without one there is nothing to say it to.
 pub fn open(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let ai = &app.settings().ai;
     ai.enabled && ai.panel_open && ai.connection().is_some()
 }
 
 /// The panel opened or put away (`setOpen`).
 pub fn set_open(app: &mut App, wanted: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !enabled(app) {
         return;
     }
@@ -77,6 +86,9 @@ pub fn set_open(app: &mut App, wanted: bool) {
 
 /// Whether Ai's first setup has the whole window: it is asked for and has no connection yet.
 pub fn setting_up(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     setup::first(app)
 }
 
@@ -107,12 +119,18 @@ pub fn forget(app: &mut App, id: &str) {
 /// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and on a phone the
 /// panel.
 pub fn goes_back(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     setting_up(app)
         || open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
 }
 
 /// Goes back from it. Whether there was anything.
 pub fn back(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if !goes_back(app) {
         return false;
     }
@@ -137,6 +155,9 @@ pub fn back(app: &mut App) -> bool {
 /// The person's Stop (`stop()`): the answer, and every agent of its conversation, whoever started them: nothing works on for
 /// an answer nobody waits for.
 pub fn stops(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
@@ -268,12 +289,18 @@ pub fn ask_to_forget(app: &mut App) {
 
 /// `Ctrl I`, the badge and the palette's row (`toggle`).
 pub fn toggle(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let open = open(app);
     set_open(app, !open);
 }
 
 /// What the panel's field that has the keys says; none while none of them has.
 pub fn field(app: &App) -> Option<&str> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     if !(open(app) || setting_up(app)) {
         return None;
     }
@@ -283,6 +310,9 @@ pub fn field(app: &App) -> Option<&str> {
 
 /// The panel's field that has the keys handed to `change`. Whether one had.
 pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     field(app).is_some()
         && app.with(|ai: &mut AiState, _| {
             ai.field_mut().is_some_and(|field| {
@@ -323,6 +353,9 @@ pub fn widen(app: &mut App, dp: f32) {
 
 /// What the pointer is on, for what of the panel's says so by its words. Whether any of it is drawn otherwise.
 pub fn pointed(app: &mut App, name: Option<&str>) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let Some(was) = app.held::<AiState>().map(|ai| ai.over.as_deref()) else { return false };
     let now = name.filter(|name| name.starts_with(OWN));
     if was == now {
@@ -348,6 +381,9 @@ fn loud(name: Option<&str>) -> bool {
 ///
 /// The courses kept begin to be read when the panel is first on show. Whether that changes what is drawn.
 pub fn settle(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     setup::settle(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
@@ -366,6 +402,9 @@ pub fn talking(app: &App) -> bool {
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
@@ -378,16 +417,25 @@ pub fn hear(app: &mut App) -> bool {
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
 pub fn plays(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.held::<AiState>().is_some() && open(app) && demo::plays(app, drawn, time)
 }
 
 /// When it next does; none while nothing plays, or the panel is put away.
 pub fn wakes(app: &App) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     demo::due(app).filter(|_| open(app))
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
 pub fn lets_go(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<AiState>().is_none() {
         return false;
     }
@@ -407,6 +455,9 @@ pub fn rename(app: &mut App, name: &str) {
 
 /// Words typed in the panel's field. Whether they were.
 pub fn typed(app: &mut App, words: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if field(app).is_none() {
         return false;
     }
@@ -419,6 +470,9 @@ pub fn typed(app: &mut App, words: &str) -> bool {
 
 /// The whole of the panel's field as an input method holds it.
 pub fn said(app: &mut App, words: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let took = app.with(|ai: &mut AiState, _| {
         let Some(field) = ai.field_mut().filter(|field| field.text() != words) else { return false };
         *field = Field::new(words);
@@ -457,6 +511,9 @@ pub fn in_the_box(app: &App) -> bool {
 
 /// A key pressed while a field of the panel's has the keys. Whether it was the field's.
 pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     // With Shift the keys that move the caret choose, as in any other field.
     if ctrl || alt || shift && ["left", "right", "home", "end"].contains(&key) {
         return false;
@@ -539,6 +596,9 @@ fn choose_option(app: &mut App, at: usize) {
 
 /// A press on something of the panel's, by its name.
 pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     // A press anywhere else keeps the name that was being written.
     if name != panel::NAME && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Name)) {
         lets_go(app);

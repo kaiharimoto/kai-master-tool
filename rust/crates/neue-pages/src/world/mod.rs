@@ -189,6 +189,9 @@ pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut 
 
 /// What the World did while another page was on show, or this one (`Shell`'s tick). Whether anything did.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Worlds>().is_none() {
         return false;
     }

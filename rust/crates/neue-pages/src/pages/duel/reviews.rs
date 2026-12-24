@@ -303,6 +303,9 @@ impl Duels {
 
     /// What the review has told since it was last asked. Whether it told anything.
     pub(super) fn hear_the_review(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.reviews.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;

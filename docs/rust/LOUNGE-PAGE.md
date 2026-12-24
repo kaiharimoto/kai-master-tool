@@ -16,8 +16,8 @@ The page itself, on the same day and the same machine, at 1280 by 800:
 
 | | The page |
 | --- | --- |
-| Built | 10.0 MB of WebAssembly, 30 KB of JavaScript, all of it ours or Emscripten's |
-| As sent, with gzip | 4.3 MB; `tools/lounge/page.sh` fails over 5,000,000 bytes |
+| Built | 10.5 MB of WebAssembly, 32 KB of JavaScript, all of it ours or Emscripten's |
+| As sent, with gzip | 4.5 MB on the join with the crews (24 December); `tools/lounge/page.sh` fails over 5,000,000 bytes |
 | First picture | 0.14 to 0.17 s from nothing |
 | The table drawn anew | 5 to 8 ms |
 | At rest | no frame at all |
@@ -33,10 +33,23 @@ The page itself, on the same day and the same machine, at 1280 by 800:
 - `tools/lounge/walk-rust.sh` opens the app's own door over a made-up library and sends two friends and a watcher through it in
   Chromium. It reads every word the door sends each of them.
 
+## What is not in it
+
+The page is the app's own crate, so whatever the shell reaches at every input would be sent to every friend. What a guest never
+comes to asks `crate::GUESTS_ALONE` first (`neue-pages/src/lib.rs`, true on WebAssembly alone), at the place where it would begin:
+Ai and its panel, Chessy, zen, the takes and the slides, Shootout, the banlists, the palette, the index and the bar, and the
+table's dialogs for a new duel, replays, combos and matches. The compiler then leaves out all that only they reach. The code's
+font is not in it either. No test of the app sees these lines, for there the constant is false: `tools/lounge/walk-rust.sh` does.
+
+Over its limit again, build it with `LOUNGE_NAMES=1` and `CARGO_PROFILE_PAGE_STRIP=false`. Each function keeps its name, and
+`wasm-opt --print-call-graph` says who calls it. The join of 24 December had made it 11.9 MB: `Shell::hears` asked every part of
+the app what it had heard, and `App::follow_rules` carried the takes, Shootout and the slides' fonts.
+
 ## What CI has to do (only the lead edits `.github/`)
 
 1. In the `web` job or one beside it: the target, emsdk, `tools/lounge/page.sh`, then `tools/lounge/walk-rust.sh` with Playwright.
-   The build is about five minutes on four cores.
+   The build is about five minutes on four cores. `cargo check --package neue-guest --target wasm32-unknown-emscripten` beside
+   the desk's jobs would say at once that something new does not build there.
 2. In the desk's release builds: the folder handed over as an artifact, and `NEUE_LOUNGE_PAGE` set to it before `cargo build`.
 
 ## Where it is not Kotlin's

@@ -75,6 +75,17 @@ fn site(url: &str) -> String {
     host.strip_prefix("www.").unwrap_or(&host).to_string()
 }
 
+/// `read`, with where the browser is asked before and after it.
+fn between<T>(
+    there: impl Fn() -> Result<bool, Trouble>,
+    read: impl FnOnce() -> Result<T, Trouble>,
+) -> Result<T, Trouble> {
+    let before = there()?;
+    // A page that goes as it is asked makes the asking fail: where it stands is looked at first.
+    let was = read();
+    if before && there()? { was } else { Err(MOVED.into()) }
+}
+
 impl Engine {
     /// Where the browser stands, asked twice: a page that is just loading may not say.
     fn looks(&self) -> Result<String, Trouble> {
@@ -114,19 +125,7 @@ impl Engine {
 
     /// `read` of the page that stands at `stands`, before and after it.
     pub(super) fn still<T>(&self, stands: &str, read: impl FnOnce() -> Result<T, Trouble>) -> Result<T, Trouble> {
-        self.between(|| self.stays(stands), read)
-    }
-
-    /// `read`, with where the browser is asked before and after it.
-    fn between<T>(
-        &self,
-        there: impl Fn() -> Result<bool, Trouble>,
-        read: impl FnOnce() -> Result<T, Trouble>,
-    ) -> Result<T, Trouble> {
-        let before = there()?;
-        // A page that goes as it is asked makes the asking fail: where it stands is looked at first.
-        let was = read();
-        if before && there()? { was } else { Err(MOVED.into()) }
+        between(|| self.stays(stands), read)
     }
 
     /// `caption()`: the player's own captions.
@@ -178,7 +177,7 @@ impl Engine {
             "Playing the video muted at {WATCH_RATE}\u{d7} \u{2014} its captions, or its sound for the voice model, and a picture at each new scene."
         );
         self.reads(&watching, &how, &spot);
-        let mut said = self.between(|| self.watches(&stands), || self.captions())?;
+        let mut said = between(|| self.watches(&stands), || self.captions())?;
         if said.words() > 0 {
             self.reads(&watching, &said.render(&chapter.title), &spot);
         }
