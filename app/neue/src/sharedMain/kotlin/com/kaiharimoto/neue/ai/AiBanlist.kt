@@ -133,7 +133,7 @@ internal class AiBanlist(private val h: NeueHolders) {
     }
 }
 
-/** In whose context a dated list is read from the ones kept alone: the call may not reach outside the app. */
+/** In whose context the banlists are read as they are kept, and never asked for again: the call may not reach outside the app. */
 internal object KeptLists : AbstractCoroutineContextElement(Key) {
     object Key : CoroutineContext.Key<KeptLists>
 }

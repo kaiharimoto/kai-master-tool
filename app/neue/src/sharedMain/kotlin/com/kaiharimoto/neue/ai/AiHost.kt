@@ -416,19 +416,19 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             if (policy() == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on(), i))
             if (!still()) return fail(MOVED_ON)
         }
-        // A dated check that would read the lists again reaches outside for that alone: judged so, and where it may not, or the
-        // person says no, it reads the lists kept here and says so.
-        val kept = banTools.wouldRead(spec.name, i) && !(study != null && studyCrew == null) && run {
-            val outside = ToolTiers.policy(ToolTier.OUTWARD, ai.prefs, on()).let { p -> profile?.let { TierCeiling.stricter(p, it.policy(ToolTier.OUTWARD, ai.prefs, on())) } ?: p }
-            when (outside) {
-                TierPrefs.ALLOW -> false
-                TierPrefs.ASK -> {
-                    val (title, detail) = asking(spec, i, setOf(ToolTier.OUTWARD))
-                    val asker = agent ?: studyCrew
-                    if (asker != null) ai.crews.ask(asker, spec.name, title, detail) != null else !ai.ask(Confirm(title, detail, action = spec.name))
-                }
-                else -> true
+        // Where the outside is not allowed, a call judged to reach nothing reads what is kept here alone ([KeptLists]). A dated
+        // check whose lists are due may ask for them; a no, or no one to ask, and it reads the ones kept and says so.
+        fun outside(): String = ToolTiers.policy(ToolTier.OUTWARD, ai.prefs, on()).let { p -> profile?.let { TierCeiling.stricter(p, it.policy(ToolTier.OUTWARD, ai.prefs, on())) } ?: p }
+        val own = study != null && studyCrew == null
+        val kept = !own && ToolTier.OUTWARD !in ToolTiers.tiersOf(spec, i) && when (outside()) {
+            TierPrefs.ALLOW -> false
+            TierPrefs.ASK -> !banTools.wouldRead(spec.name, i) || run {
+                val (title, detail) = asking(spec, i, setOf(ToolTier.OUTWARD))
+                val asker = agent ?: studyCrew
+                val yes = if (asker != null) ai.crews.ask(asker, spec.name, title, detail) == null else ai.ask(Confirm(title, detail, action = spec.name))
+                !yes || outside() == TierPrefs.OFF
             }
+            else -> true
         }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
         outsideRefusal()?.let { return fail(it) }
