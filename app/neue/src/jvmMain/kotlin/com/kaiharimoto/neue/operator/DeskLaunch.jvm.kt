@@ -50,6 +50,15 @@ actual object DeskLaunch {
      */
     @Volatile var closeApp: (() -> Unit)? = null
 
+    /** What waits to be saved, written and waited for a moment (`NeueHolders.closing`): set while there is a window to close. */
+    @Volatile var beforeExit: (() -> Unit)? = null
+
+    /** The process ended at once, with nothing of the app's own close: kai's Update, once its script is started. What waits is kept first (B702). */
+    fun leave(): Nothing {
+        runCatching { beforeExit?.invoke() }.onFailure { DiagnosticLog.event("closing: ${it::class.simpleName}: ${it.message}") }
+        exitProcess(0)
+    }
+
     /**
      * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing
      * waiting to be saved is lost; if that has not ended the process [CLOSE_GRACE_MS] later, it is ended.

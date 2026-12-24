@@ -261,7 +261,9 @@ impl Same {
     fn knows(&mut self, state: &BTreeMap<String, String>) {
         for text in state.iter().filter(|(key, _)| key.starts_with("file present/")).map(|(_, text)| text) {
             for (at, key) in ["\"id\":", "\"group\":"].iter().flat_map(|key| text.match_indices(key)) {
-                let Some(id) = text[at + key.len()..].trim_start().strip_prefix('"').and_then(|t| t.get(..10)) else {
+                let Some(id) =
+                    neue_core::kotlin::trim_start(&text[at + key.len()..]).strip_prefix('"').and_then(|t| t.get(..10))
+                else {
                     continue;
                 };
                 if id.ends_with('"') && owned(&id[..9]) {
@@ -855,7 +857,7 @@ fn held(name: &str) {
         }
         let mut same = Same {
             ids: Vec::new(),
-            own: Default::default(),
+            own: std::collections::HashSet::default(),
             today: day(library::now()),
             near: if near_it { near() } else { Vec::new() },
         };

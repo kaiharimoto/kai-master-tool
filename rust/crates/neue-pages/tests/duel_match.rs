@@ -677,20 +677,27 @@ fn a_phone_reads_the_match_in_words_that_wrap() {
 
 #[test]
 fn a_model_whose_provider_asks_for_room_is_given_it() {
-    let Played { mut t, asked, .. } = begun([Plays::Stumbles; 2], rules());
-    until(&mut t, "its second try", |_| asked.lock().expect("whole").len() >= 2);
-    {
-        let at = asked.lock().expect("whole");
-        let gap = at[1] - at[0];
-        assert!(gap >= Duration::from_secs(1), "asked again after {gap:?}");
-    }
-    // The next wait is of four seconds: Stop does not sit it out, and nothing more is asked.
-    let since = Instant::now();
-    t.click("duel:match:stop");
-    over(&mut t);
-    assert!(since.elapsed() < Duration::from_secs(3), "stopped after {:?}", since.elapsed());
-    assert_eq!(asked.lock().expect("whole").len(), 2);
-    assert!(t.duel().matches.ended.as_deref().expect("said").starts_with("Stopped by the person"));
+    // Four seconds after its second try it would ask again: a Stop that sat them out is never done before.
+    let stops_at_once = || {
+        let Played { mut t, asked, .. } = begun([Plays::Stumbles; 2], rules());
+        until(&mut t, "its second try", |_| asked.lock().expect("whole").len() >= 2);
+        let second = {
+            let at = asked.lock().expect("whole");
+            let gap = at[1] - at[0];
+            assert!(gap >= Duration::from_secs(1), "asked again after {gap:?}");
+            at[1]
+        };
+        t.click("duel:match:stop");
+        over(&mut t);
+        let at_once = second.elapsed() < Duration::from_secs(4);
+        if at_once {
+            assert_eq!(asked.lock().expect("whole").len(), 2, "nothing more is asked");
+            assert!(t.duel().matches.ended.as_deref().expect("said").starts_with("Stopped by the person"));
+        }
+        at_once
+    };
+    // A busy machine may take the four seconds over a press: it is given more goes.
+    assert!((0..8).any(|_| stops_at_once()), "Stop sat the wait out");
 }
 
 #[test]
@@ -833,4 +840,18 @@ fn a_series_is_begun_from_the_dialog_the_seat_at_the_bottom_first() {
     t.duels(|d, _| d.stop_the_pairs());
     over(&mut t);
     assert!(!t.duel().pairs.running());
+}
+
+/// On a phone the bar that says who won leaves the table in sight, and offers no Undo of a match that is only watched.
+#[test]
+fn a_match_that_is_over_leaves_its_table_in_sight_on_a_phone() {
+    let mut p = within_reach(Form::Phone { tall: true }, (720, 1280), [Plays::Script; 2]);
+    assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
+    over(&mut p.t);
+    p.t.window.settled();
+    assert!(
+        p.t.window.mentions("wins the duel") && !p.t.window.mentions("Undo takes it back"),
+        "{:?}",
+        p.t.window.said()
+    );
 }

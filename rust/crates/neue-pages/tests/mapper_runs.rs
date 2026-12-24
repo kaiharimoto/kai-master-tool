@@ -230,10 +230,7 @@ fn a_library_that_changed_while_a_run_went_on_is_added_to_and_never_written_over
     std::fs::write(folder(&w).join(FIRST), "not a library").expect("written");
     hands(&mut w, 6);
     assert_eq!(kept(&w, FIRST), "not a library");
-    assert_eq!(
-        said(&w),
-        "The run failed: What it made is on the page, and could not be kept: library.json could not be read by this version, so nothing is written over it."
-    );
+    assert_eq!(said(&w), format!("The run failed: {}", held(FIRST)));
     assert_eq!(mapper(&w).side().run.as_ref().map(|r| r.hands), Some(6));
 }
 
@@ -716,7 +713,7 @@ fn a_run_is_told_of_its_own_deck() {
     std::fs::create_dir_all(folder(&w)).expect("a folder");
     std::fs::write(folder(&w).join(FIRST), "not a library").expect("spoiled");
     let (refused, said) = came(&mut w, "mapper_map", &waiting);
-    assert!(!refused && said.starts_with("Dealt 8 hands") && said.contains("could not be kept"), "{said}");
+    assert!(!refused && said.starts_with("Dealt 8 hands") && said.contains("nothing was written"), "{said}");
 }
 
 /// What a set left standing is the deck's it was held against.

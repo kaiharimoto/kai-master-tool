@@ -80,11 +80,11 @@ jobs:
       matrix:
         include:
           # The oldest there is: a program asks for the C library of the system it was built on, or a newer one.
-          - { name: linux, os: ubuntu-22.04, installer: '*.deb' }
+          - { name: linux, os: ubuntu-22.04, installer: '*.deb', ffmpeg: linux-x86_64 }
           # WiX v3 is on the 2022 image.
-          - { name: windows, os: windows-2022, installer: '*.msi' }
-          - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg' }
-          - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg' }
+          - { name: windows, os: windows-2022, installer: '*.msi', ffmpeg: windows-x86_64 }
+          - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg', ffmpeg: macosx-arm64 }
+          - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg', ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -100,7 +100,7 @@ jobs:
 
       - name: Skia's Linux link libraries, and what sound is built with
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
@@ -129,11 +129,12 @@ jobs:
       - name: Package it
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          name="neue-master-tool-$VERSION"
+          name="neue-master-tool-$VERSION" ffmpeg="$RUNNER_TEMP/ffmpeg"
+          rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$ffmpeg"
           case ${{ matrix.name }} in
-            linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name.deb" ;;
-            macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name-${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}.dmg" ;;
-            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" ;;
+            linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name.deb" "$ffmpeg" ;;
+            macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name-${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}.dmg" "$ffmpeg" ;;
+            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" -FFmpeg "$(cygpath -w "$ffmpeg")" ;;
           esac
           ls -l "$RUNNER_TEMP/out"
 

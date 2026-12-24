@@ -24,7 +24,7 @@ use super::{Effects, Recipe};
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::solve::read_back;
-use crate::pages::duel::store::{Kept, Store};
+use crate::pages::duel::store::{Kept, Store, TRIES};
 use crate::shell::{App, Held, PageId};
 use crate::work::{Came, Work};
 
@@ -72,8 +72,6 @@ pub(crate) type Change = Box<dyn FnOnce(&GoldfishDoc) -> GoldfishDoc + Send>;
 /// `Effects.GOLDFISH_HELD`: said when a deck's goldfish file is there and could not be read, so a change to it was not made.
 pub(crate) const HELD: &str = "This deck's goldfish targets and results are there but could not be read just now, so nothing was \
                     written and they are as they were. Try again in a moment.";
-/// How often a file that is there is asked for before it counts as one that cannot be read (`FileToChange.TRIES`).
-const TRIES: u32 = 3;
 
 /// What was done to a deck's file, which the page shows once it is kept and not before.
 #[derive(Debug, Clone, PartialEq)]

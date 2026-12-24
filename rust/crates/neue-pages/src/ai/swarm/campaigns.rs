@@ -27,6 +27,8 @@ pub struct Standing {
 pub struct Campaigns {
     /// Those that go on or wait.
     pub standing: Vec<Standing>,
+    /// As of which of the engine's changes.
+    at: u64,
     reading: Option<Work<Vec<Standing>>>,
 }
 
@@ -71,9 +73,18 @@ pub fn reread(app: &mut App) {
     let Some(root) = app.folder.clone() else { return };
     app.with(|campaigns: &mut Campaigns, app| {
         let (zone, now) = (app.zone, crate::library::now());
+        campaigns.at = crate::ai::crews::told(app);
         let read = move |_: &crate::work::Asked, tell: &crate::work::Tell<_>| tell.say(standing(&root, zone, now));
         campaigns.reading = Work::begin("ai-campaigns", app.waker.clone(), read).ok();
     });
+}
+
+/// While they are on show: read again once whatever runs them says that something is another.
+pub fn settle(app: &mut App) {
+    let now = crate::ai::crews::told(app);
+    if app.held::<Campaigns>().is_some_and(|campaigns| campaigns.reading.is_none() && campaigns.at != now) {
+        reread(app);
+    }
 }
 
 /// What was read since the last tick. Whether there is any.

@@ -108,7 +108,7 @@
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**Merged**: review/c 361d9184f, which has the lead's base 39a44602d and R7.5 joined; wherever R7.5 is concerned its files are
+**Merged**: review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
 review/c's. By hand on top of it: `effects/goldfish.rs` (a job may have a ticket, for Ai's `fx_target`; Ai's own change moves nothing
 the person has on show, `Does::Beside`), `effects/mod.rs` (`Shelf::compiled`), `mapper/series.rs` (what Ai offers, the kept runs read),
 `tools/mapper.rs` (`in_play` asks the duel's own record too), `tests/mapper_tabs.rs`.

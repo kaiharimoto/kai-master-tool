@@ -42,11 +42,11 @@ use neue_core::duel::mapper::stress::stress_suite::{StressSet, StressSuite};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 
-use super::{Mappers, Side, at, keep, rows_of, unread};
+use super::{Mappers, Side, at, keep, rows_of};
 use crate::effects::{Effects, Recipe};
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
-use crate::pages::duel::store::{Kept, Store};
+use crate::pages::duel::store::{Store, TRIES};
 use crate::playbooks;
 use crate::shell::{App, PageId};
 use crate::work::{Asked, Came, Tell, Work};
@@ -286,31 +286,34 @@ impl Run<'_> {
         }
         let written = self.write_files(before, &mut made);
         self.tell.say(Doing::Made(Box::new(made)));
-        written.map_err(|why| format!("What it made is on the page, and could not be kept: {why}"))
+        written
     }
 
     fn write_files(&self, before: &BoardLibrary, made: &mut Made) -> Result<(), String> {
         let (id, first, store) = (&*self.of.deck_id, self.of.first, &self.store);
         if let Some(library) = made.library.take() {
             let rel = mapper_files::library(id, first);
-            let library = made.library.insert(match store.read(&rel, board_library::decode) {
-                Kept::Unread => {
-                    made.library = Some(library);
-                    return Err(unread(rel.rsplit_once('/').map_or(&rel, |(_, name)| name)));
-                }
-                Kept::Read(there) if there != *before => library.merged(&there),
-                Kept::Read(_) | Kept::None => library,
+            // Brought by a sync meanwhile, it is put together with what the run made; one that cannot be read is left (B439).
+            let there = store.to_change(&rel, TRIES, board_library::decode);
+            let library = made.library.insert(match &there {
+                Ok(Some(there)) if there != before => library.merged(there),
+                _ => library,
             });
-            keep(store, &rel, library.encode())?;
+            there?;
+            keep(store, &rel, library.encode()).map_err(|why| not_kept(&why))?;
         }
         if let Some(run) = &made.run {
-            keep(store, &mapper_files::run(id, first), run.encode())?;
+            keep(store, &mapper_files::run(id, first), run.encode()).map_err(|why| not_kept(&why))?;
         }
         if let Some(starters) = &made.starters {
-            keep(store, &mapper_files::starters(id, first), starters.encode())?;
+            keep(store, &mapper_files::starters(id, first), starters.encode()).map_err(|why| not_kept(&why))?;
         }
         Ok(())
     }
+}
+
+fn not_kept(why: &str) -> String {
+    format!("What it made is on the page, and could not be kept: {why}")
 }
 
 /// The order a run's moves are tried in, and a word on it.

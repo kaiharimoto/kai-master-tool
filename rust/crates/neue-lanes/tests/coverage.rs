@@ -3432,6 +3432,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/trial.rs", "trial", "../neue-store/tests/homes.rs"),
+    ("store/start.rs", "start", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
@@ -3617,6 +3618,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "tools/training.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

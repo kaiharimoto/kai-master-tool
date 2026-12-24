@@ -113,13 +113,16 @@ class AppHost internal constructor(val slug: String) {
     internal var code: AppCode? = null
     internal val events = AppEvents()
     internal val live = LiveThrottle()
-    internal var pumping = false
+
+    /** The last change of a live widget that came too soon after the one before, by its id: sent a moment later (B339). */
+    internal val owed = mutableStateMapOf<String, JsonElement>()
+    internal var pumping by mutableStateOf(false)
     internal var started = false
     internal var by: String = WorldEvent.YOU
     internal var save: Job? = null
 
     /** Nothing is waiting or running. */
-    val idle: Boolean get() = !pumping && events.size == 0
+    val idle: Boolean get() = !pumping && events.size == 0 && owed.isEmpty()
 }
 
 /**
@@ -299,11 +302,30 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
      */
     fun send(h: AppHost, id: String, type: String, value: JsonElement, by: String = WorldEvent.YOU) {
         h.by = by
+        if (type == UiEvent.CHANGE) h.owed.remove(id)
         when (h.events.offer(id, type, value)) {
             Offered.DROPPED -> h.note = "Events came faster than the app could answer: ${h.events.dropped} were dropped."
             else -> Unit
         }
         pump(h)
+    }
+
+    /**
+     * A widget that sends as it is changed: at most [AppLimits.LIVE_PER_SECOND] a second. The last always goes: at once when
+     * the widget is [done] with, else as soon as the next may (B339: the last letters typed were never told).
+     */
+    fun sendLive(h: AppHost, id: String, value: JsonElement, done: Boolean) {
+        if (done) h.live.release(id)
+        if (done || h.live.admit(id, System.currentTimeMillis())) return send(h, id, UiEvent.CHANGE, value)
+        val waits = id in h.owed
+        h.owed[id] = value
+        if (waits) return
+        scope.launch {
+            delay(1_000L / AppLimits.LIVE_PER_SECOND)
+            val last = h.owed[id] ?: return@launch
+            h.live.release(id)
+            sendLive(h, id, last, done = false)
+        }
     }
 
     private fun pump(h: AppHost) {
