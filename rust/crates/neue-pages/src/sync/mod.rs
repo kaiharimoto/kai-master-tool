@@ -21,6 +21,15 @@ use neue_profile::DataRoot;
 
 use items::{Changed, Items, Window};
 
+/// The library's mark taken off: what was agreed is no longer of it, and every place is met afresh, where nothing is deleted.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> {
+    neue_store::prefs::upsert(library, memory::ROW, "").map_err(|why| why.to_string())
+}
+
 /// Whose sync it is.
 struct Who<'a> {
     /// What the other devices call this one.

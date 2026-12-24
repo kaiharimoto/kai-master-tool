@@ -125,22 +125,22 @@ pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
     if part.exists() {
         fs::remove_dir_all(&part).map_err(said)?;
     }
-    let made = make(&database, &part).and_then(|()| read(&part.join(DATABASE))).and_then(|(version, held)| {
+    let made = make(&database, &part).and_then(|()| read(&part.join(DATABASE))).and_then(|(version, everything)| {
         let mut place = format!("{KEPT}{from}");
         let mut next = 2;
         while folder.join(&place).try_exists().map_err(said)? {
-            if read(&folder.join(&place).join(DATABASE)).is_ok_and(|kept| kept == (version, held.clone())) {
+            if read(&folder.join(&place).join(DATABASE)).is_ok_and(|kept| kept == (version, everything.clone())) {
                 fs::remove_dir_all(&part).map_err(said)?;
-                return Ok((place, version, held));
+                return Ok((place, version, everything));
             }
             place = format!("{KEPT}{from}-{next}");
             next += 1;
         }
         fs::rename(&part, folder.join(&place)).map_err(said)?;
-        Ok((place, version, held))
+        Ok((place, version, everything))
     });
     match made {
-        Ok((place, version, all)) => Ok(Kept { place, version, held: all, hold }),
+        Ok((place, version, everything)) => Ok(Kept { place, version, held: everything, hold }),
         Err(why) => {
             let _ = fs::remove_dir_all(&part);
             Err(why)

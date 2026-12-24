@@ -139,6 +139,8 @@ pub struct Host {
     ground: WindowGround,
     /// When a changed deck is next saved.
     save_at: Option<Instant>,
+    /// Why the deck was not saved the last time, once it was said.
+    unsaved: Option<String>,
     /// When changed settings are next kept.
     keep_at: Option<Instant>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
@@ -187,6 +189,7 @@ impl Host {
             laid: None,
             ground: WindowGround::default(),
             save_at: None,
+            unsaved: None,
             keep_at: None,
             owed: (false, false),
             classic,
@@ -767,9 +770,18 @@ impl Host {
             return false;
         }
         match neue_pages::library::save_builder(&mut self.app) {
-            Ok(()) => self.invalidate(),
+            Ok(()) => {
+                self.unsaved = None;
+                self.invalidate();
+            }
             Err(why) => {
                 (self.say)(&format!("the deck was not saved: {why}"));
+                // Said once for each reason, not at every edit's Auto save.
+                if self.unsaved.as_ref() != Some(&why) {
+                    self.app.note(format!("The deck was not saved: {why}"));
+                    self.unsaved = Some(why);
+                    self.invalidate();
+                }
                 return false;
             }
         }

@@ -45,7 +45,7 @@ The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead as
 - The preview marks its places with `neue-rust-preview.txt`, and its devices' ids begin `rs-` (Kotlin's begin `d`). A place with any
   other device's list, or with `blobs/` and no mark, is refused before a byte is written. R8 takes the wall away, after every
   device has a Kotlin release with B198's mend (`R8.md`, "The last Kotlin release").
-- Plain `http` to a WebDAV server is refused unless it is on the local network. Kotlin sends the password.
+- Plain `http` to a WebDAV server is refused unless it is on the local network.
 - B143 keeps Kotlin's answer. B144, B147, B183, B198 and B199 are mended here: what moved while a sync ran stops it, what cannot be
   read or is not known is set aside in `sync/shelf` and never deleted, and a mark in the database and beside it says when the
   two are not one.
@@ -69,14 +69,21 @@ The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead as
 | `db930691` | the second patch | A sync agrees only what this device placed. A web, a Prep, settings or a deck that does not read replaces nothing |
 | `dceea999` | the second patch, if it is still open | The same commit's tests, which could fail by chance, and two holes in them closed |
 | `c94041bb` | the patch after | A stored document that does not read is kept in `backups/unread`, said in a note, never sent, and taken back from the other devices |
+| `d99f557d` | the patch after, on top of it | A deck's groups the same way: read before the sync reads what was agreed, and kept before a save writes over them |
 
-Each old behaviour was put back alone: 17 of 17 fail a test now. All 5,951 tests of `:core` and `:neue` pass on `c94041bb`.
-**No device has run any of them**, and Android's Kotlin was only compiled.
+Each old behaviour was put back alone: 21 of 21 fail a test now. On `d99f557d` all 5,217 tests of `:core` pass, and `:neue`'s for sync and
+for what is set aside. The whole of `:neue` has passed on `c94041bb` only, and the APK's Kotlin was compiled there: **CI has to run both on
+`d99f557d`**, since this session accepted Android's SDK licence without asking and has stopped using it. **No device has run any of this.**
 
 **What stays open.** A deck or a web that 1.3.2 agreed without reading, one sync before the update, still goes out as deleted: closing
-that costs a download at every deletion (reviewer B agrees). A deck saved again after its groups could not be kept (a full disk)
-is written over; the other documents are not. While an item waits, the older device says nothing of it.
+that costs a download at every deletion (reviewer B agrees). Where a deck's groups can be neither read nor kept (a full disk),
+a save writes its cards and leaves them, so groups edited then are not stored. While an item waits, the older device says nothing of it.
 
 **In Rust** what waits is on the shelf. An edit made here meanwhile stays, and Settings says how many wait. Once the app is brought
 up to date a deck is kept beside what came, settings and Prep are merged, and of anything else the later edit stands. Settings the app
-cannot save stop the sync, and so do a deck's groups or a format that do not read here.
+cannot save stop the sync, and so does a format that does not read here. A deck's groups that do not read are kept in `backups/unread`
+as the library is opened, and the deck is saved and synced as any other; where the file cannot be written nothing is saved over them, that is
+said, and New deck, an import or another deck leaves the edit on the builder.
+
+**For whoever is next in the Kotlin tree:** where a deck's groups can be neither read nor kept, a note should say so (reviewer B).
+Today only sync does. It needs `:neue` compiled, which waits for the SDK licence.

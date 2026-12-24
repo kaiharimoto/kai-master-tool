@@ -348,7 +348,7 @@ impl Webs {
         let entry = &stored.entry;
         let extended = deck_siding::write(stored.extended.as_ref(), siding);
         decks::save(library, deck, &entry.name, &entry.deck, extended.as_ref(), &entry.notes, now())
-            .map_err(|why| format!("{why:?}"))?;
+            .map_err(|why| why.to_string())?;
         self.reread(app);
         Ok(())
     }

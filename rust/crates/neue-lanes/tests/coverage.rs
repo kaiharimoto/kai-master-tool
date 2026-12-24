@@ -2016,6 +2016,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
     ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
+    ("store/decks.rs", "let_go", "Rust's own, once what it lets go of is kept: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
     ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),

@@ -52,6 +52,8 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B643 | A device whose own stored webs, or whose own Prep, do not read (damaged, or written by a newer version) opens with none, and its next sync says so to every other device: the webs are deleted there and Prep is emptied. A deck library that does not read is already set aside; these are not. Found by the release's session and by reviewer B, by reading. | `neue/sync/` (`NeueSyncLocal`), the documents `neue.webs` and `neue.prep` | Open in both; with the release's installs session |
 | B646 | When the app restarts itself for memory after ten idle minutes, it keeps no copy of a deck that Auto save could not write, so the change is lost. It keeps one when it restarts at the ceiling. | `neue/MemoryGuardRunner.kt` (`recover = ceiling`) | Open in Kotlin, by reading. Being mended in Rust with R7.14, where a test shows it |
 | B647 | Whether the speech model is there is judged by its length alone, so a file of the right length that was damaged on the disk is handed to the speech library as it is. Downloading it again is never offered. | `platform/Voice.jvm.kt` (`needsModel`) | Open in Kotlin, by reading. Mended in Rust with R7.12, which holds the file to its sum before it is used |
+| B648 | A presentation the app cannot read is written over by the next save, so what a newer version made, or a file cut short, is lost. | `neue/present/PresentFiles.kt` | Open in Kotlin, by reading. Mended in Rust with R7.7b: the save says so and is kept |
+| B649 | A change to a presentation whose save failed is given up as soon as another presentation is edited, though the app said it once. A presentation deleted while the folder is being read comes back. | `neue/present/Presentations.kt` (`save`, `delete`) | Open in Kotlin, by reading. Mended in Rust with R7.7b |
 
 ## Middling
 
@@ -250,6 +252,10 @@ These need odd input, or are only words.
 | B641 | In the guide's reader a card set face down shows its front: the back is squashed into the part of the box it is cut to, and lands outside the cut. The PDF and the web page draw it right. | `neue/ai/reader/DrawingView.kt` (`Tile`, `Drawing.Back`) | Open in Kotlin, which Rust follows until it is mended |
 | B642 | After a Stop, one of Ai's tool calls can be given the answer of an earlier one, where a provider uses the same id twice in one run. | `neue/ai/AiRun.kt` (`ranResults`, emptied only at a run's end) | Open in Kotlin, by reading. Mended in Rust |
 | B644 | A Mapper run whose file is damaged ends the app when its page is opened. | `core/duel/mapper/Mapper.kt:101` (`MapperRun.reaching`) | Open in both; found by reviewer A in R7.5 |
+| B650 | When a presentation has stood still for a moment, the next slide's transition, build or overview is over before its first frame: it is timed from the last frame drawn, not from the press. | `neue/present/Presentations.kt` (`moveTo`, `toggleOverview`) | Open in Kotlin. Mended in Rust with R7.7b |
+| B651 | In a slide's colours, the shades of "Any colour" stay those of the colour the picker was opened on when one of the ready colours is chosen. | `neue/present/paint/SlideColors.kt:126` | Open in both |
+| B652 | In the library of presentations, one whose first slide is a deck is shown without its cards. | `neue/present/PresentPage.kt` (`LibraryTile`) | Open in Kotlin, by reading. Mended in Rust with R7.7b |
+| B653 | Present's dialogs open in the page's own column, so the bar above stays bright and can be pressed, and on a phone lying down two lines of a form are all that fit. | `neue/present/PresentPage.kt` | Open in Kotlin. Mended in Rust with R7.7b |
 
 ## In tests, CI and tools
 

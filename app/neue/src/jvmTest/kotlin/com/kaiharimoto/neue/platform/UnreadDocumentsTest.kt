@@ -12,9 +12,11 @@ import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncStore
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
@@ -28,6 +30,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 import java.nio.file.Files
 import java.util.Properties
@@ -35,6 +40,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -83,9 +89,14 @@ class UnreadDocumentsTest {
         }
         assertEquals(broken.values.toSet(), kept())
         assertEquals(4, UnreadDocuments.names().size)
-        assertNotNull(UnreadDocuments.untold())
-        UnreadDocuments.told()
-        assertNull(UnreadDocuments.untold(), "said once")
+        val untold = UnreadDocuments.untold()
+        val said = UnreadDocuments.words(untold)
+        for (what in listOf("your webs", "your tournament prep", "your settings", "set it up again in Settings › Sync")) assertTrue(what in said, said)
+        // Of two found at once, one said is not the other said.
+        UnreadDocuments.told(untold.take(1))
+        assertEquals(untold.drop(1), UnreadDocuments.untold())
+        UnreadDocuments.told(untold.drop(1))
+        assertEquals(emptyList(), UnreadDocuments.untold(), "said once")
         val repository = PreferencesRepository(db, Dispatchers.IO, UnreadDocuments)
         repository.loadPrep()
         repository.savePrep(PrepDoc(active = "e"))
@@ -125,6 +136,28 @@ class UnreadDocumentsTest {
         assertNull(decks.byId("fox")!!.extended)
         assertEquals(setOf("{\"groups\":"), kept())
         assertTrue(UnreadDocuments.names().single().startsWith("deck-fox-"))
+        assertTrue("a deck's groups and siding" in UnreadDocuments.words(UnreadDocuments.untold()))
+    }
+
+    @Test
+    fun aDeckSavedBeforeItWasEverReadKeepsWhatItCarried() = runBlocking {
+        val db = database()
+        db.deckQueries.upsert("fox", "Fox", "1", "", "", "", BROKEN, 1, 1)
+        DeckRepository(db, { 2L }, Dispatchers.IO, UnreadDocuments).save("fox", "Fox", Deck(main = listOf(CardId(2))))
+        assertEquals(setOf(BROKEN), kept())
+        assertNull(db.deckQueries.selectById("fox").executeAsOne().extendedJson)
+    }
+
+    @Test
+    fun aDeckWhoseGroupsCannotBeKeptIsSavedAroundThem() = runBlocking {
+        File(root, "backups").writeText("in the way")
+        val db = database()
+        db.deckQueries.upsert("fox", "Fox", "1", "", "", "", BROKEN, 1, 1)
+        val saved = DeckRepository(db, { 2L }, Dispatchers.IO, UnreadDocuments).save("fox", "Fox", Deck(main = listOf(CardId(2))))
+        assertEquals(1, saved.entry.createdAtEpochMs)
+        val row = db.deckQueries.selectById("fox").executeAsOne()
+        assertEquals("2" to BROKEN, row.main to row.extendedJson)
+        assertTrue(UnreadDocuments.lost)
     }
 
     // ---- with another device ----------------------------------------------------------------------------------------------
@@ -156,12 +189,14 @@ class UnreadDocumentsTest {
 
     private suspend fun sync(h: NeueHolders, store: Store) {
         val memory = SyncMemory(File(root, "sync").also { it.mkdirs() }) { UnreadDocuments.names() }
+        val files = NeueSyncLocal(h, seen)
+        files.ready()
         val state = memory.read("folder:made-up") { "here" }
-        memory.write(SyncEngine(store, NeueSyncLocal(h, seen), state.device, "here", { now++ }).run(state).first, "folder:made-up")
+        memory.write(SyncEngine(store, files, state.device, "here", { now++ }).run(state).first, "folder:made-up")
     }
 
-    private suspend fun opened(stored: Map<String, String>): NeueHolders {
-        val h = TestHolders.make(scope, stored = stored, unread = UnreadDocuments)
+    private suspend fun opened(stored: Map<String, String>, under: (MasterToolDatabase) -> Unit = {}): NeueHolders {
+        val h = TestHolders.make(scope, stored = stored, unread = UnreadDocuments, under = under)
         h.prep.load()
         withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
         return h
@@ -194,5 +229,47 @@ class UnreadDocumentsTest {
         sync(again, store)
         other.sync()
         assertNull(other.text("webs/w.json"))
+    }
+
+    /** The sync is what reads the deck first, as it is on opening: its groups neither go out stripped nor are lost there. */
+    @Test
+    fun aDecksGroupsThatDoNotReadHereAreBroughtBackFromTheOtherDevice() = runBlocking {
+        val store = Store()
+        val other = Other(store)
+        val path = "decks/fox.json"
+        val whole = SyncedDeck("Fox", listOf(1), emptyList(), emptyList(), extended = buildJsonObject { put("groups", "made up") }).bytes().decodeToString()
+        other.items[path] = whole.encodeToByteArray() to 5L
+        other.sync()
+        val first = opened(emptyMap())
+        sync(first, store)
+        other.sync()
+        val again = opened(emptyMap(), under = { it.deckQueries.upsert("fox", "Fox", "1", "", "", "", BROKEN, 1, 1) })
+        repeat(3) {
+            sync(again, store)
+            other.sync()
+            assertEquals(whole, other.text(path))
+        }
+        assertEquals("made up", again.deps.deckRepository.byId("fox")!!.extended?.get("groups")?.jsonPrimitive?.content)
+        assertEquals(setOf(BROKEN), kept())
+    }
+
+    @Test
+    fun oneFoundWhileASyncIsUnderWayStopsIt() = runBlocking {
+        val h = opened(emptyMap())
+        val files = NeueSyncLocal(h, seen)
+        files.ready()
+        files.snapshot()
+        UnreadDocuments.keep("deck-fox", BROKEN)
+        assertFailsWith<SyncException> { files.snapshot() }
+        NeueSyncLocal(h, seen).apply { ready(); snapshot() }
+        File(root, "backups").deleteRecursively()
+        File(root, "backups").writeText("in the way")
+        UnreadDocuments.keep("deck-fox", BROKEN)
+        assertFailsWith<SyncException> { NeueSyncLocal(h, seen).ready() }
+        Unit
+    }
+
+    private companion object {
+        const val BROKEN = "{\"groups\":"
     }
 }

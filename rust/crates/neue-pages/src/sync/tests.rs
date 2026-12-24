@@ -78,6 +78,7 @@ fn app(root: &DataRoot) -> App {
     let settings = prefs::neue_ui(&library).expect("settings").value;
     let mut app = App::new(builder(), Faces::new()).with_settings(settings);
     (app.library, app.folder) = (Some(library), Some(root.clone()));
+    crate::library::set_aside(&mut app);
     app
 }
 
@@ -834,6 +835,47 @@ fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
     let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
     assert!(why.starts_with("The groups and siding of \u{201c}Moss\u{201d}"), "{why}");
     assert_eq!(pair.everything(), before, "nothing went out");
+}
+
+/// B643: groups that do not read as the app is opened are kept in a file, the deck is saved again as any other, and the next
+/// sync brings the groups back from the other device and takes them from none.
+#[test]
+fn groups_that_do_not_read_are_kept_and_brought_back() {
+    let broken = |pair: &Pair| {
+        let sql = "UPDATE deckEntity SET extendedJson = '{\"groups\":'";
+        pair.desk.app.borrow().library.as_ref().expect("a library").execute(sql, []).expect("written");
+        pair.desk.restart();
+    };
+    let kept = |pair: &Pair| -> Vec<String> {
+        let names = pair.desk.root.list("backups/unread").unwrap_or_default();
+        names.iter().map(|name| pair.desk.read(&format!("backups/unread/{name}")).expect("kept")).collect()
+    };
+    let groups = |device: &Device| {
+        let app = device.app.borrow();
+        let all = decks::all(app.library.as_ref().expect("a library")).expect("the decks");
+        all.iter().filter(|d| d.extended.as_ref().is_some_and(|x| x.get("notes").is_some())).count()
+    };
+    let pair = Pair::new();
+    let whole = r#"{"name":"Moss","main":[1],"extended":{"notes":"made up"}}"#;
+    pair.desk.put(Came::Deck("a".into(), window::deck_of(whole.as_bytes()).map(Box::new)), None).expect("kept");
+    pair.settle();
+    broken(&pair);
+    assert_eq!((kept(&pair), groups(&pair.desk)), (vec!["{\"groups\":".to_string()], 0));
+    pair.settle();
+    assert_eq!((groups(&pair.desk), groups(&pair.phone)), (1, 1), "back here, and never gone there");
+    // With no other device it is a deck like any other: an edit of it is saved.
+    let alone = Pair::new();
+    alone.desk.deck("a", "Moss", &[1]);
+    broken(&alone);
+    alone.desk.deck("a", "Moss, edited", &[1, 2]);
+    assert_eq!((alone.desk.decks(), kept(&alone).len()), (vec!["Moss, edited".to_string()], 1));
+    // Where the file cannot be, nothing is let go of.
+    let full = Pair::new();
+    full.desk.deck("a", "Moss", &[1]);
+    full.desk.root.write("backups", b"in the way").expect("written");
+    broken(&full);
+    let app = full.desk.app.borrow();
+    assert_eq!(decks::unread(app.library.as_ref().expect("a library")).expect("read").len(), 1);
 }
 
 #[test]

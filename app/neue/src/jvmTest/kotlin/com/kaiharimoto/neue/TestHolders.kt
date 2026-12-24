@@ -118,9 +118,12 @@ internal object TestHolders {
         scope: CoroutineScope, updates: NeueUpdates? = null, webClient: (() -> KtorClient)? = null,
         /** What the preference rows hold as the app is opened, by key, and where one that does not read is kept. */
         stored: Map<String, String> = emptyMap(), unread: Unread = Unread.NOWHERE,
+        /** The database, to be written to beneath the app. */
+        under: (MasterToolDatabase) -> Unit = {},
     ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         val database = DatabaseFactory.create { driver }
+        under(database)
         stored.forEach { (key, text) -> database.preferenceQueries.upsert(key, text) }
         database.transaction {
             listOf(
@@ -146,7 +149,7 @@ internal object TestHolders {
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
+            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO, unread = unread),
             preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread),
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = null

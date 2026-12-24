@@ -90,7 +90,7 @@ pub(super) fn here(app: &mut App) -> Result<Here, SyncError> {
     whole(app, documents::WEBS, "The webs")?;
     whole(app, documents::PREP, "Prep")?;
     let Some(library) = &app.library else { return Err(fault("there is none")) };
-    if let Some(name) = decks::unread(library).map_err(fault)?.first() {
+    if let Some(decks::Unread { name, .. }) = decks::unread(library).map_err(fault)?.first() {
         return Err(SyncError::Said(format!(
             "The groups and siding of \u{201c}{name}\u{201d} on this device cannot be read, so nothing is synced over the others'."
         )));
