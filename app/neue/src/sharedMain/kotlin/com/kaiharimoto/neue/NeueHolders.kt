@@ -81,6 +81,17 @@ import com.kaiharimoto.neue.world.WorldSnapshot
 import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.zen.ZenLayer
 import kotlinx.coroutines.flow.first
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long the app closing waits for what it writes ([NeueHolders.closing]), in milliseconds: a moment, unless another program holds the library. */
+internal const val CLOSING_MS = 5_000L
 
 /** The window's state holders, remembered together so the key handler and the tree share them. */
 class NeueHolders(
@@ -332,6 +343,32 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+    }
+
+    private val closingScope = Background.scope("closing", Dispatchers.IO)
+
+    /**
+     * The app closing, by whichever way out (B702): everything that waits is written, the deck Auto save still owes with it,
+     * and the writes are waited for, since the process ends right after. For [limitMs] at most: a library another program holds
+     * never keeps the window open. On the window's own thread. Asked twice, the second finds nothing owed.
+     */
+    fun closing(limitMs: Long = CLOSING_MS) {
+        val until = System.nanoTime() + limitMs * 1_000_000
+        // False where one was still being written when the time was up, or could not be.
+        fun waited(jobs: List<Job>): Boolean {
+            val left = (until - System.nanoTime()) / 1_000_000
+            runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
+            return jobs.all { it.isCompleted && !it.isCancelled }
+        }
+        flushDuel()
+        flushWorld()
+        flushPresent()
+        flushSeminar()
+        builder.owed()?.let { owed ->
+            if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+        }
+        // After the deck: a deck saved for the first time keeps its covers in the settings.
+        if (!waited(listOfNotNull(layout.flush(), neue.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
     }
 
     /** What is typed in the World's editor and not saved, written now (B324). */

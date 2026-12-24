@@ -9,6 +9,7 @@
 // Windows gives a program built for its console a black window of its own beside the app's.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod beside;
 mod brains;
 mod crashes;
 mod crew_tools;
@@ -39,6 +40,8 @@ mod zone;
 use std::sync::Arc;
 use std::time::Instant;
 
+use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
+use neue_devices::whisper::Whisper;
 use neue_host::Host;
 use neue_host::builder;
 use neue_host::companion::Matches;
@@ -53,14 +56,21 @@ use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
+use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, offline, start, updates};
+use neue_sound::aloud::Aloud;
+use neue_sound::desk::DeskVoice;
+use neue_sound::models::{Models, Unfetched};
 use neue_store::secrets::Secrets;
+use neue_takes::capture::Desk;
+use neue_takes::program::Program;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
+use crate::beside::Slides;
 use crate::report::{Ended, Report};
 use crate::shown::Shown;
 
@@ -87,6 +97,9 @@ const WHEEL: (WheelSystem, f32) = if cfg!(target_os = "windows") {
 } else {
     (WheelSystem::Linux, 3.0)
 };
+
+/// How often the screens are counted while Present is on show (`Main.kt`'s five seconds), when something wakes the window.
+const SCREENS: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// What the window hears from its other threads.
 enum AppEvent {
@@ -120,12 +133,17 @@ impl From<accesskit_winit::Event> for AppEvent {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
+    /// A presentation's slides in a window of their own, while it has one.
+    slides: Option<Slides>,
+    /// When the screens were last counted.
+    counted: Option<Instant>,
     /// The system's screen reader, once the window stands: it costs nothing until one listens.
     reader: Option<accesskit_winit::Adapter>,
     /// Where a reader's asks are sent from the thread they come on.
     proxy: EventLoopProxy<AppEvent>,
-    /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
-    worn: Option<(Look, bool, f32, Option<bool>)>,
+    /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
+    /// pressed or not.
+    worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -155,7 +173,7 @@ struct App {
 /// The other window: what of [`App`] is one window's own.
 struct Beside {
     shown: Option<Shown>,
-    worn: Option<(Look, bool, f32, Option<bool>)>,
+    worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
     modifiers: ModifiersState,
     full: FullScreen,
     covered: bool,
@@ -304,10 +322,15 @@ impl App {
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
         let paw = self.host.shell.paw(&self.host.app);
-        if self.worn == Some((look, high, scale, paw)) {
+        let worn = (self.host.pointer(), look, high, scale, paw);
+        if self.worn.replace(worn) == Some(worn) {
             return;
         }
-        self.worn = Some((look, high, scale, paw));
+        shown.window.set_cursor_visible(worn.0 != Pointer::Hidden);
+        if worn.0 != Pointer::Triangle {
+            shown.window.set_cursor(CursorIcon::Default);
+            return;
+        }
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
         let image = match paw {
             Some(pressed) => cursor::paw_image(&kit, pressed),
@@ -315,6 +338,34 @@ impl App {
         };
         if let Some(image) = image {
             pointer::wear(&shown.window, event_loop, image);
+        }
+    }
+
+    /// The slides' window opened, changed or closed as the page on show asks, and drawn when something on it changed.
+    fn follow_slides(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(shown) = &self.shown else { return };
+        if self.host.shell.page() == PageId::Present && self.counted.is_none_or(|at| at.elapsed() >= SCREENS) {
+            self.counted = Some(Instant::now());
+            let screens = event_loop.available_monitors().count().max(1);
+            if std::mem::replace(&mut self.host.app.screens, screens) != screens {
+                self.host.invalidate();
+            }
+        }
+        let changed = self.host.take_beside_redraw();
+        let Some(asked) = self.host.beside() else {
+            self.slides = None;
+            return;
+        };
+        if self.slides.as_mut().is_some_and(|slides| slides.follows(asked)) {
+            if let Some(slides) = self.slides.as_ref().filter(|_| changed) {
+                slides.ask();
+            }
+            return;
+        }
+        self.slides = Slides::open(event_loop, &shown.window, asked, TITLE);
+        if self.slides.is_none() {
+            // The system gives no window: as if it had been closed.
+            self.host.dispatch_beside(None, size_of(shown));
         }
     }
 
@@ -423,13 +474,22 @@ impl App {
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         self.host.closing();
+        neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
             operator.close();
         }
     }
 
-    /// One of the window's events.
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+    /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let keys = matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_));
+        if self.shown.as_ref().is_some_and(|shown| shown.window.id() != id) && !keys {
+            if let Some(slides) = self.slides.as_mut().filter(|slides| slides.is(id)) {
+                slides.heard(&mut self.host, &event);
+                self.ask_frame();
+            }
+            return;
+        }
         if let (Some(reader), Some(shown)) = (&mut self.reader, &self.shown) {
             reader.process_event(&shown.window, &event);
         }
@@ -547,6 +607,7 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        self.follow_slides(event_loop);
         if !waits
             && let Some(reader) = &mut self.reader
             && let Some(page) = self.host.telling()
@@ -695,6 +756,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     Ok(App {
         fonts,
         shown: None,
+        slides: None,
+        counted: None,
         reader: None,
         proxy: proxy.clone(),
         worn: None,
@@ -741,6 +804,8 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    sounding(app);
+    recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some(root) = app.folder.clone() {
         seats::sit(app, root);
@@ -778,6 +843,41 @@ fn reaching_out(
     start::offer(app, false);
     updates::check(app, false);
     runs
+}
+
+/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays.
+fn sounding(app: &mut neue_pages::shell::App) {
+    let Some(data) = app.folder.clone() else { return };
+    let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
+        neue_net::speech::model(url, piece).map_err(|why| match why {
+            neue_net::NetError::Status(code) => Unfetched::Status(code),
+            other => Unfetched::Failed(other.to_string()),
+        })
+    };
+    let microphones = Box::new(SystemMicrophones);
+    let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
+    neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
+}
+
+/// What a take is recorded with: this computer's microphones, and its cameras through the `FFmpeg` beside the app.
+fn recording(app: &mut neue_pages::shell::App) {
+    let desk = Desk {
+        os: neue_core::present::record::encoder_pick::os_of(std::env::consts::OS),
+        program: ffmpeg(),
+        ears: Arc::new(SystemMicrophones),
+    };
+    neue_pages::present::takes::recorded_with(app, Arc::new(desk));
+}
+
+/// The `FFmpeg` the installers put beside the app (`rust/packaging/README.md`): in its own folder, and nowhere else.
+fn ffmpeg() -> Option<Program> {
+    let own = std::env::current_exe().ok()?;
+    let folder = own.parent()?;
+    Program::at(&if cfg!(target_os = "macos") {
+        folder.parent()?.join("Resources/ffmpeg")
+    } else {
+        folder.join("ffmpeg")
+    })
 }
 
 /// The window's events, heard by the crash report while it stands and by the app from then on.
@@ -850,9 +950,9 @@ impl ApplicationHandler<AppEvent> for Preview {
             }
         } else if let Some(app) = &mut self.app {
             if app.is_preview(id) {
-                app.in_preview(|phone| phone.window_event(event_loop, event));
+                app.in_preview(|phone| phone.window_event(event_loop, id, event));
             } else {
-                app.window_event(event_loop, event);
+                app.window_event(event_loop, id, event);
             }
         }
     }

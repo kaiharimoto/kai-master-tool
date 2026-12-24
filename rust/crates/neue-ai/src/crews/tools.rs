@@ -86,6 +86,12 @@ fn report(t: &TaskView) -> String {
     out
 }
 
+/// One message as it is read, its sender's words in an envelope.
+fn message(e: &CrewEntry) -> String {
+    let words = format!("{} from {}: {}", e.kind, e.from, e.text);
+    untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
+}
+
 fn roles() -> String {
     let said = |r: &AgentRole| {
         let mut tools = r.tools.clone();
@@ -158,7 +164,7 @@ impl Crews {
                 if got.is_empty() {
                     ok("No new messages.", "No new messages")
                 } else {
-                    let said = got.iter().map(message).collect::<Vec<_>>();
+                    let said: Vec<String> = got.iter().map(message).collect();
                     ok(said.join("\n\n"), format!("{} new messages", got.len()))
                 }
             }
@@ -237,10 +243,8 @@ impl Crews {
         let inbox = crew.inbox(me);
         let notes = inbox.iter().filter(|e| e.kind == crew_log::NOTE).map(message);
         let ended = got.iter().filter(|t| t.state.ended()).count();
-        ok(
-            got.iter().map(report).chain(notes).collect::<Vec<_>>().join("\n\n"),
-            format!("{ended} of {} agents ended", got.len()),
-        )
+        let said: Vec<String> = got.iter().map(report).chain(notes).collect();
+        ok(said.join("\n\n"), format!("{ended} of {} agents ended", got.len()))
     }
 
     fn send_tool(&self, conversation: &str, me: &str, input: &Object) -> Answer {
@@ -261,12 +265,6 @@ impl Crews {
             None => ok(format!("Sent to {to}."), format!("Note to {to}")),
         }
     }
-}
-
-/// One message as it is read, its sender's words in an envelope.
-fn message(e: &CrewEntry) -> String {
-    let words = format!("{} from {}: {}", e.kind, e.from, e.text);
-    untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
 }
 
 fn started_by(crew: &CrewSnapshot, me: &str) -> Vec<String> {

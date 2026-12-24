@@ -916,6 +916,28 @@ fn an_order_the_person_set_is_the_whole_list_of_who_decides() {
     assert!(bed.swarms.all_campaigns().iter().all(|c| c.deck != "deck-none"));
 }
 
+/// Two that start one on a deck at one moment, a phone and the desk, make one between them, with one loop.
+#[test]
+fn a_campaign_started_twice_at_once_is_one() {
+    for turn in 0..20 {
+        let bed = bed();
+        let deck = format!("deck-{turn}");
+        bed.brains.book(&deck, Vec::new());
+        let both = std::sync::Barrier::new(4);
+        let made: Vec<String> = thread::scope(|scope| {
+            let one = || {
+                both.wait();
+                bed.swarms.start((&deck, "", "One"), None, None).expect("started").id
+            };
+            let going: Vec<_> = (0..4).map(|_| scope.spawn(one)).collect();
+            going.into_iter().map(|g| g.join().expect("ended")).collect()
+        });
+        assert!(made.iter().all(|id| *id == made[0]), "{made:?}");
+        assert_eq!(bed.swarms.all_campaigns().len(), 1);
+        bed.swarms.stop(&made[0]).expect("written");
+    }
+}
+
 /// The journal as it is shown: the newest, every held one whatever its age, and how many there are in all.
 #[test]
 fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {

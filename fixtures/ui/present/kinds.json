@@ -1,0 +1,1400 @@
+{
+ "id": "kinds",
+ "name": "Every kind",
+ "theme": "neue",
+ "deck": {
+  "name": "A made-up deck",
+  "main": [
+   1,
+   1,
+   1,
+   2,
+   2,
+   2,
+   3,
+   3,
+   4,
+   5,
+   5,
+   6
+  ],
+  "extra": [
+   4,
+   5
+  ],
+  "side": [
+   6,
+   6,
+   1
+  ],
+  "groups": [
+   {
+    "id": "a",
+    "name": "Made-up openers",
+    "color": 0,
+    "order": 0
+   },
+   {
+    "id": "b",
+    "name": "Answers",
+    "color": 2,
+    "order": 1
+   }
+  ],
+  "assignments": {
+   "1": "a",
+   "2": "a",
+   "3": "b"
+  }
+ },
+ "webcam": {
+  "enabled": true,
+  "preset": "TOP_RIGHT",
+  "fill": "CHROMA"
+ },
+ "slides": [
+  {
+   "id": "words",
+   "elements": [
+    {
+     "id": "t",
+     "type": "TEXT",
+     "x": 80,
+     "y": 50,
+     "w": 1100,
+     "h": 130,
+     "role": "TITLE",
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "A made-up title"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "s",
+     "type": "TEXT",
+     "x": 80,
+     "y": 180,
+     "w": 1100,
+     "h": 80,
+     "role": "SUBTITLE",
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "With a line under it, a little quieter"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "TEXT",
+     "x": 80,
+     "y": 280,
+     "w": 820,
+     "h": 330,
+     "role": "BODY",
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "A paragraph long enough to be broken over two lines of its box, or three."
+        }
+       ]
+      },
+      {
+       "runs": [
+        {
+         "text": "First of a list"
+        }
+       ],
+       "list": "BULLET"
+      },
+      {
+       "runs": [
+        {
+         "text": "Set in from it"
+        }
+       ],
+       "list": "BULLET",
+       "indent": 1
+      },
+      {
+       "runs": [
+        {
+         "text": "One"
+        }
+       ],
+       "list": "NUMBER"
+      },
+      {
+       "runs": [
+        {
+         "text": "Two"
+        }
+       ],
+       "list": "NUMBER"
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "TEXT",
+     "x": 80,
+     "y": 640,
+     "w": 820,
+     "h": 60,
+     "role": "CAPTION",
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "A caption, small"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "shrunk",
+     "type": "TEXT",
+     "x": 980,
+     "y": 280,
+     "w": 860,
+     "h": 200,
+     "role": "BODY",
+     "fill": {
+      "color": "@surface"
+     },
+     "stroke": {
+      "color": "@line",
+      "width": 3
+     },
+     "padding": 24,
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Far more words than this box has room for at their own size, so that they are made smaller and smaller until the last of them stands inside it with the rest, whatever the theme, its face or its spacing. And a few more, to be sure that they are."
+        }
+       ],
+       "lineHeight": 1.4
+      }
+     ]
+    },
+    {
+     "id": "mid",
+     "type": "TEXT",
+     "x": 980,
+     "y": 510,
+     "w": 400,
+     "h": 190,
+     "vAlign": "MIDDLE",
+     "fill": {
+      "color": "@accent"
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Middle"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ]
+    },
+    {
+     "id": "low",
+     "type": "TEXT",
+     "x": 1420,
+     "y": 510,
+     "w": 420,
+     "h": 190,
+     "vAlign": "BOTTOM",
+     "padding": 16,
+     "fill": {
+      "color": "@surface"
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Low, right"
+        }
+       ],
+       "align": "RIGHT"
+      }
+     ]
+    },
+    {
+     "id": "runs",
+     "type": "TEXT",
+     "x": 80,
+     "y": 730,
+     "w": 1760,
+     "h": 300,
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Bold ",
+         "style": {
+          "weight": 700
+         }
+        },
+        {
+         "text": "medium ",
+         "style": {
+          "weight": 500
+         }
+        },
+        {
+         "text": "slanted ",
+         "style": {
+          "italic": true
+         }
+        },
+        {
+         "text": "under ",
+         "style": {
+          "underline": true
+         }
+        },
+        {
+         "text": "struck ",
+         "style": {
+          "strike": true
+         }
+        },
+        {
+         "text": "marked",
+         "style": {
+          "highlight": "#FFFF00",
+          "color": "#000000"
+         }
+        },
+        {
+         "text": " LARGE",
+         "style": {
+          "size": 90
+         }
+        },
+        {
+         "text": " small",
+         "style": {
+          "size": 20
+         }
+        }
+       ]
+      },
+      {
+       "runs": [
+        {
+         "text": "capitals ",
+         "style": {
+          "caps": true
+         }
+        },
+        {
+         "text": "wide ",
+         "style": {
+          "tracking": 0.2
+         }
+        },
+        {
+         "text": "red",
+         "style": {
+          "color": "#D01030"
+         }
+        }
+       ],
+       "align": "CENTER"
+      },
+      {
+       "runs": []
+      },
+      {
+       "runs": [
+        {
+         "text": "After a line of nothing"
+        }
+       ],
+       "lineHeight": 2
+      }
+     ]
+    }
+   ],
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "shapes",
+   "elements": [
+    {
+     "id": "rect",
+     "type": "SHAPE",
+     "x": 60,
+     "y": 60,
+     "w": 400,
+     "h": 260,
+     "shape": "RECT",
+     "corner": 36,
+     "fill": {
+      "color": "@surface"
+     },
+     "stroke": {
+      "color": "@text"
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Rect"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "rounded",
+     "type": "SHAPE",
+     "x": 520,
+     "y": 60,
+     "w": 400,
+     "h": 260,
+     "shape": "ROUNDED",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     },
+     "shadow": {
+      "blur": 30,
+      "dy": 14
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Rounded"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "ellipse",
+     "type": "SHAPE",
+     "x": 980,
+     "y": 60,
+     "w": 400,
+     "h": 260,
+     "shape": "ELLIPSE",
+     "corner": 36,
+     "fill": {
+      "kind": "LINEAR",
+      "stops": [
+       "#204080",
+       "#80C0FF"
+      ],
+      "angle": 30
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Ellipse"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "triangle",
+     "type": "SHAPE",
+     "x": 1440,
+     "y": 60,
+     "w": 400,
+     "h": 260,
+     "shape": "TRIANGLE",
+     "corner": 36,
+     "fill": {
+      "kind": "RADIAL",
+      "stops": [
+       "#FFE080",
+       "#A03010"
+      ]
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Triangle"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "diamond",
+     "type": "SHAPE",
+     "x": 60,
+     "y": 390,
+     "w": 400,
+     "h": 260,
+     "shape": "DIAMOND",
+     "corner": 36,
+     "fill": {
+      "color": "@accent2"
+     },
+     "stroke": {
+      "color": "#101010",
+      "width": 8
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Diamond"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "star",
+     "type": "SHAPE",
+     "x": 520,
+     "y": 390,
+     "w": 400,
+     "h": 260,
+     "shape": "STAR",
+     "corner": 36,
+     "fill": {
+      "color": "#F0B020"
+     },
+     "shadow": {
+      "color": "#80000000",
+      "blur": 0,
+      "dx": 10,
+      "dy": 10
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Star"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "chevron",
+     "type": "SHAPE",
+     "x": 980,
+     "y": 390,
+     "w": 400,
+     "h": 260,
+     "shape": "CHEVRON",
+     "corner": 36,
+     "fill": {
+      "color": "@accent3"
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Chevron"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "arrow",
+     "type": "SHAPE",
+     "x": 1440,
+     "y": 390,
+     "w": 400,
+     "h": 260,
+     "shape": "ARROW",
+     "corner": 36,
+     "fill": {
+      "color": "@accent4"
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Arrow"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "callout",
+     "type": "SHAPE",
+     "x": 60,
+     "y": 720,
+     "w": 400,
+     "h": 260,
+     "shape": "CALLOUT",
+     "corner": 36,
+     "fill": {
+      "color": "@surface"
+     },
+     "stroke": {
+      "color": "@accent",
+      "width": 6
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Callout"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "line",
+     "type": "SHAPE",
+     "x": 520,
+     "y": 720,
+     "w": 400,
+     "h": 260,
+     "shape": "LINE",
+     "corner": 36,
+     "stroke": {
+      "color": "@text",
+      "width": 8,
+      "dash": "DASHED"
+     },
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Line"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "arrow_line",
+     "type": "SHAPE",
+     "x": 980,
+     "y": 720,
+     "w": 400,
+     "h": 260,
+     "shape": "ARROW_LINE",
+     "corner": 36,
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Arrow line"
+        }
+       ],
+       "align": "CENTER"
+      }
+     ],
+     "vAlign": "MIDDLE",
+     "role": "CAPTION"
+    },
+    {
+     "id": "dots",
+     "type": "SHAPE",
+     "x": 1440,
+     "y": 720,
+     "w": 400,
+     "h": 260,
+     "shape": "ROUNDED",
+     "corner": 60,
+     "stroke": {
+      "color": "@accent",
+      "width": 10,
+      "dash": "DOTTED"
+     },
+     "rotation": 8,
+     "opacity": 0.6
+    }
+   ],
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "pictures",
+   "elements": [
+    {
+     "id": "cover",
+     "type": "IMAGE",
+     "x": 60,
+     "y": 60,
+     "w": 560,
+     "h": 560,
+     "media": "made-up.png"
+    },
+    {
+     "id": "contain",
+     "type": "IMAGE",
+     "x": 680,
+     "y": 60,
+     "w": 560,
+     "h": 560,
+     "media": "made-up.png",
+     "imageFit": "CONTAIN",
+     "stroke": {
+      "color": "@accent",
+      "width": 6
+     }
+    },
+    {
+     "id": "cropped",
+     "type": "IMAGE",
+     "x": 1300,
+     "y": 60,
+     "w": 560,
+     "h": 300,
+     "media": "made-up.png",
+     "crop": [
+      0.25,
+      0.1,
+      0.75,
+      0.6
+     ]
+    },
+    {
+     "id": "round",
+     "type": "IMAGE",
+     "x": 1300,
+     "y": 400,
+     "w": 560,
+     "h": 300,
+     "media": "made-up.png",
+     "shape": "ROUNDED",
+     "corner": 60,
+     "shadow": {
+      "blur": 40,
+      "dy": 20
+     }
+    },
+    {
+     "id": "oval",
+     "type": "IMAGE",
+     "x": 60,
+     "y": 680,
+     "w": 700,
+     "h": 340,
+     "media": "made-up.png",
+     "shape": "ELLIPSE",
+     "rotation": -6
+    },
+    {
+     "id": "code",
+     "type": "QR",
+     "x": 1500,
+     "y": 740,
+     "w": 280,
+     "h": 280,
+     "qr": "https://example.com/a-made-up-deck"
+    }
+   ],
+   "background": {
+    "color": "@bg",
+    "media": "made-up.png",
+    "scrim": 0.7
+   },
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "cards",
+   "elements": [
+    {
+     "id": "one",
+     "type": "CARD",
+     "x": 40,
+     "y": 40,
+     "w": 360,
+     "h": 520,
+     "cards": [
+      1
+     ]
+    },
+    {
+     "id": "row",
+     "type": "CARDS",
+     "x": 440,
+     "y": 40,
+     "w": 700,
+     "h": 440,
+     "cards": [
+      1,
+      2,
+      3
+     ],
+     "cardLabels": true
+    },
+    {
+     "id": "fan",
+     "type": "CARDS",
+     "x": 1180,
+     "y": 40,
+     "w": 700,
+     "h": 480,
+     "cards": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "cardLayout": "FAN"
+    },
+    {
+     "id": "grid",
+     "type": "CARDS",
+     "x": 40,
+     "y": 600,
+     "w": 800,
+     "h": 440,
+     "cards": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      1
+     ],
+     "cardLayout": "GRID"
+    },
+    {
+     "id": "deck",
+     "type": "DECK",
+     "x": 900,
+     "y": 560,
+     "w": 980,
+     "h": 480,
+     "focus": {
+      "groups": [
+       "a"
+      ]
+     }
+    }
+   ],
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "table",
+   "elements": [
+    {
+     "id": "t",
+     "type": "TABLE",
+     "x": 60,
+     "y": 60,
+     "w": 1100,
+     "h": 460,
+     "table": [
+      [
+       "Against",
+       "First",
+       "Second"
+      ],
+      [
+       "A made-up deck with a long name",
+       "62%",
+       "48%"
+      ],
+      [
+       "Another",
+       "51%",
+       "50%"
+      ],
+      [
+       "The last",
+       "9%",
+       "100%"
+      ]
+     ]
+    },
+    {
+     "id": "tall",
+     "type": "TABLE",
+     "x": 1220,
+     "y": 60,
+     "w": 640,
+     "h": 960,
+     "table": [
+      [
+       "A"
+      ],
+      [
+       "Uncommonlylongwordhere"
+      ],
+      [
+       "b",
+       "c",
+       "d"
+      ]
+     ]
+    },
+    {
+     "id": "n",
+     "type": "STAT",
+     "x": 60,
+     "y": 560,
+     "w": 520,
+     "h": 460,
+     "stat": {
+      "value": "54%",
+      "label": "a match to expect",
+      "sub": "against a made-up field"
+     }
+    },
+    {
+     "id": "n2",
+     "type": "STAT",
+     "x": 640,
+     "y": 560,
+     "w": 520,
+     "h": 200,
+     "stat": {
+      "value": "1,234,567",
+      "label": "a wide number"
+     }
+    },
+    {
+     "id": "n3",
+     "type": "STAT",
+     "x": 640,
+     "y": 800,
+     "w": 520,
+     "h": 220,
+     "stat": {
+      "value": "7"
+     }
+    }
+   ],
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "charts",
+   "elements": [
+    {
+     "id": "bar",
+     "type": "CHART",
+     "x": 40,
+     "y": 40,
+     "w": 580,
+     "h": 470,
+     "chart": {
+      "kind": "BAR",
+      "labels": [
+       "Openers",
+       "Extenders",
+       "Answers",
+       "A toolbox with a name"
+      ],
+      "series": [
+       {
+        "values": [
+         14,
+         9,
+         12,
+         5
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "column",
+     "type": "CHART",
+     "x": 670,
+     "y": 40,
+     "w": 580,
+     "h": 470,
+     "chart": {
+      "kind": "COLUMN",
+      "labels": [
+       "Openers",
+       "Extenders",
+       "Answers",
+       "A toolbox with a name"
+      ],
+      "series": [
+       {
+        "values": [
+         14,
+         9,
+         12,
+         5
+        ]
+       }
+      ],
+      "max": 20,
+      "groups": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    },
+    {
+     "id": "pie",
+     "type": "CHART",
+     "x": 1300,
+     "y": 40,
+     "w": 580,
+     "h": 470,
+     "chart": {
+      "kind": "PIE",
+      "labels": [
+       "Openers",
+       "Extenders",
+       "Answers",
+       "A toolbox with a name"
+      ],
+      "series": [
+       {
+        "values": [
+         14,
+         9,
+         12,
+         5
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "donut",
+     "type": "CHART",
+     "x": 40,
+     "y": 560,
+     "w": 580,
+     "h": 470,
+     "chart": {
+      "kind": "DONUT",
+      "labels": [
+       "Openers",
+       "Extenders",
+       "Answers",
+       "A toolbox with a name"
+      ],
+      "series": [
+       {
+        "values": [
+         14,
+         9,
+         12,
+         5
+        ]
+       }
+      ],
+      "groups": [
+       0,
+       1,
+       2,
+       3
+      ]
+     }
+    },
+    {
+     "id": "line",
+     "type": "CHART",
+     "x": 670,
+     "y": 560,
+     "w": 580,
+     "h": 470,
+     "chart": {
+      "kind": "LINE",
+      "labels": [
+       "Openers",
+       "Extenders",
+       "Answers",
+       "A toolbox with a name"
+      ],
+      "series": [
+       {
+        "name": "First",
+        "values": [
+         62,
+         51,
+         9.5
+        ]
+       },
+       {
+        "name": "Second",
+        "values": [
+         48,
+         50,
+         100
+        ],
+        "color": "#D01030"
+       },
+       {
+        "name": "Drawn",
+        "values": [
+         1,
+         2,
+         3
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "several",
+     "type": "CHART",
+     "x": 1300,
+     "y": 560,
+     "w": 580,
+     "h": 470,
+     "chart": {
+      "kind": "COLUMN",
+      "labels": [
+       "Alpha",
+       "Beta",
+       "Gamma"
+      ],
+      "series": [
+       {
+        "name": "First",
+        "values": [
+         62,
+         51,
+         9.5
+        ]
+       },
+       {
+        "name": "Second",
+        "values": [
+         48,
+         50,
+         100
+        ],
+        "color": "#D01030"
+       },
+       {
+        "name": "Drawn",
+        "values": [
+         1,
+         2,
+         3
+        ]
+       }
+      ],
+      "percent": true
+     }
+    }
+   ],
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "camera",
+   "elements": [
+    {
+     "id": "cam",
+     "type": "CAMERA",
+     "x": 1100,
+     "y": 200,
+     "w": 600,
+     "h": 400
+    },
+    {
+     "id": "t",
+     "type": "TEXT",
+     "x": 80,
+     "y": 80,
+     "w": 800,
+     "h": 200,
+     "role": "TITLE",
+     "paras": [
+      {
+       "runs": [
+        {
+         "text": "Room for a camera"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "focus",
+   "elements": [],
+   "deck": {
+    "groups": [
+     "a"
+    ],
+    "title": "Made-up openers",
+    "note": "Why these: what they open, what they need, and the line they start."
+   },
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "whole",
+   "elements": [],
+   "deck": {
+    "all": true,
+    "title": "The deck"
+   },
+   "camera": "HIDDEN"
+  },
+  {
+   "id": "odd",
+   "elements": [
+    {
+     "id": "tallchevron",
+     "type": "SHAPE",
+     "x": 40,
+     "y": 40,
+     "w": 110,
+     "h": 460,
+     "shape": "CHEVRON",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "flatchevron",
+     "type": "SHAPE",
+     "x": 200,
+     "y": 40,
+     "w": 700,
+     "h": 90,
+     "shape": "CHEVRON",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "tallarrow",
+     "type": "SHAPE",
+     "x": 200,
+     "y": 170,
+     "w": 120,
+     "h": 330,
+     "shape": "ARROW",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "flatarrow",
+     "type": "SHAPE",
+     "x": 360,
+     "y": 170,
+     "w": 540,
+     "h": 70,
+     "shape": "ARROW",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "tallcallout",
+     "type": "SHAPE",
+     "x": 360,
+     "y": 280,
+     "w": 140,
+     "h": 220,
+     "shape": "CALLOUT",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     },
+     "stroke": {
+      "color": "@line",
+      "width": 8,
+      "dash": "DASHED"
+     }
+    },
+    {
+     "id": "pill",
+     "type": "SHAPE",
+     "x": 540,
+     "y": 280,
+     "w": 360,
+     "h": 90,
+     "shape": "ROUNDED",
+     "corner": 200,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "turned",
+     "type": "SHAPE",
+     "x": 560,
+     "y": 390,
+     "w": 240,
+     "h": 110,
+     "shape": "STAR",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     },
+     "rotation": 33,
+     "opacity": 0.5,
+     "shadow": {
+      "blur": 30,
+      "dy": 12
+     }
+    },
+    {
+     "id": "crowded",
+     "type": "TABLE",
+     "x": 960,
+     "y": 40,
+     "w": 900,
+     "h": 200,
+     "table": [
+      [
+       "Made-up A1",
+       "Made-up B1",
+       "Made-up C1",
+       "Made-up D1",
+       "Made-up E1",
+       "Made-up F1",
+       "Made-up G1",
+       "Made-up H1",
+       "Made-up I1"
+      ],
+      [
+       "Made-up A2",
+       "Made-up B2",
+       "Made-up C2",
+       "Made-up D2",
+       "Made-up E2",
+       "Made-up F2",
+       "Made-up G2",
+       "Made-up H2",
+       "Made-up I2"
+      ],
+      [
+       "Made-up A3",
+       "Made-up B3",
+       "Made-up C3",
+       "Made-up D3",
+       "Made-up E3",
+       "Made-up F3",
+       "Made-up G3",
+       "Made-up H3",
+       "Made-up I3"
+      ]
+     ]
+    },
+    {
+     "id": "undimmed",
+     "type": "DECK",
+     "x": 960,
+     "y": 290,
+     "w": 900,
+     "h": 420
+    },
+    {
+     "id": "side",
+     "type": "DECK",
+     "x": 960,
+     "y": 740,
+     "w": 900,
+     "h": 300,
+     "focus": {
+      "all": true,
+      "sections": [
+       "S"
+      ]
+     }
+    },
+    {
+     "id": "none",
+     "type": "CARDS",
+     "x": 40,
+     "y": 560,
+     "w": 420,
+     "h": 200
+    },
+    {
+     "id": "wide",
+     "type": "CARD",
+     "x": 500,
+     "y": 560,
+     "w": 400,
+     "h": 160,
+     "cards": [
+      2
+     ]
+    },
+    {
+     "id": "pair",
+     "type": "CARDS",
+     "x": 40,
+     "y": 800,
+     "w": 860,
+     "h": 240,
+     "cards": [
+      3,
+      4
+     ],
+     "cardLayout": "FAN",
+     "cardLabels": true
+    }
+   ],
+   "camera": "HIDDEN"
+  }
+ ],
+ "cardMedia": {
+  "1": "card-1.png",
+  "2": "card-2.png",
+  "3": "card-3.png",
+  "4": "card-4.png",
+  "5": "card-5.png",
+  "6": "card-6.png"
+ }
+}

@@ -125,6 +125,7 @@ mod sync_engine;
 mod takes;
 mod train;
 mod typed;
+mod voice;
 mod world_avatar;
 mod world_desk;
 mod world_library;
@@ -451,8 +452,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlinx-typed", at_least: 171, answer: typed::kotlinx_typed },
     LaneRunner { name: "material-ground", at_least: 82, answer: frame::material_ground },
     LaneRunner { name: "offline-words", at_least: 467, answer: settings::offline_words },
-    LaneRunner { name: "page-gestures", at_least: 200, answer: frame::page_gestures },
-    LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
+    LaneRunner { name: "page-gestures", at_least: 360, answer: frame::page_gestures },
+    LaneRunner { name: "panes", at_least: 42, answer: layout::panes },
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
@@ -495,6 +496,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "lounge-auth", at_least: 178, answer: remote::lounge_auth },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
+    LaneRunner { name: "voice", at_least: 244, answer: voice::voice },
     LaneRunner { name: "settings-catalogue", at_least: 628, answer: settings::catalogue },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
