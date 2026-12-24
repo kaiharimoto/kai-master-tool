@@ -51,7 +51,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "eecb3f141804bbbbe7fb327d49cca2109549a0a14a1e5e35653c176297170f86",
+        "ab5ec79420a67dbedeaecc5903571c23faf17f383221a4824b43ea2596861708",
     ),
     (
         "seminars::wave",

@@ -5,6 +5,8 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarEvent
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarRecovery
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.present.record.Wav
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.neue.TestHolders
@@ -13,6 +15,10 @@ import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -149,6 +155,25 @@ class SeminarFilesTest {
         assertTrue(h.seminars.converting.isEmpty())
     }
 
+    /** B345: Windows deletes no file that is open, so what is read or written as a sound is deleted is there after. */
+    @Test
+    fun aSoundDeletedAsItIsMadeSmallIsNotPutBack() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val s = Seminar(id = "s44", deck = "silent-deck", durationMs = 1_000)
+        val kept = File(Platform.dataDir, SeminarPaths.audio(s.deck, s.id))
+        val raw = File(kept.parentFile, "s44.raw.wav")
+        fun left() = kept.parentFile.list().orEmpty().toList()
+        h.seminars.deleteFiles(s, soundOnly = true)
+        rawWav(raw)
+        h.seminars.convert(s.deck, s.id)
+        assertEquals(emptyList(), left())
+        // With its deck: the one just stopped goes, whatever becomes of the deck since.
+        rawWav(File(kept.parentFile, "s45.raw.wav"))
+        h.seminars.forgetDeck(s.deck)
+        h.seminars.convert(s.deck, "s45")
+        assertEquals(emptyList(), left())
+    }
+
     @Test
     fun soundAndDuelsWhoseSeminarIsGoneAreSwept() {
         val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
@@ -209,5 +234,30 @@ class SeminarFilesTest {
         h.seminars.forgetDeck("deleted-deck")
         assertFalse(h.seminars.saveIfKept(s, mustExist = false))
         assertFalse(AiFiles(File(Platform.dataDir, "ai")).file(SeminarPaths.path(s.deck, s.id)).exists())
+    }
+
+    /** A deck deleted and brought back in the same run, by Undo, a backup or another device, is taught as any other (B344). */
+    @Test
+    fun aDeckThatCameBackIsTaughtAndNothingOfItIsLost() = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), fill = { decks, _ ->
+            decks.save("back-deck", "Lanterns", Deck(main = listOf(CardId(1)), extra = emptyList(), side = emptyList()), null)
+        })
+        suspend fun until(what: String, so: () -> Boolean) = withTimeoutOrNull(20_000) { while (!withContext(Dispatchers.Main) { so() }) delay(5); true } ?: error("never: $what")
+        withContext(Dispatchers.Main) { h.builder.load("back-deck") }
+        until("the deck") { h.builder.deckId == "back-deck" }
+        fun names(path: String) = File(Platform.dataDir, path).list().orEmpty().toList()
+        withContext(Dispatchers.Main) {
+            h.seminars.start()
+            assertTrue(h.seminars.recording)
+            h.seminars.forgetDeck("back-deck")
+            assertFalse(h.seminars.recording)
+            h.seminars.start()
+        }
+        assertTrue(names(SeminarPaths.audioDir("back-deck")).any { it.endsWith(SeminarPaths.WORKING) }, "a working copy at once")
+        delay(200)
+        assertTrue(names(SeminarPaths.audioDir("back-deck")).any { it.endsWith(SeminarPaths.WORKING) }, "the one discarded takes nothing of it")
+        withContext(Dispatchers.Main) { h.seminars.stop() }
+        until("the word") { h.neue.note?.message.orEmpty().startsWith("Seminar kept: ") }
+        assertEquals(1, names("ai/${SeminarPaths.FOLDER}/back-deck").size)
     }
 }

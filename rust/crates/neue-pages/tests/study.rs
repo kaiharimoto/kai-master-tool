@@ -6,6 +6,7 @@ mod common;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,6 +25,8 @@ use neue_core::ai::exam::author_exam::{self, ExamRun};
 use neue_core::ai::queued::Queued;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::ai::crews::learns::{Body, Holding, Learns, Studied, Works};
 use neue_pages::ai::crews::{self, Made as Crews};
 use neue_pages::ai::hands;
@@ -31,13 +34,17 @@ use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::App;
 use neue_pages::study::halt::Halt;
 use neue_pages::study::shelf::ReplayShelf;
 use neue_pages::study::ways::{Model, Wanted, Ways};
 use neue_pages::study::{self, Studies};
+use neue_pages::sync;
 use neue_pages::tools::{Ends, Host, Until};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
+use neue_store::folder_place::FolderPlace;
+use neue_store::secrets::Secrets;
 use serde_json::{Value, json};
 
 /// A course's id, which holds when it was begun, said the same whenever that was.
@@ -1156,6 +1163,75 @@ fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
         assert_eq!(of_the_deck(&w), Vec::<String>::new(), "cut at {at}");
     }
     assert!(wrote, "no cut fell after something of the deck was written");
+}
+
+/// A sync's one place, a folder.
+struct AFolder;
+
+impl sync::Ways for AFolder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("Not here.".into())
+    }
+    fn drive(&self) -> Option<sync::Drive> {
+        None
+    }
+    fn way_back(&self) -> Option<&'static str> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody came back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
+
+fn synced(app: &mut App) {
+    let begun = Instant::now();
+    while sync::running(app) {
+        assert!(begun.elapsed() < Duration::from_mins(1), "the sync never ends");
+        sync::follow(app);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn meets(app: &mut App, name: &str, place: &Path) {
+    app.device = name.into();
+    let secrets = Secrets::new(app.folder.clone().expect("a folder"), None);
+    sync::reached_by(app, Arc::new(AFolder), secrets);
+    sync::folder_chosen(app, place.to_str().expect("its name"));
+    synced(app);
+}
+
+/// Another device deletes the deck, and a sync brings that here: the study ends as it does for the person's own press (B342).
+#[test]
+fn a_deck_another_device_deletes_ends_its_study_too() {
+    let (cards, given, _) = short(&[]);
+    let place = tempfile::tempdir().expect("a folder");
+    let (played, mut w) = begun(&cards, &given, Some(29));
+    meets(&mut w.hands.app, "Desk", place.path());
+    let mut other = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let theirs = &mut other.hands.app;
+    meets(theirs, "Phone", place.path());
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+    assert!(!of_the_deck(&w).is_empty());
+    decks::delete(theirs.library.as_ref().unwrap(), "lantern-deck").expect("deleted");
+    sync::sync_now(theirs);
+    synced(theirs);
+    let app = &mut w.hands.app;
+    sync::sync_now(app);
+    synced(app);
+    assert_eq!(decks::by_id(app.library.as_ref().unwrap(), "lantern-deck").expect("read"), None);
+    settle(&mut w, &played, "its end", |w| !runs(w) && studies(w, |s, _| s.shown().line) == "Its deck was deleted.");
+    assert_eq!(of_the_deck(&w), Vec::<String>::new());
+    assert_eq!((course(&mut w).state, course(&mut w).reviewed), (CourseState::Blocked, true));
 }
 
 /// Deleted while the app was closed, by another device: the study is not begun for it as the app opens.

@@ -145,7 +145,7 @@ const PAGES: &[(&str, &[&str])] = &[
         &[
             "if (canRecord) scope.launch { withContext(Dispatchers.IO) { recover(); sweep() } }",
             r#"h.neue.note = Note("Save the deck first: a seminar belongs to a saved deck")"#,
-            "while (files.file(SeminarPaths.path(deck, id)).exists()) id = SeminarPaths.id(now, ++salt)",
+            r#"while (files.file(SeminarPaths.path(deck, id)).exists() || synchronized(gone) { "$deck/$id" in silenced }) id = SeminarPaths.id(now, ++salt)"#,
             "micHold = Mic.listen(scope, Mic.SEMINAR) {",
             "r.soundFrom = from",
             r#"h.neue.note = Note("No microphone could be opened: the seminar is recording without your voice")"#,
