@@ -14,6 +14,11 @@
   - R7.15, `ea4dcafcd`. `rust-work/r62-book`, Ai's code tools and the sync over the switch, `8888591d1`: the round trip itself
     (`tools/rewrite/stores.sh`) is its builder's run.
   - R7.8f, `b1d17dacf`. Its record is in its builder's note, `usability-practice.md` beside this one, and wants copying to [R7.md](../R7.md).
+  - `rust-work/r67c`: `4043369a7` (Present with Ai, a card's effect asked for) and `af3a90761` (what a window says that reaches no
+    model). `b89083df0` (words picked out by dragging) waits for one mend: `Ctrl C` copies what was picked out earlier over what is
+    chosen in a field.
+  - `rust-work/r62-book`, Ai in the Lounge's rooms, `768d173f9`; the Kotlin merged into it is critic A's.
+- **`hunt/platform`** is reviewer C's from the hash after `032659dae`.
 - **Read, no fault, tests run by others**: R6.8b's operating half at `b3ef1781f`, never run on Windows or a Mac; R7.12 at
   `df686e3e8`, reviewer C's since `7d370c9e5`.
 - **To do at the switch** (R8): `sync::take_over` must be called at the first start before anything syncs, or a deck deleted since
@@ -22,7 +27,7 @@
   ("videos that cannot be watched": a picture Kotlin keeps is missing), `settings_remote` (line 501), `ai_panel_pins`,
   `tools_pins`, and `neue-ai`'s `kotlin_pins` (line 309).
 - **B720** is mended in both apps and joined (`27012f071`).
-- **Next**: `rust-work/r67c`, when the lead sends its hash.
+- **Next**: `rust-work/r67c`'s hash after `b89083df0`.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
