@@ -13,7 +13,7 @@ name = "neue-preview"
 path = "src/main.rs"
 
 [dependencies]
-# Ai's connections, the conversation that runs on them (`src/talk.rs`) and the models that sit at a match (`src/seats.rs`).
+# Ai's connections, the conversation that runs on them (`src/talk.rs`), and the models that sit at a match (`src/seats.rs`).
 neue-ai = { workspace = true }
 neue-core = { workspace = true }
 neue-host = { workspace = true }

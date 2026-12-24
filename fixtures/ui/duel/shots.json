@@ -113,5 +113,10 @@
   {"name": "match-live-dark", "args": ["--page=duel", "--duel-match=live", "--theme=ink"]},
   {"name": "match-live-phone", "args": ["--page=duel", "--duel-match=live", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "match-over", "args": ["--page=duel", "--duel-match=over"]},
-  {"name": "match-over-phone", "args": ["--page=duel", "--duel-match=over", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "match-over-phone", "args": ["--page=duel", "--duel-match=over", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "ai-seat", "args": ["--page=duel", "--duel=two", "--duel-ai=model"]},
+  {"name": "ai-seat-phone", "args": ["--page=duel", "--duel=two", "--duel-ai=model", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "ai-foot", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--ai-off=false"]},
+  {"name": "ai-foot-dark", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--ai-off=false", "--theme=ink"]},
+  {"name": "ai-foot-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-drawer=log", "--ai-off=false", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

@@ -31,7 +31,7 @@ use neue_core::duel::mapper::train::train_loop::{
 };
 use neue_core::duel::mapper::train::train_words;
 use neue_core::duel::mapper::train::trainer::{Found, Trainer};
-use neue_core::duel::mapper::train::trainer_link::{TrainCurves, TrainEvent};
+use neue_core::duel::mapper::train::trainer_link::{TrainConfig, TrainCurves, TrainEvent};
 use neue_core::duel::mapper::training_export::{self, MapperVocab, board_heads};
 use neue_core::kotlin;
 use neue_core::stored::generated::MapperTrainPrefs;
@@ -165,6 +165,12 @@ fn read(root: &DataRoot, deck: String) -> Kept {
         unread,
         deck,
     }
+}
+
+/// Any deck's training as it is kept, the open one or not: where its rounds stand, its networks and its held-out hands.
+pub(crate) fn kept(root: &DataRoot, deck: &str) -> (TrainState, TrainLadder, Option<GateSet>) {
+    let kept = read(root, deck.to_string());
+    (kept.state, kept.ladder, kept.gate_set)
 }
 
 /// What the search for a Python finds as it goes.
@@ -498,6 +504,32 @@ impl Training {
             let mut notes = round.notes.lock().unwrap_or_else(PoisonError::into_inner);
             notes.push((by.to_string(), "Paused the round".to_string()));
         }
+    }
+
+    /// `tune(config, by, why)`: the next round's settings, inside their bounds, as `by` gave them; the batch and the minutes stay
+    /// the plan's. None while a round runs, whose own the file is until it stops, or where it does not read.
+    pub(crate) fn tune(&mut self, app: &App, config: &TrainConfig, by: &str, why: &str) -> Option<TrainConfig> {
+        let (id, root) = (app.builder.deck_id.as_ref()?, app.folder.as_ref()?);
+        if self.running() {
+            return None;
+        }
+        let files = Files { root: root.clone(), dir: folder(id), gone: Arc::default() };
+        let base = match files.read(STATE) {
+            None => TrainState::new(id),
+            Some(text) => train_loop::decode_state(&text)?,
+        };
+        let config = config.bounded();
+        let why = if kotlin::is_blank(why) { String::new() } else { format!(" ({why})") };
+        let next = TrainState { config: config.clone(), ..base }.noted(
+            by,
+            &format!("Set the training{why}: {}", config.json()),
+            now(),
+        );
+        files.write(STATE, &next.encode().ok()?);
+        if self.deck_id.as_ref() == Some(id) {
+            self.state = next;
+        }
+        Some(config)
     }
 
     /// The round was asked to pause and has not yet.

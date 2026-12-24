@@ -48,8 +48,14 @@ suspend fun NeueHolders.proposalScore(): ProposalScore.Score = withContext(Dispa
     ProposalScore.score(proposals, games.distinctBy { it.id })
 }
 
-/** [p] as it stands now (applied, put aside), from its deck's book; the card's own copy until it is kept. */
-fun AiState.proposalNow(p: Proposal): Proposal = proposalBook(p.deckId).byId(p.id) ?: p
+/**
+ * [p] as it stands now (applied, put aside), from its deck's book; the card's own copy until it is kept. One applied whose
+ * book could not be written stands as applied while the app is open: a second Apply would make the change twice (B715).
+ */
+fun AiState.proposalNow(p: Proposal): Proposal {
+    val kept = proposalBook(p.deckId).byId(p.id) ?: p
+    return proposalsMade[p.id]?.takeIf { kept.state == Proposal.OPEN } ?: kept
+}
 
 /**
  * What the change from [before] to [after] breaks in [deckId]'s lines (A4): the combos, the playbook's lines and the mapped

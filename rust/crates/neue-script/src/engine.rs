@@ -14,9 +14,16 @@ use crate::old;
 
 /// `JsRuntime.STACK`: a script's thread. The engine keeps to half of it, so the app's own answer to a call made at the
 /// very bottom of a deep one has room.
-/// On a 64-bit ARM (a Mac, a phone) a call of the engine's takes a half more of it, so there is a half more: a script goes as
-/// deep there as on a PC.
-pub(crate) const STACK: usize = if cfg!(target_arch = "aarch64") { 24 * MB } else { 16 * MB };
+/// A call of the engine's takes a half more of it on a 64-bit ARM (a Mac, a phone), and over six times as much as Windows' own
+/// compiler makes it (4,600 bytes), so there is as much more: a script goes as deep everywhere. It is room set aside, and only what
+/// a script uses of it is memory.
+pub(crate) const STACK: usize = if cfg!(target_env = "msvc") {
+    112 * MB
+} else if cfg!(target_arch = "aarch64") {
+    24 * MB
+} else {
+    16 * MB
+};
 const SCRIPT_STACK: usize = STACK / 2;
 const MB: usize = 1024 * 1024;
 /// How many of the engine's steps pass between two looks at the clock (`JS_INTERRUPT_COUNTER_INIT`).
@@ -275,8 +282,13 @@ mod tests {
     fn a_script_has_so_much_and_no_more_when_nobody_says_otherwise() {
         let most = Limits { steps: 4_000_000_000, millis: 30_000, output: 64_000, heap_mb: 256 };
         assert_eq!(Limits::default(), most);
-        let kotlins = (16_777_216, 8_388_608);
-        let here = if cfg!(target_arch = "aarch64") { (25_165_824, 12_582_912) } else { kotlins };
+        let here = if cfg!(target_env = "msvc") {
+            (117_440_512, 58_720_256)
+        } else if cfg!(target_arch = "aarch64") {
+            (25_165_824, 12_582_912)
+        } else {
+            (16_777_216, 8_388_608)
+        };
         assert_eq!((STACK, SCRIPT_STACK), here);
     }
 
