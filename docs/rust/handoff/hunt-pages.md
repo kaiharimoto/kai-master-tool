@@ -103,3 +103,7 @@
   off, the deck deleted and the microphone gone in the middle. There was never more than one listener, none with Ai off, none over a seminar, and every
   seminar begun was kept. B346 to B348 came of reading and are mended in both. A real microphone was not heard.
 - `hunt/duel`'s `4fd81f53a`: its Kotlin half is read, compiled and tested here, and passes.
+- **The second hunt is finished** (24 December, 22:30 UTC). Settings, every page of it and on phones too: 420 random runs of 50 steps, nothing found. On the
+  code as mended: 520 more of the microphones and 120 of a study with its deck deleted, nothing found. B342 to B348 are mended, and B347 once more on critic A's
+  reading. Kotlin's `HeardWordsTest` and `hearing.rs` hold the same cases: a case goes in both.
+- **Not done**: a real microphone, a real voice, a speech model or Android on a device; all of `:neue`; the whole gate. The random runners are not kept.
