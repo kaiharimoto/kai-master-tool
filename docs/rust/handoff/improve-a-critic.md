@@ -277,3 +277,5 @@ security session's.
 - **07:28 UTC.** `0945c2b10` on `hunt/pages` (B329): yes, sent. Waiting: the Intel Mac of run 51529833857 (the rest is green), and `hunt/ai`'s next hash.
 - **07:45 UTC. Installs: yes** at `64c7eeb46` (run 51529833857, its logs read) and `8e220a7c1` over it. The records of R6.7c and R6.7d are in
   `docs/improve/`. Waiting for `hunt/ai`'s next hash alone: the site's file, the pins, Rust's half of B430, and a mend the lead asked me to check.
+- **07:52 UTC.** `hunt/pages` at `dfe032a49`: yes to B330's Rust half and B331, sent. Its Kotlin half (`c48d536a7`) is not reviewed here.
+  Next: `hunt/ai`'s hash, then R7.10d (`rust-work/r67b-apps`), at the hashes their builders send.
