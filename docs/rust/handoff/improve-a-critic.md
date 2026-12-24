@@ -241,3 +241,10 @@ security session's.
 - **04:41 UTC.** The yes on `rust-work/r68a` moves to `97f3d189f`.
 - **B324 has held up, round 2** (`3e469b071` Kotlin, `69f455e0c` Rust), and **B326** (`5bd106e17`, `2532fc9dd`), on `hunt/pages`. The World's
   tests pass in both; Ai left out of `since` again fails the new test. Open now: r67c's five, and r713's controls named by place.
+- **06:10 UTC. Told to the lead and the builders.** Yes: `7f987c712` on `rust-work/r68a` (the quit file); `7b794fca9` on `hunt/pages` (B327);
+  `b39719418` on `hunt/ai`, to join. Its must before Kotlin ships it: an offline Publish names the new guide as up
+  (`tools/improve/AttackSiteOffline.kt.txt`, for `DeckGoneTest`).
+- **Not yet**: `235bc2478` on `rust-work/r713`, for `world_shots` alone (the desktop's name; 2,064 others pass): a yes once it passes.
+  `release-prep/installs`: `e4e11d9a3`'s trial failed on Windows and the arm64 Mac; `4b37a07bf` waits for its run, and is not read.
+  `rust-work/r67c`: five musts open at `08efee040`.
+- **The disk**: all of neue-pages' tests fit only with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`; they take about 20 minutes.
