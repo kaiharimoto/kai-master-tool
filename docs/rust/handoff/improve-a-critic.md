@@ -379,6 +379,6 @@ security session's.
 - **hunt/duel `7b5558b52`, `7456b9e6d`** (the Kotlin half): yes, once compiled. A must that is older than them is with their author and the
   lead, by message.
 - **hunt/ai `1d5af7648`** (B733, Kotlin): yes.
-- **rust-work/r68a `e762b7be2`** (the channel between Claude and Ai): yes. Should: a test that what Ai says is kept with no key in it.
+- **rust-work/r68a `e762b7be2`** (the channel between Claude and Ai) and `7e7a69075` (its settings, R6.8b's record): yes. Should: a test that what Ai says is kept with no key in it.
 
 Expected: hunt/duel's next hash (the drops again, with a monster only placed), and r62-book's two for the Lounge.
