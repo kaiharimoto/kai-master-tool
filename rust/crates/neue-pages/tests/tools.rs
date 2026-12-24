@@ -167,6 +167,18 @@ impl Crews for Reviewed {
     ) -> Result<(), String> {
         Ok(())
     }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Nothing is the person's alone.

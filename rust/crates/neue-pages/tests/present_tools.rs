@@ -245,3 +245,40 @@ fn the_slide_last_worked_on_is_turned_to_with_nothing_selected_on_it() {
         assert_eq!(present.open().map(|open| (open.name.as_str(), open.slides.len())), Some(("talk-a", 2)));
     });
 }
+
+/// Critic A's: what the person does to the open talk, and to their settings, while a profile is made is not taken back by the
+/// batch, whether or not the profile comes to anything; and none is opened over a show begun meanwhile.
+#[test]
+fn what_the_person_does_while_a_profile_is_made_stands() {
+    for (chapters, shows) in [(r#","guide_chapters":["none-such"]"#, false), ("", false), ("", true)] {
+        let mut w = window();
+        w.keep("deck-a", "A deck", &[0, 0, 0], None);
+        let make = format!(r#"{{"action":"create","guide_profile":true,"deck_id":"deck-a"{chapters}}}"#);
+        let ops = format!(r#"{{"ops":[{{"action":"set_props","name":"Ai's"}},{make}]}}"#);
+        let mut done = false;
+        let said = asked(&mut w, "present_edit", &ops, |w, _| {
+            let named = |present: &mut Presentations, _: &mut _| present.open().is_some_and(|open| open.name == "Ai's");
+            if done || !w.hands.app.with(named) {
+                return;
+            }
+            done = true;
+            w.hands.app.with(|present: &mut Presentations, _| {
+                present.edit("Mine", None, |open, _| Presentation { creator: "The person".into(), ..open });
+                assert!(!shows || present.play(0, 0));
+            });
+            w.hands.app.update_settings(|s| s.present.theme_chosen = !s.present.theme_chosen);
+        });
+        assert!(done, "it was made before anything could be done: {}", said.content);
+        assert!(w.hands.app.settings().present.theme_chosen);
+        let all = w.hands.app.with(|present: &mut Presentations, _| present.library.clone());
+        let mine = all.iter().find(|p| p.id == "talk-a").expect("the first");
+        assert_eq!((mine.name.as_str(), mine.creator.as_str()), ("Ai's", "The person"));
+        let refused = !chapters.is_empty() || shows;
+        assert_eq!((said.content.contains("Profile unchanged."), all.len()), (refused, if refused { 2 } else { 3 }));
+        if shows {
+            assert!(said.content.contains("Wait until the running presentation"), "{}", said.content);
+            let shown = w.hands.app.with(|present: &mut Presentations, _| present.playing.is_some());
+            assert!(shown && w.hands.app.with(|p: &mut Presentations, _| p.open().is_some_and(|o| o.id == "talk-a")));
+        }
+    }
+}

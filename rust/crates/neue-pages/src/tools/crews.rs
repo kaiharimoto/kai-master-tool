@@ -94,9 +94,7 @@ pub trait Crews {
         summary: &str,
         before: &Before,
         book: Option<&BookWrite>,
-    ) -> Result<(), String> {
-        self.wrote(app, by, tool, summary, before, book)
-    }
+    ) -> Result<(), String>;
 }
 
 /// What one call of `reader_guide` wrote (`BookWrite`), for the review: the book as it read it and as it left it, and the deck the
@@ -167,6 +165,18 @@ impl Crews for NoCrews {
     }
 
     fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
         &mut self,
         _: &App,
         _: Wrote<'_>,

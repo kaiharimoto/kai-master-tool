@@ -112,6 +112,18 @@ impl Crews for Double {
         self.note(format!("{by} wrote with {tool} ({summary}): {} files{book}", before.len()));
         self.kept("wrote")
     }
+    fn wrote_unsure(
+        &mut self,
+        app: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        self.note("unsure:".into());
+        self.wrote(app, by, tool, summary, before, book)
+    }
 }
 
 /// Tools that say what reached them, and fail when they are asked to.
@@ -1395,6 +1407,45 @@ fn a_world_changed_after_reading_outside_is_marked() {
     assert!(look(&mut u, "world_state", "{}"));
 }
 
+/// A world an agent changes is marked by what that agent read, not by what the conversation did, and the other way round.
+#[test]
+fn a_world_is_marked_by_what_its_own_writer_read() {
+    for (whose, by_agent, marked) in
+        [("t1", true, true), ("root", true, false), ("t1", false, false), ("root", false, true)]
+    {
+        let mut u = real(Double {
+            outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
+            whose: Some(whose),
+            claims: vec![claim("world:*")],
+            ..Double::default()
+        })
+        .free();
+        u.w.hands.app.with(|w: &mut Worlds, app| assert!(w.create(app, "Clean", None, "you")));
+        let id = u.w.hands.app.held::<Worlds>().and_then(|w| w.open.clone()).expect("a world").id;
+        let claims = vec![claim(&format!("world:{id}"))];
+        let outside = Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()]));
+        u.host(|h| h.crews = Box::new(Double { outside, whose: Some(whose), claims, ..Double::default() }));
+        let words = r#"{"path":"b.txt","text":"from a page"}"#;
+        let said = if by_agent {
+            u.call("world_write", words, by(agent(able("scout", "world_write"), "conv")))
+        } else {
+            u.panel("world_write", words)
+        };
+        assert!(!said.is_error, "{}", said.content);
+        let outside = world_reads_outside(&mut u);
+        assert_eq!(outside, marked, "{whose} read, and the agent writes: {by_agent}");
+    }
+}
+
+/// Whether the world open is read as holding words from outside, by an agent that has read none.
+fn world_reads_outside(u: &mut Under) -> bool {
+    let told = Told::default();
+    let double = Double { told: told.clone(), ..Double::default() };
+    u.host(|h| h.crews = Box::new(double));
+    u.call("world_state", "{}", by(agent(role("scout"), "conv")));
+    told.lock().unwrap().iter().any(|told| told.starts_with("conv/t1 read Outside"))
+}
+
 /// The effects' folder, as every world sees it.
 struct Effects;
 
@@ -1516,7 +1567,9 @@ fn a_write_whose_reading_was_lost_is_still_reviewed() {
         assert!(!said.content.contains("set_front"), "{}", said.content);
         let told = u.told();
         let wrote = |t: &String| t.contains("wrote with reader_guide") && t.contains("the book of deck-open");
-        assert!(told.iter().any(wrote), "{told:?}");
+        // Told that its reading is not known, which is what makes it wait for the person.
+        let at = told.iter().position(wrote).unwrap_or_else(|| panic!("{told:?}"));
+        assert_eq!(told[at - 1], "unsure:");
     }
 }
 

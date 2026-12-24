@@ -130,12 +130,13 @@ internal class AiPresent(private val h: NeueHolders) {
         return ok(PresentReport.outline(p, ::cardName, start, count).trim(), "Read “${p.name}”")
     }
 
+    /** Whether a talk is shown, written out or brought in. */
+    private val busy get() = present.transfer != null || present.exporting != null || present.playing != null
+
     /** The ops in order: [PresentWriter]'s in runs, the app's own between them; the whole batch one Undo. */
     private suspend fun edit(ops: List<JsonObject>): MetaAnswer {
         if (ops.isEmpty()) return fail("Give ops.")
-        if (present.transfer != null || present.exporting != null || present.playing != null) {
-            return fail("Wait until the running presentation, import or export finishes before editing.")
-        }
+        if (busy) return fail(BUSY)
         present.ensureLoaded()
         val lines = ArrayList<String>()
         var p: Presentation? = present.open
@@ -165,6 +166,8 @@ internal class AiPresent(private val h: NeueHolders) {
                     if (failed) break
                     // What was edited before stays, as its own step.
                     p?.let { commit(it, ops) }
+                    // Nothing of it is left to put over what the person does while the new one is made.
+                    p = null
                     val made = try {
                         create(op)
                     } catch (e: ModuleProblem) {
@@ -276,7 +279,7 @@ internal class AiPresent(private val h: NeueHolders) {
                 require(deckId == null || deckId == plan.deckId) { "The requested deck and the profile deck differ." }
                 plan.requireEvidence()
                 val source = requireNotNull(service.saved(plan.deckId)) { "No saved deck ${plan.deckId}." }
-                return service.attach(source.compile(plan, present.newId(), now))
+                return service.attach(source.compile(plan, present.newId(), now)).also { check(!busy) { BUSY } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -304,7 +307,8 @@ internal class AiPresent(private val h: NeueHolders) {
             try {
                 val plan = GuideProfile.outline(source, name, creator, theme, if (enabled) preset else ProfileInputs.OFF,
                     individual = ToolArgs.bool(op, "card_details") ?: true, chapterIds = ToolArgs.strings(op, "guide_chapters"))
-                service.attach(source.compile(plan, present.newId(), now))
+                // Nothing is opened over a show begun meanwhile.
+                service.attach(source.compile(plan, present.newId(), now)).also { check(!busy) { BUSY } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -374,6 +378,10 @@ internal class AiPresent(private val h: NeueHolders) {
         slides.forEach { s -> next = PresentEdits.addSlide(next, s, after); after++ }
         val missing = if (type == Modules.SHOUTOUTS && input.shoutouts.isNotEmpty()) " Their logos are empty picture slots: the person adds them." else ""
         return Triple(next, "Added ${Modules.name(type).lowercase()}: ${slides.size} ${if (slides.size == 1) "slide" else "slides"} (${slides.joinToString { it.id }}).$missing", slides.firstOrNull()?.id)
+    }
+
+    private companion object {
+        const val BUSY = "Wait until the running presentation, import or export finishes before editing."
     }
 
     /** Something the app could not do for an op, said so Ai can fix it. */

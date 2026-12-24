@@ -1139,9 +1139,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "siding-guide",
         file: SGUIDE,
-        from: "float_to_int((room + BESIDE)",
-        to: "float_to_int((room)",
-        what: "a run a card short of its room",
+        from: "/ (card_width + BESIDE)",
+        to: "/ card_width",
+        what: "a run a card past its room",
     },
     Mutant {
         lane: "siding-guide",

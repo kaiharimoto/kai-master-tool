@@ -1157,7 +1157,7 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
         says(window, "Making the guide\u{2026}");
         window.click(button);
     }
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let end = std::time::Instant::now() + std::time::Duration::from_mins(1);
     while window.hands.app.asked.is_empty() {
         assert!(std::time::Instant::now() < end, "never made: {:?}", window.said());
         window.settled();

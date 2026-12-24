@@ -64,6 +64,9 @@
 - A print that is not here stays missing from a profile Ai makes, as from the dialog's: Kotlin asks the art's service for it first and waits up to twelve seconds.
 - An outline that is no JSON of one is said in this app's reader's words, not in Kotlin's library's (`tests/present_tools.rs`).
 - `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
+- While a profile is made away from the window nothing of the batch is held: what the person does to the open talk stands, and a
+  profile is not opened over a show begun meanwhile (in Kotlin too). A write whose own reading could not be written down rests on
+  that as a source of its own (`Reviews::wrote_unsure`), so it always waits for a Keep.
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
   `Operator` caller cannot be made without one.
 - `show_in_pool` keeps its facets with the search they came with (`BuilderState::pool_filter`): another search typed lets them go,
@@ -131,3 +134,9 @@ for an error of the disk's, limits one off, defaults the schema fills, and place
 `player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.
 The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on them for the desk and for Android; `xtask deps`; `ulp.sh player-pages`.
 `neue-core`'s `a_very_long_line_is_gone_over_once` (the lead's) misses its three seconds here, built with no optimising: 4.8.
+
+**R7.8g's half, on this branch** (the player's guide and the siding guide; Present with Ai; a card's effect written)
+- Done: `siding/siding_guide.rs` in the core (lane `siding-guide`), `siding_guide.rs` in the pages, from Format and from Siding;
+  a chapter opened from Present's check; "Make a deck profile" from the reader's tools.
+- A siding guide goes on being made when its page is left. Kotlin drops it without a word.
+- Next: Present built with Ai and restyled, then a card's effect. Both need the panel's run.

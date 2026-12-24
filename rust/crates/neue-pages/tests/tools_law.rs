@@ -243,6 +243,18 @@ impl Crews for OneClaim {
     ) -> Result<(), String> {
         Ok(())
     }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What a file of Ai's says.

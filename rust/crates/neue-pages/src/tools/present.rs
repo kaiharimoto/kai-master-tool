@@ -263,12 +263,17 @@ fn broke(thrown: &Thrown) -> Reply {
     })
 }
 
+/// Whether a talk is shown, written out or brought in.
+fn busy(app: &mut App) -> bool {
+    let at_work = app.with(|present: &mut Presentations, _| present.job.is_some() || present.playing.is_some());
+    at_work || present::exporting(app)
+}
+
 fn edit(app: &mut App, ops: Vec<Object>) -> Reply {
     if ops.is_empty() {
         return Answer::fail("Give ops.").into();
     }
-    let busy = app.with(|present: &mut Presentations, _| present.job.is_some() || present.playing.is_some());
-    if busy || present::exporting(app) {
+    if busy(app) {
         return Answer::fail(BUSY).into();
     }
     let p = app.with(|present: &mut Presentations, _| {
@@ -327,14 +332,16 @@ impl Batch {
             let done = match action {
                 "" => Err(Wrong::Said("An op has no action.".into())),
                 "create" => {
-                    // What was edited before stays, as a step of its own.
+                    // What was edited before stays, as a step of its own; and nothing of it is left to put over what the person
+                    // does while the new one is made.
                     self.commit(app);
+                    self.p = None;
                     match create(app, &op) {
                         Ok(Making::Now(made)) => {
                             self.made(app, *made);
                             Ok(())
                         }
-                        Ok(Making::Away(work, prefs)) => return self.waits(app, work, prefs),
+                        Ok(Making::Away(work, begun)) => return self.waits(app, work, begun),
                         Err(why) => Err(Wrong::Said(why)),
                     }
                 }
@@ -355,16 +362,17 @@ impl Batch {
     }
 
     /// A profile being made away from the window, and the rest of the batch once it is.
-    fn waits(mut self, app: &App, work: Task, prefs: Option<PresentPrefs>) -> Reply {
+    fn waits(mut self, app: &App, work: Task, begun: Option<Begun>) -> Reply {
         away(
             app,
             "present: profile",
             move |_| work(),
             move |app, made| {
-                match made {
+                // Nothing is opened over a show begun meanwhile.
+                match made.and_then(|made| if busy(app) { Err(BUSY.into()) } else { Ok(made) }) {
                     Ok(made) => {
-                        if let Some(prefs) = prefs {
-                            remember(app, prefs, &made.id);
+                        if let Some(begun) = begun {
+                            begun.kept(app, &made.id);
                         }
                         self.made(app, made);
                     }
@@ -601,7 +609,7 @@ enum Making {
     /// It is made.
     Now(Box<Presentation>),
     /// It is made away from the window, and then these are the settings a new one begins with.
-    Away(Task, Option<PresentPrefs>),
+    Away(Task, Option<Begun>),
 }
 
 /// Why no profile was made, from an outline or from the list and the guide.
@@ -609,10 +617,23 @@ fn unmade(why: &str) -> String {
     format!("Profile unchanged. {why}")
 }
 
-/// What a new one is begun with from here on.
-fn remember(app: &mut App, prefs: PresentPrefs, id: &str) {
-    let open = Some(id.to_string());
-    app.update_settings(|s| s.present = PresentPrefs { open, ..prefs });
+/// What a new one is begun with from here on, once it is made.
+struct Begun {
+    style: String,
+    webcam: bool,
+    webcam_preset: String,
+    creator: String,
+}
+
+impl Begun {
+    /// Put over the settings as they stand by then, the rest of them left alone.
+    fn kept(self, app: &mut App, id: &str) {
+        let Begun { style, webcam, webcam_preset, creator } = self;
+        let open = Some(id.to_string());
+        app.update_settings(|s| {
+            s.present = PresentPrefs { style, webcam, webcam_preset, creator, open, ..s.present.clone() };
+        });
+    }
 }
 
 /// An outline of Ai's, read and held to the deck it is of.
@@ -664,12 +685,11 @@ fn create(app: &mut App, op: &Object) -> Result<Making, String> {
     let named = || snapshot.as_ref().map(|deck| format!("{} deck profile", deck.name));
     let name = tool_spec::string(op, "name").map(String::from).or_else(named);
     let name = name.unwrap_or_else(|| "Untitled presentation".into());
-    let prefs = PresentPrefs {
+    let begun = Begun {
         style: style.clone(),
         webcam: webcam.enabled,
         webcam_preset: webcam.preset.clone(),
         creator: creator.clone(),
-        ..prefs
     };
     if tool_spec::bool(op, "guide_profile") == Some(true) {
         let deck = snapshot.ok_or("Choose a saved deck or load one in the builder.")?;
@@ -683,7 +703,7 @@ fn create(app: &mut App, op: &Object) -> Result<Making, String> {
             chapters: tool_spec::strings(op, "guide_chapters"),
         };
         let work = app.with(|present: &mut Presentations, app| service::building(app, present, deck, guide, asked));
-        return Ok(Making::Away(Box::new(work), Some(prefs)));
+        return Ok(Making::Away(Box::new(work), Some(begun)));
     }
     let made = app.with(|present: &mut Presentations, _| {
         let (id, now) = (present.new_id(), now());
@@ -695,7 +715,7 @@ fn create(app: &mut App, op: &Object) -> Result<Making, String> {
         let from = Presentation::new("", "");
         Presentation { id, name, created_at: now, updated_at: now, style, theme, webcam, creator, slides, ..from }
     });
-    remember(app, prefs, &made.id);
+    begun.kept(app, &made.id);
     Ok(Making::Now(Box::new(made)))
 }
 
