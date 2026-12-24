@@ -92,7 +92,7 @@ Then the pages.
 | ☑ | [R7.3c](R7.md#r73c-the-duels-table) The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
 | ☑ | [R7.3d](R7.md#r73d-the-spotlight-the-dice-the-shortcut-window-and-combos) The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
 | ☑ | [R7.3e](R7.md#r73e-replays-records-the-review-two-devices-and-the-search-at-the-table) Replays, records, review, solving a turn, a duel on two devices, and the app's own search at the table. The ladder's runs are R7.8's and series R7.5's | `:table`, `neue/duel` | R7.3b, R7.3c |
-| ☑ | [R7.3f](R7.md#r73f-ai-at-the-table-ai-against-ai-and-ai-in-the-lounges-rooms) Ai at the table, Ai against Ai, watched, and Ai in the Lounge's rooms. The series between two versions of a deck came with R7.5 | `neue/duel` | R6.7c, R7.3d, R7.3e |
+| ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck: joined, but Ai in the Lounge's rooms and a player's conversation read | `neue/duel` | R6.7c, R7.3d, R7.3e |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
 | ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
 | ☑ | [R7.5](R7.md#r75-gameplay-mapper-the-effects-the-goldfish-and-the-training) Mapper, Effects and training; what Ai does there is R7.8's | `neue/mapper`, `effects` | R7.3c, R7.10a |
@@ -121,15 +121,15 @@ Then the pages.
 | ☑ | [R7.8j](R7.md#r78j-the-lab-from-its-window-and-a-stale-number-worked-out-again) The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-the operator's door, an exam on a phone and the lab joined: 38 places, down from 41 an hour before. Nothing is left at the end that nobody was
-building. A slice that brings one takes its words away.
+the last buttons joined: 30 places, down from 38 two hours before. Nothing is left at the end that nobody was building. A slice that
+brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Shootout's supervised and apprentice sessions, Ai's reading of the deck, judging the hands again | `improve/a`'s half of R7.8g |
-| Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, built, to be brought onto the newest base |
-| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
-| What is said where nothing was given to the window at all (a scene, a test) | Last of all: said in other words, for it is no longer a matter of a version |
+| Shootout's supervised and apprentice sessions, a writing pass, a course's own tools, the Lounge's window, and what is said where no model can be had | `rust-work/r67c` (`af3a90761`) and `rust-work/r64b-studying`, both in review |
+| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` (`768d173f9`), in review |
+| The first setup's step for the Lounge | `usability/practice` |
+| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
 
 `neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
 there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).

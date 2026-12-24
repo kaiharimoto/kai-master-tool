@@ -9,21 +9,13 @@ use neue_core::kotlin::trim;
 
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
-    ("neue-pages/src/ai/hands.rs", "Writing a card's effect"),
     ("neue-pages/src/ai/hands.rs", "\\u{201c}{}\\u{201d}"),
     ("neue-pages/src/ai/memory/brain.rs", "Sleep, which tidies what it knows, is not in this version yet"),
     ("neue-pages/src/ai/state.rs", "Answering is not in this version yet"),
-    ("neue-pages/src/effects/coverage.rs", "Having an effect written"),
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
     ("neue-pages/src/pages/duel/bar.rs", "what"),
-    ("neue-pages/src/pages/duel/combos.rs", "Writing a card's effect"),
     ("neue-pages/src/pages/duel/mod.rs", "what"),
     ("neue-pages/src/pages/duel/setup.rs", "\\u{201c}{}\\u{201d}"),
-    ("neue-pages/src/pages/effects/mod.rs", "Asking Ai about an effect"),
-    ("neue-pages/src/pages/present/bar.rs", "&what"),
-    ("neue-pages/src/pages/present/menus.rs", "&what"),
-    ("neue-pages/src/pages/present/new.rs", "Building a presentation with {ai}"),
-    ("neue-pages/src/pages/present/props/theme.rs", "&what"),
     ("neue-pages/src/pages/settings/rows.rs", ""),
     ("neue-pages/src/pages/settings/rows.rs", "Drawing"),
     ("neue-pages/src/pages/settings/rows.rs", "Memory at rest"),

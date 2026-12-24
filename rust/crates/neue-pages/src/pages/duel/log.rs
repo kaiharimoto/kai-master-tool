@@ -460,6 +460,7 @@ fn row(v: &View<'_>, line: &Line, width: i32) -> Node {
             let parts = vec![kit.label("Ai", true), kit.words(text, false, false)];
             spaced(Node::column(kit.px(2.0), Bias::START, parts), 6.0, 6.0)
         }
+        Line::Ai(_) if crate::GUESTS_ALONE => Node::space(),
         Line::Ai(said) => {
             let around = match said {
                 Said::Reply(_) => 6.0,

@@ -226,7 +226,7 @@ jobs:
         if: matrix.name == 'linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev libegl1 libegl-mesa0 clang cmake
           dpkg -s libfreetype6 | grep '^Version'
 
       # A letter the app's family lacks is the system's (`neue-kit/src/fonts.rs`), so Kotlin's reference pictures hold letters of
@@ -275,6 +275,8 @@ jobs:
         # test. Elsewhere the three that answer every lane are left to the next step, which answers the same lanes and
         # makes the same changes to them, on a copy it first holds to be the committed one: twenty minutes on an Intel Mac.
         env:
+          # What a phone's GL draws is held to what a desk draws, by Mesa in memory: Linux must have it (`neue-android/tests/paths.rs`).
+          NEUE_GL: ${{ matrix.name == 'linux' && 'must' || 'if-there' }}
           LEFT: ${{ matrix.name != 'linux' && '--skip rust_answers_as_kotlin_does --skip every_case_of_every_lane_was_compared --skip a_changed_answer_is_noticed_every_time' || '' }}
         run: cargo test --workspace --locked --no-fail-fast -- $LEFT
 

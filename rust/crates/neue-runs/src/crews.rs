@@ -16,8 +16,8 @@ use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::{App, Crews, Panel};
 use neue_ai::mcp_desk::McpHandle;
 use neue_ai::remote::ai_files::AiFiles;
+use neue_ai::remote::desk;
 use neue_ai::remote::on_desk::{Begins, OnDesk};
-use neue_ai::remote::{Files, desk};
 use neue_ai::sleep::Sleep;
 use neue_ai::swarm::Swarms;
 use neue_ai::talks::Talks;
@@ -32,7 +32,6 @@ use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::schedules::Schedule;
-use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -53,7 +52,7 @@ use super::brains::{Asleep, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
 use super::learning::Learning;
 use super::model::Models;
-use super::talk::now;
+use super::talk::{now, soul};
 use super::{Place, event};
 
 /// What Claude at the desk is told with: a kind, words, and what they are about.
@@ -108,7 +107,7 @@ impl App for Window {
     }
 
     fn soul(&self) -> String {
-        self.files.read(persona::FILE).unwrap_or_else(|| persona::default(&self.name()))
+        soul(&self.files, &self.name())
     }
 
     fn tools(&self) -> Vec<ToolSpec> {
