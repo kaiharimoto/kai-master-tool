@@ -957,9 +957,10 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
                 return fail("The person kept ${ai.name} on.")
             }
         }
-        neue.update { next }
+        // Set on the settings as they are now (B427): the person may have changed another while they were asked.
+        neue.update { now -> AiSettings.set(now, key, value).getOrDefault(next) }
         kept(changed)
-        val shown = AiSettings.flatten(next)[key] ?: value
+        val shown = AiSettings.flatten(neue.prefs)[key] ?: value
         return ok("$key is now $shown.", "Set $key to $shown")
     }
 
