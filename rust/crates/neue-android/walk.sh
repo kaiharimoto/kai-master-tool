@@ -266,16 +266,29 @@ addable() { layout | tr ' ' '\n' | sed -n 's/^addable=//p' | tr ',' ' '; }
 
 # 3. A card added from the pool by a finger: a double-tap. `input` on API 31 and up is `cmd input`, a call to the system,
 # yet each still takes 150 ms or more on the emulators (the first walk: 186 ms apart on the tablet, 274 on the phone,
-# against the 300 ms a double-tap allows), so the second follows after 50 ms more.
+# against the 300 ms a double-tap allows), so the second follows after 50 ms more. A busy emulator once took 418 ms: those are
+# two taps to anyone, so they are put away and made again, three times at most. Two that came in time are never made again.
+tapped_apart() { after "$1" NeueTouch | sed -n 's/.* Up .* t \([0-9]*\): .*/\1/p' | awk 'NR == 1 { a = $1 } NR == 2 { print $1 - a }'; }
 row=$(addable | awk '{ print $1 }')
 if [ -z "$row" ]; then
   fail "no pool card in view can be added (layout: $(layout | cut -c1-200))"
 else
   read -r x y <<< "$(centre "card:pool:$row")"
   before=$(total)
-  m=$(mark)
-  adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
-  if wait_total "$((before + 1))" 8; then
+  for pause in 0.05 0 0; do
+    m=$(mark)
+    adb shell "input tap $x $y; sleep $pause; input tap $x $y"
+    if wait_total "$((before + 1))" 8; then break; fi
+    apart=$(tapped_apart "$m")
+    if [ "${apart:-0}" -lt 300 ]; then break; fi
+    echo "two taps $apart ms apart are no double-tap: made again"
+    # On a phone they opened the card large.
+    if frame | grep -q -E 'viewing [0-9]+'; then
+      adb shell input keyevent KEYCODE_BACK
+      sleep 2
+    fi
+  done
+  if [ "$(total)" = "$((before + 1))" ]; then
     pass "a double-tap on card:pool:$row at $x,$y added it: the deck holds $(total), was $before"
   else
     fail "a double-tap on card:pool:$row at $x,$y added nothing ($before cards): $(after "$m" NeueTouch | grep 'Up ' | cut -c1-200 | tr '\n' ' ')"
