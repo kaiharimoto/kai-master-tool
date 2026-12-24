@@ -39,6 +39,7 @@ use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
+use crate::present::holder;
 use crate::remote;
 use crate::shell::{App, Held, Waker};
 use crate::webs::{self, Webs};
@@ -475,6 +476,13 @@ impl SyncCenter {
                 continue;
             };
             settle_open_deck(app);
+            let (moved, unsaved) = holder::settled(app);
+            self.presents += i32::from(moved);
+            if let Some(why) = unsaved {
+                // Another device would take what is on the disk for the newest there is.
+                self.failed(app, SyncError::said(why), request);
+                continue;
+            }
             // Artwork that waits is tried again, though no device wrote anything.
             let cheap = request == Request::Check && self.art.failed == 0;
             let stamps = self.checks.known(now).filter(|_| cheap).cloned();
@@ -515,7 +523,6 @@ impl SyncCenter {
     }
 
     fn synced(&mut self, app: &mut App, ended: Synced) {
-        let now = (self.clock)();
         reload(app, &ended.changed);
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
@@ -540,26 +547,31 @@ impl SyncCenter {
                 remote::synced(app);
             }
             Some(Err(why)) => {
-                self.checks.failed(now);
-                let words = match why {
-                    SyncError::Said(words) => words,
-                    SyncError::Fault(why) => format!("Sync could not finish: {why}"),
-                };
-                // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it
-                // is said once, whoever asked.
-                let p = Self::prefs(app);
-                let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
-                let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
-                if stopped {
-                    self.told_address = Some(p.webdav_url.clone());
-                }
-                if ended.request == Request::Manual || stopped {
-                    app.note(words.clone());
-                }
-                self.problem = Some(words);
+                self.failed(app, why, ended.request);
             }
         }
         self.next(app);
+    }
+
+    /// A sync that could not be, or came to nothing.
+    fn failed(&mut self, app: &mut App, why: SyncError, request: Request) {
+        self.checks.failed((self.clock)());
+        let words = match why {
+            SyncError::Said(words) => words,
+            SyncError::Fault(why) => format!("Sync could not finish: {why}"),
+        };
+        // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
+        // once, whoever asked.
+        let p = Self::prefs(app);
+        let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
+        let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
+        if stopped {
+            self.told_address = Some(p.webdav_url.clone());
+        }
+        if request == Request::Manual || stopped {
+            app.note(words.clone());
+        }
+        self.problem = Some(words);
     }
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
@@ -957,6 +969,11 @@ pub fn on(app: &App) -> bool {
     app.held::<SyncCenter>().is_some_and(|centre| centre.on(app))
 }
 
+/// When the last sync that went well ended: what is shown of the files may be other since.
+pub fn last_at(app: &App) -> Option<i64> {
+    app.held::<SyncCenter>()?.last.as_ref().map(|report| report.at)
+}
+
 /// Whether a sync is under way.
 pub fn running(app: &App) -> bool {
     app.held::<SyncCenter>().is_some_and(|centre| centre.running)
@@ -1087,10 +1104,10 @@ pub fn present_changed(app: &mut App) {
     changed(app);
 }
 
-/// `presentationStatus(p)`: whether another device has all of `p` as it is here, its pictures too; `here` is what stands in
-/// the way of that on this one: it is still being saved, or could not be.
-pub fn presentation_status(app: &App, p: &Presentation, here: Option<&str>) -> String {
-    if let Some(here) = here {
+/// `presentationStatus(p)`: whether another device has all of `p` as it is here, its pictures too, or what stands in
+/// the way of that on this one.
+pub fn presentation_status(app: &App, p: &Presentation) -> String {
+    if let Some(here) = holder::unsaved(app) {
         return here.to_string();
     }
     let prefs = SyncCenter::prefs(app);

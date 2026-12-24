@@ -5,6 +5,7 @@
 //! a deck's versions, a playbook, the written effects.
 
 use crate::pages::duel::duels::Duels;
+use crate::present::holder;
 use crate::reader::shelf;
 use crate::shell::App;
 use crate::shootout;
@@ -35,5 +36,8 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
     }
     if came("shootout") {
         shootout::read_again(app);
+    }
+    if came("present") {
+        holder::came(app);
     }
 }

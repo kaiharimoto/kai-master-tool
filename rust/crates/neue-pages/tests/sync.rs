@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use common::window::Window;
 use neue_core::model::card::CardId;
+use neue_core::present::present_model::Presentation;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::siding::deck_siding;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
@@ -21,6 +22,7 @@ use neue_pages::desk::Input;
 use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
@@ -815,12 +817,11 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
     let text = r#"{"id":"p1","name":"A made-up show","cardMedia":{"900000001":"one.png"}}"#;
     let show = neue_core::present::present_codec::decode(Some(text)).expect("one");
-    let said = |device: &mut Device| sync::presentation_status(device.app(), &show, None);
+    let said = |device: &mut Device| sync::presentation_status(device.app(), &show);
     assert_eq!(
         said(&mut desk),
         "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy."
     );
-    assert_eq!(sync::presentation_status(desk.app(), &show, Some("Saving here\u{2026}")), "Saving here\u{2026}");
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("present/media").expect("made");
     root.write("present/p1.json", text.as_bytes()).expect("written");
@@ -845,6 +846,123 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     drop(folder);
     sync_now(&mut desk);
     assert!(said(&mut desk).starts_with("The sync folder is not there any more."), "{}", said(&mut desk));
+}
+
+/// What Present's threads are at is done, and the window laid out over it.
+fn presented(device: &mut Device, until: impl Fn(&Presentations) -> bool) {
+    let end = Instant::now() + Duration::from_mins(1);
+    while !device.app().held::<Presentations>().is_some_and(&until) {
+        assert!(Instant::now() < end, "Present never ended what it was at");
+        device.app().follow_rules();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    device.window.settled();
+}
+
+/// The press whose words are `label`.
+fn pressed(window: &Window, label: &str) -> String {
+    let page = &window.hands.page;
+    let said = page.readings().into_iter().find(|r| r.value == label).expect("its words").exact;
+    let over =
+        |b: &[f32; 4]| b[0] <= said[0] + 1.0 && b[1] <= said[1] + 1.0 && b[2] >= said[2] - 1.0 && b[3] >= said[3] - 1.0;
+    let found = page.presses().into_iter().rfind(|(press, b)| over(b) && press.name.starts_with("present:asked:"));
+    found.expect("a press").0.name.clone()
+}
+
+fn made_up_show(name: &str, at: i64) -> Presentation {
+    let text = format!(r#"{{"id":"p1","name":"{name}","updatedAt":{at},"cardMedia":{{"900000001":"one.png"}}}}"#);
+    neue_core::present::present_codec::decode(Some(&text)).expect("one")
+}
+
+#[test]
+fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_stops_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    let there = folder.path().to_path_buf();
+    desk.folder(&there);
+    phone.folder(&there);
+    phone.app().with(|present: &mut Presentations, _| present.load());
+    presented(&mut phone, |present| present.loaded);
+    let root = desk.app().folder.clone().expect("a folder");
+    let sync_now = |device: &mut Device| {
+        sync::sync_now(device.app());
+        device.rest();
+    };
+    let said = |device: &mut Device| {
+        let show = made_up_show("", 0);
+        sync::presentation_status(device.app(), &show)
+    };
+    // Its file cannot be written: nothing goes, and it is said why.
+    root.create_dir("present/p1.json").expect("in its way");
+    desk.app().with(|present: &mut Presentations, _| present.create(made_up_show("One", 1)));
+    assert_eq!(said(&mut desk), "Saving here\u{2026}");
+    let before = desk.app().held::<Presentations>().map(Presentations::saving);
+    sync_now(&mut desk);
+    assert!(before == Some(true) && said(&mut desk).starts_with("Presentation could not be saved."));
+    assert!(desk.status().contains("Presentation could not be saved."), "{}", desk.status());
+    // Out of its way, the last edit goes with the very sync that is asked for, and is on the other's page.
+    std::fs::remove_dir(root.file_path("present/p1.json").expect("a path")).expect("gone");
+    root.create_dir("present/media").expect("made");
+    root.write("present/media/one.png", b"a picture").expect("written");
+    sync_now(&mut desk);
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    sync_now(&mut phone);
+    presented(&mut phone, |present| present.library.iter().any(|p| p.name == "One"));
+    sync_now(&mut desk);
+    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    // One edited, and saved by itself, waits for the next; and so does one that is deleted.
+    desk.app().with(|present: &mut Presentations, _| {
+        present.create(made_up_show("Two", 2));
+        present.flush();
+    });
+    presented(&mut desk, |present| !present.saving());
+    assert_eq!(said(&mut desk), "Waiting for sync.");
+    let wait = |device: &mut Device| {
+        sync::follow(device.app());
+        later(5_000);
+        device.rest();
+    };
+    wait(&mut desk);
+    assert_eq!(said(&mut desk), "Synced at 22:56. No other device has confirmed this copy yet.");
+    desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
+    let end = Instant::now() + Duration::from_mins(1);
+    while said(&mut desk) != "Waiting for sync." {
+        assert!(Instant::now() < end, "never told");
+        desk.app().follow_rules();
+    }
+    wait(&mut desk);
+    sync_now(&mut phone);
+    presented(&mut phone, |present| present.library.is_empty());
+}
+
+#[test]
+fn the_check_of_a_presentation_syncs_and_says_where_it_is() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    let root = desk.app().folder.clone().expect("a folder");
+    root.create_dir("present/media").expect("made");
+    root.write("present/media/one.png", b"a picture").expect("written");
+    desk.app().with(|present: &mut Presentations, _| {
+        present.create(made_up_show("One", 1));
+        present.flush();
+    });
+    desk.app().go(PageId::Present, None);
+    desk.window.settled();
+    desk.window.click("present:tool:9");
+    presented(&mut desk, |present| !present.saving());
+    let alone = "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy.";
+    assert!(desk.window.mentions(alone) && !desk.window.says("Sync now"), "{:?}", desk.window.said());
+    desk.folder(folder.path());
+    desk.window.settled();
+    assert!(desk.window.mentions("No other device has confirmed this copy yet."), "{:?}", desk.window.said());
+    desk.held.store(true, Ordering::SeqCst);
+    let pressed = pressed(&desk.window, "Sync now");
+    desk.window.click(&pressed);
+    assert!(desk.window.mentions("Checking presentations") && desk.window.why_not(&pressed).is_some());
+    desk.held.store(false, Ordering::SeqCst);
+    desk.rest();
+    desk.window.settled();
+    assert!(desk.window.why_not(&pressed).is_none());
 }
 
 fn desk_reads(device: &mut Device, kept: &[String]) {
