@@ -50,7 +50,7 @@ struct Showcase {
 pub fn open(app: &mut App, card: &Card) {
     let mut shown = Glide::still(0.0, COMES);
     shown.aim(1.0);
-    app.faces.want_whole(Some(app.faces.worn(card.id.0)));
+    app.faces.show_whole(Some(app.faces.worn(card.id.0)));
     app.open_dialog(Showcase { card: card.clone(), art: false, shown });
 }
 
@@ -177,7 +177,7 @@ impl Dialog for Showcase {
 
     fn put_away(&mut self, app: &mut App) {
         app.faces.lights().hold(false);
-        app.faces.want_whole(None);
+        app.faces.show_whole(None);
     }
 
     fn wakes(&self) -> Option<i64> {

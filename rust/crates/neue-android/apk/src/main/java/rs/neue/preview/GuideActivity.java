@@ -11,6 +11,8 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * A guide's page as its reader sees it ({@code GuidePreviewActivity}): the page the app wrote and its artwork's tuner beside
@@ -24,6 +26,11 @@ public final class GuideActivity extends Activity {
     private static final String TUNER = "tuner.html";
     /** The one address there is: a name nothing on the network has. */
     private static final String HOST = "guide.invalid";
+    /** What either page may do, said by the app beside what the page says of itself: what it carries, and no network. */
+    private static final String POLICY =
+            "default-src 'none'; frame-src 'self' about:; img-src data: blob:; connect-src data: blob:; media-src data: blob:; "
+                    + "worker-src blob:; font-src data:; style-src 'unsafe-inline' data:; "
+                    + "script-src 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'; webrtc 'block'";
 
     private WebView view;
     private File folder;
@@ -59,7 +66,8 @@ public final class GuideActivity extends Activity {
         for (String page : new String[] {GUIDE, TUNER}) {
             if ("https".equals(request.getUrl().getScheme()) && HOST.equals(request.getUrl().getHost()) && ("/" + page).equals(path)) {
                 try {
-                    return new WebResourceResponse("text/html", "utf-8", new FileInputStream(new File(folder, page)));
+                    Map<String, String> said = Collections.singletonMap("Content-Security-Policy", POLICY);
+                    return new WebResourceResponse("text/html", "utf-8", 200, "OK", said, new FileInputStream(new File(folder, page)));
                 } catch (IOException e) {
                     Say.line(NeueActivity.ASK, "guide: " + page + " is not there");
                 }

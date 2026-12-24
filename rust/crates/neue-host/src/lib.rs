@@ -932,14 +932,17 @@ impl Host {
         if let Some(id) = alone
             && !self.app.faces.has_whole(id.0)
             && !self.app.faces.failed(whole(id.0))
-            && (self.app.unmetered)()
+            && (self.app.faces.whole_kept(id.0) || self.app.on_free_network())
             && let Some(url) = self.app.builder.cards.by_id(id).and_then(|card| card.image_url.as_ref())
             && pictures.may_ask(url)
         {
             wanted.push((whole(id.0), url.clone()));
         }
-        // So is the one whose frame is kept round the person's own art, whichever of its artworks that is.
-        if let Some(passcode) = self.app.faces.wanted_whole() {
+        // So is one shown full screen, which waits as well; and the one whose frame is kept round the person's own art,
+        // which does not (`ArtCropDialog.kt`: `library.ensure`). Whichever of its artworks that is.
+        if let Some(passcode) = self.app.faces.wanted_whole()
+            && (!self.app.faces.whole_waits() || self.app.faces.whole_kept(passcode) || self.app.on_free_network())
+        {
             let card =
                 self.app.builder.cards.by_id(CardId(passcode)).map(|c| card_art::show(c, Some(CardId(passcode))));
             if let Some(url) = card.and_then(|c| c.image_url).filter(|url| pictures.may_ask(url)) {
