@@ -741,7 +741,7 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
         u16::try_from(code.port).expect("a port")
     };
     let port = paired(&door.pairing_code().expect("a window"));
-    assert_eq!(door.devices().into_iter().map(|d| d.fingerprint).collect::<Vec<_>>(), [print.clone()]);
+    assert_eq!(door.devices().into_iter().map(|d| d.fingerprint).collect::<Vec<_>>(), std::slice::from_ref(&print));
     // Its message is done by this desk, in the app's own words.
     let mut link = PhoneLink::open("127.0.0.1", port, &tls, Box::new(|_| {})).expect("a line");
     let stop = m(r#"{"type":"stop","conversation":"s1"}"#);
