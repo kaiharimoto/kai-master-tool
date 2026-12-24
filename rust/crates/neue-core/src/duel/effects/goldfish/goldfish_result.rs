@@ -217,7 +217,13 @@ impl GoldfishDoc {
     /// `GoldfishCodec.decode(text)`: an empty file of what does not read.
     #[must_use]
     pub fn decode(text: Option<&str>) -> Self {
-        text.and_then(|t| kotlinx::decode(t, &FxCodec::JSON).ok()).unwrap_or_default()
+        text.and_then(Self::read).unwrap_or_default()
+    }
+
+    /// The same, none of what does not read: so nothing is written over a file that is there.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        kotlinx::decode(text, &FxCodec::JSON).ok()
     }
 
     /// `GoldfishCodec.putTarget(d, target)`: in the place of the one with its id, last; the oldest past

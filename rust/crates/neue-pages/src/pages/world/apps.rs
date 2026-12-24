@@ -1,7 +1,7 @@
 //! What runs inside a window (`DeskApps.kt`): the desktop draws the frame and asks here what goes in it, what tools its bar
 //! carries, what the bar says after its name, and the phone's line about it. **The one seam between the desktop and the
-//! programs**: Files, the Editor and the Terminal are the desktop's own; the Browser, the Library, Thoughts, the Instruments,
-//! Effects and the apps Ai makes answer here when they are brought over (R7.6c), and say they are not here until then.
+//! programs**: Files, the Editor and the Terminal are the desktop's own, and Effects is `pages::effects`; the Browser, the
+//! Library, Thoughts, the Instruments and the apps Ai makes answer here when they are brought over (R7.6c), and say they are not here until then.
 
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -17,6 +17,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Files) => self.files(size),
             AppRef::BuiltIn(BuiltInApp::Editor) => self.editor(size),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
+            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size.0),
             AppRef::BuiltIn(_) | AppRef::Made(_) => {
                 let name = self.worlds.desk.title(&app.key());
                 let pad = self.px(12.0);
@@ -63,7 +64,8 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Browser) => format!("{} tabs", worlds.desk.desk.tabs.tabs.len()),
             AppRef::BuiltIn(BuiltInApp::Library) => "Everything Ai knows".into(),
             AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
-            AppRef::BuiltIn(BuiltInApp::Thoughts | BuiltInApp::Effects) => not_here(&worlds.desk.title(&app.key())),
+            AppRef::BuiltIn(BuiltInApp::Effects) => crate::pages::effects::summary(self.app),
+            AppRef::BuiltIn(BuiltInApp::Thoughts) => not_here(&worlds.desk.title(&app.key())),
             AppRef::Made(slug) => {
                 worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| a.description.clone()).unwrap_or_default()
             }

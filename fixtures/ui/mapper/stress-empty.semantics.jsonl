@@ -1,0 +1,45 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,102.0,34.0],"props":{"ContentDescription":"[Mapper: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[10]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,102.0,34.0],"props":{"Text":"[Mapper]"}}
+{"id":795,"parent":3,"owner":0,"bounds":[400.0,10.0,818.0,38.0],"props":{"Text":"[deck · Going first · 71 boards · 60 hands counted]"}}
+{"id":799,"parent":3,"owner":0,"bounds":[1238.0,12.0,1300.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":800,"parent":799,"owner":0,"bounds":[1246.0,14.0,1292.0,34.0],"props":{"Text":"[Library]"}}
+{"id":801,"parent":3,"owner":0,"bounds":[1300.0,12.0,1369.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":802,"parent":801,"owner":0,"bounds":[1308.0,14.0,1361.0,34.0],"props":{"Text":"[Starters]"}}
+{"id":803,"parent":3,"owner":0,"bounds":[1369.0,12.0,1426.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":804,"parent":803,"owner":0,"bounds":[1377.0,14.0,1418.0,34.0],"props":{"Text":"[Stress]"}}
+{"id":805,"parent":3,"owner":0,"bounds":[1426.0,12.0,1492.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":806,"parent":805,"owner":0,"bounds":[1434.0,14.0,1484.0,34.0],"props":{"Text":"[Puzzles]"}}
+{"id":807,"parent":3,"owner":0,"bounds":[1492.0,12.0,1561.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":808,"parent":807,"owner":0,"bounds":[1500.0,14.0,1553.0,34.0],"props":{"Text":"[Training]"}}
+{"id":809,"parent":3,"owner":0,"bounds":[1567.0,16.0,1616.0,32.0],"props":{"Text":"[L S T P N]"}}
+{"id":812,"parent":3,"owner":0,"bounds":[1632.0,12.0,1717.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":813,"parent":812,"owner":0,"bounds":[1640.0,14.0,1709.0,34.0],"props":{"Text":"[Going first]"}}
+{"id":814,"parent":3,"owner":0,"bounds":[1717.0,12.0,1824.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":815,"parent":814,"owner":0,"bounds":[1725.0,14.0,1816.0,34.0],"props":{"Text":"[Going second]"}}
+{"id":816,"parent":3,"owner":0,"bounds":[1830.0,16.0,1840.0,32.0],"props":{"Text":"[G]"}}
+{"id":39,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":40,"parent":39,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":786,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":866,"parent":786,"owner":0,"bounds":[32.0,58.0,1464.0,78.0],"props":{"Text":"[Counted from 60 hands dealt with seed 1]"}}
+{"id":867,"parent":786,"owner":0,"bounds":[1474.0,56.0,1593.0,80.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":869,"parent":867,"owner":0,"bounds":[1482.0,58.0,1585.0,78.0],"props":{"Text":"[Hands and seed]"}}
+{"id":870,"parent":786,"owner":0,"bounds":[1603.0,56.0,1690.0,80.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":872,"parent":870,"owner":0,"bounds":[1611.0,58.0,1682.0,78.0],"props":{"Text":"[Map hands]"}}
+{"id":873,"parent":786,"owner":0,"bounds":[1700.0,60.0,1708.0,76.0],"props":{"Text":"[R]"}}
+{"id":874,"parent":786,"owner":0,"bounds":[1718.0,56.0,1840.0,80.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":876,"parent":874,"owner":0,"bounds":[1726.0,58.0,1832.0,78.0],"props":{"Text":"[Map the starters]"}}
+{"id":877,"parent":786,"owner":0,"bounds":[1850.0,60.0,1888.0,76.0],"props":{"Text":"[Shift R]"}}
+{"id":879,"parent":786,"owner":0,"bounds":[0.0,100.0,1920.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@6ec51de4","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":882,"parent":879,"owner":0,"bounds":[64.0,180.0,378.0,208.0],"props":{"Text":"[No interruptions to test against yet.]"}}
+{"id":883,"parent":879,"owner":0,"bounds":[64.0,216.0,512.0,296.0],"props":{"Text":"[Add the hand traps you expect to face: the other seat holds them, nothing else, and answers at the worst moment for you. What each board and starter keeps through them is measured by the engine, from the effects that are written.]"}}
+{"id":885,"parent":879,"owner":0,"bounds":[32.0,360.0,92.0,376.0],"props":{"Text":"[Add a card]"}}
+{"id":886,"parent":879,"owner":0,"bounds":[32.0,384.0,592.0,412.0],"props":{}}
+{"id":887,"parent":886,"owner":0,"bounds":[32.0,388.0,122.0,408.0],"props":{"Text":"[A card's name]"}}
+{"id":888,"parent":886,"owner":0,"bounds":[32.0,384.0,592.0,412.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Done","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":891,"parent":888,"owner":0,"bounds":[32.0,388.0,136.0,409.0],"props":{"Shape":"RectangleShape"}}
+{"id":893,"parent":879,"owner":0,"bounds":[32.0,420.0,525.0,440.0],"props":{"Text":"[Read the field on the Prep page, and its most played answers are offered here.]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

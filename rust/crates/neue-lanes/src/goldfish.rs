@@ -473,9 +473,11 @@ pub fn goldfish_run(input: &Value) -> Value {
         "game" => {
             let (main, seed, k) = (ints(input, "main"), seed_of(input), int(input, "k"));
             let (first, deal) = (flag(input, "first"), int(input, "deal"));
-            let g = hands::game(&main, &ints(input, "extra"), seed, k, first, "A name", deal).expect("deals");
+            let keys = input.get("keyAs").map(|_| ints(input, "keyAs"));
+            let keys = keys.as_deref();
+            let g = hands::game(&main, &ints(input, "extra"), seed, k, first, "A name", deal, keys).expect("deals");
             let hand: Vec<String> =
-                hands::hand(&main, seed, k, first, deal, None).iter().map(ToString::to_string).collect();
+                hands::hand(&main, seed, k, first, deal, keys).iter().map(ToString::to_string).collect();
             json!([format!("{} {}", g.floor, g.cursor), game_sha(&g), hand.join(", ")])
         }
         "constants" => {

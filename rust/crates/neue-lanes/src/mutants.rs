@@ -33,6 +33,7 @@ mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_stores;
 mod duel_table;
 mod duel_talk;
 mod duel_verbs;
@@ -183,6 +184,7 @@ pub const SETS: &[&[Mutant]] = &[
     sync_cloud::MUTANTS,
     site::MUTANTS,
     train::MUTANTS,
+    duel_stores::MUTANTS,
     face::MUTANTS,
     chessy::MUTANTS,
     petting::MUTANTS,

@@ -13,6 +13,7 @@ use crate::builder::{
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
+use crate::effects::coverage;
 use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
@@ -20,7 +21,7 @@ use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, lists, own_art, panel, reader, rules, shot, slides, studio, viewer};
+use crate::{library, lists, own_art, panel, reader, rules, shot, slides, studio};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -104,9 +105,8 @@ impl Page for Builder {
         More { first: vec![undo, redo], apart: false, then, last: web_steps(app) }
     }
 
-    fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
-        let carried = builder::carried(kit, &app.builder, &app.faces);
-        carried.into_iter().chain(viewer::draw(kit, app, window)).collect()
+    fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
+        builder::carried(kit, &app.builder, &app.faces).into_iter().collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
@@ -119,7 +119,7 @@ impl Page for Builder {
             return Outcome::done();
         }
         app.builder.filling.let_go();
-        if viewer::chose(app, drawn, name) || pool(app, name) {
+        if pool(app, name) {
             return Outcome::done();
         }
         let inspected = app.builder.inspected().cloned();
@@ -175,6 +175,7 @@ impl Page for Builder {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
+            coverage::WRITE => coverage::not_written(app),
             _ => return Outcome::default(),
         }
         Outcome::done()

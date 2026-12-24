@@ -1,0 +1,52 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,102.0,34.0],"props":{"ContentDescription":"[Mapper: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[10]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,102.0,34.0],"props":{"Text":"[Mapper]"}}
+{"id":718,"parent":3,"owner":0,"bounds":[400.0,10.0,635.0,38.0],"props":{"Text":"[deck · Going first · 0 boards]"}}
+{"id":722,"parent":3,"owner":0,"bounds":[1238.0,12.0,1300.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":723,"parent":722,"owner":0,"bounds":[1246.0,14.0,1292.0,34.0],"props":{"Text":"[Library]"}}
+{"id":724,"parent":3,"owner":0,"bounds":[1300.0,12.0,1369.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":725,"parent":724,"owner":0,"bounds":[1308.0,14.0,1361.0,34.0],"props":{"Text":"[Starters]"}}
+{"id":726,"parent":3,"owner":0,"bounds":[1369.0,12.0,1426.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":727,"parent":726,"owner":0,"bounds":[1377.0,14.0,1418.0,34.0],"props":{"Text":"[Stress]"}}
+{"id":728,"parent":3,"owner":0,"bounds":[1426.0,12.0,1492.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":729,"parent":728,"owner":0,"bounds":[1434.0,14.0,1484.0,34.0],"props":{"Text":"[Puzzles]"}}
+{"id":730,"parent":3,"owner":0,"bounds":[1492.0,12.0,1561.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":731,"parent":730,"owner":0,"bounds":[1500.0,14.0,1553.0,34.0],"props":{"Text":"[Training]"}}
+{"id":732,"parent":3,"owner":0,"bounds":[1567.0,16.0,1616.0,32.0],"props":{"Text":"[L S T P N]"}}
+{"id":735,"parent":3,"owner":0,"bounds":[1632.0,12.0,1717.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":736,"parent":735,"owner":0,"bounds":[1640.0,14.0,1709.0,34.0],"props":{"Text":"[Going first]"}}
+{"id":737,"parent":3,"owner":0,"bounds":[1717.0,12.0,1824.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":738,"parent":737,"owner":0,"bounds":[1725.0,14.0,1816.0,34.0],"props":{"Text":"[Going second]"}}
+{"id":739,"parent":3,"owner":0,"bounds":[1830.0,16.0,1840.0,32.0],"props":{"Text":"[G]"}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":709,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":740,"parent":709,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@684e15b3","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":741,"parent":740,"owner":0,"bounds":[32.0,88.0,363.0,116.0],"props":{"Text":"[What can this deck make going first?]"}}
+{"id":742,"parent":740,"owner":0,"bounds":[32.0,136.0,672.0,176.0],"props":{"Text":"[Two runs answer it, and both are kept with the deck. Only cards with written effects play: the Effects app on the World page writes them.]"}}
+{"id":745,"parent":740,"owner":0,"bounds":[48.0,212.0,63.0,228.0],"props":{"Text":"[01]"}}
+{"id":747,"parent":740,"owner":0,"bounds":[79.0,212.0,171.0,228.0],"props":{"Text":"[Map the starters]"}}
+{"id":748,"parent":740,"owner":0,"bounds":[79.0,236.0,736.0,276.0],"props":{"Text":"[Every engine card alone, then every pair: the boards each makes, and what two make that neither makes alone. Quick, and the first boards in the library.]"}}
+{"id":751,"parent":740,"owner":0,"bounds":[79.0,284.0,202.0,308.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":753,"parent":751,"owner":0,"bounds":[87.0,286.0,194.0,306.0],"props":{"Text":"[Map the starters]"}}
+{"id":754,"parent":740,"owner":0,"bounds":[210.0,288.0,248.0,304.0],"props":{"Text":"[Shift R]"}}
+{"id":756,"parent":740,"owner":0,"bounds":[48.0,352.0,63.0,368.0],"props":{"Text":"[02]"}}
+{"id":758,"parent":740,"owner":0,"bounds":[79.0,352.0,171.0,368.0],"props":{"Text":"[Map dealt hands]"}}
+{"id":759,"parent":740,"owner":0,"bounds":[79.0,376.0,736.0,416.0],"props":{"Text":"[Deal hands and map each one: how often the deck reaches each kind of board, the share every board is shown with.]"}}
+{"id":762,"parent":740,"owner":0,"bounds":[79.0,434.0,166.0,458.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":764,"parent":762,"owner":0,"bounds":[87.0,436.0,158.0,456.0],"props":{"Text":"[Map hands]"}}
+{"id":765,"parent":740,"owner":0,"bounds":[174.0,438.0,182.0,454.0],"props":{"Text":"[R]"}}
+{"id":768,"parent":740,"owner":0,"bounds":[190.0,424.0,226.0,440.0],"props":{"Text":"[Hands]"}}
+{"id":769,"parent":740,"owner":0,"bounds":[190.0,440.0,262.0,468.0],"props":{}}
+{"id":770,"parent":769,"owner":0,"bounds":[190.0,440.0,262.0,468.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"500","Focused":"false","ImeAction":"Done","InputText":"500","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":773,"parent":770,"owner":0,"bounds":[190.0,444.0,262.0,464.0],"props":{"Shape":"RectangleShape"}}
+{"id":776,"parent":740,"owner":0,"bounds":[278.0,424.0,307.0,440.0],"props":{"Text":"[Seed]"}}
+{"id":777,"parent":740,"owner":0,"bounds":[278.0,440.0,398.0,468.0],"props":{}}
+{"id":778,"parent":777,"owner":0,"bounds":[278.0,440.0,398.0,468.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"1","Focused":"false","ImeAction":"Done","InputText":"1","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":781,"parent":778,"owner":0,"bounds":[278.0,444.0,382.0,464.0],"props":{"Shape":"RectangleShape"}}
+{"id":783,"parent":740,"owner":0,"bounds":[414.0,444.0,474.0,468.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":785,"parent":783,"owner":0,"bounds":[422.0,446.0,466.0,466.0],"props":{"Text":"[Re-roll]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

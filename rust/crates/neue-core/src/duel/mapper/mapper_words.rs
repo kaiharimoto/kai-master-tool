@@ -37,6 +37,27 @@ pub fn head(h: &str, name: Option<&dyn Fn(i32) -> String>) -> String {
     }
 }
 
+/// `short(h, name)`: a trait's name over a narrow column.
+#[must_use]
+pub fn short(h: &str, name: Option<&dyn Fn(i32) -> String>) -> String {
+    let known = match h {
+        "interruptions" => "Int",
+        "negates" => "Neg",
+        "removal" => "Rem",
+        "bodies" => "Bod",
+        "set" => "Set",
+        "hand" => "Hand",
+        "gy" => "GY",
+        "banished" => "Ban",
+        "handInterruptions" => "HT",
+        _ => {
+            let Some(key) = h.strip_prefix(THROUGH) else { return h.to_string() };
+            return name.map_or_else(|| key.to_string(), |n| stress_suite::short(key, n));
+        }
+    };
+    known.to_string()
+}
+
 /// `through(key, name)`: a stress key in words, through `name` when given.
 #[must_use]
 pub fn through(key: &str, name: Option<&dyn Fn(i32) -> String>) -> String {

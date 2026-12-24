@@ -37,6 +37,8 @@
 //! - [`imports`]: a deck file opened, and the codes read by a camera or out of pictures (`importFromFile`, `readCode`).
 //! - [`start`]: the setup offered as the app opens (`start/`).
 //! - [`backups`]: when a backup is made, the ones kept, and one put back (`backup/`).
+//! - [`effects`]: the library of written effects, as a search and the Mapper read it (`effects/`).
+//! - [`mapper`]: Gameplay Mapper's holder: a deck's end boards and its runs (`mapper/Mappers.kt`).
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
 //! - [`tools`]: what each of Ai's tools does in the app, and whether it may (`ai/AiHost.kt` and its groups).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
@@ -79,6 +81,7 @@ mod lean;
 pub mod legality;
 pub mod library;
 pub mod lists;
+pub mod mapper;
 pub mod markers;
 pub mod menus;
 pub mod offline;

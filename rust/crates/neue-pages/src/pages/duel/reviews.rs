@@ -11,6 +11,7 @@
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::duel::coach::ai_beside_you;
 use neue_core::duel::coach::decisions;
@@ -28,7 +29,8 @@ use neue_core::duel::search::search_words;
 use neue_core::duel::search::turn_line;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::duel::view::DuelSight;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use super::duels::Duels;
@@ -85,7 +87,7 @@ struct Input {
     id: String,
     record: String,
     created: i64,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     version: SearchVersion,
     /// The field's interaction, each card with its chance, and the day it was read.
@@ -127,7 +129,8 @@ fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let whole = DuelRecord { cursor: i32::try_from(n).unwrap_or(i32::MAX), ..record.clone() };
     let mut game = DuelGame::of(&whole).unwrap_or_else(of);
     game.floor = record.entries.iter().position(|e| e.seat.is_some()).unwrap_or(n);
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
+    let pool = input.cards;
+    let kit = effects::kit(input.root.as_ref(), &pool);
     let (chances, day) = input.field.map_or((Vec::new(), None), |(cards, day)| (cards, Some(day)));
     let prior = prior_of(chances);
     let decisions = decisions::of(&game);
@@ -276,7 +279,7 @@ impl Duels {
             id: r.id.clone(),
             record: DuelCodec::encode(&r.record).unwrap_or_default(),
             created: r.record.header.created,
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             version: version_in_use(&self.store),
             field: field_of(app),
@@ -384,7 +387,7 @@ impl Duels {
     pub(super) fn teach(&self, app: &App, chosen: &[Lesson]) -> String {
         let deck = self.replay.as_ref().and_then(|r| Some(Self::ais_deck(r, self.review_of(&r.id)?)?.1));
         let drafts: Vec<_> = chosen.iter().map(|l| l.draft.clone()).collect();
-        let said = deck.map(|deck| playbooks::keep(app, deck, &drafts)).unwrap_or_default();
+        let said = deck.map(|deck| playbooks::keep(app, deck, &drafts, None)).unwrap_or_default();
         // The playbook holds them now: what is left is worked out again.
         *self.reviews.lessons.borrow_mut() = None;
         said
