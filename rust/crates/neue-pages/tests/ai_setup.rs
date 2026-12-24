@@ -11,7 +11,7 @@ use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
-use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
+use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -288,9 +288,9 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     let mut s = Setup::desk();
     s.to(BY_KEY, "OpenAI");
     s.on("Your API key");
-    assert!(!secret_field(&s.w.hands.app));
+    assert!(!s.w.hides());
     s.write(2, KEY);
-    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
     s.nowhere(KEY);
     assert!(s.w.mentions(&"\u{2022}".repeat(KEY.len())));
     // Shown while it is typed, on the person's own press, and still read as dots.
@@ -594,7 +594,7 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.w.click("ai:video:key");
     s.w.hands.dispatch(Input::Query(&format!(" {KEY} ")));
     s.w.settled();
-    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
     s.nowhere(KEY);
     assert!(s.w.says(&"\u{2022}".repeat(KEY.len())), "and no space about it: {:?}", s.w.said());
     // Refused, in words that say it back: they are said without it, and nothing is kept.
@@ -609,7 +609,7 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.until("Saved: videos will be watched with gemini-9.9-flash.");
     assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
     assert!(!s.w.mentions("\u{2022}") && s.w.says("Saved. Type another to change it"));
-    assert!(!secret_field(&s.w.hands.app) && s.w.mentions("Ai watches it with this key"));
+    assert!(!s.w.hides() && s.w.mentions("Ai watches it with this key"));
     s.nowhere(KEY);
     s.press("Remove the key");
     assert!(s.w.says("Removed.") && s.secrets.get("video:gemini").is_none());
@@ -877,11 +877,11 @@ fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_addr
     assert!(s.w.has("ai:setup:field:2"));
     // Put away while the key has the keys, they are the page's again.
     s.write(2, KEY);
-    assert!(secret_field(&s.w.hands.app));
+    assert!(s.w.hides());
     s.press("Not now");
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
-    assert!(!secret_field(&s.w.hands.app));
+    assert!(!s.w.hides());
 }
 
 #[test]
@@ -1184,4 +1184,39 @@ fn a_service_set_up_again_keeps_the_limit_and_the_advisor_its_connection_had_and
     assert_eq!(ai.connections.len(), 1);
     assert_eq!((&ai.connections[0].ceiling, ai.connections[0].advisor.as_str()), (&limit, "a-lamp"));
     assert!(!ai.always_allow, "it was not asked for");
+}
+
+#[test]
+fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after() {
+    let mut s = Setup::desk();
+    s.w.hands.app.update_settings(|set| {
+        let at = |id: &str| Some(format!("https://{id}.example.com/v1"));
+        set.ai.connections = vec![
+            saved("one", "compatible", "One", "lantern-1", at("one").as_deref()),
+            saved("two", "compatible", "Two", "kettle-1", at("two").as_deref()),
+        ];
+        set.ai.active = Some("one".into());
+    });
+    s.fake.has(|m| m.models = Some(Ok(vec!["lantern-1".into(), "lantern-2".into()])));
+    hands::open_settings(&mut s.w.hands.app);
+    s.until("2 offered");
+    s.w.click("ai:quick:model");
+    assert!(s.w.menu().iter().any(|row| row == "lantern-2"), "{:?}", s.w.menu());
+    s.w.key("escape");
+    // The other's own list is slow to come, and then does not.
+    s.fake.has(|m| (m.models, m.holds) = (Some(Err("nobody there".into())), true));
+    s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
+    s.w.settled();
+    s.is_asked();
+    for _ in 0..2 {
+        assert!(!s.w.mentions("2 offered") && !s.w.mentions("lantern-2"), "{:?}", s.w.said());
+        if s.w.has("ai:quick:model") {
+            s.w.click("ai:quick:model");
+            assert!(!s.w.menu().iter().any(|row| row.starts_with("lantern")), "{:?}", s.w.menu());
+            s.w.key("escape");
+        }
+        s.after_all();
+    }
+    let asked = s.asked();
+    assert!(asked.last().is_some_and(|last| last.ends_with("https://two.example.com/v1")), "{asked:?}");
 }

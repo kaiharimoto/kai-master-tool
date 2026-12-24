@@ -19,6 +19,7 @@ use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
 use super::art::{self, Art};
+use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
@@ -84,6 +85,8 @@ pub(super) struct Items<'a> {
     pub waiting: Cell<usize>,
     /// What went and came of the guides' artwork.
     pub art: Cell<Art>,
+    /// The library's mark, where what comes may be written down as agreed before the sync ends.
+    pub agrees: RefCell<Option<String>>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -101,6 +104,7 @@ impl<'a> Items<'a> {
             changed: RefCell::default(),
             waiting: Cell::default(),
             art: Cell::default(),
+            agrees: RefCell::default(),
             found: RefCell::default(),
             clock,
         })
@@ -388,6 +392,14 @@ impl SyncLocal for Items<'_> {
         }
         self.art.set(art);
         Ok(())
+    }
+
+    fn took(&self, path: &str, version: &Version) {
+        // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
+        let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
+        if let Some(mark) = self.agrees.borrow().as_ref().filter(|_| whole) {
+            memory::took(&self.root, mark, path, version);
+        }
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

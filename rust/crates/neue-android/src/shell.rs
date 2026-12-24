@@ -95,6 +95,8 @@ enum Keys {
     },
     Palette,
     Dialog,
+    /// A field that holds a key or a password, whoever's it is.
+    Secret,
     Companion(Field),
 }
 
@@ -115,6 +117,12 @@ impl Keys {
                 (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN)
             }
             Keys::Page { lines: false } => (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN),
+            // Dots here, and a key the keyboard learns nothing of, offers nowhere and sends to nobody (`KeyboardType.Password`).
+            Keys::Secret => (
+                text | InputType::TYPE_TEXT_VARIATION_PASSWORD | InputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                TextInputAction::Done,
+                ImeOptions::IME_FLAG_NO_FULLSCREEN | ImeOptions::IME_FLAG_NO_PERSONALIZED_LEARNING,
+            ),
             // Many lines: the keyboard's Enter is a new one.
             Keys::Page { lines: true } | Keys::Companion(Field::Notes) => (
                 text | InputType::TYPE_TEXT_FLAG_MULTI_LINE | InputType::TYPE_TEXT_FLAG_CAP_SENTENCES,
@@ -441,7 +449,9 @@ impl Shell {
     /// Whatever field has the keys lets go of them; what it holds stays. The palette's and a dialog's stay open, and are
     /// asked about again by a finger on the field.
     fn let_go_of_keys(&mut self) {
-        if self.typing.is_some_and(|keys| matches!(keys, Keys::Palette | Keys::Dialog)) {
+        // A key's field is a dialog's or a page's: of the page's the keys are let go of below, as any other's.
+        let over = self.typing == Some(Keys::Secret) && self.host.app.dialog_open();
+        if over || self.typing.is_some_and(|keys| matches!(keys, Keys::Palette | Keys::Dialog)) {
             self.app.hide_soft_input(false);
             return;
         }
@@ -579,7 +589,7 @@ impl Shell {
                     InputStatus::Handled
                 }
                 // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
-                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. })) => {
+                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. } | Keys::Secret)) => {
                     say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
                     let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
                     // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
@@ -659,7 +669,7 @@ impl Shell {
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
             say(TOUCH, &format!("pressed {name}"));
-            if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog)) {
+            if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
                 self.typing = None;
             }
         }
@@ -749,7 +759,12 @@ impl Shell {
     /// The input method's state: the search's whole text, and what of it is still composing.
     fn text(&mut self, state: &TextInputState) -> InputStatus {
         let composing = state.compose_region.and_then(|span| text::byte_span(&state.text, (span.start, span.end)));
+        let hides = self.host.companion.is_none() && self.host.shell.hides(&mut self.host.app);
+        // Never what a key or a password is.
         say_walk(IME, || {
+            if hides {
+                return "state: a key or a password".to_owned();
+            }
             format!(
                 "state: text {:?} selection {}..{} composing {}",
                 state.text,
@@ -784,9 +799,11 @@ impl Shell {
         if let Some(open) = &self.host.companion {
             return open.field.map(|field| (Keys::Companion(field), open.text(), (open.caret, open.caret)));
         }
+        let hides = self.host.shell.hides(&mut self.host.app);
         let app = &self.host.app;
         let text = self.host.shell.field(app)?;
         let keys = match () {
+            () if hides => Keys::Secret,
             () if app.palette.is_some() => Keys::Palette,
             () if app.dialog_open() => Keys::Dialog,
             () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
