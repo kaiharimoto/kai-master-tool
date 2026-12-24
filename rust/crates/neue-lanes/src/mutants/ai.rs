@@ -577,6 +577,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-session",
         file: CHAT,
+        from: "        answered(self.shortened())\n",
+        to: "        self.shortened()\n",
+        what: "a call the app closed under sent with no answer, which a provider refuses for good",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: CHAT,
+        from: "if joins { turns.next() } else { None }",
+        to: "None.filter(|_: &ChatTurn| joins)",
+        what: "half its calls answered in one turn, and the rest in another",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: CHAT,
         from: "\"by\" never => pub by: String = String::new(),",
         to: "\"by\" => pub by: String = String::new(),",
         what: "a turn's speaker written when empty, which an older build would show as every turn's",
