@@ -5,15 +5,22 @@
 - **Machine**: JDK 21 and Rust 1.97. Android's SDK licence waits for kai: do not install the SDK or accept it. `:core`'s tests
   run without it (`-Pmastertool.android=false`, `ANDROID_HOME` unset); the lead starts CI for `:neue`'s tests. Maven answers
   429 at times: wait a minute or more and run Kotlin again.
-- **The Kotlin patch** (desktop 1.3.2, Android 1.5.8): read, and my word given to the lead on `0bb9bc0bd`, subject to CI. Findings
-  went by message.
-- **Next, in the lead's order**
-  1. B643 on `release-prep/installs`: `c94041bb6` with `19dd7218` was read and sent back; its builder has the list. Read the new
-     hash, and ask the lead for `UnreadDocumentsTest` in CI.
-  2. `hunt/ai`'s Rust half, and the wrong ports not yet run of the lanes held to the last digit: `harness-lab` (one survivor,
-     "a price not known written as null", to be run alone), `ai-trials`, `ai-video`, `field-words`.
-  3. R7.8e, then R7.8b, on `rust-work/r78a`.
-- **For the patch after**: `4a916a78d` only with `4a1f42808`; then `4767850be`, `22237b55c`, `cca6c4c32`, `3d7115195`, `f605df4e4`
-  in that order; `05087b535`; B643 when it holds.
+- **Desktop 1.3.2 and Android 1.5.8**: built from `0bb9bc0bd` with my word. All of `:core` passed on it (5,217).
+- **Next, in the lead's order** (24 December, 03:00 UTC)
+  1. `hunt/ai`'s Rust half: read at `f20cfe420` and `3faedafd3`, no fault the app can meet. On a trial merge with this branch:
+     333 lanes with 0 differing, `neue-core`'s and `neue-lanes`' tests and clippy pass; of the wrong ports of eleven lanes, the 403 of
+     the shared build are caught and 20 built alone were running. Critic A and the lead wait for that last word.
+  2. R6.7b whole, on `rust-work/r64b-studying` once its builder sends the hash with `f94d4dcc6` merged. Critic A has read it: run the
+     whole gate, `ulp.sh` and the random inputs.
+  3. R7.8e, `rust-work/r78a` at `20633e69` (one small line is to come). Read: the face, Chessy's stepping, her copies, her room's
+     arbiter and clocks, the takeover's clock and the shell's hooks. Not read: `ink`, `takeover_ink`, `figure`, `mesh`, `pictures`,
+     `prints`, `gifts`, `toys`, `room`, `drawer`, `say`, `sounds`. One small point, not sent yet: Kotlin draws her copies and her room only
+     while Ai is on and Chessy is the assistant; `chessy/stage.rs` asks neither. To run: its tests, clippy, and the takeover's
+     flashes on a tall window and at 60 frames a second, which its own test does not ask.
+  4. `hunt/ai`'s Kotlin for B426 to B429, when it comes.
+- **For the patch after, passed** (oldest first): `255b103b1`, `e858d328a`; `c94041bb6`, `d99f557dd`, `5bbd0f53e`, `173a977bd`;
+  `c4a161be5` (B318); the Kotlin of `52f57b6f7` (B521: CI must compile it). `:neue` whole passed on `173a977bd` (739, its builder's
+  run). **Not read yet**: `4a916a78d` only with `4a1f42808`; `4767850be`, `22237b55c`, `cca6c4c32`, `3d7115195`, `f605df4e4` in that order;
+  `05087b535`'s Kotlin.
 - **Small, still open from R6.7a**: `ai/video` reads three answers with `json::parse`, which takes a key without quotes, where
   Kotlin refuses it (`gemini_video.rs` `read` and `names`, `you_tube.rs` `title_of`).
