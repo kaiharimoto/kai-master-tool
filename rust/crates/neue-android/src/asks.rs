@@ -15,6 +15,7 @@ use neue_core::ydk::file_names;
 use neue_core::ydk::ydk_codec;
 use neue_host::Host;
 use neue_host::system::Opens;
+use neue_pages::feel::Haptic;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
 use neue_pages::{sync, webs};
@@ -80,6 +81,8 @@ pub mod what {
     pub const GUIDE: i32 = 31;
     /// A day, from the system's own calendar: the one it opens on, and `ink` or `paper`.
     pub const DAY: i32 = 32;
+    /// A small tap under the finger, by its name ([`neue_pages::feel::Haptic`]). Nothing answers.
+    pub const FEEL: i32 = 33;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -128,6 +131,14 @@ static SCAN: Mutex<Option<DeckQrParts>> = Mutex::new(None);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The taps a finger is owed, until the app's thread has done with its event.
+static FELT: Mutex<Vec<Haptic>> = Mutex::new(Vec::new());
+
+/// `rememberFeel`: a tap for what a finger did.
+pub fn feel(tap: Haptic) {
+    lock(&FELT).push(tap);
 }
 
 /// `Rust.answered`.
@@ -192,6 +203,9 @@ impl Asks {
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
+        for tap in std::mem::take(&mut *lock(&FELT)) {
+            ask(app, what::FEEL, tap.name(), "");
+        }
         for asked in host.take_window_asks() {
             // What a web asked for is read as the builder's is, and goes to the web.
             let asked = match asked {
@@ -560,6 +574,7 @@ fn source(what: i32) -> &'static str {
         what::FINDINGS => "findings",
         what::GUIDE => "guide",
         what::DAY => "day",
+        what::FEEL => "a tap",
         crate::voice::what::LISTEN => "listen",
         crate::voice::what::STOP => "stop listening",
         crate::voice::what::LET_GO => "let go of the microphone",

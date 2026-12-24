@@ -8,6 +8,8 @@ use neue_core::input::desk_touch;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckSection;
 use neue_pages::builder::{Form, Selection};
+use neue_pages::desk::{Button, Input};
+use neue_pages::feel::Haptic;
 use neue_pages::fingers::FingerPhase;
 
 /// The desk's page at the studio's size, held by a finger: what a tablet's finger does on it is the same rule.
@@ -256,4 +258,91 @@ fn two_fingers_tapped_undo_and_three_redo() {
     tap_with(&mut hands, 3);
     assert_eq!(hands.main(), before - 1, "three redo");
     assert_eq!(hands.app.builder.deck.main.iter().filter(|c| **c == CardId(0)).count(), 0);
+}
+
+thread_local! {
+    static FELT: std::cell::RefCell<Vec<Haptic>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What was felt since this was last asked, a run of places passed as one.
+fn felt() -> Vec<Haptic> {
+    let mut all = FELT.take();
+    all.dedup_by(|a, b| *a == Haptic::Detent && a == b);
+    all
+}
+
+/// Each thing a finger does to a card is felt as Kotlin's is, and only where it was done: a card chosen, an add refused and a
+/// drop that goes nowhere are nothing, and so is all a mouse does.
+#[test]
+fn a_finger_feels_what_it_did_to_the_deck_and_nothing_else_is_felt() {
+    neue_pages::feel::played_by(|tap| FELT.with_borrow_mut(|felt| felt.push(tap)));
+    let mut hands = tablet();
+    let row = (0..hands.app.builder.results().0.len())
+        .find(|&row| {
+            let card = hands.app.builder.results().0[row].clone();
+            hands.app.builder.copies_in_deck(&card) == 0 && hands.page.targets(&format!("card:pool:{row}")).len() == 1
+        })
+        .expect("a card the deck does not hold, in view");
+    let name = format!("card:pool:{row}");
+    let at = hands.middle(&name);
+    hands.tap(at);
+    assert_eq!(felt(), [], "chosen");
+    hands.clock += 1_000;
+    hands.double_tap(at, at);
+    assert_eq!(felt(), [Haptic::Deal], "added");
+    for _ in 0..4 {
+        hands.clock += 120;
+        hands.tap(at);
+    }
+    assert_eq!(felt(), [Haptic::Deal, Haptic::Deal], "and no more once there are three");
+    // Taken out, by two taps and over the pool.
+    hands.clock += 1_000;
+    let at = hands.middle("card:main:5");
+    hands.double_tap(at, at);
+    assert_eq!(felt(), [Haptic::Slide]);
+    hands.clock += 1_000;
+    let (from, to) = (hands.middle("card:main:20"), hands.middle("card:pool:6"));
+    hands.drag(from, (to.0, to.1 + 40.0), 16);
+    let out = felt();
+    assert_eq!((out.first(), out.last()), (Some(&Haptic::Lift), Some(&Haptic::Slide)), "{out:?}");
+    // Put down elsewhere in the deck, passing places on the way; and let go where it stood.
+    hands.clock += 1_000;
+    let (from, to) = (hands.middle("card:main:2"), hands.middle("card:main:25"));
+    hands.drag(from, (to.0, to.1 + 60.0), 12);
+    assert_eq!(felt(), [Haptic::Lift, Haptic::Detent, Haptic::Land]);
+    // Held until it opens.
+    hands.clock += 1_000;
+    let at = hands.middle("card:main:0");
+    hands.finger(0, FingerPhase::Down, at);
+    hands.wait(desk_touch::hold_ms(400) + 50);
+    assert_eq!(felt(), [Haptic::Peek]);
+    hands.finger(0, FingerPhase::Up, at);
+    hands.app.desk.viewing = None;
+    hands.lay_out();
+    // Two fingers together: the end of the deck's sizes, once.
+    hands.clock += 1_000;
+    let middle = hands.middle("card:main:15");
+    let (a, b) = ((middle.0 - 150.0, middle.1), (middle.0 + 150.0, middle.1));
+    hands.finger(0, FingerPhase::Down, a);
+    hands.finger(1, FingerPhase::Down, b);
+    for i in 1..=14 {
+        hands.clock += 16;
+        let d = 10.0 * i as f32;
+        hands.finger(0, FingerPhase::Moved, (a.0 + d, a.1));
+        hands.finger(1, FingerPhase::Moved, (b.0 - d, b.1));
+    }
+    hands.finger(1, FingerPhase::Up, (b.0 - 140.0, b.1));
+    hands.finger(0, FingerPhase::Up, (a.0 + 140.0, a.1));
+    assert_eq!(FELT.take(), [Haptic::Detent]);
+    // The app's own and a mouse's: nothing.
+    let card = hands.app.builder.cards.by_id(hands.app.builder.deck.main[0]).expect("a card").clone();
+    let before = hands.total();
+    assert!(hands.app.builder.remove_at(&card, DeckSection::Main, 0) && hands.total() == before - 1);
+    hands.lay_out();
+    let at = hands.middle("card:main:5");
+    hands.dispatch(Input::Moved(at.0, at.1));
+    hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+    hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+    assert_eq!(hands.total(), before - 2, "a right click takes one out");
+    assert_eq!(felt(), []);
 }

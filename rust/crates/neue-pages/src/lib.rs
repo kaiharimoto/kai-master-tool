@@ -81,6 +81,7 @@ pub mod edits;
 pub mod effects;
 pub mod eval_pictures;
 pub mod faces;
+pub mod feel;
 pub mod field;
 pub mod filters;
 pub mod finder;

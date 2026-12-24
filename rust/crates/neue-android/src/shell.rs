@@ -305,6 +305,7 @@ const TELLS: System = System {
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     host.app.unmetered = platform::unmetered;
+    neue_pages::feel::played_by(crate::asks::feel);
     neue_runs::logs_to(|words| say(AI, words));
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));

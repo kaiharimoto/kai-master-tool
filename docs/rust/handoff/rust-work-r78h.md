@@ -59,3 +59,12 @@ verifier's, which this machine may not fetch; the manifest and the resources pac
   `Work::ends` lets go of a Sleep's hold. Held by `nobody_waits_for_a_window_that_has_closed` and `tests/work.rs`.
 - The app's tools stood open on 127.0.0.1 after a plan's app was refused on a phone. They are kept only once the run has begun. Held by
   `the_tools_door_closes_with_a_run_that_is_refused`.
+
+**The small taps under a finger** (`DeskFeel`): `neue_pages::feel` has Kotlin's table, called by the finger's own hands and by zen's,
+and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tests/fingers.rs`, `tests/zen.rs` and two pins.
+
+- An artwork stepped to is felt in Kotlin on the card's own chip alone (`2/9`), and that chip is not drawn here yet: its event has no
+  caller. The inspector's arrows, the menu and the key are felt in neither.
+- In zen, cards let go on the open table are felt too, where Kotlin's words say only that joining a block is: they are of their own
+  block still, and its size is what is asked (`CardPointer.kt`, `zen.blockOf(zenKey).size > group.size`). Ported as it is.
+- How it feels is not known: no device has run it.

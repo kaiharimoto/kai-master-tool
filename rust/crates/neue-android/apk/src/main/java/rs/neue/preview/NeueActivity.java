@@ -25,6 +25,7 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -125,6 +126,8 @@ public final class NeueActivity extends GameActivity {
     static final int GUIDE = 31;
     /** A day, from the system's calendar: the one it opens on, and {@code ink} or {@code paper}. */
     static final int DAY = 32;
+    /** A small tap under the finger, by its name ({@link #feel}). */
+    static final int FEEL = 33;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -576,6 +579,9 @@ public final class NeueActivity extends GameActivity {
                         startActivity(new Intent(this, GuideActivity.class).putExtra(GuideActivity.PAGE, first));
                         Rust.answered(GUIDE, DONE, "", "");
                         break;
+                    case FEEL:
+                        getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
                     case DAY:
                         day(first, "ink".equals(second));
                         break;
@@ -624,6 +630,34 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    /**
+     * A tap in Android's own words ({@code Feel.android.kt}): the newer ones are what the system tunes to each device, and an
+     * older one has the nearest it knows. The system gives none where the person turned touch feedback off, and it needs no
+     * permission.
+     */
+    private static int feel(String tap) {
+        int api = Build.VERSION.SDK_INT;
+        switch (tap) {
+            case "PEEK":
+                return HapticFeedbackConstants.LONG_PRESS;
+            case "LIFT":
+                return api >= 34 ? HapticFeedbackConstants.DRAG_START
+                        : api >= 30 ? HapticFeedbackConstants.GESTURE_START : HapticFeedbackConstants.VIRTUAL_KEY;
+            case "DETENT":
+            case "FLIP":
+                return api >= 34 ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.CLOCK_TICK;
+            case "LAND":
+                return api >= 30 ? HapticFeedbackConstants.GESTURE_END : HapticFeedbackConstants.KEYBOARD_TAP;
+            case "STACK":
+            case "DEAL":
+                return api >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
+            case "SLIDE":
+                return api >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.KEYBOARD_TAP;
+            default:
+                return HapticFeedbackConstants.CLOCK_TICK;
+        }
     }
 
     /**

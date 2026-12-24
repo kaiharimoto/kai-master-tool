@@ -7,6 +7,7 @@ use common::hands::Hands;
 use neue_core::motion::zen::ZenPhase;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::feel::Haptic;
 use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::{Confirm, PageId};
 
@@ -389,8 +390,13 @@ fn z_brings_the_builder_from_any_page_and_leaving_full_screen_ends_it() {
     assert_eq!(ticks(&mut hands, 1_000), 0);
 }
 
+thread_local! {
+    static FELT: std::cell::RefCell<Vec<Haptic>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 #[test]
 fn a_finger_carries_a_card_picks_one_out_and_opens_the_groups_with_two() {
+    neue_pages::feel::played_by(|tap| FELT.with_borrow_mut(|felt| felt.push(tap)));
     let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
     key(&mut hands, "f11");
     painted(&mut hands);
@@ -405,6 +411,7 @@ fn a_finger_carries_a_card_picks_one_out_and_opens_the_groups_with_two() {
     hands.clock += 1_000;
     hands.drag(at, (300.0, 1_400.0), 6);
     assert!(hands.app.zen.layer.is_moved(0));
+    assert_eq!(FELT.take(), [Haptic::Stack], "out on the table: it is of its block still, and is felt as Kotlin's is");
     // Two fingers going apart open the groups and widen the gaps.
     let scale = hands.app.zen.layer.stage().1.scale;
     hands.finger(0, FingerPhase::Down, (1_200.0, 800.0));
