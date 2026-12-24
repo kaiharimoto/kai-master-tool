@@ -7,7 +7,7 @@ use neue_core::ai::brain::insight::{hypotheses, miners};
 use neue_core::ai::brain::{brain_checks, brain_measure, brain_series, matchup_check};
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::playbook::line_check;
-use neue_core::ai::playbook::playbook::{self, Kind, Play};
+use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::report::session_report;
 use neue_core::ai::{brain_tools, tool_spec};
 use neue_core::duel::coach::misplay_rate;
@@ -160,7 +160,7 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     }
     let ies = if asked.len() == 1 { "y" } else { "ies" };
     let did = format!("Checked {} entr{ies} by running them", asked.len());
-    let Some(book) = playbook::read(files::read(app, &playbook::path(deck)).as_deref(), deck) else {
+    let Some(book) = super::learn::kept(app, deck) else {
         return Answer::ok("The deck's playbook could not be read.", did).into();
     };
     // What a run can measure: all but a principle.

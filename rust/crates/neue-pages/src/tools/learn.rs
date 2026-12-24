@@ -121,8 +121,11 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
     name.unwrap_or_else(|| "this deck".into())
 }
 
-fn kept(app: &App, deck: &str) -> Option<Playbook> {
-    playbook::read(files::read(app, &playbook::path(deck)).as_deref(), deck)
+/// `playbookStored(deck)`: an empty one where there is none yet; none where it cannot be read.
+pub(super) fn kept(app: &App, deck: &str) -> Option<Playbook> {
+    let path = playbook::path(deck);
+    let text = files::read(app, &path);
+    if app.unread.is(&path) { None } else { playbook::read(text.as_deref(), deck) }
 }
 
 /// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.

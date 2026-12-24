@@ -269,7 +269,7 @@ fn write(app: &App, c: &Course, run: &Study, unit: Unit, notes: &str, append: bo
     // A part going: its notes add to the parts before, whatever it asks.
     let path = unit.notes(&c.id);
     let had = if append || mark >= 0 {
-        format!("{}\n\n", kotlin::trim_end(&files::read(app, &path).unwrap_or_default()))
+        format!("{}\n\n", kotlin::trim_end(&files::known(app, &path)?.unwrap_or_default()))
     } else {
         String::new()
     };
@@ -277,7 +277,12 @@ fn write(app: &App, c: &Course, run: &Study, unit: Unit, notes: &str, append: bo
     if all.encode_utf16().count() > NOTES_CAP {
         return no(NOTES_FULL.into());
     }
-    files::write(app, &path, &format!("{}\n", kotlin::trim(&all)))?;
+    let whole = format!("{}\n", kotlin::trim(&all));
+    if append || mark >= 0 {
+        files::write(app, &path, &whole)?;
+    } else {
+        files::overwrite(app, &path, &whole)?;
+    }
     let text = files::read(app, &unit.text(&c.id)).unwrap_or_default();
     let (named, of) = course_reading::coverage(&text, &all, Some(&cited));
     let words = chapters::words(&all);

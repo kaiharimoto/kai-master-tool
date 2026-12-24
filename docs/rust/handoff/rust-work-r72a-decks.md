@@ -39,10 +39,11 @@ what came after 13a10ad6e.
 code stands (the lead). Merged in at 064fccfd2, with this branch's own taken out. What went to it: `tests/tools_learn.rs` and
 da13f55f6, below.
 
-**Merged with the lead's f0505c472.** `tests/tools_pins.rs` fails there, and is meant to: AiDeckTools, AiMemoryTools, AiFiles,
-CourseStudies, AiBrainTools, AiLearn and ReplayShelf changed in Kotlin (a file that cannot be read is no longer taken for an empty
-one: `files.known`, `overwrite`, `isUnread`). Porting that, then pinning, is for whoever holds R6.7c's tools. The guide's chapter
-is ported (`Evidence.forBook`). Not run on this merge: every parity lane, and the pages' tests but the tools' and the guide's edits.
+**A file of Ai's that is there and cannot be read** (B523, on the lead's f0505c472) is no longer taken for an empty one by any of
+Ai's tools: `tools/files.rs` remembers each failed read in `App::unread`, `write` refuses over one, `known` tells the two apart,
+`overwrite` is for what is new and whole. The playbook's writer goes through it too. `tests/tools_unread.rs` holds it, with
+`Unread::hold` as Kotlin's `words`, and the reader's guide's numbers (`Evidence.forBook`). The seven Kotlin files are pinned
+again; what else changed in them (pictures' names, adding a replay, the study's run, undoing a review) is not in these tools yet.
 
 **Kept apart from Kotlin on purpose**, at critic A's word: a DuelingBook replay that a course of any deck holds out for its exam is
 never read through `course_search` or `course_open` (B654). Kotlin asks only the courses of the deck in view (`AiLearn.heldOut`).

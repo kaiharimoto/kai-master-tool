@@ -135,6 +135,8 @@ pub struct App {
     settings: NeuePreferences,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
     pub(crate) worn: own_art::Worn,
+    /// The files of Ai's whose last read failed: nothing is written over one.
+    pub unread: crate::tools::Unread,
     /// Whether they changed since they were last kept.
     unsaved: bool,
     /// The dialog being told something is done with ([`App::finish_dialog`]).
@@ -234,6 +236,7 @@ impl App {
             dialogs: Vec::new(),
             settings,
             worn: own_art::Worn::default(),
+            unread: crate::tools::Unread::default(),
             unsaved: false,
             finished: false,
             held: HashMap::new(),
