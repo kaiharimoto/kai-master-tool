@@ -16,8 +16,10 @@ mod checks_tests;
 mod crashes;
 mod crew_tools;
 mod crews;
+mod desk_crews;
 mod icon;
 mod keys;
+mod launch;
 mod learning;
 mod lounge;
 mod machine;
@@ -47,6 +49,7 @@ mod talk;
 mod told_tests;
 #[cfg(test)]
 mod tools_tests;
+mod versions;
 mod ways;
 mod zone;
 
@@ -55,15 +58,17 @@ use std::time::Instant;
 
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
-use neue_host::Host;
 use neue_host::builder;
 use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_net::tunnel::Tunnel;
+use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
@@ -177,6 +182,8 @@ struct App {
     guard: Option<Guard>,
     /// Whether the app is to end now and start again.
     again: bool,
+    /// How Claude at the desk told it to go: no quit of the person's.
+    goes: Option<Leaves>,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
     /// How much smaller than itself the window draws its page: a phone's preview on a small screen.
@@ -645,7 +652,9 @@ impl App {
         if let Some(guard) = &mut self.guard {
             self.again |= self.host.start_again(guard, memory::read);
         }
-        if self.again {
+        self.goes = self.goes.or_else(|| self.host.leaving());
+        self.again |= self.goes == Some(Leaves::Again);
+        if self.again || self.goes.is_some() {
             event_loop.exit();
             return;
         }
@@ -783,15 +792,21 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
-    let runs = if own {
+    // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
+    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    let reached = if own {
         keep_match(&mut host, proxy);
         // Every card's original, in the preview's own folder.
         host.opens_art(Arc::new(ways::Originals));
-        reaching_out(&mut host.app, proxy, secrets.as_ref())
+        reaching_out(&mut host.app, proxy, secrets.as_ref(), tunnel.clone())
     } else {
         None
     };
-    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    let (runs, writes) = reached.unzip();
+    let crews_there = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
+    let operator = tunnel
+        .zip(secrets)
+        .and_then(|(tunnel, secrets)| operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there)));
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();
@@ -822,6 +837,7 @@ fn hosted(
         operator,
         guard,
         again: false,
+        goes: None,
         stands_at: None,
         scale: 1.0,
         beside: None,
@@ -841,12 +857,13 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
-/// scene asks nothing.
+/// scene asks nothing. The crews, and their writes for whoever else decides them.
 fn reaching_out(
     app: &mut neue_pages::shell::App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
-) -> Option<Arc<crews::Runs>> {
+    tunnel: Option<Tunnel>,
+) -> Option<(Arc<crews::Runs>, Arc<dyn CrewWrites>)> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -872,8 +889,10 @@ fn reaching_out(
         let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
         // The Lounge's door, once the person sets a passcode and opens it.
-        let door = lounge::Desk::new(root.clone(), secrets.clone(), phones);
-        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
+        if let Some(tunnel) = tunnel {
+            let lounge = lounge::Desk::new(root.clone(), tunnel, phones.clone());
+            neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
+        }
         // A course studied in the person's own browser, once they ask for it.
         let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
         neue_pages::study::opened_by(app, desk.clone());
@@ -882,7 +901,7 @@ fn reaching_out(
         neue_pages::lab::opened_by(app, desk);
         // A seminar the app closed on is kept now.
         neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
-        runs
+        (runs, phones as Arc<dyn CrewWrites>)
     });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
     training::train_over(app, Arc::new(neue_prior::Desk::default()));
@@ -1050,7 +1069,7 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
-        let again = self.app.as_ref().is_some_and(|app| app.again);
+        let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
             crashes::quitting();
         }
@@ -1120,7 +1139,13 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+    let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
+    if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
+        // A script waits for this program to go, and starts the version before it.
+        crashes::closed();
+        return std::process::ExitCode::SUCCESS;
+    }
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
     {
@@ -1173,7 +1198,7 @@ fn starts_again() {
     let started =
         std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
-        crashes::event(&format!("memory-guard: the restart failed: {why}"));
+        crashes::event(&format!("the restart failed: {why}"));
     }
 }
 
@@ -1283,7 +1308,7 @@ mod tests {
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
-        assert!(closing.contains("operator.close();"));
+        assert!(after.contains("operator.close();"), "{closing}");
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"

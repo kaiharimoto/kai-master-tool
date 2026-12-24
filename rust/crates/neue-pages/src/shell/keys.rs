@@ -361,6 +361,13 @@ impl Shell {
     /// An action that is a page's: the one on show is asked first, then the others in the index's order.
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         let shown = self.at(self.on);
+        // A step on the duel's page and Present's is of what stands there: with nothing of theirs to step, the deck's is not
+        // taken in its place (`NeueKeys.run`).
+        let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
+        if steps && matches!(self.on, PageId::Duel | PageId::Present) {
+            let outcome = self.pages[shown].run(app, drawn, action);
+            return if outcome.handled { outcome } else { Outcome::done() };
+        }
         let others = (0..self.pages.len()).filter(|at| *at != shown);
         for at in std::iter::once(shown).chain(others) {
             let outcome = self.pages[at].run(app, drawn, action);

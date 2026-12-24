@@ -608,6 +608,9 @@ impl crews::Campaigns for Busy {
     }
     fn switched(&self, _: bool) {}
     fn keep_awake(&self, _: bool) {}
+    fn login_start(&self, _: bool) -> Option<String> {
+        None
+    }
 }
 
 /// A computer with no camera and no microphone: a take records the slides.
@@ -690,8 +693,8 @@ const BEGUN: [(&str, Begins); 29] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
-    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
     ("simulated matches", plays_versions),
+    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
