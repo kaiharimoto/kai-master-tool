@@ -35,22 +35,22 @@ A card set face down shows its front in the reader, for Kotlin measures its back
 noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
 what came after 13a10ad6e.
 
-**In hand: R6.7c from the end of its table** (`docs/rust/handoff/rust-work-r67c.md`), `rust-work/r67c` merged in at 6422589f6.
-
-| Tools | State |
-| --- | --- |
-| `seminar_search`, `seminar_read` (`AiSeminarTools`) | answered (`tools/seminars.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin** |
-| `playbook_search`, `_read`, `_write`, `_gaps`, `course_search`, `course_open`, `replay_library` (`AiLearn`) | answered (`tools/learn.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin**. `playbook_check` waits for the effects' library and the Mapper (R7.5); Heavy Swarm's units for their campaigns, and are refused as Kotlin refuses one with none running |
-| `brain_state`, `brain_search`, `brain_read` (`AiBrainTools`), `usage_status` (`AiUsageTools`) | answered (`tools/brained.rs`, `tools/usage.rs`); **not yet held to Kotlin**. `brain_check` and `brain_measure` wait for the effects, the Mapper's page and the duels' records, the insights with them; a crew's budget for the crews (R6.7d) |
-| `course_state`, `_chapters`, `_read`, `_notes`, `_replays`, `_cards`, `notes_coverage`, `replay_read`, `replay_notes` (`CourseStudies.tool`) | answered (`tools/studied.rs`); **not yet held to Kotlin**. The browser's, `course_page_save`, `_pictures` and `_frames` wait for the study's browser |
-| The rest of the brain, code, sleep, usage, crews, schedules, a word to Claude, videos | not begun |
-
-This session cannot write a fixture (no Android SDK, and nobody's is used until kai has answered on its licence): CI's writes it. In `ToolsFixtureTest.kt`:
-`@Test fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }` and
-`@Test fun whatADeckIsLearnedWith() = held("learn") { play(DeckToolScenes.cards, LearnToolScenes.scenes, whole) }` and
-`@Test fun aDecksBrain() = held("brain") { play(DeckToolScenes.cards, BrainToolScenes.scenes, whole) }` and
-`@Test fun aCourseStudied() = held("study") { play(DeckToolScenes.cards, StudyToolScenes.scenes, whole) }`; then hold all four in
-`tests/tools.rs` with `held("seminars")`, `held("learn")`, `held("brain")` and `held("study")`. The Kotlin scenes were never compiled here.
+**R6.7c, Ai's tools: given over.** `rust-work/r67c` answered the same seminars, playbook, courses, replays, brain and usage, and its
+code stands (the lead). Merged in at 064fccfd2, with this branch's own taken out. What went to it: `tests/tools_learn.rs` and
+da13f55f6, below.
 
 **Kept apart from Kotlin on purpose**, at critic A's word: a DuelingBook replay that a course of any deck holds out for its exam is
-never read through `course_search` or `course_open`. Kotlin asks only the courses of the deck in view (`AiLearn.heldOut`).
+never read through `course_search` or `course_open` (B654). Kotlin asks only the courses of the deck in view (`AiLearn.heldOut`).
+
+**The study's browser** (`neue-net/src/browser/`, for R6.7b's study run). `mod.rs` is the hand (`ChromeSurface`), `guided.rs` the
+judgment a study goes through: `BrowseGuard` before each load and press and again where it ended, a login as part of the answer,
+the pace, a page kept whole.
+
+- A stop ends what waits and leaves the socket, so that the browser is still asked to close and writes the login down.
+- `Browser` is spoken to on 127.0.0.1 alone; `tests/law.rs` holds that, and that every load in `guided.rs` is paced.
+- Its tests run a real Chromium with no window (`NEUE_TEST_CHROME`, else the one found; none, and they say so and pass). The
+  guarded ones serve made-up https sites whose names are mapped to this computer; the pace alone is hurried there.
+- Never run on Windows or a Mac, nor against a real site. A stop that comes in the middle of keeping a page is refused in code, and
+  no test holds that.
+- Left to the study run: the exam's `held_out`, folding `Pace::take_loads` into the course, the snapshot's file and the chapter's
+  words, the replay added by hand, and listening to a video (`VideoListening`, `KeyFrames`). `browser::close_all` as the app quits.
