@@ -109,7 +109,8 @@ impl View<'_> {
             ]);
             put(self.px(r.x as f32), self.px(r.y as f32), outline);
         }
-        Node::place(at, on).outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Clip])
+        // Not clipped: a window as large as the desktop has its edge just outside it.
+        Node::place(at, on).outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)])
     }
 
     /// `DeskIcon`: an app's icon and its name.

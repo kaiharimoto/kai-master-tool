@@ -7,7 +7,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Frame};
-use neue_pages::desk::{Input, Outcome};
+use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, Drawn, SETTLES, Shell};
@@ -111,6 +111,59 @@ impl Hands {
         self.finger(0, FingerPhase::Down, at);
         self.clock += 40;
         self.finger(0, FingerPhase::Up, at);
+    }
+
+    /// [`Window::works_as_a_field`](super::window::Window::works_as_a_field), with `words` typed.
+    pub fn works_with(&mut self, name: &str, words: &str) {
+        let says = |w: &Self| w.shell.field(&w.app).map(str::to_string);
+        let press = |w: &mut Self| {
+            let r = w.page.press_at(name).unwrap_or_else(|| panic!("nothing called {name} to press"));
+            let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+            w.dispatch(Input::Moved(x, y));
+            w.dispatch(Input::Pressed(x, y, Button::Primary, false));
+            w.clock += 40;
+            w.dispatch(Input::Released(x, y, Button::Primary));
+            // Two clicks a moment apart are a double-click.
+            w.clock += 1_000;
+        };
+        let ctrl = |w: &mut Self, key: &str| w.dispatch(Input::Key(key, true, false, false));
+        press(self);
+        let was = says(self).unwrap_or_else(|| panic!("{name} has not the keys"));
+        ctrl(self, "a");
+        self.dispatch(Input::Typed(words));
+        assert_eq!(says(self).as_deref(), Some(words), "{name}: typed over what was chosen");
+        press(self);
+        ctrl(self, "z");
+        assert_eq!(says(self).as_deref(), Some(was.as_str()), "{name}: taken back, after a click in it");
+        ctrl(self, "y");
+        assert_eq!(says(self).as_deref(), Some(words), "{name}: done again");
+        self.dispatch(Input::Key("home", false, false, false));
+        self.dispatch(Input::Key("right", true, true, false));
+        std::mem::take(&mut self.app.asked);
+        ctrl(self, "x");
+        let cut = std::mem::take(&mut self.app.asked).into_iter().find_map(|ask| match ask {
+            Ask::Copy { text, .. } => Some(text),
+            _ => None,
+        });
+        let cut = cut.unwrap_or_else(|| panic!("{name}: nothing was cut"));
+        let left = says(self).expect("it has the keys still");
+        assert!(!cut.is_empty() && format!("{cut}{left}") == words, "{name}: {cut:?} and {left:?}");
+        ctrl(self, "v");
+        assert!(std::mem::take(&mut self.app.asked).contains(&Ask::PasteWords), "{name}: the clipboard is asked for");
+        self.dispatch(Input::Typed(&cut));
+        assert_eq!(says(self).as_deref(), Some(words), "{name}: brought in at the caret");
+        ctrl(self, "a");
+        if was.is_empty() {
+            self.dispatch(Input::Key("delete", false, false, false));
+        } else {
+            for part in neue_pages::shell::pasting(&was, self.shell.many_lines()) {
+                self.dispatch(part.input());
+            }
+            if was.ends_with('\n') {
+                self.dispatch(Input::Key("enter", false, false, false));
+            }
+        }
+        assert_eq!(says(self), Some(was), "{name}");
     }
 
     /// A double-tap: two taps, the second 120 ms after the first lifts.

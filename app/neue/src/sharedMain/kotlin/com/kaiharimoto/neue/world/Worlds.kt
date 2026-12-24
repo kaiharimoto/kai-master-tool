@@ -169,6 +169,10 @@ class Worlds(val dir: File) {
 
     val terminal = mutableStateListOf<TermLine>()
 
+    /** Every line the Terminal was given, those it let go of too: it holds [MAX_TERMINAL], and goes on. */
+    var printed by mutableStateOf(0L)
+        private set
+
     /** What is running, in words, or null. */
     var running by mutableStateOf<String?>(null)
         private set
@@ -611,6 +615,7 @@ class Worlds(val dir: File) {
         refreshFiles()
         terminal.clear()
         terminal += lines
+        printed += lines.size
         activity = events
         apps.load(root(w))
         showFile(editor)
@@ -849,6 +854,7 @@ class Worlds(val dir: File) {
     private fun line(kind: TermLine.Kind, text: String) {
         scope.launch {
             terminal += TermLine(kind, text)
+            printed++
             if (terminal.size > MAX_TERMINAL) terminal.removeRange(0, terminal.size - MAX_TERMINAL)
         }
     }

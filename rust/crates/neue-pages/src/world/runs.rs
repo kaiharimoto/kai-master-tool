@@ -43,7 +43,7 @@ pub struct RunOutcome {
     pub value: Option<String>,
 }
 
-fn first(text: &str, most: usize) -> String {
+pub(super) fn first(text: &str, most: usize) -> String {
     let mut left = most;
     let fits = text.chars().take_while(|c| {
         let fits = c.len_utf16() <= left;
@@ -149,8 +149,11 @@ impl Worlds {
 
     /// `stop()`: the run asked to end, which it does within a second.
     pub fn stop(&mut self) {
-        if let Some(r) = &self.running {
-            r.work.stop();
+        let Some(r) = &self.running else { return };
+        r.work.stop();
+        if r.tool {
+            // A study is one long sum that never looks up: it is let go of here, and what it comes to is nobody's.
+            self.broke("Stopped.".to_string());
         }
     }
 
@@ -324,7 +327,7 @@ impl Worlds {
 
     /// What the run has said since this was last asked, taken in. Whether it said anything.
     pub fn hear(&mut self, app: &mut App) -> bool {
-        let mut heard = false;
+        let mut heard = self.hear_apps(app) | self.hear_library();
         while let Some(came) = self.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;
             match came {

@@ -21,7 +21,7 @@ use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::parts::{self, Writing, Wrote};
 use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
-use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
+use crate::shell::{App, Bar, Drawn, Field, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
 use crate::{drafting, library, lists, own_art, panel, panes, reader, rules, shot, slides, studio, viewer};
 
@@ -281,6 +281,10 @@ impl Page for Builder {
             return Some(i64::MIN);
         }
         app.desk.wakes().into_iter().chain(app.builder.swatches.wakes()).min()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        app.builder.filling.edits(change)
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

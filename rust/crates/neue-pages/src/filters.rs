@@ -92,7 +92,7 @@ impl Filling {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
-    /// Hands that field to `change` (`Dialog::edits`).
+    /// Hands the field that has the keys to `change` (`Dialog::edits`).
     pub(crate) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
     }
