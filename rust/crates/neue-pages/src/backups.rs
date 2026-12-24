@@ -378,7 +378,12 @@ pub fn began(app: &mut App, began: &Began) {
     let said = match began {
         Began::AsEver => return,
         Began::Kept(kept) => {
-            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.");
+            let links = match kept.links {
+                0 => String::new(),
+                1 => " What one link in the data folder leads to is not in the copy.".to_string(),
+                links => format!(" What {links} links in the data folder lead to is not in the copy."),
+            };
+            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}");
             let decks = match kept.held.decks.len() {
                 0 => "Your settings are here.".to_string(),
                 1 => "Your deck is here.".to_string(),
@@ -399,6 +404,10 @@ pub fn began(app: &mut App, began: &Began) {
                 back.aside.as_ref().map_or(String::new(), |aside| format!(" What they replaced is kept in {aside}."));
             format!("Your decks, settings and files are as they were before the new Neue.{aside}")
         }
+        Began::NotPutBack(Stops::Midway(why)) => format!(
+            "Not everything could be put back: {why}. What was kept is in the data folder's backups/before-\u{2026}, and what it \
+             replaced in backups/replaced."
+        ),
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
     app.notes.say(Note::new(said).lasting(READ_IN));
@@ -409,6 +418,7 @@ fn why_not(why: &Stops) -> String {
     match why {
         Stops::Damaged(_) | Stops::Newer(_) => "the kept copy is damaged. A backup may hold what you need.".to_string(),
         Stops::Nothing => "the kept copy is not there.".to_string(),
+        Stops::Io(why) => format!("{why}."),
         why => why.to_string(),
     }
 }

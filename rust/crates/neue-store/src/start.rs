@@ -12,6 +12,9 @@ use crate::adopt::{self, Back, Copied, KEPT, Stops};
 use crate::check::DATABASE;
 use crate::file;
 
+/// How often a way back that is cut off in the middle is gone on with before the app opens all the same.
+const TRIES: usize = 3;
+
 /// Which version last opened the folder: the Kotlin app writes it, and so does this one (`BackupCenter`).
 const LAST: &str = "backups/last-version.txt";
 
@@ -30,7 +33,7 @@ pub enum Began {
     Kept(Copied),
     /// What was kept is in its place again.
     PutBack(Back),
-    /// It was asked for and could not be, and everything is as it was.
+    /// It was asked for and could not be. Everything is as it was, but for [`Stops::Midway`]: then it was tried [`TRIES`] times.
     NotPutBack(Stops),
 }
 
@@ -57,29 +60,41 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     let database = root.file_path(DATABASE).map_err(refused)?;
     let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
 
-    let asked = said(root, ASKED);
-    if !asked.is_empty() {
-        let done = adopt::put_back_held(folder, &asked);
-        // The system refusing a file may be in the middle of it: the next start does it again. Any other stop is before the
-        // first file takes its place.
-        if let Err(why @ Stops::Io(_)) = done {
-            return Err(why);
-        }
-        root.remove_file(ASKED).map_err(refused)?;
-        return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
-    }
-
-    if !database.exists() {
-        // Somebody new, with nothing to keep.
-        return Ok(Began::AsEver);
-    }
     let last = said(root, LAST);
     let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
     let ours = by.contains(&last);
+    let asking = said(root, ASKED);
+    let mut asked = asking.lines();
+    if let Some(place) = asked.next() {
+        if ours {
+            let tried = asked.count();
+            let done = adopt::put_back_held(folder, place);
+            if let Err(why @ Stops::Midway(_)) = &done
+                && tried + 1 < TRIES
+            {
+                root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+                return Err(why.clone());
+            }
+            root.remove_file(ASKED).map_err(refused)?;
+            return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
+        }
+        // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
+        root.remove_file(ASKED).map_err(refused)?;
+    }
+
+    let write = |name: &str, text: &str| {
+        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)
+    };
+    if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
+        // Somebody new, with nothing to keep, now or at the next start.
+        write(TAKEN_BY, version)?;
+        write(LAST, version)?;
+        return Ok(Began::AsEver);
+    }
     let began = if ours { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&last))?) };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());
-        root.create_dir("backups").and_then(|()| root.write(TAKEN_BY, by.join("\n").as_bytes())).map_err(refused)?;
+        write(TAKEN_BY, &by.join("\n"))?;
     }
     Ok(began)
 }
