@@ -338,6 +338,117 @@ DECIDED = [
     decided(4, "REFUSED", "A line with a card the deck does not hold", reasons=["The deck holds no Tin Whistle."], by={"gate": "G2"}),
 ]
 
+def book(*titles):
+    chapter = lambda at, title: {"id": f"c{at}", "title": title, "sections": [
+        {"id": f"s{at}", "title": "First", "blocks": [{"type": "text", "id": f"b{at}", "text": "Open on one lantern."}]}]}
+    return json.dumps({"title": "deck", "chapters": [chapter(at, title) for at, title in enumerate(titles)]})
+
+
+def lab(**picks):
+    """A trial of two ways, two pairs, as its folder holds it."""
+    plan = {"id": "paper", "deckId": "made-up", "connection": "made-up", "arms": ["baseline", "short"], "repeats": 2, "seed": 7,
+            "why": "Whether a shorter brief writes a better book."}
+    runs = {}
+    for seq, (pair, arm) in enumerate([(0, "baseline"), (0, "short"), (1, "short"), (1, "baseline")]):
+        name = f"lab/trials/paper/runs/{seq:02}-{arm}"
+        runs[f"{name}/run.json"] = json.dumps(
+            {"trial": "paper", "arm": arm, "pair": pair, "seq": seq, "end": "done", "ended": AT, "usage": {"input": 1000, "output": 200}})
+        runs[f"{name}/book.json"] = book("The old start", f"Going second, {arm}", "What to side")
+    return {
+        "lab/trials/paper/trial.json": json.dumps(plan),
+        "lab/trials/paper/snapshot.json": json.dumps(
+            {"deckId": "made-up", "deckName": "deck", "main": [], "book": book("The old start")}),
+        "lab/trials/paper/picks.json": json.dumps(list(picks.values())),
+        **runs,
+    }
+
+
+def seminars():
+    """Two seminars: one written out, with a duel and its sound kept here, and one the app closed during."""
+    done = {
+        "version": 1, "id": "s-1", "title": "Lanterns, card by card", "deck": "<deck>", "deckName": "deck", "startedAt": AT,
+        "durationMs": 3_725_000,
+        "events": [
+            {"at": 1_000 + 40_000 * n, "kind": kind, "words": words}
+            for n, (kind, words) in enumerate([
+                ("deck-opened", "Opened the deck deck"), ("card-opened", "Opened Made-up Lantern"),
+                ("deck-edit", "Made-up Lantern: 2 to 3 in the Main Deck"), ("mark", "Marked: this matters"),
+                ("page", "Went to Duel"), ("opening-hand", "Your opening hand: Made-up Lantern, Made-up Kettle"),
+                *[("duel-move", f"You: move {n} of a long turn, said in the duel log's own words") for n in range(1, 31)],
+            ])
+        ],
+        "speech": [
+            {"from": 3_000, "to": 9_000, "text": "Three lanterns, because one in the opening hand is the whole plan."},
+            {"from": 47_000, "to": 61_000, "text": "The kettle goes in second, and only when the first was answered: it is the card "
+             "that keeps the turn going after somebody has stopped it, so it is never the one to open on."},
+        ],
+        "transcription": {"state": "done", "upToMs": 3_725_000, "model": "base.en", "language": "en", "at": AT},
+    }
+    cut = {
+        "version": 1, "id": "s-2", "deck": "<deck>", "deckName": "deck", "startedAt": AT - 86_400_000, "durationMs": 754_000,
+        "events": [{"at": 1_000, "kind": "page", "words": "Went to Builder"},
+                   {"at": 754_000, "kind": "pause", "words": "The app closed here"}],
+        "transcription": {"state": "partial", "upToMs": 300_000, "model": "base.en"},
+    }
+    return {
+        "ai/seminars/<deck>/s-1.json": json.dumps(done),
+        "ai/seminars/<deck>/s-2.json": json.dumps(cut),
+        "seminar-audio/<deck>/s-1.wav": "made up",
+        "seminar-audio/<deck>/s-1.duels/d-1.json": "{}",
+    }
+
+
+PROFILE = {"name": "Study this deck", "minutes": 45}
+
+
+def desk(**more):
+    """What a desk with something of everything tells a phone."""
+    schedule = {"id": "m-1", "brief": "Read the newest lantern lists", "profile": {"name": "Look only"}, "everyMinutes": 1440, "desk": "made-up"}
+    feed = {
+        "questions": [
+            {"conversation": "c-1", "id": "q-1", "who": "scout", "title": "May it read a page outside?", "detail": "A list from a shop's locals."},
+            {"conversation": "c-1", "id": "q-2", "who": "worker", "title": "A long question", "detail": "", "tooLong": True},
+        ],
+        "reviews": [
+            {"conversation": "c-1", "n": "1", "who": "a worker", "on": "The playbook", "summary": "a line added", "outside": True,
+             "words": "Lantern, then kettle, and end on the heron."},
+        ],
+        "crews": [
+            {"conversation": "c-1", "title": "Lantern lists", "limit": "12 of 45 minutes", "tasks": [
+                {"id": "t-1", "role": "scout", "state": "running", "progress": "reading the second list"},
+                {"id": "t-2", "role": "worker", "state": "done", "report": "Three lists share two lanterns, a kettle and a heron."}]},
+            {"conversation": "c-0", "title": "Yesterday's", "over": True, "tasks": [{"id": "t-9", "role": "scout", "state": "stopped"}]},
+        ],
+        "profiles": [PROFILE, {"name": "Overnight", "minutes": 480}],
+        "schedules": [
+            {"id": "m-1", "brief": "Read the newest lantern lists", "rhythm": "every day", "paused": False, "runsHere": False, "schedule": schedule},
+            {"id": "m-2", "brief": "An older desk's", "rhythm": "every week", "paused": True, "runsHere": True},
+        ],
+        "deck": "made-up", "deckName": "Paper lanterns",
+    }
+    return {"feed": {**feed, **more}}
+
+
+def on_the_swarm():
+    row = lambda n, outcome, title, **of: {"campaign": "c1", "n": n, "title": title, "outcome": outcome, "by": "the advisor", **of}
+    return {
+        "campaigns": [
+            {"id": "c1", "name": "Paper lanterns", "deck": "made-up", "state": "running", "running": 2, "queued": 3, "waiting": 4, "held": 1,
+             "spot": [2], "spend": "Today: $3.5 of your $150 line", "counts": {"kept": 7, "undone": 2},
+             "targets": [{"id": "goal", "words": "How the deck opens"}, {"id": "side", "words": "What to side against tin"}]},
+            {"id": "c2", "name": "Tin kettles", "deck": "other", "state": "paused"},
+        ],
+        "journal": [
+            row(1, "kept", "One lantern opens the whole board", sure=4, reasons=["The line runs to its end."]),
+            row(2, "undone", "Always open on the bell", sure=2, outside=True),
+            row(3, "held", "The kettle after the lantern", sameModel=True, reasons=["Two entries say the opposite.", "It names no board."]),
+        ],
+        "drafts": [{"campaign": "c1", "draft": "d9", "title": "Against tin, going second", "outcome": "waiting"}],
+        "classes": [{"cls": "line", "words": "Lines are waiting for you: three were turned in a row.", "paused": True, "campaign": "c1"}],
+        "orders": ["Paper first"],
+    }
+
+
 TALKS = {
     "words": talk(user("What does the deck want?"), said(WORDS)),
     "tables": talk(user("Compare them, and the matchups."), said(TABLES)),
@@ -481,6 +592,27 @@ TALKS = {
         "files": {"ai/swarm/made-up/journal.jsonl": "".join(json.dumps(one) + "\n" for one in DECIDED)},
     },
     "journal-empty": {"connection": CONNECTION, "open": "journal", "ai": {"heavySwarm": True}},
+    "lab": {"connection": CONNECTION, "open": "lab:paper", "files": lab()},
+    "lab-picked": {
+        "connection": CONNECTION,
+        "open": "lab:paper",
+        "files": {
+            **lab(one={"pair": 0, "left": "00-baseline", "right": "01-short", "chosen": "01-short", "at": AT}),
+            "lab/kept.jsonl": json.dumps(
+                {"trial": "paper", "run": "01-short", "title": "What to side", "chapterId": "c2", "after": "{}", "at": AT}) + "\n",
+        },
+    },
+    "seminar": {"connection": CONNECTION, "open": "seminar"},
+    "seminars": {"connection": CONNECTION, "open": "seminars", "files": seminars()},
+    "seminars-none": {"connection": CONNECTION, "open": "seminars"},
+    "seminar-read": {"connection": CONNECTION, "open": "seminars:s-1", "files": seminars()},
+    "desk": {"connection": CONNECTION, "open": "desk", "desk": desk()},
+    "desk-swarm": {
+        "connection": CONNECTION,
+        "open": "desk",
+        "desk": {**desk(questions=[], reviews=[], crews=[], profiles=[], schedules=[], swarm=on_the_swarm()), "note": "Done."},
+    },
+    "desk-waits": {"connection": CONNECTION, "open": "desk", "desk": {}},
     "about": {"connection": CONNECTION, "open": "about"},
     "history": talk(user("What does the deck want?"), said("One card."), open="history"),
 }
@@ -495,7 +627,7 @@ SAVED = ["--save=true"]
 TALL = ["--height=2200"]
 
 SHOTS = [
-    *[(name, name, SAVED if name.startswith(("teach", "course", "replays", "crew", "campaign", "journal")) else []) for name in TALKS],
+    *[(name, name, SAVED if name.startswith(("teach", "course", "replays", "crew", "campaign", "journal", "seminar")) else []) for name in TALKS],
     *[(f"{name}-tall", name, TALL) for name in ("words", "tables", "charts", "charts-more", "cards", "boards")],
     *[(f"{name}-dark", name, DARK) for name in ("words", "charts", "boards", "queue")],
     *[(f"{name}-material", name, MATERIAL) for name in ("cards", "charts", "asked")],
@@ -503,6 +635,8 @@ SHOTS = [
     *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered", "charts-more")],
     *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("teach", "teach-course", "about")],
     *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("course", "course-watch", "replays", "crew", "crew-proposed", "campaign-two", "journal")],
+    *[(f"{name}-phone", name, PHONE) for name in ("desk", "desk-swarm")],
+    ("desk-tall", "desk", TALL),
     ("crew-tall", "crew", [*SAVED, *TALL]),
     ("crew-proposed-tall", "crew-proposed", [*SAVED, *TALL]),
     ("course-watch-dark", "course-watch", [*SAVED, *DARK]),

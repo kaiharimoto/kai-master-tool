@@ -19,6 +19,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::context::{form, labelled};
 use super::course::{Studies, replays};
+use super::seminar::clock;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
@@ -100,13 +101,6 @@ fn seminars(app: &App, deck: &str) -> Vec<(String, String)> {
         format!("{day} \u{b7} {}", clock(long))
     };
     all.iter().map(|seminar| (seminar.id.clone(), called(seminar.started_at, seminar.duration_ms))).collect()
-}
-
-/// `Seminars.clock(ms)`.
-fn clock(ms: i64) -> String {
-    let s = ms / 1000;
-    let (hours, minutes, seconds) = (s / 3600, s / 60, s % 60);
-    if hours > 0 { format!("{hours}:{:02}:{seconds:02}", minutes % 60) } else { format!("{minutes}:{seconds:02}") }
 }
 
 /// A big choice (`Option`): in medium ink when it is the one, and what it does under it.

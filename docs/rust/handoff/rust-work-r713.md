@@ -73,9 +73,28 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   connection that needs no key. A key, a command-line app and the app's tools are refused in words until what keeps and runs
   them is here. That Ai has no tools is said in front of each
   message, never in the instructions, which are kept for good.
-- **Piece 1, begun**: Fine Tuning's launcher and Learn About You's (`neue-pages/src/ai/tune.rs`, `tests/ai_tune.rs`), from the
-  panel, from More and from the palette. Every start says that it is not here yet. Left of the launcher: the courses of a
-  deleted deck. No picture of Kotlin's and no pins hold it yet.
-- **Not on the lead's branch, though the brief says they are**: R7.8d's dialogs and the tools' runner. Asked of the lead.
+- **Every screen is drawn and pressed**, over made-up data, and each start says it is not here yet. `neue-pages/src/ai/`:
+  `tune` (Fine Tuning's and Learn About You's launchers, the courses of a deleted deck), `demo`, `eval_pictures`, `ablation`,
+  `course/` (`studies`, `strip`, `monitor`, `replays`), `crew/` (`start`, `route`), `swarm/` (`start`, `journal`,
+  `campaigns`), `feedback`, `lab/` (`pick`), `seminar/` (`list`, `start`) and `remote/` (`panel`, `swarm`, which session
+  `rust-work/r67b-apps` has from here on). In Settings: `pages/settings/{swarm,lab,seminar}.rs`.
+- **Held by**: `tests/ai_{tune,demo,course,crew,swarm,ablation,lab,seminar,remote}.rs`, `eval_pictures`, and Kotlin's studio
+  pictures in `fixtures/ui/ai/` (`ai_shots`; `StudioTalk.kt`'s `open` and `files`, `tools/rust/ai_talks.py`).
+  `SwarmDialogTest` and `StudyMonitorTest` are held in `ai_swarm` and `ai_course`; `EvalPicturesTest` ran in Kotlin and
+  the pictures of both were compared by the pixel. `SwarmOnPathTest` and `SwarmOffTest` are of the campaigns that run: R6.7d's.
+- **To place, by R7.8d**: Test scores' eleventh section is `ablation::{read, draw, chose}`.
+- **To join, by R6.7d and R6.7e** (what each screen needs is in `r78c-wiring.md` on `improve/a-critic`): starting a crew, a
+  campaign and a course; undoing and keeping in the journal; adding a replay; sitting an exam; running a trial, opening its
+  two books and keeping a chapter of one; recording a seminar (and its bar over every page), writing one out, learning
+  from one; a connection's live models. `Studies` (a course as it goes), `Campaigns`, `Lab` and `Remote` are what they fill.
+- **Says at the join**: a conversation begun before the tools were here has "in this version of the app you have no tools"
+  in the person's turns for good. Whoever joins R6.7c says in the next message that there are tools now.
+- **Other than Kotlin, by choice**: a list of replays, or a trial's picks, that is there and does not read is never written over
+  (`ai/stored.rs`); a replay that could not be read says so, where Kotlin reads it for good; the journal shows what is held
+  whatever its age and counts what it leaves out; every button of a list is named by what it acts on, never by its
+  place. A seminar's sound whose text is gone is not swept here: only the person's press deletes one.
+- **Not done**: no small mistakes planted over these files yet; `Studies` reads every course in the frame that first draws the
+  panel; an entry the monitor cuts at 6,000 characters does not say so; a phone's Groups tab beside Ai (`phoneAiGroups`);
+  the demo's pictures are not held, since core's scenes name real cards; the faces and Chessy (R7.8e) are not called yet.
 - **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
   Kotlin's studio and Android's clippy are asked of CI.

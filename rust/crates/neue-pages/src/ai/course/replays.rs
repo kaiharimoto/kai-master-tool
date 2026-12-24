@@ -23,6 +23,7 @@ use skia_safe::textlayout::TextAlign;
 use super::Studies;
 use super::monitor::pane;
 use crate::ai::lazy::Lazy;
+use crate::ai::stored;
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::pages::duel::duels::Duels;
@@ -44,6 +45,9 @@ const GAME: &str = "ai:replays:game:";
 /// The two boxes.
 const SHELF: &str = "scroll:dialog:ai:shelf";
 const TURNS: &str = "scroll:dialog:ai:turns";
+
+/// Said of a replay whose file is gone, or does not read as one.
+const UNREAD: &str = "This replay could not be read: its file on this computer is gone or is not whole.";
 
 /// What was kept of the replays, each parsed once while the library is open.
 struct Kept {
@@ -220,11 +224,19 @@ impl Library {
     /// A replay the person added taken out; a course's stays with its course.
     fn remove(&mut self, app: &App) {
         let Some((kept, e)) = self.kept.clone().zip(self.pick().filter(|e| e.added()).cloned()) else { return };
-        let rest = replay_library::remove(&kept.added(), &e.id);
-        let wrote = replay_library::write_index(&rest).map_err(|why| format!("{why:?}")).and_then(|text| {
-            let path = format!("ai/{}", replay_library::index());
-            kept.root.write(&path, text.as_bytes()).map_err(|why| why.to_string())
-        });
+        let index = format!("ai/{}", replay_library::index());
+        let read = |text: &str| replay_library::read_index(Some(text));
+        let Some(added) = stored::to_change(&kept.root, &index, read) else {
+            self.said = Some(
+                "That replay could not be taken out: the list of the ones you added does not read, so it is left as it is."
+                    .to_string(),
+            );
+            return;
+        };
+        let rest = replay_library::remove(&added, &e.id);
+        let wrote = replay_library::write_index(&rest)
+            .map_err(|why| format!("{why:?}"))
+            .and_then(|text| kept.root.write(&index, text.as_bytes()).map_err(|why| why.to_string()));
         if let Err(why) = wrote {
             self.said = Some(format!("That replay could not be taken out: {why}"));
             return;
@@ -362,6 +374,9 @@ fn turn(kit: &Kit, t: &Turn) -> Node {
 impl Library {
     fn shelf(&self, kit: &Kit) -> Node {
         if self.shown.is_empty() {
+            if !self.all.is_empty() {
+                return kit.words("Nothing found.", false, true);
+            }
             let none = "No replay yet. A course's replays come in as its study reads them; add any other by its address above.";
             return kit.words(none, false, true);
         }
@@ -382,7 +397,9 @@ impl Library {
         let name = kit.label(&e.label(), false);
         let opened = self.opened.as_ref();
         let Some((reading, notes)) = opened.and_then(|o| Some((o.0.as_ref()?, o.1.as_deref()))) else {
-            let parts = vec![name, kit.words("Reading it\u{2026}", false, true)];
+            // Kotlin says it is being read for good; here one that was read and holds nothing says so.
+            let says = if opened.is_some() { UNREAD } else { "Reading it\u{2026}" };
+            let parts = vec![name, kit.words(says, false, true)];
             return Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth);
         };
         let mut over = vec![name];
@@ -586,9 +603,16 @@ impl Dialog for Library {
             (self.all, self.shown) = (Rc::new(all), Rc::new(shown));
             heard = true;
         }
-        if let Some(Came::Found(opened)) = self.reading.as_ref().and_then(Work::next) {
-            self.opened = Some(Rc::new(opened));
-            heard = true;
+        match self.reading.as_ref().and_then(Work::next) {
+            Some(Came::Found(opened)) => {
+                self.opened = Some(Rc::new(opened));
+                heard = true;
+            }
+            Some(Came::Died(_)) => {
+                self.opened = Some(Rc::new((None, None)));
+                heard = true;
+            }
+            _ => {}
         }
         match self.playing.as_ref().and_then(Work::next) {
             Some(Came::Found(game)) => self.on_the_table(app, game),

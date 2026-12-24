@@ -363,8 +363,8 @@ fn a_replay_is_added_by_its_address_and_only_an_added_one_is_taken_out() {
         Some("A course is being studied in the browser: pause it first")
     );
     w.click("ai:replays:row:200-0001");
-    w.settled();
-    assert!(w.says("Reading it\u{2026}"), "one whose words are gone is never read, as in Kotlin");
+    until(&mut w, |w| w.mentions("This replay could not be read"));
+    assert!(!w.says("Reading it\u{2026}"), "Kotlin reads one whose words are gone for good; here it is said");
     write(&w, "ai/replays/200-0001.json", &sent());
     w.click("ai:replays:row:100-0001");
     until(&mut w, |w| w.has("ai:replays:game:1"));
@@ -374,6 +374,30 @@ fn a_replay_is_added_by_its_address_and_only_an_added_one_is_taken_out() {
     until(&mut w, |w| !w.has("ai:replays:row:200-0001"));
     let root = w.hands.app.folder.as_ref().expect("a folder");
     assert!(root.read("ai/replays/200-0001.json").is_err() && !w.has("ai:replays:game:1"));
+}
+
+#[test]
+fn a_list_of_replays_that_does_not_read_is_left_as_it_is() {
+    let (mut w, _) = shown("replays", DESK);
+    write(&w, "ai/replays/200-0001.json", &sent());
+    until(&mut w, |w| w.has("ai:replays:row:200-0001"));
+    w.click("ai:replays:row:200-0001");
+    until(&mut w, |w| w.has("ai:replays:remove"));
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    let whole = root.read("ai/replays/library.json").expect("the list");
+    let mut spoilt = whole.clone();
+    spoilt[10] = 0xff;
+    let torn = whole[..whole.len() / 2].to_vec();
+    for bytes in [spoilt, torn] {
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        root.write("ai/replays/library.json", &bytes).expect("kept");
+        w.click("ai:replays:remove");
+        w.settled();
+        assert!(w.mentions("That replay could not be taken out") && w.mentions("it is left as it is"));
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        assert_eq!(root.read("ai/replays/library.json").expect("the list"), bytes, "nothing is written over it");
+        assert!(root.read("ai/replays/200-0001.json").is_ok(), "and the replay itself stays");
+    }
 }
 
 /// The first replay's document, to stand for another's.

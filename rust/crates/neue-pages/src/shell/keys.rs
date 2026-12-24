@@ -246,6 +246,9 @@ impl Shell {
             DeskAction::ToggleTheme => app.toggle_theme(),
             DeskAction::Immersive => self.immerse(app),
             DeskAction::AiPanel => hands::toggle(app),
+            DeskAction::SeminarRecord => crate::ai::seminar::start::open(app),
+            // There is no moment to mark while none is recorded, and none is yet.
+            DeskAction::SeminarMark => {}
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()

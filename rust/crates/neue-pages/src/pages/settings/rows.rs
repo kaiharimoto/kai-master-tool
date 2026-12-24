@@ -24,7 +24,7 @@ use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
-use super::{ROW, Settings, swarm};
+use super::{ROW, Settings, lab, seminar, swarm};
 use crate::desk::Outcome;
 use crate::parts::Writing;
 use crate::phone_preview::Viewport;
@@ -105,7 +105,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 6] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY];
+const SWITCHES: [Switch; 8] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY, lab::ALLOW, seminar::SOUND];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -237,7 +237,7 @@ pub(super) fn listed(
 }
 
 /// A key's own words, for a sentence that names it.
-fn chord(action: DeskAction) -> String {
+pub(super) fn chord(action: DeskAction) -> String {
     keys(action).unwrap_or_default()
 }
 
@@ -598,7 +598,7 @@ impl Sheet<'_> {
     /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) && !self.swarm(label) {
+            if shows(self.app, topic, label) {
                 self.not_here(label, "");
             }
         }
@@ -696,7 +696,10 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
-            name => return swarm::chose(app, name).unwrap_or_default(),
+            name => {
+                let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
+                return chosen.or_else(|| seminar::chose(app, name)).unwrap_or_default();
+            }
         }
     }
     Outcome::done()
@@ -732,6 +735,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
     crate::ai::swarm::campaigns::reread(app);
+    lab::opened(app);
 }
 
 #[cfg(test)]

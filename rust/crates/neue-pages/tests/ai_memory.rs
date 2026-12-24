@@ -108,6 +108,17 @@ fn its_files_stand_by_what_they_are_and_the_one_open_reads_as_a_document() {
 }
 
 #[test]
+fn a_file_says_it_opens_unless_it_is_the_one_open() {
+    let w = open(DESK, &[("USER.md", YOU), ("MEMORY.md", "- a\n")], "USER.md");
+    let caption = |name: &str| {
+        let row = file(&w, name);
+        let all = w.hands.page.presses();
+        all.into_iter().find(|(press, _)| press.name == row).and_then(|(press, _)| press.caption.clone())
+    };
+    assert_eq!((caption("About you (your profile)"), caption("Its own notes").as_deref()), (None, Some("Open")));
+}
+
+#[test]
 fn what_is_typed_is_kept_as_it_was_typed_and_what_ai_wrote_meanwhile_stays() {
     let mut w = open(DESK, &[("USER.md", YOU)], "USER.md");
     assert_eq!(w.why_not("ai:memory:save").as_deref(), Some("Nothing changed"));

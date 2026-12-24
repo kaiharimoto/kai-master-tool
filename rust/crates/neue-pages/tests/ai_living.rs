@@ -13,6 +13,7 @@ use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
+use neue_pages::reader::page::CLOSE;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (945, 2100), 2.625);
@@ -218,4 +219,21 @@ fn notes_of_any_length_scroll_and_a_phone_keeps_the_footer_on_screen() {
         w.settled();
         assert!(w.says("line 599") && !w.says("line 0"), "{:?}", w.said().len());
     }
+}
+
+#[test]
+fn the_player_s_guide_is_opened_from_the_notes_or_gone_back_to_and_never_twice() {
+    let mut w = notes(DESK, NOTES, &[]);
+    w.click("ai:living:book");
+    w.settled();
+    assert!(w.has(CLOSE) && !w.has("ai:living:pdf"), "{:?}", w.said());
+    hands::open_notes(&mut w.hands.app, None);
+    read(&mut w);
+    assert!(w.says("Back to guide"));
+    w.click("ai:living:book");
+    w.settled();
+    assert!(w.has(CLOSE) && !w.has("ai:living:pdf"));
+    w.key("escape");
+    w.settled();
+    assert!(!w.has(CLOSE), "there was one of it");
 }

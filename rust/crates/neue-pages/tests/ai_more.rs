@@ -739,9 +739,7 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click(press);
         assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
     };
-    for (press, what) in [("ai:seminar", "Recording a seminar"), ("ai:picture", "Showing Ai a picture")] {
-        missing(&mut w, press, what);
-    }
+    missing(&mut w, "ai:picture", "Showing Ai a picture");
     // Speaking says what it needs, and downloads nothing for a part that is not here.
     for press in ["ai:speak", "ai:talk"] {
         w.click(press);
@@ -765,10 +763,6 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     w.click("ai:fix");
     assert!(w.says("Your connections"));
     w.click("ai:setup:close");
-    w.click("ai:more");
-    looked(&mut w, |w| rows(w).iter().any(|row| row == "Read past seminars"));
-    let at = rows(&w).iter().position(|row| row == "Read past seminars").expect("it");
-    missing(&mut w, &format!("ai:directory:row:{at}"), "\u{201c}Read past seminars\u{201d}");
 }
 
 #[test]

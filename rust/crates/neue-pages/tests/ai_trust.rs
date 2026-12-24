@@ -6,7 +6,7 @@ mod common;
 
 use common::ai::{connection, window};
 use common::window::Window;
-use neue_core::ai::eval::{self, EvalRun, EvalSet, ItemOutcome, eval_sets};
+use neue_core::ai::eval::{self, EvalRun, EvalSet, ItemOutcome, eval_sets, trust_words};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
@@ -167,4 +167,25 @@ fn on_a_phone_its_foot_is_on_screen_and_a_set_s_run_stands_under_its_title() {
     assert!(w.hands.page.press_at("ai:trust:close").expect("its foot")[3] <= 2_100.0);
     let edge = |name: &str| w.hands.page.press_at(name).expect("it");
     assert!((edge("ai:trust:run:0")[1] - edge("ai:trust:open:0")[1]).abs() < 1.0, "on one line");
+}
+
+#[test]
+fn the_fact_checker_s_false_alarms_are_counted_as_one_or_as_several() {
+    let set = eval_sets::by_id(eval_sets::PLANTED).expect("the set");
+    let at = eval_sets::all().iter().position(|one| one.id == set.id).expect("it");
+    let alarms = |wrong: &[usize]| {
+        let mut one = run(&set, "one", 1_791_029_100_000, 0);
+        for i in wrong {
+            (one.items[*i].passes, one.items[*i].first_pass) = (0, false);
+        }
+        one
+    };
+    let clean: Vec<usize> =
+        (0..set.items.len()).filter(|i| trust_words::checker(&set, &alarms(&[*i])).alarms == 1).collect();
+    for (wrong, words) in [(&clean[..1], "false alarm"), (&clean[..2], "false alarms")] {
+        let mut w = open(DESK, &[alarms(wrong)]);
+        press(&mut w, &format!("ai:trust:open:{at}"));
+        let said = w.said().iter().any(|said| said.starts_with(&format!("{words} ")));
+        assert!(said && w.says(&wrong.len().to_string()), "{words}: {:?}", w.said());
+    }
 }

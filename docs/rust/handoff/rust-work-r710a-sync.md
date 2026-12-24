@@ -23,7 +23,7 @@
 - **Held to Kotlin**: 860 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
   (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
 - **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
-- **Merged**: `rust-work/r713` at `1a3e33223`.
+- **Merged**: `rust-work/r713` at `07c30ead2`, with its seminars, harness lab and the desk a phone sees.
 - **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
   cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
   app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.

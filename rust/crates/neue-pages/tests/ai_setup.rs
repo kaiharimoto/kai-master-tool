@@ -716,9 +716,17 @@ fn a_connection_forgotten_ends_its_own_run_alone() {
 #[test]
 fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_address_of_its_own() {
     let mut s = Setup::desk();
+    s.w.click("ai:setup:field:0");
+    (0..4).for_each(|_| s.w.key("backspace"));
+    s.w.typed("Mano");
     s.to(LOCAL, "LM Studio");
     let own = neue_core::ai::providers::providers::LMSTUDIO.base_url.expect("an address");
     assert!(s.w.says(own) && !s.w.has("ai:setup:field:2"), "{:?}", s.w.said());
+    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
+    s.press("Find it");
+    s.until("Choose a model");
+    assert!(s.w.mentions("Mano needs a model that can call tools") && !s.w.mentions("How hard it thinks before"));
+    s.press("Back");
     s.press("Back");
     s.press("Another server");
     assert!(s.w.has("ai:setup:field:2"));

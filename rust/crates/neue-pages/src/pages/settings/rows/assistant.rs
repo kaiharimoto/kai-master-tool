@@ -339,22 +339,11 @@ impl Sheet<'_> {
         }
     }
 
-    /// Seminars, whose part is not here yet (R7.8c), each with what it is for.
+    /// Seminars', but for the speech model and its language, which come with Ai's voice.
     fn seminars(&mut self) {
         let name = &self.app.settings().ai.name;
-        let key = |action, other: &str| {
-            let key = super::chord(action);
-            if key.is_empty() { other.to_string() } else { key }
-        };
-        let records = key(DeskAction::SeminarRecord, "the palette");
-        let marks = key(DeskAction::SeminarMark, "Mark on its bar");
-        let about = format!(
-            "Talk through a deck and play it while the app records what you do and say, for {name} to learn from. {records} \
-             records or stops; {marks} marks a moment that matters. The text travels with your decks; the sound stays on \
-             this computer."
-        );
         let model = format!("What writes your seminars out, on this computer: the same model as {name}'s voice.");
-        self.not_here("Seminars", &about);
+        self.seminar("Seminars");
         self.not_here("Seminar speech model", &model);
         let any = self.app.settings().ai.voice_model == "base";
         let language = if any {
@@ -363,17 +352,13 @@ impl Sheet<'_> {
             "The English models hear English; choose Any language above for another."
         };
         self.not_here("Seminar language", language);
-        self.not_here(
-            "Keep a seminar's sound",
-            "On, the sound stays on this computer after it is written out, so it can be written out again. Off, it is deleted \
-             once written out. Either way it never leaves this computer.",
-        );
+        self.seminar("Keep a seminar's sound");
     }
 
     pub(super) fn runs(&mut self) {
         let name = self.app.settings().ai.name.clone();
         for label in catalog::rows(SettingsTopic::Runs) {
-            if !shows(self.app, SettingsTopic::Runs, label) {
+            if !shows(self.app, SettingsTopic::Runs, label) || self.lab(label) {
                 continue;
             }
             if label == "Usage" {
@@ -394,6 +379,7 @@ impl Sheet<'_> {
             let open = self.action(SCORES, "Open", ActionStyle { goes: true, ..ActionStyle::default() }, None);
             self.row(label, &help, None, open);
         }
+        self.trials();
     }
 
     fn name(&mut self) {
