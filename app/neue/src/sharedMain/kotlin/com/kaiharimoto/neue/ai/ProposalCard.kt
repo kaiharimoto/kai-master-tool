@@ -82,7 +82,7 @@ internal fun ProposalCard(ai: AiState, shown: Proposal) {
                 // Why an Apply did not go through (unsaved changes on another deck, a deck no longer kept).
                 said?.let { Words(it, medium = true) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Action("Not now", { ai.orSay { ai.keepProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) } }, Modifier.flushStart())
+                    Action("Not now", { ai.answerProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) }, Modifier.flushStart())
                     Action(
                         "Apply",
                         { scope.launch { said = runCatching { ai.host.applyProposal(p) }.getOrElse { it.message ?: "It could not be applied." } } },

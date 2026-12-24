@@ -1,0 +1,699 @@
+//! What is asked of the crews (`Crews.kt`): an agent started, waited for, taken up again or stopped; the app's own work run as
+//! a task; a question that needs the person; and all of them let go of.
+
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+use neue_core::ai::chat::{self, Usage};
+use neue_core::ai::crew::agent_role::{self, AgentRole};
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
+use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
+use neue_core::ai::crew::crew_history::{self, CrewHistory};
+use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::routes::{self, Resolved};
+use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::{assumptions, claim_scope, claims, consult_brief, crew_rules};
+use neue_core::ai::tool_tiers;
+use neue_core::ai::web::one_line;
+use neue_core::kotlin;
+use neue_core::stored::generated::{AiConnection, TierCeiling};
+use neue_net::live::Stop;
+
+use super::agent::{CrewRun, Holding};
+use super::hosted::{Crew, Stopped, Task};
+use super::running::{
+    API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS, STUDIES,
+    TRAY_DEADLINE_MS, folder, held, kind, priced, runs_as_cli, study_crew,
+};
+use super::tray::{Answer, Row};
+
+/// How [`Crews::spawn`] is asked for an agent; what it says nothing of is the panel's conversation's.
+#[derive(Debug, Clone)]
+pub struct Ask<'a> {
+    /// The agent that asks; none for the conversation itself.
+    pub caller: Option<&'a CrewRun>,
+    /// The conversation whose crew it joins.
+    pub conversation: &'a str,
+    /// Its role; none when there is no such one.
+    pub role: Option<&'a AgentRole>,
+    /// Its brief.
+    pub brief: &'a str,
+    /// The rounds asked for.
+    pub steps: Option<i32>,
+    /// The conversation's mode, where it is not the panel's.
+    pub mode: Option<&'a str>,
+    /// The connection, where it is not the panel's.
+    pub connection: Option<&'a AiConnection>,
+    /// What a worker may write, inside the crew's scope.
+    pub claims: Vec<Claim>,
+    /// Whether it waits for a claim another holds, or is refused.
+    pub wait_claims: bool,
+    /// A Heavy Swarm campaign's step: its connection stands, and this model wins over the route's (empty for none).
+    pub campaign_pin: Option<&'a str>,
+}
+
+impl<'a> Ask<'a> {
+    /// One of `role` with `brief`, asked for by `conversation` itself.
+    #[must_use]
+    pub fn new(conversation: &'a str, role: Option<&'a AgentRole>, brief: &'a str) -> Self {
+        Self {
+            caller: None,
+            conversation,
+            role,
+            brief,
+            steps: None,
+            mode: None,
+            connection: None,
+            claims: Vec::new(),
+            wait_claims: true,
+            campaign_pin: None,
+        }
+    }
+}
+
+/// How a course study ended as a task ([`Crews::study_task`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Studied {
+    /// It ran to its end.
+    Ran,
+    /// It did not begin: what it claims is another's.
+    Refused(String),
+    /// It threw, or its crew stopped it or ended it (stalled, its budget, its limits), in words to say: never read as a study
+    /// that ran.
+    Failed(String),
+    /// Whoever asked for it stopped it, and knows why.
+    Stopped,
+}
+
+const STUDY_STOPPED: &str = "The study was stopped from its swarm.";
+
+/// `a.with(b)`: each tier the stricter of the two.
+fn tighter(a: &TierCeiling, b: &TierCeiling) -> TierCeiling {
+    TierCeiling {
+        write: tool_tiers::stricter(&a.write, &b.write),
+        outward: tool_tiers::stricter(&a.outward, &b.outward),
+        destructive: tool_tiers::stricter(&a.destructive, &b.destructive),
+    }
+}
+
+/// Where the app's own work, run as a task, runs.
+fn lane_of(role: &AgentRole) -> &'static str {
+    match role.name.as_str() {
+        agent_role::SLEEPER => SLEEPS,
+        agent_role::JUDGE => SHOOTOUT,
+        agent_role::SEAT => MATCHES,
+        _ => CHECKS,
+    }
+}
+
+fn or(words: &str, other: &str) -> String {
+    if kotlin::is_blank(words) { other } else { words }.to_string()
+}
+
+fn at_work(state: TaskState) -> bool {
+    matches!(state, TaskState::Queued | TaskState::Running)
+}
+
+fn chat_mode() -> String {
+    chat::MODE_CHAT.to_string()
+}
+
+impl Crews {
+    /// `profileOf(conversation)`: the profile its crew runs under; none for the panel's own scouts.
+    #[must_use]
+    pub fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
+        self.opened(conversation)?.profile
+    }
+
+    /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.
+    #[must_use]
+    pub fn budgeted(&self, conversation: &str) -> Option<Crew> {
+        let open = self.opened(conversation).filter(|open| open.profile.is_some())?;
+        (!open.crew.is_over()).then_some(open.crew)
+    }
+
+    /// `rootSpent(conversation, u, connection)`: the root's model call, counted against its crew's budget when it has one,
+    /// before the root's next tool.
+    ///
+    /// # Errors
+    ///
+    /// The conversation was stopped while the person was asked.
+    pub fn root_spent(&self, conversation: &str, used: &Usage, on: &AiConnection, stop: &Stop) -> Result<(), Stopped> {
+        self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
+    }
+
+    /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
+    ///
+    /// # Errors
+    ///
+    /// The conversation was stopped while the person was asked.
+    pub fn before_root_tool(&self, conversation: &str, stop: &Stop) -> Result<Option<String>, Stopped> {
+        self.budgeted(conversation).map_or(Ok(None), |crew| crew.before_root_tool(stop))
+    }
+
+    /// `claimsOf(agent)`: what it and the one that started it claimed.
+    #[must_use]
+    pub fn claims_of(&self, agent: &CrewRun) -> Vec<Claim> {
+        let crew = self.of(&agent.crew).snapshot();
+        let me = crew.task(&agent.task);
+        let starter = me.and_then(|me| crew.task(&me.parent));
+        me.into_iter().chain(starter).flat_map(|t| &t.claims).filter_map(|word| Claim::parse(word)).collect()
+    }
+
+    /// `rootBusy(conversation)`: the root begins an answer: its time is the crew's working time.
+    pub fn root_busy(&self, conversation: &str) {
+        if let Some(crew) = self.budgeted(conversation) {
+            crew.root_busy();
+        }
+    }
+
+    /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
+    pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        if let Some(crew) = self.budgeted(conversation) {
+            crew.root_done(why);
+        }
+    }
+
+    /// `route(role, panel, campaignPin)`: its route resolved now. The default, the panel's own, is `panel` itself. A family is
+    /// resolved against its connection's own list, read once a run of the app.
+    #[must_use]
+    pub fn route(&self, role: Option<&AgentRole>, panel: &AiConnection, campaign_pin: Option<&str>) -> Resolved {
+        let prefs = self.0.app.prefs();
+        // Each device its own connection for a role; the synced route keeps the rest.
+        let own = role.map_or_else(routes::panels, |role| {
+            let own = &prefs.route_connections.0;
+            routes::on_device(&routes::route_for(&prefs.routes, &role.name), &role.name, own)
+        });
+        // Inside a campaign the order's connection stands, and its step's pin wins.
+        let route = match campaign_pin {
+            Some(pin) => routes::in_campaign(&own, panel, pin),
+            None => own,
+        };
+        let target = if kotlin::is_blank(&route.connection) {
+            Some(panel)
+        } else {
+            prefs.connections.iter().find(|c| c.id == route.connection)
+        };
+        let list = target.filter(|_| !kotlin::is_blank(&route.family)).and_then(|on| self.live_models(on));
+        routes::resolve(&route, &prefs.connections, Some(panel), &|on| {
+            let known = held(&self.0.live).get(&on.id).cloned();
+            known.or_else(|| list.clone().filter(|_| target.is_some_and(|t| t.id == on.id)))
+        })
+    }
+
+    /// `liveModels(c)`: its models read from its provider, kept for this run of the app; none when they cannot be read.
+    #[must_use]
+    pub fn live_models(&self, on: &AiConnection) -> Option<Vec<String>> {
+        let known = held(&self.0.live).get(&on.id).cloned();
+        known.or_else(|| {
+            let got = self.0.app.models(on).filter(|models| !models.is_empty())?;
+            held(&self.0.live).insert(on.id.clone(), got.clone());
+            Some(got)
+        })
+    }
+
+    /// `spawn(…)`: an agent started, for an agent of the crew's or for the conversation itself. The connection its run began
+    /// on is the agent's too, unless its role is routed elsewhere, and its mode's bars are its.
+    #[must_use]
+    pub fn spawn(&self, ask: &Ask<'_>) -> Spawned {
+        let refused = |why: String| Spawned { task: None, refused: Some(why) };
+        if let Some(why) = claim_scope::spawn_refusal(&ask.claims, self.profile_of(ask.conversation).as_ref()) {
+            return refused(why);
+        }
+        let Some(panel) = ask.connection.cloned().or_else(|| self.0.app.panel()) else {
+            return refused("No connection is set up.".to_string());
+        };
+        let to = match self.route(ask.role, &panel, ask.campaign_pin) {
+            Resolved::To(to) => *to,
+            Resolved::Not(why) => return refused(why),
+        };
+        let on = AiConnection { model: to.model.clone(), ..to.connection };
+        let caller_mode = ask.caller.map(|by| by.mode.clone());
+        let mode = ask.mode.map(str::to_string).or(caller_mode).or_else(|| self.0.app.panel_mode());
+        let parent = ask.caller.map_or(crew_log::ROOT, |by| by.task.as_str());
+        let lane = format!("{}{}", if runs_as_cli(&on) { CLI } else { API }, on.id);
+        let agent = Agent {
+            judged_on: AiConnection { ceiling: tighter(&on.ceiling, &panel.ceiling), ..on.clone() },
+            connection: on,
+            mode: mode.unwrap_or_else(chat_mode),
+            effort: (!kotlin::is_blank(&to.effort)).then_some(to.effort),
+            resumed: false,
+            // Its brief is its starter's words: what the starter had read from outside, the root's included, is its too, and
+            // taken as it begins, so that it holds everything the starter read before the brief was sent.
+            inherits: Some(parent.to_string()),
+        };
+        let spawn = Spawn {
+            parent,
+            parent_role: ask.caller.map(|by| &by.role),
+            role: ask.role,
+            brief: ask.brief,
+            steps: ask.steps,
+            lane: &lane,
+            model: &to.model,
+            claims: ask.claims.clone(),
+            wait_claims: ask.wait_claims,
+        };
+        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent))).1
+    }
+
+    /// Asked of its engine, and what it is to do handed to it: whether by a crew that is still open or no more is the same.
+    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job) -> (Crew, Spawned) {
+        let Open { crew, hosting, shut, .. } = self.open_or_begun(conversation);
+        if shut {
+            let why =
+                "This conversation's swarm could not be read from the disk, so nothing is started in it: try again.";
+            return (crew, Spawned { task: None, refused: Some(why.to_string()) });
+        }
+        let spawned = crew.spawn(ask);
+        if let Some(task) = &spawned.task {
+            hosting.hand(task, job);
+        }
+        (crew, spawned)
+    }
+
+    /// `resume(conversation, task)`: a stopped task taken up again, on the connection and the model it began on and never
+    /// another, under the person's tiers as they are now. Why not, or none.
+    #[must_use]
+    pub fn resume(&self, conversation: &str, task: &str) -> Option<String> {
+        let Some(open) = self.opened(conversation) else { return Some("That swarm is not open.".to_string()) };
+        let snapshot = open.crew.snapshot();
+        let Some(view) = snapshot.task(task) else { return Some(format!("There is no task {task} in this swarm.")) };
+        let id = view.lane.split_once(':').map_or("", |(_, id)| id);
+        let Some(connection) = self.0.app.prefs().connections.into_iter().find(|c| c.id == id) else {
+            return Some(format!(
+                "{task} began on a connection that is gone: it stays stopped. Start a new swarm to do the work again."
+            ));
+        };
+        // Its transcript must be read whole, or it would start again from its brief and run its calls again.
+        if view.state == TaskState::Stopped && view.resumable && self.transcript(conversation, task).is_none() {
+            open.crew.unresumable(task, "Its transcript could not be read: start it again as a new task.");
+            return Some(format!(
+                "{task}'s transcript could not be read: it cannot be taken up again. Start it again as a new task."
+            ));
+        }
+        let model = if kotlin::is_blank(&view.model) { connection.model.clone() } else { view.model.clone() };
+        let connection = AiConnection { model, ..connection };
+        let session = self.0.app.session(conversation);
+        // Whose limit it began under can no longer be read: never taken up under its route's alone.
+        let on = session.as_ref().and_then(|s| s.connection.as_deref());
+        if let Some(why) = crew_rules::left_behind(on, &self.0.app.prefs().connections) {
+            return Some(format!("{task}: {why}"));
+        }
+        // Judged as it was when it began: its route's limit never loosens that of the connection its conversation is held on.
+        let held = session.as_ref().and_then(|s| s.connection.clone());
+        let limit =
+            self.0.app.prefs().connections.into_iter().find(|c| Some(&c.id) == held.as_ref()).map(|c| c.ceiling);
+        let no_more = limit.map_or_else(|| connection.ceiling.clone(), |limit| tighter(&connection.ceiling, &limit));
+        let agent = Agent {
+            judged_on: AiConnection { ceiling: no_more, ..connection.clone() },
+            connection,
+            mode: session.map_or_else(chat_mode, |s| s.mode),
+            effort: None,
+            resumed: true,
+            inherits: None,
+        };
+        // Handed over only once the engine took it: a task that works already has its own.
+        let refused = open.crew.resume(task, agent_role::named(Some(&view.role)).as_ref());
+        if refused.is_none() {
+            open.hosting.hand(task, Job::Agent(Box::new(agent)));
+        }
+        refused
+    }
+
+    /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside
+    /// each, and going on by themselves when its profile says so.
+    pub fn restore(&self, conversation: &str) {
+        let crew = self.of(conversation);
+        if self.profile_of(conversation).is_some_and(|profile| profile.resume) {
+            for task in crew.snapshot().tasks.iter().filter(|t| t.state == TaskState::Stopped && t.resumable) {
+                let _ = self.resume(conversation, &task.id);
+            }
+        }
+        // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
+        if !crew.is_over() {
+            self.resume_root(conversation);
+        }
+    }
+
+    /// `reopen(now)`: at launch, every crew started under a profile whose newest log is not over, begun within
+    /// [`REOPEN_WINDOW_MS`], is restored, so that an update or a crash in the night never leaves one dead until the person
+    /// opens its conversation. Once a run of the app.
+    pub fn reopen(&self) {
+        if self.0.reopened.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let now = self.now();
+        for conversation in self.0.files.list(crew_log::FOLDER) {
+            let Some((began, log)) = self.latest_log(&format!("{}/{conversation}", crew_log::FOLDER)) else { continue };
+            if now.saturating_sub(began) > REOPEN_WINDOW_MS {
+                continue;
+            }
+            let Some(text) = self.0.files.read(&log) else { continue };
+            let was = crew_fold::fold(&crew_log::read(&text), true);
+            let unfinished = was.tasks.iter().any(|t| !t.state.ended() || t.state == TaskState::Stopped);
+            if was.over || was.profile.is_none() || !unfinished || self.has(&conversation) {
+                continue;
+            }
+            self.0.app.event(&format!("crew {conversation} taken up again at launch"));
+            self.restore(&conversation);
+            let words =
+                format!("swarm {conversation} was taken up again at launch (it was working when the app closed)");
+            self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+        }
+    }
+
+    /// `elsewhere(conversation)`: its finished crews from the person's other devices, shown as history and never as this
+    /// one's own: never resumed, reviewed or put in any prompt.
+    #[must_use]
+    pub fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory> {
+        let mine = self.0.files.list(&folder(conversation));
+        let mine: Vec<&str> = mine.iter().map(|name| name.strip_suffix(".jsonl").unwrap_or(name)).collect();
+        let dir = crew_history::dir(conversation);
+        let names = self.0.files.list(&dir);
+        let others = names.iter().filter(|name| name.strip_suffix(".json").is_some_and(|run| !mine.contains(&run)));
+        let read = |name: &String| crew_history::read(self.0.files.read(&format!("{dir}/{name}")).as_deref());
+        let mut all: Vec<CrewHistory> = others.filter_map(read).collect();
+        all.sort_by_key(|history| history.ended_at);
+        all
+    }
+
+    /// `codeTask(conversation, caller, brief, role, work)`: the app's own work run as a task of the crew's: code and no
+    /// model, seen in the crew's block, stopped by its Stop, counted on its clock, in a lane of its own. Waited for; its
+    /// words, or why not. `stop` ends the wait, and the task with it.
+    ///
+    /// # Errors
+    ///
+    /// It could not start, failed, was stopped, or took too long.
+    pub fn code_task(
+        &self,
+        (conversation, caller): (&str, Option<&CrewRun>),
+        (role, brief): (&AgentRole, &str),
+        work: impl FnOnce(&Task) -> Result<String, String> + Send + 'static,
+        stop: &Stop,
+    ) -> Result<String, String> {
+        let parent = caller.map_or(crew_log::ROOT, |by| by.task.as_str());
+        let ask = Spawn {
+            parent,
+            parent_role: caller.map(|by| &by.role),
+            role: Some(role),
+            brief,
+            steps: Some(1),
+            lane: lane_of(role),
+            model: "",
+            claims: Vec::new(),
+            wait_claims: true,
+        };
+        let job = Job::Code(Box::new(|task| work(task).map(|report| Outcome { report, ..Outcome::default() })));
+        let (crew, spawned) = self.start(conversation, ask, job);
+        let id = spawned.task.ok_or_else(|| spawned.refused.unwrap_or_else(|| "It could not start.".to_string()))?;
+        let ids = [id];
+        // Stopped from outside (a seat's cue past its time): the task stops with it, never left running unwatched.
+        let views = crew.wait(&ids, true, DELEGATE_WAIT, Some(parent), stop).map_err(|Stopped| {
+            crew.cancel(&ids);
+            "The check was stopped.".to_string()
+        })?;
+        let view = views.into_iter().next().ok_or("It could not start.")?;
+        match view.state {
+            TaskState::Done => Ok(view.report),
+            TaskState::Failed => Err(or(&view.why, "The check failed.")),
+            TaskState::Cancelled | TaskState::Stopped => Err("The check was stopped.".to_string()),
+            _ => {
+                crew.cancel(&ids);
+                Err("The check took too long and was stopped.".to_string())
+            }
+        }
+    }
+
+    /// `studyTask(course, profile, claims, brief, body)`: a course study as one task of its own crew, begun under `profile`:
+    /// it holds the study's `claims` on the board as their one holder, and the study's browser, until it ends. `body` runs in
+    /// it, handed who its calls are for, so that every step's calls are judged by the crew too.
+    pub fn study_task(
+        &self,
+        (course, profile): (&str, &RunProfile),
+        claims: Vec<Claim>,
+        brief: &str,
+        body: impl FnOnce(&CrewRun) -> Result<(), String> + Send + 'static,
+        stop: &Stop,
+    ) -> Studied {
+        let conversation = study_crew(course);
+        if let Err(why) = self.begin(&conversation, profile) {
+            return Studied::Refused(why);
+        }
+        let (student, crews, of) = (agent_role::student(), self.clone(), conversation.clone());
+        let ask = Spawn {
+            parent: crew_log::ROOT,
+            parent_role: None,
+            role: Some(&student),
+            brief,
+            steps: Some(1),
+            lane: STUDIES,
+            model: "",
+            claims,
+            wait_claims: false,
+        };
+        let role = student.clone();
+        // What the study itself said as it broke off, as Kotlin throws it again: told from what its crew says of it.
+        let threw = Arc::new(Mutex::new(None));
+        let said = Arc::clone(&threw);
+        let job = Job::Code(Box::new(move |task| {
+            let _holding = Holding::new(&crews, (&of, &task.work.task));
+            crews.take(claims::BROWSER, (&of, &task.work.task), &task.stop).map_err(|Stopped| STUDY_STOPPED)?;
+            let mut by = CrewRun::new((&of, &task.work.task), &role, chat::MODE_COURSE, None, task.stop.clone());
+            let own = task.clone();
+            by.spent = Some(Arc::new(move |used| own.spent(used, "").is_ok()));
+            // The whole study is the task's one long call: it waits between its steps, and the stall watch never ends a task
+            // while a call of it works. Its own Stop and limits bound it.
+            let ran = task.tool(|| body(&by)).unwrap_or_else(|why| Err(why.message.unwrap_or(why.kind)));
+            Ok(match ran {
+                Ok(()) => Outcome { report: "The study's run ended.".to_string(), ..Outcome::default() },
+                Err(why) => {
+                    *held(&said) = Some(why.clone());
+                    Outcome { failed: Some(why), ..Outcome::default() }
+                }
+            })
+        }));
+        let (crew, spawned) = self.start(&conversation, ask, job);
+        let Some(id) = spawned.task else {
+            return Studied::Refused(spawned.refused.unwrap_or_else(|| "it could not start".to_string()));
+        };
+        let ids = [id];
+        let Ok(views) = crew.wait(&ids, true, i64::MAX, None, stop) else {
+            crew.cancel(&ids);
+            return Studied::Stopped;
+        };
+        let threw = held(&threw).take();
+        match views.into_iter().next() {
+            Some(view) if view.state == TaskState::Done => Studied::Ran,
+            _ if stop.stopped() => Studied::Stopped,
+            Some(view) if view.state == TaskState::Failed => Studied::Failed(threw.unwrap_or_else(|| {
+                // Ended by the crew itself: said so, never as what the study broke off for.
+                format!("The study's swarm ended it: {}", or(&view.why, "it failed"))
+            })),
+            _ => Studied::Failed(STUDY_STOPPED.to_string()),
+        }
+    }
+
+    /// `delegate(conversation, task, steps)`: one scout, waited for. None when the conversation was stopped meanwhile.
+    ///
+    /// # Errors
+    ///
+    /// It could not start, failed, was stopped, took too long, or came back with nothing: never a report.
+    pub fn delegate(&self, conversation: &str, task: &str, steps: i32, stop: &Stop) -> Option<Result<String, String>> {
+        let scout = agent_role::scout();
+        let brief = format!("The job: {}", kotlin::trim(task));
+        let ask = Ask { steps: Some(steps), ..Ask::new(conversation, Some(&scout), &brief) };
+        self.waited(&ask, ("The helper", "without a report"), stop)
+    }
+
+    /// `consult(conversation, caller, brief)`: an advisor, waited for. Each asking task has only so many, counted from the log.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::delegate`]'s, or it has asked for as many as it may.
+    pub fn consult(
+        &self,
+        conversation: &str,
+        caller: Option<&CrewRun>,
+        brief: &str,
+        stop: &Stop,
+    ) -> Option<Result<String, String>> {
+        let starter = caller.map_or(crew_log::ROOT, |by| by.task.as_str());
+        let cap = self.profile_of(conversation).map_or(consult_brief::DEFAULT_CAP, |p| p.consults);
+        let tasks = self.of(conversation).snapshot().tasks;
+        let asked = tasks.iter().filter(|t| t.role == agent_role::ADVISOR && t.parent == starter).count();
+        if i32::try_from(asked).map_or(true, |asked| asked >= cap) {
+            return Some(Err(format!(
+                "No more consults for this task: {asked} of {cap} were asked. Decide with what you have."
+            )));
+        }
+        let advisor = agent_role::advisor();
+        let ask = Ask { caller, ..Ask::new(conversation, Some(&advisor), brief) };
+        self.waited(&ask, ("The advisor", "without an answer"), stop)
+    }
+
+    fn waited(&self, ask: &Ask<'_>, (who, without): (&str, &str), stop: &Stop) -> Option<Result<String, String>> {
+        let spawned = self.spawn(ask);
+        let Some(id) = spawned.task else {
+            return Some(Err(spawned.refused.unwrap_or_else(|| format!("{who} could not start."))));
+        };
+        let crew = self.of(ask.conversation);
+        let ids = [id];
+        let view = crew.wait(&ids, true, DELEGATE_WAIT, None, stop).ok()?.into_iter().next()?;
+        Some(match view.state {
+            TaskState::Done if kotlin::is_blank(&view.report) => Err(format!("{who} came back {without}.")),
+            TaskState::Done => Ok(view.report),
+            TaskState::Failed => Err(or(&view.why, &format!("{who} failed."))),
+            TaskState::Cancelled | TaskState::Stopped => Err(format!("{who} was stopped.")),
+            _ => {
+                crew.cancel(&ids);
+                Err(format!("{who} took longer than {} minutes and was stopped.", DELEGATE_WAIT / 60_000))
+            }
+        })
+    }
+
+    // ---- questions ----------------------------------------------------------------------------------------
+
+    /// `ask(agent, tool, title, detail)`: a crew's agent's question that needs the person's yes, asked as its profile says:
+    /// in the tray, of the agent that started it (whose yes never counts), or answered no and said. None when the person said
+    /// yes; else what the agent is told. Every path that asks for a crew goes through this.
+    #[must_use]
+    pub fn ask(&self, agent: &CrewRun, tool: &str, title: &str, detail: &str) -> Option<String> {
+        let profile = self.profile_of(&agent.crew);
+        match profile.as_ref().map_or(run_profile::ASSUME, |p| p.asks.as_str()) {
+            run_profile::WAIT => (!self.ask_in_tray(agent, title, detail)).then(|| tool_tiers::DENIED.to_string()),
+            run_profile::PARENT => {
+                let crew = self.of(&agent.crew);
+                let parent = crew.snapshot().task(&agent.task).map(|t| t.parent.clone());
+                let words = format!(
+                    "{} would {tool}: {title}. It needs the person's yes, which no agent can give.",
+                    agent.label()
+                );
+                crew.send(&agent.task, parent.as_deref().unwrap_or(crew_log::ROOT), &words);
+                Some(format!(
+                    "Not done: {tool} needs the person's yes. Your question went to the agent that started you; a yes from an agent does not count. Say in your report what you would do and why."
+                ))
+            }
+            _ => Some(assumptions::assumed_no(tool, title)),
+        }
+    }
+
+    /// `askInTray(agent, title, detail)`: the person asked in the tray, the task parked meanwhile. Under a profile a question
+    /// never waits for ever: unanswered for [`TRAY_DEADLINE_MS`] it is no, and said so.
+    #[must_use]
+    pub fn ask_in_tray(&self, agent: &CrewRun, title: &str, detail: &str) -> bool {
+        let Some(open) = self.opened(&agent.crew) else { return false };
+        // With no id for a phone to answer to, it is not asked: the safe answer.
+        let Ok(id) = super::uuid() else { return false };
+        open.crew.waiting(&agent.task, title);
+        self.0.tray.put(Row {
+            id: id.clone(),
+            conversation: agent.crew.clone(),
+            task: agent.task.clone(),
+            who: agent.label(),
+            title: title.to_string(),
+            detail: detail.to_string(),
+        });
+        self.0.app.changed();
+        let about = [format!("crew:{}", agent.crew), format!("task:{}/{}", agent.crew, agent.task)];
+        // The question is a model's words: quoted, one line.
+        let quoted = one_line::quoted(title, one_line::MAX);
+        let asks = format!("{} asks: {quoted} (tray row {id})", agent.label());
+        self.0.app.tell(kind::QUESTION, &asks, &about);
+        let deadline = open.profile.is_some().then(|| *held(&self.0.tray_waits));
+        let answer = self.0.tray.wait(&id, deadline, &agent.stop);
+        if answer == Answer::Late {
+            let words = format!(
+                "No answer in {} minutes to {}'s question {quoted}: taken as no.",
+                TRAY_DEADLINE_MS / 60_000,
+                agent.label()
+            );
+            self.0.app.event(&format!("crew {}: {words}", agent.crew));
+            self.0.app.tell(kind::NOTICE, &words, &about);
+        }
+        let yes = answer == Answer::Said(true);
+        self.0.app.changed();
+        open.crew.answered(&agent.task, yes);
+        yes
+    }
+
+    // ---- stopping and letting go --------------------------------------------------------------------------
+
+    /// `forget()`: every crew stopped and let go of, and nothing they write after this kept.
+    pub fn forget(&self) {
+        {
+            let mut shown = held(&self.0.shown);
+            self.0.era.fetch_add(1, Ordering::SeqCst);
+            shown.clear();
+        }
+        let all = std::mem::take(&mut *held(&self.0.open));
+        for open in all.values() {
+            open.crew.close();
+            open.crew.cancel_all();
+        }
+        held(&self.0.full).clear();
+        // This desk's out of the synced list; the other desks' stay, or a sync would delete them everywhere.
+        if let Err(why) = self.0.schedules.forget_here() {
+            self.0.app.event(&format!("schedules: {why}"));
+        }
+        // Behind any write already under way.
+        let files = self.0.files.clone();
+        self.0.keeper.put(move || files.remove_folder(crew_log::FOLDER));
+        self.0.app.changed();
+    }
+
+    /// `forgetCrew(conversation)`: an ended crew let go of. Its log stays, and [`Self::of`] reads it again if asked.
+    pub fn forget_crew(&self, conversation: &str) {
+        let Some(open) = self.opened(conversation) else { return };
+        if open.crew.snapshot().tasks.iter().any(|t| at_work(t.state)) {
+            return;
+        }
+        held(&self.0.open).remove(conversation);
+        open.crew.close();
+    }
+
+    /// `stop(conversation)`: every agent of its crew stopped: the person's Stop.
+    pub fn stop(&self, conversation: &str) {
+        if let Some(open) = self.opened(conversation) {
+            open.crew.cancel_all();
+        }
+    }
+
+    /// `cancel(conversation, task)`: one agent, and those it started, stopped.
+    pub fn cancel(&self, conversation: &str, task: &str) {
+        if let Some(open) = self.opened(conversation) {
+            open.crew.cancel(&[task.to_string()]);
+        }
+    }
+
+    /// `has(conversation)`: whether its crew is open in the app.
+    #[must_use]
+    pub fn has(&self, conversation: &str) -> bool {
+        held(&self.0.open).contains_key(conversation)
+    }
+
+    /// `working(conversation)`: whether any agent of its crew works now.
+    #[must_use]
+    pub fn working(&self, conversation: &str) -> bool {
+        self.opened(conversation).is_some_and(|open| open.crew.snapshot().active().next().is_some())
+    }
+
+    /// `shown[conversation]`: its crew as the panel shows it.
+    #[must_use]
+    pub fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
+        held(&self.0.shown).get(conversation).cloned()
+    }
+
+    /// `shown`: every crew the panel shows, by its conversation.
+    #[must_use]
+    pub fn all_shown(&self) -> Vec<(String, CrewSnapshot)> {
+        held(&self.0.shown).iter().map(|(id, crew)| (id.clone(), crew.clone())).collect()
+    }
+
+    /// `working`: the conversations whose crews have a task at work now.
+    #[must_use]
+    pub fn all_working(&self) -> Vec<String> {
+        let shown = held(&self.0.shown);
+        shown.iter().filter(|(_, crew)| crew.active().next().is_some()).map(|(id, _)| id.clone()).collect()
+    }
+}

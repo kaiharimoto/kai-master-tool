@@ -706,7 +706,7 @@ private fun CommandLine(command: String) {
 internal fun SecretField(value: String, onChange: (String) -> Unit, placeholder: String) {
     var shown by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(value, onChange, Modifier.weight(1f), placeholder = placeholder, secret = !shown)
+        Field(value, onChange, Modifier.weight(1f), placeholder = placeholder, secret = !shown, holdsKey = true)
         Action(if (shown) "Hide" else "Show", { shown = !shown })
     }
 }

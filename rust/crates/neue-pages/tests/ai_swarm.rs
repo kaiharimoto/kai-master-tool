@@ -1,0 +1,439 @@
+//! Heavy Swarm on screen: its settings, the card a campaign is started from and the advisor's journal. A campaign's log is
+//! read and never written by the page; only the person's own press agrees, taps, starts, keeps or undoes.
+
+mod common;
+
+use common::ai::{Made, called, connection, open};
+use common::crews::{Acts, choose, over};
+use common::window::Window;
+use neue_core::ai::crew::crew_review::EntryChange;
+use neue_core::ai::feedback;
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
+use neue_core::ai::swarm::swarm_paths;
+use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_pages::ai::swarm::{journal, start};
+use neue_pages::builder::Form;
+use neue_pages::library;
+use neue_pages::shell::PageId;
+
+const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2400), 1.0);
+const SWARM: [&str; 5] =
+    ["Study a line", "Campaigns", "Keep the computer awake", "Start when you log in", "The advisor's journal"];
+
+fn write(w: &Window, path: &str, text: &str) {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+    root.write(path, text.as_bytes()).expect("kept");
+}
+
+fn kept(w: &Window, path: &str) -> String {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    String::from_utf8(root.read(path).expect("kept")).expect("words")
+}
+
+/// Ticks until `done`, since what is kept is read on threads of their own.
+fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
+    for _ in 0..600 {
+        w.settled();
+        if done(w) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("it never came: {:?}", w.said());
+}
+
+fn set(w: &mut Window, change: impl FnOnce(&mut AiPrefs)) {
+    w.hands.app.update_settings(|s| change(&mut s.ai));
+    w.settled();
+}
+
+fn window() -> (Window, Made) {
+    let (mut w, made) = open(TALL);
+    library::save_builder(&mut w.hands.app).expect("saved");
+    (w, made)
+}
+
+/// Ai's memory in Settings, as it is opened.
+fn memory(w: &mut Window) {
+    w.go(PageId::Settings);
+    let topic = SettingsTopic::Memory;
+    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+    w.click(&format!("settings:family:{}", topic.family().ordinal()));
+    w.click(&format!("settings:topic:{place}"));
+}
+
+fn campaign(w: &Window, id: &str, deck: &str, name: &str, log: &[&str]) {
+    let of = format!(r#"{{"id":"{id}","name":"{name}","deck":"{deck}","profile":{{}},"warnAt":10.0}}"#);
+    write(w, &format!("ai/{}", swarm_paths::campaign(id)), &of);
+    write(w, &format!("ai/{}", swarm_paths::log(id)), &format!("{}\n", log.join("\n")));
+}
+
+#[test]
+fn heavy_swarm_s_settings_stand_only_while_it_is_on() {
+    let (mut w, _) = window();
+    memory(&mut w);
+    let stands =
+        |w: &Window| SWARM.iter().filter(|row| w.hands.page.targets(&format!("settings:row:{row}")).len() == 1).count();
+    assert_eq!(stands(&w), 0);
+    assert!(w.mentions("Off, nothing of it runs."));
+    w.click("settings:swarm:heavy:on");
+    assert!(w.hands.app.settings().ai.heavy_swarm);
+    assert_eq!(stands(&w), SWARM.len());
+    w.click("settings:swarm:heavy:off");
+    assert_eq!((w.hands.app.settings().ai.heavy_swarm, stands(&w)), (false, 0));
+}
+
+/// What was asked so far, once there is any of it.
+fn asked(w: &mut Window, acts: &Acts) -> Vec<String> {
+    let all = std::cell::RefCell::new(Vec::new());
+    until(w, |_| {
+        all.borrow_mut().extend(acts.done());
+        !all.borrow().is_empty()
+    });
+    all.into_inner()
+}
+
+#[test]
+fn each_press_of_its_settings_is_asked_of_whatever_runs_it() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let deck = w.hands.app.builder.deck_id.clone().expect("saved");
+    memory(&mut w);
+    acts.done();
+    w.click("settings:swarm:heavy:on");
+    assert_eq!(asked(&mut w, &acts), ["switched true true"], "and it knows by then that it is on");
+    w.click("settings:swarm:line");
+    assert_eq!(asked(&mut w, &acts), [format!("line {deck}")]);
+    acts.changes(|kept| kept.last = "Kept: a line of lanterns".into());
+    until(&mut w, |w| w.says("Kept: a line of lanterns"));
+    w.click("settings:swarm:awake:on");
+    assert_eq!(asked(&mut w, &acts), ["awake true"]);
+    assert!(w.hands.app.settings().ai.swarm_keep_awake);
+    acts.changes(|kept| kept.refuses = Some("The system would not say.".into()));
+    until(&mut w, |w| w.says("The system would not say."));
+    // Said to be so by whoever asked the system, and never by the press.
+    w.click("settings:swarm:login:on");
+    assert_eq!(asked(&mut w, &acts), ["login true"]);
+    assert!(!w.hands.app.settings().ai.swarm_login_start);
+    w.hands.app.update_settings(|s| s.ai.swarm_login_start = true);
+    w.settled();
+    w.click("settings:swarm:login:off");
+    assert_eq!(asked(&mut w, &acts), ["login false"]);
+    let let_go = "The system did not let go of it.";
+    until(&mut w, |w| w.hands.app.notes.said().map(neue_pages::shell::Note::words) == Some(let_go));
+    w.click("settings:swarm:heavy:off");
+    assert_eq!(asked(&mut w, &acts), ["switched false false"]);
+}
+
+#[test]
+fn a_campaign_says_what_its_log_says() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let now = library::now();
+    let deck = w.hands.app.builder.deck_id.clone().expect("saved");
+    let spent = format!(r#"{{"n":2,"at":{now},"kind":"spent","unit":"u1","dollars":12.5}}"#);
+    let long_ago = r#"{"n":1,"at":1000,"kind":"spent","unit":"u0","dollars":99.0}"#;
+    campaign(&w, "a", "elsewhere", "Lantern", &[long_ago, &spent, "half a li"]);
+    campaign(
+        &w,
+        "b",
+        "elsewhere",
+        "Paused one",
+        &[&format!(r#"{{"n":1,"at":{now},"kind":"paused","why":"HTTP 404"}}"#)],
+    );
+    campaign(&w, "c", "elsewhere", "Over", &[&format!(r#"{{"n":1,"at":{now},"kind":"stopped"}}"#)]);
+    set(&mut w, |ai| ai.heavy_swarm = true);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Lantern:"));
+    assert!(
+        w.says("Lantern: running \u{b7} 0 running \u{b7} 0 ended \u{b7} Today: $12.5, over your $10 line"),
+        "{:?}",
+        w.said()
+    );
+    assert!(w.mentions("Paused one: paused") && !w.mentions("Over:"));
+    assert!(w.has("settings:swarm:pause:a") && w.has("settings:swarm:go:b") && !w.has("settings:swarm:stop:c"));
+    acts.done();
+    for (press, does) in [("pause:a", "pause a"), ("go:b", "go on b"), ("stop:a", "stop a")] {
+        w.click(&format!("settings:swarm:{press}"));
+        assert_eq!(asked(&mut w, &acts), [format!("campaign {does}")]);
+    }
+    acts.changes(|kept| kept.refuses = Some("It could not be written down.".into()));
+    w.click("settings:swarm:pause:a");
+    until(&mut w, |w| w.mentions("It could not be written down."));
+    // One that ends in the meantime is read again by itself.
+    campaign(&w, "b", "elsewhere", "Paused one", &[&format!(r#"{{"n":1,"at":{now},"kind":"stopped"}}"#)]);
+    acts.changes(|_| ());
+    until(&mut w, |w| !w.mentions("Paused one:"));
+    // Another on the same deck is not offered.
+    assert!(w.has("settings:swarm:start"));
+    campaign(&w, "d", &deck, "Here", &[]);
+    w.go(PageId::Builder);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Here:"));
+    assert!(!w.has("settings:swarm:start"));
+}
+
+fn on(id: &str, provider: &str) -> AiConnection {
+    AiConnection { id: id.into(), label: id.to_uppercase(), provider: provider.into(), ..connection(id) }
+}
+
+fn card(connections: Vec<AiConnection>) -> (Window, Made) {
+    let (mut w, made) = window();
+    set(&mut w, |ai| {
+        ai.active = connections.first().map(|c| c.id.clone());
+        ai.connections = connections;
+    });
+    start::open(&mut w.hands.app);
+    w.hands.lay_out();
+    (w, made)
+}
+
+const START: &str = "ai:campaign:start";
+
+#[test]
+fn a_campaign_is_started_by_the_person_who_says_who_decides_and_who_writes() {
+    let (mut w, made) = card(vec![on("a", "anthropic"), on("b", "openai")]);
+    w.click("ai:campaign:cancel");
+    let acts = over(&mut w);
+    acts.at(|kept| kept.models = vec!["paper-lamp-3".into(), "paper-lamp-4".into()]);
+    start::open(&mut w.hands.app);
+    w.hands.lay_out();
+    let mut first = Vec::new();
+    until(&mut w, |_| acts.at(|kept| kept.did.len()) == 2);
+    first.extend(acts.done());
+    first.sort_unstable();
+    assert_eq!(first, ["models a", "models b"], "each connection is asked for its list as the card opens");
+    assert!(w.mentions("The advisor keeps or undoes what the swarm writes without asking you."));
+    assert!(w.says("Spending: a warning past $150 a day. Nothing stops on it."));
+    assert_eq!(w.why_not(START), None);
+    w.click("ai:campaign:only:0:1");
+    w.click("ai:campaign:up:0:1");
+    assert!(!w.has("ai:campaign:model:0:1") && w.has("ai:campaign:model:0:0"), "only what is on has a model");
+    w.click("ai:campaign:on:0:0");
+    assert_eq!(w.why_not(START).as_deref(), Some("Turn on a connection that decides"));
+    w.click("ai:campaign:on:0:0");
+    for i in 0..2 {
+        if w.has(&format!("ai:campaign:model:1:{i}")) {
+            w.click(&format!("ai:campaign:on:1:{i}"));
+        }
+    }
+    assert_eq!(w.why_not(START).as_deref(), Some("Turn on a connection that writes"));
+    w.click("ai:campaign:on:1:1");
+    assert_eq!(w.why_not(START), None);
+    // The lists it asked for come in their own time.
+    for _ in 0..600 {
+        w.click("ai:campaign:model:1:1");
+        if w.menu().len() == 3 {
+            break;
+        }
+        w.key("escape");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.settled();
+    }
+    assert_eq!(w.menu().len(), 3, "its own, and what it lists: {:?}", w.menu());
+    let last = w.menu().pop().expect("the last");
+    choose(&mut w, &last);
+    w.settled();
+    assert!(acts.done().is_empty(), "nothing is begun by choosing");
+    w.click(START);
+    assert!(!w.has(START), "the card closes as it is pressed");
+    let deck = w.hands.app.builder.deck_id.clone().expect("saved");
+    let name = w.hands.app.builder.name.clone();
+    let done = asked(&mut w, &acts);
+    assert_eq!(done.len(), 1, "{done:?}");
+    assert!(done[0].starts_with(&format!("start {deck}|{name}|")), "{done:?}");
+    assert!(done[0].ends_with("|b/paper-lamp-4") || done[0].ends_with("|a/paper-lamp-4"), "{done:?}");
+    assert!(made.0.borrow().begun.is_empty(), "the panel's own run is not it");
+}
+
+#[test]
+fn a_campaign_waits_for_a_connection_and_a_deck() {
+    let (w, _) = card(Vec::new());
+    assert_eq!(w.why_not(START).as_deref(), Some("Set up a connection first"));
+    let (mut w, _) = open(TALL);
+    w.hands.app.builder.deck_id = None;
+    start::open(&mut w.hands.app);
+    w.hands.lay_out();
+    assert!(!w.has(START), "a deck not kept is studied by nothing");
+}
+
+#[test]
+fn a_campaign_s_card_keeps_its_footer_on_a_phone() {
+    let (mut w, _) = open((Form::Phone { tall: true }, (1080, 2400), 3.0));
+    library::save_builder(&mut w.hands.app).expect("saved");
+    start::open(&mut w.hands.app);
+    w.settled();
+    let (_, y) = w.at(START);
+    assert!(y < 2400.0, "{y}");
+}
+
+fn decided(n: i32, at: i64, outcome: JournalOutcome) -> JournalEntry {
+    let entry = JournalEntry::new(n, at, "one", &format!("d{n}"), outcome);
+    JournalEntry { title: format!("Draft {n}"), ..entry }
+}
+
+fn journal(w: &mut Window, entries: &[JournalEntry]) {
+    let lines: Vec<String> = entries.iter().map(|e| keep_journal::line(e).expect("a line")).collect();
+    write(w, &format!("ai/{}", swarm_paths::journal("one")), &format!("{}\n", lines.join("\n")));
+    journal::open(&mut w.hands.app);
+    w.settled();
+}
+
+/// `SwarmDialogTest.theJournalOpensWhenTheHolderIsBuiltAfterTheDialogFirstDrew`: nothing of Heavy Swarm was made when the window
+/// first drew, and the journal asked for opens all the same.
+#[test]
+fn the_journal_opens_when_the_holder_is_built_after_the_dialog_first_drew() {
+    let (mut w, _) = window();
+    assert!(!w.says("The advisor's journal"));
+    set(&mut w, |ai| ai.heavy_swarm = true);
+    memory(&mut w);
+    w.click("settings:swarm:journal");
+    assert!(w.has("ai:journal:close"));
+    until(&mut w, |w| w.mentions("Nothing decided yet."));
+    w.click("ai:journal:close");
+    assert!(!w.has("ai:journal:close"));
+}
+
+#[test]
+fn each_decision_says_who_made_it_and_what_may_be_done_with_it() {
+    let (mut w, _) = window();
+    let kept = JournalEntry {
+        sure: 4,
+        same_model: true,
+        outside: vec!["web".into()],
+        reasons: (1..=5).map(|i| format!("Reason {i}")).collect(),
+        ..decided(1, 10, JournalOutcome::Kept)
+    };
+    let refused = JournalEntry { why: "Too thin".into(), ..decided(2, 30, JournalOutcome::Refused) };
+    journal(&mut w, &[kept, refused, decided(3, 20, JournalOutcome::Undone), decided(4, 5, JournalOutcome::Waiting)]);
+    until(&mut w, |w| w.mentions("Draft 1"));
+    assert!(w.says("1 kept \u{b7} 1 undone \u{b7} 0 held \u{b7} 1 refused \u{b7} 0 waiting"), "{:?}", w.said());
+    let said = w.said();
+    let place = |title: &str| said.iter().position(|s| s.contains(title)).expect("drawn");
+    assert!(place("2. Draft 2") < place("3. Draft 3") && place("3. Draft 3") < place("1. Draft 1"), "the newest first");
+    assert!(
+        w.mentions("judged by the model that wrote it") && w.mentions("read from outside") && w.mentions("sure 4/5")
+    );
+    assert!(w.mentions("Reason 4") && !w.mentions("Reason 5"), "four reasons and no more");
+    assert!(w.says("Your words: Too thin"));
+    assert!(!w.mentions("Draft 4"), "what waits is no decision");
+    let has = |of: &str| (1..5).filter(|n| w.has(&format!("ai:journal:{of}:{n}:one"))).collect::<Vec<_>>();
+    assert_eq!((has("undo"), has("keep"), has("agree")), (vec![1], vec![3], vec![1, 2, 3]));
+}
+
+#[test]
+fn agreeing_and_tapping_are_kept_and_nothing_else_is() {
+    let (mut w, _) = window();
+    journal(&mut w, &[decided(1, 10, JournalOutcome::Kept)]);
+    until(&mut w, |w| w.mentions("Draft 1"));
+    let path = format!("ai/{}", swarm_paths::journal("one"));
+    let before = self::kept(&w, &path);
+    w.click("ai:journal:undo:1:one");
+    assert!(w.says("Heavy Swarm does not run here."), "nothing runs it, and it says so");
+    assert_eq!(self::kept(&w, &path), before);
+    let acts = over(&mut w);
+    w.click("ai:journal:agree:1:one");
+    until(&mut w, |w| w.says("Marked as looked at."));
+    assert!(
+        acts.done().contains(&"agree one 1".to_string()),
+        "what writes the journal is asked, and nothing beside it"
+    );
+    assert_eq!(self::kept(&w, &path), before);
+    acts.at(|kept| kept.refuses = Some("The disk is full.".into()));
+    w.click("ai:journal:agree:1:one");
+    until(&mut w, |w| w.says("That could not be marked. The disk is full."));
+    w.click("ai:journal:good:1:one");
+    assert!(w.says("Marked good."));
+    w.click("ai:journal:bad:1:one");
+    assert!(w.says("Marked not good."));
+    let taps = self::kept(&w, &format!("ai/{}", feedback::FILE));
+    let taps = feedback::read(Some(&taps));
+    let said: Vec<(&str, &str)> = taps.iter().map(|tap| (tap.target.as_str(), tap.kind.as_str())).collect();
+    let target = feedback::swarm("one", 1);
+    assert_eq!(said, [(target.as_str(), feedback::GOOD), (target.as_str(), feedback::NOT_GOOD)]);
+}
+
+#[test]
+fn what_is_held_is_shown_whatever_its_age_and_what_is_not_is_counted() {
+    let (mut w, _) = window();
+    let of = |n: i32| decided(n, i64::from(n), if n == 1 { JournalOutcome::Held } else { JournalOutcome::Refused });
+    let entries: Vec<JournalEntry> = (1..=205).map(of).collect();
+    journal(&mut w, &entries);
+    until(&mut w, |w| w.mentions("Draft 205"));
+    assert!(w.says("4 older decisions are not shown."), "{:?}", w.said());
+    let at = |n: i32| called(&w, &format!("ai:journal:agree:{n}:one")).len();
+    assert_eq!((at(6), at(5), at(1)), (1, 0, 1));
+}
+
+#[test]
+fn a_press_is_of_the_decision_it_was_drawn_on() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    journal(&mut w, &[decided(1, 10, JournalOutcome::Kept)]);
+    until(&mut w, |w| w.mentions("Draft 1"));
+    // Another campaign's own first decision, newer than it.
+    let other =
+        JournalEntry { campaign: "two".into(), title: "Another's".into(), ..decided(1, 20, JournalOutcome::Kept) };
+    let path = format!("ai/{}", swarm_paths::journal("two"));
+    write(&w, &path, &format!("{}\n", keep_journal::line(&other).expect("a line")));
+    acts.done();
+    for turn in 0..2 {
+        w.click("ai:journal:agree:1:one");
+        assert_eq!(asked(&mut w, &acts), ["agree one 1"], "never the one above it: {turn}");
+        until(&mut w, |w| w.mentions("Another's"));
+    }
+}
+
+/// What is pressed one after another is done in that order, though each is done away from the window.
+#[test]
+fn quick_presses_are_done_in_their_order() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    memory(&mut w);
+    acts.done();
+    acts.at(|kept| kept.slow = 30);
+    let mut all = Vec::new();
+    for turn in 0..6 {
+        let on = turn % 2 == 0;
+        w.click(&format!("settings:swarm:heavy:{}", if on { "on" } else { "off" }));
+        all.push(format!("switched {on} "));
+    }
+    until(&mut w, |_| acts.at(|kept| kept.did.len()) == all.len());
+    let did = acts.done();
+    assert!(did.iter().zip(&all).all(|(did, all)| did.starts_with(all.as_str())), "{did:?}");
+}
+
+#[test]
+fn a_decision_is_turned_round_by_the_person_and_the_gates_are_asked_again() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    acts.done();
+    let held = JournalEntry {
+        undo: vec![EntryChange { id: "p1".into(), before: None, after: None }],
+        ..decided(3, 5, JournalOutcome::Held)
+    };
+    journal(&mut w, &[decided(1, 10, JournalOutcome::Kept), decided(2, 20, JournalOutcome::Undone), held]);
+    until(&mut w, |w| w.mentions("Draft 1"));
+    for (press, does) in [("undo:1", "1 false"), ("keep:2", "2 true"), ("undo:3", "3 false"), ("keep:3", "3 true")] {
+        w.click(&format!("ai:journal:{press}:one"));
+        assert_eq!(asked(&mut w, &acts), [format!("reverse one {does}")]);
+        until(&mut w, |w| w.says("The gates said so."));
+    }
+}
+
+#[test]
+fn the_journal_is_read_again_once_one_was_turned_round() {
+    let (mut w, _) = window();
+    let _acts = over(&mut w);
+    let kept = decided(1, 10, JournalOutcome::Kept);
+    journal(&mut w, std::slice::from_ref(&kept));
+    until(&mut w, |w| w.mentions("Draft 1"));
+    let after = decided(2, 20, JournalOutcome::Undone);
+    let after = JournalEntry { draft: kept.draft.clone(), ..after };
+    let lines = [&kept, &after].map(|e| keep_journal::line(e).expect("a line")).join("\n");
+    write(&w, &format!("ai/{}", swarm_paths::journal("one")), &format!("{lines}\n"));
+    w.click("ai:journal:undo:1:one");
+    until(&mut w, |w| w.has("ai:journal:keep:2:one") && !w.has("ai:journal:undo:1:one"));
+}

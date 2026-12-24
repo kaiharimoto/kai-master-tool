@@ -28,9 +28,11 @@ use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Kind, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::ai::interview;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
@@ -134,7 +136,7 @@ impl Page for Shootout {
             rows.push(act(&trust, DeskAction::ShootoutTrust));
             rows.push(Command::new("Shootout", "Interview: write how you judge this matchup", |app: &mut App| {
                 app.go(PageId::Shootout, None);
-                teach::interview(app);
+                interview::start(app);
             }));
         }
         if here && app.held::<Shootouts>().is_some_and(Shootouts::running) {
@@ -372,6 +374,7 @@ fn keyed(s: &mut Shootouts, app: &mut App, action: DeskAction, answer: Option<An
         DeskAction::ShootoutDrawMine => s.draw(false),
         DeskAction::ShootoutDrawTheirs => s.draw(true),
         DeskAction::ShootoutDeciding => s.cycle_deciding(),
+        DeskAction::ShootoutAccept if app.settings().ai.enabled => s.accept(),
         DeskAction::ShootoutLeft => s.prefer(true),
         DeskAction::ShootoutRight => s.prefer(false),
         _ => {
@@ -646,7 +649,7 @@ impl<'a> Sheet<'a> {
 
     /// A title on `lines` lines at most.
     fn title(&self, words: &str, lines: usize) -> Node {
-        self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(lines), TextAlign::Left)
+        self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(lines), TextAlign::Left).is(Is::a(What::Heading))
     }
 
     /// An action called `name`.

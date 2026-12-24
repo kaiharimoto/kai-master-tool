@@ -1,0 +1,106 @@
+//! The campaigns kept on this desk, as Settings says them (`SwarmRows`): each read and folded from its log away from the
+//! window, since a long log is never folded while a page draws. A campaign stopped is not among them.
+
+use neue_core::ai::swarm::campaign::{self, STOPPED};
+use neue_core::ai::swarm::failover::{warn_read, warn_words};
+use neue_core::ai::swarm::{campaign_log, swarm_paths};
+use neue_core::prep::prep_plan;
+use neue_profile::DataRoot;
+
+use crate::shell::{App, Held};
+use crate::work::{Came, Work};
+
+/// One campaign that goes on or waits.
+pub struct Standing {
+    /// Its folder's name.
+    pub id: String,
+    /// The deck it studies.
+    pub deck: String,
+    /// Whether its log says it runs.
+    pub running: bool,
+    /// What it is and has come to.
+    pub line: String,
+}
+
+/// The campaigns, as they were last read.
+#[derive(Default)]
+pub struct Campaigns {
+    /// Those that go on or wait.
+    pub standing: Vec<Standing>,
+    /// As of which of the engine's changes.
+    at: u64,
+    reading: Option<Work<Vec<Standing>>>,
+}
+
+impl Held for Campaigns {
+    fn make(_: &App) -> Self {
+        Campaigns::default()
+    }
+}
+
+fn words(root: &DataRoot, path: &str) -> Option<String> {
+    String::from_utf8(root.read(&format!("ai/{path}")).ok()?).ok()
+}
+
+/// Every campaign not stopped, by its folder's name, with what was spent `today`.
+fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
+    let day = |at: i64| prep_plan::iso_of((at + zone(at)).div_euclid(86_400_000));
+    let mut ids = root.list(&format!("ai/{}", swarm_paths::ROOT)).unwrap_or_default();
+    ids.sort_unstable();
+    let one = |id: &String| {
+        let campaign = campaign::read(words(root, &swarm_paths::campaign(id)).as_deref())?;
+        let view = campaign_log::fold(&campaign_log::read(words(root, &swarm_paths::log(id)).as_deref()), &day);
+        let spent = warn_words(&warn_read(&view, &day(now), campaign.warn_at));
+        let (running, ended) = (view.running().count(), view.ended().count());
+        (view.state != STOPPED).then(|| Standing {
+            id: id.clone(),
+            line: format!(
+                "{}: {} \u{b7} {running} running \u{b7} {ended} ended \u{b7} {spent}",
+                campaign.name, view.state
+            ),
+            running: view.state == campaign::RUNNING,
+            deck: campaign.deck,
+        })
+    };
+    ids.iter().filter_map(one).collect()
+}
+
+/// They are read again, if this desk has the switch on.
+pub fn reread(app: &mut App) {
+    if app.android || !app.settings().ai.heavy_swarm {
+        return;
+    }
+    let Some(root) = app.folder.clone() else { return };
+    app.with(|campaigns: &mut Campaigns, app| {
+        let (zone, now) = (app.zone, crate::library::now());
+        campaigns.at = crate::ai::crews::told(app);
+        let read = move |_: &crate::work::Asked, tell: &crate::work::Tell<_>| tell.say(standing(&root, zone, now));
+        campaigns.reading = Work::begin("ai-campaigns", app.waker.clone(), read).ok();
+    });
+}
+
+/// While they are on show: read again once whatever runs them says that something is another.
+pub fn settle(app: &mut App) {
+    let now = crate::ai::crews::told(app);
+    if app.held::<Campaigns>().is_some_and(|campaigns| campaigns.reading.is_none() && campaigns.at != now) {
+        reread(app);
+    }
+}
+
+/// What was read since the last tick. Whether there is any.
+pub fn hear(app: &mut App) -> bool {
+    if app.held::<Campaigns>().is_none_or(|campaigns| campaigns.reading.is_none()) {
+        return false;
+    }
+    app.with(|campaigns: &mut Campaigns, _| match campaigns.reading.as_ref().and_then(Work::next) {
+        Some(Came::Found(standing)) => {
+            campaigns.standing = standing;
+            true
+        }
+        Some(_) => {
+            campaigns.reading = None;
+            false
+        }
+        None => false,
+    })
+}

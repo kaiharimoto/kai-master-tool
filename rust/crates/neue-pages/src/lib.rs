@@ -19,7 +19,11 @@
 //! - [`fingers`]: a finger on the builder, read by `DeskTouch`'s table (`CardPointer.kt`'s `touch`, the deck's pinch).
 //! - [`companion`]: the Duel Companion, over the builder on a phone or a tablet (`neue/companion/`).
 //! - [`cursor`]: the triangle cursor and its caption, drawn over the page (`NeueCursor.kt`'s `CursorLayer`).
-//! - [`foil`]: a card's face alone, foiled and leaning with the phone (`Holo.kt`, `NeueCard`'s layer).
+//! - [`showcase`]: a card full screen, turning with the phone or the pointer (`Showcase.kt`).
+//! - [`foil`]: a card's face foiled, its name stamped, and one alone leaning with the phone (`Foil.kt`, `Holo.kt`,
+//!   `NameMasks.kt`); [`light`]: the light on it, the pointer's or the phone's.
+//! - [`zen`]: the builder at rest in immersive mode, its deck afloat (`Zen.kt`, `ZenClockwork.kt`); its shadows are
+//!   `zen_shadows`' alone.
 //! - [`ground`]: what the window stands on, a flat look's paper or Material's ground (`MaterialGround.kt`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
@@ -28,6 +32,8 @@
 //! - [`menus`]: the builder's menus: Import, what is played, and a narrow bar's More (`CardActions.importMenu`,
 //!   `NeuePalette.kt`).
 //! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
+//! - [`dock`]: a phone's pool dock dragged and gliding to its stop (`TallBuilder.kt`).
+//! - [`panes`]: the builder's panes put away and brought back, over the deck where the width hid them.
 //! - [`own_art`], [`art_crop`], [`crop_marks`]: which of a card's artworks is drawn, the person's own, and the box one is
 //!   cropped by (`art/`).
 //! - [`shot`]: the picture a deck is shared as (`shot/`).
@@ -43,11 +49,18 @@
 //! - [`tools`]: what each of Ai's tools does in the app, and whether it may (`ai/AiHost.kt` and its groups).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
+/// Whether this build is the Lounge's page in a friend's browser and nothing more (docs/rust/LOUNGE-PAGE.md). What a guest never
+/// comes to asks this first, where it would begin, so none of it is in what they fetch.
+pub(crate) const GUESTS_ALONE: bool = cfg!(target_family = "wasm");
+
+pub mod ai;
 pub mod ai_face;
 pub mod art_crop;
+pub mod art_library;
 pub mod assistant;
 pub mod backups;
 pub mod banlists;
+pub mod brain_work;
 pub mod builder;
 mod card_back;
 mod card_menu;
@@ -62,6 +75,8 @@ mod decklist_pdf;
 pub mod decode;
 pub mod desk;
 pub mod diagnostics;
+pub mod dock;
+pub mod drafting;
 pub mod edits;
 pub mod effects;
 pub mod faces;
@@ -77,23 +92,29 @@ pub mod imports;
 pub mod inspector;
 pub mod installers;
 mod kept_pages;
+pub mod lab;
 mod lean;
 pub mod legality;
 pub mod library;
+pub mod light;
 pub mod lists;
+pub mod lounge;
 pub mod mapper;
 pub mod markers;
 pub mod menus;
+pub mod motion;
 pub mod offline;
 pub mod operator;
 pub mod own_art;
 pub mod pages;
 pub mod panel;
+pub mod panes;
 mod parts;
 pub mod phone;
 pub mod phone_preview;
-mod playbooks;
+pub mod playbooks;
 pub mod prep;
+pub mod present;
 pub mod qr;
 pub mod qr_dialog;
 pub mod questions;
@@ -101,14 +122,19 @@ pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
 pub mod scene;
+pub mod seminars;
 pub mod sets;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
+pub mod showcase;
+pub mod siding_guide;
 pub mod site;
 pub mod slides;
+pub mod sound;
 pub mod start;
 pub mod studio;
+pub mod study;
 pub mod sync;
 pub mod tools;
 pub mod tournaments;
@@ -119,3 +145,5 @@ pub mod viewer;
 pub mod webs;
 mod work;
 pub mod world;
+pub mod zen;
+mod zen_shadows;

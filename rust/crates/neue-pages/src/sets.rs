@@ -8,7 +8,7 @@ use neue_kit::press::Press;
 use crate::builder::BuilderState;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Command, Dialog, Menu, Row};
+use crate::shell::{After, App, Command, Dialog, Field, Menu, Row};
 
 /// The button beside Groups.
 pub const SETS: &str = "action:sets";
@@ -159,6 +159,11 @@ impl Dialog for Rename {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words)) != Wrote::Nothing
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        change(&mut self.writing.field);
+        true
     }
 
     fn field(&self) -> Option<&str> {

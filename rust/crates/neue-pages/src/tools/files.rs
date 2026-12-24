@@ -3,6 +3,7 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
@@ -13,7 +14,7 @@ use neue_profile::DataRoot;
 use crate::shell::App;
 
 /// Ai's folder.
-const FOLDER: &str = "ai";
+pub(super) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
 fn said(root: &DataRoot, path: &str) -> Option<String> {
@@ -32,23 +33,28 @@ pub(crate) fn read(app: &App, path: &str) -> Option<String> {
     text
 }
 
-/// `files.isUnread(path)`: whether it is there and its last read failed.
+/// `files.unreadable(path)`: whether it was there and could not be read when it was last asked for, which is just before this is.
 pub(crate) fn is_unread(app: &App, path: &str) -> bool {
     app.unread.borrow().contains(path)
 }
 
-/// `files.known(path)`: what it says, none only when it is not there; refused when it is there and could not be read.
-pub(super) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
+/// `files.readToChange(path)`: what it says, none only when it is not there; refused when it is there and could not be read.
+///
+/// Kotlin asks three times, forty milliseconds apart. A tool here is answered on the window's own thread, so it is asked once
+/// and Ai is told to try again: the wait is Ai's, and the window never stands still for it.
+pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
     let text = read(app, path);
     if text.is_none() && is_unread(app, path) { Err(unread(path)) } else { Ok(text) }
 }
 
-/// `FileUnread`.
-fn unread(path: &str) -> String {
-    format!("ai/{path} could not be read just now, so nothing is written over it. Try again.")
+/// `UnreadableFile`, in words.
+pub(crate) fn unread(path: &str) -> String {
+    format!(
+        "{path} is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment."
+    )
 }
 
-/// `orSay { … }`: a file that could not be read is said to the person, and what stood on it goes on without; anything else that
+/// `orSaid { … }`: a file that could not be read is said to the person, and what stood on it goes on without; anything else that
 /// went wrong is the call's.
 pub(super) fn or_say(app: &mut App, path: &str, did: Result<(), String>) -> Result<(), String> {
     match did {
@@ -88,12 +94,14 @@ pub(super) fn beside(app: &App, path: &str) -> Option<String> {
 /// `files.write(path, text)`: made from what was read there, so refused when that read failed.
 pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
     if is_unread(app, path) && there(app, path) {
+        // Within reach again, the next try reads it first; this one is refused all the same.
+        read(app, path);
         return Err(unread(path));
     }
     overwrite(app, path, text)
 }
 
-/// `files.overwrite(path, text)`: whatever is there; for what is new and whole, never for what was made from the old words.
+/// `files.write(path, text, whole = true)`: whatever is there; for what is new and whole, never for what was made from the old words.
 pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String> {
     app.unread.borrow_mut().remove(path);
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
@@ -101,6 +109,25 @@ pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String>
     let dir = path.rsplit_once('/').map_or(FOLDER, |(dir, _)| dir);
     let written = root.create_dir(dir).and_then(|()| root.write(&path, text.as_bytes()));
     written.map_err(|why| why.to_string())
+}
+
+/// `files.soul(name)`: who Ai is, of what `kept` says; written first where nothing does. And whether it is to be written.
+pub(crate) fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
+    let Some(kept) = kept else { return (persona::default(name), true) };
+    // 1.0.43 to 1.0.45 wrote the British "duelling".
+    if !kept.contains("uelling") {
+        return (kept, false);
+    }
+    (kept.replace("duelling", "dueling").replace("Duelling", "Dueling"), true)
+}
+
+/// `files.soul(name)`, as the app reads it.
+pub(crate) fn soul(app: &App, name: &str) -> String {
+    let (soul, writes) = soul_of(read(app, persona::FILE), name);
+    if writes {
+        let _ = write(app, persona::FILE, &soul);
+    }
+    soul
 }
 
 /// `files.delete(path)`; nothing where it is not there.

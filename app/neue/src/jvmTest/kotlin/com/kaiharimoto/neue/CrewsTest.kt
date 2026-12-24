@@ -810,6 +810,32 @@ class CrewsTest {
         assertTrue("HELD-OUT-LINE" !in heard.single().single().text, heard.single().single().text)
     }
 
+    /** A helper's report is an agent's report: what the helper read from outside is the conversation's too. */
+    @Test
+    fun whatAHelperReadOutsideIsItsAskersToo() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-help", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val id = "s-help-" + UUID.randomUUID()
+        val read = "web_fetch https://example.com/list"
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow {
+                    // The helper's own read, as its run records one.
+                    val task = h.ai.crews.of(id).snapshot().tasks.single().id
+                    h.ai.crews.reviews.taint(id, task, listOf(read))
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("The page says three."), Usage(input = 50, output = 5)))
+                }
+            }
+        }
+        h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("What does the page say?")))
+        h.ai.crews.begin(id, RunProfile.preset(RunProfile.LOOK_ONLY))
+        val r = h.tool("delegate", "task" to "Read the page.")
+        assertTrue(!r.isError && "The page says three." in r.content, r.content)
+        assertEquals(listOf(read), h.ai.crews.reviews.outsideOf(id, CrewEntry.ROOT).toList())
+    }
+
     /**
      * O.3a: `consult` on the desk is an advisor task of the conversation's crew — its brief the question and the refs read
      * whole, never the conversation; its answer labelled an opinion; a few a task, the profile's cap held.
@@ -897,6 +923,136 @@ class CrewsTest {
         assertEquals(2, asked(TierCeiling(), askFirst, "a"), "the route's Ask holds though the panel allows")
         assertEquals(2, asked(askFirst, TierCeiling(), "b"), "the panel's Ask holds though the route allows")
         assertEquals(0, asked(TierCeiling(), TierCeiling(), "c"), "neither limits: nothing asked")
+    }
+
+    /** Taken up again, it is judged as it was: by its route's limit and by the limit of the connection its swarm began on. */
+    @Test
+    fun aTaskTakenUpAgainKeepsTheLimitItsSwarmBeganOn() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-again-" + UUID.randomUUID()
+        val panel = AiConnection("c-p-again", "anthropic", model = "scripted", ceiling = TierCeiling(outward = TierPrefs.OFF))
+        val route = AiConnection("c-r-again", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(panel, route), active = panel.id, tiers = it.ai.tiers.copy(outward = TierPrefs.ALLOW))) }
+        val offered = Collections.synchronizedList(mutableListOf<TurnRequest>())
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow {
+                    offered += request
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Report"), Usage(input = 10, output = 10)))
+                }
+            }
+        }
+        h.ai.session = AiSession(id, connection = panel.id, turns = listOf(ChatTurn.user("Find the tops")))
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:${route.id}")
+        h.ai.crews.restore(id)
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
+        assertEquals(TaskState.DONE, h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single().state)
+        val asked = offered.single()
+        assertTrue(asked.tools.none { it.name == "web_search" || it.name == "web_fetch" }, "the web is off on the connection its swarm began on")
+        assertTrue(!asked.serverWeb, "and the provider's own")
+    }
+
+    /** Waiting for an agent hands over what it wrote meanwhile: a note is read once, and never lost. */
+    @Test
+    fun aNoteWrittenWhileItsReaderWaitsIsHandedOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-note-" + UUID.randomUUID()
+        val conn = AiConnection("c-note", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow {
+                    if (request.history.none { it.toolResults.isNotEmpty() }) {
+                        val note = Part.ToolUse("n1", "agent_send", JsonObject(mapOf("to" to JsonPrimitive("root"), "text" to JsonPrimitive("Which of the two lists?"))))
+                        emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(note)), Usage(input = 10, output = 10)))
+                    } else {
+                        emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Read the first."), Usage(input = 10, output = 10)))
+                    }
+                }
+            }
+        }
+        h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("Read the lists")))
+        h.ai.crews.begin(id, RunProfile.preset(RunProfile.LOOK_ONLY))
+        assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read").isError)
+        val waited = h.tool("agent_wait", "seconds" to 60).content
+        assertTrue("Read the first." in waited, waited)
+        val inbox = h.tool("agent_inbox").content
+        assertTrue("Which of the two lists?" in waited + inbox, "$waited\n---\n$inbox")
+    }
+
+    /** What a long conversation's summary costs is its swarm's budget's too. */
+    @Test
+    fun aSummaryIsCountedAgainstTheSwarmsBudget() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-sum-" + UUID.randomUUID()
+        val conn = AiConnection("c-sum", "anthropic", model = "scripted", window = 12_000)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, factCheck = false, connections = listOf(conn), active = conn.id)) } }
+        val asked = Collections.synchronizedList(mutableListOf<Int>())
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow {
+                asked += request.tools.size
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("In short: a plan."), Usage(input = 1_000, output = 10)))
+            }
+        }
+        val long = "word ".repeat(1_200)
+        h.ai.session = AiSession(id, connection = conn.id, system = "You help.", turns = (1..12).flatMap { listOf(ChatTurn.user("$it $long"), ChatTurn.assistant("$it $long")) })
+        h.ai.crews.begin(id, RunProfile.preset(RunProfile.LOOK_ONLY).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30)))
+        withContext(Dispatchers.Main) { h.ai.send("Go on.") }
+        withTimeout(20_000) { while (h.ai.running) delay(20) }
+        assertTrue(asked.first() == 0 && asked.size > 1, "a summary, then the answer: $asked")
+        assertEquals(asked.size * 1_000L, h.ai.session!!.usage.input.toLong())
+        assertEquals(asked.size * 1_000L, h.ai.crews.of(id).snapshot().spent.input.toLong(), "$asked")
+    }
+
+    /** A run that cannot be written down as run never begins: it would begin again every minute, each a swarm that is paid for. */
+    @Test
+    fun aScheduleThatCannotBeKeptAsRunNeverBegins() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-kept", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val briefs = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = { Scout(briefs) }
+        val sched = h.ai.crews.schedules
+        val made = Schedule(id = "kept-" + UUID.randomUUID().toString().take(8), brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(made)))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(mapOf(made.id to Schedules.print(made))))
+        fun runs() = File(h.ai.files.root, "sessions").listFiles().orEmpty().count { it.name.startsWith("sched-${made.id}-") && it.name.endsWith(".json") }
+        // Its file cannot be written: what stands where the new one is put first is a folder.
+        val file = File(h.ai.files.root, Schedules.PATH)
+        val stands = File(file.parentFile, ".${file.name}.tmp").also { it.mkdirs() }
+        try {
+            repeat(3) { minute -> runCatching { sched.tick(10 * 60 * 60_000L + minute * 60_000L) } }
+            assertEquals(0, runs(), "nothing begins that cannot be kept as run")
+        } finally {
+            stands.deleteRecursively()
+        }
+        // It can be kept again: it runs, once.
+        repeat(2) { minute -> sched.tick(11 * 60 * 60_000L + minute * 60_000L) }
+        assertEquals(1, runs())
+        h.ai.files.write(Schedules.PATH, Schedules.write(emptyList()))
+    }
+
+    /** B452: with the connection its conversation is on gone, nobody can tell what limit it began under: it stays stopped. */
+    @Test
+    fun aTaskWhoseConversationsConnectionIsGoneStaysStopped() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-left-" + UUID.randomUUID()
+        val route = AiConnection("c-r-left", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(route), active = route.id)) }
+        var asked = 0
+        h.ai.agentBackends = { asked++; error("no model is asked") }
+        h.ai.session = AiSession(id, connection = "c-p-left", turns = listOf(ChatTurn.user("Find the tops")))
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:${route.id}")
+        h.ai.crews.restore(id)
+        val why = h.ai.crews.resume(id, "t1")
+        assertTrue(why != null && "has been removed" in why, "$why")
+        assertTrue(h.ai.crews.leftBehind(h.ai.session) != null, "its row says so")
+        assertEquals(TaskState.STOPPED, h.ai.crews.of(id).snapshot().task("t1")!!.state)
+        assertEquals(0, asked)
+        assertEquals(null, h.ai.crews.leftBehind(h.ai.session!!.copy(connection = route.id)))
     }
 
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */

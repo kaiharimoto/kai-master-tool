@@ -116,6 +116,9 @@ pub(super) fn find(app: &mut App) {
 pub(super) fn follow(app: &mut App, came: bool) -> bool {
     app.with(|t: &mut Training, app| {
         let read = t.open(app, came);
+        if came {
+            t.opened();
+        }
         t.look_once(app) || read
     })
 }

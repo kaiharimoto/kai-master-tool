@@ -110,7 +110,7 @@ impl View<'_> {
     }
 
     /// `BarWords`: words on a window's bar, paper on its ink.
-    fn bar_words(&self, words: &str) -> Node {
+    pub(super) fn bar_words(&self, words: &str) -> Node {
         self.kit.nu_text(words, Role::Label, self.kit.colors.paper, Some(1), TextAlign::Left)
     }
 

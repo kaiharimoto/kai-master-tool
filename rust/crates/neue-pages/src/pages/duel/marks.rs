@@ -255,7 +255,7 @@ pub(super) fn plate(kit: &Kit, stats: &Stats, width: f32) -> Node {
 }
 
 /// `SetTag`: "Set", in paper on ink.
-pub(super) fn set_tag(kit: &Kit) -> Node {
+pub(crate) fn set_tag(kit: &Kit) -> Node {
     let inset = kit.px(4.0);
     kit.nu_text("Set", Role::Label, kit.colors.paper, Some(1), TextAlign::Left)
         .outside(vec![block(kit.colors.ink), Modifier::Padding(inset, 0, inset, 0)])

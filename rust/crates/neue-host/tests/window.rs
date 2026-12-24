@@ -246,6 +246,36 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     assert_eq!(stored().events[0].name, "New event!!?");
 }
 
+#[test]
+fn a_new_name_alone_is_saved_a_moment_later_and_there_next_time() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let deck = host.app.builder.deck.clone();
+    let r = host.lay_out().expect("a page").placed.press_at("action:deck-name").expect("the deck's name");
+    let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    for input in [
+        Input::Moved(x, y),
+        Input::Pressed(x, y, neue_pages::desk::Button::Primary, false),
+        Input::Released(x, y, neue_pages::desk::Button::Primary),
+        Input::Query("Spring list"),
+    ] {
+        host.dispatch(input);
+    }
+    assert!(host.app.builder.dirty);
+    let owed = host.tick().expect("a save is owed");
+    std::thread::sleep(owed.saturating_duration_since(Instant::now()) + Duration::from_millis(600));
+    for _ in 0..20 {
+        host.tick();
+        std::thread::sleep(Duration::from_millis(100));
+        if !host.app.builder.dirty {
+            break;
+        }
+    }
+    assert!(!host.app.builder.dirty, "Auto save wrote it");
+    let again = open(&root);
+    assert_eq!((again.app.builder.name.as_str(), &again.app.builder.deck), ("Spring list", &deck));
+}
+
 /// What holds the microphone in a window's test: it hears nothing.
 struct Deaf;
 
@@ -370,4 +400,21 @@ fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
     assert_eq!(on_disk(&mut host), "print(1);");
     host.closing();
     assert_eq!(on_disk(&mut host), "print(2);");
+}
+
+/// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.
+#[test]
+fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
+    for auto in [true, false] {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = auto;
+        let was = host.app.builder.deck.clone();
+        let mut changed = was.clone();
+        changed.main.pop().expect("a card");
+        (host.app.builder.deck, host.app.builder.dirty) = (changed.clone(), true);
+        host.closing();
+        let now = open(&root).app.builder.deck;
+        assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
+    }
 }

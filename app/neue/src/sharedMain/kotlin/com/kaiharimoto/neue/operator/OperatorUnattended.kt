@@ -59,6 +59,7 @@ class OperatorUnattended(private val h: NeueHolders) {
         val update = when (status) {
             is NeueUpdateStatus.Failed -> return Operated("Could not ask GitHub: ${status.message}. $last", true)
             NeueUpdateStatus.UpToDate -> return Operated("Up to date: $current is the newest neue-v release for this computer. $last")
+            is NeueUpdateStatus.CannotRun -> return Operated("Not offered here. ${status.words} $last")
             is NeueUpdateStatus.Available -> status.update
         }
         val asset = update.installer ?: return Operated("${update.versionName} is out, but has no installer for this computer. $last", true)
@@ -112,11 +113,11 @@ class OperatorUnattended(private val h: NeueHolders) {
             if (!kept.isFile) {
                 val mine = h.updates.installerOf(current).getOrElse { return@withContext Operated("Not installed: the installer of $current could not be found to keep (${it.message}).", true) }
                     ?: return@withContext Operated("Not installed: GitHub has no installer of $current for this computer to keep as the way back.", true)
-                runCatching { h.updates.fetch(mine.url, kept, mine.sizeBytes) }
+                runCatching { h.updates.fetch(mine, kept) }
                     .onFailure { return@withContext Operated("Not installed: the installer of $current could not be kept (${it.message}).", true) }
             }
             val fresh = File(updates, Unattended.keptName(version, ext))
-            runCatching { h.updates.fetch(asset.url, fresh, asset.sizeBytes) }
+            runCatching { h.updates.fetch(asset, fresh) }
                 .onFailure { return@withContext Operated("Not installed: ${asset.name} could not be downloaded (${it.message}).", true) }
             prune(listOf(kept, fresh))
             // Work begun while it downloaded is never cut unasked (REDTEAM R7): the busy check again, just before.

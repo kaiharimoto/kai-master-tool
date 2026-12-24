@@ -34,6 +34,9 @@ fn a_key_is_kept_and_taken_away() {
         secrets.put("a", "one \"two\"\n\u{e9}").expect("kept");
         secrets.put("b", "three").expect("kept");
         secrets.put("a", "four").expect("kept again");
+        assert_eq!(secrets.put_if("a", "five", |kept| kept == Some("one")), Ok(false));
+        assert_eq!(secrets.put_if("c", "six", |kept| kept.is_some()), Ok(false));
+        assert_eq!(secrets.put_if("b", "three", |kept| kept == Some("three")), Ok(true));
         let again = made();
         assert_eq!((again.get("a").as_deref(), again.get("b").as_deref()), (Some("four"), Some("three")));
         let mut values = again.values();
@@ -91,6 +94,103 @@ fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
     let (dir, root) = root();
     // Where the folder should be there is something the system will not look into.
     std::fs::write(dir.path().join("data/secrets"), "in the way").expect("written");
-    let why = Secrets::new(root, None).put("a", "one").expect_err("refused");
+    let secrets = Secrets::new(root, None);
+    let why = secrets.put("a", "one").expect_err("refused");
     assert!(why.starts_with("The keys file could not be read."), "{why}");
+    assert!(secrets.look("a").is_err(), "not known, which is not none");
+}
+
+/// The data folder went with its drive: its keys are not known, and are not taken for none.
+#[test]
+fn keys_that_are_away_with_the_folder_are_not_taken_for_none() {
+    let (dir, root) = root();
+    let secrets = Secrets::new(root, None);
+    secrets.put("a", "one").expect("kept");
+    std::fs::rename(dir.path().join("data"), dir.path().join("away")).expect("away");
+    assert!(secrets.look("a").is_err() && secrets.look("b").is_err());
+    assert!(secrets.put("b", "two").expect_err("refused").starts_with("The keys file could not be read."));
+    std::fs::rename(dir.path().join("away"), dir.path().join("data")).expect("back");
+    assert_eq!((secrets.get("a").as_deref(), secrets.get("b")), (Some("one"), None));
+}
+
+/// Not asked where the tests are root's, whom the system refuses nothing.
+#[cfg(unix)]
+#[test]
+fn a_folder_the_system_will_not_show_is_not_taken_for_one_with_no_keys() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, root) = root();
+    let secrets = Secrets::new(root, None);
+    secrets.put("a", "one").expect("kept");
+    let folder = dir.path().join("data/secrets");
+    let may = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).expect("set");
+    may(0o000);
+    let refused = std::fs::read_dir(&folder).is_err();
+    let (looked, put) = (secrets.look("a"), secrets.put("b", "two"));
+    may(0o700);
+    if refused {
+        assert!(looked.is_err(), "not known, which is not none");
+        assert!(put.is_err_and(|why| why.starts_with("The keys file could not be read.")));
+    }
+    assert_eq!(secrets.get("a").as_deref(), Some("one"), "it is there again");
+}
+
+/// Opens nothing any more, and says so.
+struct Gone;
+
+impl Seal for Gone {
+    fn shut(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(plain.to_vec())
+    }
+    fn open(&self, _: &[u8]) -> Result<Vec<u8>, String> {
+        Err("no such key".into())
+    }
+    fn lost(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_store_is_begun_anew_only_when_it_can_never_be_read() {
+    let (_dir, root) = root();
+    let plain = Secrets::new(root.clone(), None);
+    plain.put("a", "one").expect("kept");
+    assert!(!plain.lost() && plain.begin_anew().is_err());
+    assert_eq!(plain.get("a").as_deref(), Some("one"));
+    root.write("secrets/credentials.json", b"{\"a\":\"on").expect("cut short");
+    assert!(plain.lost());
+    plain.begin_anew().expect("begun anew");
+    assert!(!plain.lost() && plain.values().is_empty());
+    plain.put("b", "two").expect("kept");
+    // A seal that only refuses now may open later: that is not lost, and neither is a store with nothing in it.
+    root.write("secrets/credentials.bin", b"\x01").expect("another's");
+    let busy = Secrets::new(root.clone(), Some(Box::new(Over)));
+    assert!(!busy.lost() && busy.begin_anew().is_err());
+    let gone = Secrets::new(root.clone(), Some(Box::new(Gone)));
+    assert!(gone.lost());
+    gone.begin_anew().expect("begun anew");
+    assert!(!gone.lost(), "there is nothing left to lose");
+    assert_eq!(plain.get("b").as_deref(), Some("two"), "another store's file is not touched");
+}
+
+/// A folder that lets a file be read by its name and will not be listed holds its keys all the same.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_listed_loses_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, root) = root();
+    let secrets = Secrets::new(root.clone(), None);
+    secrets.put("a", "one").expect("kept");
+    let folder = root.file_path("secrets/credentials.json").expect("its place");
+    let folder = folder.parent().expect("its folder").to_path_buf();
+    let allow = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).expect("set");
+    for mode in [0o300, 0o000] {
+        allow(mode);
+        // The administrator, whom nothing is refused, reads it either way; anybody else is told, or keeps both.
+        let kept = Secrets::new(root.clone(), None).put("b", "two");
+        allow(0o700);
+        let after = Secrets::new(root.clone(), None);
+        assert_eq!(after.get("a").as_deref(), Some("one"), "{mode:o}");
+        assert_eq!(after.get("b").is_some(), kept.is_ok(), "{mode:o}");
+        after.remove("b").expect("gone");
+    }
 }

@@ -49,7 +49,10 @@ data class ComboBook(val combos: List<Combo> = emptyList(), val version: Int = 1
 object ComboCodec {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = false; prettyPrint = true }
     fun encode(b: ComboBook): String = json.encodeToString(ComboBook.serializer(), b)
-    fun decode(text: String): ComboBook = runCatching { json.decodeFromString(ComboBook.serializer(), text) }.getOrElse { ComboBook() }
+    fun decode(text: String): ComboBook = read(text) ?: ComboBook()
+
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): ComboBook? = runCatching { json.decodeFromString(ComboBook.serializer(), text) }.getOrNull()
 
     /** The file a deck's combos live in, under `<data>/duel/`. */
     fun path(deckId: String): String = "combos/${deckId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifBlank { "deck" }}.json"

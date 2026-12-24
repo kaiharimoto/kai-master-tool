@@ -3,7 +3,7 @@
 
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::pane_budget;
-use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
@@ -13,6 +13,8 @@ use super::app::App;
 use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
+use crate::ai::hands;
+use crate::art_library;
 use crate::operator;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
@@ -81,7 +83,8 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
             after.push(Node::space());
         }
     };
-    if let Some(work) = &app.work {
+    // The pool's update over the pictures': it is the one that changes what a search finds.
+    if let Some(work) = app.work.clone().or_else(|| art_library::work(app)) {
         gap(&mut after);
         let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
         after.push(kit.working(if narrow { "" } else { &work.label }, Some(&work.figure)).pressing(press));
@@ -93,8 +96,10 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         after.push(kit.action(&words, UPDATES).pressing(press));
     }
     gap(&mut after);
+    if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
+        after.push(badge(kit, app, BADGE));
+    }
     after.extend(operator::badge(kit, app));
-    // Ai's badge stands here once it is brought over (R7.8).
     if switches {
         // The arrow points out of the window, and back into it once it fills the screen.
         let (words, turn) = if app.immersive() { ("Leave full screen", -1.0) } else { ("Full screen", 1.0) };
@@ -117,6 +122,34 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Height(px(grid.bar)))
         .with(Modifier::Padding(px(margin), 0, px(margin), 0))
+}
+
+/// Ai's place in the bar (`AiBadge`), this many dp square: its face there is drawn by another (R7.8e).
+const BADGE: f32 = 32.0;
+const BADGE_PHONE: f32 = 40.0;
+
+pub(crate) fn badge(kit: &Kit, app: &App, size: f32) -> Node {
+    let (name, open) = (&app.settings().ai.name, hands::open(app));
+    let tip = if open {
+        format!("Close {name}")
+    } else if app.settings().ai.connection().is_none() {
+        format!("Set up {name}: connect it to a model")
+    } else {
+        format!("{name}: your assistant. Right-click or hold to look into what it knows")
+    };
+    let press = Press::new(hands::BADGE)
+        .caption(if open { "Close" } else { "Open" })
+        .tip(&tip, keys(DeskAction::AiPanel).as_deref());
+    // As much smaller than its box as leaves two all round, and no larger than the bar's own face.
+    let inside = kit.px((size - 4.0).min(36.0));
+    let face = Node::space()
+        .with(Modifier::Width(inside))
+        .with(Modifier::Height(inside))
+        .with(Modifier::Describes(format!("{name}, idle")));
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![face])
+        .with(Modifier::Width(kit.px(size)))
+        .with(Modifier::Height(kit.px(size)))
+        .pressing(press)
 }
 
 /// How the newer version is offered: the one action in medium, and it asks first.
@@ -152,7 +185,9 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
             Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
         after.push(kit.action("Update", UPDATES).pressing(press));
     }
-    // Ai's badge stands here once it is brought over (R7.8).
+    if hands::enabled(app) {
+        after.push(badge(kit, app, BADGE_PHONE));
+    }
     let tip = "Everything else: import, export, save, search, rotate, updates";
     after.push(
         kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() })
@@ -164,7 +199,7 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
     let said = page.phone_bar(kit, app, room as f32 / kit.density).unwrap_or_else(|| {
         let mut place = Vec::new();
         place.extend(page.id().numeral().map(|numeral| kit.label(numeral, true)));
-        place.push(kit.nu_text(page.id().title(), Role::Title, kit.colors.ink, Some(1), TextAlign::Left));
+        place.push(kit.title(page.id().title(), false));
         Node::row(px(grid.unit * 2), Bias::CENTER, place)
     });
     let row = std::iter::once(said.weighted(1.0, true)).chain(after).collect();

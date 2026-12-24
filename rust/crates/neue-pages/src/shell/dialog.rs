@@ -8,8 +8,9 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::key_chord::KeyChord;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Along, Bias, Constraints, Modifier, Node, measure};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -39,6 +40,11 @@ pub enum Stands {
     Right,
     /// Over the whole window, bars and all, under any that stands in its middle (`StartScreen`).
     Whole,
+    /// By what opened it, its corner at a place in the window's pixels and kept inside it, with no title, no actions and no
+    /// veil: what it changes is seen as it does (`Overlays.show`).
+    By(i32, i32),
+    /// Over the whole window and every other, on no ground of its own (`Showcase`).
+    Over,
     /// At a point of the window, kept inside it, over nothing but what it covers (`AnchoredBox`): on paper with no title,
     /// and a press anywhere else closes it.
     At(i32, i32),
@@ -96,6 +102,21 @@ pub trait Dialog: Any {
     /// What it holds, `room` pixels wide.
     fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
         None
+    }
+
+    /// Whether it asks how high its room is ([`Dialog::body_in`]), for one that scrolls parts of itself.
+    fn fitted(&self) -> bool {
+        false
+    }
+
+    /// What it holds in a room `width` × `height` pixels, for one that asks (`BoxWithConstraints`).
+    fn body_in(&self, _kit: &Kit, _app: &App, _room: (i32, i32)) -> Node {
+        Node::space()
+    }
+
+    /// Whether its cards hear the pointer though a dialog is open.
+    fn shows_cards(&self) -> bool {
+        false
     }
 
     /// The menu of something on it asked for, `at` a point of the window, as a page's is ([`super::Page::menu`]).
@@ -205,6 +226,12 @@ pub trait Dialog: Any {
         None
     }
 
+    /// One of its own lists, of which only what is on show is laid out, moved `pixels` down. Whether it did; none for a list
+    /// that is not its own, or that the window scrolls.
+    fn moves(&mut self, _list: &str, _pixels: f32) -> Option<bool> {
+        None
+    }
+
     /// After every input and tick while it is the newest, `rested` whether the pointer is on it. Whether it is drawn anew.
     fn lives(&mut self, _app: &mut App, _rested: bool, _time: i64) -> bool {
         false
@@ -232,18 +259,48 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
     let (over, across) = match dialog.stands() {
         Stands::Middle | Stands::Page => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
         Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
+        Stands::Over => {
+            let whole = dialog.whole(kit, app, (width, height));
+            return whole.outside(vec![Modifier::FillMaxSize]).is(is(app, dialog));
+        }
         Stands::At(x, y) => return anchored(kit, app, dialog, (x, y), (width, height)),
         Stands::Own => (dialog.whole(kit, app, (width, height)), Bias::CENTER),
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            return dialog.whole(kit, app, (width, height)).outside(ground.into_iter().chain([paper]).collect());
+            return dialog
+                .whole(kit, app, (width, height))
+                .outside(ground.into_iter().chain([paper]).collect())
+                .is(is(app, dialog));
+        }
+        Stands::By(x, y) => {
+            let wide = kit.px(dialog.width()).min(width);
+            let own = [
+                Modifier::Width(wide),
+                Modifier::HeightIn(0, height),
+                Modifier::Press(Press::hold()),
+                Modifier::Ground(Ground::Over(kit.colors.paper)),
+                Modifier::VerticalScrolled(0, app.scrolled(&scroll(at))),
+            ];
+            let own = dialog.body(kit, app, wide).unwrap_or_else(Node::space).outside(own.into()).named(scroll(at));
+            let size = neue_kit::layout::measure(&own, neue_kit::layout::Constraints::up_to(width, height)).bounds;
+            let corner = (x.clamp(0, (width - size.width).max(0)), y.clamp(0, (height - size.height).max(0)));
+            return Node::place(vec![corner], vec![own])
+                .with(Modifier::FillMaxSize)
+                .outside(vec![Modifier::Press(Press::new(VEIL))])
+                .is(is(app, dialog));
         }
     };
+    let over = over.is(is(app, dialog));
     Node::stack((across, Bias::CENTER), vec![over])
         .with(Modifier::FillMaxSize)
         .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
+}
+
+/// What a screen reader is kept inside while it is open.
+fn is(app: &App, dialog: &dyn Dialog) -> Is {
+    Is::a(What::Dialog).called(dialog.title(app))
 }
 
 /// `AnchoredBox`: at `at`, kept inside the window, on a layer that shows what is under it and hears its presses.
@@ -260,7 +317,10 @@ fn anchored(kit: &Kit, app: &App, dialog: &dyn Dialog, at: (i32, i32), (width, h
     let size = measure(&held, Constraints::up_to(width, height)).bounds;
     let x = at.0.clamp(0, (width - size.width).max(0));
     let y = if at.1 + size.height > height { (height - size.height).max(0) } else { at.1 };
-    Node::place(vec![(x, y)], vec![held]).with(Modifier::FillMaxSize).outside(vec![Modifier::Press(Press::new(VEIL))])
+    Node::place(vec![(x, y)], vec![held])
+        .with(Modifier::FillMaxSize)
+        .outside(vec![Modifier::Press(Press::new(VEIL))])
+        .is(is(app, dialog))
 }
 
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
@@ -282,21 +342,28 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
             0,
         )));
     }
-    let content = dialog.body(kit, app, outer - 2 * kit.px(field)).unwrap_or_else(Node::space);
+    let room = outer - 2 * kit.px(field);
+    let footer = dialog.footer(kit, app);
+    let footer = (!footer.is_empty()).then(|| {
+        Node::flow(kit.px(8.0), Along::At(Bias::END), kit.px(8.0), footer)
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::Padding(0, kit.px(24.0), 0, 0))
+    });
+    let content = if dialog.fitted() {
+        let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
+        let taken = children.iter().chain(&body).chain(&footer).map(|part| measure(part, within).bounds.height);
+        let left = kit.px(most) - 2 * kit.px(field) - kit.px(24.0) - taken.sum::<i32>();
+        dialog.body_in(kit, app, (room, left.max(0)))
+    } else {
+        dialog.body(kit, app, room).unwrap_or_else(Node::space)
+    };
     body.push(Node::column(0, Bias::START, vec![content]).with(Modifier::Padding(0, kit.px(24.0), 0, 0)));
     let mut body = Node::column(0, Bias::START, body);
     if dialog.scrolls() {
         body = body.outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll))]).named(scroll);
     }
     children.push(body.weighted(1.0, false));
-    let footer = dialog.footer(kit, app);
-    if !footer.is_empty() {
-        children.push(
-            Node::flow(kit.px(8.0), Along::At(Bias::END), kit.px(8.0), footer)
-                .with(Modifier::FillMaxWidth)
-                .with(Modifier::Padding(0, kit.px(24.0), 0, 0)),
-        );
-    }
+    children.extend(footer);
     let pad = kit.px(field);
     Node::column(0, Bias::START, children).outside(vec![
         Modifier::Width(outer),
@@ -337,7 +404,7 @@ fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, width: i32) ->
 
 /// A dialog's title, `lines` of it at most.
 fn title(kit: &Kit, words: &str, lines: usize) -> Node {
-    kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left)
+    kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left).is(Is::a(What::Heading))
 }
 
 /// Something asked before it is done (`ConfirmDialog`'s shape): what, why, Cancel, and the one action.

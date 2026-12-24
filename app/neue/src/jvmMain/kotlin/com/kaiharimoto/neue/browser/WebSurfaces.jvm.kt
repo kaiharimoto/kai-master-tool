@@ -26,6 +26,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.WebSocket
 import java.util.Base64
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -73,15 +74,33 @@ object ChromeFinder {
  * One browser and its one page, over the DevTools Protocol: the browser's own WebSocket from `DevToolsActivePort`, the
  * page attached as a flat session. Commands wait for their answers; the page's events are not needed and are let go.
  */
-class ChromeSurface private constructor(private val process: Process, private val socket: WebSocket, private val inbox: Inbox) : WebSurface {
+class ChromeSurface private constructor(
+    private val process: Process,
+    private val socket: WebSocket,
+    private val inbox: Inbox,
+    private val says: Says,
+) : WebSurface {
     private var session: String = ""
     private val ids = AtomicInteger(0)
     private var ratio = 1.0
 
     override val alive: Boolean get() = process.isAlive && !inbox.closed
 
+    /** What is said to the browser, one text at a time: its socket takes no second one before the first is through. */
+    private class Says {
+        private var last: CompletableFuture<*> = CompletableFuture.completedFuture(Unit)
+
+        @Synchronized
+        fun text(to: WebSocket, words: String): CompletableFuture<Unit> {
+            val said = last.handle { _, _ -> }.thenCompose { to.sendText(words, true) }
+            last = said
+            // Its own to wait for: one given up on never stands for the text being through.
+            return said.thenApply { }
+        }
+    }
+
     /** Every answer to a command, by its id; the text of a message arrives in parts. Events go to [onEvent], when set. */
-    class Inbox : WebSocket.Listener {
+    private class Inbox(private val says: Says) : WebSocket.Listener {
         val waiting = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()
         private val part = StringBuilder()
         @Volatile var closed = false
@@ -100,6 +119,7 @@ class ChromeSurface private constructor(private val process: Process, private va
                         waiting.remove(id)?.complete(m)
                     } else {
                         val method = m["method"]?.jsonPrimitive?.contentOrNull
+                        if (method == "Page.javascriptDialogOpening") answer(ws, m)
                         val listener = onEvent
                         if (method != null && listener != null) runCatching { listener(method, m["params"]?.jsonObject ?: JsonObject(emptyMap())) }
                     }
@@ -107,6 +127,17 @@ class ChromeSurface private constructor(private val process: Process, private va
             }
             ws.request(1)
             return null
+        }
+
+        /** A page's question holds the page until it is answered: always no, but to leaving a page, which is the study's own. */
+        private fun answer(ws: WebSocket, asked: JsonObject) {
+            val leaves = asked["params"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull == "beforeunload"
+            says.text(ws, buildJsonObject {
+                put("id", 0)
+                put("method", "Page.handleJavaScriptDialog")
+                put("params", buildJsonObject { put("accept", leaves) })
+                asked["sessionId"]?.let { put("sessionId", it) }
+            }.toString())
         }
 
         override fun onClose(ws: WebSocket, status: Int, reason: String): CompletionStage<*>? {
@@ -133,7 +164,7 @@ class ChromeSurface private constructor(private val process: Process, private va
             put("params", params)
             if (!browser && session.isNotEmpty()) put("sessionId", session)
         }
-        socket.sendText(message.toString(), true).await()
+        says.text(socket, message.toString()).await()
         // A browser that does not answer is an error, never a cancellation (1.1.47: withTimeout's TimeoutCancellationException
         // is one, and it ended the study silently, still marked as studying, with nothing to press but Stop).
         val reply = try {
@@ -145,10 +176,24 @@ class ChromeSurface private constructor(private val process: Process, private va
         return reply["result"]?.jsonObject ?: JsonObject(emptyMap())
     }
 
-    /** [expression] run in the page, its value as a string (JSON when the script made it so). */
+    /**
+     * Where the app's scripts run: beside the page's own, reading the same page and sharing nothing with what the page made of
+     * its functions. It is one for as long as the page stays, and asked for each time, for a page leaves by itself.
+     */
+    private suspend fun world(): Int {
+        val frame = send("Page.getFrameTree")["frameTree"]?.jsonObject?.get("frame")?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+        return send("Page.createIsolatedWorld", buildJsonObject {
+            put("frameId", frame)
+            put("worldName", "neue")
+        })["executionContextId"]?.jsonPrimitive?.int ?: error("The browser gave no place to read its page from.")
+    }
+
+    /** [expression] run beside the page's own scripts ([world]), its value as a string (JSON when the script made it so). */
     private suspend fun eval(expression: String): String {
+        val world = world()
         val r = send("Runtime.evaluate", buildJsonObject {
             put("expression", expression)
+            put("contextId", world)
             put("returnByValue", true)
             put("awaitPromise", true)
         })
@@ -169,7 +214,7 @@ class ChromeSurface private constructor(private val process: Process, private va
         send("Page.enable")
         send("Runtime.enable")
         // Nothing is ever downloaded, whatever a link or a page asks (1.1.52: only a link's `download` was refused).
-        runCatching { send("Browser.setDownloadBehavior", buildJsonObject { put("behavior", "deny") }, browser = true) }
+        send("Browser.setDownloadBehavior", buildJsonObject { put("behavior", "deny") }, browser = true)
         ratio = eval(PageScripts.RATIO).toDoubleOrNull() ?: 1.0
     }
 
@@ -184,10 +229,10 @@ class ChromeSurface private constructor(private val process: Process, private va
         return here()
     }
 
-    override suspend fun asksLogin(): Boolean = runCatching { eval(PageScripts.ASKS_LOGIN) == "true" }.getOrDefault(false)
+    override suspend fun asksLogin(): Boolean = eval(PageScripts.ASKS_LOGIN) == "true"
 
-    override suspend fun openReceiving(url: String, part: String, timeoutMs: Long): WebSurface.Received {
-        val wanted = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    override suspend fun openReceiving(url: String, wanted: (String) -> Boolean, timeoutMs: Long): WebSurface.Received {
+        val request = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val finished = CompletableDeferred<String>()
         inbox.onEvent = { method, params ->
             when (method) {
@@ -195,11 +240,11 @@ class ChromeSurface private constructor(private val process: Process, private va
                     val response = params["response"]?.jsonObject
                     val address = response?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
                     val status = response?.get("status")?.jsonPrimitive?.doubleOrNull ?: 0.0
-                    if (part in address && status in 200.0..299.0) wanted.compareAndSet(null, params["requestId"]?.jsonPrimitive?.contentOrNull)
+                    if (status in 200.0..299.0 && wanted(address)) request.compareAndSet(null, params["requestId"]?.jsonPrimitive?.contentOrNull)
                 }
                 "Network.loadingFinished" -> {
                     val id = params["requestId"]?.jsonPrimitive?.contentOrNull
-                    if (id != null && id == wanted.get()) finished.complete(id)
+                    if (id != null && id == request.get()) finished.complete(id)
                 }
             }
         }
@@ -241,7 +286,14 @@ class ChromeSurface private constructor(private val process: Process, private va
 
     override suspend fun here(): WebSurface.Loaded {
         val o = Json.parseToJsonElement(eval(PageScripts.HERE)).jsonObject
-        return WebSurface.Loaded(o["url"]?.jsonPrimitive?.contentOrNull.orEmpty(), o["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
+        val history = send("Page.getNavigationHistory")
+        val at = history["currentIndex"]?.jsonPrimitive?.int ?: -1
+        val url = (history["entries"] as? kotlinx.serialization.json.JsonArray)?.getOrNull(at)?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+        if (url.isNullOrEmpty()) error("The browser does not say where its page is.")
+        // What stands in place of a page that could not be loaded is the browser's own, and no page of that address.
+        val drawn = o["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val own = drawn.startsWith("chrome-error:") || drawn.startsWith("edge-error:")
+        return WebSurface.Loaded(if (own) drawn else url, o["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
     }
 
     override suspend fun html(): String = eval(PageScripts.HTML)
@@ -283,34 +335,56 @@ class ChromeSurface private constructor(private val process: Process, private va
         return if (raw == "null" || raw.isBlank()) null else json.decodeFromString(PageElement.serializer(), raw)
     }
 
-    override suspend fun click(ref: Int) {
-        val raw = eval(PageScripts.centre(ref))
+    /** What a press of the element [ref] names would reach now: where to press, and all that would hear it. */
+    private suspend fun reaches(ref: Int): Pair<JsonObject, List<PageElement>> {
+        val raw = eval(PageScripts.press(ref))
         if (raw == "null" || raw.isBlank()) error("That element is gone: read the page's elements again.")
         val at = Json.parseToJsonElement(raw).jsonObject
         // The press lands on whatever is on top at that point: only ever on the element the guard looked at (1.1.52).
         at["covered"]?.jsonPrimitive?.contentOrNull?.let { error("Something else is over that element ($it): it was not pressed.") }
+        return at to json.decodeFromJsonElement(ListSerializer(PageElement.serializer()), at.getValue("all"))
+    }
+
+    override suspend fun press(ref: Int, judge: suspend (List<PageElement>) -> String?): String? {
+        val on = document()
+        val (first, listed) = reaches(ref)
+        judge(listed)?.let { return it }
         val before = pages()
-        val x = at["x"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-        val y = at["y"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+        suspend fun mouse(type: String, at: JsonObject) = send("Input.dispatchMouseEvent", buildJsonObject {
+            put("type", type)
+            put("x", at.getValue("x"))
+            put("y", at.getValue("y"))
+            if (type != "mouseMoved") {
+                put("button", "left")
+                put("clickCount", 1)
+            }
+        })
+        mouse("mouseMoved", first)
         delay(150)
-        listOf("mouseMoved", "mousePressed", "mouseReleased").forEach { type ->
-            send("Input.dispatchMouseEvent", buildJsonObject {
-                put("type", type)
-                put("x", x)
-                put("y", y)
-                if (type != "mouseMoved") {
-                    put("button", "left")
-                    put("clickCount", 1)
-                }
-            })
-        }
+        // Judged again with the pointer over it and the button next: what a page showed may be something else by now.
+        val (now, reached) = reaches(ref)
+        judge(reached)?.let { return it }
+        // A press is the button down and up on one page. One that went on meanwhile, to another of the course's too, has the
+        // button let go of off its edge, where nothing hears it.
+        if (document() != on) error(WENT_ON)
+        mouse("mousePressed", now)
+        val stayed = document() == on
+        mouse("mouseReleased", if (stayed) now else buildJsonObject { put("x", -1); put("y", -1) })
+        if (!stayed) error(WENT_ON)
         settle()
         // A press that opened a tab or a window of its own: closed — the study reads the one page it was given (1.1.52).
         (pages() - before).forEach { id -> runCatching { send("Target.closeTarget", buildJsonObject { put("targetId", id) }, browser = true) } }
+        return null
     }
 
+    /** Which page is open, as the browser tells one from the next: this load of it, and its address but for what is after the "#". */
+    private suspend fun document(): Pair<String?, String?> =
+        send("Page.getFrameTree")["frameTree"]?.jsonObject?.get("frame")?.jsonObject.let { f ->
+            f?.get("loaderId")?.jsonPrimitive?.contentOrNull to f?.get("url")?.jsonPrimitive?.contentOrNull
+        }
+
     /** The browser's open pages, by target id. */
-    private suspend fun pages(): Set<String> = runCatching {
+    internal suspend fun pages(): Set<String> = runCatching {
         (send("Target.getTargets", browser = true)["targetInfos"] as? kotlinx.serialization.json.JsonArray).orEmpty()
             .map { it.jsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "page" }
             .mapNotNull { it["targetId"]?.jsonPrimitive?.contentOrNull }.toSet()
@@ -321,6 +395,7 @@ class ChromeSurface private constructor(private val process: Process, private va
         delay(700)
     }
 
+    // Never brought to the front for a picture: the study's window would take the keyboard from whatever the person is doing.
     override suspend fun screenshot(): ByteArray {
         val data = send("Page.captureScreenshot", buildJsonObject { put("format", "png") })["data"]?.jsonPrimitive?.content ?: error("No picture.")
         return Base64.getDecoder().decode(data)
@@ -377,7 +452,7 @@ class ChromeSurface private constructor(private val process: Process, private va
     }
 
     override fun close() {
-        runCatching { socket.sendText(buildJsonObject { put("id", ids.incrementAndGet()); put("method", "Browser.close") }.toString(), true) }
+        runCatching { says.text(socket, buildJsonObject { put("id", ids.incrementAndGet()); put("method", "Browser.close") }.toString()) }
         runCatching { socket.abort() }
         runCatching { if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) process.destroy() }
         Leftovers.forget(process)
@@ -419,7 +494,11 @@ class ChromeSurface private constructor(private val process: Process, private va
             start,
         )
 
+        private const val WENT_ON = "The page went on to another as it was pressed: read its elements again."
+
         suspend fun launch(executable: File, profile: File, start: String, visible: Boolean, extra: List<String> = emptyList()): ChromeSurface = withContext(Dispatchers.IO) {
+            // Anything else could be read as one of the browser's own flags.
+            require(start == "about:blank" || start.startsWith("https://", ignoreCase = true)) { "Only https pages are opened: $start" }
             profile.mkdirs()
             val port = File(profile, "DevToolsActivePort")
             port.delete()
@@ -441,10 +520,11 @@ class ChromeSurface private constructor(private val process: Process, private va
             Leftovers.keep(process)
             try {
                 val (p, path) = port.readLines().let { it[0].trim() to it[1].trim() }
-                val inbox = Inbox()
+                val says = Says()
+                val inbox = Inbox(says)
                 val socket = HttpClient.newBuilder().build().newWebSocketBuilder()
                     .buildAsync(URI("ws://127.0.0.1:$p$path"), inbox).await()
-                ChromeSurface(process, socket, inbox).also { it.attach() }
+                ChromeSurface(process, socket, inbox, says).also { it.attach() }
             } catch (t: Throwable) {
                 // A browser the app could not take hold of is not left running on the profile (1.1.52).
                 process.destroy()

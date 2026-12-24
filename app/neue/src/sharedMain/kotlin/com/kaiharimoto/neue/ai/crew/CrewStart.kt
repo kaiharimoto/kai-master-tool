@@ -100,7 +100,7 @@ fun CrewStartDialog(ai: AiState) {
                 if (profile != null) {
                     close()
                     // What each route came to as the person said yes, to say next time if it moves.
-                    ai.files.overwrite(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)))
+                    ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)), whole = true)
                     ai.startCrew(brief, profile)
                 }
             }, primary = true, enabled = why == null, reason = why)

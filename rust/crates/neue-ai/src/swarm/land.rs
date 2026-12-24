@@ -1,0 +1,250 @@
+//! A Keep into the playbook (`Swarms.landKeep`), the advisor's or the person's: applied, saved, its lines checked again on the
+//! stored entries. It never waits while it holds anything: a sitting, a busy engine or another job's claim makes the draft wait
+//! with its decision kept, nothing applied. Once it may land its intent is journalled first, and from there to its journal line
+//! nothing stops it.
+
+use std::sync::PoisonError;
+
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_review::EntryChange;
+use neue_core::ai::playbook::line_check;
+use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
+use neue_core::ai::swarm::keep::draft::{
+    self, CLAIM, DECK, Draft, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, WAITING,
+};
+use neue_core::ai::swarm::keep::keep_apply;
+use neue_core::ai::swarm::keep::keep_gates::{G7, G10};
+use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalOutcome, KEEPING};
+
+use super::Swarms;
+use crate::crews::take;
+
+const OFF_LANDS: &str = "Heavy Swarm is off: the Keep lands when it is on again";
+
+/// The playbook of a deck claimed to write, let go of however its work ends.
+pub(super) struct Claimed<'a> {
+    swarms: &'a Swarms,
+    holder: String,
+}
+
+impl Drop for Claimed<'_> {
+    fn drop(&mut self) {
+        self.swarms.0.crews.release(&self.holder);
+        self.swarms.0.crews.job_ended(&self.holder);
+    }
+}
+
+/// What a Keep has written, to be proved.
+struct Landed {
+    undo: Vec<EntryChange>,
+    items: Vec<String>,
+    /// The entries' ids in the store.
+    ids: Vec<String>,
+}
+
+/// `refusal(decided, gate, why)`: a gate's line, never the person's reversal or the advisor's.
+fn refusal(decided: &JournalEntry, gate: &str, why: String) -> JournalEntry {
+    JournalEntry {
+        outcome: JournalOutcome::Refused,
+        by: by_gate(gate),
+        reasons: vec![why],
+        reverses: None,
+        agrees: None,
+        ..decided.clone()
+    }
+}
+
+fn by_gate(gate: &str) -> DecidedBy {
+    DecidedBy { gate: gate.to_string(), ..DecidedBy::default() }
+}
+
+/// `undo` with each entry as the store holds it now, where it still does.
+fn as_now(undo: &[EntryChange], now: Option<&Playbook>) -> Vec<EntryChange> {
+    let after = |c: &EntryChange| now.and_then(|b| b.entry(&c.id)).and_then(|p| draft::encode(p).ok());
+    undo.iter().map(|c| EntryChange { after: after(c).or_else(|| c.after.clone()), ..c.clone() }).collect()
+}
+
+impl Swarms {
+    /// The playbook of `deck` claimed to write by `holder`, never waited for: why not, in words.
+    pub(super) fn claim(&self, holder: String, deck: &str) -> Result<Claimed<'_>, String> {
+        let crews = &self.0.crews;
+        crews.job_began(&holder);
+        let claims = [Claim { resource: format!("playbook:{deck}"), write: true }];
+        let mut board = crews.board().lock().unwrap_or_else(PoisonError::into_inner);
+        let taken = board.look(&holder, &claims, &[]);
+        drop(board);
+        match taken {
+            Ok(()) => Ok(Claimed { swarms: self, holder }),
+            Err(why) => {
+                crews.job_ended(&holder);
+                Err(why)
+            }
+        }
+    }
+
+    /// `landKeep(d, decided, recovered)`: `recovered` is the intent of a Keep whose entries landed before the app was stopped.
+    pub(super) fn land_keep(
+        &self,
+        d: &Draft,
+        decided: &JournalEntry,
+        recovered: Option<&JournalEntry>,
+    ) -> Result<String, String> {
+        let waits = |why: &str, wait_for: &str| self.waits(d, WAITING, why, wait_for, Some(decided));
+        if !self.on() {
+            return waits(OFF_LANDS, READ);
+        }
+        if self.0.home.sitting(&d.deck) {
+            return waits("the deck's exam is sitting: the Keep waits until it ends", SITTING);
+        }
+        if d.after().iter().any(checked_kind) && self.0.home.engine_busy() {
+            return waits("the engine is busy, so the check at Keep cannot run: the Keep waits", ENGINE);
+        }
+        let _claimed = match self.claim(format!("swarm-keep/{}/{}", d.campaign, d.id), &d.deck) {
+            Ok(claimed) => claimed,
+            Err(why) => {
+                let why = format!("the playbook is being written by another job ({why}): the Keep waits");
+                return waits(&why, CLAIM);
+            }
+        };
+        // The switch read again with the claim held: a Keep never lands after Heavy Swarm was turned off.
+        if !self.on() {
+            return waits(OFF_LANDS, READ);
+        }
+        let d = Draft { decided: None, wait_for: String::new(), ..d.clone() };
+        match recovered {
+            Some(intent) => self.recover_held(&d, decided, intent),
+            None => self.keep_held(&d, decided),
+        }
+    }
+
+    /// `recoverHeld(d, decided, intent)`: read again under the claim, its lines checked as any Keep's; gone since, it is judged
+    /// afresh.
+    fn recover_held(&self, d: &Draft, decided: &JournalEntry, intent: &JournalEntry) -> Result<String, String> {
+        let Some(stored) = self.stored(&d.deck) else {
+            return self.waits(d, WAITING, "the playbook could not be read at Keep: the draft waits", READ, None);
+        };
+        if !keep_apply::landed(&stored, &intent.undo) {
+            let why = "its Keep's entries changed while it waited: judged again";
+            return self.waits(d, WAITING, why, READ, None);
+        }
+        let ids = intent.undo.iter().map(|c| c.id.clone()).collect();
+        self.prove_and_settle(d, decided, &Landed { undo: intent.undo.clone(), items: intent.items.clone(), ids })
+    }
+
+    fn keep_held(&self, d: &Draft, decided: &JournalEntry) -> Result<String, String> {
+        let Some(stored) = self.stored(&d.deck) else {
+            let why = "the playbook could not be read at Keep: the draft waits";
+            return self.waits(d, WAITING, why, READ, Some(decided));
+        };
+        let applied = match keep_apply::apply(&stored, d, self.now()) {
+            Ok(applied) => applied,
+            Err(why) => {
+                self.settle(d, REFUSED, refusal(decided, G7, why.clone()))?;
+                return Ok(format!("Refused: {why}"));
+            }
+        };
+        // Waiting with its decision before the intent is journalled: an end of the app between the save and the check leaves a
+        // draft that is taken up again, never a held or undone one whose entries are in the playbook.
+        let (undo, items) = (applied.undo.clone(), applied.items());
+        self.save_draft(&Draft {
+            state: WAITING.to_string(),
+            decided: Some(decided.clone()),
+            wait_for: READ.to_string(),
+            waited_at: 0,
+            ..d.clone()
+        })?;
+        let mut reasons = vec![KEEPING.to_string()];
+        reasons.extend(decided.reasons.iter().cloned());
+        let intent = JournalEntry {
+            outcome: JournalOutcome::Waiting,
+            reasons,
+            undo: undo.clone(),
+            items: items.clone(),
+            ..decided.clone()
+        };
+        // No Keep without its intent on the disk: nothing has been written of it yet.
+        self.journal_now(&d.campaign, intent)?;
+        if let Err(why) = self.0.sleep.save(&applied.book) {
+            // Nothing landed: its intent stands beside a playbook without it, and it is judged again.
+            let why = format!("the playbook could not be written at Keep ({why}): the draft waits");
+            return self.waits(d, WAITING, &why, READ, Some(decided));
+        }
+        let ids = applied.ids.into_iter().map(|(_, id)| id).collect();
+        let decided = JournalEntry { items: items.clone(), ..decided.clone() };
+        self.prove_and_settle(d, &decided, &Landed { undo, items, ids })
+    }
+
+    /// `takeBack(why)`: a Keep's entries out again; not, when they cannot be, which is said and the draft held: never
+    /// journalled as kept by a later judging.
+    fn take_back(&self, d: &Draft, decided: &JournalEntry, landed: &Landed, why: &str) -> Result<bool, String> {
+        let held = |why: String| {
+            let line = JournalEntry {
+                outcome: JournalOutcome::Held,
+                by: by_gate(G10),
+                reasons: vec![why],
+                undo: landed.undo.clone(),
+                items: landed.items.clone(),
+                reverses: None,
+                agrees: None,
+                ..decided.clone()
+            };
+            self.journal_now(&d.campaign, line)?;
+            self.save_draft(&Draft { state: HELD.to_string(), ..d.clone() })?;
+            Ok(false)
+        };
+        let Some(now) = self.stored(&d.deck) else {
+            return held(format!("{why}, and the playbook could not be read to take it back out"));
+        };
+        let back = keep_apply::undo(&now, &as_now(&landed.undo, Some(&now)));
+        match back.and_then(|book| self.0.sleep.save(&book)) {
+            Ok(()) => Ok(true),
+            Err(err) => held(format!("{why}, and it could not be taken back out cleanly: {err}")),
+        }
+    }
+
+    /// `proveAndSettle(…)`: the check run again at Keep on the stored entries, which writes each one's check. A line it does not
+    /// prove is taken back out and the draft refused; when it cannot run, the Keep is taken back and the draft waits.
+    fn prove_and_settle(&self, d: &Draft, decided: &JournalEntry, landed: &Landed) -> Result<String, String> {
+        let kept = self.stored(&d.deck);
+        let is_line = |id: &&String| kept.as_ref().and_then(|b| b.entry(id)).is_some_and(checked_kind);
+        let lines: Vec<String> = landed.ids.iter().filter(is_line).cloned().collect();
+        if !lines.is_empty() {
+            let most = usize::try_from(line_check::MOST).unwrap_or(1);
+            let refused: Vec<String> =
+                lines.chunks(most).filter_map(|chunk| self.0.home.check(&d.deck, chunk).refused).collect();
+            let after = self.stored(&d.deck);
+            let proven = |id: &&String| after.as_ref().and_then(|b| b.entry(id)).is_some_and(Play::checked);
+            let unproven: Vec<&str> = lines.iter().filter(|id| !proven(id)).map(String::as_str).collect();
+            if let Some(why) = refused.first().filter(|_| !unproven.is_empty()) {
+                if !self.take_back(d, decided, landed, "the check at Keep could not run")? {
+                    return Ok(
+                        "Held: the check at Keep could not run, and the Keep could not be taken back.".to_string()
+                    );
+                }
+                let why = format!("the check at Keep could not run ({}): the Keep waits", take(why, 160));
+                let wait_for = if self.0.home.engine_busy() { ENGINE } else { DECK };
+                return self.waits(d, WAITING, &why, wait_for, Some(decided));
+            }
+            if !unproven.is_empty() {
+                let why = format!("the check at Keep did not prove {}", unproven.join(", "));
+                if !self.take_back(d, decided, landed, &why)? {
+                    return Ok("Held: the check failed and the Keep could not be taken back.".to_string());
+                }
+                self.settle(d, REFUSED, refusal(decided, G10, why.clone()))?;
+                return Ok(format!("Refused: {why}."));
+            }
+        }
+        let undo = as_now(&landed.undo, self.stored(&d.deck).as_ref());
+        self.settle(d, KEPT, JournalEntry { outcome: JournalOutcome::Kept, undo, ..decided.clone() })?;
+        Ok(if decided.reverses.is_some() {
+            "Kept.".to_string()
+        } else {
+            format!("Kept by the advisor: {}.", landed.ids.join(", "))
+        })
+    }
+}
+
+/// `CHECKED_KINDS`: what a Keep is held to a check of.
+fn checked_kind(p: &Play) -> bool {
+    p.kind == Kind::Line
+}

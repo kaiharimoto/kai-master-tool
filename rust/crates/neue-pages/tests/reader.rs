@@ -108,7 +108,7 @@ impl Reading {
     }
 
     fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
         self.settle();
     }
 
@@ -1260,6 +1260,7 @@ fn a_title_wanted_is_kept_in_a_pass_and_never_changes_the_guide() {
     // The title as it stands takes the suggestion back.
     reading.click("suggest:ask:rename|start");
     reading.click("suggest:field:rename|start");
+    reading.key("end");
     for _ in 0..", first".len() {
         reading.key("backspace");
     }
@@ -1584,6 +1585,8 @@ fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
     assert_eq!(shown, [link.split_once("|link:").expect("a link").1]);
 }
 
+// ---- what mistakes got past ------------------------------------------------------------------------------------------
+
 #[test]
 fn the_words_stay_where_they_are_when_what_is_over_them_grows() {
     let mut reading = Reading::desk();
@@ -1658,4 +1661,84 @@ fn a_card_choice_is_written_in_by_hand() {
     let whys: Vec<&str> =
         all.filter_map(|b| if let guide_book::Block::Choice(b) = b { Some(b.why.as_str()) } else { None }).collect();
     assert!(whys.iter().any(|why| why.contains("Two is right.")), "{whys:?}");
+}
+
+/// Every line of the guide's is worked as every other field is (B673): the search, a note, a passage, the cover's line.
+#[test]
+fn what_is_written_in_a_guide_is_worked_as_every_field_is() {
+    let mut reading = Reading::desk();
+    reading.click(page::INDEX);
+    reading.hands.works_with("reader:find", "reed pond");
+    let mut reading = Reading::desk();
+    reading.go("start/why");
+    let marks = reading.hands.page.whole("reader:marks:start/why").expect("the marks' room");
+    reading.hands.dispatch(Input::Moved(marks[0] + 40.0, marks[3] - 4.0));
+    reading.click("reader:note:start/why");
+    let presses = reading.hands.page.presses();
+    let note =
+        presses.iter().find(|(press, _)| press.text).map(|(press, _)| press.name.clone()).expect("a note's line");
+    reading.hands.works_with(&note, "reed pond");
+    let mut reading = writing(Reading::desk());
+    reading.go("start/why");
+    reading.click("reader:words:start/why/0");
+    reading.hands.works_with("editor:field:text", "reed pond");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:tagline");
+    reading.click("tagline:template:custom");
+    reading.hands.works_with("tagline:caption", "reed pond");
+}
+
+/// `B327`: every field of the reader and of its editors is chosen in, copied from and taken back.
+#[test]
+fn the_reader_s_fields_are_chosen_in() {
+    let mut reading = Reading::desk();
+    reading.click(page::INDEX);
+    reading.click("reader:find");
+    reading.hands.chooses("the search");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:tagline");
+    reading.click("tagline:template:custom");
+    for name in ["tagline:figure", "tagline:caption"] {
+        reading.click(name);
+        reading.hands.chooses(name);
+    }
+    let mut reading = Reading::desk();
+    reading.go("start/why");
+    let marks = reading.hands.page.whole("reader:marks:start/why").expect("the marks' room");
+    reading.hands.dispatch(Input::Moved(marks[0] + 40.0, marks[3] - 4.0));
+    reading.click("reader:highlight:on/start/why");
+    reading.click("reader:note:start/why");
+    reading.hands.chooses("a note");
+    let mut reading = marking(Reading::desk());
+    reading.over("start");
+    reading.click("suggest:ask:rename|start");
+    reading.click("suggest:field:rename|start");
+    reading.hands.chooses("a suggestion");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:design");
+    reading.click("home:importing");
+    reading.click("home:imported");
+    reading.hands.chooses("a design");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:title");
+    reading.click("editor:field:title");
+    reading.hands.chooses("the title");
+    reading.key("escape");
+    assert!(reading.says("Discard your unsaved changes?"));
+    let field = |r: &Reading| r.hands.shell.field(&r.hands.app).map(str::to_string);
+    let (was, dispatch) = (field(&reading), Input::Key("a", true, false, false));
+    reading.hands.dispatch(dispatch);
+    reading.key("delete");
+    assert_eq!(field(&reading), was, "nothing is written while it asks");
+}
+
+#[test]
+fn a_deck_profile_is_made_on_present_of_the_guides_own_deck() {
+    let mut reading = Reading::desk();
+    reading.click(page::TOOLS);
+    reading.click("tools:profile");
+    reading.settle();
+    assert_eq!(reading.hands.shell.page(), PageId::Present);
+    assert!(reading.says("Make the profile"), "{:?}", reading.said());
+    assert!(reading.says("4 of 4 chapters"), "{:?}", reading.said());
 }

@@ -202,6 +202,7 @@ pub fn view(
             tab: Some(18.0 * kit.density),
             frame: wide * 0.035,
             role: &tokens().types.label,
+            alone: None,
         };
         if let Some(painter) = markers::outlines(kit, &outlines) {
             let size = [Modifier::Width(kit.px(grid.drawing.width)), Modifier::Height(kit.px(grid.drawing.height))];

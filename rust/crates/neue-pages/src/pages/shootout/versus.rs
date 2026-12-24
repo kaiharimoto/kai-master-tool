@@ -181,7 +181,7 @@ impl Sheet<'_> {
             let at = v.pinned.and_then(|pin| strata.iter().position(|of| *of == pin)).map_or(0, |at| at + 1);
             self.flush(self.choice_row(at, &options, TURN))
         };
-        let mut hands = vec![kit.label("Which hands", false), which];
+        let mut hands = vec![kit.section("Which hands"), which];
         if s.stand.is_some() && !self.alone() {
             hands.push(
                 self.quiet(
@@ -196,7 +196,7 @@ impl Sheet<'_> {
         let begin = std::iter::once(begin).chain(self.key(DeskAction::ShootoutStart));
         page.push(self.flush(self.row(8.0, begin.collect())));
         if !v.earlier.is_empty() {
-            let label = kit.label("Earlier comparisons", false);
+            let label = kit.section("Earlier comparisons");
             let mut list = vec![label.outside(vec![Modifier::Padding(0, 0, 0, self.px(6.0))])];
             let down = self.px(4.0);
             list.extend(v.earlier.iter().enumerate().map(|(i, (pick, hands))| {

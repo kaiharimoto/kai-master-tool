@@ -2,18 +2,19 @@
 //! versions of a deck, hand k of each dealt from the same keys, compared hand by hand, stopping once the answer is
 //! known; with the coverage guard that refuses a comparison the scripts would bias, and the cache of maps.
 //!
-//! **One thread.** Kotlin's `run` takes workers and, with one, maps on the caller's thread in order (`MapWork.here`,
-//! `MapWork.each`); that path is the port's. The kinds of board each version reached are a Kotlin `HashSet` read as a
-//! set; here they are kept in the order first met, and a reader that lists them sorts them.
+//! The maps are the setup's crew's ([`super::super::map_work`]), the same answers however many there are. The kinds of board
+//! each version reached are a Kotlin `HashSet`, and are given in its order: what lists the first few of them lists the same.
 //!
 //! Parity lane: `mapper-compare`.
 
+use crate::duel::mapper::map_work::Crew;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use crate::duel::effects::goldfish::deck::{GoldfishDeck, GoldfishReduce};
 use crate::duel::effects::goldfish::hands;
 use crate::duel::effects::goldfish::kit::{BLANK, GoldfishKit};
+use crate::kotlin::java_hash_map::JavaHashMap;
 
 use super::super::board_query::BoardPreset;
 use super::super::board_read::BoardTraits;
@@ -305,6 +306,8 @@ pub struct CompareSetup {
     pub against: Option<FieldHold>,
     /// `stressBudget`.
     pub stress_budget: i32,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 impl CompareSetup {
@@ -328,6 +331,7 @@ impl CompareSetup {
             sequential: true,
             against: None,
             stress_budget: STRESS_BUDGET,
+            crew: Crew::default(),
         }
     }
 
@@ -371,9 +375,9 @@ pub struct Comparison {
     pub rechecked: i32,
     /// `guard`.
     pub guard: Option<Check>,
-    /// `kindsA`, in the order first met.
+    /// `kindsA`, in Kotlin's set's order.
     pub kinds_a: Vec<BoardTraits>,
-    /// `kindsB`, in the order first met.
+    /// `kindsB`, in Kotlin's set's order.
     pub kinds_b: Vec<BoardTraits>,
     /// `held`.
     pub held: i32,
@@ -540,6 +544,15 @@ struct Side<'k> {
     stressed: i32,
 }
 
+/// What a `HashSet` they were added to one after another would go through them in.
+fn in_a_set(kinds: &[BoardTraits]) -> Vec<BoardTraits> {
+    let mut set: JavaHashMap<&BoardTraits, ()> = JavaHashMap::new();
+    for kind in kinds {
+        set.put(kind, ());
+    }
+    set.iter().map(|(kind, ())| (*kind).clone()).collect()
+}
+
 impl<'k> Side<'k> {
     fn new(deck: &GoldfishDeck, setup: &CompareSetup, kit: &'k GoldfishKit) -> Self {
         let main: Vec<i32> = deck.main.iter().map(|c| kit.canonical(*c)).collect();
@@ -638,7 +651,7 @@ impl<'k> Side<'k> {
         }
         if !misses.is_empty() {
             let deals: Vec<MapDeal> = misses.iter().map(|i| plan.deals[*i].clone()).collect();
-            let done = map_work::here(&self.maps, &deals, stop, &mut |_| {});
+            let done = map_work::all(&self.maps, &setup.crew, &deals, stop, &mut |_| {});
             for (j, i) in misses.iter().enumerate() {
                 let d = done[j].as_ref()?;
                 let e = Self::entry_of(d);
@@ -710,7 +723,7 @@ impl<'k> Side<'k> {
         }
         if !misses.is_empty() {
             let deals: Vec<MapDeal> = misses.iter().map(|j| b.deals[parts[*j]].clone()).collect();
-            let done = map_work::here(&wider, &deals, stop, &mut |_| {});
+            let done = map_work::all(&wider, &setup.crew, &deals, stop, &mut |_| {});
             for (m, j) in misses.iter().enumerate() {
                 let Some(d) = done[m].as_ref() else { continue };
                 let e = Self::entry_of(d);
@@ -776,22 +789,21 @@ impl<'k> Side<'k> {
             }
         }
         if !misses.is_empty() {
-            let done = map_work::each(misses.len(), stop.as_ref(), &mut |j| {
+            let (deals, budget) = (&b.deals, setup.stress_budget);
+            let one = |plan: &MapPlan<'_>, j: usize, halt: &Rc<dyn Fn() -> bool>| {
                 let (part, card) = misses[j];
-                let deal = &b.deals[part];
-                let set = stress_search::Settings {
-                    budget: setup.stress_budget,
-                    cancelled: stop.clone(),
-                    ..stress_search::Settings::default()
-                };
-                let mut search = StressSearch::new(self.kit, set);
+                let (deal, main, extra, kit) = (&deals[part], &plan.main, &plan.extra, plan.kit);
+                let set =
+                    stress_search::Settings { budget, cancelled: halt.clone(), ..stress_search::Settings::default() };
+                let mut search = StressSearch::new(kit, set);
                 let t = StressDeal { deal: deal.clone(), against: vec![card] }
-                    .table(&self.main, &self.extra, self.kit)
+                    .table(main, extra, kit)
                     .expect("a stress deal");
-                let fodder = deal.fodder_uids(&deal.table(&self.main, &self.extra, self.kit).expect("a deal"));
+                let fodder = deal.fodder_uids(&deal.table(main, extra, kit).expect("a deal"));
                 let r = search.test(&t, &fodder, Some(need));
                 Stressed { guarantee: r.guarantee, complete: r.complete, moves: r.moves }
-            });
+            };
+            let done = map_work::each(&self.maps, &setup.crew, misses.len(), stop, &one, &mut |_| {});
             for (j, job) in misses.iter().enumerate() {
                 let Some(r) = done[j] else { continue };
                 if r.complete || !stop() {
@@ -823,7 +835,7 @@ impl<'k> Side<'k> {
     }
 }
 
-/// `VersionCompare.run(setup, kit, cache, workers = 1, stop)`: the two versions compared on one thread, the maps kept
+/// `VersionCompare.run(setup, kit, cache, workers, stop)`: the two versions compared on the setup's workers, the maps kept
 /// in `cache`; refused, an empty comparison carrying the guard's check, when the guard says it would be biased.
 #[must_use]
 pub fn run(setup: &CompareSetup, kit: &GoldfishKit, cache: &mut MapCache, stop: &Rc<dyn Fn() -> bool>) -> Comparison {
@@ -953,8 +965,8 @@ pub fn run_telling(
         ms: 0,
         rechecked,
         guard: Some(guard),
-        kinds_a: side_a.kinds,
-        kinds_b: side_b.kinds,
+        kinds_a: in_a_set(&side_a.kinds),
+        kinds_b: in_a_set(&side_b.kinds),
         held,
         stressed_a: side_a.stressed,
         stressed_b: side_b.stressed,
@@ -970,7 +982,7 @@ pub fn answers(run: &MapperRun, ask: &CompareAsk) -> Vec<Option<HandAnswer>> {
         .map(|p| {
             let p = usize::try_from(*p).ok()?;
             let part = &run.parts[p];
-            Some(if part.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok[e])) {
+            Some(if part.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok.get(e) == Some(&true))) {
                 HandAnswer::Yes
             } else if !part.complete {
                 HandAnswer::Undecided

@@ -1,6 +1,7 @@
 //! What the builder asks of the platform through the Java layer, and what comes back (R5.2): the system's document
 //! picker for a deck file or a picture of a code, the camera's scanner, a document made to export into, and the share
-//! sheet, each one of `NeueActivity.ask`'s numbers; Java answers through `Rust.answered` and `Rust.codesRead`, kept here
+//! sheet, a picture chosen or pasted, words copied and a backup's file, each one of `NeueActivity.ask`'s numbers (a file
+//! of bytes goes out by `NeueActivity.give`); Java answers through `Rust.answered`, `Rust.codesRead` and `Rust.picked`, kept here
 //! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
 //! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
 
@@ -10,11 +11,14 @@ use android_activity::AndroidApp;
 use neue_core::deck::deck_groups_codec;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
+use neue_core::ydk::file_names;
 use neue_core::ydk::ydk_codec;
 use neue_host::Host;
+use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{sync, webs};
+use neue_pages::{installers, study, sync, webs};
+
 use neue_profile::DataRoot;
 
 use crate::limits;
@@ -47,12 +51,38 @@ pub mod what {
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
+    /// A picture for a card, from the system's document picker.
+    pub const PICTURE: i32 = 12;
+    /// The picture on the clipboard.
+    pub const PASTE: i32 = 13;
     /// Words to the clipboard; the second are the note said once they are there.
-    pub const COPY: i32 = 12;
+    pub const COPY: i32 = 14;
+    /// A backup's file, from the system's document picker.
+    pub const BACKUP: i32 = 15;
+    /// A file of bytes to the share sheet (`deliverFile`), by `NeueActivity.give`.
+    pub const GIVE: i32 = 16;
     /// The words on the clipboard, for the field that has the keys. They are never said in the log.
-    pub const WORDS: i32 = 13;
+    pub const WORDS: i32 = 17;
     /// A folder to sync with, from the system's picker, its grant kept.
-    pub const CHOOSE_FOLDER: i32 = 14;
+    pub const CHOOSE_FOLDER: i32 = 18;
+    /// A photo taken with the device's own camera, for Ai to see.
+    pub const PHOTO: i32 = 19;
+    /// A take's camera, microphone or encoder, after `voice::what`'s: what `neue_takes::phone` asks.
+    pub const TAKES: i32 = 25;
+    /// A video to the share sheet: its name, and where it is.
+    pub const SHARE_VIDEO: i32 = 26;
+    /// A newer version's APK to the system's installer: its name, and where it is.
+    pub const INSTALL: i32 = 27;
+    /// A presentation's outline or its travel copy, from the system's document picker.
+    pub const TALK: i32 = 28;
+    /// Artwork for a guide's home, from the system's document picker.
+    pub const ART: i32 = 29;
+    /// What a review of a guide found, from the system's document picker.
+    pub const FINDINGS: i32 = 30;
+    /// A guide's page, in a window of the app's own: the folder it is in, and which page of it.
+    pub const GUIDE: i32 = 31;
+    /// A day, from the system's own calendar: the one it opens on, and `ink` or `paper`.
+    pub const DAY: i32 = 32;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -71,6 +101,18 @@ pub mod outcome {
     pub const TOO_LARGE: i32 = 5;
 }
 
+/// What the file `ask` brings is for.
+pub fn opens(ask: i32) -> Opens {
+    match ask {
+        what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO => Opens::Picture,
+        what::BACKUP => Opens::Backup,
+        what::TALK => Opens::Talk,
+        what::ART => Opens::Art,
+        what::FINDINGS => Opens::Findings,
+        _ => Opens::Deck,
+    }
+}
+
 /// What Java said, waiting for the app's thread.
 #[derive(Debug)]
 enum Answer {
@@ -78,6 +120,8 @@ enum Answer {
     Ended { ask: i32, outcome: i32, name: String, text: String },
     /// `Rust.codesRead`.
     Codes { ask: i32, texts: Vec<String> },
+    /// `Rust.picked`.
+    Picked { ask: i32, name: String, bytes: Vec<u8> },
 }
 
 static ANSWERS: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
@@ -97,6 +141,11 @@ pub fn answered(ask: i32, outcome: i32, name: String, text: String) {
 /// `Rust.codesRead`.
 pub fn codes_read(ask: i32, texts: Vec<String>) {
     lock(&ANSWERS).push(Answer::Codes { ask, texts });
+}
+
+/// `Rust.picked`: a file the person chose, or the picture on the clipboard.
+pub fn picked(ask: i32, name: String, bytes: Vec<u8>) {
+    lock(&ANSWERS).push(Answer::Picked { ask, name, bytes });
 }
 
 /// `Rust.scanBegin`: a scan with no part read.
@@ -125,12 +174,16 @@ pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
     whose: Whose,
+    /// What is said once a file is on the share sheet: nothing for one whose sheet says it all.
+    given: String,
+    /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
+    or_words: bool,
 }
 
 impl Asks {
     /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
     pub fn after(root: Option<&DataRoot>) -> Self {
-        Asks { reading: None, whose: Whose::kept(root) }
+        Asks { reading: None, whose: Whose::kept(root), given: String::new(), or_words: false }
     }
 
     /// Who asks now, kept for the app Android may make in this one's place.
@@ -169,43 +222,60 @@ impl Asks {
                 }
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
-                Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
+                Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
                 Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::KeepFile { name, from } => match from.to_str() {
+                    Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
+                    None => host.app.note(format!("{name} could not be shared")),
+                },
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
-                // A picture's bytes have no way through Java yet: words alone do.
-                Ask::ChoosePicture
-                | Ask::PastePicture
-                | Ask::KeepPicture { .. }
-                | Ask::KeepDocument { .. }
-                | Ask::ChooseBackup
-                | Ask::ChooseArt
-                | Ask::ChooseFindings
-                | Ask::OpenGuide { .. } => {
-                    host.app.missing(match &asked {
-                        Ask::KeepPicture { .. } => "Sharing the deck's picture",
-                        Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
-                            "Saving a backup elsewhere"
-                        }
-                        Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => {
-                            "Saving the diagnostics file"
-                        }
-                        Ask::KeepDocument { .. } => "Saving a document",
-                        Ask::ChooseBackup => "Choosing a backup's file",
-                        Ask::ChooseFindings => "Choosing a file of findings",
-                        Ask::ChooseArt => "Choosing artwork",
-                        Ask::OpenGuide { .. } => "Opening the guide's page",
-                        _ => "Choosing a picture",
-                    });
-                    host.invalidate();
+                Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
+                Ask::PastePicture => {
+                    self.or_words = false;
+                    ask(app, what::PASTE, "", "");
                 }
+                Ask::PasteForAi => {
+                    self.or_words = true;
+                    ask(app, what::PASTE, "", "");
+                }
+                Ask::TakePhoto => ask(app, what::PHOTO, "", ""),
+                Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
+                Ask::KeepPicture { name, png, missing } => {
+                    self.given = if missing == 0 {
+                        "The picture is ready".to_string()
+                    } else {
+                        format!("The picture is ready \u{b7} {missing} without a picture")
+                    };
+                    give(app, &name, "image/png", &png);
+                }
+                Ask::KeepDocument { name, bytes } => {
+                    self.given = String::new();
+                    give(app, &name, kind(&name), &bytes);
+                    // Nobody tells what another app did with a course's copy.
+                    if study::copies(&host.app, &name) {
+                        study::copied(&mut host.app, None);
+                    }
+                }
+                Ask::ChooseTalk => ask(app, what::TALK, "", ""),
+                Ask::ChooseArt => ask(app, what::ART, "", ""),
+                Ask::ChooseFindings => ask(app, what::FINDINGS, "", ""),
+                Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
+                Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android. Nor does the app fetch an installer here yet.
+                // Settings has no such row on Android.
                 // The soft keyboard pastes by itself.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::Show(_) => {}
+                Ask::OpenInstaller(name) => {
+                    let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
+                    match place.as_deref().and_then(std::path::Path::to_str) {
+                        Some(from) => ask(app, what::INSTALL, &name, from),
+                        None => host.app.note(format!("{name} could not be opened")),
+                    }
+                }
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -218,24 +288,46 @@ impl Asks {
         let changed = !answers.is_empty();
         for answer in answers {
             match answer {
-                Answer::Ended { ask, outcome: outcome::TOO_LARGE, .. } => self.too_large(host, ask),
+                Answer::Ended { ask, outcome: outcome::TOO_LARGE, text, .. } => self.too_large(host, ask, &text),
                 other => self.take(app, host, other),
             }
         }
         changed
     }
 
+    /// A file the person chose, or the picture on the clipboard, to whoever its kind is for.
+    fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
+        say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
+        self.or_words = false;
+        host.answered(neue_host::system::Answer::Opened(opens(from), name, Ok(bytes)));
+    }
+
+    /// What is said once `from` ended, where anything is: a picture, a backup or the share sheet.
+    fn ended(&mut self, from: i32, ended: i32, name: &str, text: String) -> Option<String> {
+        let done = ended == outcome::DONE;
+        let said = match from {
+            what::GIVE if done => std::mem::take(&mut self.given),
+            // Java says why in the words Kotlin has for it (`deliverFile`).
+            what::GIVE => text,
+            what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
+            _ if ended == outcome::FAILED && name.is_empty() => format!("The file could not be read: {text}"),
+            _ if ended == outcome::FAILED => format!("{name} could not be read: {text}"),
+            _ => String::new(),
+        };
+        Some(said).filter(|said| !said.is_empty())
+    }
+
     /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
-    fn too_large(&mut self, host: &mut Host, from: i32) {
-        let picture = from == what::SCAN_PICTURE;
-        if picture {
+    fn too_large(&mut self, host: &mut Host, from: i32, why: &str) {
+        if from == what::SCAN_PICTURE {
             self.reading = None;
         }
-        if from != what::HANDED {
+        // A picture, a talk or a guide's file was asked for by no deck's import, so what one waits for stays.
+        if matches!(from, what::OPEN_DOCUMENT | what::SCAN_PICTURE) {
             self.whose.taken(host.app.folder.as_ref());
         }
         say(ASK, &format!("{}: too large", source(from)));
-        host.app.note(limits::refused(picture));
+        host.app.note(limits::refused(&opens(from), why));
         host.invalidate();
     }
 
@@ -267,30 +359,13 @@ impl Asks {
 
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
         match answer {
-            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => {
-                let asked = ended == outcome::DONE;
-                say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
-                if !text.is_empty() {
-                    say(ASK, &format!("shortcut: {text}"));
-                }
-                host.pinned(asked);
+            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => pinned(host, ended == outcome::DONE, &text),
+            Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
+                video_shared(host, ended == outcome::DONE, &name, &text);
             }
-            Answer::Ended { ask: what::COPY, outcome: ended, name, text } => {
-                let copied = ended == outcome::DONE;
-                say(ASK, if copied { "copied" } else { "not copied" });
-                match copied {
-                    true if name.is_empty() => {}
-                    true => host.app.note(name),
-                    false => host.app.note(format!("It could not be copied: {text}")),
-                }
-            }
-            Answer::Ended { ask: what::WORDS, outcome: ended, text, .. } => {
-                say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
-                match ended {
-                    outcome::DONE => host.pasted(&text),
-                    outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
-                    _ => {}
-                }
+            Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => installed(host, ended, &text),
+            Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
+                clipboard(host, from, ended, (name, text));
             }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
@@ -317,23 +392,42 @@ impl Asks {
             }
             Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
                 self.whose.taken(host.app.folder.as_ref());
-                // Never what it says: a desk's code is a secret while it is good.
-                say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
-                neue_pages::remote::code_read(&mut host.app, &texts);
+                remote_codes(host, from, &texts);
             }
             Answer::Ended { ask: from @ (what::SCAN_CAMERA | what::SCAN_PICTURE), outcome: ended, .. }
                 if matches!(self.whose, Whose::Remote) =>
             {
                 self.whose.taken(host.app.folder.as_ref());
-                let how = match ended {
-                    outcome::CANCELLED => remote::Ended::PutAway,
-                    outcome::NO_CAMERA => remote::Ended::NoCamera,
-                    _ => remote::Ended::NotFound,
-                };
-                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
-                remote::ended(&mut host.app, how);
+                no_code(host, from, ended);
             }
             Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
+            Answer::Picked { ask: from, name, bytes } => self.picked(host, from, name, bytes),
+            Answer::Ended {
+                ask:
+                    from @ (what::PICTURE
+                    | what::PASTE
+                    | what::PHOTO
+                    | what::BACKUP
+                    | what::TALK
+                    | what::ART
+                    | what::FINDINGS
+                    | what::GIVE),
+                outcome: ended,
+                name,
+                text,
+            } => {
+                say(ASK, &format!("{}: {ended} {text}", source(from)));
+                if from == what::PASTE && std::mem::take(&mut self.or_words) {
+                    ask(app, what::WORDS, "", "");
+                    return;
+                }
+                if let Some(said) = self.ended(from, ended, &name, text) {
+                    host.app.note(said);
+                }
+            }
+            Answer::Ended { ask: from @ (what::GUIDE | what::DAY), outcome: ended, name, text } => {
+                shown(host, from, ended, &name, &text);
+            }
             // A chooser put away is no news.
             Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
             // Its address may name a folder of the person's: the log says that one was chosen and no more.
@@ -343,31 +437,122 @@ impl Asks {
             }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
-            Answer::Ended { ask: from, outcome: ended, name, text } => {
-                let said = match ended {
-                    outcome::DONE => format!("done: {name} ({text})"),
-                    outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
-                        Some(note) => format!("put away: {note}"),
-                        None => "put away, nothing read".to_string(),
-                    },
-                    outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
-                    outcome::NOT_FOUND => {
-                        self.reading = None;
-                        imports::NOT_FOUND.to_string()
-                    }
-                    outcome::FAILED => format!("failed: {text}"),
-                    other => format!("ended as {other}: {text}"),
-                };
-                if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
-                    self.whose.taken(host.app.folder.as_ref());
-                }
-                if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
-                    host.app.builder.say(said.clone());
-                }
-                say(ASK, &format!("{}: {said}", source(from)));
-            }
+            Answer::Ended { ask: from, outcome: ended, name, text } => self.other(host, from, ended, (&name, &text)),
         }
         host.invalidate();
+    }
+
+    /// How any other ask ended, said in a line: `answer` is its name and its text.
+    fn other(&mut self, host: &mut Host, from: i32, ended: i32, (name, text): (&str, &str)) {
+        let said = match ended {
+            outcome::DONE => format!("done: {name} ({text})"),
+            outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
+                Some(note) => format!("put away: {note}"),
+                None => "put away, nothing read".to_string(),
+            },
+            outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
+            outcome::NOT_FOUND => {
+                self.reading = None;
+                imports::NOT_FOUND.to_string()
+            }
+            outcome::FAILED => format!("failed: {text}"),
+            other => format!("ended as {other}: {text}"),
+        };
+        if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
+            self.whose.taken(host.app.folder.as_ref());
+        }
+        if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
+            host.app.builder.say(said.clone());
+        }
+        say(ASK, &format!("{}: {said}", source(from)));
+    }
+}
+
+/// A guide's page kept in the preview's folder, and shown in a window of the app's own (`GuidePreviewActivity`).
+fn guide(app: &AndroidApp, host: &mut Host, html: &str, finish: Option<&str>, tuner: bool) {
+    let kept = host.keep_guide(html, finish, tuner).and_then(|(root, page)| {
+        let file = root.file_path(&page).map_err(|why| why.to_string())?;
+        file.to_str().map(str::to_string).ok_or_else(|| "its folder is not text".to_string())
+    });
+    match kept {
+        Ok(file) => ask(app, what::GUIDE, &file, ""),
+        Err(why) => answered(what::GUIDE, outcome::FAILED, String::new(), why),
+    }
+}
+
+/// How a guide's page or the calendar was shown, and the day chosen in it.
+fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
+    say(ASK, &format!("{}: {ended} {name}{why}", source(from)));
+    match (from, ended) {
+        (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
+        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
+        _ => {}
+    }
+}
+
+/// What was read for the remote. Never what it says: a desk's code is a secret while it is good.
+fn remote_codes(host: &mut Host, from: i32, texts: &[String]) {
+    say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
+    neue_pages::remote::code_read(&mut host.app, texts);
+}
+
+/// A scan for the remote that read no code, and why.
+fn no_code(host: &mut Host, from: i32, ended: i32) {
+    let how = match ended {
+        outcome::CANCELLED => remote::Ended::PutAway,
+        outcome::NO_CAMERA => remote::Ended::NoCamera,
+        _ => remote::Ended::NotFound,
+    };
+    say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+    remote::ended(&mut host.app, how);
+}
+
+/// Android's installer took the newer version, or why it did not.
+fn installed(host: &mut Host, ended: i32, text: &str) {
+    match ended {
+        outcome::DONE => {}
+        outcome::CANCELLED => {
+            let name = neue_core::edition::NAME;
+            host.app.note(format!("Allow installing updates for {name}, then press Download again"));
+        }
+        _ => host.app.note(format!("The update could not be installed: {text}")),
+    }
+}
+
+/// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.
+fn video_shared(host: &mut Host, shared: bool, name: &str, why: &str) {
+    say(ASK, &format!("video: {}", if shared { "to the share sheet" } else { why }));
+    if !shared {
+        host.app.note(format!("{name} could not be shared: {why}"));
+    }
+}
+
+/// Whether the launcher was asked for the shortcut, and what it said of it.
+fn pinned(host: &mut Host, asked: bool, text: &str) {
+    say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
+    if !text.is_empty() {
+        say(ASK, &format!("shortcut: {text}"));
+    }
+    host.pinned(asked);
+}
+
+/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys.
+fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, String)) {
+    if from == what::WORDS {
+        say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
+        match ended {
+            outcome::DONE => host.pasted(&text),
+            outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
+            _ => {}
+        }
+        return;
+    }
+    let copied = ended == outcome::DONE;
+    say(ASK, if copied { "copied" } else { "not copied" });
+    match copied {
+        true if name.is_empty() => {}
+        true => host.app.note(name),
+        false => host.app.note(format!("It could not be copied: {text}")),
     }
 }
 
@@ -385,9 +570,27 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::PICTURE => "a card's picture",
+        what::PASTE => "the clipboard's picture",
+        what::PHOTO => "a photo",
         what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
+        what::BACKUP => "backup",
+        what::GIVE => "give",
         what::WORDS => "clipboard",
+        what::TAKES => "a take's",
+        what::SHARE_VIDEO => "video",
+        what::INSTALL => "update",
+        what::TALK => "a presentation's file",
+        what::ART => "artwork",
+        what::FINDINGS => "findings",
+        what::GUIDE => "guide",
+        what::DAY => "day",
+        crate::voice::what::LISTEN => "listen",
+        crate::voice::what::STOP => "stop listening",
+        crate::voice::what::LET_GO => "let go of the microphone",
+        crate::voice::what::READ => "read aloud",
+        crate::voice::what::HUSH => "hush",
         _ => "an ask",
     }
 }
@@ -403,6 +606,23 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
     match platform::ask(app, what, first, second) {
         Ok(()) => say(ASK, &format!("{}: asked", source(what))),
         Err(why) => say(ASK, &format!("{}: not asked: {why}", source(what))),
+    }
+}
+
+/// `bytes` handed to the share sheet as a file called `name` (`deliverFile`), said in the log.
+fn give(app: &AndroidApp, name: &str, mime: &str, bytes: &[u8]) {
+    match platform::give(app, what::GIVE, (&file_names::safe(name), mime), bytes) {
+        Ok(()) => say(ASK, &format!("give: {name}, {} bytes", bytes.len())),
+        Err(why) => answered(what::GIVE, outcome::FAILED, name.to_string(), why),
+    }
+}
+
+/// What a document's name says it is, for the apps that may take it.
+fn kind(name: &str) -> &'static str {
+    match name.rsplit_once('.').map_or("", |(_, kind)| kind) {
+        "pdf" => "application/pdf",
+        "html" => "text/html",
+        _ => "application/zip",
     }
 }
 
@@ -426,7 +646,7 @@ pub fn export(app: &AndroidApp, host: &Host) {
 pub fn share(app: &AndroidApp, host: &Host, file: bool) {
     if file {
         let (name, text) = ydkx(host);
-        ask(app, what::SHARE_FILE, &name, &text);
+        ask(app, what::SHARE_FILE, &file_names::safe(&name), &text);
     } else {
         let name =
             if neue_core::kotlin::is_blank(&host.app.builder.name) { "Deck" } else { host.app.builder.name.as_str() };

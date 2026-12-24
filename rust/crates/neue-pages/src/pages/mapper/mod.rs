@@ -9,7 +9,7 @@ mod compare;
 mod dialogs;
 mod library;
 mod puzzles;
-mod ratios;
+pub(crate) mod ratios;
 mod starters;
 mod stress;
 mod training;
@@ -18,6 +18,7 @@ use neue_core::duel::effects::goldfish::words::count;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read::HEADS;
 use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
+use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::duel::mapper::mapper_view::{self, Moment, Order};
 use neue_core::duel::mapper::mapper_words;
 use neue_core::duel::mapper::starter_table::Row as StarterRow;
@@ -33,6 +34,7 @@ use crate::effects::{self, Effects, coverage};
 use crate::library::now;
 use crate::mapper::puzzles::Puzzles;
 use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
+use crate::mapper::series::Asked;
 use crate::mapper::{Mappers, Only, Show, Tab};
 use crate::pages::sheet::{GOES, OPENS, PLAIN, PRIMARY, tall};
 use crate::parts::{self, Writing, Wrote};
@@ -47,6 +49,12 @@ pub fn show_compare(app: &mut App, run: Option<&str>) {
         Some(run) => compare::show(app, None, true, Some(run.to_string())),
         None => compare::open(app, None, false),
     }
+}
+
+/// `compareChange(change)`: "Compare with…" opened on `change`, ready to run, once the page is on show.
+pub fn compare_change(app: &mut App, change: DeckChange) {
+    app.with(|m: &mut Mappers, _| (m.comparing, m.change) = (true, Some(change)));
+    app.go(PageId::Mapper, None);
 }
 
 /// "Search the ratios" as a scene opens it, with `swaps` of them searched here and now when there are any to.
@@ -171,8 +179,12 @@ fn moment(app: &App, m: &Mappers) -> Moment {
 /// `refusal(h)`: why a run cannot start now.
 fn refusal(app: &App, m: &Mappers) -> Option<String> {
     let reading = || Some("Reading the written effects".to_string());
-    let Some(effects) = app.held::<Effects>().filter(|e| e.loaded) else { return reading() };
-    m.refusal(&effects::goldfish_deck(app), &effects.kit(app), m.first)
+    let Some(effects) = app.held::<Effects>() else { return reading() };
+    if !effects.loaded {
+        let died = effects.problem.as_ref().map(|why| format!("The library could not be read: {why}"));
+        return died.or_else(reading);
+    }
+    m.refusal(&effects.today(app).deck, &effects.kit(app), m.first)
 }
 
 /// The deck's hands dealt and mapped, `runHands`.
@@ -212,7 +224,7 @@ fn to_side(m: &mut Mappers, first: bool) {
 
 fn chosen_row(m: &Mappers) -> Option<StarterRow> {
     let cards = m.starter.as_ref()?;
-    m.starter_rows().into_iter().find(|row| row.cards == *cards)
+    m.starter_rows().iter().find(|row| row.cards == *cards).cloned()
 }
 
 /// `showBoards(row)`: a starter's boards, only, in the library.
@@ -594,7 +606,7 @@ impl Sheet<'_> {
 
 /// What the engine can play of the open deck.
 fn coverage_of(app: &App) -> Option<DeckCoverage> {
-    app.held::<Effects>().map(|e| DeckCoverage::of(&effects::goldfish_deck(app), &e.kit(app)))
+    app.held::<Effects>().map(|e| e.today(app).coverage.clone())
 }
 
 impl Page for Mapper {
@@ -725,7 +737,12 @@ impl Page for Mapper {
             changed |= read(app) != was;
         }
         if app.with(|m: &mut Mappers, _| std::mem::take(&mut m.comparing)) {
-            compare::open(app, None, false);
+            let (matches, change) = app.with(|m: &mut Mappers, _| (m.matches.take(), m.change.take()));
+            match matches {
+                None => compare::open(app, change, false),
+                Some(Asked::Change(change)) => compare::open(app, Some(change), true),
+                Some(Asked::Deck(id)) => compare::against(app, id),
+            }
             changed = true;
         }
         if holder(app).is_some_and(|m| m.tab == Tab::Training) {

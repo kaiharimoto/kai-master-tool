@@ -4,28 +4,38 @@
 //! and a debug key; it reads nothing of the Kotlin APK's.
 //!
 //! - [`approvals`]: how the owner answered an approval's prompt, in words.
+//! - [`awake`]: what keeps the app alive out of sight.
 //! - [`buttons`]: a mouse's click, told twice, taken once, and its wheel.
 //! - [`keys`]: a hardware keyboard's keys by the shortcut table's names.
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`limits`]: how large a file may be that is handed to the app.
+//! - [`voice`]: what the phone's recogniser and voice are asked, and what they tell (R7.12).
+//! - [`spoken`]: what stands on Present's page called by its words, for the walk.
+//! - [`takes`]: the phone's camera, microphone and encoder, which a take is made with (R7.7d).
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
 //! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
+//! - [`work`]: Ai at work while the app is out of sight.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
-//! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
+//! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch`, `reader` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
 pub mod approvals;
+pub mod awake;
 pub mod buttons;
 pub mod keys;
 pub mod lean;
 pub mod limits;
 pub mod panics;
 pub mod remote;
+pub mod spoken;
+pub mod takes;
 pub mod text;
+pub mod voice;
 pub mod whose;
+pub mod work;
 
 #[cfg(target_os = "android")]
 mod asks;
@@ -42,6 +52,8 @@ mod handed;
 mod log;
 #[cfg(target_os = "android")]
 mod platform;
+#[cfg(target_os = "android")]
+mod reader;
 #[cfg(target_os = "android")]
 pub mod remote_keys;
 #[cfg(target_os = "android")]

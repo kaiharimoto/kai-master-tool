@@ -1,6 +1,8 @@
 //! The starter table (`MapperPage.kt`, `MapperCompare.kt`'s `StarterOddsLine`): every engine card and pair, what each reaches,
 //! how often it is opened, and what it is worth, with the exact chance of opening one over them.
 
+use std::rc::Rc;
+
 use neue_core::duel::effects::goldfish::words::{count, pct};
 use neue_core::duel::mapper::board_query::{self, BoardPreset, Ranked};
 use neue_core::duel::mapper::compare::paired;
@@ -16,7 +18,9 @@ use neue_kit::tokens::tokens;
 use super::board::Zoned;
 use super::{BEST, BOARDS, BODY, MEASURE, RUN_STARTERS, SIDE_BODY, STARTER, Sheet, ask_of};
 use crate::cursor;
-use crate::effects::{Effects, goldfish_deck};
+use crate::effects::Effects;
+use crate::mapper::{Starters, StartersOf};
+use crate::pages::rows::{List, hash, in_view};
 use crate::pages::sheet::{GOES, PLAIN, PRIMARY};
 use crate::parts;
 use crate::shell::Room;
@@ -55,6 +59,7 @@ impl Sheet<'_> {
             return parts::empty(self.kit, &format!("No starter table yet {side}."), line, Some(act));
         };
         let rows = m.starter_rows();
+        let read = self.starters_read(&rows);
         let library = &m.side().library;
         let mut said = format!("{} starters, {} engine moves", rows.len(), marked(table.moves));
         if table.stopped {
@@ -67,7 +72,7 @@ impl Sheet<'_> {
         let mut column = vec![
             self.padded(self.lines(&said, false, 2), margin, 10.0),
             self.gap(12.0),
-            self.odds_line(&rows, margin),
+            self.odds_line(&read, margin),
             self.gap(12.0),
         ];
         let chosen = m.starter.as_ref().and_then(|cards| rows.iter().find(|row| row.cards == *cards));
@@ -93,9 +98,29 @@ impl Sheet<'_> {
                 ]),
             );
         }
-        let print = goldfish_deck(self.app).fingerprint;
-        let list = rows.iter().map(|row| self.starter_row(row, &print)).collect();
-        let list = Node::column(0, Bias::START, list).with(Modifier::FillMaxWidth);
+        let print = self.app.held::<Effects>().map(|e| e.today(self.app).deck.fingerprint.clone()).unwrap_or_default();
+        // Only the rows its box can show, which is no taller than the page.
+        let one = |i: usize| self.starter_row(&rows[i], read.best[i].as_deref(), &print);
+        let id = |i: usize| {
+            let (row, read) = (&rows[i], &read.best[i]);
+            let on = m.starter.as_ref() == Some(&row.cards);
+            let said = (self.names(&row.cards), self.in_starters(row), read, self.without_words(row, &print));
+            Some(hash((
+                said,
+                on,
+                row.complete,
+                row.cards.len(),
+                row.ends.len(),
+                row.together.len(),
+                row.odds.to_bits(),
+            )))
+        };
+        let of = hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone));
+        let heights = m.rows.tall(&List { name: "starters:rows", of, width, gap: 0 }, rows.len(), id, one);
+        let from = self.app.scrolled(BODY).min(heights.iter().sum::<i32>() - room.height).max(0);
+        // Where the box stops is not known here, so what it could show at either is laid out.
+        let view = (from, self.app.scrolled(BODY).max(0) + room.height);
+        let list = Node::column(0, Bias::START, in_view(&heights, 0, view, one)).with(Modifier::FillMaxWidth);
         let reach = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY));
         column.push(list.outside(vec![Modifier::FillMaxWidth, reach]).named(BODY).weighted(1.0, true));
         let column = Node::column(0, Bias::START, column).with(Modifier::FillMaxHeight);
@@ -108,30 +133,57 @@ impl Sheet<'_> {
         Node::row(gutter, Bias::START, panes).with(Modifier::FillMaxSize)
     }
 
-    /// `StarterOddsLine`: the exact chance of opening a starter that reaches the ask, what the groups say otherwise, and
-    /// each card's worth without it.
-    fn odds_line(&self, rows: &[Row], margin: f32) -> Node {
-        let m = self.m;
-        let library = &m.side().library;
-        let ask = ask_of(1, m.query());
-        let read = ask.read();
-        let mut said = Vec::new();
-        if let Some(effects) = self.app.held::<Effects>() {
-            let kit = effects.kit(self.app);
-            let main: Vec<i32> = self.app.builder.deck.main.iter().map(|id| kit.canonical(id.0)).collect();
-            if let Some(odds) = starter_odds::of(rows, library, &main, &*read.passes) {
-                said.push(self.words(&format!(
-                    "Opening a mapped starter that reaches {}: {} going first, {} going second — counted exactly over \
-                     every hand. Singles and pairs only, so at least this.",
-                    read.name,
-                    pct(odds.first),
-                    pct(odds.second)
-                )));
-            }
+    /// What the tab says of its rows, read once for the files, the query, the written effects, the deck and its groups.
+    fn starters_read(&self, rows: &[Row]) -> Rc<Starters> {
+        let (m, b) = (self.m, &self.app.builder);
+        let effects = self.app.held::<Effects>();
+        let of: StartersOf = (
+            m.revision,
+            m.first,
+            m.query().clone(),
+            effects.map_or(0, |e| e.revision),
+            b.cards.cards().as_ptr().addr(),
+            b.deck.main.clone(),
+            b.groups.clone(),
+        );
+        if let Some((was, read)) = &*m.starters.borrow()
+            && *was == of
+        {
+            return read.clone();
         }
+        let library = &m.side().library;
+        let read = ask_of(1, m.query()).read();
+        let odds = effects.and_then(|effects| {
+            let kit = effects.kit(self.app);
+            let main: Vec<i32> = b.deck.main.iter().map(|id| kit.canonical(id.0)).collect();
+            let odds = starter_odds::of(rows, library, &main, &*read.passes)?;
+            Some(format!(
+                "Opening a mapped starter that reaches {}: {} going first, {} going second — counted exactly over \
+                 every hand. Singles and pairs only, so at least this.",
+                read.name,
+                pct(odds.first),
+                pct(odds.second)
+            ))
+        });
         let group = |code: i32| self.group_name(code);
         let audit = starter_odds::audit(rows, library, &*read.passes, &group, &|code| self.name(code));
-        said.extend(audit.iter().take(4).map(|words| self.words(words)));
+        let best = |row: &Row| {
+            let best = best(self, row);
+            best.first().map(|r| format!("Best: {}", mapper_words::traits(&r.entry.traits, None)))
+        };
+        let read = Rc::new(Starters { best: rows.iter().map(best).collect(), odds, audit });
+        *m.starters.borrow_mut() = Some((of, read.clone()));
+        read
+    }
+
+    /// `StarterOddsLine`: the exact chance of opening a starter that reaches the ask, what the groups say otherwise, and
+    /// each card's worth without it.
+    fn odds_line(&self, starters: &Starters, margin: f32) -> Node {
+        let m = self.m;
+        let ask = ask_of(1, m.query());
+        let read = ask.read();
+        let mut said: Vec<Node> = starters.odds.iter().map(|words| self.words(words)).collect();
+        said.extend(starters.audit.iter().take(4).map(|words| self.words(words)));
         let words = match m.without() {
             None => format!(
                 "Without it: each engine card's copies cut one at a time for a blank, the same hands dealt, and the \
@@ -164,14 +216,17 @@ impl Sheet<'_> {
         of.map(|r| paired::points(-r.worth())).unwrap_or_default()
     }
 
+    /// Whether a starter of one card is in a group the person calls their starters.
+    fn in_starters(&self, row: &Row) -> bool {
+        let [card] = row.cards[..] else { return false };
+        self.group_name(card).is_some_and(|name| kotlin::contains_ignore_case(&name, "starter"))
+    }
+
     /// `StarterRowView`.
-    fn starter_row(&self, row: &Row, print: &str) -> Node {
+    fn starter_row(&self, row: &Row, best: Option<&str>, print: &str) -> Node {
         let chosen = self.m.starter.as_ref() == Some(&row.cards);
         let without = self.without_words(row, print);
-        let named = match row.cards[..] {
-            [card] => self.group_name(card).is_some_and(|name| kotlin::contains_ignore_case(&name, "starter")),
-            _ => false,
-        };
+        let named = self.in_starters(row);
         let mut line = Vec::new();
         if !self.phone {
             line.push(cursor::focus_mark(self.kit, chosen));
@@ -180,10 +235,7 @@ impl Sheet<'_> {
         line.extend(row.cards.iter().map(|id| self.board_card(&Zoned::up(*id), art, false)));
         let words = format!("{}{}", self.names(&row.cards), if named { "  · in Starters" } else { "" });
         let mut said = vec![if chosen { self.medium(&words, Some(2)) } else { self.lines(&words, false, 2) }];
-        if let Some(best) = best(self, row).first() {
-            let words = format!("Best: {}", mapper_words::traits(&best.entry.traits, None));
-            said.push(self.lines(&words, true, 1));
-        }
+        said.extend(best.map(|best| self.lines(best, true, 1)));
         if self.phone {
             let mut words = format!("Opened {} · {} boards", pct(row.odds), row.ends.len());
             if !row.together.is_empty() {

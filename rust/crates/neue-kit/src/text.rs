@@ -10,6 +10,7 @@ use skia_safe::textlayout::{
 use skia_safe::{Color, Font, FontHinting, FontStyle, Paint, PaintStyle};
 
 use crate::fonts::Fonts;
+use crate::press::Press;
 use crate::tokens::TypeRole;
 
 /// How glyphs are rasterised: edging, hinting and whether glyphs sit at fractions of a pixel.
@@ -131,6 +132,33 @@ pub fn words_within(
     paragraph
 }
 
+/// How a run of words within others is set: what a reply's own emphasis asks for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // Each a way a run may be set, and any of them together.
+pub struct Look {
+    /// In the family's medium.
+    pub medium: bool,
+    /// Leant, by the renderer: the family has no italic.
+    pub italic: bool,
+    /// In the face code is set in.
+    pub code: bool,
+    /// Underlined.
+    pub underline: bool,
+    /// In a colour other than the words about it: ink, within quiet ones.
+    pub colour: Option<Color>,
+}
+
+/// A run of words within others: the bytes it holds, how it is set, and what a press on it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    /// The bytes of the text it holds.
+    pub of: std::ops::Range<usize>,
+    /// How it is set.
+    pub look: Look,
+    /// What a press on it does, for a link.
+    pub press: Option<Press>,
+}
+
 /// Words as the kit's text node holds them: what they say and how, laid out at whatever width a layout gives.
 #[derive(Clone)]
 pub struct Words {
@@ -159,6 +187,8 @@ pub struct Words {
     pub chosen: Option<((usize, usize), Color)>,
     /// Whether a line stands through them (`TextDecoration.LineThrough`).
     pub struck: bool,
+    /// The runs of them set another way or pressed, in order and none over another.
+    pub spans: Vec<Span>,
     /// Where they begin in what their field says, as a byte offset: more than nought where only a part of a long text is laid out.
     pub first: u32,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
@@ -181,6 +211,12 @@ impl Caret {
     /// A caret at `at` with nothing chosen.
     pub fn at(at: usize) -> Self {
         Caret { at, from: at }
+    }
+
+    /// The same in a text drawn in place of its own, `to` giving where a byte of the one stands in the other.
+    #[must_use]
+    pub fn over(self, to: impl Fn(usize) -> usize) -> Self {
+        Caret { at: to(self.at), from: to(self.from) }
     }
 
     /// What is chosen, its start first; none while nothing is.
@@ -246,9 +282,14 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
 /// Where the part of `words` that is chosen stands in `paragraph`, from its top left, and the colour behind it.
 pub fn chosen(words: &Words, paragraph: &Paragraph) -> Option<(Vec<[f32; 4]>, Color)> {
     let ((from, to), colour) = words.chosen.filter(|((from, to), _)| from < to)?;
-    let range = units_before(&words.text, from)..units_before(&words.text, to);
+    Some((boxes(&words.text, paragraph, (from, to)), colour))
+}
+
+/// The boxes, one a line, of the bytes `from..to` of `text` in `paragraph`, from its top left.
+pub(crate) fn boxes(text: &str, paragraph: &Paragraph, (from, to): (usize, usize)) -> Vec<[f32; 4]> {
+    let range = units_before(text, from)..units_before(text, to);
     let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
-    Some((boxes.iter().map(|b| [b.rect.left, b.rect.top, b.rect.width(), b.rect.height()]).collect(), colour))
+    boxes.iter().map(|b| [b.rect.left, b.rect.top, b.rect.width(), b.rect.height()]).collect()
 }
 
 /// How much taller than its role's line Compose draws the line of a one-line field with nothing in it: 21 pixels for 20, 43
@@ -297,6 +338,58 @@ impl Words {
         text
     }
 
+    /// A run's own style.
+    fn run(&self, look: Look) -> TextStyle {
+        let mut text = self.style();
+        if look.code {
+            text.set_font_families(&[crate::fonts::MONO]);
+        } else if look.medium {
+            text.set_font_families(&[crate::fonts::MEDIUM]);
+        }
+        let weight = if look.medium && !look.code { Weight::MEDIUM } else { Weight::from(self.role.weight) };
+        let slant = if look.italic { Slant::Italic } else { Slant::Upright };
+        text.set_font_style(FontStyle::new(weight, Width::NORMAL, slant));
+        if look.underline {
+            text.set_decoration_type(TextDecoration::UNDERLINE);
+            text.set_decoration_color(self.colour);
+        }
+        if let Some(colour) = look.colour {
+            text.set_color(colour);
+        }
+        text
+    }
+
+    /// The paragraph of words with runs in them; a run that is out of order or cuts a letter is passed over.
+    fn runs(&self, paragraph: &ParagraphStyle) -> Paragraph {
+        let mut paragraph = paragraph.clone();
+        paragraph.set_fake_missing_font_styles(true);
+        let mut builder = ParagraphBuilder::new(&paragraph, self.fonts.collection());
+        let mut at = 0;
+        for span in &self.spans {
+            let Some(words) = self.text.get(span.of.clone()).filter(|_| span.of.start >= at) else { continue };
+            builder.add_text(&self.text[at..span.of.start]);
+            builder.push_style(&self.run(span.look));
+            builder.add_text(words);
+            builder.pop();
+            at = span.of.end;
+        }
+        builder.add_text(&self.text[at..]);
+        builder.build()
+    }
+
+    /// Where each run that can be pressed stands in `paragraph`, a rectangle a line: left, top, right and bottom.
+    pub(crate) fn links(&self, paragraph: &Paragraph) -> Vec<(&Press, [f32; 4])> {
+        let mut out = Vec::new();
+        for (press, of) in self.spans.iter().filter_map(|span| Some((span.press.as_ref()?, &span.of))) {
+            let units = units_before(&self.text, of.start)..units_before(&self.text, of.end);
+            for line in paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight) {
+                let r = line.rect;
+                out.push((press, [r.left, r.top, r.right, r.bottom]));
+            }
+        }
+        out
+    }
+
     /// Their paragraph, built but not laid out.
     pub fn paragraph(&self) -> Paragraph {
         self.typed_to(self.text.len())
@@ -313,6 +406,9 @@ impl Words {
         if let Some(lines) = self.max_lines {
             paragraph_style.set_max_lines(lines);
             paragraph_style.set_ellipsis("\u{2026}");
+        }
+        if !self.spans.is_empty() {
+            return self.runs(&paragraph_style);
         }
         let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.collection());
         let span = self.composing.filter(|(start, end)| {
@@ -446,6 +542,7 @@ mod tests {
                 caret: Some((at, Color::BLACK)),
                 chosen: None,
                 field: true,
+                spans: Vec::new(),
             };
             let mut paragraph = words.paragraph();
             paragraph.layout(200.0);
@@ -482,6 +579,7 @@ mod tests {
             caret: None,
             chosen: None,
             field: false,
+            spans: Vec::new(),
         };
         // Skiko 0.144.6's own baselines (`alphabeticBaseline`), at 1, 2, 2.625 and 3 pixels a dp.
         for (role, theirs) in [
@@ -525,6 +623,7 @@ mod tests {
                 caret: None,
                 chosen: None,
                 field,
+                spans: Vec::new(),
             };
             let mut paragraph = words.paragraph();
             paragraph.layout(200.0);
@@ -563,6 +662,7 @@ mod tests {
         let role = &tokens().types.text;
         let set = |text: &str| {
             let words = Words {
+                spans: Vec::new(),
                 fonts: fonts.clone(),
                 role: role.clone(),
                 colour: Color::BLACK,

@@ -1,0 +1,52 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "What would you change?"
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "One thing."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "tool_result",
+      "id": "t-deck_propose",
+      "name": "deck_propose",
+      "content": "Proposed.\nProposal card: {\"id\": \"made-up-proposal\", \"title\": \"A second Heron for a Kettle\", \"ops\": [{\"op\": \"remove\", \"card\": \"Made-up Kettle\", \"count\": 2}, {\"op\": \"add\", \"card\": \"Made-up Heron\", \"count\": 1}, {\"op\": \"add\", \"card\": \"Made-up Compass\", \"count\": 1, \"section\": \"side\"}], \"why\": \"The second Kettle is dead beside the first.\", \"evidence\": [\"hand_odds\", \"goldfish\"], \"expect\": [{\"metric\": \"opens a starter\", \"before\": 78.0, \"after\": 83.5, \"low\": 1.5, \"high\": 9.0}], \"at\": 1797975000000}",
+      "summary": "deck_propose",
+      "isError": false
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

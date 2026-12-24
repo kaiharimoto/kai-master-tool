@@ -6,26 +6,11 @@ use std::collections::HashMap;
 use neue_core::layout::duel_frames::CardFrame;
 use neue_kit::tokens::tokens;
 
+use crate::motion::{ease, gone};
+
 /// How long a card lifts as it goes on the chain, and how far.
 const GLINT_MS: i64 = 900;
 const GLINT_LIFT: f32 = 0.08;
-
-/// `NuMotion.ease`, `CubicBezierEasing(0.2, 0, 0, 1)`: how far along something is, `x` of its time gone.
-pub(crate) fn ease(x: f32) -> f32 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    if x >= 1.0 {
-        return 1.0;
-    }
-    let curve = |a: f32, b: f32, t: f32| 3.0 * a * t * (1.0 - t) * (1.0 - t) + 3.0 * b * t * t * (1.0 - t) + t * t * t;
-    let (mut low, mut high) = (0.0f32, 1.0f32);
-    for _ in 0..24 {
-        let mid = f32::midpoint(low, high);
-        if curve(0.2, 0.0, mid) < x { low = mid } else { high = mid }
-    }
-    curve(0.0, 1.0, f32::midpoint(low, high))
-}
 
 /// One number on its way to another.
 #[derive(Debug, Clone, Copy)]
@@ -59,7 +44,7 @@ impl Track {
             return;
         }
         let since = *self.since.get_or_insert(time);
-        let gone = (time - since) as f32 / over as f32;
+        let gone = gone(time, since, over);
         self.at = if gone >= 1.0 { self.to } else { self.from + (self.to - self.from) * ease(gone) };
     }
 }
@@ -102,6 +87,8 @@ struct Glide {
 #[derive(Debug, Default)]
 pub(super) struct Glides {
     cards: HashMap<i32, Glide>,
+    /// What was on its way was put where it goes after it had been laid out: the table is laid out again.
+    pub jumped: bool,
 }
 
 impl Glides {
@@ -147,7 +134,7 @@ impl Glides {
                 Lift::Due => time,
                 Lift::Since(since) => since,
             };
-            let gone = (time - since) as f32 / GLINT_MS as f32;
+            let gone = gone(time, since, GLINT_MS);
             (g.lift, g.lifted) = if gone >= 1.0 {
                 (Lift::Down, 0.0)
             } else {
@@ -165,6 +152,7 @@ impl Glides {
 
     /// Every card where it is going: another duel, or the page come back to.
     pub fn forget(&mut self) {
+        self.jumped |= self.moving();
         self.cards = HashMap::new();
     }
 }

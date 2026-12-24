@@ -7,16 +7,19 @@
 #![allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
+use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
-use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal};
+use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
+use super::art::{self, Art};
+use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
@@ -80,6 +83,10 @@ pub(super) struct Items<'a> {
     pub changed: RefCell<Changed>,
     /// How many things changed here stay here, a newer version of each waiting on the shelf to be read.
     pub waiting: Cell<usize>,
+    /// What went and came of the guides' artwork.
+    pub art: Cell<Art>,
+    /// The library's mark, where what comes may be written down as agreed before the sync ends.
+    pub agrees: RefCell<Option<String>>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -96,6 +103,8 @@ impl<'a> Items<'a> {
             version: version.to_string(),
             changed: RefCell::default(),
             waiting: Cell::default(),
+            art: Cell::default(),
+            agrees: RefCell::default(),
             found: RefCell::default(),
             clock,
         })
@@ -249,7 +258,6 @@ impl<'a> Items<'a> {
                 None => put(Some(Came::Deck(id.to_string(), None))),
             };
             self.change("decks");
-            self.change(format!("deck:{id}"));
             return out;
         }
         if let Some(id) = path.strip_prefix(WEBS) {
@@ -368,6 +376,30 @@ impl SyncLocal for Items<'_> {
         self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
         self.change("guides");
         Ok(())
+    }
+
+    fn sync_guide_art(
+        &self,
+        store: &dyn SyncStore,
+        agreed: &HashOrdered<Version>,
+        known: Option<&HashSet<String>>,
+    ) -> Result<(), SyncError> {
+        let art =
+            art::carry(&self.root, store, agreed, known, |path| paths::guide_deck(path).and_then(|_| place(path)));
+        if art.received > 0 {
+            self.change("ai");
+            self.change("guides");
+        }
+        self.art.set(art);
+        Ok(())
+    }
+
+    fn took(&self, path: &str, version: &Version) {
+        // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
+        let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
+        if let Some(mark) = self.agrees.borrow().as_ref().filter(|_| whole) {
+            memory::took(&self.root, mark, path, version);
+        }
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

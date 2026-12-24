@@ -15,10 +15,33 @@ use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
+use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::seminars::Seminars;
+
+/// A seminar is being recorded.
+fn recording(app: &App) -> bool {
+    app.held::<Seminars>().is_some_and(Seminars::recording)
+}
+
+/// Whether a field of Ai's panel takes the key: never one that something over the page has.
+fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) -> bool {
+    ai_is_written_in(app) && hands::key(app, key, (ctrl, alt, shift))
+}
+
+/// Whether a field of Ai's panel has the keys, and nothing stands over it that has them first.
+fn ai_is_written_in(app: &App) -> bool {
+    !app.overlaid() && app.desk.viewing.is_none() && hands::field(app).is_some()
+}
 
 impl Shell {
+    /// What the page on show does while `chord` is held; none while something over it, or a field of Ai's panel, has the keys.
+    fn begins_hold(&self, app: &App, chord: &KeyChord<'_>) -> Option<DeskAction> {
+        let elsewhere = self.context(app).overlay_open || app.overlaid() || ai_is_written_in(app);
+        self.shown().holds(app, chord).filter(|_| !elsewhere)
+    }
+
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
     pub(super) fn key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = input else {
@@ -35,10 +58,22 @@ impl Shell {
         if self.holding.iter().any(|(held, _)| held == key) {
             return Outcome::taken();
         }
-        if let Some(action) =
-            self.shown().holds(app, &chord).filter(|_| !self.context(app).overlay_open && !app.overlaid())
-        {
+        if let Some(action) = self.begins_hold(app, &chord) {
             return self.hold(app, drawn, key, action);
+        }
+        // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
+        // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
+        if ["enter", "space"].contains(&key)
+            && !(ctrl || shift || alt)
+            && app.palette.is_none()
+            && self.led()
+            && let Some(outcome) = self.press_focus(app, drawn, matches!(input, Input::Again(..)))
+        {
+            return outcome;
+        }
+        // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
+        if ai_takes(app, (key, ctrl, shift, alt)) {
+            return Outcome::done();
         }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
@@ -51,21 +86,33 @@ impl Shell {
             if !self.echo.admit(row.action, time) {
                 return Outcome::taken();
             }
-            return self.run(app, drawn, row.action);
+            return self.run_at(app, drawn, row.action, time);
         }
         let mut held = (key, ctrl, shift, alt);
         if let Some(outcome) = self.edit_key(app, drawn, &mut held) {
             return outcome;
         }
+        if held != (key, ctrl, shift, alt) && ai_takes(app, held) {
+            return Outcome::done();
+        }
         let (key, ctrl, shift, alt) = held;
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
-        let input = if matches!(input, Input::Key(..)) {
-            Input::Key(key, ctrl, shift, alt)
-        } else {
-            Input::Again(key, ctrl, shift, alt)
+        let input = match input {
+            Input::Key(..) => Input::Key(key, ctrl, shift, alt),
+            _ => Input::Again(key, ctrl, shift, alt),
         };
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
+        }
+        if key == "tab" && !ctrl && !alt {
+            // A page that walks its own fields by Tab does so first.
+            if !app.overlaid() {
+                let outcome = self.shown_mut().input(app, drawn, input, time);
+                if outcome.handled {
+                    return outcome;
+                }
+            }
+            return self.step_focus(app, drawn, shift);
         }
         let kept = app.dialogs.last().filter(|_| app.menu.is_none()).and_then(|dialog| dialog.keeps());
         if kept.is_some() {
@@ -73,7 +120,7 @@ impl Shell {
             let row = desk_shortcuts::resolve_shortcut(&chord, &under).filter(|row| Some(row.action) == kept);
             if let Some(row) = row {
                 let runs = !matches!(input, Input::Again(..)) && self.echo.admit(row.action, time);
-                return if runs { self.run(app, drawn, row.action) } else { Outcome::taken() };
+                return if runs { self.run_at(app, drawn, row.action, time) } else { Outcome::taken() };
             }
         }
         let paste = ctrl && !alt && key == "v";
@@ -100,7 +147,9 @@ impl Shell {
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.covered() {
+        // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,
+        // and comes again as the words it types.
+        if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)
@@ -142,15 +191,15 @@ impl Shell {
         if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
             return Outcome::default();
         }
-        self.run(app, drawn, action)
+        self.run_at(app, drawn, action, time)
     }
 
-    /// What is on screen, as the shortcut table reads it (`deskContext`). Ai has no keys until it is brought over (R7.8).
+    /// What is on screen, as the shortcut table reads it (`deskContext`).
     fn context(&self, app: &App) -> DeskContext {
         let mut context = DeskContext {
             text_input_focused: self.field(app).is_some(),
             on_builder: self.on == PageId::Builder,
-            ai: false,
+            ai: hands::enabled(app),
             ..DeskContext::default()
         };
         self.shown().scope(app, &mut context);
@@ -202,6 +251,9 @@ impl Shell {
         if let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.typed(app, words))) {
             return if took { Outcome::done() } else { Outcome::default() };
         }
+        if hands::typed(app, words) {
+            return Outcome::done();
+        }
         self.shown_mut().input(app, drawn, Input::Typed(words), time)
     }
 
@@ -218,6 +270,9 @@ impl Shell {
         if let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.said(app, words))) {
             return if took { Outcome::done() } else { Outcome::default() };
         }
+        if hands::field(app).is_some() {
+            return if hands::said(app, words) { Outcome::done() } else { Outcome::default() };
+        }
         self.shown_mut().input(app, drawn, Input::Query(words), time)
     }
 
@@ -231,21 +286,41 @@ impl Shell {
         }
     }
 
+    /// One of the desk's actions done at `time`: zen's clock is asked for it.
+    pub(super) fn run_at(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if action == DeskAction::Zen {
+            self.zen_now(app, time);
+            return Outcome::done();
+        }
+        self.run(app, drawn, action)
+    }
+
     /// One of the desk's actions done (`run(action)`), however it was asked for.
     pub fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        // `TableKeys`: a friend's page has the duel's keys and no others.
+        // A new duel and a turn solved are the app's own, and its dialogs with them.
+        let own = matches!(action, DeskAction::DuelNew | DeskAction::DuelSolve);
+        let duels = action.name().starts_with("DUEL_") && !own;
+        let theirs = duels || matches!(action, DeskAction::Dismiss | DeskAction::Undo | DeskAction::Redo);
+        if app.guest && !theirs {
+            return Outcome::default();
+        }
+        if crate::GUESTS_ALONE && action != DeskAction::Dismiss {
+            return self.asked(app, drawn, action);
+        }
         if let Some(page) = turned_by(action) {
             self.go(app, page, None);
             return Outcome::done();
         }
         match action {
-            DeskAction::Palette => {
+            DeskAction::Palette if !crate::GUESTS_ALONE => {
                 app.scrolls.remove(palette::LIST);
                 app.palette = match app.palette {
                     Some(_) => None,
                     None => Some(Palette::new(commands::commands(app, &self.pages, self.on, ""))),
                 };
             }
-            DeskAction::Help => {
+            DeskAction::Help if !crate::GUESTS_ALONE => {
                 // Open already (`helpOpen = true`), it stays the one it is.
                 let title = Help.title(app);
                 if !app.dialogs.iter().any(|dialog| dialog.title(app) == title) {
@@ -256,7 +331,11 @@ impl Shell {
             // Chessy goes back to the chat box first.
             DeskAction::Dismiss if stage::back(app) => {}
             DeskAction::Dismiss => {
-                let mut flags = BackFlags { top: app.covered(), immersive: app.immersive(), ..BackFlags::default() };
+                let mut flags = BackFlags {
+                    top: app.covered() || hands::goes_back(app),
+                    immersive: app.immersive(),
+                    ..BackFlags::default()
+                };
                 self.shown().unwinds(app, &mut flags);
                 if let Some(what) = back_chain::esc(&flags) {
                     self.unwind(app, what);
@@ -267,6 +346,13 @@ impl Shell {
             DeskAction::ZoomReset => app.update_settings(|s| s.scale = 1.0),
             DeskAction::ToggleTheme => app.toggle_theme(),
             DeskAction::Immersive => self.immerse(app),
+            DeskAction::AiPanel => hands::toggle(app),
+            // What is recording is stopped and marked from here; else the dialog that begins one.
+            DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
+            DeskAction::SeminarRecord if !crate::GUESTS_ALONE => crate::ai::seminar::start::open(app),
+            DeskAction::SeminarMark if recording(app) => app.with(|s: &mut Seminars, app| s.mark(app)),
+            // There is no moment to mark while none is recorded.
+            DeskAction::SeminarMark => {}
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()
@@ -275,6 +361,13 @@ impl Shell {
     /// An action that is a page's: the one on show is asked first, then the others in the index's order.
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         let shown = self.at(self.on);
+        // A step on the duel's page and Present's is of what stands there: with nothing of theirs to step, the deck's is not
+        // taken in its place (`NeueKeys.run`).
+        let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
+        if steps && matches!(self.on, PageId::Duel | PageId::Present) {
+            let outcome = self.pages[shown].run(app, drawn, action);
+            return if outcome.handled { outcome } else { Outcome::done() };
+        }
         let others = (0..self.pages.len()).filter(|at| *at != shown);
         for at in std::iter::once(shown).chain(others) {
             let outcome = self.pages[at].run(app, drawn, action);
@@ -307,7 +400,7 @@ impl Shell {
     /// What Back puts away next, if anything.
     fn next_back(&self, app: &App) -> Option<Unwind> {
         let mut flags = BackFlags {
-            top: app.covered(),
+            top: app.covered() || hands::goes_back(app),
             immersive: app.immersive(),
             off_builder: self.on != PageId::Builder,
             ..BackFlags::default()
@@ -320,9 +413,15 @@ impl Shell {
         match what {
             Unwind::Immersive => self.immerse(app),
             Unwind::Top => {
-                app.dismiss_top();
+                if !app.dismiss_top() {
+                    self.shown_mut().unwind(app, Unwind::Top);
+                }
             }
-            Unwind::ToBuilder => self.go(app, PageId::Builder, None),
+            Unwind::ToBuilder => {
+                if !self.shown_mut().leaves(app) {
+                    self.go(app, PageId::Builder, None);
+                }
+            }
             what => self.shown_mut().unwind(app, what),
         }
     }

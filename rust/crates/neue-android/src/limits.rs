@@ -7,14 +7,20 @@ use neue_host::system::Opens;
 /// are twice as large, and as Rust's. The largest a desk opens is more than a phone's Java has.
 const DECK: u64 = 16 * 1024 * 1024;
 
-/// The most a file may hold that is a picture, or else a deck.
-pub fn most(picture: bool) -> u64 {
-    if picture { Opens::Picture.most() } else { DECK.min(Opens::Deck.most()) }
+/// The most a file opened for `kind` may hold.
+pub fn most(kind: &Opens) -> u64 {
+    if *kind == Opens::Deck { DECK.min(kind.most()) } else { kind.most() }
 }
 
-/// What is said of one that holds more.
-pub fn refused(picture: bool) -> String {
-    let (what, most) = (if picture { "picture" } else { "file" }, most(picture) / (1024 * 1024));
+/// `NeueActivity.NO_MEMORY`: Java's word for a file under its limit that the device has no memory for.
+pub const NO_MEMORY: &str = "no memory";
+
+/// What is said of one that holds more, or, by Java's word `why`, that the device cannot hold.
+pub fn refused(kind: &Opens, why: &str) -> String {
+    if why == NO_MEMORY {
+        return "That file is too large for this device to open.".into();
+    }
+    let (what, most) = (if *kind == Opens::Picture { "picture" } else { "file" }, most(kind) / (1024 * 1024));
     format!("That {what} is too large to open: {most} MB at most.")
 }
 
@@ -24,8 +30,12 @@ mod tests {
 
     #[test]
     fn a_kind_of_file_has_a_limit_and_says_it() {
-        assert_eq!((most(false), most(true)), (16_777_216, 67_108_864));
-        assert_eq!(refused(false), "That file is too large to open: 16 MB at most.");
-        assert_eq!(refused(true), "That picture is too large to open: 64 MB at most.");
+        assert_eq!((most(&Opens::Deck), most(&Opens::Picture)), (16_777_216, 67_108_864));
+        assert_eq!(refused(&Opens::Deck, ""), "That file is too large to open: 16 MB at most.");
+        assert_eq!(refused(&Opens::Picture, ""), "That picture is too large to open: 64 MB at most.");
+        assert_eq!(refused(&Opens::Picture, NO_MEMORY), "That file is too large for this device to open.");
+        assert_eq!(refused(&Opens::Art, ""), "That file is too large to open: 128 MB at most.");
+        let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+        assert!(java.contains(&format!("static final String NO_MEMORY = \"{NO_MEMORY}\";")));
     }
 }

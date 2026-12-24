@@ -1,0 +1,17 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "files": {
+  "ai/guides/<deck>.md": "# How it plays\n\n- Goals: Win by the third turn with [[Made-up Lantern]] and [[Made-up Heron]] together\n- Game plan: Open on the lantern, keep one card back\n- Lines: [[Made-up Lantern]], then [[Made-up Kettle]], ends on two monsters\n- Lines: With [[Made-up Compass]] in hand, start from it instead\n- Card roles: [[Made-up Lantern]] starts it; [[Made-up Orchard]] carries it on\n- Weak points: One answer to the lantern ends the turn\n- Open questions: Is a third [[Made-up Ledger]] worth it?\n- Something it learned with no label\n",
+  "ai/reports/<deck>.json": "[{\"deckId\": \"<deck>\", \"deckName\": \"deck\", \"at\": 1766000000000, \"mode\": \"tune\", \"summary\": \"A session.\", \"understanding\": 40, \"playing\": 30, \"mirror\": 45, \"why\": \"The first lines only.\"}, {\"deckId\": \"<deck>\", \"deckName\": \"deck\", \"at\": 1766100000000, \"mode\": \"tune\", \"summary\": \"A session.\", \"understanding\": 55, \"playing\": 30, \"mirror\": 50, \"why\": \"Two lines were tried on paper.\"}, {\"deckId\": \"<deck>\", \"deckName\": \"deck\", \"at\": 1766200000000, \"mode\": \"tune\", \"summary\": \"A session.\", \"understanding\": 70, \"playing\": 52, \"mirror\": 48, \"why\": \"It holds the main line; the side deck is thin.\"}]",
+  "ai/USER.md": "# About you\n\n- Goals: Win a local in spring\n- Goals: Learn to go second\n- Preferences: Short answers, and the reason after\n- How you play: Slowly, and out loud\n- Something else worth knowing\n",
+  "ai/MEMORY.md": "# Notes\n\n- Asks before long work\n- Likes tables\n",
+  "ai/skills/tune-siding/SKILL.md": "---\nname: tune-siding\ndescription: Tunes a side deck\n---\nLook at the field first.\n"
+ },
+ "open": "profile"
+}

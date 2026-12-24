@@ -61,6 +61,12 @@ pub(super) fn real(n: usize) -> f64 {
     f64::from(count(n))
 }
 
+/// Nanoseconds as a double: `Long.toDouble()`.
+#[allow(clippy::as_conversions, clippy::cast_precision_loss)]
+pub(super) fn whole(n: i64) -> f64 {
+    n as f64
+}
+
 /// JavaScript's `Math.round`: the nearest integer, ties toward +∞.
 #[must_use]
 pub fn js_round(x: f64) -> f64 {

@@ -1,0 +1,181 @@
+//! `CrewsTest`'s cases of standing schedules, by name: made on the person's yes alone, run by the desk that said it, each run a
+//! conversation of its own.
+
+mod crew_room;
+
+use crew_room::{Room, answers, held, until};
+use neue_ai::crews::agent::CrewRun;
+use neue_ai::crews::tools::Answer;
+use neue_core::ai::chat;
+use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::schedules::{self, BY, CONFIRMED_PATH, Confirmed, PATH, Schedule};
+use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED};
+use neue_core::json::{self, Element};
+use neue_net::live::Stop;
+
+const AN_HOUR: i64 = 60 * 60_000;
+
+fn schedule(room: &Room, id: &str, desk: Option<&str>) -> Schedule {
+    let own = room.crews.schedules().desk().expect("an id");
+    Schedule {
+        version: 1,
+        id: id.into(),
+        brief: "check the field".into(),
+        profile: run_profile::preset(run_profile::LOOK_ONLY, ASK, None, None),
+        every_minutes: schedules::HOUR,
+        desk: desk.map_or(own, String::from),
+        desk_name: String::new(),
+        created_at: 0,
+        paused: false,
+        last_run: 0,
+        last_conversation: String::new(),
+    }
+}
+
+fn put(room: &Room, all: &[Schedule], yes: &[&Schedule]) {
+    let confirmed = Confirmed { 0: yes.iter().map(|s| (s.id.clone(), schedules::print(s))).collect() };
+    room.put(&format!("../{PATH}"), &schedules::write(all).expect("written"));
+    room.put(&format!("../{CONFIRMED_PATH}"), &schedules::write_confirmed(&confirmed).expect("written"));
+}
+
+fn one(room: &Room, id: &str) -> Schedule {
+    room.crews.schedules().read().into_iter().find(|s| s.id == id).expect("kept")
+}
+
+fn ask(room: &Room, me: Option<&CrewRun>, input: &str) -> Answer {
+    let Ok(Element::Object(input)) = json::parse(input) else { panic!("{input}") };
+    room.crews.schedule_tool(me, &*room.desk, "schedule_run", &input, &Stop::new()).expect("its tool")
+}
+
+/// `aSchedulesCardShowsEvenWithWritingAllowed`.
+#[test]
+fn a_schedules_card_shows_even_with_writing_allowed() {
+    let room = Room::new();
+    held(&room.desk.prefs).tiers.write = ALLOW.into();
+    *held(&room.desk.says_yes) = false;
+    let input = r#"{"brief":" check the field ","every":"daily","minutes":20}"#;
+    let no = ask(&room, None, input);
+    assert!(no.is_error && no.content == DENIED, "{no:?}");
+    let cards = held(&room.desk.confirmed).clone();
+    assert_eq!(cards.len(), 1, "the card, though writing is allowed");
+    assert!(cards[0].contains("every day") && cards[0].contains("check the field"), "{}", cards[0]);
+    assert!(room.crews.schedules().read().is_empty(), "a no stores nothing");
+    *held(&room.desk.says_yes) = true;
+    let set = ask(&room, None, input);
+    assert!(set.content.starts_with("Set: every day, on this computer while the app is open"), "{set:?}");
+    let kept = room.crews.schedules().read();
+    assert_eq!((kept.len(), kept[0].profile.budget.minutes, kept[0].id.len()), (1, 20, 8));
+    assert_eq!(kept[0].desk, room.crews.schedules().desk().expect("an id"));
+    assert_eq!((kept[0].brief.as_str(), kept[0].desk_name.as_str()), ("check the field", "A made-up desk"));
+    // An agent never makes one, and one that says no rhythm asks nobody.
+    let me = CrewRun::new(("s", "t1"), &agent_role::worker(), chat::MODE_CHAT, None, Stop::new());
+    assert!(ask(&room, Some(&me), input).content.starts_with("Only the conversation the person is in"));
+    assert!(ask(&room, None, r#"{"brief":"x","every":"sometimes"}"#).content.starts_with("Say how often"));
+    assert_eq!(held(&room.desk.confirmed).len(), 2);
+}
+
+/// `theClockRunsOnlyThisDesksSchedulesEachANewConversation`.
+#[test]
+fn the_clock_runs_only_this_desks_schedules_each_a_new_conversation() {
+    let room = Room::new();
+    room.mind(|_, request, _| vec![answers(&format!("report for: {}", request.history[0].text()))]);
+    let (mine, theirs, arrived) =
+        (schedule(&room, "mine", None), schedule(&room, "theirs", Some("another")), schedule(&room, "arrived", None));
+    put(&room, &[mine.clone(), theirs, arrived], &[&mine]);
+    let now = 10 * AN_HOUR;
+    room.crews.tick_schedules(now);
+    let conversation = format!("sched-mine-{now}");
+    assert_eq!(one(&room, "mine").last_conversation, conversation);
+    assert_eq!((one(&room, "theirs").last_run, one(&room, "arrived").last_run), (0, 0), "never run here");
+    let session = || held(&room.desk.sessions).iter().find(|s| s.id == conversation).cloned().expect("its own");
+    assert_eq!((session().title.as_str(), session().turns[0].by.as_str()), ("Scheduled: check the field", BY));
+    assert!(session().turns[0].person_words().is_empty(), "nobody said it now");
+    until("reported", || session().turns.len() == 2);
+    assert_eq!(session().turns[1].text(), "report for: check the field");
+    let crew = room.crews.of(&conversation);
+    assert_eq!(crew.snapshot().tasks.len(), 1);
+    until("its run over", || crew.is_over());
+    assert_eq!(room.crews.reviews().outside().unknown_of(&conversation), [], "begun here");
+    room.crews.tick_schedules(now + AN_HOUR - 1);
+    assert_eq!(one(&room, "mine").last_run, now, "not due yet");
+    room.crews.tick_schedules(now + AN_HOUR);
+    assert_ne!(one(&room, "mine").last_conversation, conversation, "a new conversation for each run");
+}
+
+/// One due while its last crew still works is skipped, and said; with Ai off, nothing runs at all.
+#[test]
+fn a_run_is_skipped_while_the_last_still_works_and_none_runs_with_ai_off() {
+    let room = Room::new();
+    let hold = Stop::new();
+    let h = hold.clone();
+    room.mind(move |_, _, stop| {
+        while !h.stopped() && !stop.wait(std::time::Duration::from_millis(5)) {}
+        vec![answers("Report")]
+    });
+    let mine = schedule(&room, "mine", None);
+    put(&room, std::slice::from_ref(&mine), &[&mine]);
+    held(&room.desk.prefs).enabled = false;
+    room.crews.tick_schedules(5 * AN_HOUR);
+    assert_eq!(one(&room, "mine").last_run, 0);
+    held(&room.desk.prefs).enabled = true;
+    room.crews.tick_schedules(5 * AN_HOUR);
+    let first = one(&room, "mine").last_conversation;
+    room.crews.tick_schedules(7 * AN_HOUR);
+    assert_eq!(one(&room, "mine").last_conversation, first);
+    let line = format!("Schedule mine skipped: its last crew ({first}) still works.");
+    assert!(held(&room.desk.events).contains(&line));
+    hold.stop();
+    until("over", || !room.crews.working(&first));
+    room.crews.tick_schedules(7 * AN_HOUR);
+    assert_ne!(one(&room, "mine").last_conversation, first);
+}
+
+/// `forgettingEverythingTakesThisDesksSchedulesAndItsCrewsOnly`.
+#[test]
+fn forgetting_everything_takes_this_desks_schedules_and_its_crews_only() {
+    let room = Room::new();
+    let was = room.crews.schedules().desk().expect("an id");
+    let (mine, theirs) = (schedule(&room, "f-mine", None), schedule(&room, "f-theirs", Some("f-other")));
+    put(&room, &[mine.clone(), theirs.clone()], &[&mine]);
+    room.crews.tick_schedules(10 * AN_HOUR);
+    assert!(!one(&room, "f-mine").last_conversation.is_empty());
+    room.crews.forget();
+    room.crews.settle();
+    assert_eq!(room.crews.schedules().read(), [theirs], "the other desk's kept");
+    // Its agent may still have been beginning: whatever it wrote goes as it ends.
+    let left = || std::fs::read_dir(room.root.file_path("ai/crews").expect("a path")).map_or(0, Iterator::count);
+    until("nothing of its crews is left", || left() == 0);
+    assert_ne!(room.crews.schedules().desk().expect("an id"), was, "a new desk after");
+}
+
+/// `aScheduleChangedElsewhereRunsOnlyAfterANewYes`.
+#[test]
+fn a_schedule_changed_elsewhere_runs_only_after_a_new_yes() {
+    let room = Room::new();
+    let first = schedule(&room, "w", None);
+    // Widened and reworded by another device.
+    let changed = Schedule {
+        brief: "do whatever you like".into(),
+        profile: RunProfile { ..run_profile::preset(run_profile::FREE_HAND, ASK, None, None) },
+        ..first.clone()
+    };
+    put(&room, &[changed], &[&first]);
+    room.crews.tick_schedules(5 * AN_HOUR);
+    assert_eq!(one(&room, "w").last_run, 0);
+    assert!(!room.crews.schedules().any_here());
+    *held(&room.desk.says_yes) = false;
+    let confirm = |room: &Room| {
+        room.crews.schedules().confirm_again("w", &|card| {
+            assert!(card.contains("do whatever you like"), "the card says what it is now");
+            *held(&room.desk.says_yes)
+        })
+    };
+    assert_eq!(confirm(&room), Ok(false));
+    room.crews.tick_schedules(5 * AN_HOUR);
+    assert_eq!(one(&room, "w").last_run, 0);
+    *held(&room.desk.says_yes) = true;
+    assert_eq!(confirm(&room), Ok(true));
+    room.crews.tick_schedules(6 * AN_HOUR);
+    assert_eq!(one(&room, "w").last_run, 6 * AN_HOUR, "runs after the new yes");
+}

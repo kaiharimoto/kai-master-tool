@@ -57,7 +57,7 @@ pub(super) fn summary(app: &App) -> String {
     }
 }
 
-/// `EffectsApp`: the window's body, `width` pixels wide.
+/// `EffectsApp`: the window's body, `width` pixels wide, its long lists as far as they are in view.
 fn body(kit: &Kit, app: &App, writing: Option<&Writing>, width: i32) -> Node {
     let Some(sheet) = Sheet::of(kit, app, writing) else { return Node::space() };
     let e = sheet.m;
@@ -80,7 +80,7 @@ fn body(kit: &Kit, app: &App, writing: Option<&Writing>, width: i32) -> Node {
                 // Two lines between the deck and the library, where a rule stood.
                 parts.push(sheet.gap(tokens().grid.line as f32));
             }
-            parts.push(sheet.library_section());
+            parts.push(sheet.library_section(width - 2 * kit.px(INSIDE)));
         }
     }
     let pad = kit.px(INSIDE);
@@ -248,9 +248,10 @@ pub(super) fn owns(name: &str) -> bool {
 }
 
 impl Program {
-    /// The window's body, `width` pixels wide.
-    pub fn body(&self, kit: &Kit, app: &App, width: i32) -> Node {
-        body(kit, app, self.writing.as_ref(), width)
+    /// The window's body, `size` pixels.
+    pub fn body(&self, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
+        let make = || body(kit, app, self.writing.as_ref(), size.0);
+        app.held::<Effects>().map_or_else(make, |e| e.rows.page(size, make))
     }
 
     /// Its window opened: nothing is being written in it, and only what comes from now on is brought into sight.

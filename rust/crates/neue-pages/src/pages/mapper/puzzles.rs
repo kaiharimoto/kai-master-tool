@@ -380,6 +380,10 @@ impl Dialog for SavePuzzle {
         self.wrote(&Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut crate::shell::Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }

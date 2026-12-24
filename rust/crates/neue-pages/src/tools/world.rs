@@ -1,11 +1,12 @@
 //! Ai's hands in its World (`AiWorld.kt`, and `AiWorldApps.kt`'s `world_open` and `world_read`): the same holder the person's
 //! clicks change, so what it writes is typed into the editor they watch, what it runs prints into their terminal, and what it
-//! shows is a page of their Browser. The apps it makes there (`world_app`) come with the window they run in (R7.6c).
+//! shows is a page of their Browser. The apps it makes there are [`super::world_app`]'s.
 
 use std::fmt::Write as _;
 use std::task::Poll;
 
 use neue_core::ai::tool_spec;
+use neue_core::duel::effects::fx_library::MOUNT;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::world::apps::app_manifest::AppManifest;
@@ -17,22 +18,23 @@ use neue_core::world::desk::world_address::{self, WorldAddress};
 use neue_core::world::instruments;
 use neue_core::world::world::{AI, BoardKind, EventKind, SCOPE_DECK, SCOPE_WEB, World};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::safe;
+use neue_core::world::world_codec::{LANG_PY, safe};
 use neue_core::world::world_limits::{READ_PAGE, WorldPage};
 use neue_script::python;
 
 use super::learn::away;
-use super::{Answer, Desk, Group, Reply};
+use super::{Answer, Desk, Group, Reply, Within, world_app};
+use crate::effects::Effects;
 use crate::shell::{App, PageId};
 use crate::work::LetGo;
-use crate::world::{Worlds, Written, on_worlds};
+use crate::world::{LineKind, Worlds, Written, on_worlds};
 
 /// The World's tools.
 pub(super) struct WorldTools;
 
-const NO_WORLD: &str = "No world is open: world_new makes one.";
+pub(super) const NO_WORLD: &str = "No world is open: world_new makes one.";
 /// What a run or a write comes to when the world it was in was shut first.
-const SHUT: &str = "The world was closed before that ended.";
+pub(super) const SHUT: &str = "The world was closed before that ended.";
 
 /// What Ai is told when the person's own words in the editor could not be saved, so nothing took their place.
 const NOT_KEPT: &str = "The person is writing in the Editor and what they typed could not be saved, so nothing was put in its place. \
@@ -40,23 +42,106 @@ const NOT_KEPT: &str = "The person is writing in the Editor and what they typed 
 
 type Said = Result<Answer, String>;
 
+/// `AiWorld.CHANGES`: the tools that put something into the open world.
+pub(super) const CHANGES: [&str; 5] = ["world_write", "world_run", "world_tool", "world_show", "world_app"];
+
+/// `AiWorld.READS`: the tools that tell of a world: its files, what its runs printed, its apps.
+const READS: [&str; 6] = ["world_state", "world_new", "world_read", "world_run", "world_app", "world_open"];
+
+const NOT_SHARED: &str = "Not done: this task read from outside the app, and every world shares that folder. Write in your report what should go there and why, for the person to do.";
+
+/// What a call that is about to run in a world means for it, whoever answers the tool: one of a task that read outside marks the
+/// world, before it is changed and whatever comes of the change, and is refused what every world shares, which can be marked for
+/// none of them and waits for nobody's Keep.
+pub(super) fn before(app: &mut App, name: &str, i: &Object, within: Within) -> Option<String> {
+    if !within.read_outside || !CHANGES.contains(&name) {
+        return None;
+    }
+    let path = tool_spec::string(i, "path").filter(|_| within.in_crew && name == "world_write");
+    on_worlds(app, |w, _| {
+        if path.is_some_and(|p| w.shared(p)) {
+            return Some(NOT_SHARED.to_string());
+        }
+        let open = w.open.as_ref()?.id.clone();
+        // One that cannot be marked is not changed: whoever reads it next would take a page's words for the app's.
+        w.mark_outside(&open).err()
+    })
+}
+
+/// A world made by a task that read outside, marked: its title may be a page's words.
+pub(super) fn made(app: &mut App, i: &Object) {
+    if tool_spec::string(i, "world_id").is_none() {
+        on_worlds(app, |w, _| {
+            if let Some(open) = w.open.as_ref().map(|w| w.id.clone()) {
+                // The next change of it is refused where this could not be written.
+                let _ = w.mark_outside(&open);
+            }
+        });
+    }
+}
+
+/// `readsOutside`: whether `name` called with `i` reads of a world that may hold words from outside: the one it names, else the
+/// one open.
+pub(super) fn reads_outside(app: &mut App, name: &str, i: &Object) -> bool {
+    if !READS.contains(&name) {
+        return false;
+    }
+    let id = tool_spec::string(i, "world_id");
+    on_worlds(app, |w, _| {
+        // With none open, the state is every world's title, and one's may be such a task's words.
+        if name == "world_state" && id.is_none() && w.open.is_none() {
+            return w.list.iter().any(|of| w.marked_outside(&of.id));
+        }
+        let of = match id {
+            Some(id) => w.list.iter().find(|of| of.id == id),
+            // A new world holds nothing yet.
+            None => w.open.as_ref().filter(|_| name != "world_new"),
+        };
+        of.is_some_and(|of| w.holds_outside(&of.id))
+    })
+}
+
 impl Group for WorldTools {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
+        let kept = desk.caller.within.kept_lists;
         let app = &mut *desk.app;
+        // What a script reads of the app is read before the call goes on: it asks for no lists where nothing may be reached.
+        if matches!(name, "world_run" | "world_tool" | "run_instrument") {
+            on_worlds(app, |w, _| w.kept_lists = kept);
+            let reply = ran(app, name, i);
+            on_worlds(app, |w, _| w.kept_lists = false);
+            return Some(reply);
+        }
         let string = |key: &str| tool_spec::string(i, key);
         let int = |key: &str| tool_spec::int(i, key);
         Some(match name {
             "world_state" => told(state(app, string("world_id"))),
             "world_new" => told(make(app, string("title"), string("scope"), string("world_id"))),
+            // A card's script is judged by the library, so it is read first.
+            "world_write" if tool_spec::string(i, "path").is_some_and(in_library) => {
+                let i = i.clone();
+                super::effects::read(app, move |app| Ok(write(app, &i)))
+            }
             "world_write" => write(app, i),
             "world_read" => told(read(app, string("path").unwrap_or_default(), int("from").unwrap_or(0).max(0))),
             "world_open" => landed(open(app, string("address").unwrap_or_default())),
-            "world_run" => run(app, string("path"), string("code"), string("lang"), int("seconds").unwrap_or(30)),
-            "world_tool" => tool(app, string("name").unwrap_or_default(), i.get("args")),
             "world_show" => landed(show(app, i)),
-            "run_instrument" => instrument(app, string("name"), i.get("args")),
+            "world_app" => world_app::answer(app, i),
             _ => return None,
         })
+    }
+}
+
+/// What runs a script or one of the app's own studies.
+fn ran(app: &mut App, name: &str, i: &Object) -> Reply {
+    let string = |key: &str| tool_spec::string(i, key);
+    match name {
+        "world_run" => {
+            let seconds = tool_spec::int(i, "seconds").unwrap_or(30);
+            run(app, string("path"), string("code"), string("lang"), seconds)
+        }
+        "world_tool" => tool(app, string("name").unwrap_or_default(), i.get("args")),
+        _ => instrument(app, string("name"), i.get("args")),
     }
 }
 
@@ -66,7 +151,7 @@ fn told(said: Said) -> Reply {
 }
 
 /// Whether the window Ai goes to is still on its way there.
-fn coming(app: &mut App) -> bool {
+pub(super) fn coming(app: &mut App) -> bool {
     on_worlds(app, |w, _| !w.desk.arrived() && w.desk.on_its_way())
 }
 
@@ -98,7 +183,7 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
 
 /// `Worlds.describe(w)`: a world as Ai reads it: its files, its boards, its last runs and what is on its desktop; with none, the
 /// worlds there are.
-fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
+fn describe(w: &mut Worlds, app: &App, of: Option<&World>) -> String {
     let Some(of) = of else {
         if w.list.is_empty() {
             return "No worlds yet: world_new makes one.".into();
@@ -120,8 +205,8 @@ fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
         let note = if kotlin::is_blank(&b.note) { String::new() } else { format!(" \u{2014} {}", b.note) };
         let _ = writeln!(out, "- {} | {} | {}{note}", b.id, b.kind, b.title);
     }
-    // The activity is the open world's, whichever is asked about.
-    let runs: Vec<_> = w.activity.iter().filter(|e| e.kind == EventKind::Run).collect();
+    // The activity is the open world's: another is told without it, as it is without its files.
+    let runs: Vec<_> = w.activity.iter().filter(|e| here && e.kind == EventKind::Run).collect();
     if !runs.is_empty() {
         out += "Last runs:\n";
     }
@@ -136,7 +221,7 @@ fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
         let _ = writeln!(out, "- {}: {}", e.text, came.unwrap_or_default());
     }
     if here {
-        out += &describe_desk(w);
+        out += &w.describe_desk();
     }
     let python = if !python::POSSIBLE {
         "not on this device"
@@ -146,44 +231,6 @@ fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
         "off (the person allows it in Settings)"
     };
     out + "Python: " + python
-}
-
-/// `describeDesk()`: the apps made here, the Browser's tabs and the windows open. Which of the apps runs, and what one threw,
-/// come with them (R7.6c).
-fn describe_desk(w: &Worlds) -> String {
-    let (desk, apps) = (&w.desk.desk, &w.desk.apps);
-    let mut out = "\n".to_string();
-    out += if apps.is_empty() {
-        "Apps: none yet. world_app make builds one when the person will use it again.\n"
-    } else {
-        "Apps (world://apps/<slug> opens one):\n"
-    };
-    for m in apps {
-        let about =
-            if kotlin::is_blank(&m.description) { String::new() } else { format!(" \u{2014} {}", m.description) };
-        let _ = writeln!(out, "- {} | {} | {} | v{}{about}", m.slug, m.title(), m.kind, m.version);
-    }
-    let tabs = &desk.tabs;
-    if !tabs.tabs.is_empty() {
-        out += "Browser tabs:\n";
-    }
-    for t in &tabs.tabs {
-        let board = match t.parsed() {
-            WorldAddress::Board(id) => w.open.as_ref().and_then(|w| Some(w.board(&id)?.title.clone())),
-            _ => None,
-        };
-        let board = board.map(|title| format!(" \u{201c}{title}\u{201d}")).unwrap_or_default();
-        let selected = if tabs.selected.as_ref() == Some(&t.id) { " (selected)" } else { "" };
-        let kept = if t.kept { " (kept)" } else { "" };
-        let _ = writeln!(out, "- {}{board}{selected}{kept}", t.address);
-    }
-    let made = apps.iter().map(|m| AppRef::Made(m.slug.clone()));
-    let open: Vec<String> = BuiltInApp::ENTRIES.into_iter().map(BuiltInApp::app).chain(made).map(|a| a.key()).collect();
-    let open: Vec<String> = open.into_iter().filter(|key| desk.is_open(key)).collect();
-    if !open.is_empty() {
-        let _ = writeln!(out, "Windows open: {}", open.join(", "));
-    }
-    out
 }
 
 /// `take(n)`: as many UTF-16 units.
@@ -286,23 +333,45 @@ fn write(app: &mut App, i: &Object) -> Reply {
     });
     match begun {
         Ok(Written::Typing) => {}
-        Ok(Written::Done(said)) => return wrote(Ok(said)).into(),
+        Ok(Written::Done(said)) => return compiled(app, path, wrote(Ok(said))),
         Err(why) => return Answer::fail(why).into(),
     }
+    let path = path.to_string();
     Reply::Waits(Box::new(move |app| {
         if coming(app) {
             return Poll::Pending;
         }
-        on_worlds(app, |w, app| {
+        let done = on_worlds(app, |w, app| {
             // Typed out for whoever watches; with the World not on show, it is written at once.
             if app.page() != PageId::World {
                 w.skip(app);
             }
             match w.typed.take() {
-                Some(said) => Poll::Ready(wrote(said).into()),
+                Some(said) => Poll::Ready(wrote(said)),
                 None if w.is_typing() => Poll::Pending,
-                None => Poll::Ready(Answer::fail(SHUT).into()),
+                None => Poll::Ready(Answer::fail(SHUT)),
             }
+        });
+        done.map(|said| compiled(app, &path, said))
+    }))
+}
+
+/// Whether a world's `path` is the library of effects'.
+fn in_library(path: &str) -> bool {
+    safe(path).is_some_and(|p| p.starts_with(MOUNT))
+}
+
+/// What was said of a file written, with what its card's effect compiled to when it is one of the library's.
+fn compiled(app: &mut App, path: &str, said: Answer) -> Reply {
+    let path = safe(path).filter(|_| in_library(path) && !said.is_error);
+    let Some(ticket) = path.and_then(|p| app.with(|e: &mut Effects, _| e.written(&p))) else { return said.into() };
+    let mut said = Some(said);
+    Reply::Waits(Box::new(move |app| {
+        let Some(came) = app.with(|e: &mut Effects, _| e.outcome(ticket)) else { return Poll::Pending };
+        on_worlds(app, |w, _| w.line(LineKind::Note, came.words.clone()));
+        said.take().map_or(Poll::Pending, |said| {
+            let words = format!("{}\n{}", said.content, came.words);
+            Poll::Ready(Answer { content: words.clone(), summary: words, ..said }.into())
         })
     }))
 }
@@ -312,21 +381,23 @@ fn edited(w: &mut Worlds, path: &str, edits: &[&Object]) -> Result<String, Strin
     if edits.is_empty() {
         return Err("Give text (the whole file) or edits.".into());
     }
-    let there = w.read(path);
-    let mut text = there.ok_or_else(|| format!("There is no {path} to edit; write it whole with text."))?;
+    let text = w.read(path).ok_or_else(|| format!("There is no {path} to edit; write it whole with text."))?;
+    changed(text, edits, path, &format!(" in {path}"))
+}
+
+/// `text` with each of `edits` made in turn; what is wrong with one says where it was looked for.
+pub(super) fn changed(mut text: String, edits: &[&Object], within: &str, twice: &str) -> Result<String, String> {
     for (n, e) in (1..).zip(edits) {
         let find = tool_spec::string(e, "find").unwrap_or_default();
         let replace = tool_spec::string(e, "replace").unwrap_or_default();
         let named = units(find, 80);
         let Some(at) = text.find(find).filter(|_| !find.is_empty()) else {
-            return Err(format!("Edit {n}: \u{201c}{named}\u{201d} is not in {path}."));
+            return Err(format!("Edit {n}: \u{201c}{named}\u{201d} is not in {within}."));
         };
         // Looked for from its second letter on, so one that overlaps itself is there twice.
         let next = at + find.chars().next().map_or(1, char::len_utf8);
         if text[next..].contains(find) {
-            return Err(format!(
-                "Edit {n}: \u{201c}{named}\u{201d} appears more than once in {path}; give more of it."
-            ));
+            return Err(format!("Edit {n}: \u{201c}{named}\u{201d} appears more than once{twice}; give more of it."));
         }
         text.replace_range(at..at + find.len(), replace);
     }
@@ -367,7 +438,7 @@ fn run(app: &mut App, path: Option<&str>, code: Option<&str>, lang: Option<&str>
         Err(why) => Answer::fail(why).into(),
         Ok(run) => waits(run, move |o| {
             let summary = format!("{} {what}", if o.record.ok { "Ran" } else { "Failed" });
-            Answer { is_error: !o.record.ok, ..Answer::ok(o.words(WORDS), summary) }
+            Answer { is_error: !o.record.ok, outside: o.record.lang == LANG_PY, ..Answer::ok(o.words(WORDS), summary) }
         }),
     }
 }

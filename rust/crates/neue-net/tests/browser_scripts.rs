@@ -58,11 +58,6 @@ fn every_script_is_kotlins_to_the_letter() {
         if name == "FIND_VIDEO" {
             find = body;
         } else {
-            if name == "centre" {
-                held.push(file(name));
-                rest = after;
-                continue;
-            }
             let here = root().join("src/browser/scripts").join(format!("{}.js", file(name)));
             let ours = fs::read_to_string(&here).unwrap_or_else(|why| panic!("{}: {why}", here.display()));
             assert_eq!(ours, body, "{name} is not what Kotlin runs");
@@ -74,8 +69,6 @@ fn every_script_is_kotlins_to_the_letter() {
         .expect("the scripts")
         .map(|f| f.expect("a file").file_name().to_string_lossy().trim_end_matches(".js").to_string())
         .collect();
-    // Where to press is asked of `press.js`, which says besides what the press would reach.
-    held.retain(|name| name != "centre");
     files.sort();
     held.sort();
     assert_eq!(files, held, "a script of ours that Kotlin has not, or one of its left out");

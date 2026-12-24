@@ -132,7 +132,7 @@ impl Desk {
     }
 
     fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
         self.settle();
     }
 
@@ -233,6 +233,10 @@ fn a_narrow_reader_can_find_a_passage_and_save_an_open_question() {
         assert!(desk.says("Check the exact edition before publishing"));
         desk.click("reviews:filter:6");
         desk.click("reviews:find");
+        desk.hands.chooses("the Review Center's search");
+        for _ in 0..2 {
+            desk.hands.dispatch(Input::Key("backspace", false, false, false));
+        }
         desk.typed("I keepsake");
         assert!(desk.says("No passages in this view."));
         for _ in 0.."sake".len() {

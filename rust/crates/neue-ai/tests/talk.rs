@@ -961,3 +961,56 @@ fn a_link_among_the_pictures_leads_nowhere_else() {
     let sent: Vec<_> = room.asked()[0].history[0].images().into_iter().map(|i| i.data.is_some()).collect();
     assert_eq!(sent, [false, true]);
 }
+
+/// `startFresh`: the whole of it summed up for a new conversation, and itself left as it was.
+#[test]
+fn a_fresh_start_is_told_the_whole_of_it_in_short() {
+    let mut room = Room::new();
+    let mut session = long(4, 400);
+    (session.summary, session.summarized) = ("What came before.".to_string(), 3);
+    let fresh = |room: &Room, session: &AiSession, rounds| {
+        let told = to_the_end(room.begin_with(session, rounds, two(), Work::Fresh));
+        assert_eq!(over(&told), (None, false));
+        let summed = told.iter().find_map(|t| if let Told::Summed(s) = t { Some(s.clone()) } else { None });
+        (told, summed.expect("told"))
+    };
+    let (told, summed) = fresh(&room, &session, vec![answer(" All of it. ")]);
+    assert_eq!(summed.as_deref(), Some("All of it."));
+    let ask = room.asked()[0].history[0].text();
+    assert!(ask.contains("Summary so far: What came before.") && ask.contains("Question 3"), "{ask}");
+    assert!(!ask.contains("First, the Main Deck"), "what the summary stands for is not told twice");
+    let spent = last(&told);
+    assert_eq!((spent.turns == session.turns, spent.summarized, spent.usage.input), (true, 3, 10));
+    let (_, none) = fresh(&room, &session, vec![answer(" ")]);
+    assert_eq!(none, None);
+    assert_eq!(fresh(&room, &AiSession::new("made-up-empty"), vec![answer("x")]).1, None);
+    room.own_loop = true;
+    assert_eq!(fresh(&room, &session, vec![answer("x")]).1, None);
+    assert_eq!(room.asked().len(), 2, "a command-line app's own history is its own");
+}
+
+/// `putImage`: one picture is one file, and is sent as it was shown.
+#[test]
+fn a_picture_shown_twice_is_one_file() {
+    let room = Room::new();
+    let talks = room.talker.talks();
+    let one = talks.put_picture("made-up/talk", b"abc", "image/png", (3, 4)).expect("kept");
+    assert_eq!(
+        one.file,
+        format!(
+            "images/{}/a9993e364706816aba3e25717850c26c9cd0d89d.png",
+            neue_core::ai::memory::ai_memory::safe_id("made-up/talk")
+        )
+    );
+    assert_eq!((one.mime.as_str(), one.width, one.height, &one.data), ("image/png", 3, 4, &None));
+    assert_eq!(talks.put_picture("made-up/talk", b"abc", "image/png", (3, 4)).expect("kept"), one);
+    let kinds = ["image/webp", "image/gif", "image/jpeg", "image/heic"].map(|mime| {
+        let kept = talks.put_picture("made-up/talk", b"abcd", mime, (1, 1)).expect("kept").file;
+        kept.rsplit_once('.').expect("a kind").1.to_string()
+    });
+    assert_eq!(kinds, ["webp", "gif", "jpg", "jpg"]);
+    assert_eq!(room.root.files("ai/images").expect("read").len(), 4);
+    let mut turn = ChatTurn::user("Look", None, 1, Vec::new());
+    turn.parts.push(Part::Image(one));
+    assert_eq!(talks.hydrated(vec![turn])[0].images()[0].data.as_deref(), Some("YWJj"));
+}

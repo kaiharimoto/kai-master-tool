@@ -14,7 +14,7 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt",
         &[
             "private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }",
-            "write(path, json.encodeToString(AiSession.serializer(), session))",
+            "write(path, json.encodeToString(AiSession.serializer(), session), whole = true)",
             r#"read("sessions/${AiMemory.safeId(id)}.json")?.let { runCatching { json.decodeFromString(AiSession.serializer(), it) }.getOrNull() }"#,
         ],
     ),

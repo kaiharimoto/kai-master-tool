@@ -1,0 +1,1059 @@
+{
+ "data": [
+  {
+   "atk": 0,
+   "attribute": "LIGHT",
+   "card_images": [
+    {
+     "id": 900000001,
+     "image_url": "art/900000001.png",
+     "image_url_small": "art/900000001.png"
+    }
+   ],
+   "def": 0,
+   "desc": "A made-up card for the builder's scene, number 1. It does nothing.",
+   "frameType": "effect",
+   "id": 900000001,
+   "level": 1,
+   "name": "Made-up Lantern",
+   "race": "Spellcaster",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 300,
+   "attribute": "DARK",
+   "card_images": [
+    {
+     "id": 900000002,
+     "image_url": "art/900000002.png",
+     "image_url_small": "art/900000002.png"
+    }
+   ],
+   "def": 700,
+   "desc": "A made-up card for the builder's scene, number 2. It does nothing.",
+   "frameType": "effect",
+   "id": 900000002,
+   "level": 2,
+   "name": "Made-up Heron",
+   "race": "Warrior",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 600,
+   "attribute": "WATER",
+   "card_images": [
+    {
+     "id": 900000003,
+     "image_url": "art/900000003.png",
+     "image_url_small": "art/900000003.png"
+    }
+   ],
+   "def": 1400,
+   "desc": "A made-up card for the builder's scene, number 3. It does nothing.",
+   "frameType": "effect",
+   "id": 900000003,
+   "level": 3,
+   "name": "Made-up Kettle",
+   "race": "Dragon",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 900,
+   "attribute": "FIRE",
+   "card_images": [
+    {
+     "id": 900000004,
+     "image_url": "art/900000004.png",
+     "image_url_small": "art/900000004.png"
+    }
+   ],
+   "def": 2100,
+   "desc": "A made-up card for the builder's scene, number 4. It does nothing.",
+   "frameType": "effect",
+   "id": 900000004,
+   "level": 4,
+   "name": "Made-up Compass",
+   "race": "Machine",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 1200,
+   "attribute": "EARTH",
+   "card_images": [
+    {
+     "id": 900000005,
+     "image_url": "art/900000005.png",
+     "image_url_small": "art/900000005.png"
+    }
+   ],
+   "def": 2800,
+   "desc": "A made-up card for the builder's scene, number 5. It does nothing.",
+   "frameType": "effect",
+   "id": 900000005,
+   "level": 5,
+   "name": "Made-up Orchard",
+   "race": "Fiend",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 1500,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000006,
+     "image_url": "art/900000006.png",
+     "image_url_small": "art/900000006.png"
+    }
+   ],
+   "def": 500,
+   "desc": "A made-up card for the builder's scene, number 6. It does nothing.",
+   "frameType": "effect",
+   "id": 900000006,
+   "level": 6,
+   "name": "Made-up Ledger",
+   "race": "Fairy",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 1800,
+   "attribute": "LIGHT",
+   "card_images": [
+    {
+     "id": 900000007,
+     "image_url": "art/900000007.png",
+     "image_url_small": "art/900000007.png"
+    }
+   ],
+   "def": 1200,
+   "desc": "A made-up card for the builder's scene, number 7. It does nothing.",
+   "frameType": "effect",
+   "id": 900000007,
+   "level": 7,
+   "name": "Made-up Thimble",
+   "race": "Beast",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 2100,
+   "attribute": "DARK",
+   "card_images": [
+    {
+     "id": 900000008,
+     "image_url": "art/900000008.png",
+     "image_url_small": "art/900000008.png"
+    }
+   ],
+   "def": 1900,
+   "desc": "A made-up card for the builder's scene, number 8. It does nothing.",
+   "frameType": "effect",
+   "id": 900000008,
+   "level": 8,
+   "name": "Made-up Anchor",
+   "race": "Aqua",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 2400,
+   "attribute": "WATER",
+   "card_images": [
+    {
+     "id": 900000009,
+     "image_url": "art/900000009.png",
+     "image_url_small": "art/900000009.png"
+    }
+   ],
+   "def": 2600,
+   "desc": "A made-up card for the builder's scene, number 9. It does nothing.",
+   "frameType": "effect",
+   "id": 900000009,
+   "level": 9,
+   "name": "Made-up Bellows",
+   "race": "Spellcaster",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 2700,
+   "attribute": "FIRE",
+   "card_images": [
+    {
+     "id": 900000010,
+     "image_url": "art/900000010.png",
+     "image_url_small": "art/900000010.png"
+    }
+   ],
+   "def": 300,
+   "desc": "A made-up card for the builder's scene, number 10. It does nothing.",
+   "frameType": "effect",
+   "id": 900000010,
+   "level": 10,
+   "name": "Made-up Cartwheel",
+   "race": "Warrior",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 3000,
+   "attribute": "EARTH",
+   "card_images": [
+    {
+     "id": 900000011,
+     "image_url": "art/900000011.png",
+     "image_url_small": "art/900000011.png"
+    }
+   ],
+   "def": 1000,
+   "desc": "A made-up card for the builder's scene, number 11. It does nothing.",
+   "frameType": "effect",
+   "id": 900000011,
+   "level": 11,
+   "name": "Made-up Dovetail",
+   "race": "Dragon",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 200,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000012,
+     "image_url": "art/900000012.png",
+     "image_url_small": "art/900000012.png"
+    }
+   ],
+   "def": 1700,
+   "desc": "A made-up card for the builder's scene, number 12. It does nothing.",
+   "frameType": "effect",
+   "id": 900000012,
+   "level": 12,
+   "name": "Made-up Easel",
+   "race": "Machine",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 500,
+   "attribute": "LIGHT",
+   "card_images": [
+    {
+     "id": 900000013,
+     "image_url": "art/900000013.png",
+     "image_url_small": "art/900000013.png"
+    }
+   ],
+   "def": 2400,
+   "desc": "A made-up card for the builder's scene, number 13. It does nothing.",
+   "frameType": "effect",
+   "id": 900000013,
+   "level": 1,
+   "name": "Made-up Ferry",
+   "race": "Fiend",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 800,
+   "attribute": "DARK",
+   "card_images": [
+    {
+     "id": 900000014,
+     "image_url": "art/900000014.png",
+     "image_url_small": "art/900000014.png"
+    }
+   ],
+   "def": 100,
+   "desc": "A made-up card for the builder's scene, number 14. It does nothing.",
+   "frameType": "effect",
+   "id": 900000014,
+   "level": 2,
+   "name": "Made-up Gazebo",
+   "race": "Fairy",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 1100,
+   "attribute": "WATER",
+   "card_images": [
+    {
+     "id": 900000015,
+     "image_url": "art/900000015.png",
+     "image_url_small": "art/900000015.png"
+    }
+   ],
+   "def": 800,
+   "desc": "A made-up card for the builder's scene, number 15. It does nothing.",
+   "frameType": "effect",
+   "id": 900000015,
+   "level": 3,
+   "name": "Made-up Hinge",
+   "race": "Beast",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 1400,
+   "attribute": "FIRE",
+   "card_images": [
+    {
+     "id": 900000016,
+     "image_url": "art/900000016.png",
+     "image_url_small": "art/900000016.png"
+    }
+   ],
+   "def": 1500,
+   "desc": "A made-up card for the builder's scene, number 16. It does nothing.",
+   "frameType": "effect",
+   "id": 900000016,
+   "level": 4,
+   "name": "Made-up Inkwell",
+   "race": "Aqua",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 1700,
+   "attribute": "EARTH",
+   "card_images": [
+    {
+     "id": 900000017,
+     "image_url": "art/900000017.png",
+     "image_url_small": "art/900000017.png"
+    }
+   ],
+   "def": 2200,
+   "desc": "A made-up card for the builder's scene, number 17. It does nothing.",
+   "frameType": "normal",
+   "id": 900000017,
+   "level": 5,
+   "name": "Made-up Jetty",
+   "race": "Spellcaster",
+   "type": "Normal Monster"
+  },
+  {
+   "atk": 2000,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000018,
+     "image_url": "art/900000018.png",
+     "image_url_small": "art/900000018.png"
+    }
+   ],
+   "def": 2900,
+   "desc": "A made-up card for the builder's scene, number 18. It does nothing.",
+   "frameType": "normal",
+   "id": 900000018,
+   "level": 6,
+   "name": "Made-up Kiln",
+   "race": "Warrior",
+   "type": "Normal Monster"
+  },
+  {
+   "atk": 2300,
+   "attribute": "LIGHT",
+   "card_images": [
+    {
+     "id": 900000019,
+     "image_url": "art/900000019.png",
+     "image_url_small": "art/900000019.png"
+    }
+   ],
+   "def": 600,
+   "desc": "A made-up card for the builder's scene, number 19. It does nothing.",
+   "frameType": "normal",
+   "id": 900000019,
+   "level": 7,
+   "name": "Made-up Lattice",
+   "race": "Dragon",
+   "type": "Normal Monster"
+  },
+  {
+   "atk": 2600,
+   "attribute": "DARK",
+   "card_images": [
+    {
+     "id": 900000020,
+     "image_url": "art/900000020.png",
+     "image_url_small": "art/900000020.png"
+    }
+   ],
+   "def": 1300,
+   "desc": "A made-up card for the builder's scene, number 20. It does nothing.",
+   "frameType": "ritual",
+   "id": 900000020,
+   "level": 8,
+   "name": "Made-up Mortar",
+   "race": "Machine",
+   "type": "Ritual Effect Monster"
+  },
+  {
+   "atk": 2900,
+   "attribute": "WATER",
+   "card_images": [
+    {
+     "id": 900000021,
+     "image_url": "art/900000021.png",
+     "image_url_small": "art/900000021.png"
+    }
+   ],
+   "def": 2000,
+   "desc": "A made-up card for the builder's scene, number 21. It does nothing.",
+   "frameType": "ritual",
+   "id": 900000021,
+   "level": 9,
+   "name": "Made-up Nutmeg",
+   "race": "Fiend",
+   "type": "Ritual Effect Monster"
+  },
+  {
+   "atk": 100,
+   "attribute": "FIRE",
+   "card_images": [
+    {
+     "id": 900000022,
+     "image_url": "art/900000022.png",
+     "image_url_small": "art/900000022.png"
+    }
+   ],
+   "def": 2700,
+   "desc": "A made-up card for the builder's scene, number 22. It does nothing.",
+   "frameType": "ritual",
+   "id": 900000022,
+   "level": 10,
+   "name": "Made-up Oarlock",
+   "race": "Fairy",
+   "type": "Ritual Effect Monster"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000023,
+     "image_url": "art/900000023.png",
+     "image_url_small": "art/900000023.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 23. It does nothing.",
+   "frameType": "spell",
+   "id": 900000023,
+   "name": "Made-up Pergola",
+   "race": "Quick-Play",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000024,
+     "image_url": "art/900000024.png",
+     "image_url_small": "art/900000024.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 24. It does nothing.",
+   "frameType": "spell",
+   "id": 900000024,
+   "name": "Made-up Quill",
+   "race": "Continuous",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000025,
+     "image_url": "art/900000025.png",
+     "image_url_small": "art/900000025.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 25. It does nothing.",
+   "frameType": "spell",
+   "id": 900000025,
+   "name": "Made-up Rafter",
+   "race": "Normal",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000026,
+     "image_url": "art/900000026.png",
+     "image_url_small": "art/900000026.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 26. It does nothing.",
+   "frameType": "spell",
+   "id": 900000026,
+   "name": "Made-up Sextant",
+   "race": "Quick-Play",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000027,
+     "image_url": "art/900000027.png",
+     "image_url_small": "art/900000027.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 27. It does nothing.",
+   "frameType": "spell",
+   "id": 900000027,
+   "name": "Made-up Trellis",
+   "race": "Continuous",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000028,
+     "image_url": "art/900000028.png",
+     "image_url_small": "art/900000028.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 28. It does nothing.",
+   "frameType": "spell",
+   "id": 900000028,
+   "name": "Made-up Umbrella",
+   "race": "Normal",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000029,
+     "image_url": "art/900000029.png",
+     "image_url_small": "art/900000029.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 29. It does nothing.",
+   "frameType": "spell",
+   "id": 900000029,
+   "name": "Made-up Valve",
+   "race": "Quick-Play",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000030,
+     "image_url": "art/900000030.png",
+     "image_url_small": "art/900000030.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 30. It does nothing.",
+   "frameType": "spell",
+   "id": 900000030,
+   "name": "Made-up Windmill",
+   "race": "Continuous",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000031,
+     "image_url": "art/900000031.png",
+     "image_url_small": "art/900000031.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 31. It does nothing.",
+   "frameType": "spell",
+   "id": 900000031,
+   "name": "Made-up Yarrow",
+   "race": "Normal",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000032,
+     "image_url": "art/900000032.png",
+     "image_url_small": "art/900000032.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 32. It does nothing.",
+   "frameType": "spell",
+   "id": 900000032,
+   "name": "Made-up Zither",
+   "race": "Quick-Play",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000033,
+     "image_url": "art/900000033.png",
+     "image_url_small": "art/900000033.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 33. It does nothing.",
+   "frameType": "trap",
+   "id": 900000033,
+   "name": "Made-up Abacus",
+   "race": "Continuous",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000034,
+     "image_url": "art/900000034.png",
+     "image_url_small": "art/900000034.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 34. It does nothing.",
+   "frameType": "trap",
+   "id": 900000034,
+   "name": "Made-up Bobbin",
+   "race": "Normal",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000035,
+     "image_url": "art/900000035.png",
+     "image_url_small": "art/900000035.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 35. It does nothing.",
+   "frameType": "trap",
+   "id": 900000035,
+   "name": "Made-up Chisel",
+   "race": "Quick-Play",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000036,
+     "image_url": "art/900000036.png",
+     "image_url_small": "art/900000036.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 36. It does nothing.",
+   "frameType": "trap",
+   "id": 900000036,
+   "name": "Made-up Dowel",
+   "race": "Continuous",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000037,
+     "image_url": "art/900000037.png",
+     "image_url_small": "art/900000037.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 37. It does nothing.",
+   "frameType": "trap",
+   "id": 900000037,
+   "name": "Made-up Ember",
+   "race": "Normal",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000038,
+     "image_url": "art/900000038.png",
+     "image_url_small": "art/900000038.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 38. It does nothing.",
+   "frameType": "trap",
+   "id": 900000038,
+   "name": "Made-up Flint",
+   "race": "Quick-Play",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000039,
+     "image_url": "art/900000039.png",
+     "image_url_small": "art/900000039.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 39. It does nothing.",
+   "frameType": "trap",
+   "id": 900000039,
+   "name": "Made-up Gimlet",
+   "race": "Continuous",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000040,
+     "image_url": "art/900000040.png",
+     "image_url_small": "art/900000040.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 40. It does nothing.",
+   "frameType": "trap",
+   "id": 900000040,
+   "name": "Made-up Hatchet",
+   "race": "Normal",
+   "type": "Trap Card"
+  },
+  {
+   "atk": 2700,
+   "attribute": "EARTH",
+   "card_images": [
+    {
+     "id": 900000041,
+     "image_url": "art/900000041.png",
+     "image_url_small": "art/900000041.png"
+    }
+   ],
+   "def": 1000,
+   "desc": "A made-up card for the builder's scene, number 41. It does nothing.",
+   "frameType": "fusion",
+   "id": 900000041,
+   "level": 5,
+   "name": "Made-up Ivory",
+   "race": "Spellcaster",
+   "type": "Fusion Monster"
+  },
+  {
+   "atk": 3000,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000042,
+     "image_url": "art/900000042.png",
+     "image_url_small": "art/900000042.png"
+    }
+   ],
+   "def": 1700,
+   "desc": "A made-up card for the builder's scene, number 42. It does nothing.",
+   "frameType": "fusion",
+   "id": 900000042,
+   "level": 6,
+   "name": "Made-up Juniper",
+   "race": "Warrior",
+   "type": "Fusion Monster"
+  },
+  {
+   "atk": 200,
+   "attribute": "LIGHT",
+   "card_images": [
+    {
+     "id": 900000043,
+     "image_url": "art/900000043.png",
+     "image_url_small": "art/900000043.png"
+    }
+   ],
+   "def": 2400,
+   "desc": "A made-up card for the builder's scene, number 43. It does nothing.",
+   "frameType": "fusion",
+   "id": 900000043,
+   "level": 7,
+   "name": "Made-up Kestrel",
+   "race": "Dragon",
+   "type": "Fusion Monster"
+  },
+  {
+   "atk": 500,
+   "attribute": "DARK",
+   "card_images": [
+    {
+     "id": 900000044,
+     "image_url": "art/900000044.png",
+     "image_url_small": "art/900000044.png"
+    }
+   ],
+   "def": 100,
+   "desc": "A made-up card for the builder's scene, number 44. It does nothing.",
+   "frameType": "synchro",
+   "id": 900000044,
+   "level": 8,
+   "name": "Made-up Lintel",
+   "race": "Machine",
+   "type": "Synchro Monster"
+  },
+  {
+   "atk": 800,
+   "attribute": "WATER",
+   "card_images": [
+    {
+     "id": 900000045,
+     "image_url": "art/900000045.png",
+     "image_url_small": "art/900000045.png"
+    }
+   ],
+   "def": 800,
+   "desc": "A made-up card for the builder's scene, number 45. It does nothing.",
+   "frameType": "synchro",
+   "id": 900000045,
+   "level": 9,
+   "name": "Made-up Mallet",
+   "race": "Fiend",
+   "type": "Synchro Monster"
+  },
+  {
+   "atk": 1100,
+   "attribute": "FIRE",
+   "card_images": [
+    {
+     "id": 900000046,
+     "image_url": "art/900000046.png",
+     "image_url_small": "art/900000046.png"
+    }
+   ],
+   "def": 1500,
+   "desc": "A made-up card for the builder's scene, number 46. It does nothing.",
+   "frameType": "xyz",
+   "id": 900000046,
+   "level": 10,
+   "name": "Made-up Nettle",
+   "race": "Fairy",
+   "type": "XYZ Monster"
+  },
+  {
+   "atk": 1400,
+   "attribute": "EARTH",
+   "card_images": [
+    {
+     "id": 900000047,
+     "image_url": "art/900000047.png",
+     "image_url_small": "art/900000047.png"
+    }
+   ],
+   "def": 2200,
+   "desc": "A made-up card for the builder's scene, number 47. It does nothing.",
+   "frameType": "xyz",
+   "id": 900000047,
+   "level": 11,
+   "name": "Made-up Otter",
+   "race": "Beast",
+   "type": "XYZ Monster"
+  },
+  {
+   "atk": 1700,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000048,
+     "image_url": "art/900000048.png",
+     "image_url_small": "art/900000048.png"
+    }
+   ],
+   "def": 2900,
+   "desc": "A made-up card for the builder's scene, number 48. It does nothing.",
+   "frameType": "xyz",
+   "id": 900000048,
+   "level": 12,
+   "name": "Made-up Pumice",
+   "race": "Aqua",
+   "type": "XYZ Monster"
+  },
+  {
+   "atk": 2000,
+   "attribute": "LIGHT",
+   "card_images": [
+    {
+     "id": 900000049,
+     "image_url": "art/900000049.png",
+     "image_url_small": "art/900000049.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 49. It does nothing.",
+   "frameType": "link",
+   "id": 900000049,
+   "linkmarkers": [
+    "Bottom-Left",
+    "Bottom-Right"
+   ],
+   "linkval": 2,
+   "name": "Made-up Quarry",
+   "race": "Spellcaster",
+   "type": "Link Monster"
+  },
+  {
+   "atk": 2300,
+   "attribute": "DARK",
+   "card_images": [
+    {
+     "id": 900000050,
+     "image_url": "art/900000050.png",
+     "image_url_small": "art/900000050.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 50. It does nothing.",
+   "frameType": "link",
+   "id": 900000050,
+   "linkmarkers": [
+    "Bottom-Left",
+    "Bottom-Right",
+    "Top"
+   ],
+   "linkval": 3,
+   "name": "Made-up Rudder",
+   "race": "Warrior",
+   "type": "Link Monster"
+  },
+  {
+   "atk": 2600,
+   "attribute": "WATER",
+   "card_images": [
+    {
+     "id": 900000051,
+     "image_url": "art/900000051.png",
+     "image_url_small": "art/900000051.png"
+    }
+   ],
+   "def": 2000,
+   "desc": "A made-up card for the builder's scene, number 51. It does nothing.",
+   "frameType": "effect",
+   "id": 900000051,
+   "level": 3,
+   "name": "Made-up Saddle",
+   "race": "Dragon",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 2900,
+   "attribute": "FIRE",
+   "card_images": [
+    {
+     "id": 900000052,
+     "image_url": "art/900000052.png",
+     "image_url_small": "art/900000052.png"
+    }
+   ],
+   "def": 2700,
+   "desc": "A made-up card for the builder's scene, number 52. It does nothing.",
+   "frameType": "effect",
+   "id": 900000052,
+   "level": 4,
+   "name": "Made-up Tinder",
+   "race": "Machine",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 100,
+   "attribute": "EARTH",
+   "card_images": [
+    {
+     "id": 900000053,
+     "image_url": "art/900000053.png",
+     "image_url_small": "art/900000053.png"
+    }
+   ],
+   "def": 400,
+   "desc": "A made-up card for the builder's scene, number 53. It does nothing.",
+   "frameType": "effect",
+   "id": 900000053,
+   "level": 5,
+   "name": "Made-up Upland",
+   "race": "Fiend",
+   "type": "Effect Monster"
+  },
+  {
+   "atk": 400,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000054,
+     "image_url": "art/900000054.png",
+     "image_url_small": "art/900000054.png"
+    }
+   ],
+   "def": 1100,
+   "desc": "A made-up card for the builder's scene, number 54. It does nothing.",
+   "frameType": "effect",
+   "id": 900000054,
+   "level": 6,
+   "name": "Made-up Vellum",
+   "race": "Fairy",
+   "type": "Effect Monster"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000055,
+     "image_url": "art/900000055.png",
+     "image_url_small": "art/900000055.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 55. It does nothing.",
+   "frameType": "spell",
+   "id": 900000055,
+   "name": "Made-up Wicket",
+   "race": "Normal",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000056,
+     "image_url": "art/900000056.png",
+     "image_url_small": "art/900000056.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 56. It does nothing.",
+   "frameType": "spell",
+   "id": 900000056,
+   "name": "Made-up Yoke",
+   "race": "Quick-Play",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000057,
+     "image_url": "art/900000057.png",
+     "image_url_small": "art/900000057.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 57. It does nothing.",
+   "frameType": "spell",
+   "id": 900000057,
+   "name": "Made-up Zephyr",
+   "race": "Continuous",
+   "type": "Spell Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000058,
+     "image_url": "art/900000058.png",
+     "image_url_small": "art/900000058.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 58. It does nothing.",
+   "frameType": "trap",
+   "id": 900000058,
+   "name": "Made-up Awning",
+   "race": "Normal",
+   "type": "Trap Card"
+  },
+  {
+   "card_images": [
+    {
+     "id": 900000059,
+     "image_url": "art/900000059.png",
+     "image_url_small": "art/900000059.png"
+    }
+   ],
+   "desc": "A made-up card for the builder's scene, number 59. It does nothing.",
+   "frameType": "trap",
+   "id": 900000059,
+   "name": "Made-up Buttress",
+   "race": "Quick-Play",
+   "type": "Trap Card"
+  },
+  {
+   "atk": 2200,
+   "attribute": "WIND",
+   "card_images": [
+    {
+     "id": 900000060,
+     "image_url": "art/900000060.png",
+     "image_url_small": "art/900000060.png"
+    }
+   ],
+   "def": 2300,
+   "desc": "A made-up card for the builder's scene, number 60. It does nothing.",
+   "frameType": "xyz",
+   "id": 900000060,
+   "level": 12,
+   "name": "Made-up Cistern",
+   "race": "Machine",
+   "type": "XYZ Monster"
+  }
+ ]
+}

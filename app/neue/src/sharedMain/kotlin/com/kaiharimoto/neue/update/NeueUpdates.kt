@@ -3,20 +3,25 @@ package com.kaiharimoto.neue.update
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.NeueUpdate
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.core.update.NeueUpdateStatus
+import com.kaiharimoto.mastertool.core.update.NewBuild
 import com.kaiharimoto.mastertool.core.update.Release
 import com.kaiharimoto.mastertool.core.update.ReleaseAsset
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.downloadDir
 import com.kaiharimoto.neue.platform.handOffInstaller
 import com.kaiharimoto.neue.platform.httpDownload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Updates from GitHub, the way the tablet gets them: ask on launch, say so in
@@ -58,6 +63,9 @@ class NeueUpdates(
         } else if (result == NeueUpdateStatus.UpToDate) {
             available = null
             status = "Up to date"
+        } else if (result is NeueUpdateStatus.CannotRun) {
+            available = null
+            status = result.words
         }
         return result
     }
@@ -65,8 +73,8 @@ class NeueUpdates(
     /** This machine's installer of [version], from its release: the way back when none was kept. */
     suspend fun installerOf(version: String) = checker.installerOf(version)
 
-    /** [url] downloaded to [target] (off the frame thread), its progress shown as an install's is. */
-    fun fetch(url: String, target: File, expected: Long): File = download(url, target, expected)
+    /** [asset] downloaded to [target] (off the frame thread) and checked, its progress shown as an install's is. */
+    fun fetch(asset: ReleaseAsset, target: File): File = download(asset, target)
 
     fun check(userInitiated: Boolean) {
         if (checking) return
@@ -82,6 +90,11 @@ class NeueUpdates(
                     available = null
                     status = "Up to date"
                     if (userInitiated) message = "Up to date"
+                }
+                is NeueUpdateStatus.CannotRun -> {
+                    available = null
+                    status = result.words
+                    if (userInitiated) message = result.words
                 }
                 is NeueUpdateStatus.Failed -> {
                     status = "Could not check · ${result.message}"
@@ -125,10 +138,14 @@ class NeueUpdates(
             downloading = true
             progress = null
             val file = runCatching {
-                withContext(Dispatchers.IO) { download(asset.url, File(downloadDir, asset.name), asset.sizeBytes) }
+                withContext(Dispatchers.IO) {
+                    if (toldNoWayBack != update.versionName) keepOwn(update.versionName)
+                    download(asset, File(downloadDir, asset.name))
+                }
             }.getOrElse { error ->
                 downloading = false
-                message = "Download failed: ${error.message}"
+                if (error is NoWayBack) toldNoWayBack = update.versionName
+                message = if (error is NoWayBack) error.message else "Download failed: ${error.message}"
                 return@launch
             }
             downloading = false
@@ -136,15 +153,61 @@ class NeueUpdates(
         }
     }
 
-    private fun download(url: String, target: File, expected: Long): File {
+    /** There is no installer of [version] left to go back with. */
+    internal class NoWayBack(version: String) :
+        IllegalStateException("There is no installer of $version left to go back with. Press the button again to go on without one.")
+
+    /** The version the person was told they cannot come back from: pressed again for it, the update goes on. */
+    private var toldNoWayBack: String? = null
+
+    /**
+     * The installer of the version running now, kept in `<data>/updates/` before the step onto the new build ([NewBuild]): what a
+     * person goes back with. None on Android, which never installs an older version over a newer one. Where it cannot be kept
+     * the update stops here: a full disk or no network passes. Where GitHub has none any more it is a [NoWayBack], and the person
+     * may go on without one.
+     */
+    internal suspend fun keepOwn(
+        versionName: String,
+        current: String = Platform.version,
+        os: DesktopOs = Platform.os,
+        folder: File = File(Platform.dataDir, Unattended.UPDATES),
+    ) {
+        if (os == DesktopOs.ANDROID || !NewBuild.begins(current, versionName)) return
+        val kept = File(folder, Unattended.keptName(current, os.extension))
+        if (kept.isFile) return
+        val why = runCatching {
+            val mine = installerOf(current).getOrThrow()?.takeIf { it.sha256 != null } ?: throw NoWayBack(current)
+            if (!folder.isDirectory && !folder.mkdirs()) error("no folder at $folder")
+            download(mine, kept)
+        }.exceptionOrNull() ?: return
+        if (why is CancellationException || why is NoWayBack) throw why
+        error("the installer of $current could not be kept to go back to (${why.message})")
+    }
+
+    /** Nothing takes [target]'s place but the very bytes GitHub published. */
+    private fun download(asset: ReleaseAsset, target: File): File {
         val partial = File(target.path + ".part")
-        val status = httpDownload(url, partial, mapOf("Accept" to "application/octet-stream"), timeoutSeconds = 600, expected = expected) { progress = it }
+        val status = httpDownload(asset.url, partial, mapOf("Accept" to "application/octet-stream"), timeoutSeconds = 600, expected = asset.sizeBytes) { progress = it }
         if (status !in 200..299) {
             partial.delete()
             error("GitHub returned $status")
         }
+        asset.problem(sha256Of(partial))?.let { why -> partial.delete(); error(why) }
         target.delete()
         if (!partial.renameTo(target)) error("Could not write ${target.name}")
         return target
+    }
+
+    private fun sha256Of(file: File): String {
+        val sum = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val chunk = ByteArray(256 * 1024)
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                sum.update(chunk, 0, n)
+            }
+        }
+        return sum.digest().joinToString("") { "%02x".format(it) }
     }
 }

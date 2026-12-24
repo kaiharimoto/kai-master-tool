@@ -27,7 +27,7 @@ use crate::mapper::runs::Compared;
 use crate::mapper::series::{self, Field, Series, refusal};
 use crate::pages::duel::duels::Duels;
 use crate::pages::sheet::{PLAIN, PRIMARY};
-use crate::parts::{Writing, Wrote};
+use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, PageId};
 use crate::webs::{self, Webs};
 
@@ -88,11 +88,23 @@ pub(super) fn open(app: &mut App, change: Option<DeckChange>, matches: bool) {
         return;
     }
     let run = app.with(|s: &mut Series, _| s.playing().map(String::from));
-    show(app, change, matches, run);
+    filled(app, change, matches, (run, None));
+}
+
+/// The dialog opened on simulated matches against the saved deck `other`.
+pub(super) fn against(app: &mut App, other: String) {
+    if !app.dialog_is::<Compare>() {
+        let run = app.with(|s: &mut Series, _| s.playing().map(String::from));
+        filled(app, None, true, (run, Some(other)));
+    }
 }
 
 /// The same, on the series called `run` when there is one.
 pub(super) fn show(app: &mut App, change: Option<DeckChange>, matches: bool, run: Option<String>) {
+    filled(app, change, matches, (run, None));
+}
+
+fn filled(app: &mut App, change: Option<DeckChange>, matches: bool, (run, other): (Option<String>, Option<String>)) {
     webs::start(app);
     let answered = app.with(|m: &mut Mappers, _| {
         if change.is_some() {
@@ -102,12 +114,12 @@ pub(super) fn show(app: &mut App, change: Option<DeckChange>, matches: bool, run
     });
     app.open_dialog(Compare {
         matches: matches || run.is_some(),
-        deck: false,
+        deck: other.is_some(),
         out: change.and_then(|c| c.out),
         into: change.and_then(|c| c.into),
         copies: change.map_or(1, |c| c.copies),
         typed: String::new(),
-        other: None,
+        other,
         depth: 1,
         editing: !answered,
         run,
@@ -390,6 +402,10 @@ impl Dialog for Compare {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.wrote(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut crate::shell::Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

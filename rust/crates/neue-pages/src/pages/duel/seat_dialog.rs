@@ -1,13 +1,14 @@
 //! Ai's rows of "Ai and combos" (`DuelAi.kt`'s `DuelAiDialog`, whose others are [`super::combos`]'s): who plays Ai's seat
-//! and how. The app's own search plays it here ([`super::search_seat`]); Ai itself at the table is R7.8's.
+//! and how: Ai itself ([`super::at_table`]), or the app's own search ([`super::search_seat`]).
 
 use neue_core::duel::ai::brief;
 use neue_core::duel::search::search_player::Strength;
 use neue_core::duel::text::words;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use super::at_table::Want;
 use super::combos::{labelled, switch};
 use super::duels::Duels;
 use super::library::ai_name;
@@ -21,6 +22,11 @@ const STRENGTH: &str = "duel:ai:strength:";
 const PACE: &str = "duel:ai:pace:";
 const ITSELF: &str = "duel:ai:itself:";
 const TURN: &str = "duel:ai:turn";
+const YOURS: &str = "duel:ai:yours:";
+const WATCHES: &str = "duel:ai:watches:";
+const CLEAR: &str = "duel:ai:unwatch";
+const YOURS_TOO: &str = "May move your cards too";
+const RESPONDS: &str = "Responds by itself";
 
 /// `DuelPrefs.MODEL`: Ai's own connection.
 const MODEL: &str = "model";
@@ -55,7 +61,7 @@ fn choices<'a>(kit: &Kit, name: &str, now: Option<usize>, options: impl Iterator
 }
 
 /// A whole number with its thousands apart.
-fn thousands(n: i32) -> String {
+pub(super) fn thousands(n: i32) -> String {
     let digits = n.unsigned_abs().to_string();
     let first = digits.len() % 3;
     let mut out = String::new();
@@ -80,19 +86,17 @@ pub(super) fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
         parts.push(labelled(kit, "Plays", vec![choices(kit, PLAYS, now, seats.iter().map(String::as_str))]));
         let player = choices(kit, PLAYER, Some(usize::from(searches)), [ai, "Search"].into_iter());
         parts.push(labelled(kit, "Player", vec![player]));
-        parts.push(if searches {
+        if searches {
             let st = Strength::of(&prefs.ai_strength);
-            quiet(&format!(
+            parts.push(quiet(&format!(
                 "The app's own search plays the seat: no key and no tokens. It searches every line the written effects allow \
                  \u{2014} {}: {} engine moves over {} guesses at your hand a decision \u{2014} and a card with no written \
                  effect plays only by its printed facts. A choice its effect gives you is asked in the Shortcut window.",
                 st.label(),
                 thousands(st.moves()),
                 st.worlds()
-            ))
-        } else {
-            quiet(&format!("{ai} itself at the table is not in this version yet. Search plays the seat without it."))
-        });
+            )));
+        }
     }
     let of = |table: &[(&str, &str, &str)], kept: &str| table.iter().position(|(key, ..)| *key == kept);
     let knows = of(&EYES, &prefs.ai_knowledge);
@@ -108,6 +112,31 @@ pub(super) fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
     if !g.state.solo {
         let label = "Takes its seat's turns by itself";
         parts.push(labelled(kit, label, vec![switch(kit, prefs.ai_plays, label, ITSELF)]));
+        if !searches {
+            let means = if prefs.ai_both_seats {
+                format!("{ai} may move either seat's cards, when you ask it to.")
+            } else {
+                format!("{ai} moves only its own seat's cards; on your turn it asks you to move the phase on.")
+            };
+            let both = switch(kit, prefs.ai_both_seats, YOURS_TOO, YOURS);
+            parts.push(labelled(kit, YOURS_TOO, vec![both, quiet(&means)]));
+            let means = if prefs.ai_triggers {
+                format!(
+                    "{ai} leaves watches for what its hand could answer \u{2014} a Summon, an activation, leaving a phase \u{2014} \
+                     and the table wakes it on those alone; your move waits for its answer."
+                )
+            } else {
+                format!("{ai} reads the table only when you cue it.")
+            };
+            let answers = switch(kit, prefs.ai_triggers, RESPONDS, WATCHES);
+            parts.push(labelled(kit, RESPONDS, vec![answers, quiet(&means)]));
+        }
+        // Behind Thinking, as in the log: what Ai waits for tells what it holds.
+        if let Some(kinds) = duels.watched_kinds(app) {
+            let clear = kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR));
+            let words = kit.words(&format!("Watching for {kinds}"), false, false).weighted(1.0, true);
+            parts.push(Node::row(kit.px(8.0), Bias::CENTER, vec![words, clear]).with(Modifier::FillMaxWidth));
+        }
     }
     let primary = ActionStyle { primary: true, ..ActionStyle::default() };
     let player = if searches { "Search" } else { ai };
@@ -132,11 +161,19 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<After> {
     } else if let Some(way) = name.strip_prefix(ITSELF) {
         let on = way == "on";
         app.update_settings(|s| s.duel.ai_plays = on);
+    } else if let Some(way) = name.strip_prefix(YOURS) {
+        let on = way == "on";
+        app.update_settings(|s| s.duel.ai_both_seats = on);
+    } else if let Some(way) = name.strip_prefix(WATCHES) {
+        let on = way == "on";
+        app.update_settings(|s| s.duel.ai_triggers = on);
+    } else if name == CLEAR {
+        app.with(|duels: &mut Duels, _| duels.unwatch(None));
     } else if name == TURN {
         if app.settings().duel.ai_player == SEARCH {
             app.with(|duels: &mut Duels, app| duels.poke_the_search(app, true));
         } else {
-            app.missing(&format!("{} at the table", ai_name(app)));
+            app.with(|duels: &mut Duels, _| duels.ai.wants.push(Want::Turn));
         }
         return Some(After::Closes);
     } else {

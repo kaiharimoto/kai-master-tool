@@ -30,7 +30,7 @@ use crate::inspector::{self, attribute_words};
 use crate::lists;
 use crate::own_art::Artwork;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Held, Menu, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Held, Menu, Stands};
 
 /// `STUDIO_LIMIT`: how many results it lists.
 const LIMIT: usize = 1000;
@@ -701,6 +701,10 @@ impl Dialog for Studio {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change) || self.filling.edits(change)
     }
 
     fn field(&self) -> Option<&str> {

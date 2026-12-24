@@ -827,6 +827,41 @@ word on why, never deleted.
   Skip a synced or restored document that cannot be read, and say which. The Rust preview already refuses to save over one.
 - **Size** S to M. **Release** Both tracks.
 
+### 103. On a phone, Ai's panel shows how to leave it
+
+- **What happened** (the usability walk of 24 December 2026, phone preview): Ai covers the page and the tabs. Its head has the
+  model and "More…", and Close is the last group of what More… opens. The phone's own Back leaves it, and nothing says so.
+- **Change**: on a phone, "Close" at the head's right, after "More…". Where the head is too narrow for both, "Close" stays and
+  the count of the context goes. The setup's last step, on a phone, says: "Open it any time from More…, on any page."
+- **Size** S. **Release** Both tracks.
+
+### 104. An empty guide says what a guide is, and nothing of sync
+
+- **What happened** (the same walk): a deck with no guide opens on "No guide yet" and, before anything else, "On this device.
+  Connect both devices in Settings › Sync." There is nothing yet to be on any device.
+- **Change**: no line of sync on an empty guide. The words under it are good and come first: "Ai writes a book about this deck
+  for you to read…". Where a guide is there and sync is off, the line in Contents says "Only on this device. Sync is off.", and
+  pressing it opens Settings › Sync.
+- **Size** S. **Release** Both tracks.
+
+### 105. A match played at the table, with siding between its games
+
+- **What happened** (the same walk): when a duel at the table ends, all it offers is "New duel starts another", with the deck as
+  it was. The plans for that opponent are on the Siding page, and only the Lounge asks to side. So a practice match cannot be
+  played at the table.
+- **Change**: "Next game" where a duel ends. It offers the plan for that opponent, lets it be changed, says who goes first (the
+  loser chooses), and keeps the score of the match. Prep logs the match as one.
+- **Size** M. **Release** Both tracks.
+
+### 106. On a phone the words speak of a finger
+
+- **What happened** (the same walk): on a phone the opening roll says "Throw with a drag, a click, or Shift R", the setup says
+  "Present (Ctrl 6)" and "every click", and its last step names "the Ai button in the bar", which a phone has not. "Log a game"
+  on Prep stands under everything the games say, and moves down as they grow; on the desk it stands over them.
+- **Change**: "Throw with a drag or a tap"; the keys left out and "every tap"; the last step as in 103; "Log a game" over the
+  tables on a phone as on the desk.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so

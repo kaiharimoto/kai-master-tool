@@ -3,8 +3,7 @@
 //! ink and paper, square and flat. A payload is read back through the types it was checked with, and one that no longer reads
 //! says why in words; nothing in one is ever more than words, numbers and marks.
 //!
-//! The boards that are words, cards, a field or a line of play are drawn by the chat's own blocks, which come with Ai (R7.8);
-//! they stand in the Browser, which is R7.6c's.
+//! The boards that are words, cards, a field or a line of play are drawn as an answer of Ai's is ([`super::words`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -29,11 +28,13 @@ use neue_kit::tokens::{Look, TypeRole, tokens};
 use skia_safe::textlayout::{Paragraph, TextAlign};
 use skia_safe::{Canvas, Color, Data, Image, Paint, PaintStyle, PathBuilder, Point as At};
 
+use super::words;
+use crate::ai::cards::Names;
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::shares;
 use crate::reader::drawing::{between, linear};
-use crate::shell::{App, not_here};
+use crate::shell::App;
 use crate::world::Worlds;
 
 /// The series and the groups, in order: middle tones that read on paper and on ink alike.
@@ -100,14 +101,17 @@ pub fn numeric(cell: &str) -> bool {
     after.is_empty() || after == "%"
 }
 
-/// The pictures of a world's boards, read once each and again when the file is another.
+/// The pictures of a world's boards, read once each and again when the file is another, and the cards its words have named.
 #[derive(Default)]
-pub struct Pictures(RefCell<HashMap<String, (u64, Option<Image>)>>);
+pub struct Pictures {
+    read: RefCell<HashMap<String, (u64, Option<Image>)>>,
+    pub(super) names: Names,
+}
 
 impl Pictures {
     fn of(&self, worlds: &Worlds, path: &str) -> Option<Image> {
         let size = worlds.size_of(path).unwrap_or(0);
-        let mut kept = self.0.borrow_mut();
+        let mut kept = self.read.borrow_mut();
         if let Some((read, image)) = kept.get(path)
             && *read == size
         {
@@ -118,6 +122,19 @@ impl Pictures {
         kept.insert(path.to_string(), (size, image.clone()));
         image
     }
+}
+
+/// The pool's card called `name`, by its name or its passcode (`cardNamed`).
+pub(super) fn named<'a>(app: &'a App, name: &str) -> Option<&'a Card> {
+    let cards = &app.builder.cards;
+    let code = kotlin::trim(name).parse::<i32>().ok();
+    if let Some(card) = code.and_then(|code| cards.by_id(neue_core::model::card::CardId(code))) {
+        return Some(card);
+    }
+    cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
+        Resolved::Found { card, .. } => Some(card),
+        Resolved::Unknown { .. } => None,
+    })
 }
 
 /// What a board is drawn with.
@@ -266,6 +283,16 @@ fn why(unread: &Unread) -> &str {
     }
 }
 
+/// A board of words as the chat writes one: cards, a field and a line of play in their own fences.
+pub(super) fn written(kind: BoardKind, payload: &str) -> String {
+    match kind {
+        BoardKind::Cards => format!("```cards\n{payload}\n```"),
+        BoardKind::Board => format!("```board\n{payload}\n```"),
+        BoardKind::Line => format!("```line\n{payload}\n```"),
+        _ => payload.to_string(),
+    }
+}
+
 impl Paints<'_> {
     fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
@@ -288,6 +315,7 @@ impl Paints<'_> {
             fonts: self.kit.fonts.clone(),
             role: tokens().types.label.clone(),
             colour: self.kit.colors.ink,
+            spans: Vec::new(),
             density: self.kit.sp(Role::Label),
             raster: self.kit.raster,
             text: words.to_string(),
@@ -341,9 +369,10 @@ impl Paints<'_> {
             Some(BoardKind::Table) => WorldTable::parse(text).map(|table| self.table(&board.id, &table, size)),
             Some(BoardKind::Stat) => WorldStat::parse(text).map(|stat| self.stat(&stat, size)),
             Some(BoardKind::Image) => Ok(self.image(text, size)),
-            Some(BoardKind::Markdown | BoardKind::Cards | BoardKind::Board | BoardKind::Line) => {
-                let words = not_here("A board of words, cards or a line of play");
-                Ok(self.padded(size, Node::stack((Bias::START, Bias::START), vec![self.small(&words)])))
+            Some(kind @ (BoardKind::Markdown | BoardKind::Cards | BoardKind::Board | BoardKind::Line)) => {
+                let width = size.0 - 2 * self.px(12.0);
+                let said = words::markdown((self.kit, self.app, &self.pictures.names), &written(kind, text), width);
+                Ok(self.padded(size, said).with(Modifier::Clip))
             }
         };
         drawn.unwrap_or_else(|unread| {
@@ -516,22 +545,18 @@ impl Paints<'_> {
         (self.px(CHIP), self.px(CHIP / CARD_RATIO))
     }
 
-    /// The pool's card called `name`, by its name or its passcode (`cardNamed`).
     fn card(&self, name: &str) -> Option<&Card> {
-        let cards = &self.app.builder.cards;
-        let code = kotlin::trim(name).parse::<i32>().ok();
-        if let Some(card) = code.and_then(|code| cards.by_id(neue_core::model::card::CardId(code))) {
-            return Some(card);
-        }
-        cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
-            Resolved::Found { card, .. } => Some(card),
-            Resolved::Unknown { .. } => None,
-        })
+        named(self.app, name)
     }
 
     /// `CardChip`: a card's art, small; the room it would take for a name the pool does not know.
     fn chip(&self, name: &str, at: usize) -> Node {
-        let (width, height) = self.chip_size();
+        self.chip_of(name, at, CHIP)
+    }
+
+    /// The same, `width` dp wide.
+    pub(super) fn chip_of(&self, name: &str, at: usize, width: f32) -> Node {
+        let (width, height) = (self.px(width), self.px(width / CARD_RATIO));
         match self.card(name) {
             Some(card) => self.face(card, at, (width, height)),
             None => Node::space().with(Modifier::Width(width)),
@@ -1032,5 +1057,20 @@ fn edge(canvas: &Canvas, pen: &Pen, ends: (End, End), (label, weight): (&str, f6
         let (x, y) = (middle.x - words.width / 2.0, middle.y - words.height / 2.0);
         block(canvas, (x - pen.dp(2.0), y), (words.width + pen.dp(4.0), words.height), pen.paper);
         words.draw(canvas, x, y);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Tier;
+
+    /// `WorldReadabilityTest.theScaleKeepsItsFloors`: 13 on a desk and 14 on a phone to read, and nothing under 11.
+    #[test]
+    fn the_scale_keeps_its_floors() {
+        for tier in [Tier::Body, Tier::Label, Tier::Micro, Tier::Mono] {
+            let (desk, phone) = (tier.role(false).size, tier.role(true).size);
+            assert!(desk >= 11.0 && phone >= desk, "{desk} on a desk and {phone} on a phone");
+        }
+        assert!(Tier::Body.role(false).size >= 13.0 && Tier::Body.role(true).size >= 14.0);
     }
 }

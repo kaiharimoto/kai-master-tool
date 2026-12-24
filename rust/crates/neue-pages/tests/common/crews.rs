@@ -1,0 +1,287 @@
+//! A made-up engine of the crews, the schedules and Heavy Swarm: what it shows, and what each press asked of it.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
+use neue_core::ai::crew::crew_form::Fields;
+use neue_core::ai::crew::crew_history::CrewHistory;
+use neue_core::ai::crew::crew_review::CrewWrite;
+use neue_core::ai::crew::routes::{self, Resolved};
+use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
+use neue_pages::builder::Form;
+
+use super::ai::{Made, open};
+use super::window::Window;
+
+/// What a made-up engine shows, and what it was asked to do.
+#[derive(Default)]
+pub struct Kept {
+    pub shown: Vec<(String, CrewSnapshot)>,
+    pub profiled: Vec<String>,
+    pub tray: Vec<Row>,
+    pub writes: Vec<CrewWrite>,
+    pub elsewhere: Vec<CrewHistory>,
+    pub reviewed: u64,
+    pub did: Vec<String>,
+    pub refuses: Option<String>,
+    pub wishes: Option<Wishes>,
+    pub beat: Beat,
+    pub schedules: Vec<Standing>,
+    pub models: Vec<String>,
+    pub last: String,
+    /// How long the first thing it does takes, in thousandths of a second; each after it a little less.
+    pub slow: u64,
+    /// A Keep it was asked for goes on for as long as this stands.
+    pub keeping: bool,
+    pub units: usize,
+    pub working: Vec<(String, usize)>,
+}
+
+#[derive(Clone, Default)]
+pub struct Acts(pub Arc<Mutex<Kept>>);
+
+impl Acts {
+    pub fn at<R>(&self, does: impl FnOnce(&mut Kept) -> R) -> R {
+        does(&mut self.0.lock().expect("held"))
+    }
+
+    pub fn did(&self, what: String) {
+        self.at(|kept| kept.did.push(what));
+    }
+
+    pub fn done(&self) -> Vec<String> {
+        self.at(|kept| std::mem::take(&mut kept.did))
+    }
+
+    /// Done, or refused where it refuses.
+    fn says(&self, what: String) -> Result<(), String> {
+        self.did(what);
+        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
+    }
+
+    /// Something of it is another, and the window hears so.
+    pub fn changes(&self, does: impl FnOnce(&mut Kept)) {
+        let beat = self.at(|kept| {
+            does(kept);
+            kept.beat.clone()
+        });
+        beat.changed();
+    }
+}
+
+impl Engine for Acts {
+    fn shown(&self, of: &str) -> Option<CrewSnapshot> {
+        self.at(|kept| kept.shown.iter().find(|(id, _)| id == of).map(|(_, crew)| crew.clone()))
+    }
+
+    fn used(&self, _: &str) -> Option<f64> {
+        Some(0.856)
+    }
+
+    fn profiled(&self, of: &str) -> bool {
+        self.at(|kept| kept.profiled.iter().any(|id| id == of))
+    }
+
+    fn working(&self) -> Vec<(String, usize)> {
+        self.at(|kept| kept.working.clone())
+    }
+
+    fn tray(&self) -> Vec<Row> {
+        self.at(|kept| kept.tray.clone())
+    }
+
+    fn reply(&self, question: &str, yes: bool) {
+        self.did(format!("reply {question} {yes}"));
+    }
+
+    fn stop(&self, of: &str) {
+        self.did(format!("stop {of}"));
+    }
+
+    fn cancel(&self, of: &str, task: &str) {
+        self.did(format!("cancel {of} {task}"));
+    }
+
+    fn reviewed(&self) -> u64 {
+        self.at(|kept| kept.reviewed)
+    }
+
+    fn restore(&self, of: &str) {
+        self.did(format!("restore {of}"));
+    }
+
+    fn resume(&self, of: &str, task: &str) -> Option<String> {
+        self.did(format!("resume {of} {task}"));
+        self.at(|kept| kept.refuses.clone())
+    }
+
+    fn writes(&self, _: &str) -> Vec<CrewWrite> {
+        self.at(|kept| kept.writes.clone())
+    }
+
+    fn keep(&self, of: &str, n: i32) -> Result<(), String> {
+        self.did(format!("keep {of} {n}"));
+        while self.at(|kept| kept.keeping) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
+    }
+
+    fn undo(&self, of: &str, n: i32) -> Result<(), String> {
+        self.did(format!("undo {of} {n}"));
+        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
+    }
+
+    fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
+        self.at(|kept| kept.elsewhere.clone())
+    }
+
+    fn routed(&self) -> Option<Routed> {
+        let no = self.at(|kept| kept.refuses.clone());
+        let to = |role: &&'static str| (*role, Resolved::Not(no.clone().unwrap_or_else(|| "no list".into())));
+        Some(Routed {
+            roles: routes::ROLES.iter().filter(|_| no.is_some()).map(to).collect(),
+            priced: false,
+            plan: false,
+        })
+    }
+
+    fn start(&self, form: &Fields) -> Result<(), String> {
+        self.did(format!("start {}|{}|{}", form.brief, form.preset, form.minutes));
+        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
+    }
+
+    fn schedules(&self) -> Vec<Standing> {
+        self.at(|kept| kept.schedules.clone())
+    }
+
+    fn models(&self, on: &AiConnection) -> Vec<String> {
+        self.did(format!("models {}", on.id));
+        self.at(|kept| kept.models.clone())
+    }
+
+    fn pause(&self, id: &str, paused: bool) -> Result<(), String> {
+        self.says(format!("pause {id} {paused}"))
+    }
+
+    fn delete(&self, id: &str) -> Result<(), String> {
+        self.says(format!("delete {id}"))
+    }
+
+    fn confirm(&self, id: &str) -> Result<bool, String> {
+        self.says(format!("confirm {id}")).map(|()| true)
+    }
+
+    fn forget(&self) {}
+}
+
+impl Campaigns for Acts {
+    fn last_unit(&self) -> String {
+        self.at(|kept| kept.last.clone())
+    }
+
+    fn at_work(&self) -> usize {
+        self.at(|kept| kept.units)
+    }
+
+    fn awake_why(&self) -> Option<String> {
+        self.at(|kept| kept.refuses.clone())
+    }
+
+    fn study_line(&self, deck: &str) {
+        self.did(format!("line {deck}"));
+    }
+
+    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
+        let said = |steps: Vec<RouteStep>| {
+            steps.iter().map(|s| format!("{}/{}", s.connection, s.model)).collect::<Vec<_>>().join(",")
+        };
+        self.says(format!("start {deck}|{name}|{}|{}", said(decides), said(writes)))
+    }
+
+    fn pause(&self, id: &str) -> Result<(), String> {
+        self.says(format!("campaign pause {id}"))
+    }
+
+    fn go_on(&self, id: &str) -> Result<(), String> {
+        self.says(format!("campaign go on {id}"))
+    }
+
+    fn stop(&self, id: &str) -> Result<(), String> {
+        self.says(format!("campaign stop {id}"))
+    }
+
+    fn reverse(&self, id: &str, n: i32, keep: bool) -> String {
+        self.did(format!("reverse {id} {n} {keep}"));
+        "The gates said so.".to_string()
+    }
+
+    fn agree(&self, id: &str, n: i32) -> Result<(), String> {
+        self.says(format!("agree {id} {n}"))
+    }
+
+    fn switched(&self, on: bool) {
+        let wait = self.at(|kept| {
+            let wait = kept.slow;
+            kept.slow = wait.saturating_sub(6);
+            wait
+        });
+        std::thread::sleep(Duration::from_millis(wait));
+        let heavy = self.at(|kept| kept.wishes.clone()).and_then(|w| w.seen().prefs.as_ref().map(|p| p.heavy_swarm));
+        self.did(format!("switched {on} {}", heavy.unwrap_or_default()));
+    }
+
+    fn keep_awake(&self, on: bool) {
+        self.did(format!("awake {on}"));
+    }
+
+    /// Taken when it is turned on, and refused when it is turned off.
+    fn login_start(&self, on: bool) -> Option<String> {
+        self.did(format!("login {on}"));
+        (!on).then(|| "The system did not let go of it.".into())
+    }
+}
+
+pub const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2400), 1.0);
+
+pub fn desk(at: (Form, (i32, i32), f32)) -> (Window, Made, Acts) {
+    let (mut w, made) = open(at);
+    let acts = over(&mut w);
+    (w, made, acts)
+}
+
+/// A made-up engine behind the window, and what stands in for Heavy Swarm.
+pub fn over(w: &mut Window) -> Acts {
+    let acts = Acts::default();
+    let engine = acts.clone();
+    crews::runs(&mut w.hands.app, |wishes, beat| {
+        engine.at(|kept| (kept.wishes, kept.beat) = (Some(wishes), beat));
+        Runs { engine: Arc::new(engine.clone()), sleep: None, swarm: Some(Arc::new(engine.clone())), learns: None }
+    });
+    w.settled();
+    acts
+}
+
+/// Ticks until `has`: what an engine does is done on threads of its own.
+pub fn until(w: &mut Window, what: &str, has: impl Fn(&Window) -> bool) {
+    for _ in 0..2_000 {
+        w.settled();
+        if has(w) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("never: {what}: {:?}", w.said());
+}
+
+/// The row of the menu open that says `words`, chosen.
+pub fn choose(w: &mut Window, words: &str) {
+    let menu = w.hands.app.menu.as_ref().expect("a menu");
+    let row = menu.rows.iter().find(|row| row.entry.label == words).unwrap_or_else(|| panic!("no {words:?}"));
+    let ends = format!(":{}", row.key);
+    let name = super::ai::called(w, "menu:").into_iter().find(|name| name.ends_with(&ends)).expect("its row");
+    w.click(&name);
+}

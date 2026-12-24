@@ -1,28 +1,38 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
 //! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and for the tournament lists somebody asked for
 //! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), to GitHub for the preview's own
-//! releases ([`releases`]), and nothing else. On Android the system's trust is
+//! releases ([`releases`]), to Hugging Face for the speech model somebody asked for ([`speech`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, and nothing is ever sent but the request itself. An installer alone is asked of a
 //! host outside that list, where GitHub sends a request for one of the preview's own on to ([`releases::installer`]).
 //!
 //! Beside that way out, a sync goes to the one place the person chose ([`places`]), and writes there only when no Kotlin app
 //! has used it (`neue_core::sync::own_place`); and a sign-in there comes back to this device alone ([`sign_in`]). Through none,
-//! two people on one network duel at a table ([`table`]), the app answers whoever it let in at a door of its own ([`door`]), and
-//! a course study reads in the person's own browser, which the app runs and speaks to on this computer alone ([`browser`]).
+//! two people on one network duel at a table ([`table`]), friends come in at the Lounge's door on this computer
+//! ([`lounge_door`]), to which Cloudflare's own program carries an address ([`tunnel`]), and the app answers whoever it let in
+//! at a door of its own ([`door`]). The person may ask whether that address of theirs is answered ([`knock`]).
+//!
+//! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
+//! browser alone, on this computer.
 
 pub mod browser;
 pub mod door;
 pub mod door_relay;
+pub mod handles;
 pub mod identity;
+pub mod knock;
 mod line;
 pub mod live;
+pub mod lounge_door;
 pub mod phone_link;
 pub mod places;
 pub mod releases;
 pub mod remote_server;
 pub mod sign_in;
+pub mod speech;
 pub mod table;
+pub mod tunnel;
+pub mod ws;
 
 use std::io::Read;
 use std::sync::{Arc, OnceLock};
@@ -36,6 +46,13 @@ use neue_core::update::download;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+/// Whether the port `authority` names is one, where it names any. An address is taken with one that does not read, and would be asked
+/// at its scheme's own port instead: a key sent to something else on that computer.
+fn port_reads(authority: &ureq::http::uri::Authority) -> bool {
+    let named = authority.as_str().rsplit(['@', ']']).next().and_then(|host| host.rsplit_once(':'));
+    named.is_none_or(|(_, port)| port.is_empty() || port.parse::<u16>().is_ok())
+}
+
 /// The only hosts anything may be asked of: YGOPRODeck's card database, its pictures and its tournament lists, and
 /// Yugipedia's lists. GitHub is asked for the preview's own releases and nothing else ([`releases`]).
 pub const HOSTS: [&str; 4] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "ygoprodeck.com", "yugipedia.com"];
@@ -47,7 +64,7 @@ pub const BASE_URL: &str = "https://db.ygoprodeck.com/api/v7";
 pub const POOL_QUERY: &str = "misc=yes&format=genesys";
 
 /// What the preview calls itself to a server: its own name, nothing of the person's.
-pub const USER_AGENT: &str = "neue-preview";
+pub const USER_AGENT: &str = neue_core::edition::THIS.agent;
 
 /// Why a request was not made or did not succeed.
 #[derive(Debug)]
@@ -69,7 +86,7 @@ pub enum NetError {
 impl std::fmt::Display for NetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            NetError::Refused(url) => write!(f, "{url} is not one of the preview's hosts, so it was not asked"),
+            NetError::Refused(url) => write!(f, "{url} is not one of this app's hosts, so it was not asked"),
             NetError::Failed(why) => write!(f, "the request failed: {why}"),
             NetError::Status(code) => write!(f, "the request failed: http status: {code}"),
             NetError::Unreadable(why) => write!(f, "the answer did not read: {why}"),
@@ -99,17 +116,20 @@ fn trust() -> TlsConfig {
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| {
-        Agent::config_builder()
-            .tls_config(trust())
-            .max_redirects(0)
-            .timeout_global(Some(Duration::from_mins(5)))
-            .timeout_resolve(Some(REACH))
-            .timeout_connect(Some(REACH))
-            .user_agent(USER_AGENT)
-            .build()
-            .into()
-    })
+    AGENT.get_or_init(|| agent_for(Duration::from_mins(5)))
+}
+
+/// An agent whose requests take `longest` at the most.
+fn agent_for(longest: Duration) -> Agent {
+    Agent::config_builder()
+        .tls_config(trust())
+        .max_redirects(0)
+        .timeout_global(Some(longest))
+        .timeout_resolve(Some(REACH))
+        .timeout_connect(Some(REACH))
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
 }
 
 /// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
@@ -159,11 +179,11 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetE
     Ok(Answer { status, bytes })
 }
 
-/// The one request every other is made through, of an address its caller has judged ([`allowed`], [`releases::installer`]):
-/// each piece of the answer handed to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked
-/// for from that byte on.
-fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
-    let mut request = agent().get(url);
+/// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
+/// [`releases::installer`], [`speech::model`]): each piece of the answer, `most` bytes of it, handed to `on_piece` with the byte
+/// of the file it begins at. `from`: an installer's, and asked for from that byte on.
+fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+    let mut request = agent.get(url);
     if let Some(from) = from.filter(|from| *from > 0) {
         request = request.header("Range", format!("bytes={from}-"));
     }
@@ -187,7 +207,6 @@ fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, Net
         Some(from) => download::begins(from, status, header("content-range").as_deref())
             .ok_or_else(|| NetError::Unreadable("another part of the file came than was asked for".to_string()))?,
     };
-    let most = if from.is_some() { download::MOST } else { MOST };
     let mut reader = response.into_body().into_with_config().limit(most).reader();
     let mut chunk = vec![0; CHUNK];
     loop {
@@ -198,6 +217,12 @@ fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, Net
         on_piece(at, &chunk[..n]).map_err(NetError::Stopped)?;
         at += n as u64;
     }
+}
+
+/// The same by the agent all but a speech model is asked by.
+fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+    let most = if from.is_some() { download::MOST } else { MOST };
+    asked_by(agent(), most, url, from, on_piece)
 }
 
 /// The words at `url`, and what went wrong said as Kotlin's request says it (`BanlistCenter.get`): a server that answered
@@ -279,7 +304,7 @@ mod tests {
         assert!(allowed("https://ygoprodeck.com/api/decks/getDecks.php?tournament=tier-2&offset=0"));
         assert!(allowed("https://yugipedia.com/api.php?action=query"));
         let refused = text("https://example.com/").expect_err("no other host");
-        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of the preview's hosts"));
+        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of this app's hosts"));
         for refused in [
             "http://db.ygoprodeck.com/api/v7/cardinfo.php",
             "https://db.ygoprodeck.com.evil.example/",

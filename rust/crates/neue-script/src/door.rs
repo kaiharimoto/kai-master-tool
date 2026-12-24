@@ -1,22 +1,19 @@
 //! The one door a script has: `__ygo(name, json)`, answered in JSON by the app's own
 //! [`WorldApi`](neue_core::world::world_api::WorldApi).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use neue_core::json::{self, Element, Object};
-use neue_core::world::world_api::{Limits, Shown, Unanswered, WorldApi, WorldHost};
+use neue_core::world::world_api::{Limits, Shown, Unanswered, WorldApi};
 use rquickjs::convert::Coerced;
 use rquickjs::prelude::Opt;
 use rquickjs::{Ctx, Error, Exception, Function, Value};
 use self_cell::self_cell;
 
+use crate::asked::Host;
 use crate::engine::Budget;
-
-/// The app a script asks, as it stood when the run began: a script's own thread reads it.
-pub type Host = Arc<dyn WorldHost + Send + Sync>;
 
 type Api<'h> = WorldApi<'h>;
 
@@ -41,6 +38,8 @@ pub(crate) struct Door {
     asked: Rc<RefCell<Asked>>,
     refused: &'static [&'static str],
     budget: Budget,
+    /// How many bytes of boards were asked for so far: what is shown is kept until the run is over.
+    boards: Rc<Cell<usize>>,
 }
 
 impl Door {
@@ -54,7 +53,7 @@ impl Door {
         print: impl Fn(&str) + 'static,
     ) -> Self {
         let asked = Asked::new(host, |h| WorldApi::new(h.as_ref(), limits, move |line: &str| print(line), fresh_seed));
-        Self { asked: Rc::new(RefCell::new(asked)), refused, budget: budget.clone() }
+        Self { asked: Rc::new(RefCell::new(asked)), refused, budget: budget.clone(), boards: Rc::default() }
     }
 
     /// The boards the run asked for.
@@ -64,16 +63,8 @@ impl Door {
 
     /// Why what is asked is too much to be read.
     fn too_much(raw: &[u8]) -> Option<String> {
-        // Every part of JSON but the first comes after one of these. Those in a text count too: no text has a million.
-        let parts = || raw.iter().filter(|b| matches!(b, b',' | b'[' | b'{')).count();
-        let words = if raw.len() > ASKED_BYTES {
-            format!("{} MB", ASKED_BYTES >> 20)
-        } else if parts() > ASKED_PARTS {
-            format!("{} thousand parts", ASKED_PARTS / 1_000)
-        } else {
-            return None;
-        };
-        Some(format!("ygo: that is more than {words} in one call. Hand over less at once."))
+        past(raw, ASKED_BYTES, ASKED_PARTS)
+            .map(|most| format!("ygo: that is more than {most} in one call. Hand over less at once."))
     }
 
     fn ask(&self, name: &str, raw: &str) -> Result<String, String> {
@@ -105,6 +96,17 @@ impl Door {
             if let Some(words) = Door::too_much(raw.as_bytes()) {
                 return Err(said(&ctx, &words));
             }
+            if name == "show" {
+                let all = door.boards.get() + raw.len();
+                if all > ASKED_BYTES {
+                    let most = ASKED_BYTES >> 20;
+                    return Err(said(
+                        &ctx,
+                        &format!("ygo: the boards of a run hold at most {most} MB together. Show less."),
+                    ));
+                }
+                door.boards.set(all);
+            }
             // Its own copy in the engine is let go of before anything is asked with it.
             let asked = String::from_utf8_lossy(raw.as_bytes()).into_owned();
             drop(raw);
@@ -116,6 +118,24 @@ impl Door {
 /// `String(value)`, with half a character written as the mark for one that cannot be read.
 pub(crate) fn text(value: &Value<'_>) -> rquickjs::Result<String> {
     value.get::<Coerced<rquickjs::String>>()?.0.to_string_lossy()
+}
+
+/// What JSON holds more of than it may, in words: `bytes`, or `parts`.
+pub(crate) fn past(raw: &[u8], bytes: usize, parts: usize) -> Option<String> {
+    // Every part of JSON but the first comes after one of these. Those in a text count too: no text has a million.
+    let has = || raw.iter().filter(|b| matches!(b, b',' | b'[' | b'{')).count();
+    if raw.len() > bytes {
+        Some(format!("{} MB", bytes >> 20))
+    } else if has() > parts {
+        Some(format!("{} thousand parts", parts / 1_000))
+    } else {
+        None
+    }
+}
+
+/// The start of `text`, `most` bytes of it at the most, no letter cut in two.
+pub(crate) fn cut(text: &str, most: usize) -> &str {
+    &text[..text.floor_char_boundary(most)]
 }
 
 /// The longest name of a call that is read, in bytes.

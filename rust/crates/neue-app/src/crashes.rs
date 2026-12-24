@@ -9,6 +9,7 @@ use std::panic::PanicHookInfo;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
+use neue_core::operator::{operator_log, unattended};
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
@@ -16,7 +17,7 @@ use neue_host::log::Log;
 use neue_host::panics;
 use neue_profile::DataRoot;
 
-use crate::memory;
+use crate::{memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -47,6 +48,8 @@ pub struct Before {
 /// before anything of the app is read. `system` is the app and the machine in a line.
 pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let root = Arc::new(root);
+    // A person's quit is over once the app is opened again (`DeskLaunch.started`).
+    let _ = root.remove_file(&quit_file());
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
     let health = Health::new(log.clone(), version, memory::read);
@@ -56,10 +59,16 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     {
         let (root, last) = (Arc::clone(&root), log.previous.clone());
         let (version, system) = (version.to_string(), system.to_string());
+        let (keeps, own) = (Arc::clone(&root), version.clone());
         // A Rust program leaves no report of a native crash of its own to adopt.
         let journal = move || crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
         // Where it cannot be started, the journal waits for the next launch.
-        let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
+        if versions::new_here(&keeps, &own) {
+            // What puts this version out again counts its crashes, the last one's among them.
+            journal();
+        } else {
+            let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
+        }
     }
     let keeper = Keeper {
         root,
@@ -77,6 +86,24 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
         }));
     }
     Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace }
+}
+
+/// The file that says the person quit, which keeps whatever would start the app again from it (`Unattended.QUIT`).
+fn quit_file() -> String {
+    format!("{}/{}", operator_log::FOLDER, unattended::QUIT)
+}
+
+/// `DeskLaunch.quitting`: the person quit. Whoever keeps the app running starts nothing until it is opened again.
+pub fn quitting() {
+    if let Some(keeper) = KEEPER.get() {
+        quit(&keeper.root);
+    }
+}
+
+fn quit(root: &DataRoot) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
+    // As Kotlin's: a quit that cannot be written down is a quit all the same.
+    let _ = root.create_dir(operator_log::FOLDER).and_then(|()| root.write(&quit_file(), now.to_string().as_bytes()));
 }
 
 /// One thing that happened, in the log.
@@ -169,7 +196,20 @@ fn panicked(info: &PanicHookInfo<'_>) {
 mod tests {
     use std::process::Command;
 
-    use neue_profile::DataRoot;
+    use super::*;
+
+    #[test]
+    fn a_quit_is_written_down_and_let_go_of_as_the_app_is_opened() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        quit(&root);
+        let said = String::from_utf8(root.read("operator/quit").expect("written")).expect("text");
+        assert!(said.parse::<u64>().is_ok_and(|at| at > 1_700_000_000_000) && said != unattended::HOLD, "{said}");
+        begun(root.clone(), "1.2.3", "Neue (Rust preview) 1.2.3");
+        assert!(root.read("operator/quit").is_err());
+        quitting();
+        assert!(root.read("operator/quit").is_ok(), "and written again by the run that was begun");
+    }
 
     /// Which child this process is, and the folder it writes in.
     const CHILD: &str = "NEUE_CRASH_CHILD";

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -9,12 +10,13 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.neue.ai.AiFiles
-import com.kaiharimoto.neue.ai.FileUnread
+import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.ai.brainRead
 import com.kaiharimoto.neue.ai.carryLearning
+import com.kaiharimoto.neue.ai.crew.CrewReviews
 import com.kaiharimoto.neue.ai.foldIntoWeb
 import com.kaiharimoto.neue.ai.offerCourseReview
-import com.kaiharimoto.neue.ai.orSay
+import com.kaiharimoto.neue.ai.orSaid
 import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.reviewSnapshot
 import com.kaiharimoto.neue.ai.saveByHand
@@ -67,21 +69,21 @@ class UnreadFileTest {
     @Test
     fun aFailedReadIsNotAnAbsentFile() {
         val files = AiFiles(Files.createTempDirectory("ai").toFile())
-        assertNull(files.known(guide), "not there")
+        assertNull(files.readToChange(guide), "not there")
         files.write(guide, own)
         files.holding(guide) {
             assertNull(files.read(guide))
-            assertTrue(files.isUnread(guide))
-            assertFailsWith<FileUnread> { files.known(guide) }
-            assertFailsWith<FileUnread> { files.write(guide, "- new\n") }
-            assertFailsWith<FileUnread> { files.putBack(guide, null) }
-            assertFailsWith<FileUnread> { files.putBack(guide, "- new\n") }
+            assertTrue(files.unreadable(guide))
+            assertFailsWith<UnreadableFile> { files.readToChange(guide) }
+            assertFailsWith<UnreadableFile> { files.write(guide, "- new\n") }
+            assertFailsWith<UnreadableFile> { files.putBack(guide, null) }
+            assertFailsWith<UnreadableFile> { files.putBack(guide, "- new\n") }
         }
         // Readable again, but what is held was made of nothing: still refused, until it is read.
-        assertFailsWith<FileUnread> { files.write(guide, "- new\n") }
+        assertFailsWith<UnreadableFile> { files.write(guide, "- new\n") }
         assertEquals(own, files.read(guide))
         files.write(guide, "- new\n")
-        assertEquals("- new\n", files.known(guide))
+        assertEquals("- new\n", files.readToChange(guide))
         // Deleted while unread: there is nothing to lose.
         files.holding(guide) { files.read(guide) }
         files.delete(guide)
@@ -89,7 +91,7 @@ class UnreadFileTest {
         assertEquals(own, files.read(guide))
         // What is new and whole is written whatever is there.
         files.holding(guide) { files.read(guide) }
-        files.overwrite(guide, "- whole\n")
+        files.write(guide, "- whole\n", whole = true)
         assertEquals("- whole\n", files.read(guide))
     }
 
@@ -99,7 +101,7 @@ class UnreadFileTest {
         files.write(guide, own)
         files.holding(guide) {
             val doc = files.memory(MemoryKind.GUIDE, deck, "Deck")
-            assertFailsWith<FileUnread> { files.save(MemoryKind.GUIDE, deck, doc.copy(entries = listOf("Ai's"))) }
+            assertFailsWith<UnreadableFile> { files.save(MemoryKind.GUIDE, deck, doc.copy(entries = listOf("Ai's"))) }
         }
         files.write("SOUL.md", "# Mine\n")
         files.holding("SOUL.md") { files.soul("Ai") }
@@ -143,7 +145,7 @@ class UnreadFileTest {
         val files = h.ai.files
         files.write(guide, own)
         files.holding(guide) {
-            assertNull(h.ai.orSay { h.ai.saveByHand(guide, null, "- typed\n") })
+            assertNull(h.ai.orSaid { h.ai.saveByHand(guide, null, "- typed\n") })
         }
         assertEquals(own, files.read(guide))
         h.ai.saveByHand(guide, null, "- typed\n")
@@ -197,6 +199,42 @@ class UnreadFileTest {
     }
 
     @Test
+    fun whatIsToldWhileACrewsRecordDoesNotReadWaitsForIt() {
+        val h = holders()
+        val reviews = h.ai.crews.reviews
+        val c = "c-meanwhile"
+        reviews.begunHere(c)
+        val told = ArrayList<String>()
+        reviews.onTaint = { _, sources -> told += sources }
+        h.ai.files.holding("crews/$c/outside.json") {
+            reviews.taint(c, "scout", listOf("web_search"))
+            reviews.arrived(c)
+            assertTrue("web_search" in reviews.outsideOf(c, "scout"))
+            assertEquals(setOf(Unwatched.ARRIVED), reviews.unknownOf(c) - Unwatched.NOT_BEGUN_HERE)
+        }
+        assertEquals(listOf("web_search"), told)
+        assertEquals(listOf("web_search"), reviews.outsideOf(c, "scout"))
+        // Written down by that look: another run of the app knows it.
+        val later = CrewReviews(h.ai)
+        assertEquals(listOf("web_search"), later.outsideOf(c, "scout"))
+        assertEquals(setOf(Unwatched.ARRIVED), later.unknownOf(c))
+    }
+
+    @Test
+    fun whatACrewsRecordRefusesToTakeIsStillKnown() {
+        val h = holders()
+        val reviews = h.ai.crews.reviews
+        val folder = h.ai.files.file("crews/c-refused")
+        folder.parentFile.mkdirs()
+        folder.writeText("in the way")
+        assertTrue(runCatching { reviews.taint("c-refused", "scout", listOf("web_search")) }.isFailure, "whatever read it goes no further")
+        assertEquals(listOf("web_search"), reviews.outsideOf("c-refused", "scout"))
+        assertTrue(folder.delete())
+        assertEquals(listOf("web_search"), reviews.outsideOf("c-refused", "scout"))
+        assertEquals(listOf("web_search"), CrewReviews(h.ai).outsideOf("c-refused", "scout"))
+    }
+
+    @Test
     fun theResultsAreNotWrittenIntoAGuideOrProofsThatCannotBeRead(): Unit = runBlocking {
         val h = holders()
         val files = h.ai.files
@@ -219,7 +257,7 @@ class UnreadFileTest {
             write()
             until { h.neue.note != null }
             files.words = { it.readText() }
-            assertTrue(h.neue.note!!.message.contains("nothing is written over it"), h.neue.note!!.message)
+            assertTrue(h.neue.note!!.message.contains("nothing was written"), h.neue.note!!.message)
             assertEquals(own, files.read(guide), path)
             assertEquals("[]", files.read(ledger), path)
         }

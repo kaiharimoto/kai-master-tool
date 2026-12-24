@@ -3,6 +3,7 @@
 
 use crate::builder::{BuilderState, Form};
 use crate::shell::App;
+use crate::zen::Zen;
 
 /// `PhoneViewport`: the page's own size in dp, without the window's caption and edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +72,7 @@ impl Beside {
         let mut own = Beside::default();
         own.app.previewing = true;
         own.builder.form = view.form();
+        own.app.zen = Zen::on(own.builder.zen());
         own
     }
 

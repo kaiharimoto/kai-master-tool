@@ -15,6 +15,7 @@
 use crate::json::Object;
 use crate::kotlin;
 use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
+use crate::world::world_codec::safe;
 
 use super::tool_spec::{self, ToolSpec};
 use super::{ai_tools, claude_tools, crew_tools};
@@ -127,6 +128,12 @@ pub fn lang(path: &str) -> Option<&'static str> {
     }
 }
 
+/// `WorldPaths.runsIn(raw)`: the language `raw` runs in, read of the file a run opens for it ([`safe`]).
+#[must_use]
+pub fn runs_in(raw: &str) -> Option<&'static str> {
+    lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))
+}
+
 /// `TierCeiling.strict(policy)`: allow 0, ask 1, off 2, and an unknown word the strictest.
 #[must_use]
 pub fn strict(policy: &str) -> i32 {
@@ -236,7 +243,7 @@ pub fn runs_python(spec: &ToolSpec, input: Option<&Object>) -> bool {
     let Some(input) = input.filter(|_| spec.name == "world_run") else { return false };
     let path = tool_spec::string(input, "path").map(kotlin::trim).filter(|p| !p.is_empty());
     tool_spec::string(input, "lang").is_some_and(|l| kotlin::lowercase(kotlin::trim(l)) == LANG_PY)
-        || path.is_some_and(|p| lang(p) == Some(LANG_PY))
+        || path.is_some_and(|p| runs_in(p) == Some(LANG_PY))
 }
 
 /// `ToolTiers.deletes(spec, input)`: a destructive tool, or an app of Ai World deleted.

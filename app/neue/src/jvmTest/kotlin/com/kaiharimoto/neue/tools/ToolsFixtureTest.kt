@@ -79,7 +79,28 @@ class ToolsFixtureTest {
     fun whatTheOthersLetBy() = held("closers") { play(DeckToolScenes.cards, CloserScenes.scenes, whole) }
 
     @Test
+    fun aisOwnCode() = held("code") { play(DeckToolScenes.cards, CodeToolScenes.scenes, whole) }
+
+    @Test
     fun theWorld() = held("world") { play(DeckToolScenes.cards, WorldToolScenes.scenes, whole) }
+
+    @Test
+    fun theSearchsLadder() = held("ladder") { play(DeckToolScenes.cards, LadderToolScenes.scenes, whole) }
+
+    @Test
+    fun theMapper() = held("mapper") { play(MapperToolScenes.cards, MapperToolScenes.scenes, whole) }
+
+    @Test
+    fun theTraining() = held("training") { play(DeckToolScenes.cards, TrainToolScenes.scenes, whole) }
+
+    @Test
+    fun theMatches() = held("matches") { play(DeckToolScenes.cards, MatchToolScenes.scenes, whole) }
+
+    @Test
+    fun theEffects() = held("effects") { play(DeckToolScenes.cards, EffectsToolScenes.scenes, whole) }
+
+    @Test
+    fun thePresentations() = held("present") { play(DeckToolScenes.cards, PresentToolScenes.scenes, whole) }
 
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"

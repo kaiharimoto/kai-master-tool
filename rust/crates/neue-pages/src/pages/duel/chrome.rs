@@ -77,7 +77,7 @@ fn unbounded(words: Node) -> Node {
 }
 
 /// Held on the live ground, over the page for a moment (`holdOver`).
-pub(super) fn over(kit: &Kit) -> Modifier {
+pub(crate) fn over(kit: &Kit) -> Modifier {
     Modifier::Ground(Ground::Over(kit.colors.paper))
 }
 
@@ -112,7 +112,8 @@ pub(super) fn chip(kit: &Kit, name: String, label: &str, key: Option<&str>, stro
     let least = if kit.touch { kit.px(TOUCH_ROW) } else { kit.px(24.0) };
     let mut outside = vec![
         Modifier::HeightIn(least, INFINITY),
-        Modifier::Press(Press::new(name).caption(label)),
+        // Its key beside it is no part of its name.
+        Modifier::Press(Press { label: Some(label.into()), ..Press::new(name).caption(label) }),
         Modifier::Padding(pad, 0, pad, 0),
     ];
     if wide {
@@ -174,15 +175,12 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         };
         let along = Along::At(if top { Bias::START } else { Bias::END });
         let does = if aimed(v.duels, s, seat) { "Attack directly" } else { "Change LP" };
-        out.put(
-            30.0,
-            (slot.left, y),
-            Node::column_along(0, along, Bias::START, said).outside(vec![
-                Modifier::Width(kit.px(slot.width)),
-                Modifier::Height(kit.px(slot.height + grow)),
-                Modifier::Press(Press::new(format!("{SCORE}{seat}")).caption(does)),
-            ]),
-        );
+        let mut outside = vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height + grow))];
+        // A match's life points are read, never changed.
+        if !v.duels.spectating() {
+            outside.push(Modifier::Press(Press::new(format!("{SCORE}{seat}")).caption(does)));
+        }
+        out.put(30.0, (slot.left, y), Node::column_along(0, along, Bias::START, said).outside(outside));
     }
     // A short column folds the turn into the phase now.
     if !l.phases_compact() {
@@ -201,6 +199,8 @@ fn in_slot(kit: &Kit, slot: Slot, said: Vec<Node>) -> Node {
 /// column, the phase now with the turn, the phase next, and End turn.
 pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s) = (v.kit, v.state());
+    // A match's phases are its players': quiet, and nothing to press.
+    let watching = v.duels.spectating();
     let line = |words: &str, medium: bool, quiet: bool| {
         let role = if medium { Role::TextMedium } else { Role::Text };
         let tone = if quiet { kit.colors.quiet } else { kit.colors.ink };
@@ -212,11 +212,12 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
                 let p = b.phase.unwrap_or(DuelPhase::Draw);
                 let on = s.phase == p;
                 let behind = !on && ordinal(p) < ordinal(s.phase);
-                (format!("{PHASE}{}", ordinal(p)), p.label().to_string(), vec![line(p.label(), on, behind)])
+                (format!("{PHASE}{}", ordinal(p)), p.label().to_string(), vec![line(p.label(), on, watching || behind)])
             }
             PhaseKind::Now => {
                 let turn = unbounded(kit.label(&format!("Turn {}", s.turn), true));
-                let now = line(&format!("{}\u{2026}", s.phase.label()), true, false);
+                let more = if watching { "" } else { "\u{2026}" };
+                let now = line(&format!("{}{more}", s.phase.label()), true, watching);
                 (PHASE_NOW.into(), format!("{} Phase \u{b7} every phase", s.phase.label()), vec![turn, now])
             }
             PhaseKind::Next => {
@@ -225,15 +226,16 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
                 let next = s.phase.next();
                 let (head, foot) = if ends { ("End", "turn") } else { ("Next", next.label()) };
                 let caption = if ends { "End turn".to_string() } else { format!("Next phase: {}", next.label()) };
-                (format!("{PHASE}next"), caption, vec![unbounded(kit.label(head, true)), line(foot, false, false)])
+                (format!("{PHASE}next"), caption, vec![unbounded(kit.label(head, true)), line(foot, false, watching)])
             }
             PhaseKind::End => {
                 let ends = if s.solo { "Next turn" } else { "End turn" };
-                (format!("{PHASE}end"), "End turn".to_string(), vec![line(ends, false, false)])
+                (format!("{PHASE}end"), "End turn".to_string(), vec![line(ends, false, watching)])
             }
         };
+        let slot = in_slot(kit, b.slot, said);
         let press = Modifier::Press(Press::new(name).caption(caption));
-        out.put(30.0, (b.slot.left, b.slot.top), in_slot(kit, b.slot, said).with(press));
+        out.put(30.0, (b.slot.left, b.slot.top), if watching { slot } else { slot.with(press) });
     }
 }
 
@@ -299,8 +301,7 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) =
-        v.duels.game.as_ref().filter(|_| v.duels.replay.is_none() && v.battle_let_go != Some(v.duels.turn()))
+    let Some(game) = v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.battle_let_go != Some(v.duels.turn()))
     else {
         return;
     };
@@ -547,6 +548,9 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
         (if right + w <= most_w - 4.0 * px || left < 0.0 { right } else { left }, anchor.top * px)
     };
     let at = (x.clamp(0.0, (most_w - w).max(0.0)) as i32, y.clamp(0.0, (most_h - h).max(0.0)) as i32);
+    // It is read with the card it is of, not after the whole table.
+    let nth = v.scene.frames.iter().position(|own| own.uid == uid);
+    let strip = strip.outside(nth.map(|nth| Modifier::Read(super::table::read(nth) + 1)).into_iter().collect());
     out.put_px(VERB_Z, at, strip);
 }
 
@@ -608,9 +612,11 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
 }
 
 /// `Duels.canConcede`: a duel of two that is still on.
-pub(super) fn can_concede(duels: &Duels) -> bool {
+pub(crate) fn can_concede(duels: &Duels) -> bool {
     duels.replay.is_none()
+        && !duels.spectating()
         && !duels.left()
+        && !duels.watching()
         && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
 }
 

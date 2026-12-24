@@ -63,21 +63,21 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// `AiDocs.date(at)`: the day in words, by the device's own clock.
-fn date(app: &App, at: i64) -> String {
+pub(crate) fn date(app: &App, at: i64) -> String {
     let (year, month, day) = library::civil((at + (app.zone)(at)).div_euclid(86_400_000));
     let month = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
     format!("{day} {month} {year}")
 }
 
 /// `safe(name)`: a guide's title as a file's name.
-fn safe(name: &str) -> String {
+pub(crate) fn safe(name: &str) -> String {
     let safe = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-");
     let safe = kotlin::trim(&safe);
     if safe.is_empty() { "Deck".into() } else { safe.into() }
 }
 
-/// `image` as a JPEG `width` pixels wide, its own shape kept: small enough to send in a chat.
-fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> {
+/// `image` drawn `width` pixels wide, its own shape kept.
+fn scaled(image: &Image, width: i32) -> Option<Image> {
     let height = ((width as f32 * image.height() as f32 / image.width().max(1) as f32) as i32).max(1);
     let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None)?;
@@ -86,8 +86,28 @@ fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> 
     let to = Rect::from_wh(width as f32, height as f32);
     let sampling = SamplingOptions::from(CubicResampler::mitchell());
     surface.canvas().draw_image_rect_with_sampling_options(image, None, to, sampling, &paint);
-    let bytes = surface.image_snapshot().encode(None, EncodedImageFormat::JPEG, quality)?;
-    Some((width, height, bytes.as_bytes().to_vec()))
+    Some(surface.image_snapshot())
+}
+
+/// The same as a JPEG: small enough to send in a chat.
+fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> {
+    let small = scaled(image, width)?;
+    let bytes = small.encode(None, EncodedImageFormat::JPEG, quality)?;
+    Some((small.width(), small.height(), bytes.as_bytes().to_vec()))
+}
+
+/// The same by its colours, for a page printed plainly (`GuideExport.picture`).
+pub(crate) fn print(image: &Image, width: i32) -> Option<Rc<PdfImage>> {
+    let small = scaled(image, width)?;
+    let (wide, tall) = (small.width(), small.height());
+    let info = ImageInfo::new((wide, tall), ColorType::RGBA8888, AlphaType::Premul, None);
+    let row = usize::try_from(wide).ok()? * 4;
+    let mut pixels = vec![0; row * usize::try_from(tall).ok()?];
+    if !small.read_pixels(&info, &mut pixels, row, (0, 0), skia_safe::image::CachingHint::Disallow) {
+        return None;
+    }
+    let colours = pixels.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    PdfImage::rgb(wide, tall, colours).ok().map(Rc::new)
 }
 
 /// A card's picture as a print holds it, by the card and the width asked for.
@@ -175,7 +195,7 @@ impl Goods {
     }
 
     /// The pictures it draws, by their numbers: of every card and deck its words name, and of its deck.
-    fn drawn(&self, app: &App) -> Vec<i32> {
+    fn drawn(&self) -> Vec<i32> {
         // The design's code, how it is written and what is told of it name none (`mentionedPictures`).
         let plain = GuideBook {
             home: neue_core::kotlinx::constant("{}"),
@@ -197,10 +217,6 @@ impl Goods {
             let cards = [Some(&name), cover].into_iter().flatten().filter_map(|name| self.cards.by_name(name));
             out.extend(cards.map(|card| self.worn(card.id)));
         }
-        out.sort_unstable();
-        out.dedup();
-        // One of the person's own is here, or its file is gone.
-        out.retain(|id| *id >= 0 || app.faces.has(*id));
         out
     }
 }
@@ -291,34 +307,7 @@ impl Making {
 
     /// The deck laid out in its groups for the page, where the guide shows it that way.
     fn fit(&self) -> Option<GuideDeckFit> {
-        let overview = |b: &Block| matches!(b, Block::Cells(cells) if cells.overview);
-        let blocks = self.book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
-        if !self.book.home.enabled || !blocks.into_iter().any(overview) {
-            return None;
-        }
-        let FittedDeck { deck, groups, shown } = self.fitted.as_ref()?;
-        let (cards, palette) = (&self.cards, self.palette);
-        let Deck { main, extra, side } = deck;
-        let mut ids: Vec<(String, i32)> = Vec::new();
-        for id in main.iter().chain(extra).chain(side) {
-            let Some(card) = cards.by_id(*id) else { continue };
-            // Two printings share a name: the last is the one the name goes by.
-            match ids.iter_mut().find(|(name, _)| *name == card.name) {
-                Some((_, was)) => *was = id.0,
-                None => ids.push((card.name.clone(), id.0)),
-            }
-        }
-        let colour = |index: i32| {
-            let at = usize::try_from(index.rem_euclid(palette.colors.len() as i32)).unwrap_or(0);
-            palette.colors[at].cast_signed()
-        };
-        let named = main
-            .iter()
-            .all(|id| cards.by_id(*id).is_some_and(|c| ids.iter().any(|(name, of)| *name == c.name && *of == id.0)));
-        let shown = shown.clone().filter(|_| named);
-        let shown_ids = if shown.is_some() { main.iter().map(|id| id.0).collect() } else { Vec::new() };
-        let palette = groups.groups.iter().map(|g| (g.color, colour(g.color))).collect();
-        Some(GuideDeckFit { groups: groups.clone(), ids, palette, shown, shown_ids })
+        deck_fit(&self.book, &self.cards, self.fitted.as_ref()?, self.palette)
     }
 
     /// The guide as one page for a browser, everything it shows inside it.
@@ -386,6 +375,42 @@ impl Making {
     }
 }
 
+/// `guideHtmlDeck`: a deck in its groups' colours for an overview of it in a guide's own home; none for a guide without either.
+pub(crate) fn deck_fit(
+    book: &GuideBook,
+    cards: &CardIndex,
+    fitted: &FittedDeck,
+    palette: &Palette,
+) -> Option<GuideDeckFit> {
+    let overview = |b: &Block| matches!(b, Block::Cells(cells) if cells.overview);
+    let blocks = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+    if !book.home.enabled || !blocks.into_iter().any(overview) {
+        return None;
+    }
+    let FittedDeck { deck, groups, shown } = fitted;
+    let Deck { main, extra, side } = deck;
+    let mut ids: Vec<(String, i32)> = Vec::new();
+    for id in main.iter().chain(extra).chain(side) {
+        let Some(card) = cards.by_id(*id) else { continue };
+        // Two printings share a name: the last is the one the name goes by.
+        match ids.iter_mut().find(|(name, _)| *name == card.name) {
+            Some((_, was)) => *was = id.0,
+            None => ids.push((card.name.clone(), id.0)),
+        }
+    }
+    let colour = |index: i32| {
+        let at = usize::try_from(index.rem_euclid(palette.colors.len() as i32)).unwrap_or(0);
+        palette.colors[at].cast_signed()
+    };
+    let named = main
+        .iter()
+        .all(|id| cards.by_id(*id).is_some_and(|c| ids.iter().any(|(name, of)| *name == c.name && *of == id.0)));
+    let shown = shown.clone().filter(|_| named);
+    let shown_ids = if shown.is_some() { main.iter().map(|id| id.0).collect() } else { Vec::new() };
+    let palette = groups.groups.iter().map(|g| (g.color, colour(g.color))).collect();
+    Some(GuideDeckFit { groups: groups.clone(), ids, palette, shown, shown_ids })
+}
+
 fn data(jpeg: &[u8]) -> String {
     format!("data:image/jpeg;base64,{}", base64(jpeg))
 }
@@ -422,6 +447,8 @@ pub enum Doing {
     Guide,
     /// The same asked for from the home's editor, or the artwork's tuner.
     Preview(bool),
+    /// No guide of the reader's: a deck's siding guide.
+    Siding,
 }
 
 /// What came of it.
@@ -431,13 +458,13 @@ enum Made {
     Failed(String),
 }
 
-/// What is written of the goods, on a thread.
-type Writes = Box<dyn FnOnce(Goods) -> Made + Send>;
+/// What is written once the pictures are here, by their numbers, on a thread.
+type Writes = Box<dyn FnOnce(HashMap<i32, Image>) -> Made + Send>;
 
 /// How far something being made has come.
 enum Stage {
     /// The pictures of the cards it draws are on their way (`library.ensure`).
-    Fetching(Vec<i32>, Box<Goods>, Writes),
+    Fetching(Vec<i32>, Writes),
     /// It is being written.
     Writing(Work<Made>),
 }
@@ -470,23 +497,56 @@ pub fn making(app: &App) -> Option<Kind> {
 
 /// The page being made to be opened.
 pub fn opening(app: &App) -> Option<Doing> {
-    under_way(app, |what| !matches!(what, Doing::File(_)))
+    under_way(app, |what| matches!(what, Doing::Guide | Doing::Preview(_)))
+}
+
+/// Whether a siding guide is being made.
+pub fn siding(app: &App) -> bool {
+    under_way(app, |what| *what == Doing::Siding).is_some()
+}
+
+/// A siding guide made of the pictures `wanted`, by their numbers, and offered to be kept by the name `writes` gives it.
+pub(crate) fn siding_guide(
+    app: &mut App,
+    wanted: Vec<i32>,
+    writes: impl FnOnce(&HashMap<i32, Image>) -> Option<(String, Vec<u8>)> + Send + 'static,
+) {
+    fetch(app, Doing::Siding, wanted, move |faces| {
+        let made = writes(&faces).map(|(name, bytes)| Made::File(name, bytes));
+        made.unwrap_or_else(|| Made::Failed(unmade(Doing::Siding).into()))
+    });
 }
 
 /// What is being made for the reader let go of, as it closes: a file half made is never offered.
 pub fn forget(app: &mut App) {
     if app.held::<Exports>().is_some() {
-        app.with(|exports: &mut Exports, _| exports.under_way = Vec::new());
-        app.faces.need(Vec::new());
+        app.with(|exports: &mut Exports, _| exports.under_way.retain(|(what, _)| *what == Doing::Siding));
+        need(app);
     }
 }
 
-fn begin(app: &mut App, what: Doing, goods: Goods, writes: impl FnOnce(Goods) -> Made + Send + 'static) {
+fn begin(app: &mut App, what: Doing, mut goods: Goods, writes: impl FnOnce(Goods) -> Made + Send + 'static) {
     // The book itself draws none.
-    let needed = if what == Doing::File(Kind::Json) { Vec::new() } else { goods.drawn(app) };
+    let needed = if what == Doing::File(Kind::Json) { Vec::new() } else { goods.drawn() };
+    app.with(|exports: &mut Exports, _| exports.refused = None);
+    fetch(app, what, needed, move |faces| {
+        goods.faces = faces;
+        writes(goods)
+    });
+}
+
+/// `what` begun with the pictures `needed`, each of them one of the person's own that is here, or one that may be asked for.
+fn fetch(
+    app: &mut App,
+    what: Doing,
+    mut needed: Vec<i32>,
+    writes: impl FnOnce(HashMap<i32, Image>) -> Made + Send + 'static,
+) {
+    needed.retain(|id| *id >= 0 || app.faces.has(*id));
+    needed.sort_unstable();
+    needed.dedup();
     app.with(|exports: &mut Exports, _| {
-        exports.under_way.push((what, Stage::Fetching(needed, Box::new(goods), Box::new(writes))));
-        exports.refused = None;
+        exports.under_way.push((what, Stage::Fetching(needed, Box::new(writes))));
     });
     need(app);
     fetched(app);
@@ -507,17 +567,17 @@ fn need(app: &mut App) {
 
 /// What waited for pictures begun, once each is here or known to be nowhere. Whether any was.
 pub(crate) fn fetched(app: &mut App) -> bool {
-    if under_way(app, |_| true).is_none() || !app.faces.owed().is_empty() {
+    if under_way(app, |_| true).is_none() || !app.faces.all_here() {
         return false;
     }
     let ready = app.with(|exports: &mut Exports, _| {
         let at = exports.under_way.iter().position(|(_, stage)| matches!(stage, Stage::Fetching(..)));
         at.map(|at| exports.under_way.remove(at))
     });
-    let Some((what, Stage::Fetching(needed, mut goods, writes))) = ready else { return false };
+    let Some((what, Stage::Fetching(needed, writes))) = ready else { return false };
     let picture = |id: &i32| Some((*id, app.faces.best(*id)?));
-    goods.faces = needed.iter().filter_map(picture).collect();
-    let begun = Work::begin("guide export", app.waker.clone(), move |_, tell| tell.say(writes(*goods)));
+    let faces: HashMap<i32, Image> = needed.iter().filter_map(picture).collect();
+    let begun = Work::begin("guide export", app.waker.clone(), move |_, tell| tell.say(writes(faces)));
     match begun {
         Ok(work) => app.with(|exports: &mut Exports, _| exports.under_way.push((what, Stage::Writing(work)))),
         Err(why) => failed(app, what, why),
@@ -530,6 +590,9 @@ pub(crate) fn fetched(app: &mut App) -> bool {
 
 /// What came of it, once it has. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if under_way(app, |_| true).is_none() {
         return false;
     }
@@ -566,7 +629,7 @@ fn failed(app: &mut App, what: Doing, why: String) {
 fn unmade(what: Doing) -> &'static str {
     match what {
         Doing::File(Kind::Slides) => "The slides could not be made",
-        Doing::File(_) => "The guide could not be made",
+        Doing::File(_) | Doing::Siding => "The guide could not be made",
         _ => "The guide could not be opened.",
     }
 }

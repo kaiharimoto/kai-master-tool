@@ -181,7 +181,7 @@ class CourseExams(private val ai: AiState) {
         val guideSize = if (control) 0 else ai.guideForPrompt(course.deckId).length
         // A sitting stopped before goes on from the next position (1.1.46), with the same model, thought and exam; one set aside
         // is said so on the monitor, never dropped in silence.
-        val kept = files.known(sitting)
+        val kept = files.readToChange(sitting)
         val found = if (control) ExamLog.readSitting(kept) else ExamLog.readSitting(kept, files.read(oldSitting))
         ExamLog.afresh(found, course.deckId, connection.model, effort, course.id, playbook, guideSize, version, control)
             // Only this course's own answers set aside are said: the deck's old file may be another course's.
@@ -279,7 +279,7 @@ class CourseExams(private val ai: AiState) {
             at = System.currentTimeMillis(), deckId = course.deckId, course = course.id, model = connection.model, effort = effort,
             playbook = playbook, guide = guideSize, answers = answers.sortedBy { order.indexOf(it.id) }, version = version, control = control,
         )
-        val before = results(course.deckId)
+        val before = ExamLog.read(files.readToChange(ExamLog.path(course.deckId)))
         files.write(ExamLog.path(course.deckId), ExamLog.write(before + run))
         files.file(sitting).delete()
         // The old per-deck sitting, when it was this course's, is done with too (it never held a control).

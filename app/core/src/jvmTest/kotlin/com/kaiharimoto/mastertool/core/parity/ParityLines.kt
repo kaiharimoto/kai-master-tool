@@ -100,6 +100,9 @@ internal object ParityLines {
             add("$at to m4"); add("$at to s4"); add("$at to om3"); add("$at to gy"); add("$at to field"); add("$at to ogy1"); add("attach $at to m1"); add("m1 attacks $at"); add("a m1 $at"); add("target $at with m1"); add("random $at to gy"); add("place $at in s5"); add("ss $at m5")
             add("summon $at to e2"); add("activate $at"); add("$at gy")
         }
+        for (first in listOf("mill 1", "mill 2", "excavate 1", "look 2", "draw", "dk1 to gy", "lp -100; mill 1")) {
+            for (then in listOf("t gy1", "h gy1", "h dk1", "ss dk1", "mill 1", "bloom to hand", "herald to gy", "ss wyrm", "s h1 m3")) add("$first; $then")
+        }
         for (name in listOf("fens", "fluffbit", "enemy", "mage", "bloom", "carter", "vesper", "lantern", "engine", "gate", "herald", "wyrm", "plums", "drollop", "fennel", "marrow", "cavern")) {
             for (how in listOf("their ", "", "?", "read ", "target ", "target their ", "read their ", "link their ", "?their ")) add(how + name)
             add("their $name to gy"); add("$name to gy"); add("attack $name with m1"); add("ruling their $name: agreed"); add("ruling $name: agreed")

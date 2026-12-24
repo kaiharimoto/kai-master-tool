@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use common::shootout::{self as made_up, Ask};
 use common::window::Window;
+use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::shootout::bench::shootout_results::Behind;
 use neue_core::shootout::model::trial::{Answer, Stratum};
@@ -716,6 +717,67 @@ fn the_results_say_what_is_called_and_every_number_opens_its_hands() {
     }
 }
 
+/// A classifier of Ai's own, let in here, sorts the hands: its classes stand beside the patterns, open their hands and move no
+/// number; one that arrived from another device is not offered.
+#[test]
+fn a_classifier_of_ai_s_own_is_read_beside_the_patterns_and_moves_no_number() {
+    let mut window = results(120);
+    let deck = window.ids()[0].clone();
+    let put = |window: &Window, path: &str, text: &str| {
+        let to = data(window, &format!("ai/{path}"));
+        fs::create_dir_all(to.parent().expect("a folder")).expect("made");
+        fs::write(to, text).expect("written");
+    };
+    let package = |name: &str, main: &str| {
+        format!(
+            r#"{{"name":"{name}","version":1,"kind":"classifier","summary":"x","main":{},"tests":""}}"#,
+            neue_core::json::to_text(&neue_core::json::Element::string(main))
+        )
+    };
+    let sorts = package(
+        "opener",
+        "function main(args, ygo) { var out = {}; for (var k in args.hands) out[k] = args.hands[k][0] % 2 ? 'odd one' : 'even one'; return { lines: [], answer: out }; }",
+    );
+    let breaks = package("breaks", "function main(args, ygo) { throw new Error('Not today.'); }");
+    let arrived = package("arrived", "function main(args, ygo) { return { lines: [], answer: {} }; }");
+    for (name, text) in [("opener", &sorts), ("breaks", &breaks), ("arrived", &arrived)] {
+        put(&window, &code_package::version(&deck, name, 1), text);
+    }
+    put(&window, &code_package::manifest(&deck), r#"{"inUse":{"opener":1,"breaks":1,"arrived":1}}"#);
+    let passed = r#"{"gates":[{"name":"tests pass twice","ok":true,"words":""}]}"#;
+    let here = |text: &str| format!(r#""{}":{passed}"#, code_tools::hash(text));
+    put(&window, &code_tools::admitted_path(&deck), &format!("{{{},{}}}", here(&sorts), here(&breaks)));
+
+    never(&window, "Also by Ai's code");
+    press(&mut window, "shootout:results");
+    press(&mut window, "shootout:results");
+    says(&window, "Also by Ai's code");
+    assert_eq!(s(&window).classifiers, ["breaks", "opener"]);
+    let was = numbers(&window);
+    press(&mut window, "shootout:by-code");
+    assert_eq!(window.menu(), ["None", "breaks", "opener"]);
+    press(&mut window, "menu:shootoutcode:opener");
+    assert_eq!(s(&window).by_code.as_deref(), Some("opener"), "{}", note(&window));
+    says(&window, "Ai's code's classes \u{2014} a reading of its own, never your ratings");
+    says(&window, "odd one");
+    assert_eq!(numbers(&window), was);
+    // A class's number opens its hands.
+    let class = called(&window, "shootout:behind:pattern").into_iter().find(|name| name.contains("odd one"));
+    press(&mut window, &class.expect("a class's number"));
+    let listed = s(&window).behind.as_ref().and_then(|listed| listed.trials.as_ref()).expect("read");
+    assert!(!listed.is_empty() && listed.iter().all(|(t, _)| t.hand[0] % 2 == 1), "{listed:?}");
+    window.key("escape");
+
+    // One that fails is said, and what stood stands.
+    press(&mut window, "shootout:by-code");
+    press(&mut window, "menu:shootoutcode:breaks");
+    assert!(note(&window).starts_with("Ai's code did not sort the hands: "), "{}", note(&window));
+    assert_eq!(s(&window).by_code.as_deref(), Some("opener"));
+    // Another target's hands are not those it sorted.
+    window.hands.app.with(|s: &mut Shootouts, app| s.choose_opponent(app, None));
+    assert_eq!(s(&window).by_code, None);
+}
+
 #[test]
 fn a_card_no_hand_has_shown_is_unrated_and_never_a_number() {
     let window = judged(Window::over(Form::Desk, (1920, 6000), 1.0, PageId::Builder), None, &Ask::of(3, View::Results));
@@ -1103,9 +1165,9 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
     connected(&mut window, "anthropic");
-    let mut presses = vec!["shootout:read", "shootout:interview", "shootout:step:2", "shootout:step:3"];
+    let mut presses = vec!["shootout:read", "shootout:step:2", "shootout:step:3"];
     presses.retain(|name| window.has(name));
-    assert_eq!(presses.len(), 4, "{:#?}", window.said());
+    assert_eq!(presses.len(), 3, "{:#?}", window.said());
     for name in presses {
         window.hands.app.notes = neue_pages::shell::Notes::default();
         let before = log(&window);
@@ -1113,17 +1175,6 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
         assert!(note(&window).contains(NOT_HERE), "{name}: {}", note(&window));
         assert_eq!((log(&window), s(&window).view), (before, View::Setup));
     }
-    window.click("shootout:rubric");
-    window.click("rubric:interview");
-    assert!(!window.hands.app.dialog_open());
-    // From another page, by the palette.
-    window.go(PageId::Builder);
-    window.hands.app.notes = neue_pages::shell::Notes::default();
-    window.hands.dispatch(Input::Key("k", true, false, false));
-    window.hands.dispatch(Input::Typed("interview: write how"));
-    key(&mut window, "enter");
-    assert_eq!(window.hands.shell.page(), PageId::Shootout);
-    assert!(note(&window).contains(NOT_HERE), "{}", note(&window));
 }
 
 #[test]

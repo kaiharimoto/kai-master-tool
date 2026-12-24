@@ -1,7 +1,8 @@
 //! R7.13's lanes, the builder's last pieces, in the shapes `ParityBuilder.kt` wrote Kotlin's answers: `group-sets`,
-//! `group-stats`, `group-cards`, `hand-goals`, `card-lists`, `text-first` and `desk-lean`. A float or a double is its raw bits in hexadecimal.
+//! `group-stats`, `group-cards`, `group-drafts`, `hand-goals`, `card-lists`, `text-first` and `desk-lean`. A float or a double is its raw bits in hexadecimal.
 
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
+use neue_core::deck::group_drafts::GroupDraft;
 use neue_core::deck::group_sets::{GroupSet, GroupSets};
 use neue_core::deck::group_stats;
 use neue_core::hand::hand_goal::{self, Ask, HandGoal};
@@ -175,6 +176,61 @@ pub fn group_cards(input: &Value) -> Value {
         let each: Vec<String> = g.assignments.iter().map(|(id, group)| format!("{}:{group}", id.0 - BASE)).collect();
         let name = |id: &str| g.by_id(id).map_or("null", |g| g.name.as_str());
         says.push(format!("{} b {} d {}", each.join(" "), name("b"), name("d")));
+    }
+    json!({ "says": says })
+}
+
+// ---- group-drafts ------------------------------------------------------------------------------------------------------
+
+fn drafted(g: &DeckGroups, d: Option<&GroupDraft>) -> String {
+    let joined = |all: Vec<String>, by: &str| all.join(by);
+    let cards = |ids: &[CardId]| joined(ids.iter().map(|id| (id.0 - BASE).to_string()).collect(), ", ");
+    let groups = g.groups.iter().map(|g| format!("[{}|{}|{}|{}]", g.id, g.name, g.color, g.order)).collect();
+    let given = g.assignments.iter().map(|(id, group)| format!("{}:{group}", id.0 - BASE)).collect();
+    let order: String = g.ordered().iter().map(|g| g.id.as_str()).collect();
+    let draft = d.map_or(String::new(), |d| {
+        let editing = d.editing.as_deref().unwrap_or("null");
+        format!(", draft {editing}|{}|{}|{}|[{}]", d.name, d.color, d.is_new(), cards(&d.selection))
+    });
+    format!(
+        "{} in {order}, cards {}, fitted [{}], next {}{draft}",
+        joined(groups, " "),
+        joined(given, " "),
+        cards(&g.fitted),
+        g.next_color()
+    )
+}
+
+/// `group-drafts`: a deck's groups after each step of a script, and the one being drawn up.
+pub fn group_drafts(input: &Value) -> Value {
+    let card = |n: i32| CardId(BASE + n);
+    let group = |id: &str, name: &str, color, order| DeckGroup { id: id.into(), name: name.into(), color, order };
+    let section: Vec<CardId> = ints(input, "cards").into_iter().map(card).collect();
+    let mut g = DeckGroups {
+        groups: vec![group("a", "Starters", 2, 0), group("b", "Extenders", 3, 1), group("c", "Bricks", 0, 2)],
+        assignments: [(1, "a"), (2, "a"), (3, "b"), (90, "a"), (4, "gone")].map(|(n, id)| (card(n), id.into())).into(),
+        fitted: vec![card(3), card(1)],
+    };
+    let mut d: Option<GroupDraft> = None;
+    let mut says = Vec::new();
+    for w in rows(input, "steps") {
+        match (w[0].as_str(), &mut d) {
+            ("put", _) => g = g.upsert(group(&w[1], &w[2], number(&w[3]), number(&w[4]))),
+            ("gone", _) => g = g.remove(&w[1]),
+            ("to", _) => g = g.reorder(&w[1], number(&w[2])),
+            ("new", _) => d = Some(GroupDraft { color: number(&w[1]), ..GroupDraft::default() }),
+            ("edit", _) => d = g.by_id(&w[1]).map(|group| GroupDraft::edit(&g, group, &section)),
+            ("name", Some(d)) => d.name.clone_from(&w[1]),
+            ("colour", Some(d)) => d.color = number(&w[1]),
+            ("pick", Some(d)) => d.toggle(&[card(number(&w[1]))]),
+            ("keep", _) => {
+                if let Some(draft) = d.take() {
+                    g = draft.commit(&g, &w[1]);
+                }
+            }
+            _ => {}
+        }
+        says.push(drafted(&g, d.as_ref()));
     }
     json!({ "says": says })
 }

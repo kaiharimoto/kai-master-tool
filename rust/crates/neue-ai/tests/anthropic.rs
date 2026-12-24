@@ -215,9 +215,12 @@ fn a_failure_says_what_it_is_and_never_the_key() {
         answer("200 OK", &broke),
         away.to_string(),
     ]);
-    let refused = r#"{"type":"error","error":{"message":"bad [your key]"}}"#;
+    let refused = r#"{"type":"error","error":{"message":"bad [a key, withheld]"}}"#;
     assert_eq!(failure(&at), (format!("Anthropic did not accept the key: 401: {refused}"), true, false));
-    assert_eq!(failure(&at), ("The key cannot use claude-opus-5-5: 403: \"no [your key]\"".to_string(), true, false));
+    assert_eq!(
+        failure(&at),
+        ("The key cannot use claude-opus-5-5: 403: \"no [a key, withheld]\"".to_string(), true, false)
+    );
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
     assert_eq!(failure(&at), ("Anthropic answered 529: 529: Unknown".to_string(), false, true));
@@ -225,7 +228,7 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
     assert_eq!(failure(&at), (early.to_string(), false, false));
-    let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[your key]}";
+    let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[a key, withheld]}";
     assert_eq!(failure(&at), (unknown.to_string(), false, false));
     assert_eq!(failure(&at), (format!("Anthropic answered 200: 200: {refused}"), false, false), "of no kind we know");
     assert_eq!(failure(&at), ("Anthropic answered 307: 307: Unknown".to_string(), false, false));
@@ -408,7 +411,7 @@ fn the_models_are_listed_a_page_at_a_time() {
     assert!(first.starts_with("GET /v1/models HTTP/1.1\r\n") && first.contains(KEY), "{first}");
     let second = asked.recv().expect("asked");
     assert!(second.starts_with("GET /v1/models?after_id=made+a HTTP/1.1\r\n"), "{second}");
-    assert_eq!(one.models(), Err("401: \"[your key]\"".to_string()));
+    assert_eq!(one.models(), Err("401: \"[a key, withheld]\"".to_string()));
     assert!(!format!("{one:?}").contains("key+1"));
     // One that always says there is another is not asked for ever.
     let (at, _asked) = server(vec![page("made-a", true); 60]);

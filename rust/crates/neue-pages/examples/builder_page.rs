@@ -36,6 +36,8 @@ fn draw(out: &Path) -> Result<(), String> {
         let mut app = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-15", |passcode| {
             fs::read(dir.join(format!("art/{passcode}.png"))).ok()
         })?;
+        // As the studio shoots it (`--ai-off=true`): Ai's badge would stand in the bar.
+        app.update_settings(|s| s.ai.enabled = false);
         let kit = Kit::new(Fonts::new()?, *tokens().colors(shot.look(), false), 1.0);
         let (width, height) = (1920, 1080);
         shot.settle(&kit, &mut app, width, height);

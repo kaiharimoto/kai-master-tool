@@ -16,6 +16,7 @@ pub mod deck_statistics;
 pub mod deck_validator;
 pub mod deck_versions;
 pub mod genesys_rules;
+pub mod group_drafts;
 pub mod group_marks;
 pub mod group_sets;
 pub mod group_stats;

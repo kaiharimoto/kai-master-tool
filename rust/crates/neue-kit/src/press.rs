@@ -30,6 +30,8 @@ pub struct Press {
     pub handed: bool,
     /// Whether it is a card, or stands on one: its caption is by the pointer, paper edged in ink (`emphasis`).
     pub emphasis: bool,
+    /// Whether what is on it is the page's own hands' to answer, and nothing under it is pressed through it.
+    pub hands: bool,
 }
 
 impl Press {
@@ -46,6 +48,12 @@ impl Press {
     /// Nothing to press, but in the way of what is under it (`keepsPresses`): a dialog's ground, a menu's, the rail's.
     pub fn hold() -> Self {
         Press { shows_words: true, ..Press::default() }
+    }
+
+    /// Nothing to press itself: the page's own hands answer whatever is done on it (a card, a wheel, a press past a layer),
+    /// and what stands under it hears none of it.
+    pub fn to_hands() -> Self {
+        Press { hands: true, ..Press::hold() }
     }
 
     /// A field called `name`: a press puts the keys in it.

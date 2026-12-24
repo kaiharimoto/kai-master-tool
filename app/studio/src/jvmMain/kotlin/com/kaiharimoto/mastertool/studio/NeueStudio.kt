@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.mastertool.core.ai.eval.Grader
@@ -84,6 +85,7 @@ import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.text.DuelNotation
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.Revealed
 import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -566,7 +568,7 @@ fun neueMain(args: Array<String>) {
             }
             // --duel-match=dialog|live|over: Ai vs Ai (`docs/phases/C.md` §6) — the start dialog, a match being watched (the second
             // seat mid-turn), or one played to its end; scripted players through the real referee, no model called.
-            map["duel-match"]?.let { studioMatch(h, it, clock) }
+            map["duel-match"]?.let { studioMatch(h, it, clock, madeUp = sceneDir != null) }
             // --duel-solve=dialog|replay: Solve this turn (Phase E, E.2) on the dealt duel's turn 2 — the dialog, or its line as a replay.
             map["duel-solve"]?.let { studioSolve(h, it, clock) }
             // --lounge=closed|open: the Lounge's dialog on the Duel page (docs/LOUNGE.md) — before it is opened, or open with a
@@ -596,7 +598,8 @@ fun neueMain(args: Array<String>) {
             // --present-style=spotlight|slides|buildup, --present-theme=arena|neon|…, --present-webcam=tr|tl|br|bl|left|right|off,
             // --present-slide=N the slide in view, --present-mode=library|edit|play|overview|notes, and
             // --present-frames=N,K: from that slide, the next click and N stills K frames apart;
-            // --present-module=TYPE: a module's slides from sample data.
+            // --present-module=TYPE: a module's slides from sample data; --present-names=made-up: a made-up speaker, for the
+            // pictures the Rust rewrite keeps.
             if (map["present"] == "demo") {
                 val style = when (map["present-style"]) {
                     "slides" -> Presentation.STYLE_SLIDES
@@ -618,7 +621,7 @@ fun neueMain(args: Array<String>) {
                 )
                 var p = PresentEdits.newProfile(
                     "pstudio", "${h.builder.deckName} deck profile", snap, style, map["present-theme"]?.let { Themes.named(it)?.id } ?: Themes.MASTER,
-                    webcam, "kai", System.currentTimeMillis(), kotlin.random.Random(7),
+                    webcam, if (map["present-names"] == "made-up") "Robin Example" else "kai", System.currentTimeMillis(), kotlin.random.Random(7),
                 )
                 // A note on each group's step, as a creator would write it.
                 p = p.copy(slides = p.slides.map { sl ->
@@ -1173,7 +1176,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"]?.takeIf { it == "true" || it == "move" || File(it).isFile }, map["reader-marks"]) }
+            studioAiOf(h, map, clock)
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -1709,6 +1712,7 @@ private fun Scene(deps: AppDependencies, data: File, publish: (NeueHolders) -> U
         onDispose { }
     }
     NeueRoot(h, launchEffects = false)
+    StudioTalk.over?.invoke()
 }
 
 private fun dependencies(data: File, deck: File): AppDependencies {
@@ -1810,6 +1814,8 @@ private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: St
         }
     }
     when (mode) {
+        // --ai=talk --ai-step=<file>: a conversation written in a file, for the Rust rewrite's pictures (`StudioTalk`).
+        "talk" -> StudioTalk.show(h, File(requireNotNull(step) { "--ai=talk needs --ai-step=<file>" }))
         // 2026-12: two messages queued while it works, read at its next step; the head says which model answered.
         "queue" -> {
             val now = System.currentTimeMillis()
@@ -2519,6 +2525,45 @@ private fun studioDuelMoves(h: com.kaiharimoto.neue.NeueHolders, asked: String) 
     d.bottom = 0
 }
 
+/** `--ai=<mode>` with what goes with it, out of the shot's own method, which the JVM holds to 64 KB. */
+private suspend fun studioAiOf(h: NeueHolders, map: Map<String, String>, clock: FrameClock) {
+    map["ai"]?.let { mode ->
+        val suggest = map["reader-suggest"]?.takeIf { it == "true" || it == "move" || File(it).isFile }
+        studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], suggest, map["reader-marks"])
+    }
+    // --recovered=<folder>: the originals sync kept of the guide open (book.json, notes.json), as a sync leaves them.
+    map["recovered"]?.let { studioRecovered(h, File(it), clock) }
+}
+
+/** Originals in their own folder and one real sync with an empty place, which is what makes the reader offer them. */
+private suspend fun studioRecovered(h: NeueHolders, from: File, clock: FrameClock) {
+    val deckId = h.builder.deckId ?: "studio-lab"
+    for (kind in listOf("book", "notes")) {
+        val text = File(from, "$kind.json").readText()
+        val hash = com.kaiharimoto.mastertool.core.sync.Sha256.hex(text)
+        val leaf = GuideBook.path(deckId).substringAfterLast('/').removeSuffix("book.json") + "$kind.json"
+        h.ai.files.write("guide-recovery/$leaf/$hash.json", text)
+    }
+    val place = java.nio.file.Files.createTempDirectory("neue-studio-sync").toFile()
+    h.sync.update { it.copy(service = com.kaiharimoto.mastertool.core.sync.SyncPrefs.FOLDER, folder = place.path, auto = false) }
+    // Read by the app as it opens, and by nothing in a shot; a sync waits for all three.
+    h.neue.update { it.copy(touchIntroSeen = true) }
+    if (!h.neue.ready) h.neue.start()
+    if (!h.webs.loaded) h.webs.load()
+    if (!h.prep.loaded) h.prep.load()
+    h.sync.syncNow()
+    var looks = 0
+    while (h.sync.guideRecoveries(deckId).size < 2 && looks++ < 60) {
+        // The sync waits for what the window reads as it opens.
+        clock.run(1)
+        delay(100)
+    }
+    println("[neue-studio] ${h.sync.guideRecoveries(deckId).size} recovered copies; ${h.sync.problem ?: "synced"}")
+    h.neue.note = null
+    // Written since, so no time of day is said.
+    h.ai.bookChanged()
+}
+
 /**
  * The opening roll photographed (1.0.87, `--duel-dice`): real throws through the real holder, the frame clock run by
  * hand to the moment asked for. The throws are fixed drags, so every run takes the same picture.
@@ -2635,7 +2680,7 @@ private fun studioCombos(h: NeueHolders) {
             Combo("c2", "Going second, into a full board", "studio", listOf(away), listOf("summon $away to m3"), created = 2),
         ),
     )
-    runBlocking { h.duel.saveCombos("studio", lines) }
+    runBlocking { h.duel.changeCombos("studio") { lines } }
 }
 
 /** `--duel-dice-frames=N`: how many frames into the near seat's throw a flying shot is taken. */
@@ -2978,6 +3023,12 @@ private suspend fun whoAndWhat(h: NeueHolders, deps: AppDependencies, map: Map<S
         "pool" -> h.neue.poolOut = true
         "column" -> h.neue.columnOut = true
     }
+    // --scene-foil=true|holo|classic: the made-up scene with the foil on its faces, which is off there unless asked for;
+    // --foil-names=foil|outline|printed: how a card's name is drawn.
+    map["scene-foil"]?.let { v -> h.neue.update { it.copy(foil = if (v == "true") Foils.HOLO else v) } }
+    map["foil-names"]?.let { v -> h.neue.update { it.copy(foilNames = v) } }
+    // --phone-cards=compact|standard|large: a phone's enlarged cards.
+    map["phone-cards"]?.let { size -> h.neue.phoneCardSize = PhoneCardSize.valueOf(size.uppercase()) }
     // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
     map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
     // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and

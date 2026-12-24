@@ -112,7 +112,8 @@ fn a_search_the_engine_will_not_answer_goes_to_the_wiki_with_fewer_words() {
     let mut asks = |at: &str| {
         asked.push(at.to_string());
         let body = if at.contains("duckduckgo") {
-            "<div class=\"anomaly-modal__mask\">".to_string()
+            "<div class=\"anomaly-modal__mask\"><a class=\"result__a\" href=\"https://example.org/\">Prove it</a>"
+                .to_string()
         } else if at.contains("three") {
             "{\"query\":{\"search\":[]}}".to_string()
         } else {

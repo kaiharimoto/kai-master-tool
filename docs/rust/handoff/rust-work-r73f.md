@@ -1,0 +1,47 @@
+# R7.3f: Ai at the duel's table, and Ai against Ai
+
+On `rust-work/r78a`, the one branch this session may push to. The brief is `docs/harness/briefs/r73f.md`; the pieces are taken in
+the lead's order: first what needs no tool of Ai's, then the seat, its cues, its watches and its moves once R6.7c is in.
+
+- **Ai against Ai is played, watched and kept.** `neue-pages/src/pages/duel/matches.rs` is the match: a thread of its own, the
+  clock that ends a cue whatever its model waits for, the record of kind `ai-vs-ai`, the replay. `match_dialog.rs` starts it,
+  `match_bar.rs` is what stands where the command line does, `brain_pairs.rs` plays a deal both ways by itself. The app's own
+  search plays either seat today, with no key.
+- **A model plays a seat over a real connection.** `matches::Connect` is the seam (`neue-pages` may not depend on `neue-ai`), and
+  `neue-app/src/seats.rs` fills it: a server that needs no key, its conversation kept and its cues traced. A provider with a
+  key reads it from the one store of keys.
+- **Proof so far:** `tests/duel_match.rs`: `AiVsAiTest`'s three by what they hold, and Stop, a model that hangs, says nothing or
+  plays what is not allowed, another page on show, the pairs, a phone, and every key and press of a player refused.
+- **The series between two versions of a deck is R7.5's**: `rust-work/r62-book` has it whole (`mapper/series.rs` and "Compare
+  with…"), so the one written here went out again (54993ca6f).
+- **Over the wire:** `neue-app/src/seats.rs`, its tests: two made-up servers on 127.0.0.1 play a match to its end through the window's
+  own host, neither sent a name of the other's cards; and one that never answers is let go of when its time is up.
+- **Pictures:** seven of the studio's (`--duel-match=dialog|live|over`, `StudioMatch.kt` naming no real model over the made-up
+  scene), drawn by `tools/rust/page_shots.py duel`, each looked at. The same match is played by both, so the logs, the dice and
+  the spending are Kotlin's; `tests/common/matched.rs` is the studio's script. All seven are within the bounds of every shot.
+- **Held to the Kotlin source:** 95 lines of `DuelMatches`, `LiveMatch`, `BrainPairsRunner` and `AiVsAi` (`duel_pins.rs`).
+- **The lead's 32d569900 is merged** (R7.8e joined there). At 0c99fe215 every test of `neue-kit` and `neue-pages` passed (1,555),
+  with `neue-host`'s and `neue-app`'s and Chessy's 12 lanes; on the merge after it, clippy over the workspace, Android's over
+  `neue-core`, `xtask deps` and `xtask stores`. The first
+  review (improve-a) asked for two things, mended at 784629d20: the wait before a model is asked again, and tests for a match's
+  laws; 19 planted mistakes of 19 caught. The dialog's and the pairs' own are being run.
+- **Ai at the person's own table is in** (4a32b41ee and after): `pages/duel/at_table.rs` is the cue (what it is told, through its own
+  seat's eyes, its deck's learned guide once a conversation), `answering.rs` its watches, Don't wait and the held phase, `log.rs` its
+  words, its question and its badge in the log. What is asked of Ai while `Duels` is in hand is a `Want`, done by `at_table::mind`
+  at the end of each input. A cue under way is waited for; one more is queued. Seats of Ai against Ai have keys and their guides.
+- **The panel's run with the app's tools** is `neue-pages/src/tools/` and `neue-app/src/talk.rs`; Stop closes a run's calls at the
+  press (`Calls::ends`), so a tool or a "yes" that lands after it does nothing. Its proof is `neue-app`'s `tools_tests` and
+  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (138 lines held to Kotlin).
+- **Another duel ends what was Ai's of the last** (B447 to B450, Kotlin's in `hunt/ai` cb88eb380, merged here): `Duels::other_duel`
+  for a new duel, a "what if" and a backup; a line of Ai's stops with its duel; across the table neither a cue nor words typed there
+  name the builder's deck, the list dealt to them is never guessed from, and `duel_combo` is its own seat's deck's.
+- **Left out on purpose:** `recheckGuide` (`AiTuning.kt:164`), which reruns the goldfish and Ai's code proofs: a stale number stays
+  marked stale and is never read as checked (`tools/told.rs`).
+- **For whichever of this and r712 joins second:** `on_the_page` owes `situation`'s line for Present ("Presentation open: …").
+- **The dialogs "Ai and combos" and "Ai vs Ai" stand on the page** (`Stands::Page`), as Kotlin's do; the duel's other four still
+  stand over the window, and `tests/common/decks.rs` allows for it.
+- **An answer is looked at once it landed** (`AiState::checks_the_last`, `Run::check` in `neue-app/src/talk.rs`, the check itself
+  `neue_ai::helper`): in a chat, and at the table for the person's own words alone. A wrong claim has the model say so once, in a run
+  of `Work::Correction`; that is not checked, and at the table it moves nothing. Proof: `neue-app/src/checks_tests.rs`.
+- **Next:** Ai's live face in the bar and in the log's head, where an empty badge stands.
+- **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).

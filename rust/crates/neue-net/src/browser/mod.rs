@@ -1,14 +1,14 @@
 //! The browser a course study reads in (`WebSurface`, `ChromeSurface`): the person's own Chrome or Edge, run by the app in a
 //! profile of its own, where the person logs in to the course once and the study reads it as they would. It is driven over the
 //! `DevTools` Protocol, through a connection to this computer's own address and no other. What it may load and press is
-//! `BrowseGuard`'s to decide before it is asked here: this is the hand, and [`guided`] the judgment every study goes through.
+//! `BrowseGuard`'s to decide before it is asked here: this is the hand, and `neue_pages::study` the judgment every study goes
+//! through.
 //!
 //! - **Every wait ends**: with an answer, at its own time, when the browser goes, or as soon as whoever asked is to stop.
 //! - **A browser that does not answer is an error in words**, never silence.
 //! - **None is left running**: one is closed as it is let go of, and [`close_all`] closes them all as the app quits.
 
 pub mod finder;
-pub mod guided;
 pub mod scripts;
 mod socket;
 
@@ -35,6 +35,8 @@ use crate::live::{Also, Stop};
 
 /// How long the browser has to answer one thing asked of it.
 const ANSWER: Duration = Duration::from_secs(30);
+/// What a press comes to whose page was another as the button went down.
+const MOVED: &str = "The page went on to another as it was pressed: read its elements again.";
 /// How often a browser told to close is looked at.
 const LOOK: Duration = Duration::from_millis(50);
 /// How long a page is given to settle.
@@ -192,6 +194,8 @@ pub struct Browser {
     says: Arc<Mutex<Says>>,
     inbox: Arc<Inbox>,
     session: String,
+    /// What the browser calls the page it holds.
+    target: String,
     ids: AtomicI64,
     /// How many of a screenshot's pixels are one of the page's.
     ratio: Mutex<f64>,
@@ -224,7 +228,7 @@ pub struct Launch<'a> {
 /// The browser begun, and its page taken hold of.
 pub fn launch(how: Launch<'_>, stop: Stop) -> Asked<Browser> {
     let words = |why: std::io::Error| why.to_string();
-    if how.start != "about:blank" && !guided::is_https(how.start) {
+    if how.start != "about:blank" && !how.start.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://")) {
         // Anything else could be read as one of the browser's own flags.
         return Err(format!("Only https pages are opened: {}", how.start));
     }
@@ -291,6 +295,7 @@ fn take_hold(child: &Arc<Mutex<Child>>, port: u16, path: &str, stop: Stop) -> As
         says,
         inbox,
         session: String::new(),
+        target: String::new(),
         ids: AtomicI64::new(0),
         ratio: Mutex::new(1.0),
         _also: stop.also(move || waits.stop()),
@@ -407,6 +412,7 @@ impl Browser {
         if self.session.is_empty() {
             return Err("The browser gave no hold of its page.".into());
         }
+        self.target = page;
         self.send("Page.enable", &json!({}))?;
         self.send("Runtime.enable", &json!({}))?;
         // Nothing is ever downloaded, whatever a link or a page asks.
@@ -578,10 +584,21 @@ impl Browser {
         Ok((at, all))
     }
 
+    /// Which page the browser shows now, by its own word: its loading and its address.
+    fn page(&self) -> Asked<(String, String)> {
+        let tree = self.send("Page.getFrameTree", &json!({}))?;
+        let frame = &tree["frameTree"]["frame"];
+        Ok((text(frame, "loaderId"), format!("{}{}", text(frame, "url"), text(frame, "urlFragment"))))
+    }
+
     /// `click(ref)`: the element pressed as a person presses it, and never what lies over it. `judge` says why it may not be,
     /// or nothing: it is asked of everything the press would reach, with the pointer over it and the button next, for what the
     /// page showed when it was listed may be something else by now. What it said is given back, and nothing was pressed.
+    ///
+    /// The button goes down and comes up on the page that was listed: where another came meanwhile it is let go of off the page's
+    /// edge, which presses nothing.
     pub fn press(&self, number: i32, judge: &dyn Fn(&[PageElement]) -> Asked<Option<String>>) -> Asked<Option<String>> {
+        let page = self.page()?;
         let (at, all) = self.reaches(number)?;
         if let Some(why) = judge(&all)? {
             return Ok(Some(why));
@@ -600,7 +617,14 @@ impl Browser {
         if let Some(why) = judge(&all)? {
             return Ok(Some(why));
         }
+        if self.page()? != page {
+            return Err(MOVED.into());
+        }
         mouse("mousePressed", &now)?;
+        if !self.page().is_ok_and(|still| still == page) {
+            mouse("mouseReleased", &json!({ "x": -1, "y": -1 }))?;
+            return Err(MOVED.into());
+        }
         mouse("mouseReleased", &now)?;
         self.settle()?;
         // A tab or a window the press opened is closed: the study reads the one page it was given.
@@ -618,8 +642,20 @@ impl Browser {
         pause(Duration::from_millis(700), &self.stop)
     }
 
+    /// What the study's own page opened late is closed, as what a press opens is: a page behind another is drawn once and
+    /// then no more. The page is never brought to the front, for whoever sits at the computer may be typing elsewhere.
+    fn uncovered(&self) -> Asked<()> {
+        let all = self.ask("Target.getTargets", &json!({}), None, ANSWER)?;
+        let pages = all["targetInfos"].as_array().into_iter().flatten().filter(|t| t["type"] == "page");
+        for late in pages.filter(|t| !self.target.is_empty() && text(t, "openerId") == self.target) {
+            let _ = self.ask("Target.closeTarget", &json!({ "targetId": text(late, "targetId") }), None, ANSWER);
+        }
+        Ok(())
+    }
+
     /// `screenshot()`: the page as the browser shows it, a PNG.
     pub fn screenshot(&self) -> Asked<Vec<u8>> {
+        self.uncovered()?;
         let shot = self.send("Page.captureScreenshot", &json!({ "format": "png" }))?;
         shot["data"].as_str().and_then(unbase64).ok_or_else(|| "No picture.".into())
     }
@@ -712,6 +748,7 @@ impl Browser {
         }
         let clip = json!({ "x": x.max(0.0), "y": y.max(0.0), "width": wide, "height": tall, "scale": scale });
         let asked = json!({ "format": "jpeg", "quality": 75, "clip": clip });
+        self.uncovered()?;
         let shot = self.send("Page.captureScreenshot", &asked)?;
         Ok(shot["data"].as_str().and_then(unbase64))
     }

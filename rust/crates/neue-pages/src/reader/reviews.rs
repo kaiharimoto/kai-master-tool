@@ -17,18 +17,18 @@ use neue_kit::press::Press;
 use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
+use super::cut;
 use super::editing::{self, Place};
 use super::editors::{TextEditor, act, along, first, lines, of_lines, one, plain, spaced};
 use super::list::first_at;
 use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
-use super::{cut, tools};
 use crate::desk::Input;
 use crate::library;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn};
+use crate::shell::{After, App, Dialog, Drawn, Field};
 
 fn on(on: bool) -> ActionStyle {
     ActionStyle { toggled: Some(on), ..ActionStyle::default() }
@@ -228,7 +228,7 @@ impl Dialog for Update {
                 return After::Closes;
             }
             WRITE => {
-                tools::not_here(app, "Updating the guide");
+                app.with(|books: &mut Books, _| books.asked = Some(super::item::WRITE.to_string()));
                 return After::Closes;
             }
             _ => return After::Closes,
@@ -856,6 +856,10 @@ impl Dialog for Reviews {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

@@ -15,6 +15,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::Duels;
 use neue_pages::prep::{self, Prep, Tab};
 use neue_pages::shell::{Notes, PageId};
 use neue_pages::webs::{self, Webs};
@@ -951,7 +952,7 @@ fn reviewed(window: &Window) {
     for dir in ["duel", "duel/replays", "duel/coach"] {
         root.create_dir(dir).expect("made");
     }
-    // Two steps by a seat, and the table's own, which a review does not count.
+    // Two steps by a seat, and the table's own, which a review counts too.
     let step = |seat: &str| format!(r#"{{"i":0,"at":0,{seat}"group":1,"action":{{"t":"draw"}}}}"#);
     let entries = [step(r#""seat":0,"#), step(""), step(r#""seat":0,"#)].join(",");
     let replay = format!(r#"{{"name":" ","entries":[{entries}]}}"#);
@@ -968,10 +969,10 @@ fn reviewed(window: &Window) {
         format!(r#"{{"replay":"{replay}","steps":{steps},"played":{played},"decisions":[{decisions}]}}"#)
     };
     let books = [
-        ("r1", book("r1", 2, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
+        ("r1", book("r1", 3, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
         ("r2", book("r2", 0, one(2, "MISTAKE"), 5)),
         ("gone", book("gone", 0, one(2, "MISTAKE"), 1)),
-        ("longer", book("r2", 3, one(8, "MISTAKE"), 1)),
+        ("longer", book("r2", 2, one(8, "MISTAKE"), 1)),
     ];
     for (name, text) in books {
         root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("kept");
@@ -996,10 +997,19 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     says(&window, "?? Turn 3, Main 1, in \u{201c}Untitled duel\u{201d}");
     assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "no clock");
     window.click("prep:show");
-    assert_eq!(
-        note(&window),
-        "Showing a position on the Duel page is not in this version yet. The app you have now has it."
-    );
+    // Its replay is on the Duel page, at the step it was.
+    let duels = window.hands.app.held::<Duels>().expect("the Duel page");
+    let (name, at) = duels.replay.as_ref().map(|r| (r.name().to_string(), r.at)).expect("its replay");
+    assert_eq!((window.hands.shell.on(), name.as_str(), at), (PageId::Duel, "The second", 2));
+    window.go(PageId::Prep);
+    window.settled();
+    // One that no longer reads is said, and the drill stays where it is.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let kept = root.read("duel/replays/r2.json").expect("kept");
+    root.write("duel/replays/r2.json", b"{ lost").expect("spoilt");
+    window.click("prep:show");
+    assert_eq!((window.hands.shell.on(), note(&window)), (PageId::Prep, "That replay could not be read".into()));
+    root.write("duel/replays/r2.json", &kept).expect("back");
     window.hands.app.notes = Notes::default();
     let said = window.said();
     let ways: Vec<&String> =

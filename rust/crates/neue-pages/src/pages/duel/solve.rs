@@ -120,11 +120,14 @@ impl Duels {
     /// `refusal()`: why the turn on the table cannot be solved now.
     pub fn solve_refusal(&self, app: &App) -> Option<String> {
         let Some(g) = self.shown() else { return Some("No duel is on the table.".to_string()) };
+        if self.spectating() {
+            return Some("An Ai vs Ai match is on the table.".to_string());
+        }
         if self.between_two() {
             return Some("A table with another player is theirs and yours: nothing is solved there.".to_string());
         }
         let seat = g.state.active;
-        if self.replay.is_none() && self.searched_seat(app) == Some(seat) {
+        if self.replay.is_none() && self.ai_engaged(app) == Some(seat) {
             return Some(format!("It is {}'s turn, and its hand is its own.", super::library::ai_name(app)));
         }
         if !self.viewers(app).contains(&seat) {
@@ -154,6 +157,9 @@ impl Duels {
 
     /// What the search has told since it was last asked. Whether it told anything.
     pub(super) fn hear_the_solver(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.solver.work.as_ref().and_then(Work::next) {
             heard = true;
@@ -193,6 +199,9 @@ impl Duels {
 
 /// The search begun and its dialog opened, once.
 pub(super) fn open(app: &mut App, duels: &mut Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     duels.solve(app);
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if !app.top_dialog().is_some_and(titled) {

@@ -14,9 +14,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.10b** (`release-prep/installs` to `8f74f7993`): read, its six findings mended, merged. Mended here: a link in a synced
   folder was told as deleted. The record is in [R7](../R7.md). The Kotlin mends of B643 come with it, `c94041bb` and `d99f557d`
   on top of it: reviewer B read the second, and I passed the first wrongly. CI has still to run `:neue` and compile `Places.java`.
-  The lead's base `f0505c472` is merged on `review/c`, the reader joined to sync and the site. Every test and
-  the parity set passed there but four laws, which were mended and passed by themselves. No whole gate has passed on R7.10b yet (Maven refused two with 429: fetch with
-  `:core:jvmTest` on one worker and pauses first).
+  The whole gate passed at `81454f901`, and the lead has it.
 - **Whoever joins the Mapper, the effects and the goldfish (R7.5) to sync**: `neue-pages/src/kept_pages.rs` has to tell their
   holders what a sync or a restore brought, as `SyncCenter.kt:321-329` does. Present's page and the ladder the same.
 - **No Android SDK here**: its licence waits for kai, so my gates say that Android's clippy did not run.
@@ -27,9 +25,18 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **How the mistakes were planted fast**: `neue-pages` alone at `opt-level=0` and 256 units
   (`--config profile.dev.package.neue-pages.opt-level=0`), half a minute each where it was two and a half. Run `--lib` too:
   the slice's own unit tests caught two that its test programs did not.
-- **R7.5** (`rust-work/r62-book`): read at `29f722c6a`, seven findings sent to its builder, whose mends are still to come. 43
-  mistakes are ready to plant. An eighth, Kotlin's too: the goldfish's end-board editor stays open across a change of deck, so
-  Save puts one deck's board on another.
-- **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. The
-  rest is unread.
-- **Next**: R7.5's mends, then R6.7c once critic A's musts are mended. R7.6c is usability/practice's.
+- **R7.5** (`rust-work/r62-book` at `37e2d77f3`): merged on `review/c` with my eight mends and their tests (`a82c01431`,
+  `d6f5e65c2`), its builder told. The record is in [R7](../R7.md). 52 mistakes planted, the count in the record. The whole gate runs on it. Its
+  builder's second piece is to come: reviewer A's nine and twelve tests of mine.
+- **R7.5's second piece** (`rust-work/r62-book` to `9b78cb3f7`), **R7.10d** (`rust-work/r67b-apps` to `f91b315a1`, picked without
+  the Lounge) and **the Mapper's tools** (`cd5b41215` and `950078e20` of `rust-work/r67c`), joined on the lead's `fe9810249`. The
+  records are in [R7](../R7.md).
+- **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. What
+  is left of it for whoever joins next: `3f2e8a86f` (the training's tools), `ce56d1117` and `9f7e2b18b` (the effects'), `8ba59af47`
+  and `aafb79a15`. A preset not written is mended here already, as `9f7e2b18b` does it.
+- **Joined on the lead's base of 11:20 UTC** (`fe032db40`), with sound, takes, Present and the crews. Present is in sync now: its
+  last edit is written before a sync or a backup begins, what came is read again, and *On another device* says what sync knows.
+- **R7.15, the last doors**, mine to build and reviewer B's to read: `9820831bf`, then an agent of Ai's own code and a key for a seat of
+  Ai vs Ai, which security reads too. The record is in [R7](../R7.md).
+- **The lead's base `7e5f5dc36`** merged under it. Its seat for Ai, with a key and what was learned, was `rust-work/r78a`'s, and was kept.
+- **Next**: what reviewer B and security find in R7.15, then what the lead gives.

@@ -75,7 +75,7 @@ private fun AiState.snapshot(): Map<String, String?> {
         if (h.shootoutStarted) h.shootout.interviewing?.let { add(Shootouts.reviewPath(it)) }
     }
     // One that cannot be read is said so, never taken for one that is not there: Undo would delete it (B523).
-    return paths.associateWith { path -> files.read(path) ?: UNREAD.takeIf { files.isUnread(path) } }
+    return paths.associateWith { path -> try { files.readToChange(path) } catch (e: UnreadableFile) { UNREAD } }
 }
 
 /** What a snapshot holds for a file that could not be read when it was taken: no text any file has. */
@@ -94,7 +94,7 @@ private fun bothRead(before: Map<String, String?>, after: Map<String, String?>):
  */
 fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
-    val now = files.known(path)
+    val now = files.readToChange(path)
     files.write(path, if (isMemory) MemoryReview.merge(loaded, now, text) else text)
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
     tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
@@ -135,7 +135,7 @@ internal fun AiState.reference(deckId: String): String {
     return buildString {
         append("\n")
         book?.let { b -> append("\nIts playbook holds ${b.size} entries — lines card by card, decisions, card roles, matchups: playbook_search, then playbook_read, before you answer how to play it.") }
-        if (courses.isNotEmpty()) append("\nStudied for it: " + courses.joinToString { it.label } + " — course_search and course_open read it, chapter and replay, as the reference it is.")
+        if (courses.isNotEmpty()) append("\nStudied for it: ${courses.size} course${if (courses.size == 1) "" else "s"} (${courses.joinToString { it.id }}) — course_search and course_open read it, chapter and replay, as the reference it is.")
     }
 }
 
@@ -422,6 +422,8 @@ internal fun AiState.completeTuning() {
     wrapping = false
     guideStart = null
     val ended = session
+    // As a new conversation does (B729): only what is said from here on stands over the fresh one.
+    notice = null
     stop()
     sayFilled()
     endReport = lastReport?.takeIf { r -> ended != null && ended.mode in AiSession.DECK_MODES && r.at >= ended.createdAt }
@@ -492,8 +494,8 @@ fun AiState.keepReview() {
  */
 fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
     if (!entryWise(path)) return
-    orSay {
-        val now = files.known(path)
+    orSaid {
+        val now = files.readToChange(path)
         val text = if (isBook(path)) {
             BookReview.revert(reviewBefore[path], now, entry, added)
         } else {
@@ -525,7 +527,7 @@ private fun isBook(path: String) = path.endsWith(".book.json")
 fun AiState.undoReview() {
     val listed = review.orEmpty()
     val changed = listed.map { it.path }.distinct()
-    val left = changed.filter { path -> orSay { putBack(path, listed) } == null }
+    val left = changed.filter { path -> orSaid { putBack(path, listed) } == null }
     if (changed.any { it.endsWith(".book.json") && it !in left }) bookChanged()
     if (left.isNotEmpty()) {
         review = listed.filter { it.path in left }
@@ -538,24 +540,27 @@ fun AiState.undoReview() {
 
 /** What the review lists of one file taken back. */
 private fun AiState.putBack(path: String, listed: List<MemoryChange>) {
-        val now = files.known(path)
-        val text = if (isBook(path)) {
-            // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
-            listed.filter { it.path == path }.flatMap { c -> c.added.map { it to true } + c.removed.map { it to false } }
-                .fold(now) { text, (entry, added) -> BookReview.revert(reviewBefore[path], text, entry, added) }
-        } else if (Skills.isPath(path)) {
-            reviewBefore[path]
-        } else {
-            listed.filter { it.path == path }.fold(now) { text, change -> MemoryReview.revert(text, change) }
-        }
-        files.putBack(path, text)
+    val now = files.readToChange(path)
+    val text = if (isBook(path)) {
+        // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
+        listed.filter { it.path == path }.flatMap { c -> c.added.map { it to true } + c.removed.map { it to false } }
+            .fold(now) { text, (entry, added) -> BookReview.revert(reviewBefore[path], text, entry, added) }
+    } else if (Skills.isPath(path)) {
+        reviewBefore[path]
+    } else {
+        listed.filter { it.path == path }.fold(now) { text, change -> MemoryReview.revert(text, change) }
+    }
+    files.putBack(path, text)
 }
 
-/** [does], or null and why, said to the person, when a file it needs could not be read: a press never closes the app for it. */
-internal fun <T : Any> AiState.orSay(does: () -> T): T? = try {
+/**
+ * [does], a press's own write, or null when a file it needs is there and could not be read ([UnreadableFile]): said in a note,
+ * and the app carries on.
+ */
+internal inline fun <T : Any> AiState.orSaid(does: () -> T): T? = try {
     does()
-} catch (e: FileUnread) {
-    h.neue.note = com.kaiharimoto.neue.Note(e.message.orEmpty())
+} catch (e: UnreadableFile) {
+    h.neue.note = com.kaiharimoto.neue.Note(e.message.orEmpty(), lastsMs = 10_000)
     null
 }
 
@@ -616,7 +621,7 @@ internal fun AiState.reflect(finished: AiSession) {
             val n = MemoryReview.count(changes)
             h.neue.note = com.kaiharimoto.neue.Note("$name remembered $n thing${if (n == 1) "" else "s"} from that conversation", "Undo", lastsMs = 10_000) {
                 // Its own entries taken back, one by one: never a whole file put back, never a waiting review touched.
-                changes.forEach { c -> orSay { files.putBack(c.path, MemoryReview.revert(files.known(c.path), c)) } }
+                changes.forEach { c -> orSaid { files.putBack(c.path, MemoryReview.revert(files.readToChange(c.path), c)) } }
             }
         }
     }
@@ -637,8 +642,8 @@ fun AiState.foldIntoWeb(deckId: String, deckName: String, webId: String) {
     val deck = AiMemory.parse(deckNotes)
     if (deck.entries.isEmpty()) return
     val webName = h.webs.library.byId(webId)?.name ?: "the web"
-    val web = files.memory(MemoryKind.WEB, webId, webName)
-    orSay { files.save(MemoryKind.WEB, webId, AiMemory.fold(web, deck, deckName)) }
+    // The web's notes out of reach: the deck has joined it all the same, and its own notes stay where they are.
+    orSaid { files.save(MemoryKind.WEB, webId, AiMemory.fold(files.memoryToChange(MemoryKind.WEB, webId, webName), deck, deckName)) }
 }
 
 /**

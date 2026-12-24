@@ -9,8 +9,8 @@
 //! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::effects`] (the written effects),
 //! [`super::shortcuts`] (their window), [`super::replays`] (duels kept and watched again), [`super::records`] (how the
 //! finished ones ended), [`super::solve`] (the best turn from here), [`super::reviews`] (what a replay's decisions gave up),
-//! [`super::net`] (two players over the network), [`super::search_seat`] (the app's own search in Ai's seat). What is not
-//! here yet: Ai at the table (R7.8).
+//! [`super::net`] (two players over the network), [`super::search_seat`] (the app's own search in Ai's seat),
+//! [`super::matches`] (two of Ai's playing each other, watched). What is not here yet: Ai itself at the table (R7.3f).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -41,13 +41,16 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::brain_pairs::BrainPairs;
 use super::combos::PlayOut;
 use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
+use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
+use super::room;
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -89,6 +92,8 @@ impl DuelCatalog for Pool<'_> {
 /// The pool a catalogue was made from, by where it lies, and the written effects beside it.
 type Pooled = (usize, u64);
 
+/// `Provenance.VIA_OPERATOR`: said of a move of the person's seat that Claude made at their desk, for them.
+const VIA_OPERATOR: &str = "operator";
 /// How long a ping stands, and how far back one is looked for.
 const PING_MS: i64 = 3_000;
 const PINGS: usize = 12;
@@ -172,6 +177,10 @@ pub struct Duels {
     pub net: Net,
     /// The app's own search in Ai's seat.
     pub search: SearchSeat,
+    /// A match of two of Ai's, watched in place of the duel in play.
+    pub matches: Matches,
+    /// A series of them, played by themselves.
+    pub pairs: BrainPairs,
     /// What Ai has at the table.
     pub ai: WithAi,
     /// The move being made is Ai's.
@@ -262,6 +271,8 @@ pub struct Duels {
     pub(super) auto_group: Option<i32>,
     /// A step of a turn's opening is being made.
     pub(super) auto_acting: bool,
+    /// The turn whose opening is still to be made; none when none is.
+    pub(super) auto_turn: Option<i32>,
     /// The table as last drawn: the focus's grid is read off its shape.
     pub layout: RefCell<Option<Rc<DuelLayout>>>,
     /// How many lines the log had as last drawn.
@@ -282,6 +293,13 @@ pub struct Duels {
     /// How many pings stood on the table when its moments were last looked at.
     pinged: usize,
 }
+
+/// `DuelRulings.HELD`.
+const HELD: &str = "The house rulings are there but could not be read just now, so nothing was written and they \
+                               are as they were. Try again in a moment.";
+/// `DuelRulings.REFUSED`.
+const REFUSED: &str =
+    "The house rulings could not be written just now, so they are as they were. Try again in a moment.";
 
 impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
@@ -328,6 +346,28 @@ impl Duels {
         self.read_reviews_again();
     }
 
+    /// The folder is one another computer played in meanwhile: the duel it left in play is kept as a replay before the one on this
+    /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
+    pub(crate) fn beside_anothers(&mut self) -> bool {
+        let Some(own) = &self.game else { return false };
+        let (id, played) = (own.header.id.clone(), own.entries.len());
+        match self.store.read(CURRENT, DuelCodec::decode) {
+            Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
+                let now = self.now();
+                let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
+                if self.write_replay(&format!("r{now}"), &record) {
+                    self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
+                } else {
+                    // Kept nowhere else, it is not written over.
+                    self.unread.push(CURRENT);
+                }
+            }
+            Kept::Unread if !self.unread.contains(&CURRENT) => self.leave(CURRENT, "The duel left in play"),
+            _ => {}
+        }
+        true
+    }
+
     /// A table with nothing on it.
     pub fn new(store: Store) -> Self {
         Duels {
@@ -339,6 +379,8 @@ impl Duels {
             solver: Solver::default(),
             net: Net::default(),
             search: SearchSeat::default(),
+            matches: Matches::default(),
+            pairs: BrainPairs::default(),
             ai: WithAi::default(),
             acting: None,
             bottom: 0,
@@ -384,6 +426,7 @@ impl Duels {
             later: None,
             auto_group: None,
             auto_acting: false,
+            auto_turn: None,
             layout: RefCell::default(),
             log_lines: Cell::default(),
             turn: Cell::new(0),
@@ -409,12 +452,18 @@ impl Duels {
     /// A duel with another person across the network goes on as it stands: the other device is playing it, and only what is
     /// beside it, the rulings, the results and the replays, is read again.
     pub fn reload(&mut self, app: &App) {
-        let fresh = Duels { clock: self.clock, ..Duels::make(app) };
+        self.other_duel(false);
+        let ends = self.ai.ends.take();
+        // What is being watched goes on: it is no part of what was written.
+        let (matches, pairs) = (std::mem::take(&mut self.matches), std::mem::take(&mut self.pairs));
+        let fresh = Duels { clock: self.clock, matches, pairs, ..Duels::make(app) };
         if self.net.role.is_some() {
             (self.rulings, self.records, self.library) = (fresh.rulings, fresh.records, fresh.library);
+            (self.matches, self.pairs) = (fresh.matches, fresh.pairs);
         } else {
             *self = fresh;
         }
+        self.ai.ends = ends;
     }
 
     fn leave(&mut self, file: &'static str, what: &str) {
@@ -434,11 +483,19 @@ impl Duels {
         Pool { cards, facts: self.effects.written().map(|w| w.facts.clone()), known: known.1.clone() }
     }
 
-    /// What the table shows (`shown`): the replay open on it where it stands, the guest's view of the host's duel, or the
-    /// duel in play.
+    /// What the table shows (`shown`): the guest's view of the host's duel, a match of Ai's being watched, the replay open on
+    /// it where it stands, or the duel in play.
     pub fn shown(&self) -> Option<&DuelGame> {
+        if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
+            return Some(live);
+        }
         let played = if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() };
         self.replay.as_ref().map(Replay::game).or(played)
+    }
+
+    /// The game of the table shown where it is no replay: a match being watched, else the duel in play.
+    pub(super) fn in_play(&self) -> Option<&DuelGame> {
+        self.matches.live().or(self.game.as_ref())
     }
 
     /// The table shown.
@@ -480,12 +537,20 @@ impl Duels {
 
     /// `Duels.start(header)`: a new duel.
     pub fn start(&mut self, app: &App, header: &DuelHeader) {
+        self.deals(app, header, false);
+    }
+
+    /// The same, dealt `by_ai`'s own answer, which goes on, or by anybody else's hand.
+    pub(crate) fn deals(&mut self, app: &App, header: &DuelHeader, by_ai: bool) {
         let game = match DuelGame::start(header, self.now()) {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
+        // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
+        self.close_match();
         self.replay = None;
-        self.ai.forget();
+        self.other_duel(by_ai);
+        self.new_topic();
         self.changed(game);
         self.origin = None;
         self.dealt();
@@ -519,7 +584,7 @@ impl Duels {
         }
     }
 
-    fn refuse(&mut self, why: impl Into<String>) {
+    pub(super) fn refuse(&mut self, why: impl Into<String>) {
         self.problem = Some(why.into());
     }
 
@@ -541,7 +606,8 @@ impl Duels {
         };
         let (net, prefs) = (self.networked(), &app.settings().duel);
         // The seat Ai holds, and what it may know, while it sits here.
-        let sits = !net && app.settings().ai.enabled && (prefs.ai_plays || acting.is_some());
+        let sits =
+            !net && app.settings().ai.enabled && (prefs.ai_plays || acting.is_some() || self.ai.session.is_some());
         Provenance {
             by: who.to_string(),
             // At one player's table the only seat is the first.
@@ -554,6 +620,7 @@ impl Duels {
                 Some(Acting::Hand | Acting::Peek) | None => None,
             },
             peek: matches!(acting, Some(Acting::Peek)),
+            via: app.at_desk.then(|| VIA_OPERATOR.to_string()),
             ..Provenance::default()
         }
     }
@@ -572,6 +639,11 @@ impl Duels {
         seat: Option<i32>,
         tags: &[Option<FxTag>],
     ) -> bool {
+        // A match of Ai's on the table is watched, never played into.
+        if self.spectating() {
+            self.refuse(ON_THE_TABLE);
+            return false;
+        }
         if let Some(why) = self.by_hand_only().filter(|_| tags.iter().any(Option::is_some)) {
             self.problem = Some(why.to_string());
             return false;
@@ -583,6 +655,7 @@ impl Duels {
         if let Some(at) = self.insert_after
             && !self.networked()
             && !self.plays_out()
+            && !self.releases()
             && actions.iter().any(|a| !a.social())
         {
             self.insert_after = None;
@@ -597,6 +670,19 @@ impl Duels {
         if actions.is_empty() {
             return false;
         }
+        let before = g.clone();
+        let watched = self.watched(app, actions, seat);
+        if let Some(at) = watched {
+            match self.holds(app, actions, seat, at) {
+                Ok(None) => {}
+                Ok(Some(taken)) => return taken,
+                Err(thrown) => {
+                    self.refuse(thrown.what);
+                    return false;
+                }
+            }
+        }
+        let g = &before;
         let last = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)).map(|e| e.group);
         let join = self.auto_acting && self.auto_group.is_some() && last == self.auto_group;
         let acted = match g.act(actions, seat, self.now(), join, Some(&self.provenance(app)), tags) {
@@ -627,6 +713,10 @@ impl Duels {
             }
         }
         self.save();
+        // What it sets off waits before the next turn opens.
+        if let Some(Err(thrown)) = watched.map(|at| self.sets_off(app, &before, at)) {
+            self.refuse(thrown.what);
+        }
         // The turn passed: the next one opens by itself. So does turn 1, once the opening roll's winner has chosen.
         if actions.iter().any(|a| matches!(a, DuelAction::EndTurn | DuelAction::GoFirst(_))) {
             self.begin_turn(app);
@@ -822,7 +912,7 @@ impl Duels {
     /// `replace(kind, index)`: a number just after a card was placed: the same placement, in the zone meant instead, undone
     /// and done again, so the log keeps one entry.
     pub fn replace(&mut self, kind: ZoneKind, index: i32) -> bool {
-        if self.replay.is_some() || self.networked() {
+        if self.replay.is_some() || self.networked() || self.spectating() {
             return false;
         }
         let Some(p) = self.placed.filter(|p| self.now() < p.until) else { return false };
@@ -878,6 +968,9 @@ impl Duels {
         if self.choosing().is_some() {
             return self.choice_back(app);
         }
+        if self.spectating() {
+            return self.refuse(ON_THE_TABLE);
+        }
         if self.replay.is_some() {
             return self.step(ReplayUnit::Group, false);
         }
@@ -885,10 +978,12 @@ impl Duels {
         if self.networked() {
             return self.ask_to_take_back(app);
         }
-        let Some(g) = &self.game else { return };
-        if !g.can_undo() {
+        if self.undoes_the_wait() {
             return;
         }
+        let Some(was) = self.game.clone().filter(DuelGame::can_undo) else { return };
+        self.auto_turn = None;
+        let g = &was;
         let next = match g.undo_move() {
             Ok(next) => next,
             Err(thrown) => return self.refuse(thrown.what),
@@ -899,6 +994,7 @@ impl Duels {
             self.insert_after = None;
         }
         self.changed(next);
+        self.reads_from(&was);
         self.placed = None;
         self.problem = None;
         self.attacking = None;
@@ -908,11 +1004,17 @@ impl Duels {
 
     /// `redo()`.
     pub fn redo(&mut self) {
+        if self.spectating() {
+            return;
+        }
         if self.replay.is_some() {
             return self.step(ReplayUnit::Group, true);
         }
         if self.networked() {
             return;
+        }
+        if self.waits_on_ai() {
+            return self.refuse("Ai is answering your move \u{2014} Don't wait first.");
         }
         let Some(g) = &self.game else { return };
         if !g.can_redo() {
@@ -930,10 +1032,10 @@ impl Duels {
 
     /// `swap()`: sit at the other seat.
     pub fn swap(&mut self, app: &App) {
-        if self.between_two() || self.game.as_ref().is_none_or(|g| g.state.solo) {
+        if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
-        if self.searched_seat(app).is_some() {
+        if self.ai_engaged(app).is_some() {
             self.refuse("Ai plays the other seat: sitting there would show you its hand.");
             return;
         }
@@ -976,6 +1078,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
+        went |= self.keep_look(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
@@ -1007,7 +1110,7 @@ impl Duels {
 
     /// What an attack declared does, by the numbers on the cards, once its player applies it.
     pub fn apply_battle(&mut self, app: &App) {
-        let Some(game) = &self.game else { return };
+        let Some(game) = self.in_play() else { return };
         let Some(outcome) = DuelBattle::pending(game, &self.pool(app)) else { return };
         let actions = DuelBattle::actions(&game.state, &outcome);
         self.act(app, &actions, Some(self.bottom));
@@ -1052,12 +1155,21 @@ impl Duels {
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
-    pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> HouseRuling {
+    ///
+    /// None where the rulings kept cannot be read: nothing is written over them.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not kept, to be said: it is not on the table either.
+    pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> Result<HouseRuling, String> {
         let at = self.now();
         let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
-        self.rulings = self.rulings.add(ruling.clone());
-        self.write_rulings();
-        ruling
+        self.change_rulings(|rulings| rulings.add(ruling.clone())).map(|()| ruling)
+    }
+
+    /// Why the house rulings on the table may not be all there are: their file is there and does not read.
+    pub(crate) fn rulings_held(&self) -> Option<&'static str> {
+        self.unread.contains(&house_rulings::PATH).then_some(HELD)
     }
 
     /// `forgetRuling(id)`.
@@ -1065,14 +1177,29 @@ impl Duels {
         if !self.rulings.rulings.iter().any(|r| r.id == id) {
             return false;
         }
-        self.rulings = self.rulings.remove(id);
-        self.write_rulings();
-        true
+        let kept = self.change_rulings(|rulings| rulings.remove(id));
+        kept.map_err(|why| self.unsaid.push(why)).is_ok()
     }
 
-    fn write_rulings(&mut self) {
-        let text = self.rulings.encode();
-        self.keep(house_rulings::PATH, &text, "The rulings");
+    /// The last thing that could not be done and is still to be said, for whoever asked for it to say as well.
+    pub(crate) fn last_unsaid(&self) -> Option<&str> {
+        self.unsaid.last().map(String::as_str)
+    }
+
+    /// `DuelRulings.change(to)`: made to what the file holds now, and to nothing where it is there and cannot be read (B430).
+    /// One that could not be written is not on the table either.
+    fn change_rulings(&mut self, to: impl FnOnce(&HouseRulingBook) -> HouseRulingBook) -> Result<(), String> {
+        let held = match self.store.read(house_rulings::PATH, HouseRulingBook::read) {
+            Kept::Read(book) => book,
+            // Nothing of theirs is kept yet, or nothing here is: what is on the table is all there is.
+            Kept::None => self.rulings.clone(),
+            Kept::Unread => return Err(HELD.into()),
+        };
+        self.unread.retain(|file| *file != house_rulings::PATH);
+        let changed = to(&held);
+        self.store.write(house_rulings::PATH, &changed.encode()).map_err(|_| REFUSED.to_string())?;
+        self.rulings = changed;
+        Ok(())
     }
 
     /// `text` kept in `file`, never over one this version could not read; said where it could not be.
@@ -1165,7 +1292,12 @@ impl Duels {
 
     /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
     pub fn viewers(&self, app: &App) -> Vec<i32> {
-        if self.between_two() {
+        if self.watching() {
+            room::SIGHTS[self.watch_sight()].1.to_vec()
+        } else if self.spectating() && !self.net.guest() {
+            // Whoever watches a match sees both hands; neither session is ever handed that view.
+            vec![0, 1]
+        } else if self.between_two() {
             // Each player sees with their own seat's eyes, whatever this screen's setting is.
             vec![self.my_seat()]
         } else if self.state().is_some_and(|s| s.solo) {

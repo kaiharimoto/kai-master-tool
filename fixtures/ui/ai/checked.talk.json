@@ -1,0 +1,73 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "What do I bring in?"
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Bring in two [[Made-up Lantern]]: it finds any monster, and you can use it at any time."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "**Correction:** only while you control no cards."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ],
+  "checks": [
+   {
+    "turn": 1,
+    "claims": [
+     {
+      "claim": "Lantern finds any monster",
+      "verdict": "OK",
+      "correction": "",
+      "source": "card text"
+     },
+     {
+      "claim": "It can be used from the hand at any time",
+      "verdict": "WRONG",
+      "correction": "only while you control no cards",
+      "source": "card text"
+     },
+     {
+      "claim": "Heron answers it",
+      "verdict": "UNSURE",
+      "correction": "",
+      "source": ""
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -8,13 +8,36 @@ $Kotlin = Resolve-Path $Kotlin; $Rust = Resolve-Path $Rust
 $folder = "$env:LOCALAPPDATA\NeueMasterTool"
 $exe = "$folder\NeueMasterTool.exe"
 $data = "$env:APPDATA\NeueMasterTool"
+$reads = Join-Path $PSScriptRoot 'switch-read.py'
 $work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\switch"
 
 function Say($words) { Write-Host $words; Add-Content $Report "- $words" }
-function Fail($words) { Say "**FAILED: $words**"; exit 1 }
+# What a failure is read from: what Windows Installer and the lists of installed apps hold, what is in the folder, and the end
+# of each installer's own log.
+function Fail($words) {
+  Say "**FAILED: $words**"
+  foreach ($one in @(Products)) { Write-Host "Windows Installer: $($one.Code) $($one.Name) $($one.Version), for everyone: $($one.Everyone)" }
+  foreach ($one in @(Installed)) { Write-Host "Installed apps: $($one.DisplayName) $($one.DisplayVersion) at $($one.PSPath)" }
+  foreach ($list in $lists) { Write-Host "$list`: $(@(Get-ChildItem $list -ErrorAction SilentlyContinue).Count) entries" }
+  if (Test-Path $folder) { Get-ChildItem $folder | ForEach-Object { Write-Host "  $($_.FullName)" } } else { Write-Host "no $folder" }
+  foreach ($log in @(Get-ChildItem "$work\*.msi.log" -ErrorAction SilentlyContinue)) {
+    Write-Host "::group::$($log.Name)"; Get-Content $log -Tail 120 | ForEach-Object { Write-Host $_ }; Write-Host '::endgroup::'
+  }
+  exit 1
+}
+# The lists of installed apps, a person's own and everyone's: which of them an installer for one person is written in depends on
+# the rights it ran with, and Settings shows them all.
+$lists = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 function Installed {
-  Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
-    ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -eq 'NeueMasterTool' }
+  Get-ChildItem $lists -ErrorAction SilentlyContinue |
+    ForEach-Object { Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue } | Where-Object { $_.DisplayName -eq 'NeueMasterTool' }
+}
+# What Windows Installer itself holds under the app's permanent code (`windows.upgradeUuid`).
+function Products {
+  $installer = New-Object -ComObject WindowsInstaller.Installer
+  foreach ($code in @($installer.RelatedProducts('{4E7A1C52-9B3D-4F0E-8A6B-2D51C0E3F7A9}'))) {
+    [pscustomobject]@{ Code = $code; Name = $installer.ProductInfo($code, 'InstalledProductName'); Version = $installer.ProductInfo($code, 'VersionString'); Everyone = $installer.ProductInfo($code, 'AssignmentType') }
+  }
 }
 function Shortcuts {
   $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
@@ -22,11 +45,27 @@ function Shortcuts {
 }
 # The files a person made, but not the database: the app that is running writes that one.
 function Sums { Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Sort-Object FullName | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
+# An installer run by hand, its log kept: how it ended.
+function Install($msi, $how, $name) {
+  $run = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", $how, '/norestart', '/l*v', "`"$work\$name.msi.log`"" -Wait -PassThru
+  $run.ExitCode
+}
+# A step of switch-read.py that waits for the app: what it said, and whether it was content.
+function Asked($step, $version) {
+  $ErrorActionPreference = 'Continue'
+  $said = (python $reads $step $data $Database $version 2>&1 | Out-String).Trim()
+  [pscustomobject]@{ Said = $said; Well = $LASTEXITCODE -eq 0 }
+}
 function Close-Neue {
   Get-Process NeueMasterTool -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep 3
 }
 function Check($version, $isKotlin, $what) {
+  $held = @(Products)
+  if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }
+  if ($held[0].Version -ne $version) { Fail "$what`: Windows Installer holds version $($held[0].Version), not $version" }
+  # Written a moment after the installer has ended, on a slow machine.
+  for ($i = 0; $i -lt 10 -and @(Installed).Count -eq 0; $i++) { Start-Sleep 1 }
   $all = @(Installed)
   if ($all.Count -ne 1) { Fail "$what`: $($all.Count) entries among the installed apps" }
   if ($all[0].DisplayVersion -ne $version) { Fail "$what`: version $($all[0].DisplayVersion), not $version" }
@@ -42,7 +81,7 @@ function Check($version, $isKotlin, $what) {
 # One of the Kotlin app's own scripts, with the trial's paths in place of the runner's, run as the app runs it.
 function Run-Script($name, $new, $kept, $version, $from) {
   $text = Get-Content -Raw "$Scripts\$name"
-  $text = $text.Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
+  $text = $text.Replace('@DIR@\alive.json', "$data\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
   $text = $text.Replace('@IMAGE@', 'NeueMasterTool').Replace('9.9.9', $version).Replace('9.9.8', $from)
   Set-Content -NoNewline -Encoding ascii "$work\$name" $text
   $run = Start-Process cmd -ArgumentList '/c', "$work\$name" -WindowStyle Hidden -PassThru
@@ -52,18 +91,22 @@ function Version-Of($msi) {
   $installer = New-Object -ComObject WindowsInstaller.Installer
   $database = $installer.OpenDatabase("$msi", 0)
   $view = $database.OpenView("SELECT Value FROM Property WHERE Property = 'ProductVersion'")
-  $view.Execute(); $row = $view.Fetch(); $row.StringData(1)
+  # What a call of the installer's answers is part of what a function says, nothing at all included.
+  $null = $view.Execute(); $row = $view.Fetch(); $said = [string]$row.StringData(1); $null = $view.Close()
+  if ($said -notmatch '^\d+\.\d+\.\d+$') { Fail "$msi`: its version reads as '$said'" }
+  $said
 }
 
 $old = Version-Of $Kotlin; $new = Version-Of $Rust
+python $reads lay $data $Database $old
+if ($LASTEXITCODE -ne 0) { Fail 'the made-up library could not be laid in its place' }
 New-Item -ItemType Directory -Force "$data\duel\replays", "$data\ai\guides" | Out-Null
-Copy-Item $Database "$data\kai_master_tool.db"
 '{"made":"up"}' | Set-Content "$data\duel\replays\made-up.json"
 '{"made":"up"}' | Set-Content "$data\ai\guides\made-up.book.json"
 $before = @(Sums) -join "`n"
 
-$run = Start-Process msiexec -ArgumentList '/i', "`"$Kotlin`"", '/passive', '/norestart' -Wait -PassThru
-if ($run.ExitCode -ne 0) { Fail "the Kotlin installer ended with $($run.ExitCode)" }
+$ended = Install $Kotlin '/passive' 'kotlin'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended" }
 Check $old $true 'Kotlin installed'
 
 # The bar's Install: no check, the new app is started.
@@ -71,32 +114,84 @@ Run-Script 'manual.cmd' $Rust $Kotlin $new $old
 Check $new $false 'The Rust app over it, by the Install button''s own script'
 Start-Sleep 10
 if (-not (Get-Process NeueMasterTool -ErrorAction SilentlyContinue)) { Fail 'the Rust app was not left open' }
-Say 'The Rust app is open'
+$took = Asked 'opened' $new
+if (-not $took.Well) {
+  Write-Host $took.Said
+  Close-Neue
+  Write-Host 'What the app says when it is run by hand:'
+  $by = Start-Process $exe -PassThru -RedirectStandardError "$work\said.txt" -RedirectStandardOutput "$work\out.txt"
+  Start-Sleep 20; Stop-Process -Force -Id $by.Id -ErrorAction SilentlyContinue
+  Get-Content "$work\said.txt", "$work\out.txt" | ForEach-Object { Write-Host "  $_" }
+  Fail "the Rust app is open and did not take the Kotlin app's data over"
+}
+Say $took.Said
+if (Test-Path "$env:LOCALAPPDATA\NeueRsPreview") { Fail "the Rust app made the preview's folder" }
 Close-Neue
+
+# A folder of the person's moved to another place and left as a junction, which the Kotlin app follows: the Rust app says so and does
+# not go on, so its log has nothing new.
+$log = "$data\logs\neue.log"
+$logged = (Get-FileHash $log).Hash
+Move-Item "$data\ai" "$work\ai-moved"
+New-Item -ItemType Junction -Path "$data\ai" -Target "$work\ai-moved" | Out-Null
+Start-Process $exe
+Start-Sleep 20
+Close-Neue
+if ((Get-FileHash $log).Hash -ne $logged) { Fail "the Rust app went on with a person's folder behind a junction" }
+[IO.Directory]::Delete("$data\ai")
+Move-Item "$work\ai-moved" "$data\ai"
+Say "A person's folder behind a junction stops the start"
 
 # The way back, by hand: the old installer over the new app.
-$run = Start-Process msiexec -ArgumentList '/i', "`"$Kotlin`"", '/passive', '/norestart' -Wait -PassThru
-if ($run.ExitCode -ne 0) { Fail "the Kotlin installer ended with $($run.ExitCode) on the way back" }
+$ended = Install $Kotlin '/passive' 'back'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended on the way back" }
 Check $old $true 'The Kotlin app back over it, by its installer alone'
 
-# The operator's update: until the Rust app says it is alive as Kotlin does, the script itself puts the Kotlin app back.
-Run-Script 'update.cmd' $Rust $Kotlin $new $old
-Get-Content "$work\update.log" | ForEach-Object { Say "the update's log: ``$_``" }
-$last = Get-Content "$work\update.log" | Select-Object -Last 1
-if ($last -match "alive $new") { Check $new $false 'The operator''s update, kept' }
-elseif ($last -match "rolled back $new to $old") { Check $old $true 'The operator''s update, put back since the new app did not say it was alive' }
-else { Fail "the operator's update ended with: $last" }
+# The operator's update. An app says it is alive only while the operator is on. Silent, it is put back; heard, it is kept.
+function Operator($how) {
+  python "$PSScriptRoot\switch-operator.py" "$data\kai_master_tool.db" $how
+  if ($LASTEXITCODE -ne 0) { Fail "the operator could not be turned $how" }
+}
+function Update($how, $script, $expected) {
+  Operator $how
+  Remove-Item "$work\update.log" -ErrorAction SilentlyContinue
+  Run-Script $script $Rust $Kotlin $new $old
+  Get-Content "$work\update.log" | ForEach-Object { Say "the update's log, the operator $how`: ``$_``" }
+  $last = Get-Content "$work\update.log" | Select-Object -Last 1
+  if ($last -notmatch $expected) { Fail "the operator's update, the operator $how, ended with: $last" }
+}
+Update 'off' 'update.cmd' "rolled back $new to $old"
+Check $old $true 'The operator''s update of an app that does not say it is alive, put back'
+Close-Neue
+# As a desk really asks for it: through the operator, so its server was open, and the script waits for the new one's too.
+Update 'on' 'update-served.cmd' "alive $new"
+Check $new $false 'The operator''s update of one that does, kept'
+Say "What it said: ``$(Get-Content "$data\operator\alive.json")``"
 Close-Neue
 
-# A failed install leaves the app that was there: the new installer cut short.
+# A failed install leaves the app that was there: Kotlin's, and the new installer cut short.
+$ended = Install $Kotlin '/passive' 'again'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended before the half download" }
+Check $old $true 'Kotlin again'
 $bytes = [IO.File]::ReadAllBytes($Rust)
 [IO.File]::WriteAllBytes("$work\cut.msi", $bytes[0..([int]($bytes.Length / 2))])
-$there = @(Installed)[0].DisplayVersion
-$run = Start-Process msiexec -ArgumentList '/i', "`"$work\cut.msi`"", '/quiet', '/norestart' -Wait -PassThru
-if ($run.ExitCode -eq 0) { Fail 'half an installer was taken' }
+$there = @(Products)[0].Version
+if ((Install "$work\cut.msi" '/quiet' 'cut') -eq 0) { Fail 'half an installer was taken' }
 Check $there (Test-Path "$folder\runtime") 'Half a download, refused'
 
-foreach ($one in @(Installed)) { Start-Process msiexec -ArgumentList '/x', $one.PSChildName, '/quiet', '/norestart' -Wait }
+# The Kotlin app put back opens the folder as the Rust app left it.
+Close-Neue
+python $reads again $data $Database $new
+if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotlin app' }
+$env:SKIKO_RENDER_API = 'SOFTWARE'
+Start-Process $exe
+$read = Asked 'read' $old
+Close-Neue
+if (-not $read.Well) { Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
+Say $read.Said
+
+foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.Code, '/quiet', '/norestart' -Wait }
+if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }
 if (@(Shortcuts).Count -ne 0) { Fail 'a shortcut is left once it is removed' }
 if ((@(Sums) -join "`n") -ne $before) { Fail 'removing the app changed a person''s files' }

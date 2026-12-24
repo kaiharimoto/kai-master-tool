@@ -1,0 +1,13 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "teach:refactor",
+ "files": {
+  "ai/guides/<deck>.md": "# How the deck plays\n\n- Goals: Open on one lantern.\n"
+ }
+}

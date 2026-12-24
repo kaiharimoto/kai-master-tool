@@ -1,0 +1,13 @@
+[
+  {"name": "quiet", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=quiet"]},
+  {"name": "coming", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=deep", "--zen-seconds=1.2"]},
+  {"name": "deep", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=deep"]},
+  {"name": "deep-foil", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--zen=deep"]},
+  {"name": "groups", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=deep", "--zen-groups=true"]},
+  {"name": "groups-wide", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=deep", "--zen-groups=true", "--zen-gap=3"]},
+  {"name": "groups-ink", "args": ["--page=builder", "--width=1920", "--height=1080", "--theme=ink", "--groups=true", "--zen=deep"]},
+  {"name": "moved", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=deep", "--zen-moves=0:900,300;1:1150,15;2:-60,40;13:0,500;14:112,505"]},
+  {"name": "dense", "args": ["--page=builder", "--width=2560", "--height=1440", "--density=1.5", "--zen=deep", "--groups=true"]},
+  {"name": "phone", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--zen=deep"]},
+  {"name": "drags", "args": ["--page=builder", "--width=1920", "--height=1080", "--zen=deep", "--zen-groups=true", "--zen-drags=click@k3;shift-click@k5;drag@k3>k3+0.3,0.05;dbl@k12;shift-dbl@k30+-0.015,0;drag@0.02,0.02>0.4,0.4;shift-drag@0.98,0.98>0.8,0.7;click@0.02,0.9;drag@k0>k0+0.005,0.005;drag@k9+0,-0.03>k9+0.0585,-0.03"]}
+]

@@ -31,6 +31,9 @@ use std::rc::Rc;
 use crate::input::text;
 use crate::world_desk::{int, long, many, name, opt, or_null, real, sha, steps, words};
 
+/// What a logarithm's number is held to.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
+
 fn held(t: &str) -> String {
     format!("{} {}", length(t), sha(t))
 }
@@ -277,9 +280,6 @@ pub fn ai_trust(input: &Value) -> Value {
 }
 
 // ---- Two ways read as pairs ------------------------------------------------------------------------------------------
-
-/// How far a chance may be from Kotlin's: R4's tolerance.
-const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
 
 fn pair((a, b): (f64, f64)) -> String {
     format!("({}, {})", dec(a), dec(b))

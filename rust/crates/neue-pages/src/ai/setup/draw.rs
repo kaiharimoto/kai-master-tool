@@ -1,0 +1,757 @@
+//! The setup drawn: one step at a time, in the panel, or over the whole window the first time with the way through beside it.
+
+use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Os, Provider, Wire};
+use neue_core::ai::providers::setup_guide;
+use neue_core::ai::providers::setup_steps::{self, SetupStep};
+use neue_core::ai::providers::{model_names, saved_connections};
+use neue_core::ai::wire::anthropic_models;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlin;
+use neue_kit::grounds::Ground;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use super::{
+    ADD, ANEW, BACK, CHECK, CLOSE, COPY, DELETING, EFFORT, FROM_ENV, GUIDE, KEY_PAGE, KIND, Line, MINE, MODEL, MODELS,
+    NEXT, NOT_NOW, PRESET, PROVIDER, SCROLL, SHOW, SHOW_ME, START, STEP, TERMINAL, TRY_TOOLS, USE, Wizard, commands,
+    effort_said, in_environment, on_device, os,
+};
+use crate::ai::state::{AiState, Writing};
+use crate::shell::{App, keys};
+
+/// What lies under the first setup, so that nothing of the page is reached through it.
+const VEIL: &str = "ai:setup:veil";
+/// From this many dp across, the way through stands beside the step.
+const WIDE: f32 = 840.0;
+
+const PLAIN: ActionStyle = ActionStyle { primary: false, disabled: false, opens: false, goes: false, toggled: None };
+const GOES: ActionStyle = ActionStyle { goes: true, ..PLAIN };
+const ON: ActionStyle = ActionStyle { primary: true, goes: true, ..PLAIN };
+
+struct Sheet<'a> {
+    kit: &'a Kit,
+    app: &'a App,
+    ai: &'a AiState,
+    w: &'a Wizard,
+}
+
+/// The setup in the panel (`SetupWizard`), scrolled as one.
+pub(in crate::ai) fn panel(kit: &Kit, app: &App, ai: &AiState) -> Node {
+    let sheet = Sheet { kit, app, ai, w: &ai.wizard };
+    let lines = if ai.wizard.saved && app.settings().ai.connection().is_some() { sheet.saved() } else { sheet.step() };
+    let around = kit.px(16.0);
+    sheet.column(16.0, lines).outside(vec![
+        Modifier::FillMaxSize,
+        Modifier::Named(SCROLL.into()),
+        Modifier::VerticalScrolled(0, app.scrolled(SCROLL)),
+        Modifier::Padding(around, around, around, around),
+    ])
+}
+
+/// Ai's first setup over the whole window (`AiSetupScreen`).
+pub(crate) fn whole(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
+    let empty = AiState::default();
+    let ai = app.held::<AiState>().unwrap_or(&empty);
+    let (w, own) = (&ai.wizard, &app.settings().ai.name);
+    let sheet = Sheet { kit, app, ai, w };
+    let wide = width as f32 / kit.density >= WIDE;
+    let typed = w.name.text();
+    let called = if kotlin::is_blank(typed) { own } else { typed };
+    let bar = Node::row(
+        kit.px(12.0),
+        Bias::CENTER,
+        vec![
+            kit.label(&format!("Setting up {called}"), false),
+            Node::space().weighted(1.0, true),
+            sheet.action("Not now", NOT_NOW, PLAIN),
+        ],
+    )
+    .outside(vec![
+        Modifier::FillMaxWidth,
+        Modifier::Height(kit.px(48.0)),
+        Modifier::Padding(kit.px(24.0), 0, kit.px(12.0), 0),
+    ]);
+    let mut parts = Vec::new();
+    if wide {
+        let around = kit.px(24.0);
+        parts.push(sheet.column(32.0, vec![sheet.rail(), sheet.needs()]).outside(vec![
+            Modifier::Width(kit.px(320.0)),
+            Modifier::FillMaxHeight,
+            Modifier::Named("scroll:setup-rail".into()),
+            Modifier::VerticalScrolled(0, app.scrolled("scroll:setup-rail")),
+            Modifier::Padding(around, around, around, around),
+        ]));
+    }
+    let around = if wide { (kit.px(48.0), kit.px(48.0)) } else { (kit.px(16.0), kit.px(24.0)) };
+    let body = sheet.column(20.0, sheet.large(wide)).outside(vec![
+        Modifier::WidthIn(0, kit.px(600.0)),
+        Modifier::FillMaxWidth,
+        Modifier::Padding(around.0, around.1, around.0, around.1),
+    ]);
+    let body = Node::stack((Bias::CENTER, Bias::START), vec![body]).outside(vec![
+        Modifier::FillMaxHeight,
+        Modifier::Named(SCROLL.into()),
+        Modifier::VerticalScrolled(0, app.scrolled(SCROLL)),
+        Modifier::FillMaxWidth,
+    ]);
+    parts.push(body.weighted(1.0, true));
+    let below = Node::row(0, Bias::START, parts).with(Modifier::FillMaxWidth).weighted(1.0, true);
+    let size = [Modifier::Width(width), Modifier::Height(height)];
+    let is = Modifier::Is(Box::new(Is::a(What::Dialog).called(format!("Setting up {called}"))));
+    let paper = [Modifier::Press(Press::hold()), Modifier::Ground(Ground::Paper(kit.colors.paper))];
+    let page = Node::column(0, Bias::START, vec![bar, below]);
+    let page = page.outside(std::iter::once(is).chain(size.clone()).chain(paper).collect());
+    let veil = Node::space().outside(size.into_iter().chain([Modifier::Press(Press::new(VEIL))]).collect());
+    Node::stack((Bias::START, Bias::START), vec![veil, page])
+}
+
+impl Sheet<'_> {
+    fn column(&self, gap: f32, lines: Vec<Node>) -> Node {
+        Node::column(self.kit.px(gap), Bias::START, lines).with(Modifier::FillMaxWidth)
+    }
+
+    fn words(&self, words: &str) -> Node {
+        self.kit.words(words, false, false)
+    }
+
+    fn quiet(&self, words: &str) -> Node {
+        self.kit.words(words, false, true)
+    }
+
+    fn medium(&self, words: &str) -> Node {
+        self.kit.words(words, true, false)
+    }
+
+    fn action(&self, words: &str, name: &str, style: ActionStyle) -> Node {
+        self.kit.action(words, style).pressing(Press::new(name))
+    }
+
+    /// The same, unless something is still wanted.
+    fn unless(&self, words: &str, name: &str, style: ActionStyle, off: Option<&str>) -> Node {
+        let style = ActionStyle { disabled: off.is_some(), ..style };
+        self.kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
+    }
+
+    /// Actions on a line, the first of them flush with the words over it.
+    fn actions(&self, mut all: Vec<Node>) -> Node {
+        let first = all.remove(0).outside(vec![self.kit.flush_start()]);
+        all.insert(0, first);
+        Node::row(0, Bias::CENTER, all)
+    }
+
+    fn flush(&self, node: Node) -> Node {
+        node.outside(vec![self.kit.flush_start()])
+    }
+
+    /// A mark and a line beside it, `between` dp apart.
+    fn marked(&self, mark: &str, line: &str, between: f32) -> Node {
+        Node::row(self.kit.px(between), Bias::START, vec![self.quiet(mark), self.words(line).weighted(1.0, false)])
+    }
+
+    fn field(&self, line: Line, label: Option<&str>, placeholder: &str) -> Node {
+        let field = self.w.field(line);
+        let caret = (self.ai.writing == Some(Writing::Setup(line))).then(|| field.caret());
+        let drawn = self.kit.field_typed(field.text(), label, placeholder, caret, None);
+        let name = line.name();
+        drawn.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(&name))]).named(name)
+    }
+
+    /// `SecretField`: the key as dots, unless it is asked to be shown while it is typed. What reads the window has the dots.
+    fn key_field(&self, placeholder: &str) -> Node {
+        let (kit, field, name) = (self.kit, &self.w.key, Line::Key.name());
+        let caret = (self.ai.writing == Some(Writing::Setup(Line::Key))).then(|| field.caret());
+        let own = kit.secret_typed(field.text(), self.w.shown, placeholder, caret);
+        let own = own.outside(vec![Modifier::Press(Press::field(&name))]).named(name).weighted(1.0, true);
+        let shows = self.action(if self.w.shown { "Hide" } else { "Show" }, SHOW, PLAIN);
+        Node::row(kit.px(8.0), Bias::CENTER, vec![own, shows]).with(Modifier::FillMaxWidth)
+    }
+
+    /// `Option`: a big choice, and what it does under it.
+    fn option(&self, name: String, (title, line): (&str, &str), selected: bool, off: Option<&str>) -> Node {
+        let kit = self.kit;
+        let press = Press { label: Some(title.to_string()), ..Press::new(name) }.unless(off.is_some(), off);
+        let said = vec![kit.words(title, selected, !selected || off.is_some()), self.quiet(line)];
+        Node::column(0, Bias::START, said).outside(vec![
+            Modifier::Is(Box::new(Is::a(What::Choice).on(selected))),
+            Modifier::FillMaxWidth,
+            Modifier::Press(press),
+        ])
+    }
+
+    /// The step's place among the others, and the way back from it.
+    fn place(&self, whole: bool) -> Node {
+        let w = self.w;
+        let (at, of) = setup_steps::position(w.at(), w.provider);
+        let step = self.kit.label(&format!("Step {at} of {of}"), true);
+        // Over the whole window it is as wide as the row lets it be, and in the panel as its words are.
+        let mut row =
+            if whole { vec![step.weighted(1.0, true)] } else { vec![step, Node::space().weighted(1.0, true)] };
+        if setup_steps::back(w.at(), w.provider).is_some() {
+            row.push(self.action("Back", BACK, PLAIN));
+        }
+        Node::row(if whole { 0 } else { self.kit.px(8.0) }, Bias::CENTER, row).with(Modifier::FillMaxWidth)
+    }
+
+    fn title(&self, words: &str) -> Node {
+        let kit = self.kit;
+        kit.nu_text(words, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))
+    }
+
+    /// Whether this is the first of the provider's own steps, where what it needs is said.
+    fn begins(&self) -> bool {
+        setup_steps::of(self.w.provider).get(3) == Some(&self.w.at())
+    }
+
+    fn step(&self) -> Vec<Node> {
+        let mut lines = vec![self.place(false), self.title(self.w.at().title())];
+        lines.extend(self.begins().then(|| self.needs()));
+        lines.push(self.own());
+        lines.extend(self.trouble());
+        lines
+    }
+
+    fn large(&self, wide: bool) -> Vec<Node> {
+        let mut lines = vec![self.place(true)];
+        lines.extend((self.w.at() == SetupStep::Name).then(|| self.welcome()));
+        lines.push(self.title(self.w.at().title()));
+        lines.extend((!wide && self.begins()).then(|| self.needs()));
+        lines.push(self.own());
+        lines.extend(self.trouble());
+        lines
+    }
+
+    /// What Ai is, said once, before anything is asked.
+    fn welcome(&self) -> Node {
+        self.column(
+            12.0,
+            vec![
+                self.title(&format!("Meet {}.", self.app.settings().ai.name)),
+                self.words(
+                    "An assistant that lives in the app and can do everything you can: build and tune decks, sort them \
+                     into groups, read the latest tournament results, make webs of the field and siding plans for each \
+                     matchup, change any setting.",
+                ),
+                self.words(
+                    "It thinks with a language model you connect it to \u{2014} your Claude or ChatGPT plan, an API key, \
+                     or a model on your own computer. This takes a few minutes, one step at a time, and every step \
+                     checks itself as you go.",
+                ),
+                Node::space().with(Modifier::Height(self.kit.px(tokens().grid.line as f32))),
+            ],
+        )
+    }
+
+    /// The way through: each step of the path so far, the ones done a way back to them.
+    fn rail(&self) -> Node {
+        let (kit, w) = (self.kit, self.w);
+        let steps = setup_steps::of(w.provider);
+        let here = steps.iter().position(|step| *step == w.at()).unwrap_or_default();
+        let unit = kit.px(tokens().grid.unit as f32);
+        let line = kit.px(tokens().grid.line as f32);
+        let mut rows = vec![kit.section("The steps").outside(vec![Modifier::Padding(0, 0, 0, kit.px(8.0))])];
+        rows.extend(steps.iter().enumerate().map(|(i, step)| {
+            let (done, current) = (i < here, i == here);
+            let said = |words: &str| kit.words(words, current, !current && !done);
+            let mut row = vec![said(&format!("{:02}", i + 1)), said(step.short()).weighted(1.0, true)];
+            row.extend(done.then(|| kit.label("Done", true)));
+            let mut outside = vec![Modifier::FillMaxWidth, Modifier::HeightIn(line, INFINITY)];
+            if done {
+                outside.push(Modifier::Press(Press::new(format!("{STEP}{i}")).caption("Back to")));
+            }
+            outside.push(Modifier::Padding(0, unit, 0, unit));
+            Node::row(kit.px(12.0), Bias::CENTER, row).outside(outside)
+        }));
+        if w.provider.is_none() {
+            // Until a provider is chosen, its own steps are not known yet.
+            let row = vec![self.quiet("\u{b7}\u{b7}"), self.quiet("Its own steps, then a model")];
+            rows.push(Node::row(kit.px(12.0), Bias::START, row).with(Modifier::Padding(0, unit, 0, unit)));
+        }
+        self.column(2.0, rows)
+    }
+
+    /// What to have ready for the way chosen (`SetupGuide.needs`).
+    fn needs(&self) -> Node {
+        let lines = setup_guide::needs(self.w.kind, self.w.provider, on_device(self.app));
+        let marked = lines.iter().map(|line| self.marked("\u{2013}", line, 8.0));
+        self.column(6.0, std::iter::once(self.kit.section("You will need")).chain(marked).collect())
+    }
+
+    /// The ways this step goes wrong, and what to do (`SetupGuide.trouble`).
+    fn trouble(&self) -> Option<Node> {
+        let all = setup_guide::trouble(self.w.at(), self.w.provider, on_device(self.app));
+        if all.is_empty() {
+            return None;
+        }
+        let one = |t: &setup_guide::Trouble| self.column(2.0, vec![self.words(&t.problem), self.quiet(&t.fix)]);
+        let lines = std::iter::once(self.kit.section("If something goes wrong")).chain(all.iter().map(one)).collect();
+        let over = self.kit.px(tokens().grid.line as f32);
+        Some(self.column(8.0, lines).outside(vec![Modifier::Padding(0, over, 0, 0)]))
+    }
+
+    /// The step itself, and what its last check found.
+    fn own(&self) -> Node {
+        let mut lines = match self.w.at() {
+            SetupStep::Name => self.naming(),
+            SetupStep::Connect => self.connecting(),
+            SetupStep::Provider => self.providers(),
+            SetupStep::Install => self.installing(),
+            SetupStep::SignIn => self.signing_in(),
+            SetupStep::Key => self.keyed(),
+            SetupStep::Server => self.serving(),
+            SetupStep::Model => self.modelled(),
+            SetupStep::Permissions => self.permitted(),
+            SetupStep::Done => self.done(),
+        };
+        lines.extend(self.w.message.as_deref().map(|words| self.medium(words)));
+        if self.w.lost {
+            lines.push(self.flush(self.action("Delete the old keys and start anew", ANEW, PLAIN)));
+        }
+        lines.extend(self.w.good.as_deref().map(|words| self.words(words)));
+        self.column(16.0, lines)
+    }
+
+    /// The connections already made, shown first when Setup is pressed with one in place (`SavedStep`).
+    fn saved(&self) -> Vec<Node> {
+        let prefs = &self.app.settings().ai;
+        let active = prefs.connection().map(|c| c.id.as_str());
+        let name = &prefs.name;
+        let mut lines = vec![
+            self.title("Your connections"),
+            self.quiet(&format!(
+                "{name} talks through the one chosen. Choose another, or add a new one: keys you gave before are kept and \
+                 offered again."
+            )),
+        ];
+        lines.extend(prefs.connections.iter().enumerate().map(|(i, c)| {
+            let provider = providers::by_id(Some(&c.provider)).map(|p| p.label);
+            let title = if kotlin::is_blank(&c.label) { provider.unwrap_or(&c.provider) } else { &c.label };
+            let model = if kotlin::is_blank(&c.model) { "Default model" } else { &c.model };
+            let address = c.base_url.as_deref().map(|base| saved_connections::address(Some(base)));
+            let on = active == Some(&*c.id);
+            let line: Vec<&str> = [
+                Some(model),
+                provider.filter(|label| *label != c.label),
+                address.as_deref().map(|at| at.strip_prefix("https://").unwrap_or(at)),
+                on.then_some("in use"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            self.option(format!("{USE}{i}"), (title, &line.join(" \u{b7} ")), on, None)
+        }));
+        lines.push(self.actions(vec![self.action("Close", CLOSE, PLAIN), self.action("Add a connection", ADD, ON)]));
+        lines
+    }
+
+    fn naming(&self) -> Vec<Node> {
+        let own = &self.app.settings().ai.name;
+        vec![
+            self.quiet(&format!(
+                "Your assistant is called {own} unless you name it something else. It answers to the name, and it \
+                 remembers what you tell it."
+            )),
+            self.field(Line::Name, None, "Ai"),
+            self.quiet(
+                "Ai is the dueling partner from Yu-Gi-Oh! VRAINS: playful, a little cheeky, and on your side. You can \
+                 rename it any time: click its name at the top of its panel.",
+            ),
+            self.flush(self.action("Next", NEXT, ON)),
+        ]
+    }
+
+    fn connecting(&self) -> Vec<Node> {
+        let desk = self.ai.ways.as_ref().map_or(!self.app.android, |ways| ways.runs_apps());
+        let choosing = setup_guide::CHOOSING.iter().map(|line| self.marked("\u{2013}", line, 8.0)).collect();
+        let mut lines = vec![self.column(6.0, choosing)];
+        lines.extend(ConnectKind::ENTRIES.iter().enumerate().map(|(i, kind)| {
+            let there = *kind != ConnectKind::Plan || desk;
+            let line = if there {
+                kind.line()
+            } else {
+                "The Claude and ChatGPT plans work through apps on a computer: set this up in the desktop app, or use an \
+                 API key here."
+            };
+            let off = (!there).then_some("Desktop only");
+            self.option(format!("{KIND}{i}"), (kind.title(), line), self.w.kind == Some(*kind), off)
+        }));
+        lines
+    }
+
+    fn providers(&self) -> Vec<Node> {
+        let Some(kind) = self.w.kind else { return Vec::new() };
+        let os = os(self.ai, self.app);
+        let one = |(i, p): (usize, &&'static Provider)| {
+            let off = (!providers::available(p, os)).then_some("Desktop only");
+            self.option(format!("{PROVIDER}{i}"), (p.label, p.blurb), self.w.provider == Some(*p), off)
+        };
+        providers::of(kind).iter().enumerate().map(one).collect()
+    }
+
+    /// A command to copy, in code's own face, with Copy beside it.
+    fn command(&self, i: usize, command: &str) -> Node {
+        let unit = self.kit.px(tokens().grid.unit as f32);
+        let copy = if self.w.copied == Some(i) { "Copied" } else { "Copy" };
+        let row = vec![self.kit.code(command).weighted(1.0, true), self.action(copy, &format!("{COPY}{i}"), PLAIN)];
+        Node::row(self.kit.px(8.0), Bias::CENTER, row)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)])
+    }
+
+    fn commands(&self) -> Vec<Node> {
+        commands(self.ai, self.app).iter().enumerate().map(|(i, command)| self.command(i, command)).collect()
+    }
+
+    fn again(&self) -> Node {
+        let checking = self.w.checking();
+        let words = if checking { "Checking" } else { "Check again" };
+        self.unless(words, CHECK, ActionStyle { primary: true, ..PLAIN }, checking.then_some("Checking"))
+    }
+
+    fn installing(&self) -> Vec<Node> {
+        let Some((p, program)) = self.w.provider.and_then(|p| Some((p, p.program?))) else { return Vec::new() };
+        if self.w.program.is_some() {
+            return vec![self.flush(self.action("Next", NEXT, ON))];
+        }
+        let mut lines =
+            vec![self.quiet(&format!("Install {} with one of these, in a terminal. It takes a minute.", p.label))];
+        lines.extend(self.commands());
+        lines.push(self.actions(vec![self.action("Open a terminal", TERMINAL, PLAIN), self.again()]));
+        let place = if os(self.ai, self.app) == Os::Windows {
+            format!("C:\\\u{2026}\\{program}.exe")
+        } else {
+            format!("/\u{2026}/{program}")
+        };
+        lines.push(self.field(Line::Program, Some("Installed somewhere unusual? Its full path"), &place));
+        if p.docs.is_some() {
+            lines.push(self.flush(self.action(&format!("{}'s own guide", p.label), GUIDE, GOES)));
+        }
+        lines
+    }
+
+    fn signing_in(&self) -> Vec<Node> {
+        let Some(p) = self.w.provider.filter(|_| self.w.program.is_some()) else { return Vec::new() };
+        let mut lines = Vec::new();
+        if let Some(caution) = p.caution {
+            let over = self.kit.px(4.0);
+            lines.push(self.words(caution).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, over, 0, over)]));
+        }
+        if self.w.signed_in == Some(true) {
+            lines.push(self.flush(self.action("Next", NEXT, ON)));
+            return lines;
+        }
+        lines.push(self.quiet(if p.wire == Wire::ClaudeCli {
+            "Sign Claude Code in to your Claude account: a terminal opens, your browser asks you to log in, then come back \
+             here."
+        } else {
+            "Sign Codex in with your ChatGPT account: a terminal opens, your browser asks you to log in, then come back here."
+        }));
+        lines.extend(self.commands());
+        lines.push(self.actions(vec![self.action("Sign in", TERMINAL, PLAIN), self.again()]));
+        lines
+    }
+
+    /// Numbered steps, `01` to `04`, one a line.
+    fn numbered(&self, lines: &[&str]) -> Node {
+        let one = |(i, line): (usize, &&str)| self.marked(&format!("{:02}", i + 1), line, 10.0);
+        self.column(6.0, lines.iter().enumerate().map(one).collect())
+    }
+
+    fn keyed(&self) -> Vec<Node> {
+        let (w, Some(p)) = (self.w, self.w.provider) else { return Vec::new() };
+        let compatible = p.id == COMPATIBLE.id;
+        let mut lines = vec![self.numbered(steps_to_a_key(p))];
+        if compatible {
+            lines.extend(self.compatible());
+        }
+        if w.key_page.is_some() {
+            lines.push(self.flush(self.action("Open the key page", KEY_PAGE, GOES)));
+        }
+        let none = w.key().is_empty();
+        if let Some((name, _)) = in_environment(self.ai).filter(|_| none) {
+            lines.push(self.flush(self.action(&format!("Use the key in {name}"), FROM_ENV, PLAIN)));
+        }
+        lines.push(self.key_field("Paste the key"));
+        if let Some(held) = &w.held {
+            lines.push(self.words(&match &held.from {
+                Some(from) => {
+                    format!("The key saved with \u{201c}{from}\u{201d} is used. Paste another to change it.")
+                }
+                None => "Your key is in hand, and is not shown again. Paste another to change it.".to_string(),
+            }));
+        }
+        let place = if on_device(self.app) { "device" } else { "computer" };
+        lines.push(self.quiet(&format!(
+            "The key stays on this {place}, in a store of its own: never in a deck file, an export or a conversation."
+        )));
+        let problem = providers::key_problem(p, w.key()).filter(|_| !none);
+        lines.extend(problem.map(|words| self.medium(&words)));
+        let off = if compatible && providers::address_problem(w.address.text()).is_some() {
+            Some("The address first")
+        } else if none {
+            Some("Paste the key first")
+        } else {
+            w.checking().then_some("Trying")
+        };
+        let words = if w.checking() { "Trying" } else { "Try the key" };
+        lines.push(self.flush(self.unless(words, CHECK, ON, off)));
+        lines
+    }
+
+    fn tags(&self, tags: Vec<Node>) -> Node {
+        let gap = self.kit.px(6.0);
+        Node::flow(gap, Along::Start, gap, tags)
+    }
+
+    /// Another provider's own fields: a known one's filled in with a tap, or its address typed from its docs.
+    fn compatible(&self) -> Vec<Node> {
+        let (kit, w) = (self.kit, self.w);
+        let now = saved_connections::address(Some(w.address.text()));
+        let tag = |name: String, words: &str, on: bool| {
+            kit.tag(words, on, None).pressing(Press::new(name).caption("Fill in"))
+        };
+        let mine = saved_connections::presets(&self.app.settings().ai.connections);
+        let mut lines = Vec::new();
+        if !mine.is_empty() {
+            let one = |(i, c): (usize, &neue_core::stored::generated::AiConnection)| {
+                let address = saved_connections::address(c.base_url.as_deref());
+                let words = if kotlin::is_blank(&c.label) { &address } else { &c.label };
+                tag(format!("{MINE}{i}"), words, now == address && w.label.text() == c.label)
+            };
+            lines.push(kit.label("Yours, saved before", false));
+            lines.push(self.tags(mine.iter().enumerate().map(one).collect()));
+            lines.push(kit.label("Or a known provider", false));
+        }
+        let known = providers::COMPATIBLE_PRESETS.iter().enumerate();
+        lines.push(
+            self.tags(
+                known.map(|(i, p)| tag(format!("{PRESET}{i}"), p.name, w.address.text() == p.base_url)).collect(),
+            ),
+        );
+        let label = "Name, yours for this connection";
+        lines.push(self.field(Line::Label, Some(label), "DeepSeek, Groq, work gateway\u{2026}"));
+        lines.push(self.field(Line::Address, Some("API address, up to /v1"), "https://api.example.com/v1"));
+        let typed = w.address.text();
+        let problem = Some(typed).filter(|base| !kotlin::is_blank(base)).and_then(providers::address_problem);
+        lines.extend(problem.map(|words| self.medium(words)));
+        lines
+    }
+
+    fn serving(&self) -> Vec<Node> {
+        let (w, Some(p)) = (self.w, self.w.provider) else { return Vec::new() };
+        let away = on_device(self.app);
+        let typed = w.address.text();
+        let place = if away {
+            providers::example_phone_address(p)
+        } else {
+            p.base_url.filter(|base| !kotlin::is_blank(base)).unwrap_or("http://localhost:8000/v1").to_string()
+        };
+        let mut lines = vec![self.quiet(server_words(p, away)), self.field(Line::Address, None, &place)];
+        let blank = kotlin::is_blank(typed);
+        if away && !blank && providers::is_this_device(typed) {
+            let what = if self.app.builder.form.phone() { "phone" } else { "tablet" };
+            lines.push(self.medium(&format!(
+                "localhost here is this {what}, not your computer. Use the computer's address, like {place}."
+            )));
+        }
+        if p.id == providers::CUSTOM.id {
+            lines.push(self.key_field("Key, if the server wants one"));
+        }
+        let allowed = providers::plain_http_allowed(typed);
+        if !blank && !allowed {
+            lines.push(
+                self.medium("Plain http only on this machine or your own network; anything further needs https."),
+            );
+        }
+        let off = if blank || !allowed { Some("An address first") } else { w.checking().then_some("Looking") };
+        lines.push(self.flush(self.unless(if w.checking() { "Looking" } else { "Find it" }, CHECK, ON, off)));
+        lines
+    }
+
+    fn modelled(&self) -> Vec<Node> {
+        let (kit, w, Some(p)) = (self.kit, self.w, self.w.provider) else { return Vec::new() };
+        let offered = w.offered();
+        let recommended = if p.wire == Wire::Anthropic {
+            Some(anthropic_models::DEFAULT.to_string())
+        } else {
+            providers::recommended(p, &offered)
+        };
+        let mut lines = vec![self.quiet(&match p.wire {
+            Wire::ClaudeCli => format!(
+                "{} An alias (fable, opus, sonnet\u{2026}) follows the newest of its kind; a full id pins one. {}",
+                model_names::default_means(p.id),
+                model_names::note(p.id).unwrap_or_default()
+            ),
+            Wire::CodexCli => "Leave it on the default, or type a model your plan includes.".to_string(),
+            _ => "The stronger the model, the better the decks and the plans \u{2014} and the more each answer costs."
+                .to_string(),
+        })];
+        let (line, unit) = (kit.px(tokens().grid.line as f32), kit.px(tokens().grid.unit as f32));
+        let rows = offered.iter().enumerate().map(|(i, model)| {
+            let chosen = w.model.text() == model;
+            let words = kit.nu_text(
+                &model_names::label(model, p.id),
+                if chosen { Role::TextMedium } else { Role::Text },
+                kit.colors.ink,
+                Some(1),
+                TextAlign::Left,
+            );
+            let mut row = vec![words.weighted(1.0, true)];
+            if recommended.as_ref() == Some(model) && !kotlin::is_blank(model) {
+                row.push(kit.label("Recommended", true));
+            }
+            Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
+                Modifier::Is(Box::new(Is::a(What::Choice).on(chosen))),
+                Modifier::FillMaxWidth,
+                Modifier::HeightIn(line, INFINITY),
+                Modifier::Press(Press::new(format!("{MODEL}{i}")).caption("Choose")),
+                Modifier::Padding(0, unit, 0, unit),
+            ])
+        });
+        lines.push(Node::column(0, Bias::START, rows.collect()).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(0, kit.px(280.0)),
+            Modifier::Named(MODELS.into()),
+            Modifier::VerticalScrolled(0, self.app.scrolled(MODELS)),
+        ]));
+        let caret = (self.ai.writing == Some(Writing::Setup(Line::Model))).then(|| w.model.caret());
+        let name = Line::Model.name();
+        let typed = kit.dense_typed(w.model.text(), "Or type a model's id", caret);
+        lines.push(typed.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(&name))]).named(name));
+        if !p.efforts.is_empty() {
+            lines.push(
+                self.quiet("How hard it thinks before answering. Higher is slower and costs more; medium suits most."),
+            );
+            let says = Modifier::Describes("effort".into());
+            let menu = kit.choice_menu(&effort_said(&w.effort));
+            lines.push(menu.outside(vec![says, Modifier::Press(Press::new(EFFORT))]));
+        }
+        let some = !kotlin::is_blank(w.model.text());
+        if p.kind == ConnectKind::Local || p.id == COMPATIBLE.id {
+            let name = self.called("Ai");
+            let words = format!("{name} needs a model that can call tools to act in the app. Try it:");
+            lines.push(self.quiet(&words));
+            let off = if some { w.checking().then_some("Trying") } else { Some("Choose a model") };
+            let words = if w.checking() { "Trying" } else { "Try tool use" };
+            lines.push(self.flush(self.unless(words, TRY_TOOLS, PLAIN, off)));
+        }
+        let off = (!some && !p.preset_models.contains(&"")).then_some("Choose a model");
+        lines.push(self.flush(self.unless("Next", NEXT, ON, off)));
+        lines
+    }
+
+    /// The name being given, else `other`.
+    fn called<'b>(&'b self, other: &'b str) -> &'b str {
+        let typed = self.w.name.text();
+        if kotlin::is_blank(typed) { other } else { typed }
+    }
+
+    fn permitted(&self) -> Vec<Node> {
+        let always = self.w.always_allow;
+        let name = self.called(&self.app.settings().ai.name);
+        vec![
+            self.quiet(&format!(
+                "{name} changes decks, webs and settings when you ask, and every deck edit can be undone. Deleting cannot:"
+            )),
+            self.option(
+                format!("{DELETING}0"),
+                (
+                    "Ask me before deleting anything",
+                    "Deleting a deck, a web or a deck from a web waits for your OK in the chat. Recommended.",
+                ),
+                !always,
+                None,
+            ),
+            self.option(
+                format!("{DELETING}1"),
+                ("Never ask", "It deletes when you ask it to, without checking first."),
+                always,
+                None,
+            ),
+            self.flush(self.action("Next", NEXT, ON)),
+        ]
+    }
+
+    fn done(&self) -> Vec<Node> {
+        let (w, Some(p)) = (self.w, self.w.provider) else { return Vec::new() };
+        let own = &self.app.settings().ai.name;
+        let label = kotlin::trim(w.label.text());
+        let through = if kotlin::is_blank(label) { p.label } else { label };
+        let model = Some(w.model.text()).filter(|model| !kotlin::is_blank(model));
+        let model = model.map(|model| format!(" ({model})")).unwrap_or_default();
+        let key = if on_device(self.app) {
+            String::new()
+        } else {
+            format!(" or {}", keys(DeskAction::AiPanel).unwrap_or_default())
+        };
+        vec![
+            self.words(&format!("{} will talk through {through}{model}.", self.called(own))),
+            self.quiet(&format!(
+                "Open it any time with the {own} button in the bar{key}. It follows you to every page."
+            )),
+            self.actions(vec![
+                self.action("What can you do?", SHOW_ME, PLAIN),
+                self.action("Start chatting", START, ON),
+            ]),
+        ]
+    }
+}
+
+fn steps_to_a_key(p: &Provider) -> &'static [&'static str] {
+    match p.id {
+        "anthropic" => &[
+            "Open the Claude Console and sign in.",
+            "Add credit under Billing, if you have not.",
+            "Create a key and copy it.",
+            "Paste it here and try it.",
+        ],
+        "openai" => &[
+            "Open the OpenAI platform and sign in.",
+            "Add credit under Billing, if you have not.",
+            "Create a secret key and copy it.",
+            "Paste it here and try it.",
+        ],
+        "gemini" => &[
+            "Open Google AI Studio and sign in with your Google account.",
+            "Create an API key and copy it.",
+            "Paste it here and try it.",
+        ],
+        "openrouter" => {
+            &["Open OpenRouter and sign in.", "Add credit.", "Create a key and copy it.", "Paste it here and try it."]
+        }
+        "compatible" => &[
+            "Pick the provider below, or type its API address from its docs.",
+            "Make a key on its site, add credit if it needs some, and paste it here.",
+            "Name it, so you know it among your connections.",
+            "Try it.",
+        ],
+        _ => &["Paste the key and try it."],
+    }
+}
+
+/// What a server needs, on the computer it runs on or from a device across the Wi-Fi.
+fn server_words(p: &Provider, away: bool) -> &'static str {
+    match (p.id, away) {
+        ("ollama", true) => {
+            "Ollama runs on your computer, not on this device. On the computer, set OLLAMA_HOST=0.0.0.0 and restart Ollama, \
+             then type the computer's address on your Wi-Fi."
+        }
+        ("lmstudio", true) => {
+            "LM Studio runs on your computer. Start its server with Serve on Local Network on (Developer tab), then type the \
+             computer's address on your Wi-Fi."
+        }
+        (_, true) => {
+            "The address of the computer running the server, on your Wi-Fi, up to /v1, and a key if it asks for one."
+        }
+        ("ollama", false) => {
+            "Install Ollama, then pull a model that can call tools (for example `ollama pull qwen3`). Ollama listens on this \
+             computer by itself."
+        }
+        ("lmstudio", false) => {
+            "In LM Studio, load a model and start the local server (Developer tab). It listens on port 1234."
+        }
+        (_, false) => "The server's address up to /v1, and a key if it asks for one.",
+    }
+}

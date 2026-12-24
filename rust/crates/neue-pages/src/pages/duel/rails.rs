@@ -9,7 +9,8 @@ use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::kotlin;
 use neue_core::layout::duel_layout::CARD_RATIO;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{action, chip, glyph, key_of, over, over_words};
@@ -43,13 +44,14 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let kit = v.kit;
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
-    let keys = key_cheat(kit, v.app.settings().duel.keys_shown);
+    let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
+    let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
     let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let room = tall.map(|t| t - keys_high - 2 * pad);
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
         None => vec![
-            kit.label("The card", false),
+            kit.section("The card"),
             kit.words(
                 "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag \
                  puts it anywhere.",
@@ -88,10 +90,11 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
     let sees = v.sees(inst.uid);
     let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];
+    let shown = Shown { shines: true, ..Shown::default() };
     let art = match v.card(inst).filter(|_| sees) {
-        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, Shown::default()),
+        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, shown),
         None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
-        None => Node::space().with(Modifier::Draw(crate::card_back::back(1.0))).outside(sized),
+        None => Node::space().with(Modifier::Draw(faces::back(&v.app.faces, -1))).outside(sized),
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
         .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);
@@ -103,7 +106,8 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     let (kit, s) = (v.kit, v.state());
     let sees = v.sees(inst.uid);
     let title = if sees { v.name(inst) } else { "A face-down card".into() };
-    let mut out = vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left)];
+    let mut out =
+        vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))];
     if sees && inst.token && (inst.atk.is_some() || inst.def.is_some()) {
         let number = |n: Option<i32>| n.map_or_else(|| "?".to_string(), |n| n.to_string());
         out.push(kit.words(&format!("ATK {} / DEF {}", number(inst.atk), number(inst.def)), true, false));
@@ -111,8 +115,8 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     if let Some(card) = v.card(inst).filter(|_| sees) {
         out.push(kit.words(&card.description, false, false));
         let b = &v.app.builder;
-        out.extend(b.written.as_ref().map(|written| {
-            let parts = vec![kit.label("Effect as code", false), written.node(kit, &b.cards, card)];
+        out.extend(b.effect.as_ref().map(|written| {
+            let parts = vec![kit.section("Effect as code"), written.node(kit, &b.cards, card)];
             Node::column(kit.px(6.0), Bias::START, parts)
         }));
     }
@@ -177,7 +181,7 @@ pub(super) fn turn_tally(v: &View<'_>, viewer: Option<i32>) -> Vec<Node> {
     if lines.is_empty() && s.locks.is_empty() {
         return Vec::new();
     }
-    let mut inside = vec![kit.label("This turn", false)];
+    let mut inside = vec![kit.section("This turn")];
     inside.extend(lines.iter().map(|line| line_of(kit, line, false, false, 2)));
     for lock in s.locks.iter() {
         let words = format!("Locked: {}, {}", lock.text, words::until_words(&lock.until));
@@ -219,23 +223,30 @@ pub(super) fn key_rows() -> Vec<(String, &'static str)> {
     std::iter::once(arrows).chain(rows.into_iter().filter_map(|(a, does)| Some((key(a)?, does)))).collect()
 }
 
+/// `watcherRows`: the keys whoever watches a match has: Esc, the arrows to read its cards, and the coordinates. A player's
+/// would only be refused.
+fn watcher_rows(running: bool) -> Vec<(String, &'static str)> {
+    let esc = if running { "Stop the match" } else { "Back to your duel" };
+    let rest = key_rows().into_iter().filter(|(_, does)| ["Walk the table", "Coordinates"].contains(does));
+    super::chrome::key_of(DeskAction::Dismiss).map(|key| (key, esc)).into_iter().chain(rest).collect()
+}
+
 /// `Keys`: a key's name, where there are keys to press.
 pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
     (!kit.touch).then(|| kit.keys(words))
 }
 
 /// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
-fn key_cheat(kit: &Kit, shown: bool) -> Node {
+fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
     let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
     let head = Node::row(
         0,
         Bias::CENTER,
-        vec![
-            kit.label("Keys", false).weighted(1.0, true),
-            action(kit, KEYS, word, ActionStyle::default(), Some(caption)),
-        ],
+        vec![kit.section("Keys").weighted(1.0, true), action(kit, KEYS, word, ActionStyle::default(), Some(caption))],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
+    // Without a key to press, what keys do is nothing to hear.
+    let unheard = kit.touch.then(|| Modifier::Is(Box::new(Is::a(What::Words).called(""))));
     let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];
     if shown {
         let gap = kit.px(8.0);
@@ -244,7 +255,6 @@ fn key_cheat(kit: &Kit, shown: bool) -> Node {
             let words = line_of(kit, does, false, false, 1);
             Node::row(gap, Bias::CENTER, key.into_iter().chain([words]).collect()).weighted(1.0, true)
         };
-        let rows = key_rows();
         let lines = rows.chunks(2).map(|pair| {
             let mut row: Vec<Node> = pair.iter().map(one).collect();
             if pair.len() == 1 {
@@ -260,7 +270,7 @@ fn key_cheat(kit: &Kit, shown: bool) -> Node {
             kit.px(10.0),
         )]));
     }
-    Node::column(0, Bias::START, inside).outside(vec![Modifier::FillMaxWidth])
+    Node::column(0, Bias::START, inside).outside(unheard.into_iter().chain([Modifier::FillMaxWidth]).collect())
 }
 
 /// `ProposalBar`: the other seat asks to move on, for the turn player to answer.
@@ -291,13 +301,25 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
     ]))
 }
 
-/// `DuelOverBar`: who won, and how, and what comes after.
-pub(super) fn over_bar(kit: &Kit, networked: bool, s: &DuelState, end: (Option<i32>, &str), width: i32) -> Node {
+/// `DuelOverBar`: who won, and how, and what comes `after`, the one sentence under the other where they do not fit side by side.
+pub(super) fn over_bar(
+    kit: &Kit,
+    duels: &Duels,
+    s: &DuelState,
+    end: (Option<i32>, &str),
+    (width, height): (i32, i32),
+) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
-    words.extend((!networked).then(|| kit.words(AFTER, false, true)));
-    Node::row(kit.px(12.0), Bias::CENTER, words).outside(vec![
+    let after = match &duels.net.room {
+        Some(room) => room.after(),
+        // A room says its own; neither is offered to who watches a match of Ai's.
+        None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
+    };
+    words.extend(after.map(|after| kit.words(after, false, true)));
+    Node::flow(kit.px(12.0), Along::Start, 0, words).outside(vec![
         Modifier::WidthIn(0, width),
+        Modifier::HeightIn(0, height),
         over(kit),
         Modifier::Padding(x, y, x, y),
     ])

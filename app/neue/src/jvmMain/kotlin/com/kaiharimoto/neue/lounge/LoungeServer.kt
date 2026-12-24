@@ -70,7 +70,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class LoungeServer(
     private val host: LoungeHost,
     /** The passcode's hash (`LoungeAuth.hash`), read each time: kai may change it while the Lounge is open. */
-    private val passcodeHash: () -> String?,
+    private val passcodeHash: () -> Result<String?>,
     /** The pool for the page: every card, as the builder knows them. */
     private val pool: () -> List<Card>,
     /** An original artwork on disk, when the art library has it. */
@@ -236,7 +236,7 @@ class LoungeServer(
     private suspend fun enter(call: ApplicationCall) {
         val who = from(call)
         waitMs(who, System.currentTimeMillis()).takeIf { it > 0 }?.let { return tooMany(call, it) }
-        val hash = passcodeHash() ?: return call.respondText("The Lounge has no passcode set", status = HttpStatusCode.ServiceUnavailable)
+        val hash = passcode() ?: return call.respondText("The Lounge has no passcode set", status = HttpStatusCode.ServiceUnavailable)
         // A passcode is a line: no more than that is read of what was sent.
         val sent = call.receiveChannel().readRemaining(ENTER_MOST + 1L).readByteArray()
         if (sent.size > ENTER_MOST) return call.respondText("That is too long for a passcode", status = HttpStatusCode.PayloadTooLarge)
@@ -286,9 +286,17 @@ class LoungeServer(
 
     private fun signedIn(call: ApplicationCall): Boolean {
         val token = call.request.cookies[COOKIE] ?: return false
-        val session = session(token, passcodeHash() ?: return false)
+        val session = session(token, passcode() ?: return false)
         return synchronized(sessions) { sessions.has(session, System.currentTimeMillis()) }
     }
+
+    @Volatile private var lastPasscode: String? = null
+
+    /**
+     * The passcode's hash in force, null when there is none. A keys file that could not be read just now is no word that it
+     * changed: the last one read stands, so nobody is put out in the middle of a duel.
+     */
+    private fun passcode(): String? = passcodeHash().onSuccess { lastPasscode = it }.getOrElse { lastPasscode }
 
     /** What is kept of a cookie: its hash with the passcode it was given for, so a new passcode asks everyone for it again. */
     private fun session(token: String, passcode: String): String = Sha256.hex("$token\n$passcode")

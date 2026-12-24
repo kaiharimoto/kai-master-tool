@@ -325,6 +325,10 @@ class AiEndToEndTest {
         assertEquals(before, asked, "the kept copy is read, not the site")
         assertTrue("from the copy kept on this device" in again.content, again.content)
         assertTrue("illegal under the January 2025 Lists (TCG) were left out" in again.content && "Pot Control" in again.content, again.content)
+        // What people called their decks is outside text in a refusal too.
+        h.deps.deckRepository.save("deck-compared", "Compared", Deck(listOf(CardId(12580477)), emptyList(), emptyList()))
+        val none = h.tool("field_compare", "deck_id" to "deck-compared", "strategy" to "Nobody's", "as_of" to "2025-02-15", "format" to "tcg")
+        assertTrue(none.isError && none.content.substringAfter("They are:\n").startsWith("<") && "Pot Control" in none.content, none.content)
         // Today the one-Pot lists are Forbidden too, and the window is the last days.
         val todayDay = FieldArchive.day(FieldSnapshot(System.currentTimeMillis(), "TCG", 2, 45))
         val todayFile = File(Platform.dataDir, "field/${FieldArchive.FOLDER}/" + FieldArchive.name(todayDay, "TCG", 2, 45))

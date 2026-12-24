@@ -73,7 +73,7 @@ internal object ParityAiProviders {
         "http://0192.168.1.1/v1", "http://192.168.-1.1/v1", "example.com", "https://[fe80::1]/v1", "http://[127.0.0.1]/v1", "localhost:8000",
         "http://localhost@8.8.8.8/v1", "http://localhost:1@8.8.8.8/v1", "http://a@10.0.0.1/v1", "http://example.com?.local", "http://example.com#.lan", "http://example.com\\.local/v1",
         "http://10.1.1.1.example.com/v1", "http://010.0.0.1/v1", "http://10.0.0.256/v1", "http://10.0.0.255/v1", "http://example.com%2f.local/v1", "http://127.example.com/v1",
-        "http://10.0.0.1?x", "http://10.0.0.1#x", "http://10.0.0.1 .example.com/v1", "http://10.0.0./v1", "http://1000.0.0.1/v1", "http://[::1", "http://box.local\u0001/v1",
+        "http://10.0.0.1?x", "http://10.0.0.1#x", "http://10.0.0.1 .example.com/v1", "http://10.0.0./v1", "http://1000.0.0.1/v1", "http://[::1", "http://[::1]x.example/v1", "http://[::1]:x/v1", "http://[::1]:", "http://box.local\u0001/v1",
     )
 
     private fun providers(): ParityLane {

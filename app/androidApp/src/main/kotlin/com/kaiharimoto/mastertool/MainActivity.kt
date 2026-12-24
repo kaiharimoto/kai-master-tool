@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import android.provider.OpenableColumns
@@ -53,6 +54,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
@@ -61,7 +63,10 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueRoot
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
+import com.kaiharimoto.neue.platform.HandedFile
 import com.kaiharimoto.neue.platform.PickedFile
+import com.kaiharimoto.neue.platform.handed
+import com.kaiharimoto.neue.platform.tooLarge
 import com.kaiharimoto.neue.platform.DamagedDatabase
 import com.kaiharimoto.neue.platform.KeptExport
 import com.kaiharimoto.neue.platform.Platform
@@ -173,6 +178,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private var pendingExportContent: String? = null
     private val keptExport by lazy { KeptExport(File(cacheDir, "asked-export.txt")) }
     private var pendingPick: CompletableDeferred<PickedFile?>? = null
+    private var pickMost = HandedFile.ANY
 
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
     private var incoming: ImportedFile? = null
@@ -214,10 +220,11 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             val deferred = pendingPick
+            val most = pickMost
             pendingPick = null
             // Off the main thread (the red team, 2026-10): a backup or a photo from a cloud provider is downloaded as
             // it is read, and on the main thread that was the system's "isn't responding".
-            asking.launch(Dispatchers.IO) { deferred?.complete(uri?.let(::readPicked)) }
+            asking.launch(Dispatchers.IO) { deferred?.complete(uri?.let { readPicked(it, most) }) }
         }
 
     private var pendingScan: CompletableDeferred<QrScan>? = null
@@ -363,7 +370,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 val h = remember {
                     app.holders {
                         makeHolders(app.deps, app.appScope) { scope ->
-                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
+                            val device = Device(DesktopOs.ANDROID, has64Bit = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID, device = device), scope)
                         }
                     }
                 }
@@ -639,6 +647,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         pendingPick?.complete(null)
         val deferred = CompletableDeferred<PickedFile?>()
         pendingPick = deferred
+        pickMost = if (types.all { it.startsWith("image/") }) HandedFile.PICTURE else HandedFile.ANY
         pickDocument.launch(types)
         return deferred.await()
     }
@@ -785,17 +794,15 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     private fun readDeckFile(uri: Uri): ImportedFile? = runCatching {
         val name = displayName(uri) ?: "deck.ydk"
-        val content = contentResolver.openInputStream(uri)
-            ?.bufferedReader()
-            ?.use { it.readText() }
-            ?: return null
+        val bytes = handed(uri, HandedFile.DECK) ?: return null
+        // As words it is twice as large, and may be more than this device has.
+        val content = try { bytes.decodeToString() } catch (e: OutOfMemoryError) { tooLarge(HandedFile.ANY); return null }
         ImportedFile(name, content)
     }.getOrNull()
 
-    private fun readPicked(uri: Uri): PickedFile? = runCatching {
+    private fun readPicked(uri: Uri, most: Long): PickedFile? = runCatching {
         val name = displayName(uri) ?: "picture.${contentResolver.getType(uri)?.substringAfter('/') ?: "jpg"}"
-        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-        PickedFile(name, bytes)
+        PickedFile(name, handed(uri, most) ?: return null)
     }.getOrNull()
 
     private fun displayName(uri: Uri): String? =

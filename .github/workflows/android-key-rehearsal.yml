@@ -1,0 +1,191 @@
+name: Android key rehearsal
+
+# The handing over of the APK's signing key, tried with a throwaway key made in the run and gone with it
+# (docs/release/android-key.md). It releases nothing, reads no secret and keeps no key: the artifacts are what each
+# Android said and a screenshot.
+
+on:
+  push:
+    branches: [release-prep/security]
+    paths:
+      - '.github/workflows/android-key-rehearsal.yml'
+      - 'tools/android/sign-rotated.sh'
+      - 'tools/android/rehearse-rotation.sh'
+      - 'tools/android/rehearse-update.sh'
+      - 'tools/android/update-server.py'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-key-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and sign five
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build five releases, each newer than the last
+        working-directory: app
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/built"
+          for n in 1 2 3 4 5; do
+            ./gradlew :androidApp:assembleRelease -Pmastertool.android=true -Pmastertool.versionName=1.99.$n -Pmastertool.versionCode=11990$n
+            cp "$(find androidApp/build/outputs/apk/release -name '*.apk' | head -1)" "$RUNNER_TEMP/built/$n.apk"
+          done
+      - name: Sign them, with a key made here and thrown away
+        env:
+          OLD_KS: app/androidApp/keystore/kai-master-tool.jks
+          OLD_ALIAS: kai-master-tool
+        run: |
+          set -euo pipefail
+          export OLD_PASS="$(sed -n 's/^mastertool.storePassword=//p' app/gradle.properties)"
+          export NEW_PASS="$(openssl rand -hex 24)"; echo "::add-mask::$NEW_PASS"
+          export NEW_KS="$RUNNER_TEMP/throwaway.p12" NEW_ALIAS=throwaway
+          trap 'rm -f "$NEW_KS"' EXIT
+          keytool -genkeypair -keystore "$NEW_KS" -storetype PKCS12 -alias "$NEW_ALIAS" -keyalg RSA -keysize 4096 \
+            -validity 30 -storepass:env NEW_PASS -dname "CN=Throwaway"
+          B="$RUNNER_TEMP/built"; mkdir -p walk
+          cp "$B/1.apk" walk/1-old.apk
+          tools/android/sign-rotated.sh "$B/2.apk" walk/2-rotated.apk
+          cp "$B/3.apk" walk/3-old-alone.apk
+          tools/android/sign-rotated.sh "$B/4.apk" walk/4-rotated.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" sign --out walk/5-new-alone.apk \
+            --v4-signing-enabled false --ks "$NEW_KS" --ks-key-alias "$NEW_ALIAS" --ks-pass env:NEW_PASS "$B/5.apk"
+          # Android shows a certificate as a number of its own (Java's hash of its bytes): the two, by name.
+          named() { keytool -exportcert -keystore "$1" -alias "$2" -storepass:env "$3" 2>/dev/null | python3 -c "
+          import sys
+          h = 1
+          for b in sys.stdin.buffer.read(): h = (31 * h + (b - 256 if b > 127 else b)) & 0xFFFFFFFF
+          print(f's/{h:x}/$4/g')"; }
+          { named "$OLD_KS" "$OLD_ALIAS" OLD_PASS "the old key"; named "$NEW_KS" "$NEW_ALIAS" NEW_PASS "the new key"; } > walk/names.sed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal-apks
+          path: |
+            walk/*.apk
+            walk/names.sed
+          retention-days: 1
+          if-no-files-found: error
+
+  walk:
+    name: Android API ${{ matrix.api }}
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 26, target: google_apis, arch: x86 }
+          - { api: 28, target: google_apis, arch: x86_64 }
+          - { api: 29, target: google_apis, arch: x86_64 }
+          - { api: 30, target: google_apis, arch: x86_64 }
+          - { api: 31, target: google_apis, arch: x86_64 }
+          - { api: 34, target: google_apis, arch: x86_64 }
+          - { api: 36, target: google_apis, arch: x86_64 }
+          - { api: 33, target: google_apis, arch: x86_64 }
+          - { api: 35, target: google_apis, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rehearsal-apks
+          path: walk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          disable-animations: true
+          script: |
+            tools/android/rehearse-rotation.sh walk || touch walk/failed
+            adb exec-out screencap -p > walk/screen-${{ matrix.api }}.png || true
+            cat walk/said-*.txt
+            test ! -f walk/failed
+      - name: Say it on the run's page
+        if: always()
+        run: |
+          { echo '```'; cat walk/said-*.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: said-${{ matrix.api }}
+          path: |
+            walk/said-*.txt
+            walk/screen-*.png
+          if-no-files-found: warn
+
+  update:
+    name: Its own updater, API ${{ matrix.api }}, ${{ matrix.from }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 29, 30, 31, 33, 34, 35, 36]
+        from: [mended]
+        include:
+          - { api: 29, from: today }
+          - { api: 29, from: always }
+          - { api: 33, from: always }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rehearsal-apks
+          path: walk
+      - name: Fetch the app people have today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o walk/today.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: ${{ matrix.api == 26 && 'x86' || 'x86_64' }}
+          profile: pixel_4
+          disable-animations: true
+          script: tools/android/rehearse-update.sh walk 1.99.2 ${{ matrix.from }}
+      - name: Say it on the run's page
+        if: always()
+        run: |
+          { echo '```'; cat walk/said-update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: said-update-${{ matrix.api }}-${{ matrix.from }}
+          path: |
+            walk/said-update.txt
+            walk/server.txt
+            walk/update/
+          if-no-files-found: warn

@@ -75,7 +75,7 @@ impl Shot {
             Shot::GroupsFitted => Arrangement::Fitted,
             Shot::GroupsSeparate => Arrangement::Separate,
         };
-        state.groups_on = true;
+        state.set_groups(true);
         state.prefs.arrangement = arrangement;
     }
 }

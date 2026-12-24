@@ -15,13 +15,21 @@ const REACHES: &[&str] =
     &["site_publish", "site_head", "SitePublish", "SiteHead", "SiteState", "core::site", "crate::site", "pages::site"];
 
 /// The files that may: the site's own, the dialog where the person says yes and the settings where they update it and take it
-/// down, the lane that asks it and that lane's lists. Nothing under `ai/` ever does.
+/// down, the lane that asks it and that lane's lists, and the memory guard's test, which waits for a made-up site taken down.
+/// Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
+    // The round trip of every store: a made-up guide put up on a stand-in, by its Publish.
+    "neue-app/tests/every_store.rs",
+    "neue-app/tests/every_store/stands.rs",
+    // What the memory guard waits for, a guide on its way up among it.
+    "neue-host/tests/waits.rs",
     "neue-core/src/site/mod.rs",
     "neue-core/src/site/git_blob.rs",
     "neue-core/src/site/site_head.rs",
     "neue-core/src/site/site_publish.rs",
     "neue-core/tests/git_blob.rs",
+    // A made-up site taken down, to see that a restart for memory waits for it.
+    "neue-host/tests/waits.rs",
     "neue-lanes/src/lib.rs",
     "neue-lanes/src/mutants/site.rs",
     "neue-lanes/src/site.rs",
@@ -43,6 +51,8 @@ const ONLY: &[(&str, &[&str])] = &[
     ),
     // A deck deleted takes its guide down with it.
     ("neue-pages/src/library.rs", &["crate::site::forget_deck(app, id);"]),
+    // A deck another device deleted leaves its guide up, and the person is told.
+    ("neue-pages/src/sync/window.rs", &["crate::site::deleted_elsewhere(app, id);"]),
     // The reader's Publish asks the person, in a dialog.
     ("neue-pages/src/reader/page.rs", &["crate::site::ask(app, &self.deck)"]),
     // The settings page looks again whether the guide changed as it opens.

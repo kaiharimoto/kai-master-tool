@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `mapper-compare`.
 
+use crate::duel::mapper::map_work::Crew;
 use std::rc::Rc;
 
 use crate::duel::effects::goldfish::deck::GoldfishDeck;
@@ -108,6 +109,8 @@ pub struct Settings {
     pub budget: i32,
     /// `stop`.
     pub stop: Rc<dyn Fn() -> bool>,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 /// `run(deck, card, copies, ask, kit, cache, …)`: the deck as it is against the deck without `copies` of `card`, never
@@ -131,6 +134,7 @@ pub fn run(
         budget: set.budget,
         recheck: 1,
         sequential: false,
+        crew: set.crew.clone(),
         ..CompareSetup::new(deck.clone(), without, ask.clone())
     };
     Some(Row { card: kit.canonical(card), copies, comparison: version_compare::run(&setup, kit, cache, &set.stop) })

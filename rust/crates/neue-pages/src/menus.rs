@@ -5,6 +5,8 @@
 //! What only the window can do is an [`Ask`], left on the app for it: a system's pickers and its camera, the Duel
 //! Companion, and the way the screen turns.
 
+use std::path::PathBuf;
+
 use neue_core::ai::evidence::ledger::fingerprint;
 use neue_core::deck::deck_versions::{self, DeckVersion};
 use neue_core::deck::play_choice::PlayChoice;
@@ -51,10 +53,16 @@ pub enum Ask {
     ScanPicture,
     /// A picture for a card, from the system's picker (`Platform.pick`): handed back to [`crate::shell::App::given`].
     ChoosePicture,
+    /// A talk's outline or its travel copy, from the system's picker (`importFile` of Present): handed back the same.
+    ChooseTalk,
     /// The picture on the clipboard (`pastedPicture`), handed back the same.
     PastePicture,
     /// The words on the clipboard, typed where the keys are.
     PasteWords,
+    /// The picture on the clipboard for Ai's message, or its words where there is none.
+    PasteForAi,
+    /// A photo taken with the device's own camera, for Ai to see (`takePhoto`).
+    TakePhoto,
     /// The deck's picture kept where the person says (`DeckShots.export`).
     KeepPicture {
         /// Its name.
@@ -80,6 +88,16 @@ pub enum Ask {
         /// What it holds.
         bytes: Vec<u8>,
     },
+    /// A copy of a file of the app's own kept where the person says, called `name` until they say otherwise (`deliverCopy`): for
+    /// one too large to be held whole.
+    KeepFile {
+        /// Its name.
+        name: String,
+        /// The app's own.
+        from: PathBuf,
+    },
+    /// A video or a folder of the app's own opened by the system (`Platform.open`): a desk's alone.
+    Show(PathBuf),
     /// Words put on the clipboard (`copy`), and what is said once they are.
     Copy {
         /// The words.
@@ -111,6 +129,13 @@ pub enum Ask {
     ChooseArt,
     /// A review's findings, a JSON file, handed back the same way.
     ChooseFindings,
+    /// A day, from Android's own calendar (`Platform.pickDay`): handed back to [`crate::legality::day_picked`].
+    PickDay {
+        /// The day it opens on, `yyyy-MM-dd`; nothing for today.
+        opens_on: String,
+        /// Whether it is drawn on ink, as the app is.
+        ink: bool,
+    },
     /// A guide's page, whole, opened in the system's browser (`presentGuideHome`).
     OpenGuide {
         /// The page.

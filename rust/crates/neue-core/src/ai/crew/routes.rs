@@ -85,7 +85,9 @@ impl RoutePrefs {
     }
 }
 
-fn capital(word: &str) -> String {
+/// `replaceFirstChar(Char::titlecase)`: a role's or a family's name with its first letter a capital.
+#[must_use]
+pub fn capital(word: &str) -> String {
     let first = word.chars().next().map_or(0, char::len_utf8);
     format!("{}{}", kotlin::uppercase(&word[..first]), &word[first..])
 }

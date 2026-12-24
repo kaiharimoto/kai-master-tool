@@ -5,15 +5,19 @@
 
 use std::rc::Rc;
 
-use neue_core::layout::group_pieces::PieceLayout;
-use neue_kit::kit::Kit;
-use neue_kit::layout::{Modifier, Node, Painter, Rect};
+use neue_core::layout::group_pieces::{LabelEdge, PieceLayout};
+use neue_core::model::hsb;
+use neue_core::motion::zen_labels;
+use neue_kit::kit::{Kit, Role};
+use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
 use neue_kit::text::Words;
-use neue_kit::tokens::TypeRole;
+use neue_kit::tokens::{TypeRole, tokens};
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{Color, Paint};
 
 use crate::groups::Keying;
+use crate::zen::ZenLayer;
+use crate::zen_shadows;
 
 /// `FRAME`: the outline round a piece, in the gap outside it.
 pub const FRAME: f32 = 5.0;
@@ -108,6 +112,29 @@ pub fn swatch(kit: &Kit, colour: Color, size: f32) -> Node {
     Node::space().outside(vec![Modifier::Width(square), Modifier::Height(square), Modifier::Draw(fill)])
 }
 
+/// [`swatch`], ringed in ink inside its edge when it is the colour chosen.
+pub fn swatch_of(kit: &Kit, colour: Color, size: f32, chosen: bool) -> Node {
+    let square = swatch(kit, colour, size);
+    if !chosen {
+        return square;
+    }
+    let (ink, line) = (kit.colors.ink, 2.0 * kit.density);
+    let ring = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        paint.set_anti_alias(true);
+        paint.set_style(skia_safe::PaintStyle::Stroke);
+        paint.set_stroke_width(line);
+        let half = line / 2.0;
+        let (w, h) = (bounds.width as f32 - line, bounds.height as f32 - line);
+        canvas.draw_rect(skia_safe::Rect::from_xywh(bounds.x as f32 + half, bounds.y as f32 + half, w, h), &paint);
+    }));
+    let over = Node::space().with(Modifier::FillMaxSize).with(Modifier::Draw(ring));
+    Node::stack((Bias::START, Bias::START), vec![square, over])
+        .with(Modifier::Width(kit.px(size)))
+        .with(Modifier::Height(kit.px(size)))
+}
+
 /// One strip of an outline, or a tab, in the grid's own pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Strip {
@@ -131,6 +158,7 @@ struct Marks {
     colour: Color,
     strips: Vec<Strip>,
     tab: Option<(Strip, Tab)>,
+    seen: f32,
 }
 
 /// What a section's outlines are drawn from (`drawPieces`' parameters).
@@ -153,7 +181,12 @@ pub struct Outlines<'a> {
     pub frame: f32,
     /// How the names are set.
     pub role: &'a TypeRole,
+    /// The one group seen alone, the others' lines faint.
+    pub alone: Option<&'a str>,
 }
+
+/// How much of a group's lines is seen while another is seen alone.
+const COVERED: f32 = 0.18;
 
 /// `drawPieces`: a line in each group's colour round every piece of it, in the gap outside, and the group's
 /// name once on a tab of the same colour rising from the longest top edge of its pieces (`drawGroupLabel`). Drawn as a
@@ -197,7 +230,8 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
         }
         let name = o.keying.key(key).map_or(String::new(), |k| k.label.clone());
         let tab = o.tab.and_then(|tab| label(kit, o, key, &name, colour, frame, tab));
-        groups.push(Marks { colour, strips, tab });
+        let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED } else { 1.0 };
+        groups.push(Marks { colour, strips, tab, seen });
     }
     Some(Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let (ox, oy) = (bounds.x as f32, bounds.y as f32);
@@ -206,7 +240,7 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
             // `saveLayer` over the grid and four frames round it, laid down whole.
             let layer =
                 skia_safe::Rect::from_xywh(ox - frame * 4.0, oy - frame * 4.0, w + frame * 8.0, h + frame * 8.0);
-            let saved = canvas.save_layer_alpha_f(layer, 1.0);
+            let saved = canvas.save_layer_alpha_f(layer, group.seen);
             let mut paint = Paint::default();
             paint.set_color(group.colour);
             paint.set_anti_alias(true);
@@ -236,12 +270,19 @@ fn label(
     frame: f32,
     tab: f32,
 ) -> Option<(Strip, Tab)> {
-    let pad = tab * 0.4;
-    let words = Words {
+    let words = name_words(kit, o.role, name, colour);
+    let edge_of = |need: f32| o.pieces.label_edge(&o.keying.of_cell, key, need);
+    let tab_of = |_: &LabelEdge| tab;
+    on_a_tab(words, tab, (o.card_width, frame), edge_of, tab_of, |p| o.at[p])
+}
+
+/// A group's name as its tab says it: in `role`, black or white, whichever reads on `colour`, on one line.
+fn name_words(kit: &Kit, role: &TypeRole, name: &str, colour: Color) -> Words {
+    Words {
         fonts: kit.fonts.clone(),
-        role: o.role.clone(),
+        role: role.clone(),
         colour: lettering(colour),
-        density: kit.density,
+        density: kit.sp(Role::Label),
         raster: kit.raster,
         text: name.to_string(),
         align: TextAlign::Left,
@@ -252,14 +293,33 @@ fn label(
         caret: None,
         chosen: None,
         field: false,
-    };
+        spans: Vec::new(),
+    }
+}
+
+/// `drawGroupLabel`: `words` on a tab as tall as `tab_of` says of the edge `edge_of` finds for a name so many cards wide,
+/// padded by a tab `standard` high, over cards `card_width` wide that stand where `at` says; none where no edge is found or
+/// the tab has no height.
+fn on_a_tab(
+    words: Words,
+    standard: f32,
+    (card_width, frame): (f32, f32),
+    edge_of: impl Fn(f32) -> Option<LabelEdge>,
+    tab_of: impl Fn(&LabelEdge) -> f32,
+    at: impl Fn(usize) -> (f32, f32),
+) -> Option<(Strip, Tab)> {
+    let pad = standard * 0.4;
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
     let intrinsic = neue_kit::text::asked(&paragraph);
     let whole = intrinsic + pad * 2.0 - frame * 2.0;
-    let edge = o.pieces.label_edge(&o.keying.of_cell, key, whole / o.card_width.max(1.0))?;
-    let (x, y) = o.at[edge.first as usize];
-    let room = edge.cells as f32 * o.card_width + frame * 2.0;
+    let edge = edge_of(whole / card_width.max(1.0))?;
+    let tab = tab_of(&edge);
+    if tab <= 0.0 {
+        return None;
+    }
+    let (x, y) = at(usize::try_from(edge.first).ok()?);
+    let room = edge.cells as f32 * card_width + frame * 2.0;
     // `Constraints(maxWidth = (room - pad * 2).toInt())`: the words as wide as they ask, within it.
     let most = ((room - pad * 2.0) as i32).max(1) as f32;
     let laid = intrinsic.min(most);
@@ -268,6 +328,166 @@ fn label(
     let width = (laid + pad * 2.0).min(room);
     let strip = Strip { x: x - frame, y: y - tab, width, height: tab };
     Some((strip, Tab { at: (x - frame + pad, y - tab + (tab - height) / 2.0), width: laid, words }))
+}
+
+/// `GroupMarkers.SHIMMER`: how far zen's light swings a group's hue, in degrees either way.
+const SHIMMER: f32 = 22.0;
+
+/// `GroupMarkers.shimmer`: `colour` turned a little way round the wheel and back as `phase` runs, never as far as another
+/// group's.
+pub(crate) fn shimmer(colour: Color, phase: f32) -> Color {
+    let [hue, saturation, brightness] =
+        hsb::from_rgb(i32::from(colour.r()), i32::from(colour.g()), i32::from(colour.b()));
+    let turn = SHIMMER / 360.0 * phase.sin();
+    let [r, g, b] = hsb::to_rgb(((hue + turn) % 1.0 + 1.0) % 1.0, saturation, brightness);
+    Color::from_argb(colour.a(), r, g, b)
+}
+
+/// A section of the deck afloat, as [`afloat`] draws it.
+pub(crate) struct Floating {
+    /// Zen, and which of its stones this is.
+    pub zen: Rc<ZenLayer>,
+    /// Which.
+    pub of: usize,
+    /// Each position's group, and zen's own pieces of them.
+    pub keying: Keying,
+    /// The pieces.
+    pub pieces: PieceLayout,
+    /// The palette in use.
+    pub palette: &'static Palette,
+    /// A name tab's height, and how wide the line round a piece is.
+    pub tab: f32,
+    /// See `tab`.
+    pub frame: f32,
+    /// The room between two sections, and whether this is the top one.
+    pub between: f32,
+    /// See `between`.
+    pub first: bool,
+    /// The gap between two pieces at the wheel's rest.
+    pub gap: f32,
+}
+
+/// What is on the table under a section's cards in zen: each card's shadow, the light round its groups' pieces, and their
+/// names while the pieces are out. It is read as the page is painted, so the float lays nothing out.
+pub(crate) fn afloat(kit: &Kit, f: Floating) -> Painter {
+    let ink = kit.colors.ink;
+    let kit = kit.clone();
+    let mut names: Vec<(String, Color, Words)> = Vec::new();
+    for id in f.keying.of_cell.iter().flatten() {
+        if let Some(key) = f.keying.key(id).filter(|_| names.iter().all(|(other, ..)| other != id)) {
+            let colour = hue(f.palette, key.color);
+            names.push((id.clone(), colour, name_words(&kit, &tokens().types.label, &key.label, colour)));
+        }
+    }
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let (zen, deep) = (&f.zen, f.zen.deep());
+        if deep <= 0.0 {
+            return;
+        }
+        let garden = zen.garden();
+        let Some(stone) = garden.stones.get(f.of) else { return };
+        let (ox, oy) = (bounds.x as f32, bounds.y as f32);
+        let (width, height) = stone.card;
+        let drawn = zen.afloat(stone);
+        let rect = |(x, y): (f32, f32)| skia_safe::Rect::from_xywh(ox + x, oy + y, width, height);
+        for (at, lift) in &drawn {
+            zen_shadows::shadow(canvas, rect(*at), *lift, deep, ink);
+        }
+        let (glow, told) = zen.glow();
+        if glow > 0.01 {
+            for (p, (at, _)) in drawn.iter().enumerate() {
+                let Some(key) = f.keying.of_cell.get(p).and_then(Option::as_ref).and_then(|id| f.keying.key(id)) else {
+                    continue;
+                };
+                let i = p as i32;
+                let Ok(mut sides) = f.pieces.outer_sides(i) else { continue };
+                // A side is on the outline where the piece ends, or where the card beside it has been carried away.
+                let mine = zen.offset_of(crate::zen::key(stone.section, p));
+                let (row, col) = (f.pieces.row(i), f.pieces.col(i));
+                for (side, (row, col)) in
+                    sides.iter_mut().zip([(row, col - 1), (row - 1, col), (row, col + 1), (row + 1, col)])
+                {
+                    let beside = f.pieces.at(row, col).and_then(|n| usize::try_from(n).ok());
+                    *side |= beside.is_some_and(|n| zen.offset_of(crate::zen::key(stone.section, n)) != mine);
+                }
+                // The light is the grid's own: where a strip is, for its hue, is read from the grid's corner.
+                canvas.save();
+                canvas.translate((ox, oy));
+                let own = skia_safe::Rect::from_xywh(at.0, at.1, width, height);
+                zen_shadows::glow(canvas, own, sides, hue(f.palette, key.color), (glow, zen.time()), width);
+                canvas.restore();
+            }
+        }
+        if told <= 0.01 || f.pieces.piece.len() != drawn.len() {
+            return;
+        }
+        let gap = f.gap * zen.spread();
+        for (id, colour, words) in &names {
+            let shown = (told.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            let words = Words { colour: words.colour.with_a(shown), ..words.clone() };
+            let moved = |p: usize| zen.is_moved(crate::zen::key(stone.section, p));
+            let edge = |need: f32| zen_labels::edge(&f.pieces, &f.keying.of_cell, id, need, moved);
+            let tab = |edge: &LabelEdge| {
+                zen_labels::tab(f.pieces.row(edge.first), f.first, gap, f.between, f.tab, f.tab * 0.55)
+            };
+            let Some((s, tab)) = on_a_tab(words, f.tab, (width, f.frame), edge, tab, |p| drawn[p].0) else { continue };
+            let mut paint = Paint::default();
+            paint.set_anti_alias(true);
+            paint.set_color(colour.with_a(shown));
+            canvas.draw_rect(skia_safe::Rect::from_xywh(ox + s.x, oy + s.y, s.width, s.height), &paint);
+            let mut paragraph = tab.words.paragraph();
+            paragraph.layout(tab.width);
+            paragraph.paint(canvas, (ox + tab.at.0, oy + tab.at.1));
+        }
+    }))
+}
+
+/// A box of the page's own that is drawn while there is one (`ZenMarquee`): a line of ink a dp wide on its edge.
+pub(crate) fn boxed(kit: &Kit, of: impl Fn() -> Option<[f32; 4]> + 'static) -> Painter {
+    let (ink, line) = (kit.colors.ink, kit.density.ceil());
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+        let Some([left, top, right, bottom]) = of() else { return };
+        let (ox, oy, half) = (at.x as f32, at.y as f32, line / 2.0);
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        paint.set_style(skia_safe::PaintStyle::Stroke);
+        paint.set_stroke_width(line);
+        let edge = skia_safe::Rect::new(ox + left + half, oy + top + half, ox + right - half, oy + bottom - half);
+        canvas.draw_rect(edge, &paint);
+    }))
+}
+
+/// Where a card would land (`landingRing`): the section's edge ruled a dp wide, in ink, or quiet for the one the pool adds to.
+pub(crate) fn landing_ring(kit: &Kit, ink: bool) -> Painter {
+    let (colour, line) = (if ink { kit.colors.ink } else { kit.colors.quiet }, kit.density.ceil());
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(colour);
+        paint.set_style(skia_safe::PaintStyle::Stroke);
+        paint.set_stroke_width(line);
+        let half = line / 2.0;
+        let edge = skia_safe::Rect::from_xywh(
+            at.x as f32 + half,
+            at.y as f32 + half,
+            at.width as f32 - line,
+            at.height as f32 - line,
+        );
+        canvas.draw_rect(edge, &paint);
+    }))
+}
+
+/// The insertion edge (`DropBar`): ink on paper, read over any card's art.
+pub(crate) fn drop_bar(kit: &Kit) -> Painter {
+    let (ink, paper) = (kit.colors.ink, kit.colors.paper);
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+        let (x, y, w, h) = (at.x as f32, at.y as f32, at.width as f32, at.height as f32);
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_color(paper);
+        canvas.draw_rect(skia_safe::Rect::from_xywh(x, y, w, h), &paint);
+        paint.set_color(ink);
+        canvas.draw_rect(skia_safe::Rect::from_xywh(x + w / 4.0, y, w / 2.0, h), &paint);
+    }))
 }
 
 #[cfg(test)]

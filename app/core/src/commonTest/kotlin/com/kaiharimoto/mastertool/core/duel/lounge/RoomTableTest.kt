@@ -83,6 +83,14 @@ class RoomTableTest {
         val yes = t.answerTakeBack(0, true)
         assertNull(yes.refused)
         assertEquals(before - 1, yes.table.game.cursor)
+        // Words said since the move stay, before it: what each was sent is sent again from there.
+        val spoken = t.intent(1, Wire.Intent(2, listOf(DuelAction.Chat(1, "a slip"))), 2L, guest).table.intent(0, Wire.Intent(1, listOf(DuelAction.Chat(0, "go on"))), 3L, guest).table
+        val back = spoken.answerTakeBack(0, true)
+        assertNull(back.refused)
+        assertEquals(before + 1, back.table.game.cursor)
+        assertEquals(mine, back.table.game.state.seats[1].hand[0])
+        assertEquals(listOf("a slip", "go on"), back.table.game.played.takeLast(2).map { (it.action as DuelAction.Chat).text })
+        assertEquals(before - 1, back.table.game.sharedWith(spoken.game))
     }
 
     @Test

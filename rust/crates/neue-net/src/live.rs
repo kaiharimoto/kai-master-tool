@@ -384,6 +384,9 @@ fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
         // Its own words would quote what does not read, and that may be the key.
         return Got::Failed(fault("IllegalArgumentException", "the address or a header does not read"));
     };
+    if !request.uri().authority().is_some_and(crate::port_reads) {
+        return Got::Failed(fault("IllegalArgumentException", "the address or a header does not read"));
+    }
     let answer = if ask.body.is_some() { agent.run(request) } else { agent.run(request.map(|_| ())) };
     let answer = match answer {
         Ok(answer) => answer,
@@ -552,7 +555,10 @@ impl std::error::Error for Elsewhere {}
 impl<L> Judge<L> {
     fn judge(&self, at: IpAddr) -> Option<Elsewhere> {
         // Whatever is this device or its own network is what a page may not be, and where plain words may go.
-        let near = url_guard::address_refused(at);
+        let near = match at {
+            IpAddr::V4(four) => url_guard::address_refused(&four.octets()),
+            IpAddr::V6(six) => url_guard::address_refused(&six.octets()),
+        };
         match self.place {
             Place::Page if near => {
                 Some(Elsewhere("That address leads to this computer or its own network, which Ai may not read."))
@@ -749,6 +755,29 @@ mod tests {
             come.recv_timeout(Duration::from_secs(1))
                 .is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected)
         );
+    }
+
+    /// Whoever waits is told at once, though the name is still being looked up; and a line that was on its way when it was
+    /// stopped is not told in its place.
+    #[test]
+    fn whoever_waits_is_told_of_a_stop() {
+        let stop = Stop::new();
+        let (send, come) = sync_channel(4);
+        let its = Arc::new(());
+        assert!(stop.begin(&its, &agent(&Ask::new(Place::Page, "https://example.org")), &send));
+        stop.stop();
+        assert_eq!(come.try_recv().ok(), Some(Got::Stopped));
+
+        let stop = Stop::new();
+        let (send, come) = sync_channel(4);
+        let mut live = Live { its: Arc::new(()), come, stop: stop.clone(), over: false };
+        let stopping = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            stop.stop();
+            let _ = send.send(Got::Line("late".to_string()));
+        });
+        assert_eq!((live.got(), live.got()), (Got::Stopped, Got::Stopped));
+        stopping.join().expect("stopped");
     }
 
     #[test]

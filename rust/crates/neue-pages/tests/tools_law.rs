@@ -25,47 +25,12 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
-/// Tools whose group is not here yet, each to go from this list with the slice that brings it.
+/// Tools whose group is not here yet, each to go from this list with the slice that brings it. The first three and
+/// `code_*` run a model: `tools::helpers` answers them once whoever can reach one has joined it.
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
     "watch_video",
-    "present_state",
-    "present_edit",
-    "present_view",
-    "duel_ladder",
-    "value_propose",
-    "match_request",
-    "match_results",
-    "world_app",
-    "fx_state",
-    "fx_check",
-    "fx_request",
-    "fx_target",
-    "mapper_library",
-    "mapper_starters",
-    "mapper_map",
-    "mapper_preset",
-    "deck_compare",
-    "mapper_ablate",
-    "mapper_stress",
-    "deck_ratios",
-    "mapper_solve",
-    "train_status",
-    "train_start",
-    "train_pause",
-    "train_tune",
-    "train_gate",
-    "eval_heldout",
-    "course_frames",
-    "course_pictures",
-    "course_page_save",
-    "browser_open",
-    "browser_read",
-    "browser_elements",
-    "browser_click",
-    "browser_scroll",
-    "browser_screenshot",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -74,10 +39,6 @@ const NOT_YET: &[&str] = &[
     "agent_cancel",
     "profile_propose",
     "schedule_run",
-    "code_propose",
-    "code_run",
-    "code_admit",
-    "code_apply",
     "tell_claude",
 ];
 
@@ -124,6 +85,7 @@ fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
 #[test]
 fn every_tool_offered_is_answered() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    common::studies::given(&mut w);
     let mut silent = Vec::new();
     for spec in ai_tools::all() {
         // Asked of the groups alone, with nothing in it: what matters is that one of them knows the name.
@@ -158,6 +120,7 @@ fn run_action_never_does_what_is_the_persons_alone() {
         assert!(result.is_error && result.content.contains("the person's own"), "{name}: {}", result.content);
         let told = match name {
             "WORLD_RUN" => "world_run",
+            "PRESENT_RECORD" | "SEMINAR_RECORD" | "SEMINAR_MARK" => "Only they start a recording",
             n if n.starts_with("SHOOTOUT_") => "Shootout asks you",
             _ => "duel_act",
         };
@@ -246,14 +209,38 @@ impl Crews for OneClaim {
             Poll::Ready(None)
         })
     }
-    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
-        Vec::new()
+    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Result<Before, String> {
+        Ok(Vec::new())
     }
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What a file of Ai's says.
@@ -356,7 +343,11 @@ fn what_is_offered_is_what_there_is_here() {
     assert!(offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude"));
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(offers(&mut w, "tell_claude"));
+    // By the device and not by its screen: a computer's touch screen starts agents as well.
     let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    assert!(offers(&mut w, "agent_spawn"));
+    let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    w.hands.app.android = true;
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(!offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude") && offers(&mut w, "edit_deck"));
     assert_eq!(

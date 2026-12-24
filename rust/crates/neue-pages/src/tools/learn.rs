@@ -1,10 +1,9 @@
 //! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
 //! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
-
-use std::sync::Arc;
 
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
@@ -33,6 +32,7 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, brain, files, units};
 use crate::effects;
 use crate::library::now;
+use crate::mapper::Mappers;
 use crate::pages::duel::Duels;
 use crate::playbooks::{UNREADABLE, save};
 use crate::shell::App;
@@ -47,7 +47,7 @@ type Said = Result<Answer, String>;
 /// `Swarms.ORPHAN`: a Heavy Swarm unit whose campaign is not at work here, as none is yet.
 const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 
-const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
+pub(crate) const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
 
 impl Group for Learn {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
@@ -81,6 +81,18 @@ impl Group for Learn {
     }
 }
 
+/// What a seat of a match reads of its own deck: nothing that writes, and no other deck's.
+pub(super) fn of_a_seat(app: &App, deck: &str, tool: &str, i: &Object) -> Option<String> {
+    let said = match tool {
+        "playbook_search" => search(app, deck, i),
+        "playbook_read" => read(app, deck, &tool_spec::strings(i, "ids")),
+        "course_search" => course_search(app, deck, i),
+        "course_open" => course_open(app, deck, i),
+        _ => return None,
+    };
+    Some(said.content)
+}
+
 fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
     tool_spec::string(i, key).map(kotlin::trim).filter(|s| !s.is_empty())
 }
@@ -93,10 +105,12 @@ pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;
             let seat = if g.state.solo { 0 } else { app.settings().duel.ai_seat };
-            g.header.seats.get(usize::try_from(seat).ok()?)?.deck_id.clone()
+            let own = usize::try_from(seat).ok().and_then(|seat| g.header.seats.get(seat)?.deck_id.clone());
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against.
+            (own.is_some() || duels.across(app)).then_some(own)
         })
     });
-    seated.flatten().or_else(|| app.builder.deck_id.clone())
+    seated.flatten().unwrap_or_else(|| app.builder.deck_id.clone())
 }
 
 /// `courses.courses()`: every course studied or begun, the last changed first.
@@ -121,12 +135,23 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
     name.unwrap_or_else(|| "this deck".into())
 }
 
+/// `deckNames[deck]`: a deck's name in the library; none where it is not there.
+pub(crate) fn known_name(app: &App, deck: &str) -> Option<String> {
+    let kept = decks::by_id(app.library.as_ref()?, deck).ok()??;
+    Some(kept.entry.name)
+}
+
+/// Whether `reference` names a replay a course holds out for its exam.
+pub(crate) fn holds_out(app: &App, reference: &str) -> bool {
+    is_held(reference, &held_out(&courses(app)))
+}
+
 fn kept(app: &App, deck: &str) -> Option<Playbook> {
     files::playbook(app, deck)
 }
 
 /// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.
-pub(super) fn view(app: &App, deck: &str) -> Option<Playbook> {
+pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     let book = kept(app, deck)?;
     let prints = brain::prints_now(app, deck);
     if prints.is_empty() || book.entries.iter().all(|e| e.check.is_none()) {
@@ -431,18 +456,18 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object) -> Said {
 type Ran = (Play, Verdict, String, Option<Check>);
 
 /// The entries asked for, and what came of each that there is.
-pub(super) type Followed = Vec<(String, Option<Ran>)>;
+pub(crate) type Followed = Vec<(String, Option<Ran>)>;
 
 /// What lines are followed with, on a thread of its own.
-pub(super) struct Lines {
-    pub pool: Arc<CardIndex>,
+pub(crate) struct Lines {
+    pub cards: Arc<CardIndex>,
     pub root: Option<DataRoot>,
     pub deck: GoldfishDeck,
     pub plays: Vec<(String, Option<Play>)>,
 }
 
 /// A deck as the goldfish takes it, under its print as it stands.
-pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
+pub(crate) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
     let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
     GoldfishDeck {
         main: codes(&d.main),
@@ -456,13 +481,19 @@ pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
 }
 
 /// The lines of `asked` made ready to be followed; or why they cannot be, in words.
-pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
+pub(crate) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+    if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {
+        let does = kotlin::lowercase(does);
+        return Ok(Err(format!(
+            "The Mapper is busy on page 10 ({does}): check the lines once it is done, or the person stops it."
+        )));
+    }
     let Some(d) = deck_of(app, deck)? else {
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
     Ok(Ok(Lines {
-        pool: app.builder.cards.clone(),
+        cards: app.builder.cards.clone(),
         root: app.folder.clone(),
         deck: goldfish(app, deck, &d),
         plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
@@ -470,7 +501,7 @@ pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<
 }
 
 /// Each line followed on the written effects.
-pub(super) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop: &Stop) -> Followed {
+pub(crate) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop: &Stop) -> Followed {
     let (name, by_name) = (|code: i32| kit.name(code), |name: &str| pool.by_name(name).map(|c| c.id.0));
     let until = Instant::now() + Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
     let cancelled = || stop.stopped() || Instant::now() > until;
@@ -508,7 +539,7 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     };
     let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
     let run = move |stop: &Stop| {
-        let pool = lines.pool.clone();
+        let pool = lines.cards.clone();
         let kit = effects::kit(lines.root.as_ref(), &pool);
         follow(lines, (&kit, &pool), stop)
     };
@@ -542,7 +573,7 @@ pub(super) fn away<T: Send + 'static>(
 
 /// What each run proved kept on its entry: the playbook and the deck read again first, so what changed while it ran is never
 /// written over.
-pub(super) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
+pub(crate) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
     let Some(before) = kept(app, deck) else { return Ok(Answer::fail(UNREADABLE)) };
     let moved = deck_of(app, deck)?.map(|d| super::decks::print(&app.builder.cards, &d)).as_deref() != Some(print);
     let (mut said, mut after, mut verified) = (Vec::new(), before.clone(), 0);
@@ -698,8 +729,8 @@ fn course_search(app: &App, deck: &str, i: &Object) -> Answer {
     let limit = tool_spec::int(i, "limit").unwrap_or(20);
     let hits = course_reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
     if hits.is_empty() {
-        let names = courses.iter().map(Course::label).collect::<Vec<_>>().join(", ");
-        return Answer::ok(format!("Nothing in {names} matches \u{201c}{query}\u{201d}."), "Searched the course");
+        let said = format!("Nothing in the courses studied for this deck matches \u{201c}{query}\u{201d}.");
+        return Answer::ok(said, "Searched the course");
     }
     let mut out = String::new();
     for hit in &hits {
@@ -722,7 +753,8 @@ fn contents(c: &Course) -> Answer {
     for r in studied {
         out += &format!("replay {} (ch. {}) {}\n", r.n, r.chapter, r.players);
     }
-    Answer::ok(kotlin::trim(&out), "Read the course's contents")
+    let of = format!("{}, its contents", c.label());
+    Answer::ok(untrusted::wrap(&of, kotlin::trim(&out)), "Read the course's contents")
 }
 
 fn course_open(app: &App, deck: &str, i: &Object) -> Answer {

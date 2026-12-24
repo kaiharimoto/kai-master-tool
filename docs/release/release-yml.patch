@@ -1,0 +1,286 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 6d7e92632..7378dcc65 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -4,10 +4,8 @@ name: Release APK
+ # latest release from the public API and installs the .apk asset attached here,
+ # so the asset name and the tag are part of the contract.
+ 
++# Started by hand from `main`, and no other way: the key opens for `main` alone, so a pushed tag could build and never sign.
+ on:
+-  push:
+-    tags:
+-      - 'v*'
+   workflow_dispatch:
+     inputs:
+       version:
+@@ -26,16 +24,20 @@ on:
+         type: string
+ 
+ permissions:
+-  contents: write
++  contents: read
+ 
+ concurrency:
+   group: release-${{ github.ref }}
+   cancel-in-progress: false
+ 
+ jobs:
+-  release:
+-    name: Build and publish
++  # Builds, and never sees the key: Gradle and everything it fetches run here. What comes out is signed with the old,
++  # public key, as every build of this repository is.
++  build:
++    name: Build
+     runs-on: ubuntu-latest
++    outputs:
++      sha256: ${{ steps.apk.outputs.sha256 }}
+     steps:
+       - uses: actions/checkout@v4
+         with:
+@@ -46,14 +48,13 @@ jobs:
+ 
+       - name: Resolve version
+         id: version
++        env:
++          ASKED: ${{ inputs.version }}
+         run: |
+           set -euo pipefail
+-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+-            RAW="${{ inputs.version }}"
+-          else
+-            RAW="${GITHUB_REF_NAME}"
+-          fi
+-          NAME="${RAW#v}"
++          NAME="${ASKED#v}"
++          # Two digits at most for the last two: 1.100.0 and 2.0.0 would have one versionCode.
++          [[ "$NAME" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Not a version: 1.2.3 is"; exit 1; }
+ 
+           # versionCode must increase monotonically or Android refuses the
+           # update with "package appears to be invalid". Commit count is NOT
+@@ -63,7 +64,7 @@ jobs:
+           # itself is monotonic exactly as long as releases are, and the
+           # +100000 floor keeps it above anything the old scheme ever emitted.
+           IFS=. read -r MAJOR MINOR PATCH <<< "$NAME"
+-          CODE=$((100000 + MAJOR * 10000 + MINOR * 100 + PATCH))
++          CODE=$((100000 + 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+ 
+           echo "name=$NAME"   >> "$GITHUB_OUTPUT"
+           echo "tag=v$NAME"   >> "$GITHUB_OUTPUT"
+@@ -86,7 +87,7 @@ jobs:
+ 
+       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+ 
+-      - name: Build signed release APK
++      - name: Build the release APK
+         working-directory: app
+         env:
+           # Google Drive sync (1.0.69): the app's Google registration, from the repository's secrets.
+@@ -98,37 +99,112 @@ jobs:
+             -Pmastertool.versionCode=${{ steps.version.outputs.code }} \
+             --stacktrace
+ 
+-      - name: Name the APK after the release
++      - name: Take the APK out
+         id: apk
+         run: |
+           set -euo pipefail
+-          SRC="$(find app/androidApp/build/outputs/apk/release -name '*.apk' | head -1)"
+-          DEST="kai-master-tool-${{ steps.version.outputs.name }}.apk"
+-          cp "$SRC" "$DEST"
+-          echo "path=$DEST" >> "$GITHUB_OUTPUT"
++          cp "$(find app/androidApp/build/outputs/apk/release -name '*.apk' | head -1)" built.apk
++          echo "sha256=$(sha256sum built.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
++
++      - uses: actions/upload-artifact@v4
++        with:
++          name: built-apk
++          path: built.apk
++          retention-days: 7
++          if-no-files-found: error
+ 
+-      - name: Verify the signing certificate
++  # The one job that reads the new key (docs/release/android-key.md): it waits for kai's Approve, runs from `main` alone,
++  # and runs nothing but the signing script, Android's own tools and GitHub's.
++  sign:
++    name: Sign and publish
++    needs: build
++    runs-on: ubuntu-latest
++    environment: android-signing
++    permissions:
++      contents: write
++    steps:
++      # Pinned to their commits: they run on the machine that opens the key.
++      #
++      # What `build` made is only ever a file to be signed. It ran code from many places, so nothing it hands over is
++      # unpacked where this job's own scripts are, and nothing it says is believed but the sum of that one file.
++      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
++        with:
++          name: built-apk
++          path: ${{ runner.temp }}/built
++
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++        with:
++          persist-credentials: false
++
++      # Worked out again from what was asked for, never taken from `build`.
++      - name: Resolve version
++        id: version
+         env:
+-          # SHA-256 of androidApp/keystore/kai-master-tool.jks. A release signed
+-          # with anything else cannot install over an existing copy, so this is
+-          # a hard gate rather than a warning.
+-          EXPECTED_SHA256: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c
++          ASKED: ${{ inputs.version }}
+         run: |
+           set -euo pipefail
+-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+-          "$APKSIGNER" verify --print-certs "${{ steps.apk.outputs.path }}" | tee certs.txt
+-
+-          # Normalised so colons or upper-case hex cannot cause a false failure.
+-          NORMALISED="$(tr -d ':' < certs.txt | tr 'A-Z' 'a-z')"
+-          if ! grep -q "$EXPECTED_SHA256" <<< "$NORMALISED"; then
+-            echo "::error::APK is not signed with the committed release key"
+-            exit 1
+-          fi
+-          echo "Signing certificate verified."
++          NAME="${ASKED#v}"
++          [[ "$NAME" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Not a version: 1.2.3 is"; exit 1; }
++          IFS=. read -r MAJOR MINOR PATCH <<< "$NAME"
++          { echo "name=$NAME"; echo "tag=v$NAME"; echo "code=$((100000 + 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))"; } >> "$GITHUB_OUTPUT"
++
++      - name: Sign it with the new key
++        id: apk
++        env:
++          BUILT: ${{ needs.build.outputs.sha256 }}
++          NAME: ${{ steps.version.outputs.name }}
++          KEYSTORE: ${{ secrets.ANDROID_NEW_KEYSTORE }}
++          NEW_PASS: ${{ secrets.ANDROID_NEW_KEY_PASSWORD }}
++          NEW_ALIAS: neue-android
++          # The print kai's own computer said, and kai's check run after it.
++          NEW_SHA256: KAIS-PRINT-IN-SMALL-LETTERS-WITHOUT-COLONS
++          OLD_KS: app/androidApp/keystore/kai-master-tool.jks
++          OLD_ALIAS: kai-master-tool
++        run: |
++          set -euo pipefail
++          umask 077
++          [[ "$NEW_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The new key's print is not filled in"; exit 1; }
++          IN="$RUNNER_TEMP/built"
++          [ "$(find "$IN" -mindepth 1 -printf '%y %P\n')" = "f built.apk" ] || { echo "::error::The build handed over something other than one APK"; exit 1; }
++          [[ "$BUILT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The build said no sum"; exit 1; }
++          echo "$BUILT  $IN/built.apk" | sha256sum -c -
++          export PATH="$JAVA_HOME_21_X64/bin:$PATH" JAVA_HOME="$JAVA_HOME_21_X64"
++          export OLD_PASS="$(sed -n 's/^mastertool.storePassword=//p' app/gradle.properties)"
++          export NEW_KS="$RUNNER_TEMP/new.p12"; trap 'rm -f "$NEW_KS"' EXIT
++          printf '%s' "$KEYSTORE" | base64 -d > "$NEW_KS"
++          unset KEYSTORE
++          tools/android/sign-rotated.sh "$IN/built.apk" "kai-master-tool-$NAME.apk"
++          chmod 644 "kai-master-tool-$NAME.apk"
++          echo "path=kai-master-tool-$NAME.apk" >> "$GITHUB_OUTPUT"
++
++      - name: Verify what is attached
++        env:
++          APK: ${{ steps.apk.outputs.path }}
++          CODE: ${{ steps.version.outputs.code }}
++          # Android 8 goes by the old key (androidApp/keystore/README.md), Android 9 and later by the new one. A release
++          # that says anything else cannot go over an installed copy, so this is a hard gate, asked of the file itself.
++          OLD_SHA256: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c
++          NEW_SHA256: KAIS-PRINT-IN-SMALL-LETTERS-WITHOUT-COLONS
++        run: |
++          set -euo pipefail
++          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
++          seen() { "$TOOLS/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$1" --print-certs "$APK" | grep 'certificate SHA-256' | grep -oE '[0-9a-f]{64}' | sort -u; }
++          for api in 26 27; do [ "$(seen $api)" = "$OLD_SHA256" ] || { echo "::error::API $api would not see the old key"; exit 1; }; done
++          for api in 28 29 30 31 32 33 34 35 36; do [ "$(seen $api)" = "$NEW_SHA256" ] || { echo "::error::API $api would not see the new key"; exit 1; }; done
++          SAID="$("$TOOLS/aapt2" dump badging "$APK" | sed -n 1p)"
++          [[ "$SAID" == "package: name='com.kaiharimoto.mastertool' versionCode='$CODE' "* ]] || { echo "::error::Not the app that was asked for"; exit 1; }
++          echo "Both keys verified."
++
++      # Beside the APK for whoever takes it by hand; the app's updater reads the same sum from GitHub's own `digest`.
++      - name: Say its SHA-256
++        env:
++          APK: ${{ steps.apk.outputs.path }}
++        run: sha256sum "$APK" | tee "$APK.sha256"
+ 
+       - name: Publish the GitHub release
+         env:
+           GH_TOKEN: ${{ github.token }}
++          GH_REPO: ${{ github.repository }}
+           TAG: ${{ steps.version.outputs.tag }}
+           APK: ${{ steps.apk.outputs.path }}
+           # Through the environment, never pasted into the script: notes are prose.
+@@ -147,16 +223,16 @@ jobs:
+           fi
+ 
+           if gh release view "$TAG" >/dev/null 2>&1; then
+-            gh release upload "$TAG" "$APK" --clobber
++            gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+             if [ -n "${NOTES:-}" ]; then gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"; fi
+           else
+-            gh release create "$TAG" "$APK" \
++            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" \
+               --title "kai's master tool $TAG" \
+               "${NOTES_ARGS[@]}" \
+               $PRERELEASE
+           fi
+ 
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         with:
+           name: kai-master-tool-release-apk
+           path: ${{ steps.apk.outputs.path }}
+diff --git a/app/androidApp/keystore/README.md b/app/androidApp/keystore/README.md
+index 31666cf1a..106e94580 100644
+--- a/app/androidApp/keystore/README.md
++++ b/app/androidApp/keystore/README.md
+@@ -1,8 +1,14 @@
+-# Release keystore
++# The old release key
+ 
+ `kai-master-tool.jks` is committed to this repository on purpose, and its
+ password is in `app/gradle.properties` in plain text.
+ 
++**Releases are signed with a new key as well, which only kai has**
++(`docs/release/android-key.md`). Android 9 and later go by the new one once they
++have taken a release with it. This key stays here because every release still
++needs it: it proves the handing over, Android 8 goes by it alone, and debug and
++local builds are signed with it.
++
+ ## Why it is not secret
+ 
+ Android refuses to install an update whose signing certificate differs from the
+@@ -43,25 +49,15 @@ to Google Play with it: Play upload keys must be private.
+ | Valid until | 2076 |
+ | SHA-256 | `0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c` |
+ 
+-The release workflow verifies that digest on every published APK and fails the
+-release if it does not match.
+-
+-## Rotating it
++The release workflow asks every APK, before it is published, for this digest on
++Android 8 and for the new key's on Android 9 and later, and fails the release if
++either does not match.
+ 
+-Don't, unless you accept that everyone has to uninstall and reinstall. If you
+-must:
++A debug or local build is signed with this key alone, so Android 9 and later do
++not take it over a release that has the new one: uninstall first, which deletes
++the decks on that device, or use another device.
+ 
+-```bash
+-keytool -genkeypair -v -keystore kai-master-tool.jks -storetype PKCS12 \
+-  -alias kai-master-tool -keyalg RSA -keysize 4096 -validity 18250 \
+-  -storepass <password> -keypass <password> \
+-  -dname "CN=kai's master tool, OU=kaiharimoto, O=kaiharimoto, C=US"
+-```
+-
+-Then update the password in `app/gradle.properties` and `EXPECTED_SHA256` in
+-`.github/workflows/release.yml`:
++## Rotating it
+ 
+-```bash
+-keytool -exportcert -keystore kai-master-tool.jks -alias kai-master-tool \
+-  -storepass <password> | sha256sum
+-```
++Done once, with `tools/android/sign-rotated.sh`. The new key is never replaced
++here, and never put in the repository.

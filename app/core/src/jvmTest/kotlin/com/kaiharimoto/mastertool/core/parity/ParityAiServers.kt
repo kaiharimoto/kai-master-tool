@@ -293,7 +293,7 @@ internal object ParityAiServers {
     private fun streamed(claude: Boolean, lines: List<String>): List<String>? = runCatching {
         val c = ClaudeStream()
         val x = CodexStream()
-        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() } + (if (claude) "${c.finished?.let(::heard)} ${c.served}" else "${x.finished?.let(::heard)}")
+        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served}" else "${x.finished?.let(::heard)}")
     }.getOrNull()
 
     private fun delta(text: String) = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"$text"}}}"""
@@ -308,6 +308,10 @@ internal object ParityAiServers {
             START, delta("Then "), delta("the heron."), """{"type":"assistant","message":{"content":[{"type":"text","text":"Then the heron."}]}}""", """{"type":"result","subtype":"success","is_error":false,"result":"Then the heron.","total_cost_usd":0.25,"usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":300,"cache_creation_input_tokens":4}}""",
         ),
         "words that never streamed" to listOf(init("[]"), """{"type":"assistant","message":{"content":[{"type":"text","text":"Whole."},{"type":"text","text":"  "},{"type":"text","text":"And more."},{"type":"image"},5]}}""", """{"type":"assistant","message":{"content":[{"type":"text","text":"Last."}]}}""", """{"type":"result","result":"Last."}"""),
+        "nobody signed in" to listOf(init("[]"), """{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Fine so far."},{"type":"text","text":"Invalid API key, please run /login"}]}}""", """{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"A limit is reached."}]}}"""),
+        "begun with nothing said" to listOf("""{"type":"assistant"}""", """{"type":"assistant","message":{}}""", """{"type":"assistant","message":{"content":"x"}}""", """{"type":"assistant","message":{"content":[]}}"""),
+        "begun by a call, though it speaks of a login" to listOf("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"t","input":{"text":"/login"}},7]}}"""),
+        "begun by an event that is none" to listOf("noise", """{"type":"stream_event"}"""),
         "words lost on the way" to listOf(START, delta("Pond Ne"), """{"type":"assistant","message":{"content":[{"type":"text","text":"Pond Newt is a starter."}]}}""", """{"type":"result","subtype":"success","result":"x"}"""),
         "only streamed" to listOf(START, delta(" Pond "), delta(""), delta(" Newt "), """{"type":"result","subtype":"success"}"""),
         "streamed twice and never whole" to listOf(START, delta("One."), """{"type":"assistant","message":{"model":" ","content":[{"type":"tool_use","name":"Task"}]}}""", START, delta("Two."), """{"type":"result","subtype":"success"}"""),

@@ -26,6 +26,7 @@ use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -37,6 +38,7 @@ use crate::library;
 use crate::pages::board;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
+use crate::siding_guide;
 use crate::webs::{self, Webs};
 
 /// The page. Which matchup it is on and which turn are the webs' ([`webs::Editor`]), so what a note undoes reaches them.
@@ -210,7 +212,12 @@ impl Page for Siding {
             }
             BACK => app.go(PageId::Format, None),
             AS => app.menu = as_menu(app, drawn.below(AS)),
-            GUIDE => app.missing("The siding guide"),
+            GUIDE => {
+                let me = app.held::<Webs>().and_then(|webs| target(app, webs).map(String::from));
+                if let Some(me) = me {
+                    siding_guide::deliver(app, &me, true);
+                }
+            }
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),
             NEW => app.open_dialog(opponent::Opponent::new(None, "")),
             EDIT => {
@@ -467,16 +474,25 @@ fn keep_plan(app: &mut App, (turn, plan): (Turn, SidePlan)) {
 
 /// The matchup taken away, until its note undoes it.
 fn remove(app: &mut App) {
-    let Some((deck, before, matchup)) =
+    let Some((deck, plans, matchup)) =
         read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone(), m.matchup()?.clone())))
     else {
         return;
     };
-    keep(app, &deck, &before.clone().remove(&matchup.id));
+    let Some(place) = plans.matchups.iter().position(|m| m.id == matchup.id) else { return };
+    keep(app, &deck, &plans.remove(&matchup.id));
     app.with(|webs: &mut Webs, _| webs.editor.selected = None);
     let at = format!("{LOOSE}{}", matchup.id);
     app.notes.say(Note::new(format!("Removed \u{201c}{}\u{201d}", matchup.name)).with("Undo", move |app| {
-        keep(app, &deck, &before);
+        // This one alone, where it stood: another device's plans may have come since (B333).
+        let now = app.with(|webs: &mut Webs, app| {
+            webs.follow(app);
+            webs.deck(&deck).map(|stored| webs::siding_of(app, stored))
+        });
+        if let Some(mut now) = now.filter(|now| now.matchups.iter().all(|m| m.id != matchup.id)) {
+            now.matchups.insert(place.min(now.matchups.len()), matchup.clone());
+            keep(app, &deck, &now);
+        }
         app.with(|webs: &mut Webs, _| webs.editor.selected = Some(at.clone()));
     }));
 }
@@ -574,6 +590,19 @@ fn marks(m: Option<&Matchup>) -> String {
     format!("{} {}", mark(Turn::First), mark(Turn::Second))
 }
 
+/// A matchup's name and what its marks mean, for who hears them.
+fn marked(name: &str, marks: &str) -> String {
+    let word = |mark: &str| match mark {
+        "\u{2022}" => "sided with a reason",
+        "\u{b7}" => "sided",
+        _ => "not sided yet",
+    };
+    match marks.split_once(' ') {
+        Some((first, second)) => format!("{name}, going first {}, going second {}", word(first), word(second)),
+        None => name.to_string(),
+    }
+}
+
 /// The page being drawn.
 struct Sheet<'a> {
     kit: &'a Kit,
@@ -647,8 +676,7 @@ impl<'a> Sheet<'a> {
         let views = [("Art", "art", self.art()), ("List", "list", !self.art())]
             .map(|(words, view, on)| kit.chosen_word(words, on, on).pressing(Press::new(format!("{VIEW}{view}"))));
         items.push(Node::row(0, Bias::CENTER, views.into()));
-        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-        items.push(kit.action("Siding guide \u{b7} PDF", primary).pressing(Press::new(GUIDE)));
+        items.push(siding_guide::button(kit, self.app, GUIDE));
         let shown = self.app.settings().siding_theirs;
         let (tip, turn) = if shown {
             ("Hide their plan: more room for the deck", "Turn off")
@@ -775,7 +803,7 @@ impl<'a> Sheet<'a> {
         let over = self.px(12.0);
         let mut lines = vec![
             self.row(COVERAGE, "Side Deck coverage", &dead),
-            kit.label("Matchups", false).with(Modifier::Padding(unit, over, 0, unit)),
+            kit.section("Matchups").with(Modifier::Padding(unit, over, 0, unit)),
         ];
         for o in &model.opponents {
             let (id, name) = (&o.entry.id, &o.entry.name);
@@ -812,6 +840,7 @@ impl<'a> Sheet<'a> {
         ];
         let height = if self.app.builder.form.touch() { 44.0 } else { 32.0 };
         Node::row(0, Bias::CENTER, row).outside(vec![
+            Modifier::Is(Box::new(Is::a(What::Choice).on(on).called(marked(name, marks)))),
             Modifier::FillMaxWidth,
             Modifier::Height(self.px(height)),
             Modifier::Press(if on { press } else { press.caption("Side") }),
@@ -823,7 +852,8 @@ impl<'a> Sheet<'a> {
         let model = &self.model;
         let at = |at: &str| model.selected.as_deref() == Some(at);
         let tag = |to: &str, words: &str, count: Option<&str>, caption: &str| {
-            let press = Press::new(format!("{TO}{to}")).caption(caption);
+            let label = count.filter(|_| to != COVERAGE).map(|count| marked(words, count));
+            let press = Press { label, ..Press::new(format!("{TO}{to}")).caption(caption) };
             self.kit.tag(words, at(to), count).pressing(press)
         };
         let mut tags = Vec::new();

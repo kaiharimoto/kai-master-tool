@@ -83,6 +83,7 @@ class DuelReplays(private val d: Duels) {
                         r.entries.count { it.seat != null },
                         r.header.seats.mapNotNull { it.deckName.ifBlank { null } }.joinToString(" v ").ifBlank { r.header.seats.joinToString(" v ") { it.name } },
                         r.parent,
+                        steps = r.entries.size,
                     )
                 }.sortedByDescending { it.saved }
             }
@@ -284,7 +285,9 @@ class DuelReplays(private val d: Duels) {
     /** "What if": the duel as it stood here, as the duel in play, to play on from. */
     fun branch() {
         val r = replay ?: return
-        d.aiWatch.forgetTriggers(clearWatches = true)
+        // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
+        d.aiWatch.otherDuel()
+        d.newTopic()
         d.attacking = null
         d.game = Replays.branch(r.record, r.at)
         origin = r.id to r.at

@@ -152,15 +152,16 @@ fn pinned_target(app: &mut App, on: &str) -> Option<Target> {
     }
 }
 
-/// `files.memory(kind, id, name)`: it as it is kept, or blank under its own title.
-fn kept(app: &App, (kind, id, name): &Target) -> MemoryDoc {
-    let read = files::read(app, &ai_memory::path(*kind, id.as_deref()));
-    read.map_or_else(|| MemoryDoc::blank(&ai_memory::title(*kind, name)), |text| ai_memory::parse(&text))
+/// `files.memoryToChange(kind, id, name)`: it as it is kept, or blank under its own title; refused where it cannot be read.
+fn kept(app: &App, (kind, id, name): &Target) -> Result<MemoryDoc, String> {
+    let read = files::known(app, &ai_memory::path(*kind, id.as_deref()))?;
+    Ok(read.map_or_else(|| MemoryDoc::blank(&ai_memory::title(*kind, name)), |text| ai_memory::parse(&text)))
 }
 
 // ---- writing it ----------------------------------------------------------------------------------------------------
 
-/// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it is.
+/// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it
+/// is, and its number checked a second way.
 pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let code = evidence::code_of(content);
     let Some((name, rest)) = code.split_once('@') else { return false };
@@ -168,7 +169,7 @@ pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let Some(version) = kotlin::to_int_or_null(version) else { return false };
     let Some(text) = files::read(app, &code_package::version(deck, name, version)) else { return false };
     let records = code_tools::read_admitted(files::read(app, &code_tools::admitted_path(deck)).as_deref());
-    code_tools::hash(&text).get(..12) == Some(hash) && code_tools::admitted_here(&records, &text).is_some()
+    code_tools::hash(&text).get(..12) == Some(hash) && code_tools::vouches_here(&records, &text)
 }
 
 /// The guide's ledger after a write: each new entry judged against what the conversation computed and what the person said; an
@@ -235,7 +236,11 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
         }
     };
     let kind = on.0;
-    let doc = kept(desk.app, &on);
+    // One that is there and cannot be read is not an empty one: nothing is written over it.
+    let doc = match kept(desk.app, &on) {
+        Ok(doc) => doc,
+        Err(why) => return no(&why),
+    };
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
         if in_web && !t.starts_with('[') { format!("[{}] {t}", desk.app.builder.name) } else { t.to_string() }
@@ -318,7 +323,10 @@ fn memory_read(desk: &mut Desk<'_>, scope: &str, i: &Object) -> Answer {
     let Some(on) = target(desk, scope, string("id")) else {
         return Answer::fail(format!("Nothing in scope for {scope}."));
     };
-    let doc = kept(desk.app, &on);
+    let doc = match kept(desk.app, &on) {
+        Ok(doc) => doc,
+        Err(why) => return Answer::fail(format!("{why} Never take it for empty.")),
+    };
     let title = doc.preamble.iter().find_map(|l| l.strip_prefix("# ")).map(|t| kotlin::trim(t).to_string());
     let title = title.unwrap_or_else(|| ai_memory::title(on.0, &on.2));
     let (query, label) = (string("query"), string("label"));
@@ -453,7 +461,7 @@ fn own_skills(app: &App) -> Vec<Skill> {
 }
 
 /// `ai.skills()`: the app's own, each in Ai's version where it wrote one, and Ai's others.
-pub(super) fn all_skills(app: &App) -> Vec<Skill> {
+pub(crate) fn all_skills(app: &App) -> Vec<Skill> {
     skills::merge(&built_in_skills::up_to(PHASE), &own_skills(app))
 }
 
@@ -602,7 +610,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
         against: s.against_name.clone().unwrap_or_default(),
     };
     let path = session_report::path(&about);
-    let kept = session_report::read(files::read(app, &path).as_deref());
+    let kept = session_report::read(files::known(app, &path)?.as_deref());
     let all = session_report::add(&kept, report.clone(), None);
     files::write(app, &path, &session_report::write(&all).map_err(|why| why.what)?)?;
     let summary = format!(
@@ -621,7 +629,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
 // ---- how full it is ------------------------------------------------------------------------------------------------
 
 /// `windowOf(connection)`: how much its model can read, in tokens, as the person said or by its name.
-pub(super) fn window_of(connection: &AiConnection) -> i32 {
+pub(crate) fn window_of(connection: &AiConnection) -> i32 {
     connection.window.filter(|w| *w > 0).unwrap_or_else(|| {
         let local = providers::by_id(Some(&connection.provider)).is_some_and(|p| p.kind == ConnectKind::Local);
         context_windows::of(&connection.provider, &connection.model, local)

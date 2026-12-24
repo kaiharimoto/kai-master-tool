@@ -84,7 +84,11 @@ class UrlGuardTest {
         refused("https://1.2.3.256/")
         refused("https://example.123/")
         refused("https://99999999999999/")
-        allowed("https://134744072/") // 8.8.8.8
+        // Public by one reading and not by another, or public in a spelling not everyone reads.
+        listOf("134744072", "010.8.8.8", "0127.0.0.1", "8.8.8.08", "8.8.8.8.", "8.8.2056", "0x8.8.8.8", "[::ffff:8.8.8.08]").forEach { refused("https://$it/") }
+        listOf("xn--1-", "127.0.0.xn--1-", "xn--2130706433-", "xn--localhost-", "a.xn--x-.example", "xn--.example").forEach { refused("https://$it/") }
+        listOf("192.0.0.200", "203.0.113.200", "192.88.99.200", "192.168.200.1").forEach { refused("https://$it/") }
+        allowed("https://8.8.8.8/")
     }
 
     @Test
@@ -93,6 +97,7 @@ class UrlGuardTest {
             "[::1]", "[0:0:0:0:0:0:0:1]", "[::]", "[fc00::1]", "[fd12:3456::1]", "[fe80::1]", "[FE80::abcd]", "[febf::1]",
             "[fec0::1]", "[ff02::1]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[::FFFF:10.0.0.1]", "[::ffff:169.254.169.254]",
             "[::127.0.0.1]", "[64:ff9b::192.168.0.1]", "[2002:c0a8:0001::]", "[::1]:8443",
+            "[64:ff9b:1::a00:1]", "[2001:0:808:808::1]", "[2001:db8::1]", "[3fff::1]", "[100::1]", "[5f00::1]", "[2606:4700::5efe:10.0.0.1]",
         ).forEach { refused("https://$it/") }
         refused("https://[fe80::1%25eth0]/")
         refused("https://[::1/")
@@ -100,6 +105,16 @@ class UrlGuardTest {
         refused("https://[1:2:3:4:5:6:7:8:9]/")
         refused("https://[1::2::3]/")
         refused("https://[::1]junk/")
+    }
+
+    @Test
+    fun whereANameLeadsIsJudgedToo() {
+        fun led(vararg b: Int) = UrlGuard.addressRefused(ByteArray(b.size) { b[it].toByte() })
+        assertTrue(led(127, 0, 0, 1) && led(192, 168, 0, 1) && led(169, 254, 169, 254) && led())
+        assertTrue(!led(8, 8, 8, 8))
+        assertTrue(!led(198, 18, 0, 1), "a program that carries every name itself answers with one of these")
+        assertTrue(led(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+        assertTrue(!led(0x26, 6, 0x47, 0, 0x47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11))
     }
 
     @Test
@@ -137,6 +152,18 @@ class UrlGuardTest {
     }
 
     @Test
+    fun aRedirectIsResolvedAsTheStandardSays() {
+        val at = "https://page.example/a/b/c?q=1#part"
+        for ((location, whole) in listOf(
+            "https://other.example/x" to "https://other.example/x", "//other.example/x?y=2" to "https://other.example/x?y=2",
+            "/x" to "https://page.example/x", "/x?y=2#z" to "https://page.example/x?y=2#z", "x" to "https://page.example/a/b/x",
+            "../x" to "https://page.example/a/x", "../../../x" to "https://page.example/x", "." to "https://page.example/a/b/",
+            ".." to "https://page.example/a/", "?y=2" to "https://page.example/a/b/c?y=2", "#z" to "https://page.example/a/b/c?q=1#z",
+        )) assertEquals(whole, UrlGuard.resolved(at, location), location)
+        assertEquals("https://page.example/x", UrlGuard.resolved("https://page.example?q=1", "x"))
+    }
+
+    @Test
     fun aRedirectOntoTheNetworkIsRefused() = runTest {
         val asked = mutableListOf<String>()
         val engine = MockEngine { request ->
@@ -145,6 +172,7 @@ class UrlGuardTest {
                 request.url.host == "bounce.example" -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://127.0.0.1/secret"))
                 request.url.host == "hop.example" && request.url.encodedPath == "/start" ->
                     respond("", HttpStatusCode.MovedPermanently, headersOf(HttpHeaders.Location, "/landing?x=1"))
+                request.url.host == "asks.example" -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://else.example/there"))
                 request.url.host == "loop.example" -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://loop.example/again"))
                 else -> respond("the page", HttpStatusCode.OK)
             }
@@ -160,6 +188,10 @@ class UrlGuardTest {
         val hopped = UrlGuard.get(client, "https://hop.example/start").getOrThrow()
         assertEquals("the page", hopped.bodyAsText())
         assertEquals(listOf("https://hop.example/start", "https://hop.example/landing?x=1"), asked)
+
+        asked.clear()
+        UrlGuard.get(client, "https://asks.example/?for=this").getOrThrow()
+        assertEquals("https://else.example/there", asked.last())
 
         val looped = UrlGuard.get(client, "https://loop.example/", maxHops = 3)
         assertTrue("Too many redirects" in looped.exceptionOrNull()!!.message!!)

@@ -6,9 +6,12 @@
 //! Every press the page is handed is [`hands`]', and everything that moves a window is a [`DeskOp`]. A page at rest asks for no
 //! frame but the taskbar's clock, one a minute.
 
+mod app_hands;
+mod app_window;
 mod apps;
 mod avatar;
 pub mod boards;
+mod browser;
 mod desktop;
 mod editor;
 mod files;
@@ -16,17 +19,22 @@ mod hands;
 mod icons;
 mod launcher;
 mod lazy;
+mod library;
 mod marks;
+pub mod pages;
 mod phone;
+mod studies;
+mod tabs;
 mod taskbar;
 mod terminal;
+mod thoughts;
 mod view;
 mod windows;
+mod words;
 
 use std::cell::Cell;
 use std::collections::HashMap;
 
-use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::kotlin;
@@ -49,6 +57,7 @@ pub use desktop::{cell_under, default_cells};
 pub use editor::{language_of, summary as editor_summary};
 pub use files::{TreeRow, rows as files_rows, tree};
 pub use launcher::{Found, Opens, delete as ask_delete, found, new_file as ask_new_file, rename as ask_rename};
+pub use library::size_words;
 pub use phone::on_screen;
 pub use taskbar::{cells as taskbar_cells, clock_words, run_words};
 pub use terminal::summary as terminal_summary;
@@ -164,10 +173,13 @@ pub(super) struct World {
     breath: f32,
     breathed: i64,
     stepped: Option<i64>,
-    /// Whether the Terminal keeps up with its last line, and what it showed when it last did.
-    follow: ChatFollow,
-    shown: Option<(Option<String>, usize)>,
-    ends: f32,
+    /// Whether the Terminal keeps up with its last line, and Thoughts with what is said last.
+    lines: thoughts::FollowEnd,
+    said: thoughts::FollowEnd,
+    /// What the Browser holds of its own.
+    surf: browser::Surf,
+    /// What Thoughts holds while it is open.
+    stream: thoughts::Stream,
     /// How many lines the editor held when Ai's typing was last kept in view.
     typed: usize,
     /// The caret is to be brought into view.
@@ -176,10 +188,20 @@ pub(super) struct World {
     caret: Cell<i32>,
     /// How wide a long text of the editor's is, with which text that was.
     code_wide: Cell<(u64, i32)>,
+    /// What the widgets of the apps Ai made hold.
+    held: app_hands::Held,
+    /// The pictures of the world's boards.
+    pictures: boards::Pictures,
     /// How tall the rows of the long lists are.
     lazy: lazy::Lazy,
     /// What the Effects window holds.
     effects: Program,
+    /// The form of Instruments.
+    study: studies::Study,
+    /// The document of the Library's whose contents stand over it, by its path.
+    contents: Option<String>,
+    /// The row of the document open that is to be brought to its top.
+    goes_to: Option<usize>,
     /// The Terminal's last line within its words' box, in pixels: how wide it is, its top and its bottom.
     line: Cell<(f32, f32, f32)>,
 }
@@ -199,15 +221,21 @@ impl Default for World {
             breath: 0.0,
             breathed: 0,
             stepped: None,
-            follow: ChatFollow::new(true),
-            shown: None,
-            ends: 0.0,
+            lines: thoughts::FollowEnd::from_end(),
+            said: thoughts::FollowEnd::default(),
+            surf: browser::Surf::default(),
+            stream: thoughts::Stream::default(),
             typed: 0,
             chase: false,
             caret: Cell::new(0),
             code_wide: Cell::new((0, 0)),
+            held: app_hands::Held::default(),
+            pictures: boards::Pictures::default(),
             lazy: lazy::Lazy::default(),
             effects: Program::default(),
+            study: studies::Study::default(),
+            contents: None,
+            goes_to: None,
             line: Cell::new((0.0, 0.0, 0.0)),
         }
     }
@@ -317,6 +345,7 @@ fn act(app: &mut App, w: &mut Worlds, action: DeskAction, held: bool) -> bool {
     }
     if let Some(n) = tab_of(action) {
         w.desk.touched();
+        w.browser.overview = false;
         on_tabs(w, tabs.jump(n));
         if !in_browser {
             w.desk.open(&BuiltInApp::Browser.app());
@@ -363,7 +392,7 @@ fn act(app: &mut App, w: &mut Worlds, action: DeskAction, held: bool) -> bool {
                 on_tabs(w, if back { tabs.back(tab) } else { tabs.forward(tab) });
             }
         }
-        // The Browser's address is asked for with the Browser (R7.6c).
+        DeskAction::WorldTabAddress if in_browser => w.browser.address_asked = true,
         DeskAction::WorldTabAddress
         | DeskAction::WorldTabNext
         | DeskAction::WorldTabPrevious
@@ -441,26 +470,61 @@ impl World {
         if self.writes(CODE) && next.as_ref().is_none_or(|n| n.name != CODE) {
             w.save_editor(app);
         }
+        let left = self.writing.as_ref().filter(|was| next.as_ref().is_none_or(|n| n.name != was.name));
+        if let Some(name) = left.map(|was| was.name.clone()).filter(|name| app_hands::is_field(name)) {
+            self.commit_made(app, w, &name);
+        }
         self.writing = next;
     }
 
     /// The keys put in the field called `name`, the caret at its end until the window puts it where the press was.
     fn begin(&mut self, app: &mut App, w: &mut Worlds, name: &str) -> bool {
-        let Some(name) = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT, CODE].into_iter().find(|n| *n == name) else {
-            return false;
+        if self.writes(name) {
+            // It has them, and what is typed in it stands: an address is kept nowhere else until it is gone to.
+            return true;
+        }
+        let fields = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT, thoughts::ASK_HERE, tabs::FIND];
+        let writing = if name == CODE {
+            Some(Writing::new(name, &w.editor_text, true))
+        } else if name == library::SEARCH {
+            Some(Writing::new(name, &w.library.query, false))
+        } else if app_hands::is_field(name) {
+            self.begin_made(app, w, name)
+        } else if name.starts_with(studies::FIELD) {
+            self.begin_study(name)
+        } else if name == browser::ADDRESS || name == pages::FILTER {
+            self.begin_browser(w, name)
+        } else {
+            let kept = self.drafts.get(name).map_or("", String::as_str);
+            fields.contains(&name).then(|| Writing::new(name, kept, false))
         };
-        let kept = self.drafts.get(name).cloned().unwrap_or_default();
-        let (text, lines) = if name == CODE { (w.editor_text.clone(), true) } else { (kept, false) };
-        let writing = Writing::new(name, &text, lines);
+        let Some(writing) = writing else { return false };
         self.write(app, w, Some(writing));
         true
     }
 
-    /// What was asked for in the field called `name` (`askAi`): Ai is not here to be asked yet, so the words stay in it.
-    fn ask(&self, app: &mut App, name: &str) {
-        if !kotlin::is_blank(self.drafts.get(name).map_or("", String::as_str)) {
-            asks(app);
+    /// What was asked in the field called `name`: with nobody to answer it, the words stay there.
+    fn ask(&mut self, app: &mut App, w: &mut Worlds, name: &str) {
+        let words = self.drafts.get(name).cloned().unwrap_or_default();
+        if !kotlin::is_blank(&words) && Self::asks(app, w, &words, name != thoughts::ASK_HERE) {
+            self.drafts.remove(name);
+            if let Some(writing) = self.writing.as_mut().filter(|w| w.name == name) {
+                writing.field = Field::new("");
+            }
         }
+    }
+
+    /// `askAi`: `words` put to Ai, in a conversation of its own when it is `fresh`, which is read in Thoughts. Whether there
+    /// was anybody to ask.
+    fn asks(app: &mut App, w: &mut Worlds, words: &str, fresh: bool) -> bool {
+        if !w.ask_ai(words, fresh) {
+            asks(app);
+            return false;
+        }
+        if fresh {
+            w.desk.open(&BuiltInApp::Thoughts.app());
+        }
+        true
     }
 
     /// Typing, and the editing keys, in the field that has them. None when it was for none.
@@ -493,13 +557,26 @@ impl World {
             // Ai has it, or it is only read: what is typed is nobody's.
             return Some(false);
         }
-        match writing.takes(input) {
+        let wrote = writing.takes(input);
+        match wrote {
             Wrote::Nothing => return None,
             Wrote::Moved => {}
             Wrote::Changed if name == CODE => {
                 let text = writing.field.text().to_string();
                 w.person_edited(text);
             }
+            Wrote::Changed if name == library::SEARCH => {
+                let query = writing.field.text().to_string();
+                w.library.search(app, &query);
+            }
+            Wrote::Done if name == library::SEARCH || name.starts_with(studies::FIELD) => {}
+            Wrote::Done if name == pages::FILTER || name == tabs::FIND => {}
+            Wrote::Changed | Wrote::Done if name == browser::ADDRESS || name == pages::FILTER => {
+                self.wrote_browser(w, &name, matches!(wrote, Wrote::Done));
+            }
+            Wrote::Changed if name.starts_with(studies::FIELD) => self.wrote_study(&name),
+            Wrote::Changed if app_hands::is_field(&name) => self.wrote_made(app, w, &name),
+            Wrote::Done if app_hands::is_field(&name) => self.done_made(app, w, &name),
             Wrote::Changed => self.keep_draft(),
             Wrote::Done if name == SEARCH => {
                 let query = self.drafts.get(SEARCH).cloned().unwrap_or_default();
@@ -508,7 +585,7 @@ impl World {
                     launcher::open_found(app, w, first);
                 }
             }
-            Wrote::Done => self.ask(app, &name),
+            Wrote::Done => self.ask(app, w, &name),
         }
         self.chase = true;
         Some(true)
@@ -517,7 +594,7 @@ impl World {
     /// What the field being written says, kept.
     fn keep_draft(&mut self) {
         let Some(writing) = &self.writing else { return };
-        for name in [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT] {
+        for name in [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT, thoughts::ASK_HERE, tabs::FIND] {
             if writing.name == name {
                 self.drafts.insert(name, writing.field.text().to_string());
             }
@@ -550,7 +627,9 @@ impl World {
         let step = if w.desk.turn_since > 0 { 1_000 } else { MINUTE };
         changed |= was.div_euclid(step) != now.div_euclid(step);
         changed |= w.runs().is_some_and(|(_, since)| (was - since).div_euclid(100) != (now - since).div_euclid(100));
+        changed |= w.apps.became_busy(was, now);
         changed |= w.desk.switching.as_ref().is_some_and(|s| crossed(s.since + STRIP_AFTER_MS));
+        changed |= self.rests(w);
         let avatar = &w.desk.avatar;
         changed |= avatar_status::expires(avatar.outcome.as_ref(), avatar.outcome_at).is_some_and(crossed);
         changed |= w.desk.avatar.tick(time, now);
@@ -623,11 +702,36 @@ impl World {
                 }
             }
         }
-        for gone in self.framed.iter().filter(|app| !framed.contains(app)) {
+        Self::measured_tabs(avatar, drawn, rect);
+        for (name, r) in drawn.placed.targets(app_window::WIDGET) {
+            if let Some((app, id)) = name[app_window::WIDGET.len()..].split_once('|') {
+                avatar.report(Some(app), Anchor::Widget, rect(r), Some(id));
+            }
+        }
+        if framed.iter().any(|app| !self.framed.contains(app)) {
+            self.held.read_decks(app);
+        }
+        let went: Vec<String> = self.framed.iter().filter(|app| !framed.contains(app)).cloned().collect();
+        for gone in &went {
             avatar.targets.forget(gone);
             // A window put away and brought back is read from its top again.
             for list in lists_of(gone) {
                 app.scrolls.remove(*list);
+            }
+            if gone == BuiltInApp::Instruments.id() {
+                // A form put away is at its defaults when it is opened again.
+                self.study = studies::Study::default();
+            }
+            if gone == BuiltInApp::Browser.id() {
+                self.forget_browser();
+            }
+            if gone == BuiltInApp::Thoughts.id() {
+                self.stream = thoughts::Stream::default();
+                self.drafts.remove(thoughts::ASK_HERE);
+            }
+            if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
+                app.scrolls.remove(&app_window::scroll(&slug));
+                self.held.forget(&slug);
             }
         }
         self.framed = framed;
@@ -649,33 +753,30 @@ impl World {
         }
     }
 
-    /// The lists that follow their end: the Terminal's while its reader is there, and the editor's while Ai types into it. The
+    /// Where Ai may go to in the Browser: its tabs, one of them, and the head of the page.
+    fn measured_tabs(avatar: &mut crate::world::desk::Avatar, drawn: &Drawn<'_>, rect: impl Fn([f32; 4]) -> DeskRect) {
+        let one = |name: &str| drawn.placed.targets(name).into_iter().find(|(n, _)| n == name).map(|(_, r)| r);
+        let browser = Some(BuiltInApp::Browser.id());
+        for (name, anchor) in [(tabs::STRIP, Anchor::Tabs), (pages::HEAD, Anchor::Head)] {
+            if let Some(r) = one(name) {
+                avatar.report(browser, anchor, rect(r), None);
+            }
+        }
+        for (press, r) in drawn.placed.presses() {
+            if let Some(id) = press.name.strip_prefix(tabs::TAB) {
+                avatar.report(browser, Anchor::Tab, rect(r), Some(id));
+            }
+        }
+    }
+
+    /// The lists that follow their end: the Terminal's and Thoughts' while their reader is there, and the editor's while Ai types into it. The
     /// caret brought into view after a key. Whether any moved.
     fn scrolls(&mut self, app: &mut App, w: &Worlds, drawn: &Drawn<'_>) -> bool {
-        let mut moved = false;
-        if let Some((_, most)) = drawn.placed.scroll(terminal::SCROLL) {
-            let (most, at) = (most as f32, app.scrolls.get(terminal::SCROLL).copied().unwrap_or(0.0));
-            let now = (w.open.as_ref().map(|w| w.id.clone()), w.terminal.len());
-            if self.shown.is_none() {
-                // As its window opens it is read from its top, and followed only when there is no more of it than that.
-                self.follow.reader_scrolled(most <= at);
-                self.shown = Some(now.clone());
-            } else if self.shown.as_ref().is_some_and(|(world, _)| *world != now.0) {
-                self.follow = ChatFollow::new(true);
-            } else if (at - self.ends).abs() >= 1.0 {
-                self.follow.reader_scrolled(at >= most - 1.0);
-            }
-            self.ends = at;
-            if self.shown.as_ref() != Some(&now) {
-                if now.1 > 0 && self.follow.should_follow(false) {
-                    moved |= scrolled_to(app, terminal::SCROLL, at, most);
-                    self.ends = most;
-                }
-                self.shown = Some(now);
-            }
-        } else {
-            self.shown = None;
-        }
+        // Counted with those it let go of: one that holds its most lines grows no more, and still has new ones.
+        let printed = (w.open.as_ref().map(|w| w.id.clone()), w.printed());
+        let mut moved = self.lines.keep(app, drawn, terminal::SCROLL, printed);
+        let tail = self.tail(w);
+        moved |= self.said.keep(app, drawn, thoughts::SCROLL, tail);
         if let Some((at, most)) = drawn.placed.scroll(editor::SCROLL) {
             let lines = w.editor_text.matches('\n').count() + 1;
             if w.is_typing() && lines != self.typed {
@@ -747,6 +848,10 @@ fn lists_of(app: &str) -> &'static [&'static str] {
         Some(BuiltInApp::Editor) => &[editor::SCROLL, editor::ACROSS, editor::LARGE],
         Some(BuiltInApp::Terminal) => &[terminal::SCROLL],
         Some(BuiltInApp::Effects) => &[effects::BODY],
+        Some(BuiltInApp::Instruments) => &[studies::LIST, studies::FORM],
+        Some(BuiltInApp::Browser) => browser::LISTS,
+        Some(BuiltInApp::Thoughts) => &[thoughts::SCROLL],
+        Some(BuiltInApp::Library) => &[library::SHELVES, library::PAGE, library::HITS, library::PARTS],
         _ => &[],
     }
 }
@@ -858,6 +963,9 @@ impl Page for World {
                 w.desk.selected_icon = Some(key.to_string());
             } else if let Some(path) = name.strip_prefix(FILE) {
                 w.picked = Some(path.to_string());
+            } else if let Some(id) = name.strip_prefix(tabs::TAB) {
+                // A finger held on a tab, which rests on nothing, has its page shown so.
+                w.browser.peek = Some(id.to_string());
             }
             // The menus read the page; none of them draws with the kit.
             let rows = if name == DESKTOP {
@@ -883,9 +991,14 @@ impl Page for World {
     }
 
     fn middle(&mut self, app: &mut App, name: &str) -> Outcome {
-        let Some(key) = name.strip_prefix(CELL) else { return Outcome::default() };
-        self.with(app, |_, _, w| w.desk.close(key));
-        Outcome::done()
+        let did = self.with(app, |_, _, w| match name.strip_prefix(CELL) {
+            Some(key) => {
+                w.desk.close(key);
+                true
+            }
+            None => Self::middle_browser(w, name),
+        });
+        if did { Outcome::done() } else { Outcome::default() }
     }
 
     fn touched(&mut self, app: &mut App, drawn: &Drawn<'_>, on: Option<&str>, at: (f32, f32)) -> Outcome {
@@ -942,15 +1055,22 @@ impl Page for World {
                 Input::Moved(..) | Input::Left => {
                     let at = if let Input::Moved(x, y) = input { Some((x, y)) } else { None };
                     Self::hovers(w, drawn, at);
+                    outcome.redraw |= page.over_tabs(w, drawn, at);
                     if let (Some(at), Some(place)) = (at, place) {
                         outcome.redraw |= page.hands.moved(w, place, at, None);
+                        page.scrubs(app, w, drawn);
                     }
+                }
+                Input::Lost => {
+                    page.hands.cancel(w);
+                    outcome.redraw = true;
                 }
                 Input::Pressed(x, y, _, _) => {
                     page.hands.down(w, drawn, ((x, y), None, time));
                     outcome = Outcome::done();
                 }
                 Input::Released(x, y, _) => {
+                    page.let_go(app, w);
                     if let Some(place) = place {
                         outcome = page.hands.up(app, w, place, ((x, y), None, time));
                     }
@@ -961,14 +1081,21 @@ impl Page for World {
                         (FingerPhase::Down, _) => page.hands.down(w, drawn, (at, id, f.time)),
                         (FingerPhase::Moved, Some(place)) => {
                             outcome.redraw = page.hands.moved(w, place, at, id);
+                            page.scrubs(app, w, drawn);
                             return outcome;
                         }
-                        (FingerPhase::Up, Some(place)) => outcome = page.hands.up(app, w, place, (at, id, f.time)),
-                        _ => page.hands.cancel(w),
+                        (FingerPhase::Up, Some(place)) => {
+                            page.let_go(app, w);
+                            outcome = page.hands.up(app, w, place, (at, id, f.time));
+                        }
+                        _ => {
+                            page.hands.cancel(w);
+                            page.held.stop();
+                        }
                     }
                     outcome.redraw = true;
                 }
-                Input::Wheel(Wheel { .. }) | Input::Chosen(_) | Input::LetGo(_) => {}
+                Input::Wheel(Wheel { .. }) | Input::Chosen(_) | Input::LetGo(_) | Input::Asked(..) => {}
             }
             page.seen = w.now();
             outcome
@@ -985,15 +1112,27 @@ impl Page for World {
             let mut changed = self.follows(app, w);
             if let Some(writing) = &self.writing {
                 if drawn.placed.press_at(&writing.name).is_none() && !changed {
-                    // Its field is gone, and the keys with it.
-                    self.write(app, w, None);
+                    // Its field is gone, and the keys with it: a line of an app's goes with its window, half typed as it is.
+                    if app_hands::is_field(&writing.name) {
+                        self.writing = None;
+                    } else {
+                        self.write(app, w, None);
+                    }
                     changed = true;
                 } else if writing.name == CODE && writing.field.text() != w.editor_text {
                     self.writing = Some(Writing::new(CODE, &w.editor_text, true));
                     changed = true;
                 }
+                changed |= self.follow_made(app, w);
             }
+            // The place of a window put away is let go of, which is another picture too.
+            let places = app.scrolls.len();
             self.measured(app, w, drawn);
+            changed |= app.scrolls.len() != places;
+            changed |= self.settles_library(app, w);
+            changed |= self.settles_study(app, w);
+            changed |= self.settles_thoughts(app, w);
+            changed |= self.settles_browser(app, w);
             changed | self.scrolls(app, w, drawn)
         });
         let of_effects = |framed: &[String]| framed.iter().any(|app| app == BuiltInApp::Effects.id());
@@ -1020,7 +1159,9 @@ impl Page for World {
             (!app.builder.form.phone()).then_some(clock),
             w.runs().map(|(_, since)| next(100, since)),
             w.desk.wakes(),
+            w.apps.wakes(self.seen),
             w.types_at(),
+            self.peeks_at(),
             ends,
         ];
         let wall = wall.into_iter().flatten().min().map(|at| at + ahead);
@@ -1120,6 +1261,7 @@ impl Page for World {
             w.desk.avatar.shown = false;
             w.desk.switching = None;
             w.desk.flush();
+            w.keep_apps();
         });
         self.on = false;
     }
@@ -1136,10 +1278,40 @@ impl World {
         }
     }
 
+    /// An amount follows the hand on it.
+    fn scrubs(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>) {
+        let on = self.hands.amount().and_then(|(name, by)| Some((name.to_string(), by?)));
+        if let Some((name, by)) = on {
+            self.slides(app, w, drawn, &name, by);
+        }
+    }
+
+    /// The hand on an amount comes up.
+    fn let_go(&mut self, app: &mut App, w: &mut Worlds) {
+        if let Some(name) = self.hands.amount().map(|(name, _)| name.to_string()) {
+            self.slid(app, w, &name);
+        }
+    }
+
     /// Something on the page was pressed, by its name.
     fn pressed(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>, name: &str) {
         if self.begin(app, w, name) {
             return;
+        }
+        if name.starts_with(app_hands::MADE) {
+            return self.pressed_made(app, w, drawn, name);
+        }
+        if name.starts_with(studies::STUDY) {
+            return self.pressed_study(app, w, drawn, name);
+        }
+        if name.starts_with(browser::BROWSER) {
+            return self.pressed_browser(app, w, drawn, name);
+        }
+        if name.starts_with(thoughts::THOUGHT) {
+            return self.pressed_thought(app, w, name);
+        }
+        if name.starts_with(library::LIBRARY) {
+            return self.pressed_library(app, w, drawn, name);
         }
         let of = |prefix: &str| name.strip_prefix(prefix);
         let now = w.now();
@@ -1174,9 +1346,9 @@ impl World {
         } else if let Some(id) = of(NAMED).and_then(|rest| rest.split_once(':')).and_then(|(_, id)| id.parse().ok()) {
             launcher::act_on(w, id);
         } else if let Some(field) = of(ASK) {
-            self.ask(app, field);
-        } else if of(SUGGEST).is_some() {
-            asks(app);
+            self.ask(app, w, field);
+        } else if let Some(words) = of(SUGGEST).and_then(|i| desktop::SUGGESTIONS.get(i.parse::<usize>().ok()?)) {
+            Self::asks(app, w, words, true);
         } else if let Some(cell) = of(DOCK) {
             phone::dock(w, cell);
         } else if let Some(card) = of(CARD).and_then(|card| card.parse().ok()) {

@@ -1,0 +1,296 @@
+//! What a start does with a folder taken over from the Kotlin app before anything of it is read (`docs/rust/R8.md`, "The first
+//! start on somebody's data"): the first time, and each time the Kotlin app has been used in between, everything is kept as it
+//! is ([`adopt`]); and where the person asked for it in Settings, what was kept is put back. A folder of the preview's own has
+//! none of this, and no build given to anybody can open another ([`DataRoot::open_taken_at`]).
+//!
+//! It is a start's work because nothing else has the files open then. Whoever calls it holds the folder already.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+
+use neue_core::kotlin;
+use neue_profile::{DataRoot, Refusal};
+
+use crate::adopt::{self, Back, Copied, Home, KEPT, Stops, moment};
+use crate::check::DATABASE;
+
+/// How often a way back that is cut off in the middle is gone on with before the app opens all the same.
+const TRIES: usize = 3;
+
+/// Which version last opened the folder: the Kotlin app writes it, and so does this one (`BackupCenter`).
+const LAST: &str = "backups/last-version.txt";
+
+/// The versions of this app that have opened the folder, a line each. Where [`LAST`] names another, the Kotlin app was here since.
+const TAKEN_BY: &str = "backups/taken-by.txt";
+
+/// The kept copy the next start puts back.
+const ASKED: &str = "backups/put-back.txt";
+
+/// The version whose database was away at a start ([`Began::Gone`]). While this is here, a database that is not of our own making is
+/// that one come back, whatever [`LAST`] says by then.
+const GONE: &str = "backups/gone.txt";
+
+/// SQLite's `application_id` of a database this app made in the Kotlin app's place, where there was none: "NEUE". The Kotlin app
+/// sets none and passes over it.
+pub(crate) const OURS: i32 = 0x4E45_5545;
+
+/// What a start found to do.
+#[derive(Debug)]
+pub enum Began {
+    /// Nothing.
+    AsEver,
+    /// The Kotlin app's data was kept.
+    Kept(Copied),
+    /// The folder was used, and its database is not in it.
+    Gone,
+    /// What was kept is in its place again.
+    PutBack(Back),
+    /// It was asked for and could not be. Everything is as it was, but for [`Stops::Midway`]: then it was tried [`TRIES`] times.
+    NotPutBack(Stops),
+}
+
+#[allow(clippy::needless_pass_by_value)] // Handed to `map_err`, which gives it away.
+fn refused(why: Refusal) -> Stops {
+    Stops::Io(why.to_string())
+}
+
+/// What a small file of ours says, trimmed; nothing where it is not there.
+fn said(root: &DataRoot, name: &str) -> String {
+    let text = root.read(name).ok().and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default();
+    kotlin::trim(&text).to_string()
+}
+
+/// Whether the database at `path` is one this app made ([`OURS`]), read from its header and nothing of it touched.
+fn made_here(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0; 72];
+    std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head)).is_ok()
+        && head[68..] == OURS.to_be_bytes()
+}
+
+/// Whether a folder taken over is there at all: asked before it is held, which would be the first thing written. One that went with
+/// its drive is not somebody new, and an empty Neue in its place would look like every deck lost.
+///
+/// # Errors
+///
+/// [`Stops::Away`], with nothing made.
+pub fn is_there(root: &DataRoot) -> Result<(), Stops> {
+    if !root.taken() || root.list_top().is_ok() {
+        return Ok(());
+    }
+    Err(Stops::Away(root.describe()))
+}
+
+/// The start of `version` on `root`, which is held.
+///
+/// # Errors
+///
+/// The data could not be kept, so the app must not open it: it is as it was.
+pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
+    if !root.taken() {
+        return Ok(Began::AsEver);
+    }
+    is_there(root)?;
+    // The library lies in this folder on every desk, and Android gives an app's own no links.
+    if let Some(folder) = root.file_path(DATABASE).map_err(refused)?.parent() {
+        adopt::no_link_leads_out(folder)?;
+    }
+    let asking = said(root, ASKED);
+    let mut asked = asking.lines();
+    if let Some(place) = asked.next()
+        && ours(root)
+    {
+        let (folder, library) = places(root)?;
+        let tried = asked.count();
+        let done = adopt::put_back_held(Home { folder: &folder, library: &library }, place);
+        if let Err(why @ Stops::Midway(_)) = &done
+            && tried + 1 < TRIES
+        {
+            root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+            moment();
+            return Err(why.clone());
+        }
+        root.remove_file(ASKED).map_err(refused)?;
+        moment();
+        return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
+    }
+    keep(root, version)
+}
+
+/// [`begin`] in a process that may be opened more than once, as Android's is: once it has succeeded, `done` says so and the data is open
+/// already. One that stopped is tried again, since nothing was kept; and two at once wait for each other.
+///
+/// # Errors
+///
+/// As [`begin`]'s, at every try until one succeeds.
+pub fn begin_once(root: &DataRoot, version: &str, done: &Mutex<bool>) -> Result<Began, Stops> {
+    let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+    if *done {
+        return Ok(Began::AsEver);
+    }
+    let began = begin(root, version)?;
+    *done = true;
+    Ok(began)
+}
+
+/// The folder, and the library, which on Android lies in another.
+fn places(root: &DataRoot) -> Result<(PathBuf, PathBuf), Stops> {
+    let backups = root.file_path("backups").map_err(refused)?;
+    let folder = backups.parent().ok_or(Stops::Nothing)?.to_path_buf();
+    Ok((folder, root.file_path(DATABASE).map_err(refused)?))
+}
+
+/// Whether the last to open the folder was this app, in any of its versions.
+fn ours(root: &DataRoot) -> bool {
+    said(root, TAKEN_BY).lines().any(|one| one == said(root, LAST))
+}
+
+/// The library of `root`, which is held, came back while `version` is open: one the Kotlin app left is kept before it is opened, as at
+/// a start, and this app is the last to have opened it. A way back that was asked for stays the next start's: this one goes on with
+/// what is in its memory.
+///
+/// # Errors
+///
+/// As [`begin`]'s.
+pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
+    if !root.taken() {
+        return Ok(());
+    }
+    is_there(root)?;
+    if let Began::Kept(_) = keep(root, version)? {
+        root.write(LAST, version.as_bytes()).map_err(refused)?;
+        moment();
+    }
+    Ok(())
+}
+
+/// What a start does but for a way back.
+fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
+    let (folder, database) = places(root)?;
+    let last = said(root, LAST);
+    let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
+    let ours = by.contains(&last);
+    if !ours && is_asked(root) {
+        // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
+        root.remove_file(ASKED).map_err(refused)?;
+        moment();
+    }
+
+    let write = |name: &str, text: &str| {
+        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)?;
+        moment();
+        Ok::<_, Stops>(())
+    };
+    if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
+        // Away for one start (a synced folder not down yet, a file in quarantine): once it is back it is kept as at any first start,
+        // though the window makes an empty database in its place and writes this version down as the last.
+        if !last.is_empty() || !adopt::files_in(&folder)?.is_empty() {
+            if root.read(GONE).is_err() {
+                write(GONE, &last)?;
+            }
+            if !by.iter().any(|one| one == version) {
+                by.push(version.to_string());
+                write(TAKEN_BY, &by.join("\n"))?;
+            }
+            return Ok(Began::Gone);
+        }
+        // Somebody new, with nothing to keep, now or at the next start.
+        write(TAKEN_BY, version)?;
+        write(LAST, version)?;
+        return Ok(Began::AsEver);
+    }
+    let gone = root.read(GONE).is_ok() && !made_here(&database);
+    let from = if gone { said(root, GONE) } else { last };
+    let began = if ours && !gone {
+        Began::AsEver
+    } else {
+        Began::Kept(adopt::keep_held(Home { folder: &folder, library: &database }, &plain(&from))?)
+    };
+    if !by.iter().any(|one| one == version) {
+        by.push(version.to_string());
+        write(TAKEN_BY, &by.join("\n"))?;
+    }
+    if gone {
+        root.remove_file(GONE).map_err(refused)?;
+        moment();
+    }
+    Ok(began)
+}
+
+/// A version as part of a folder's name. One from before the app wrote which it was has none.
+fn plain(version: &str) -> String {
+    let name: String = version.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '-' }).collect();
+    let name = name.replace("..", "-");
+    if name.is_empty() { "earlier".to_string() } else { name }
+}
+
+/// The copies kept in `root`: their places, the last made last. A copy that was cut off is none.
+#[must_use]
+pub fn kept(root: &DataRoot) -> Vec<String> {
+    if !root.taken() {
+        return Vec::new();
+    }
+    let prefix = KEPT.trim_start_matches("backups/");
+    let names = root.list("backups").unwrap_or_default();
+    let mut found: Vec<_> = names
+        .into_iter()
+        .filter(|name| name.starts_with(prefix) && !name.ends_with(".making"))
+        .filter_map(|name| {
+            let place = format!("backups/{name}");
+            let (_, at) = root.stamp(&format!("{place}/{}", adopt::SUMS)).ok()?;
+            Some((at, place))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, place)| place).collect()
+}
+
+/// The version that wrote what is kept at `place`, as a person knows it.
+#[must_use]
+pub fn version_of(place: &str) -> &str {
+    let version = place.strip_prefix(KEPT).unwrap_or(place);
+    version.split('-').next().filter(|version| !version.is_empty()).unwrap_or(version)
+}
+
+/// The copy kept at `place` is to be put back by the next start.
+///
+/// # Errors
+///
+/// It is none of [`kept`], or the asking could not be written.
+pub fn ask_back(root: &DataRoot, place: &str) -> Result<(), Stops> {
+    if !kept(root).iter().any(|one| one == place) {
+        return Err(Stops::Nothing);
+    }
+    root.write(ASKED, place.as_bytes()).map_err(refused)
+}
+
+/// The same, taken back.
+///
+/// # Errors
+///
+/// The asking could not be removed.
+pub fn ask_no_more(root: &DataRoot) -> Result<(), Stops> {
+    if is_asked(root) { root.remove_file(ASKED).map_err(refused) } else { Ok(()) }
+}
+
+/// Whether the next start puts something back.
+#[must_use]
+pub fn is_asked(root: &DataRoot) -> bool {
+    root.taken() && !said(root, ASKED).is_empty()
+}
+
+/// How many of a taken folder's files do not read, by the folder at the top they lie in: each is left as it is.
+#[must_use]
+pub fn unread(root: &DataRoot) -> Vec<(String, usize)> {
+    let Ok((folder, _)) = places(root) else { return Vec::new() };
+    let read = crate::files::read_all(&folder, &["secrets", "cli-run", "browser", "backups"]);
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (kind, tally) in read.kinds.iter().filter(|(_, tally)| tally.unread > 0) {
+        let top = kind.split('/').next().unwrap_or(kind).to_string();
+        match out.iter_mut().find(|(name, _)| *name == top) {
+            Some((_, files)) => *files += tally.unread,
+            None => out.push((top, tally.unread)),
+        }
+    }
+    out
+}

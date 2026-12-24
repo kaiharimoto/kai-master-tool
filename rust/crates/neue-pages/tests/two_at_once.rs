@@ -35,9 +35,44 @@ fn a_second_button_mid_drag_puts_the_card_down_once_and_leaves_none_in_the_air()
     assert!(h.app.builder.carry.is_some(), "a card is in the air");
     h.dispatch(Input::Pressed(to.0, to.1, Button::Secondary, false));
     h.dispatch(Input::Released(to.0, to.1, Button::Secondary));
+    assert!(h.app.builder.carry.is_some(), "the button that picked it up still holds it");
     h.dispatch(Input::Released(to.0, to.1, Button::Primary));
     assert!(h.app.builder.carry.is_none(), "the card is still in the air");
     assert_eq!(h.main(), before + 1, "the card is put down once");
+}
+
+#[test]
+fn the_window_losing_the_focus_puts_a_carried_card_back() {
+    let mut h = desk();
+    let (from, to) = (h.middle("card:pool:2"), h.middle("card:main:5"));
+    let before = h.main();
+    h.dispatch(Input::Moved(from.0, from.1));
+    h.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    h.dispatch(Input::Moved(to.0, to.1));
+    assert!(h.app.builder.carry.is_some(), "a card is in the air");
+    h.dispatch(Input::Lost);
+    assert!(h.app.builder.carry.is_none(), "it went back");
+    // Neither a move with no button held nor the button's late release does anything.
+    h.dispatch(Input::Moved(from.0, from.1));
+    h.dispatch(Input::Moved(to.0, to.1));
+    h.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    assert_eq!((h.app.builder.carry.is_none(), h.main()), (true, before));
+    // Pressed and not yet moved, it is nothing's hold either.
+    h.dispatch(Input::Moved(from.0, from.1));
+    h.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    h.dispatch(Input::Lost);
+    h.dispatch(Input::Moved(to.0, to.1));
+    assert!(h.app.builder.carry.is_none(), "nothing is carried by no button");
+    // Nor is the chrome's button chosen by a release after it.
+    let r = h.page.press_at("shell:place").expect("where you are, in the bar");
+    let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    let rail = |h: &Hands| h.page.press_at("rail:decks").is_some();
+    h.dispatch(Input::Moved(at.0, at.1));
+    let was = rail(&h);
+    h.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    h.dispatch(Input::Lost);
+    h.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert_eq!(rail(&h), was, "the rail is not opened");
 }
 
 #[test]
@@ -46,7 +81,7 @@ fn the_help_asked_for_over_the_help_is_one_help() {
     key(&mut h, "f1", false);
     assert!(h.app.dialog_open());
     key(&mut h, "k", true);
-    h.dispatch(Input::Typed("keyboard short"));
+    h.typed("keyboard short");
     key(&mut h, "enter", false);
     key(&mut h, "escape", false);
     assert!(!h.app.dialog_open(), "a second help was under the first");
@@ -142,7 +177,8 @@ fn the_note_of_gestures_leaves_the_builder_under_a_finger() {
         for name in ["card:pool:0", "card:main:2", "card:main:30", "field:search"] {
             let at = h.middle(name);
             let over = h.page.pressed(at.0, at.1).map(|(press, _)| press.name.clone());
-            assert_eq!(over, None, "{form:?}: the note is over {name}");
+            // The search is something to press itself.
+            assert_eq!(over.filter(|over| over != name), None, "{form:?}: the note is over {name}");
         }
     }
 }

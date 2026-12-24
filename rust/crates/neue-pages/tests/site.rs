@@ -15,10 +15,11 @@ use neue_core::site::{git_blob, site_head};
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::ydk::deck_exports::base64;
 use neue_pages::builder::Form;
+use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::site::{self, Reach};
-use neue_pages::{guide_page, library};
+use neue_store::guide_art;
 use neue_store::secrets::Secrets;
 
 const TOKEN: &str = "a-made-up-token";
@@ -159,6 +160,7 @@ impl Desk {
         desk.window.click("settings:site:token");
         assert!(desk.window.says("rowan/reeds"), "what was pasted is said as it was understood");
         desk.window.typed(TOKEN);
+        desk.window.holds_a_key("settings:site:token", TOKEN);
         desk.window.click("settings:site:save");
         desk
     }
@@ -335,8 +337,10 @@ fn what_goes_wrong_is_said_and_made_good_by_the_next() {
     // Half of it goes up: the page and an icon, and then no more.
     wrong(&mut desk, Some(("PUT favicon.ico", 409)));
     desk.publish("d1");
-    assert!(desk.holds("The branch moved while the page was written: press it again."), "{:?}", desk.window.said());
-    assert_eq!(desk.state().deck, "", "it is not said to be up");
+    assert!(
+        desk.holds("is up at https://reeds.example, but its icon is not: The branch moved while the page was written")
+    );
+    assert_eq!(desk.state().deck, "d1", "it is up, and can be taken down");
     wrong(&mut desk, None);
     desk.asks("d1");
     assert!(!desk.holds("not written by this app"), "what went up is known for the app's");
@@ -401,8 +405,189 @@ fn a_deck_deleted_takes_its_guide_down() {
     desk.window.click("settings:site:remove");
     library::delete(desk.app(), "d1").expect("deleted");
     desk.rest();
-    assert!(desk.holds("\u{201c}Rowing upstream\u{201d} is still up at https://reeds.example"));
+    assert!(desk.holds("\u{201c}Rowing upstream\u{201d} is still up on your site, though its deck is gone."));
     assert!(desk.github.page().contains("Rowing upstream"));
+    assert_eq!(desk.state().deck, "d1", "nor is it forgotten: it can still be taken down");
+
+    // Nor where GitHub is out of reach, and it is not tried again by itself.
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.github.0.lock().expect("kept").down = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    assert!(desk.holds("is still up on your site, though its deck is gone."));
+    assert_eq!(desk.state().deck, "d1");
+}
+
+/// `aGuideThatNeverWentOutLeavesTheOneThatIsUp`, `aGuideThatMayBeUpIsWrittenDownAsUp` and
+/// `aGuideThatWasRefusedLeavesTheOneBeforeIt`: only one that went out, and was not plainly refused, may be what is up.
+#[test]
+fn the_guide_named_as_up_is_the_one_that_may_be() {
+    for (what, ends, status, named) in [
+        ("no network", None, 0, "d1"),
+        ("not let in as it asks what is there", Some("GET index.html?ref=main"), 401, "d1"),
+        ("refused as it is sent", Some("PUT index.html"), 409, "d1"),
+        ("the server's own trouble as it is sent", Some("PUT index.html"), 502, "d2"),
+    ] {
+        let mut desk = Desk::ready();
+        desk.publish("d1");
+        desk.write("ai/guides/d2.book.json", &guide("Another way", 7, "Words."));
+        desk.asks("d2");
+        {
+            let mut kept = desk.github.0.lock().expect("kept");
+            (kept.down, kept.wrong) = (ends.is_none(), ends.map(|ends| (ends, status)));
+        }
+        desk.window.click("site:publish");
+        desk.rest();
+        assert_eq!(desk.state().deck, named, "{what}: {:?}", desk.window.said());
+        let title = if named == "d1" { "Rowing upstream" } else { "Another way" };
+        assert_eq!(desk.state().title, title, "{what}");
+        // Whichever may be up comes down with its deck.
+        {
+            let mut kept = desk.github.0.lock().expect("kept");
+            (kept.down, kept.wrong) = (false, None);
+        }
+        library::delete(desk.app(), named).expect("deleted");
+        desk.rest();
+        assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty(), "{what}");
+    }
+}
+
+/// One deleted on another device while its guide goes up is said once that is over, and the guide stays; one that came back
+/// keeps its guide.
+#[test]
+fn a_deck_deleted_elsewhere_meanwhile_is_said_after_and_one_that_came_back_keeps_its_guide() {
+    let mut desk = Desk::ready();
+    desk.asks("d1");
+    desk.github.0.lock().expect("kept").held = true;
+    desk.window.click("site:publish");
+    neue_store::decks::delete(desk.app().library.as_ref().expect("a library"), "d1").expect("deleted");
+    site::deleted_elsewhere(desk.app(), "d1");
+    assert!(!desk.holds("deleted on another device"));
+    desk.github.0.lock().expect("kept").held = false;
+    desk.rest();
+    assert!(desk.holds("though its deck was deleted on another device."), "{:?}", desk.window.said());
+    assert!(desk.github.page().contains("Rowing upstream") && desk.state().deck == "d1");
+
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.github.0.lock().expect("kept").down = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    desk.github.0.lock().expect("kept").down = false;
+    desk.window.keep("d1", "Reed Boats", &[0, 0, 1], None);
+    library::delete(desk.app(), "d2").expect("deleted");
+    desk.rest();
+    assert!(desk.github.page().contains("Rowing upstream") && desk.state().deck == "d1");
+}
+
+/// B430: what is up is never forgotten because the file that says so could not be read as the app opened.
+#[test]
+fn what_is_up_is_never_written_over_by_what_could_not_be_read() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    let (file, said) = {
+        let root = desk.app().folder.clone().expect("a folder");
+        (root.file_path("site/site.json").expect("its place"), root.read("site/site.json").expect("kept"))
+    };
+    // Words of no language: there, and not to be read.
+    std::fs::write(&file, [0xff, 0xfe]).expect("spoilt");
+    let mut app = Window::bare(Form::Desk, (1280, 800), 1.0);
+    app.hands.app.folder = desk.app().folder.clone();
+    let mut later = Desk { window: app, github: desk.github.clone() };
+    let secrets = Secrets::new(later.app().folder.clone().expect("a folder"), None);
+    site::reached_by(later.app(), Arc::new(desk.github.clone()), secrets);
+    later.settings();
+    assert!(later.holds("could not be read just now") && !later.holds("Not set up."), "{:?}", later.window.said());
+    later.window.click("settings:site:repo");
+    later.window.typed("rowan/reeds");
+    later.window.click("settings:site:token");
+    assert_eq!(std::fs::read(&file).expect("there"), [0xff, 0xfe], "it is as it was");
+    std::fs::write(&file, said).expect("back");
+    later.window.go(PageId::Decks);
+    later.settings();
+    assert_eq!(later.state().deck, "d1");
+    assert!(later.holds("is up at https://reeds.example"), "{:?}", later.window.said());
+}
+
+/// A deck deleted while the site's file could not be read: its guide comes down once it can be, as Settings opens.
+#[test]
+fn a_guide_whose_deck_went_while_the_file_was_not_read_comes_down_once_it_is() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    let root = desk.app().folder.clone().expect("a folder");
+    let file = root.file_path("site/site.json").expect("its place");
+    let said = std::fs::read(&file).expect("kept");
+    std::fs::write(&file, [0xff, 0xfe]).expect("spoilt");
+    let mut later = Window::bare(Form::Desk, (1280, 800), 1.0);
+    later.keep("d1", "Reed Boats", &[0, 0, 1], None);
+    later.hands.app.folder = Some(root.clone());
+    let mut later = Desk { window: later, github: desk.github.clone() };
+    site::reached_by(later.app(), Arc::new(desk.github.clone()), Secrets::new(root, None));
+    // The dialog looks again too, and says why nothing can be put up.
+    later.asks("d1");
+    assert_eq!(
+        later.window.why_not("site:publish").as_deref().map(|why| why.contains("could not be read just now")),
+        Some(true)
+    );
+    later.window.key("escape");
+    library::delete(later.app(), "d1").expect("deleted");
+    later.rest();
+    assert!(desk.github.page().contains("Rowing upstream"), "what is up is not known yet");
+    std::fs::write(&file, said).expect("back");
+    later.settings();
+    later.rest();
+    assert!(!desk.github.page().contains("Rowing upstream") && later.state().deck.is_empty());
+}
+
+/// A deck deleted and put up again since stays up: the press is the later word. And a guide on its way up is not said to be
+/// the page that was up before it.
+#[test]
+fn a_deck_put_up_again_stays_up_and_a_page_not_answered_for_is_sent_again() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.github.0.lock().expect("kept").down = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    desk.github.0.lock().expect("kept").down = false;
+    desk.window.keep("d1", "Reed Boats", &[0, 0, 1], None);
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "More."));
+    // The server's own trouble: it may be up, so the same page is sent again, and not taken for the one that is there.
+    desk.github.0.lock().expect("kept").wrong = Some(("PUT index.html", 502));
+    desk.publish("d1");
+    assert!(desk.state().deck == "d1" && desk.state().page_hash.is_empty());
+    desk.github.0.lock().expect("kept").wrong = None;
+    let writes = desk.github.writes();
+    desk.publish("d1");
+    assert!(desk.github.writes() > writes && !desk.state().page_hash.is_empty());
+    neue_store::decks::delete(desk.app().library.as_ref().expect("a library"), "d1").expect("deleted");
+    library::delete(desk.app(), "d2").expect("deleted");
+    desk.rest();
+    assert!(desk.github.page().contains("Rowing upstream"), "it was not deleted by the person since");
+}
+
+/// B678: a deletion a sync brings never changes the public page, and the person is told that the guide is still up.
+#[test]
+fn a_deck_deleted_on_another_device_leaves_its_guide_up_and_says_so() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    let writes = desk.github.writes();
+    let gone = |desk: &mut Desk, id: &str| {
+        neue_store::decks::delete(desk.app().library.as_ref().expect("a library"), id).expect("deleted");
+        site::deleted_elsewhere(desk.app(), id);
+        desk.rest();
+    };
+    gone(&mut desk, "d2");
+    assert!(!desk.holds("still up on your site"), "another deck's says nothing");
+    gone(&mut desk, "d1");
+    assert!(desk.holds("is still up on your site, though its deck was deleted on another device."));
+    assert!(desk.github.writes() == writes && desk.github.page().contains("Rowing upstream"));
+    // Settings says so, and the person's own Take down still works.
+    desk.settings();
+    assert!(desk.holds("though its deck is deleted.") && !desk.window.has("settings:site:update"));
+    desk.window.click("settings:site:down");
+    desk.rest();
+    assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty());
 }
 
 #[test]
@@ -535,11 +720,37 @@ fn how_far_the_review_got_is_said_before_it_goes_up() {
 }
 
 #[test]
-fn a_guide_with_a_home_page_of_its_own_is_not_put_up_without_it() {
+fn a_guide_with_a_home_page_of_its_own_goes_up_with_it() {
     let mut desk = Desk::ready();
-    let text = guide("Rowing upstream", 5, "").replacen('{', r#"{"home":{"enabled":true,"artwork":"none"},"#, 1);
-    desk.write("ai/guides/d1.book.json", &text);
+    let home = |home: &str| guide("Rowing upstream", 5, "").replacen('{', &format!(r#"{{"home":{home},"#), 1);
+    let at = "ai/guides/d1.book.json";
+    // Its artwork is not on this device: said, and nothing goes up in its place.
+    let id = "a".repeat(64);
+    desk.write(at, &home(&format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#)));
     desk.publish("d1");
-    assert!(desk.holds(guide_page::OWN_HOME), "{:?}", desk.window.said());
+    assert!(desk.holds("Import this guide\u{2019}s art pack on this device."), "{:?}", desk.window.said());
     assert_eq!(desk.github.writes(), 0);
+    // Here, all of it is inside the one page: the artwork's files, and the pulse of the cover as the preview has it.
+    let root = desk.app().folder.clone().expect("a folder");
+    // It has a tuner of its own, which a preview leads to.
+    let mut pack = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, words) in [("index.html", "<p>A made-up cover</p>"), ("tuner.html", "<p>A tuner</p>")] {
+        pack.start_file(name, zip::write::SimpleFileOptions::default()).expect("a file");
+        std::io::Write::write_all(&mut pack, words.as_bytes()).expect("its words");
+    }
+    let pack = pack.finish().expect("a pack").into_inner();
+    let id = guide_art::install(&root, &pack, "art.zip").expect("taken");
+    assert!(guide_art::has_tuner(&root, &id));
+    desk.write(at, &home(&format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#)));
+    desk.publish("d1");
+    let page = desk.github.page();
+    assert!(page.contains("A made-up cover") && page.contains("Rowing upstream"), "{}", page.len());
+    assert!(page.contains(r#"sandbox="allow-scripts""#) && !page.contains(&id), "its pack's name stays here");
+    let parts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/neue/src/commonMain/composeResources/files/guide/");
+    for part in ["contents.css", "layouts.css", "navigation.js", "reader.css"] {
+        let part = std::fs::read_to_string(format!("{parts}{part}")).expect("a part");
+        assert!(page.contains(&part), "what the preview has, as it is");
+    }
+    assert!(page.contains("@keyframes guide-cover-pulse"));
+    assert!(!page.contains(r#"id="tune-art""#), "a preview's own links do not go up");
 }

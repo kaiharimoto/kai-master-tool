@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.operator.OperatorPlatform
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.tunnel.TunnelHolder
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ class LoungeCenter(private val h: NeueHolders) {
                 val rules = b.rulesInForce
                 // Before the pool has arrived every card would read as unknown: nothing is checked until it has.
                 if (b.index.cards.isEmpty()) null
-                else LoungeLegality(rules.words()) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
+                else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
         )
     }
@@ -106,7 +107,7 @@ class LoungeCenter(private val h: NeueHolders) {
         if (!hasPasscode) { problem = "Set a passcode first: it is what friends type to come in"; return }
         problem = LoungeDoor.open(
             host, prefs,
-            passcodeHash = { SecretStore.get(PASSCODE) },
+            passcodeHash = { OperatorPlatform.secret(PASSCODE) },
             pool = { h.builder.index.cards },
             original = { id -> h.art.fileFor(id) },
             artCache = File(dir, "art"),

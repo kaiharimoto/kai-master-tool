@@ -453,8 +453,30 @@ internal object ParityMapper {
             add(runCase("scouts, dealt the old way", listOf(Setup(scouts, small, true, 4, 6L, 200, 60, deal = 1))))
             add(runCase("scouts, stopped part way", listOf(Setup(scouts, small, true, 6, 1L, 300, 60, stop = 500))))
             add(constantsCase())
+            addAll(ParityStir.made("mapper-run", 8) { i, s ->
+                val deck = strewnDeck(s, "strewn-$i")
+                val deal = strewnDeal(s, deck)
+                listOf(mapCase("strewn $i", deck, someWithheld(s), deal, 60 + s.below(140), if (s.below(4) == 0) 2 + s.below(4) else 60, trace = s.below(3) == 0))
+            })
         },
     )
+
+    /** A deck of the bench's cards made by a stir, a few of them many times over. */
+    private fun strewnDeck(r: SplitMix, id: String): GoldfishDeck {
+        val extra = FxRef.cards.filter { c -> listOf("Link", "Fusion", "Synchro", "XYZ").any { it in c.type } }.map { it.id.value }
+        val main = FxRef.cards.map { it.id.value } - extra.toSet()
+        val few = List(6 + r.below(12)) { main[r.below(main.size)] }
+        return GoldfishDeck(List(20 + r.below(25)) { few[r.below(few.size)] }, List(r.below(12)) { extra[r.below(extra.size)] }, id = id, fingerprint = "print-$id", name = id)
+    }
+
+    private fun strewnDeal(r: SplitMix, deck: GoldfishDeck): MapDeal {
+        val held = deck.main.distinct()
+        val hand = List(1 + r.below(3)) { held[r.below(held.size)] }.distinct()
+        return MapDeal(hand, r.below(3) > 0, r.below(1_000).toLong(), held.filter { it !in hand }.take(r.below(3)))
+    }
+
+    /** Some of the bench's scripts taken away, or none. */
+    private fun someWithheld(r: SplitMix): Set<Int> = if (r.below(3) == 0) emptySet() else FxRef.cards.map { it.id.value }.filter { r.below(3) == 0 }.toSet()
 
     // ---- mapper-library ----------------------------------------------------------------------------------------
 
@@ -1113,6 +1135,13 @@ internal object ParityMapper {
             add(stressRunCase("a run through a ward", scouts, allBut(r.SCOUT, r.CALL, r.WARD), StressSet(listOf(r.WARD)), 80, 3, 300))
             add(stressRunCase("a run through an unwritten card", scouts, allBut(r.SCOUT, r.CALL), StressSet(listOf(r.WARD, r.VEIL)), 80, 3, 300))
             add(stressRunCase("a run stopped", scouts, allBut(r.SCOUT, r.CALL, r.WARD), StressSet(listOf(r.WARD)), 80, 3, 300, stop = 40))
+            addAll(ParityStir.made("mapper-stress", 8) { i, s ->
+                val deck = strewnDeck(s, "strewn-$i")
+                val against = List(1 + s.below(2)) { listOf(r.WARD, r.VEIL, r.FLASH, r.SNARE, r.DENIAL, r.ECHO)[s.below(6)] }.distinct()
+                val trait = listOf(StressSearch.DEFAULT_TRAIT, "bodies", "handInterruptions")[s.below(3)]
+                val table = reread(ParityEffects.strewn(s, "strewn $i").make().first)
+                listOf(testCase("strewn $i", deck, someWithheld(s), strewnDeal(s, deck), against, 100 + s.below(200), if (s.below(4) == 0) 1 else null, trait = trait), positionCase("a table strewn $i", table, someWithheld(s), 100 + s.below(200), trait))
+            })
         },
     )
 
@@ -1613,6 +1642,14 @@ internal object ParityMapper {
             add(solveCase("an open field, leave them at 5000", open, DuelBrief.SELF, BoardGoal.TheirLp(5000), 300))
             add(solveCase("an open field, all of it", open, DuelBrief.FULL, BoardGoal.All(listOf(BoardGoal.TheirLp(5000), BoardGoal.Control(r.KNIGHT), BoardGoal.YourLp(1000))), 300))
             add(puzzleConstantsCase())
+            addAll(ParityStir.made("mapper-puzzle", 8) { i, s ->
+                val g = reread(ParityEffects.strewn(s, "strewn $i").make().first)
+                val asked = listOf(BoardGoal.TheirLp(0), BoardGoal.TheirLp(5000), BoardGoal.TheirFieldClear, BoardGoal.Bodies(2 + s.below(3)), BoardGoal.All(listOf(BoardGoal.Bodies(1), BoardGoal.YourLp(8000))))
+                val goal = asked[s.below(asked.size)]
+                val knows = if (s.below(2) == 0) DuelBrief.SELF else DuelBrief.FULL
+                listOf(goalsCase("goals on a table strewn $i", g), refusalCase("a puzzle of a table strewn $i", g)) +
+                    (if (MapPuzzles.refusal(g) == null) listOf(solveCase("a table strewn $i solved", g, knows, goal, 100 + s.below(200))) else emptyList())
+            })
         },
     )
 

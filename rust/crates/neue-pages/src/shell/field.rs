@@ -22,6 +22,8 @@ pub struct Field {
     run: Option<usize>,
     /// It holds what is never handed out again: a password, drawn as dots.
     hidden: bool,
+    /// Such a one is drawn as its words are for now, at the person's own press (`SecretField`'s Show).
+    bare: bool,
 }
 
 /// What a field said, and its caret then.
@@ -46,6 +48,40 @@ impl Field {
     pub fn hidden(mut self) -> Self {
         self.hidden = true;
         self
+    }
+
+    /// Whether its words are a password or a key: nothing of them is told, logged or learned from.
+    pub fn hides(&self) -> bool {
+        self.hidden
+    }
+
+    /// Whether a password is drawn as it is, and not as dots: nothing more of it is copied out either way.
+    pub fn show(&mut self, bare: bool) {
+        self.bare = bare;
+    }
+
+    /// The byte of its words that is drawn at the byte `at`: a password has a dot for each letter as Compose counts them.
+    fn drawn_at(&self, at: usize) -> usize {
+        const DOT: usize = '\u{2022}'.len_utf8();
+        if !self.hidden || self.bare {
+            return at;
+        }
+        let (dots, mut units) = (at / DOT, 0);
+        let past = |(_, c): &(usize, char)| {
+            units += c.len_utf16();
+            units > dots
+        };
+        self.text.char_indices().find(past).map_or(self.text.len(), |(at, _)| at)
+    }
+
+    /// The caret put where the words are drawn at the byte `at`, which a press found; as [`Self::put`].
+    pub fn put_drawn(&mut self, at: usize, keeps: bool) {
+        self.put(self.drawn_at(at), keeps);
+    }
+
+    /// The word drawn at the byte `at` chosen; all of a password, whose words nobody is told of.
+    pub fn mark_drawn(&mut self, at: usize) {
+        if self.hidden && !self.bare { self.mark() } else { self.mark_word(at) }
     }
 
     /// The same, its caret at the byte `caret` of it.
@@ -131,9 +167,17 @@ impl Field {
         }
     }
 
+    /// The steps `was` could go back and forth by, which this has too when it says the same: the same field, given the keys
+    /// again.
+    pub(super) fn goes_on_from(&mut self, was: Field) {
+        if self.text == was.text {
+            (self.before, self.undone) = (was.before, was.undone);
+        }
+    }
+
     /// It made to say `text`, as an input method has it.
     pub fn say(&mut self, text: String) {
-        *self = Field { hidden: self.hidden, ..Field::new(text) };
+        *self = Field { hidden: self.hidden, bare: self.bare, ..Field::new(text) };
     }
 
     /// It made to say `text`, the caret after it, with no step taken: what a page keeps of what is typed.
@@ -302,6 +346,20 @@ mod tests {
         field.mark();
         assert_eq!((field.text(), field.marked()), ("parade", None));
         assert!(field.typed("x") && field.text() == "x");
+    }
+
+    #[test]
+    fn the_keys_of_several_lines_keep_to_their_column_and_their_line() {
+        let mut field = Field::new("abcd\n\u{fc}\nwxyz");
+        let mut go = |key: &str| {
+            assert!(field.line_key(key, false) || field.moved(key, false, false));
+            field.caret().at
+        };
+        // Four letters in, the short line's end, and its one letter in from there on.
+        assert_eq!([go("up"), go("up"), go("up"), go("up")], [7, 1, 0, 0]);
+        assert_eq!([go("end"), go("down"), go("down"), go("down")], [4, 7, 9, 12]);
+        assert_eq!([go("home"), go("up"), go("home"), go("end")], [8, 5, 5, 7]);
+        assert!(!field.line_key("left", false));
     }
 
     #[test]

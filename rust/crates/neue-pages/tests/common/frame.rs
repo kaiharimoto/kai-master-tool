@@ -75,12 +75,12 @@ pub const SHOTS: &[Shot] = &[
     desk("menu"),
     desk("dialog"),
     desk("dialog-dark"),
-    Shot { name: "narrow", size: (860, 720), density: 1.0, touch: false, judged: &[[0, 0, 860, 48]], behind: None },
-    finger("phone", (1080, 2400), 2.625, &[[0, 0, 1080, 126], [0, 2253, 1080, 2400]]),
+    Shot { name: "narrow", size: (860, 720), density: 1.0, touch: false, judged: &[[0, 0, 860, 720]], behind: None },
+    finger("phone", (1080, 2400), 2.625, &[[0, 0, 1080, 2400]]),
     Shot { behind: Some("phone"), ..finger("phone-menu", (1080, 2400), 2.625, &[[198, 0, 1080, 2400]]) },
-    finger("phone-lying", (2400, 1080), 2.625, &[[0, 0, 2400, 126], [0, 126, 147, 1080]]),
-    finger("phone-360", (720, 1560), 2.0, &[[0, 0, 720, 96], [0, 1448, 720, 1560]]),
-    finger("tablet", (2560, 1600), 2.0, &[[0, 0, 2560, 96], [0, 96, 112, 1600]]),
+    finger("phone-lying", (2400, 1080), 2.625, &[[0, 0, 2400, 1080]]),
+    finger("phone-360", (720, 1560), 2.0, &[[0, 0, 720, 1560]]),
+    finger("tablet", (2560, 1600), 2.0, &[[0, 0, 2560, 1600]]),
     Shot { behind: Some("tablet"), ..finger("tablet-help", (2560, 1600), 2.0, &[[336, 145, 2224, 1456]]) },
 ];
 
@@ -127,7 +127,7 @@ impl Shot {
 
     /// The window in the shot's state.
     pub fn framed(&self) -> Framed {
-        let mut app = super::scene();
+        let mut app = super::studio_scene();
         let (width, height) = self.size;
         app.builder.form = Form::of(width as f32 / self.density, height as f32 / self.density, self.touch);
         let mut framed = Framed { app, shell: Shell::new(), size: self.size, density: self.density };
@@ -188,8 +188,9 @@ impl Framed {
         self.shell.lay_out(&self.kit(), &self.app, self.size.0, self.size.1)
     }
 
+    /// Now: a clock never goes back.
     pub fn dispatch(&mut self, input: Input<'_>) {
-        self.dispatch_at(input, 1_000);
+        self.dispatch_at(input, self.app.time.max(1_000));
     }
 
     /// The same at `time`, in milliseconds.

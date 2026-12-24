@@ -120,6 +120,9 @@ pub struct AgentPlayer {
     pub on_text: Option<Hears>,
     /// Asked after each event: whether the cue ends there, and why.
     pub cut: Box<dyn FnMut() -> Option<Cut>>,
+    /// `delay`: the wait before a model that stumbled is asked again, in milliseconds. It is the caller's, who knows what cuts
+    /// a cue short; none waits at all, and a provider that asked for room would be asked again at once.
+    pub waits: Rc<dyn Fn(i64)>,
     page: usize,
     spent: Usage,
 }
@@ -137,6 +140,7 @@ impl AgentPlayer {
             trace: Box::new(|_| {}),
             on_text: None,
             cut: Box::new(|| None),
+            waits: Rc::new(|_| {}),
             page: 0,
             spent: Usage::default(),
         }
@@ -199,10 +203,11 @@ impl MatchPlayer for AgentPlayer {
         let mut request = TurnRequest::new(&self.ask.system, self.sent().to_vec(), self.ask.specs.clone());
         request.model.clone_from(&self.ask.model);
         request.effort.clone_from(&self.ask.effort);
-        let now = self.now.clone();
+        let (now, waits) = (self.now.clone(), self.waits.clone());
         let mut run = AgentLoop {
             max_steps: self.ask.steps,
             now: Box::new(move || now()),
+            sleep: Box::new(move |ms| waits(ms)),
             budget: self.ask.budget,
             ..AgentLoop::default()
         };

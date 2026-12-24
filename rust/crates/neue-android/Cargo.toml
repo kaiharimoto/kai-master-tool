@@ -13,6 +13,10 @@ repository.workspace = true
 # examples reach what in it holds no platform.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The app itself, and not the preview (neue-core's edition).
+switched = ["neue-core/switched", "neue-profile/switched"]
+
 [dependencies]
 neue-ai = { workspace = true }
 neue-core = { workspace = true }
@@ -20,7 +24,12 @@ neue-host = { workspace = true }
 neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-profile = { workspace = true }
+# Speaking and sounding, by their seam: the phone's recogniser and voice are Java's (`src/voice.rs`).
+neue-runs = { workspace = true }
+neue-sound = { workspace = true }
 neue-store = { workspace = true }
+# A take's camera, microphone and encoder, by their seam: the phone's are Java's (`Takes.java`).
+neue-takes = { workspace = true }
 skia-safe = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -37,10 +46,16 @@ raw-window-handle = "0.6"
 # The Java layer's doors (docs/rust/R5.md, R5.2): what Java hands Rust (a crash, a document, the codes read) and what Rust
 # asks of Java (a picker, the camera, the share sheet), through the JNI crate GameActivity's glue already uses.
 jni = "0.22"
+# TalkBack, and whatever else reads the screen through Android's accessibility (docs/rust/R0.md): its small Java half is the
+# crate's own, embedded, so the APK's sources and the crate are never at two versions. MIT or Apache 2.0.
+accesskit = "0.25.2"
+accesskit_android = { version = "0.10.0", features = ["embedded-dex"] }
 # The clock a round's timer runs by, which counts sleep (`CLOCK_BOOTTIME`): Android's C library, already in the graph.
 libc = "0.2"
 # The preview's one way out, on Android too: the card pool and its pictures, and the platform verifier made ready.
 neue-net = { workspace = true }
+# The phone's speaker.
+neue-devices = { workspace = true }
 
 [dev-dependencies]
 neue-net = { workspace = true }

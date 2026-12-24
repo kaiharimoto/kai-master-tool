@@ -33,12 +33,17 @@ import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.world.WorldPaths
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.run
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.withTimeoutOrNull
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
@@ -56,13 +61,21 @@ class Operated(val text: String, val error: Boolean = false)
  * the functions kai's own keys and buttons call. Every one runs on the main thread, under [OperatorActing], so what the app
  * records says Claude's hand (law 7); every one refuses what law 5 refuses — code with the disk in reach, a run on Codex.
  */
-class OperatorOperate(private val h: NeueHolders) {
+class OperatorOperate(
+    private val h: NeueHolders,
+    /** How long an operate call waits for the window's thread to take it up, and then to end it (REDTEAM R4). */
+    private val beginsMs: Long = MAIN_MS,
+    private val endsMs: Long = ENDS_MS,
+) {
     private val unattended = OperatorUnattended(h)
 
     /** The harness lab's door (`desk_lab`): its own file, so the lab is named nowhere else here (`LabLawTest`). */
     private val lab = OperatorLab(h) { onMain(it) }
 
-    /** Long answers kept ten minutes for their next pages (REDTEAM R12), by call id: when, and the whole answer. */
+    /** What the window is asked to do goes on when nobody waits for it any more. */
+    private val window = Background.scope("Claude's calls at the window", Dispatchers.Main)
+
+    /** Long answers kept ten minutes for their next pages (REDTEAM R12), by call id: when, and the whole answer, its keys out. */
     private val pages = LinkedHashMap<String, Pair<Long, String>>()
 
     /** The operator's evidence scopes (REDTEAM S1): kept for the app's lifetime, on the main thread. */
@@ -73,40 +86,58 @@ class OperatorOperate(private val h: NeueHolders) {
      * With no request id it runs as it always has.
      */
     suspend fun run(name: String, input: JsonObject, who: String): Operated {
-        val rid = ToolArgs.string(input, OperatorTools.REQUEST_ID)?.trim()?.take(OperatorRequests.ID_MAX)?.takeIf { it.isNotEmpty() }
+        // Kept on the disk, so with no key in it, and that before it is cut.
+        val rid = ToolArgs.string(input, OperatorTools.REQUEST_ID)?.trim()?.takeIf { it.isNotEmpty() }?.let(::withheld)?.take(OperatorRequests.ID_MAX)
             ?: return once(name, input, who)
         synchronized(requests) { requests.before(rid, name) }?.let { return Operated(it.text, it.error) }
         val out = try {
             once(name, input, who)
         } catch (t: Throwable) {
-            synchronized(requests) { requests.after(rid, name, "It failed: ${t.message ?: t::class.simpleName}", true) }
+            synchronized(requests) { requests.after(rid, name, withheld("It failed: ${t.message ?: t::class.simpleName}"), true) }
             throw t
         }
-        val line = synchronized(requests) { requests.after(rid, name, out.text, out.error) }
+        val line = synchronized(requests) { requests.after(rid, name, withheld(out.text), out.error) }
         runCatching { requestsFile.parentFile.mkdirs(); requestsFile.appendText(line + "\n") }
         return out
     }
+
+    /** [text] less every key the app holds: what is kept here, in memory or on the disk, is kept so. */
+    private fun withheld(text: String): String = OperatorKeys.withheld(text, h.operator.secrets())
 
     private val requestsFile get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorRequests.FILE)
 
     private val requests: OperatorRequests by lazy {
         OperatorRequests { System.currentTimeMillis() }.also { r ->
             runCatching {
-                val lines = requestsFile.takeIf { it.isFile }?.readLines().orEmpty()
+                val was = requestsFile.takeIf { it.isFile }?.readLines().orEmpty()
+                // An older build kept them as they came.
+                val lines = was.map(::withheld)
                 r.restore(lines.asSequence())
                 // Kept small: the day's answers only, written back once at start.
-                if (lines.size > OperatorRequests.MAX) requestsFile.writeText(lines.takeLast(OperatorRequests.MAX).joinToString("\n", postfix = "\n"))
+                if (lines.size > OperatorRequests.MAX || lines != was) requestsFile.writeText(lines.takeLast(OperatorRequests.MAX).joinToString("\n", postfix = "\n"))
             }
         }
     }
 
     /**
      * [block] on the main thread, or an answer that it did not come (REDTEAM R4): a hung frame thread never holds the
-     * operator's threads for ever, and the reads that would show the hang stay open.
+     * operator's threads for ever, and the reads that would show the hang stay open. What was not begun in time never is; what
+     * was begun goes on, and is not said to be undone.
      */
-    private suspend fun onMain(block: suspend () -> Operated): Operated =
-        withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { block() } }
-            ?: Operated("The app's window did not answer in ${MAIN_MS / 1000} s (its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer.", true)
+    internal suspend fun onMain(block: suspend () -> Operated): Operated {
+        val taken = AtomicBoolean(false)
+        val told = CompletableDeferred<Operated>()
+        window.launch {
+            if (taken.compareAndSet(false, true)) runCatching { block() }.fold(told::complete, told::completeExceptionally)
+        }
+        try {
+            return withTimeoutOrNull(beginsMs) { told.await() }
+                ?: if (taken.compareAndSet(false, true)) Operated(UNBEGUN, true)
+                else withTimeoutOrNull(endsMs) { told.await() } ?: Operated(UNENDED, true)
+        } finally {
+            taken.set(true)
+        }
+    }
 
     private suspend fun once(name: String, input: JsonObject, who: String): Operated = locked(name, input) ?: when (name) {
         OperatorTools.ACTION -> action(input)
@@ -206,12 +237,11 @@ class OperatorOperate(private val h: NeueHolders) {
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
         // The 30-day law (G2; the review's A1): the builder's undo or redo read step by step against kai's decided proposals.
         if (action == DeskAction.UNDO || action == DeskAction.REDO) {
-            val refused = withTimeoutOrNull(MAIN_MS) {
-                withContext(Dispatchers.Main) {
-                    if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)
-                }
+            val law = onMain {
+                val refused = if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)
+                Operated(refused.orEmpty(), refused != null)
             }
-            refused?.let { return Operated(it, true) }
+            if (law.error) return law
         }
         return onMain {
             val python = action == DeskAction.WORLD_RUN && target.worldStarted && target.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
@@ -244,7 +274,12 @@ class OperatorOperate(private val h: NeueHolders) {
         val use = Part.ToolUse(id, tool, args)
         val r: Part.ToolResult = withContext(Dispatchers.Main) {
             val turns = evidence.turns(scope)
-            withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }.also { evidence.kept(scope, use, it) }
+            val came = withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }
+            // Once, before anything of it is kept, cut into pages or written: a key over a page's edge would be told in two
+            // halves, and what proves a number is copied into the deck's own files.
+            val (asked, said) = withContext(Dispatchers.IO) { args(withheld(args.toString())) to came.copy(content = withheld(came.content)) }
+            evidence.kept(scope, use.copy(input = asked), said)
+            said
         }
         if (r.content.length <= OperatorPaging.SIZE) return Operated(r.content, r.isError)
         val now = System.currentTimeMillis()
@@ -256,14 +291,18 @@ class OperatorOperate(private val h: NeueHolders) {
         return Operated(OperatorPaging.page(r.content, 0, more = "page_of=$id and offset"), r.isError)
     }
 
+    private fun args(text: String): JsonObject = runCatching { OperatorPatch.json.parseToJsonElement(text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+
     private suspend fun setPrefs(input: JsonObject): Operated {
         val patch = (input["patch"] as? JsonObject) ?: return Operated("patch must be an object: a JSON merge-patch.", true)
         // The 30-day law (G2): a value Claude set that someone has changed since is kai's to set again; read off the store of
         // Claude's changes kept at apply time (the review's A3), the log for older ones.
         val mine = h.operator.settingDecisions()
+        // Turning this server off is never held, by a record that does not read either.
+        if (OperatorLock.prefsChange(patch)) mine.unread?.let { return Operated(DecisionLaw.unread(it, "setting this").said, true) }
         return onMain {
             val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), h.neue.prefs).jsonObject
-            DecisionLaw.settings(patch, current, mine, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }
+            DecisionLaw.settings(patch, current, mine.all, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }
             val r = OperatorPatch.apply(current, patch)
             r.refusal?.let { return@onMain Operated(it, true) }
             // Decoded whole before anything is applied: a value of the wrong kind fails here, and nothing is written.
@@ -298,6 +337,8 @@ class OperatorOperate(private val h: NeueHolders) {
     private suspend fun crew(input: JsonObject): Operated {
         val op = ToolArgs.string(input, "op") ?: return Operated("op is required.", true)
         val ai = h.ai
+        // What begins a run waits for kai to turn Ai on, as aiSay and aiTool do; a stop, an answer and a review never do.
+        if (op in RUNS && !h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
         return when (op) {
             "start" -> {
                 val brief = ToolArgs.string(input, "brief") ?: return Operated("start needs a brief.", true)
@@ -346,7 +387,7 @@ class OperatorOperate(private val h: NeueHolders) {
             }
             "open" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("open needs a conversation.", true)
-                OperatorReach.shellRefusal(providersInPlay(), "Taking a crew up again")?.let { return Operated(it, true) }
+                OperatorReach.shellRefusal(providersInPlay() + withContext(Dispatchers.IO) { ai.crews.providersBegunOn(c) }, "Taking a crew up again")?.let { return Operated(it, true) }
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
                     if (ai.crews.has(c)) return@onMain Operated("Crew $c is already open in the app.")
@@ -358,7 +399,7 @@ class OperatorOperate(private val h: NeueHolders) {
             "resume" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("resume needs a conversation.", true)
                 val t = ToolArgs.string(input, "task") ?: return Operated("resume needs a task.", true)
-                OperatorReach.shellRefusal(providersInPlay(), "Resuming a task")?.let { return Operated(it, true) }
+                OperatorReach.shellRefusal(providersInPlay() + withContext(Dispatchers.IO) { ai.crews.providersBegunOn(c, t) }, "Resuming a task")?.let { return Operated(it, true) }
                 val why = ai.crews.resume(c, t)
                 if (why != null) Operated(why, true) else Operated("Resumed $t in $c.")
             }
@@ -378,11 +419,18 @@ class OperatorOperate(private val h: NeueHolders) {
                 when {
                     campaign != null -> {
                         var why = ToolArgs.string(input, "why").orEmpty()
+                        // The journal first: one that is there and does not read holds a draft, and never lets it through unjudged.
+                        val at = SwarmPaths.journal(campaign)
+                        val all = try {
+                            withContext(Dispatchers.IO) { h.swarm.journalToJudge(campaign) }
+                        } catch (e: UnreadableFile) {
+                            return Operated(DecisionLaw.unread("ai/$at", "deciding this draft").said, true)
+                        }
+                        val e = all.firstOrNull { it.n == n } ?: return Operated("No entry $n.", true)
+                        val d = withContext(Dispatchers.IO) { runCatching { h.swarm.draft(campaign, e.draft) }.getOrNull() }
                         // K6 (kai, 2026-12-07): a draft that read from outside the app is Claude's to keep only when the app
                         // has verified it, and Claude has read it; else it is kai's own Keep. Its proofs go in the journal.
                         if (op == "keep") {
-                            val e = withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign).firstOrNull { it.n == n } }.getOrNull() }
-                            val d = e?.let { withContext(Dispatchers.IO) { runCatching { h.swarm.draft(campaign, it.draft) }.getOrNull() } }
                             if (d != null && d.outsideSourced) {
                                 val verdict = OperatorKeep.draft(d, printsOf(d.deck))
                                 if (!verdict.ok) return Operated(verdict.said, true)
@@ -392,10 +440,9 @@ class OperatorOperate(private val h: NeueHolders) {
                         }
                         val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
                         // The 30-day law (G2): a decision of kai's on this draft is kai's to reverse, read off the journal.
-                        withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign) }.getOrNull() }?.let { all ->
-                            val draft = all.firstOrNull { it.n == n }?.draft ?: return@let null
-                            DecisionLaw.swarm(draft, to.word, DecisionLog.swarm(all, "ai/${SwarmPaths.journal(campaign)}"), System.currentTimeMillis())
-                        }?.let { return Operated(it.said, true) }
+                        DecisionLaw.swarm(e.draft, to.word, DecisionLog.swarm(all, "ai/$at"), System.currentTimeMillis())?.let { return Operated(it.said, true) }
+                        // Where it read from is not known: never kept as one that read nothing from outside.
+                        if (op == "keep" && d == null) return Operated("Not kept: the draft of entry $n is gone, or could not be read just now.", true)
                         // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
                         Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))
                     }
@@ -406,11 +453,16 @@ class OperatorOperate(private val h: NeueHolders) {
                         // verified". What the desk does not know of its conversation stays verified-only.
                         var why = "Claude, for you at the desk"
                         if (op == "keep") {
-                            val write = withContext(Dispatchers.IO) { ai.crews.reviews.of(conversation).firstOrNull { it.n == n } }
+                            // One that is not found is refused here: it was not judged, whatever the record says a moment later.
+                            val write = try {
+                                withContext(Dispatchers.IO) { ai.crews.reviews.toJudge(conversation, n) }
+                            } catch (e: UnreadableFile) {
+                                return Operated("Not kept: ${e.message}", true)
+                            } ?: return Operated("This crew has no write $n.", true)
                             // What this desk does not know of the write's conversation is Claude's to weigh (the review of G2,
                             // C (b)): begun before this build or arrived from another device, the write is verified first.
                             val unknown = withContext(Dispatchers.IO) { ai.crews.reviews.unknownOf(conversation) }
-                            if (write != null && (write.tainted || unknown.isNotEmpty())) {
+                            if (write.tainted || unknown.isNotEmpty()) {
                                 val deck = write.resource.substringAfter(':')
                                 val ledger = withContext(Dispatchers.IO) { Ledger.read(ai.files.read(Ledger.path(deck))) }
                                 val verdict = OperatorKeep.crewWrite(write, ledger, printsOf(deck), unknown)
@@ -432,7 +484,7 @@ class OperatorOperate(private val h: NeueHolders) {
     private fun crewDecide(op: String, conversation: String, n: Int, why: String): Operated {
         val reviews = h.ai.crews.reviews
         return if (op == "keep") {
-            reviews.keep(conversation, n, why)
+            reviews.keep(conversation, n, why)?.let { return Operated(it, true) }
             Operated("Kept write $n of $conversation" + if ("read, not verified" in why) ": read, not verified — no check stands behind it." else ".")
         } else {
             reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
@@ -459,6 +511,8 @@ class OperatorOperate(private val h: NeueHolders) {
         val asked = ToolArgs.string(input, "conversation")?.trim()?.takeIf { it.isNotEmpty() }
         if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
         OperatorReach.shellRefusal(providersInPlay(), "Talking with Ai")?.let { return Operated(it, true) }
+        // Its hold is written before Ai answers: with nowhere to write it, no turn is taken.
+        withContext(Dispatchers.IO) { h.operator.inbox.unread() }?.let { return Operated("Not said: $it", true) }
         return onMain {
             val ai = h.ai
             if (ai.running) return@onMain Operated(OperatorCodes.say(OperatorCodes.BUSY, "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak."), true)
@@ -500,10 +554,14 @@ class OperatorOperate(private val h: NeueHolders) {
         /** Who asked, where the app keeps an asker (law 7). */
         const val ASKER = "operator:claude"
         const val NOTE_CAP = 600
+        /** The crews' calls that begin a run of Ai's. */
+        private val RUNS = setOf("start", "open", "resume")
         /** The most Claude says to Ai in one turn (S6). */
         const val SAY_CAP = 4_000
-        /** How long an operate call waits for the window's frame thread (REDTEAM R4). */
         const val MAIN_MS = 20_000L
+        const val ENDS_MS = 60_000L
+        private const val UNBEGUN = "The app's window did not answer in ${MAIN_MS / 1000} s (its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer."
+        private const val UNENDED = "The app's window began this and had not ended it more than a minute later: whether it was done is not known. desk_status and desk_log still answer."
         const val PAGES_MAX = 20
         const val PAGES_KEPT_MS = 10 * 60_000L
     }

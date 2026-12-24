@@ -159,7 +159,10 @@ object GoldfishCodec {
 
     /** A deck's file as stored; unreadable reads as empty (the person's targets are re-made, never guessed). */
     fun decode(text: String?): GoldfishDoc =
-        text?.let { runCatching { json.decodeFromString(GoldfishDoc.serializer(), it) }.getOrNull() } ?: GoldfishDoc()
+        text?.let(::read) ?: GoldfishDoc()
+
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): GoldfishDoc? = runCatching { json.decodeFromString(GoldfishDoc.serializer(), text) }.getOrNull()
 
     fun encodeTarget(t: EndBoard): String = json.encodeToString(EndBoard.serializer(), t)
 

@@ -17,6 +17,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::art_library;
 use crate::desk::Input;
 use crate::legality;
 use crate::menus::Ask;
@@ -39,13 +40,13 @@ const IMPORT: &str = "start:import";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
+const ART_ALL: &str = "start:art:all";
+const ART_NONE: &str = "start:art:none";
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
-/// Where a card's foil is as Kotlin's app has it, and why one of them cannot be chosen here.
+/// A card's foils (`Foils.all`), as each is kept and as it is called.
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
-const CLASSIC: usize = 1;
-const NOT_HERE: &str = "Not in this version yet";
 /// Said in the place of the choice of a step whose part is not here.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 
@@ -54,6 +55,7 @@ fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
         StartStep::Sync => Some("0.4.0"),
+        StartStep::Art => Some("0.5.0"),
         _ => None,
     }
 }
@@ -73,7 +75,7 @@ fn state(app: &App) -> StartState {
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
-        art_settled: !settings.hd_art,
+        art_settled: !settings.hd_art || art_library::told(app).is_some_and(|art| art.count.complete()),
         voice_ready: hand_held,
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
@@ -240,10 +242,10 @@ impl Sheet<'_> {
     }
 
     /// One of several words under what they are for (`Labelled` over `Choice.row`), each called `prefix` and its place.
-    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
-            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(NOT_HERE));
+            let press = Press::new(format!("{prefix}{at}"));
             self.kit.chosen_word(word, on, on).pressing(press)
         };
         let row = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
@@ -360,6 +362,14 @@ impl Sheet<'_> {
             }
             // As wide as the step's own column.
             StartStep::Sync => self.setup.sync.draw(self.kit, self.app, self.px(600.0)),
+            StartStep::Art => {
+                let mut said = self.told(step);
+                said.push(self.actions(vec![
+                    self.action(ART_ALL, "Download them", false),
+                    self.action(ART_NONE, "Not on this device", false),
+                ]));
+                self.column(16.0, said)
+            }
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -377,8 +387,8 @@ impl Sheet<'_> {
             16.0,
             vec![
                 self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme), None),
-                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
+                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme)),
+                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],
         )
@@ -400,7 +410,7 @@ impl Sheet<'_> {
             self.ink(
                 "The deck is checked against it as you build: which cards are out, and how many of each you may play.",
             ),
-            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen, None),
+            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen),
             self.quiet(words),
         ];
         if play == PlayChoice::Genesys {
@@ -525,6 +535,14 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                ART_ALL => {
+                    art_library::download_all(app);
+                    return self.next(app);
+                }
+                ART_NONE => {
+                    app.update_settings(|s| s.hd_art = false);
+                    return self.next(app);
+                }
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
                 _ => {}
             }

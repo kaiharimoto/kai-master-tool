@@ -7,16 +7,18 @@ use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckSection;
 use neue_core::prep::dates::parse_day;
-use neue_core::stored::generated::PrepDoc;
+use neue_core::stored::generated::{NeueTheme, PrepDoc};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{BuilderState, Selection, section_word};
 use crate::desk::Input;
+use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Field, Stands};
@@ -30,6 +32,8 @@ const GENESYS: &str = "rules:genesys";
 /// The points cap's field, and the day's.
 pub(crate) const CAP: &str = "rules:cap";
 const DAY: &str = "rules:day";
+/// Android's calendar asked for.
+const PICK: &str = "rules:pick";
 /// The day it is read on: `rules:on:today`, `rules:on:day`, `rules:on:event`.
 const ON: &str = "rules:on:";
 
@@ -133,7 +137,7 @@ impl Legality {
         let px = |dp: f32| kit.px(dp);
         let one = |words: &str, name: &str, on: bool| kit.chosen_word(words, on, on).pressing(Press::new(name));
         let against = vec![one("Forbidden & Limited", LIST, !genesys), one("Genesys", GENESYS, genesys)];
-        let mut parts = vec![kit.label("Check against", false), Node::row(0, Bias::CENTER, against)];
+        let mut parts = vec![kit.section("Check against"), Node::row(0, Bias::CENTER, against)];
         if genesys {
             parts.push(cap_head(kit).outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
             let (said, caret) = parts::written(self.writing.as_ref(), CAP, &self.cap);
@@ -152,7 +156,7 @@ impl Legality {
     fn day_picker(&self, kit: &Kit, app: &App, parts: &mut Vec<Node>) {
         let mode = self.mode(app);
         let over = Modifier::Padding(0, kit.px(8.0), 0, 0);
-        parts.push(kit.label("Lists and cards as of", false).outside(vec![over]));
+        parts.push(kit.section("Lists and cards as of").outside(vec![over]));
         let mut modes = vec![(Mode::Today, "today", "Today".to_string()), (Mode::Day, "day", "A day".to_string())];
         if let Some(day) = &self.event {
             modes.push((Mode::Event, "event", format!("Event \u{b7} {}", legality::readable(day))));
@@ -162,7 +166,9 @@ impl Legality {
             kit.chosen_word(&words, on, on).pressing(Press::new(format!("{ON}{name}")))
         });
         parts.push(Node::row(0, Bias::CENTER, modes.collect()));
-        if mode == Mode::Day {
+        if mode == Mode::Day && app.android {
+            parts.push(picked_day(kit, &app.settings().legal_as_of));
+        } else if mode == Mode::Day {
             let (said, caret) = parts::written(self.writing.as_ref(), DAY, &self.day);
             parts.push(field(kit, DAY, (said, caret), "yyyy-mm-dd", 160.0));
             let read = parse_day(&self.day);
@@ -184,6 +190,31 @@ impl Legality {
             "The current Forbidden & Limited List, and the cards released so far.".to_string()
         };
         parts.push(kit.words(&words, false, true));
+    }
+}
+
+/// The day in words, and Android's own calendar to change it: never a field of dashes on a phone's keyboard.
+fn picked_day(kit: &Kit, kept: &str) -> Node {
+    let read = parse_day(kept);
+    let words = read.as_deref().map_or_else(|| "No day chosen yet.".to_string(), legality::readable);
+    let change = kit.action(if read.is_some() { "Change" } else { "Choose a day" }, ActionStyle::default());
+    let row = vec![kit.words(&words, false, read.is_none()), change.pressing(Press::new(PICK))];
+    Node::row(kit.px(12.0), Bias::CENTER, row)
+}
+
+/// `pickDay()`: Android's calendar asked for, on the day the rules are read on; a desk has a field.
+fn pick_day(app: &mut App) {
+    if app.android {
+        let settings = app.settings();
+        let (opens_on, ink) = (settings.legal_as_of.clone(), settings.theme == NeueTheme::Ink);
+        app.asked.push(Ask::PickDay { opens_on, ink });
+    }
+}
+
+/// The day chosen in Android's calendar, `yyyy-MM-dd`: what the deck is checked against from now on. Anything else is none.
+pub fn day_picked(app: &mut App, day: &str) {
+    if let Some(day) = parse_day(day) {
+        app.update_settings(|s| s.legal_as_of = day);
     }
 }
 
@@ -268,6 +299,11 @@ impl Dialog for Legality {
                 self.writing = Some(Writing::new(DAY, &self.day, false));
                 return After::Stays;
             }
+            PICK => {
+                self.picking = true;
+                pick_day(app);
+                return After::Stays;
+            }
             _ => {}
         }
         if let Some(on) = name.strip_prefix(ON) {
@@ -280,6 +316,7 @@ impl Dialog for Legality {
                 "day" if was != Mode::Day => {
                     self.picking = true;
                     self.day.clone_from(&app.settings().legal_as_of);
+                    pick_day(app);
                 }
                 "event" if was != Mode::Event => {
                     self.picking = false;
@@ -367,6 +404,7 @@ fn empty(kit: &Kit, title: &str, line: &str) -> Node {
     let grid = tokens().grid;
     let title = kit
         .nu_text(title, Role::Title, kit.colors.ink, Some(3), TextAlign::Left)
+        .is(Is::a(What::Heading))
         .outside(vec![Modifier::WidthIn(0, kit.px(672.0))]);
     let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, kit.px(448.0))]);
     let (across, down) = (kit.px(grid.margin as f32), kit.px((grid.line * 2) as f32));

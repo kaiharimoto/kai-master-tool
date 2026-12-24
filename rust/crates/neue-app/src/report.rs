@@ -2,8 +2,9 @@
 //! started: nothing of the app is read or drawn until Continue is pressed. What it draws is
 //! [`neue_host::crash_screen`]'s, which knows neither the kit nor the theme.
 
+use neue_core::edition::NAME as TITLE;
 use neue_host::crash_report;
-use neue_host::crash_screen::{CrashScreen, SIZE, TITLE, Verb};
+use neue_host::crash_screen::{CrashScreen, SIZE, Verb};
 use neue_host::system::System;
 use neue_pages::updates;
 use winit::dpi::LogicalSize;
@@ -35,7 +36,7 @@ impl Report {
     /// The report of `trace`, from the preview `version`: what is shown is what Copy and Report take, and no more.
     pub fn new(trace: &str, version: &str) -> Self {
         Report {
-            screen: CrashScreen::new(crash_report::named(trace)),
+            screen: CrashScreen::new(TITLE, crash_report::named(trace)),
             shown: None,
             at: (-1.0, -1.0),
             version: version.to_string(),
@@ -89,7 +90,7 @@ impl Report {
                     match self.screen.up(x, y) {
                         Some(Verb::Copy) => tell(desk.copy(&self.screen.trace)),
                         Some(Verb::Report) => {
-                            tell(desk.browse(&updates::issue(&self.version, Some(&self.screen.trace))));
+                            tell(desk.browse(&updates::issue(&self.version, Some(&self.screen.trace), &folders())));
                         }
                         Some(Verb::Continue) => return Some(Ended::Continue),
                         None => {}
@@ -104,6 +105,14 @@ impl Report {
         }
         None
     }
+}
+
+/// The folders whose names say who the person is, and what stands for each in what goes to a public page.
+fn folders() -> Vec<(String, &'static str)> {
+    let homes = ["HOME", "USERPROFILE"].into_iter().filter_map(|name| std::env::var(name).ok());
+    let mut folders: Vec<(String, &'static str)> = homes.map(|home| (home, "<home>")).collect();
+    folders.push((std::env::temp_dir().to_string_lossy().into_owned(), "<temp>"));
+    folders
 }
 
 /// What could not be done, on the terminal: the report has nowhere else to say it.

@@ -15,6 +15,8 @@ getrandom = { workspace = true }
 neue-profile = { workspace = true }
 # A page Ai reads says which charset its letters are in, and an old one is rarely UTF-8.
 encoding_rs = "0.8"
+# A picture's file is named by its own bytes, as Kotlin names it.
+sha1 = "0.11"
 
 # Starting the command-line apps, which a phone or a tablet never does (`programs`).
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -24,6 +26,8 @@ process-wrap = { workspace = true }
 rustix = { workspace = true }
 
 [dev-dependencies]
+# The sums of what Kotlin wrote down.
+neue-parity = { workspace = true }
 tempfile = { workspace = true }
 
 # What stands in for a command-line app in the tests: neither is ever run there. No installer takes it.

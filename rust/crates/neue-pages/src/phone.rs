@@ -3,12 +3,20 @@
 //! Ported in [`neue_core::layout`] and held to Kotlin by the lanes `pool-dock` and `phone-deck`; here are the dock's
 //! words on the page and its stored stop.
 
-pub use neue_core::layout::phone_deck::{MARGIN_DP, PhoneCardSize, ROW_DP, dock};
+pub use neue_core::layout::phone_deck::{BASELINE, MARGIN_DP, PhoneCardSize, ROW_DP, dock, gap_room, reflow};
 pub use neue_core::layout::pool_dock::{DockMetrics, PoolStop, after_typing, deck_height, height, while_typing};
 
 /// The stop stored as `name` (`NeuePreferences.phoneDockStop`), else Half (`DEFAULT_DOCK_STOP`).
 pub fn stop_of(name: &str) -> PoolStop {
     PoolStop::ENTRIES.into_iter().find(|stop| stop.name() == name).unwrap_or(PoolStop::Half)
+}
+
+/// The size stored (`NeueState.phoneCardSize`): Overview while it is on, else the one called `name`, else Standard.
+pub fn size_of(overview: bool, name: &str) -> PhoneCardSize {
+    if overview {
+        return PhoneCardSize::Overview;
+    }
+    PhoneCardSize::ENTRIES.into_iter().find(|size| size.name() == name).unwrap_or(PhoneCardSize::Standard)
 }
 
 /// A stop's words on the dock's selector (`DockTab`).

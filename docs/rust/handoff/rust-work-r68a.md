@@ -1,6 +1,7 @@
 # rust-work/r68a: the operator, running (R6.8b), the app's own health (R7.14) and the operator's logic (R6.8a)
 
-R6.8b's reviewer is critic A, session_01Sk61mTTQeAcP6kqnk8NKru. It begins after `c02cf4d9`. R7.14 begins after `115e434e5`.
+R6.8b's first four pieces were read by critic A, session_01Sk61mTTQeAcP6kqnk8NKru, and its operating half goes to reviewer B,
+session_01Sk61mRKqRdxxGtfv68C11u. It begins after `c02cf4d9`. R7.14 begins after `115e434e5`.
 
 ## R6.8b, the operator, running: its first four pieces
 
@@ -21,17 +22,38 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   could lose a key. `neue-app/src/main.rs` makes the one and a test there counts it. R6.7c takes the same.
 - **The preview never takes the shipping app's place**: Kotlin's port, 47617, becomes 47619 (`port_here`); a client keeps it as
   `neue-desk-preview`; its folder, lock and keys are the preview's own. Two apps can be on at once.
-- **Next, once R6.7c and R6.7d are in**, and where each joins:
-  - *Operating*: `tools::served()` serves the reading tools alone. `operator_tools::served()` takes its place, with an arm in
-    `Tools::run`. A call that acts is to be written down before it acts: Kotlin writes a call after it, and so does this
-    today, since what is here only reads. `Center::called` is where `because` is taken.
-  - *Ai's word to Claude and the lock*: the inbox and `delivered.json` are kept already (`center.rs`, `delivered`); what
-    posts for Ai and what asks the lock are not.
-  - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
-    the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
-    request, which the door says since `d673ca6cb` (`Head.query`).
-  - *Updating, and Keep Neue running*: nothing of either is run or reached from here, and a law test says so.
-  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here.
+- **The operating half**, on R6.7c's tools (`operate/`, begins after `ff8f09364`): `desk_ai_tool`, `desk_action`,
+  `desk_set_prefs`, `desk_note`, and `desk_crew`'s keep and undo.
+  - Each asks, in this order: the answer it had before under the same `request_id` (`requests.jsonl`), the target lock with
+    what holds it handed over, then its own refusals and the 30-day law (`operate/law.rs`).
+  - What changes the app is done on the window's thread between two events (`Window::does`). An action goes through
+    `Host::act`, as its key does. One of Ai's tools goes through `tools::Host::calls` with a `Caller` whose `Operator` is for
+    that one call; `law.rs` in the tests holds that nothing else makes one.
+  - A crew's write is kept and undone by the one keeper the person's phone uses (`Standing::writes`), handed over as
+    `CrewWrites`. Until R6.7d gives `Follows`, a playbook's write cannot be undone, and says so.
+  - The phone's preview is seen by `desk_screenshot` and `desk_tree` with `window: phone`, and opened, turned and closed.
+- **Seams that wait**, and where each joins:
+  - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
+    read and `because` are here and work on whatever `channel.json` holds.
+  - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
+  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
+    line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
+- **Decided for the operating half**:
+  - An inbox file that is there and does not read (`inbox.jsonl`, `channel.json`) holds all that acts, says so once in the log and
+    is never written over; it is read again by whoever asks next (reviewer B).
+  - A call that acts is written in the app's log as it begins, by its tool and what it was asked, and in the operator's own
+    log once it has ended, as Kotlin does. A second line in the operator's log would be counted twice by the digest.
+  - A window that began something and is slow is waited for a minute more, and then said not to be known; keeping a write that is
+    not there is refused; and a request's answer is kept with no key in it. Kotlin does the same since `add1fc986`.
+  - What the person decided within thirty days holds what may take it back while the file that keeps it is there and does not
+    read (r64b's builder).
+  - Turning the operator off waits on no file. With anything else in the same patch, it is a change like any other. A record of
+    Claude's settings that is half written is left as it is (reviewer B).
+  - What holds a key, a password or a pairing code says so (`Modifier::HoldsKey`), shown or as dots. In the operator's picture one flat box
+    lies over the whole of it before anything is cut or kept, and the tree says `[a key, withheld]`. The person sees no difference.
+  - A tool of Ai's is refused while the Duel Companion stands over the window: nothing there would answer it.
+  - Claude's settings are judged and kept by the path to each value (`decision_log::changes`), as Kotlin does; R6.7c's tool
+    named a map of them whole, so that a patch and `set_setting` were not seen to be the same setting.
 - **The window's tree is not Kotlin's**. Kotlin reads what the window tells Java's accessibility. This app tells no system anything
   yet, so what is read is the page's own list of presses and words.
   - It says what Kotlin's does not: why a control is off, what its tip says, that a second button opens a menu, and that
@@ -47,28 +69,79 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     a reader's name) and out of the inbox. Kotlin's log keeps it when Claude typed it.
   - A file with a second name on the disk is not read, as the preview's wall has it.
   - Settings offers five ports to choose from; Kotlin's is typed.
-  - Settings' words say what this version does: it reads and changes nothing.
+  - Settings' words are Kotlin's again, but for claude.ai, which needs the tunnel.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
+- **Where it stands, 24 December, 16:30 UTC**:
+  - The lead's base `2f3e2c70f` and `678944574` of r64b's builder are merged in: `desk_crew` whole, and the 30-day law's half that asks each file's
+    own reader whether it reads.
+  - Three tests of pins fail on the base too, none of them the operator's: `duel_pins` (`SearchSeat.kt`), `tools_pins` (`AiHost.kt`,
+    `AiDuel.kt`), and `neue-kit`'s law, which still allows `foil.rs` a colour that it no longer has.
+  - Left of R6.8b: the channel between Claude and Ai, both ways. What it touches in `neue-app` moves to a crate of its own first.
+  - The quit file, `<data>/operator/quit` (`neue-app/src/crashes.rs`): let go of as the app opens, written as the person quits, and
+    not when the system stops the app or it starts itself again. Nothing reads it before Keep Neue running, which is this slice's too.
+    Critic A said yes at `7f987c712`. To settle with the keeper, in both apps: on a Mac a logout or a shutdown ends the app as Quit
+    does, so it would be written as the person's, and the keeper would not bring the app back after that login. Read, not tried.
+- **The tunnel** (`neue-net/src/tunnel.rs`, the Lounge's own, agreed with the duel's hunter): the app makes one and hands it to both
+  doors, and `neue-operator/src/tunnel.rs` is gone.
+  - Its lines reach the operator's life on a thread of their own, one for each time the door claims it: the holder tells a door
+    that joins what is up before it returns, while the life is held.
+  - A token pasted while the door waits for one starts the tunnel. In Kotlin the switch has to be turned off and on again.
+  - Settings' rows for the door, the hostname, Only Claude's servers, Test and the connector's address are here, and
+    `/probe-neue-desk` answers its own number alone. Nothing here has reached Cloudflare: the way round is a test's own.
+  - The Service URL that Settings gives is this preview's port, not the shipping app's. A person who pastes the same token in both
+    apps runs the one tunnel twice, which Cloudflare allows.
+- **Keep Neue running and start at login** (`neue-app/src/launch.rs`), for an installed app alone, under the preview's own names:
+  - Windows: the task `Neue (Rust preview) keep running` and the same check in the Startup folder; a Mac: the agent
+    `io.github.kaiharimoto.neue-rs-preview.keeprunning`. At the switch these names become Kotlin's, `Unattended.TASK` and `AGENT`.
+  - Heavy Swarm's start at login: the Run key, an agent of its own, or an autostart file on Linux.
+  - One change at a time, the last press standing; what is left of one while its switch is off is taken away at the next launch.
+  - Other than Kotlin: the script is written in UTF-16, since the script host reads UTF-8 by the old code page and an accent in the
+    person's name led nowhere; a Mac app opened where it was downloaded is told to move to Applications first, since macOS
+    runs it from a place made up for that once; and Linux's `Exec` line is quoted as its rules say.
+  - Nothing of it has run on Windows or a Mac: the tests write each system's files into made-up folders and record what
+    would be run. A real one is to be tried by the lead's Windows and Mac runs.
+- **Restart and update, with a way back** (`operate/versions.rs`, `neue-app/src/{launch,versions}.rs`, `Host::leaving`):
+  - `desk_restart` closes the app through its own close and it starts itself, as after the memory guard. No script is needed.
+  - `desk_update` reads the preview's own releases after this one, each one's notes too. The installer of the version that runs is
+    kept first, and both are held to GitHub's sum. Kotlin's scripts are written beside them and begun as the app goes.
+  - At the start, a version an update put here writes its first start, and three crashes within the hour put it out again.
+  - Other than Kotlin: a wait or a download ends when the operator is turned off; with `force`, a deck nobody saved is kept in the
+    recovered folder and the next start says where; a script for Windows begins with `chcp 65001` and ends its lines as Windows does; the
+    notes of every release on the way are read, so a change of the database in between is not missed.
+  - An installer is kept as `neue-rs-<version>`: the preview's folder takes no file named as the shipping app's are. At the switch
+    `kept_name` becomes `Unattended.keptName`.
+  - **Not tried**: an install, a way back or a restart by hand on Windows or a Mac. That is for the packaged preview's own runs.
+- **Next**: what reviewer B finds; then the seams above, as what each waits for comes in.
+- **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
   - A file's words leave `files.rs` with every key withheld, so no cut, search or end of a file comes before it. The
     window's tree is made clean before its names are cut.
   - `keys.rs` finds a key as JSON or an address writes it, however many times over. Ten keys in 32 MB take
-    about a second, optimised, and no memory for each letter. A key cut short before it was written down is not found.
-  - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50
-    million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
+    about a second, optimised, and no memory for each letter. A key the app
+    cut short before it wrote it down is found by its pieces as a file is read (`withheld::keys`, 256 KB at a time): with
+    that, 32 MB take three seconds.
+  - A picture on the disk of more than 50 million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
   - Kept: `REFUSED_FOLDERS` compares case as Kotlin's does, since the real path is what is judged.
-- **Left out, and why**: the phone window of Kotlin's `desk_screenshot` and `desk_tree` (there is no phone preview here); typing
-  a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
+- **Left out, and why**: typing a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
   held to leave `operator/` out instead).
 - **Checks run**:
   - Kotlin's tests of what is here, by their names: 48 of `OperatorServerTest`, `OperatorLifeTest`, `OperatorTokenTest`,
     `OperatorSightTest`, `OperatorCrashesTest`, `OperatorDigestHostTest`, `OperatorIconsTest`, `OperatorLawTest` and
-    `TunnelHolderTest`. `neue-lanes/tests/operator_pins.rs` names each, pins 91 Kotlin lines, and fails when Kotlin has one more.
+    `TunnelHolderTest`. `neue-lanes/tests/operator_pins.rs` names each, pins the Kotlin lines, and fails when Kotlin has one more.
   - Four keys planted where the app keeps them, in files that should hold none, in the window and in the settings, one of them
     with characters JSON writes another way: every tool asked six ways, with nothing and with wrong types among them, twice
     each, over HTTP with a real window behind it. None is in an answer, the operator's own files or the log.
+  - The operating half: `OperatorOperateTest`, `OperatorDecisionsTest` and `OperatorLooksTest` whole, by name, and 21
+    tests more, all on a real window. Every tool that acts is asked with nothing, with wrong types, with a key in every field
+    and twice under one `request_id`, and while a word of Ai's waits.
+  - Sixty-six small mistakes planted over it. What got through at first and has a test now: which page a step belongs to,
+    a route's connection, a World's Python in the editor, a card by another artwork, a write kept on its proofs, a draft
+    by its own row, what a scope proves, a long answer's age, a call that waits as the server closes. Four still get through
+    and change nothing: each is guarded twice.
+  - Found by those tests and mended: a deck that a tool of Ai's changed was not saved by itself, and Undo on Present
+    fell through to the builder's deck (`shell/`); a key in a `request_id` was written down.
   - Seventy-six small mistakes planted by a script. What got through at first and has a test now: a HEAD let through, waits that
     outlived the server, how many are answered at once, a key in a client's name, whether a refused file is there, a large
     log's first line, a key that begins another, a key at a page's edge, a crew's older log, the days of decisions and of a

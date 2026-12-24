@@ -14,6 +14,9 @@ neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
+# What a screen reader is told of the page, in the terms every system's own accessibility shares (docs/rust/R0.md): the words
+# alone; the systems themselves are the windows'. MIT or Apache 2.0.
+accesskit = "0.25.2"
 # The toolkit (docs/rust/R0.md): the page is painted on whatever canvas the window gives, raster or GPU.
 # A native crash's frames named where the phone's Android left them as the linker has them (R5.3). What std names a panic's
 # frames with. MIT or Apache 2.0, no dependencies.
@@ -21,6 +24,8 @@ rustc-demangle = "0.1"
 skia-safe = { workspace = true }
 
 [dev-dependencies]
+# A take under way, for what the memory guard does then.
+neue-takes = { workspace = true }
 # A library that takes no more decks, for what the memory guard does then.
 rusqlite = { workspace = true }
 # The deck's save is tried in a scratch data folder of the preview's own, behind the same wall.

@@ -15,9 +15,11 @@ use neue_core::shootout::teach::trust::{BARS, KindTrust};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
+use crate::ai::interview;
 use crate::library::fixed;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Stands};
@@ -451,7 +453,9 @@ impl Dialog for Rubric {
             ));
         }
         inside.extend(entries.iter().enumerate().map(|(i, entry)| {
-            let row = vec![sheet.words(entry).weighted(1.0, true), sheet.act("Remove", PLAIN, format!("{REMOVE}{i}"))];
+            let is = Is::a(What::Button).called(format!("Remove: {entry}"));
+            let remove = sheet.act("Remove", PLAIN, format!("{REMOVE}{i}")).is(is);
+            let row = vec![sheet.words(entry).weighted(1.0, true), remove];
             sheet.row(unit * 3.0, row).with(Modifier::FillMaxWidth)
         }));
         let (said, caret) = parts::written(self.writing.as_ref(), DRAFT, &self.draft);
@@ -511,7 +515,7 @@ impl Dialog for Rubric {
                 ADD => self.add(app),
                 DONE => return After::Closes,
                 INTERVIEW => {
-                    teach::interview(app);
+                    interview::start(app);
                     return After::Closes;
                 }
                 _ => {}

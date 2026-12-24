@@ -1,10 +1,11 @@
-//! The builder's last pieces' wrong ports, R7.13: `group-sets`, `group-stats`, `card-lists`, `text-first` and `desk-lean`.
+//! The builder's last pieces' wrong ports, R7.13: `group-sets`, `group-stats`, `group-drafts`, `card-lists`, `text-first` and `desk-lean`.
 
 use super::Mutant;
 
 const SETS: &str = "crates/neue-core/src/deck/group_sets.rs";
 const STATS: &str = "crates/neue-core/src/deck/group_stats.rs";
 const GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
+const DRAFTS: &str = "crates/neue-core/src/deck/group_drafts.rs";
 const GOALS: &str = "crates/neue-core/src/hand/hand_goal.rs";
 const LISTS: &str = "crates/neue-core/src/settings/card_lists.rs";
 const TEXT: &str = "crates/neue-core/src/layout/text_first.rs";
@@ -298,6 +299,83 @@ pub const MUTANTS: &[Mutant] = &[
         from: "(Some(group), given) if self.by_id(group).is_some() => match given {",
         to: "(Some(group), given) => match given {",
         what: "a card given to a group that is not there",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: GROUPS,
+        from: "out.groups.retain(|g| g.id != group.id);\n",
+        to: "\n",
+        what: "a group changed beside the one it was",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: GROUPS,
+        from: "Self { groups, assignments, fitted: Vec::new() }",
+        to: "Self { groups, assignments, fitted: self.fitted.clone() }",
+        what: "the Fitted order kept as a group goes",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: GROUPS,
+        from: "filter(|(_, group)| group != id)",
+        to: "filter(|_| !id.is_empty())",
+        what: "a group gone and its cards left in it",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: GROUPS,
+        from: "= self.ordered().into_iter().cloned().collect();",
+        to: "= self.groups.clone();",
+        what: "a group moved among the stored and not the shown",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: GROUPS,
+        from: "            group.order = at;",
+        to: "            group.order = at + 1;",
+        what: "the groups numbered from one",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: GROUPS,
+        from: "[2, 3, 4, 5, 0, 1]",
+        to: "[0, 1, 2, 3, 4, 5]",
+        what: "red given first",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: DRAFTS,
+        from: "if own && !draft.selection.contains(id) {",
+        to: "if own {",
+        what: "a card picked once for each copy",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: DRAFTS,
+        from: "let trimmed = kotlin::trim(&self.name);",
+        to: "let trimmed = self.name.as_str();",
+        what: "a group kept with its spaces",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: DRAFTS,
+        from: "existing.map_or_else(|| format!(\"Group {}\", groups.groups.len() + 1), |g| g.name.clone())",
+        to: "format!(\"Group {}\", groups.groups.len() + 1)",
+        what: "a group's name lost as it is edited",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: DRAFTS,
+        from: "out.assignments.retain(|(card, group)| *group != own || self.selection.contains(card));\n",
+        to: "\n",
+        what: "a card taken out of a group still in it",
+    },
+    Mutant {
+        lane: "group-drafts",
+        file: DRAFTS,
+        from: "Some(group) => DeckGroup { name, color: self.color, ..group.clone() },",
+        to: "Some(group) => DeckGroup { name, ..group.clone() },",
+        what: "a group's new colour lost",
     },
     Mutant {
         lane: "hand-goals",

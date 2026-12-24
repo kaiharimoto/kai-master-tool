@@ -15,8 +15,11 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.NeueHolders
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Ai's `banlist` (1.1.1, Phase B §3): any Forbidden & Limited list by date, a card's history through them, and what
@@ -47,11 +50,17 @@ internal class AiBanlist(private val h: NeueHolders) {
     /** The list of [region] in force on [date], matched to the pool, for `validate_deck`'s `as_of`. */
     suspend fun listOn(region: Format, date: String): Dated {
         if (!Legality.isDate(date)) return Dated(null, null, "as_of is a day, yyyy-MM-dd (it was “$date”).", null)
-        val got = h.banlists.ensure(region)
-        val history = got.history ?: return Dated(null, null, "The ${region.name} lists could not be read from Yugipedia. ${got.problem.orEmpty()}".trim(), null)
+        val kept = currentCoroutineContext()[KeptLists.Key] != null
+        val got = if (kept) h.banlists.kept(region) else h.banlists.ensure(region)
+        val history = got.history ?: if (kept) return Dated(null, null, "No ${region.name} lists are kept on this device yet, and $NOT_OUTSIDE", null)
+        else return Dated(null, null, "The ${region.name} lists could not be read from Yugipedia. ${got.problem.orEmpty()}".trim(), null)
         val list = history.asOf(date) ?: return Dated(null, null, before(history, date), null)
-        return Dated(list, list.match(index::byName), null, got.problem?.let(::stale))
+        return Dated(list, list.match(index::byName), null, if (kept) "(These are the lists kept on this device, not read again: $NOT_OUTSIDE)" else got.problem?.let(::stale))
     }
+
+    /** Whether a call of [tool] with [i] would read the lists again first: one asked as of a day, when the ones kept are old. */
+    suspend fun wouldRead(tool: String, i: JsonObject): Boolean =
+        tool in DATED && !ToolArgs.string(i, "as_of").isNullOrBlank() && h.banlists.due(region(ToolArgs.string(i, "format")) ?: h.builder.format)
 
     private fun before(history: BanlistHistory, date: String): String {
         val first = history.lists.first()
@@ -116,4 +125,15 @@ internal class AiBanlist(private val h: NeueHolders) {
             if (now != null) "$name: ${BanlistWords.status(now)} on ${Legality.readable(date)}" else "$name through the lists",
         )
     }
+
+    private companion object {
+        /** Reading tools that check against a day's list. */
+        val DATED = setOf("validate_deck", "hand_odds")
+        const val NOT_OUTSIDE = "reaching outside the app is not allowed here."
+    }
+}
+
+/** In whose context the banlists are read as they are kept, and never asked for again: the call may not reach outside the app. */
+internal object KeptLists : AbstractCoroutineContextElement(Key) {
+    object Key : CoroutineContext.Key<KeptLists>
 }

@@ -8,7 +8,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 /// Up to this many rows are measured at once, so a list of an ordinary length is as tall as it is from the first.
-#[allow(dead_code)] // The Library's (R7.6c).
 pub(super) const AT_ONCE: usize = 300;
 
 /// How tall the rows of one list are.
@@ -135,7 +134,6 @@ impl Lazy {
     }
 
     /// Where row `i` of a list begins, as far down as it is scrolled for that.
-    #[allow(dead_code)] // The Library's (R7.6c).
     pub fn top_of(&self, name: &str, i: usize) -> Option<i32> {
         let all = self.0.borrow();
         let rows = all.get(name)?;
@@ -143,7 +141,6 @@ impl Lazy {
     }
 
     /// How far a list is to be scrolled for what is in view to stay where it was, since it was last asked.
-    #[allow(dead_code)] // The Library's (R7.6c).
     pub fn moved(&self, name: &str) -> i32 {
         self.0.borrow_mut().get_mut(name).map_or(0, |rows| std::mem::take(&mut rows.moved))
     }

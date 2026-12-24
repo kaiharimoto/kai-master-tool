@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Present</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#101010;color:white;font:17px/1.42 "Helvetica Neue",Arial,sans-serif}
+#screen{position:fixed;inset:0;touch-action:pinch-zoom;user-select:none;-webkit-user-select:none;outline:none}
+#art{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+#screen.blank #art{visibility:hidden}
+body.hide{cursor:none}
+nav{position:fixed;left:0;top:0;bottom:0;width:min(100vw,29rem);overflow:auto;padding:24px 26px;background:#fff;color:#101010}
+section{display:flex;align-items:center;justify-content:space-between;gap:12px}
+button{font:inherit;background:transparent;border:0;color:inherit;text-align:left;padding:10px 0;cursor:pointer}
+button:hover,button:focus{outline:none;text-decoration:underline}
+[hidden]{display:none!important}
+nav{scroll-padding-top:10rem;box-shadow:1px 0 #1112}
+header{position:sticky;top:-24px;background:white;padding:10px 0 12px;z-index:1}
+#find{display:block;width:100%;padding:8px 0;font:inherit;letter-spacing:-.015em;border:0;border-bottom:1px solid currentColor;border-radius:0;color:inherit;background:white}
+#find:focus{outline:none;border-bottom:2px solid currentColor;padding-bottom:7px}
+#list button{display:grid;grid-template-columns:3rem 1fr;width:100%;border-top:1px solid #e2e2e2;overflow-wrap:anywhere}
+button[aria-current=true]{font-weight:700}
+h2{font-size:1rem;font-weight:600;margin:2.4em 0 .85em}
+p{color:#555;font-size:.9rem;margin:.5em 0 1.3em}
+b{font-size:1.25rem;letter-spacing:-.035em}
+#touch{display:none}
+@media(hover:none),(pointer:coarse){#touch{display:block}#keys{display:none}nav,button{touch-action:manipulation}}
+</style></head><body>
+<main id="screen" tabindex="0" aria-label="Slideshow. Arrows to move, F for full screen, G for contents."><img id="art" draggable="false" alt=""></main>
+<nav hidden aria-label="Contents"><header><section><b>Contents</b><button id="close">Close</button></section>
+<input type="search" id="find" placeholder="Slide number, chapter or title" aria-label="Find a slide" autocomplete="off"></header>
+<p id="touch">Tap right or left to move. Swipe up for contents.</p>
+<p id="keys">← → &nbsp; Navigate &nbsp;&nbsp; F &nbsp; Full screen &nbsp;&nbsp; G &nbsp; Contents<br>B / W &nbsp; Blank screen &nbsp;&nbsp; Home / End &nbsp; First / Last</p>
+<p id="empty" hidden>No matching slides.</p><div id="list"></div></nav>
+<script type="application/json" id="show">{"title":

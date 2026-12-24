@@ -7,6 +7,7 @@ use std::rc::Rc;
 use neue_kit::kit::{Kit, MENU_MIN, MenuEntry};
 use neue_kit::layout::{Constraints, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 
 use super::app::App;
 
@@ -122,7 +123,8 @@ impl Menu {
                 Modifier::HeightIn(0, height),
                 Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(&scroll)),
             ])
-            .named(&scroll);
+            .named(&scroll)
+            .is(Is::a(What::Menu).called("Menu"));
         // Kept inside the window: across always, and down only when it would run past the foot (`AnchoredBox`).
         let size = measure(&menu, Constraints::up_to(width, height)).bounds;
         let (across, down) = (self.at.0 as i32, self.at.1 as i32);

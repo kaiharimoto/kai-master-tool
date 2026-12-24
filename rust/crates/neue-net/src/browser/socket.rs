@@ -9,6 +9,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::ydk::deck_exports::base64;
 
+use crate::ws::accepts;
+
 /// How long the browser has to take the connection and to answer it.
 const DIAL: Duration = Duration::from_secs(10);
 /// The longest message heard: a kept picture or a replay is a few megabytes of it.
@@ -57,7 +59,13 @@ pub(super) fn connect(port: u16, path: &str) -> io::Result<(Says, Hears)> {
             return Err(odd("the browser's answer has no end"));
         }
     }
-    if !answer.starts_with(b"HTTP/1.1 101") {
+    // It proves that it read this very asking: whatever else listens there is no browser.
+    let proof = accepts(&key);
+    let proof = proof.lines().find_map(|l| l.strip_prefix("Sec-WebSocket-Accept: ")).unwrap_or_default();
+    let head = String::from_utf8_lossy(&answer);
+    let said = head.lines().filter_map(|l| l.split_once(':'));
+    let mut said = said.filter(|(name, _)| name.eq_ignore_ascii_case("Sec-WebSocket-Accept")).map(|(_, value)| value);
+    if !head.starts_with("HTTP/1.1 101") || !said.any(|value| value.trim_ascii() == proof) {
         return Err(odd("the browser did not take the connection"));
     }
     stream.set_read_timeout(None)?;
@@ -168,6 +176,9 @@ mod tests {
                 head.extend(one);
             }
             assert!(!String::from_utf8_lossy(&head).contains("Origin"), "a browser refuses a page's");
+            let head = String::from_utf8_lossy(&head).into_owned();
+            let key = head.lines().find_map(|l| l.strip_prefix("Sec-WebSocket-Key: ")).expect("its key");
+            let answer = if answer == YES { crate::ws::accepts(key) } else { answer.to_string() };
             s.write_all(answer.as_bytes()).expect("answered");
             s.write_all(&says).expect("said");
             let mut told_it = vec![0; told];
@@ -177,7 +188,8 @@ mod tests {
         (port, does)
     }
 
-    const YES: &str = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n";
+    /// Taken, with the proof that this very asking was read.
+    const YES: &str = "yes";
 
     #[test]
     fn a_text_in_pieces_is_put_together_and_a_ping_between_them_answered() {
@@ -204,10 +216,17 @@ mod tests {
 
     #[test]
     fn one_that_refuses_or_breaks_off_is_said() {
-        let (port, does) = browser("HTTP/1.1 403 Forbidden\r\n\r\n", Vec::new(), 0);
-        assert!(connect(port, "/x").is_err());
-        does.join().expect("the browser");
-        assert!(connect(port, "/a b").is_err(), "no address of a browser's");
+        for no in [
+            "HTTP/1.1 403 Forbidden\r\n\r\n",
+            // One that takes whatever is asked, and one whose proof is of another's asking: neither is a browser.
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n",
+            "HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+        ] {
+            let (port, does) = browser(no, Vec::new(), 0);
+            assert!(connect(port, "/x").is_err(), "{no}");
+            does.join().expect("the browser");
+        }
+        assert!(connect(9, "/a b").is_err(), "no address of a browser's");
         let (port, does) = browser(YES, vec![0x81, 9, b'c', b'u', b't'], 0);
         let (to, mut from) = connect(port, "/x").expect("connected");
         does.join().expect("the browser");

@@ -208,8 +208,10 @@ private fun Targets(h: NeueHolders, deckId: String, doc: GoldfishDoc) {
                             Action("Cancel", { deleting = null })
                             Action("Delete", {
                                 deleting = null
-                                runs.forgetTarget(t.id)
-                                scope.launch { h.effects.updateGoldfish(deckId) { GoldfishCodec.dropTarget(it, t.id) } }
+                                scope.launch {
+                                    if (h.effects.updateGoldfish(deckId) { GoldfishCodec.dropTarget(it, t.id) } == null) h.neue.note = Note(Effects.GOLDFISH_HELD)
+                                    else runs.forgetTarget(t.id)
+                                }
                             }, primary = true)
                         }
                     } else {
@@ -393,7 +395,7 @@ private fun ResultView(h: NeueHolders, s: GoldfishRuns.Shown) {
         r.notComputable.forEach { nc -> Words(nc.why) }
         if (!s.kept) {
             Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
-                Action("Keep this result", { scope.launch { runs.keep() } }, enabled = s.deckId != null, reason = "Save the deck first")
+                Action("Keep this result", { scope.launch { if (!runs.keep()) h.neue.note = Note(Effects.GOLDFISH_HELD) } }, enabled = s.deckId != null, reason = "Save the deck first")
                 Words("Kept with the deck, its seed beside it, to compare with the next run. ${(r.ms / 100) / 10.0} s.", Modifier.weight(1f), quiet = true)
             }
         }
@@ -675,9 +677,15 @@ private fun TargetEditor(h: NeueHolders, deckId: String, e: GoldfishRuns.Editing
                 {
                     val id = e.id ?: "t${System.currentTimeMillis().toString(36)}"
                     val target = d.board(id, deckId, EndBoard.PERSON, System.currentTimeMillis(), name)
-                    runs.editing = null
-                    runs.targetId = id
-                    scope.launch { h.effects.putTarget(deckId, target) }
+                    // What was made stays on screen until it is kept.
+                    scope.launch {
+                        if (h.effects.putTarget(deckId, target) == null) {
+                            h.neue.note = Note(Effects.GOLDFISH_HELD)
+                        } else {
+                            runs.targetId = id
+                            runs.editing = null
+                        }
+                    }
                 },
                 primary = true,
                 enabled = problem == null,

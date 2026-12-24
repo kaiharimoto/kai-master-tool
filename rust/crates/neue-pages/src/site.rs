@@ -5,8 +5,8 @@
 //! GitHub is asked on a thread of its own. What it wrote is told to the window as it goes, so a guide half put up is known for
 //! the app's when it is put up again.
 //!
-//! Where it is not Kotlin's: a deck deleted while its guide goes up takes it down once it is up, where Kotlin leaves it there;
-//! and one whose guide cannot be taken down says that it is still up.
+//! What may be up is always known for up, so that it can be taken down (B426): a guide is written down as it is sent and no
+//! sooner, one that will not come down is never forgotten, and one whose deck another device deleted is said (B678).
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -78,9 +78,22 @@ struct Asking {
     foreign_problem: Option<String>,
 }
 
+/// How the guide that is up stands to the one that is kept.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stands {
+    /// As it went up, or nothing is up.
+    Same,
+    /// It was changed since.
+    Behind,
+    /// Its deck is no longer on this device.
+    Orphan,
+}
+
 /// `SitePublisher`.
 pub struct Site {
     state: SiteState,
+    /// Whether what is kept could not be read yet, so that nothing is known of what is up.
+    unread: bool,
     has_token: bool,
     secrets: Option<Secrets>,
     reach: Option<Arc<dyn Reach>>,
@@ -90,19 +103,22 @@ pub struct Site {
     working: Option<&'static str>,
     /// The last outcome, in words.
     said: Option<String>,
-    /// Whether the guide that is up was changed since.
-    behind: bool,
-    /// A deck deleted while something was under way.
+    stands: Stands,
+    /// The decks deleted since the app opened: a guide of one never stays up, nor one on its way up when it was deleted.
     gone: Vec<String>,
+    /// The decks another device deleted, as sync brought it: each said once, since `stands` says it from then on.
+    gone_elsewhere: Vec<String>,
+    /// What is said first if the guide of a deck that is gone, now coming down, is still up once that is over.
+    still_up: Option<String>,
     told: (Sender<Told>, Receiver<Told>),
 }
 
 impl Held for Site {
     fn make(app: &App) -> Self {
-        let kept = app.folder.as_ref().and_then(|root| root.read(site_publish::STATE).ok());
-        let kept = kept.and_then(|bytes| String::from_utf8(bytes).ok());
+        let kept = kept(app.folder.as_ref());
         Site {
-            state: site_publish::read(kept.as_deref()),
+            unread: kept.is_none(),
+            state: kept.unwrap_or_else(|| site_publish::read(None)),
             has_token: false,
             secrets: None,
             reach: None,
@@ -110,12 +126,25 @@ impl Held for Site {
             turns: 0,
             working: None,
             said: None,
-            behind: false,
+            stands: Stands::Same,
             gone: Vec::new(),
+            gone_elsewhere: Vec::new(),
+            still_up: None,
             told: channel(),
         }
     }
 }
+
+/// What is kept of the site; none while it is there and cannot be read: what is up is not known then, and never written over
+/// (B430).
+fn kept(root: Option<&DataRoot>) -> Option<SiteState> {
+    let kept = text(root, site_publish::STATE);
+    let there = || root.is_some_and(|root| root.file_path(site_publish::STATE).is_ok_and(|path| path.exists()));
+    if kept.is_none() && there() { None } else { Some(site_publish::read(kept.as_deref())) }
+}
+
+const UNREAD: &str =
+    "What is kept of your site is there but could not be read just now, so nothing was changed. Try again in a moment.";
 
 /// A text file of the app's own; none where there is none.
 fn text(root: Option<&DataRoot>, path: &str) -> Option<String> {
@@ -128,15 +157,31 @@ fn book(app: &App, deck: &str) -> Option<GuideBook> {
 }
 
 fn stored(app: &App, deck: &str) -> Option<neue_store::decks::StoredDeck> {
-    neue_store::decks::by_id(app.library.as_ref()?, deck).ok().flatten()
+    found(app, deck).ok().flatten()
+}
+
+/// The deck as it is in the library, none where it is not in it; an error where the library could not be asked, which says
+/// nothing of the deck.
+fn found(app: &App, deck: &str) -> Result<Option<neue_store::decks::StoredDeck>, ()> {
+    neue_store::decks::by_id(app.library.as_ref().ok_or(())?, deck).map_err(|_| ())
 }
 
 impl Site {
     /// `problem`: why nothing can be put up yet.
     fn problem(&self) -> Option<&'static str> {
-        site_publish::repo_problem(&self.state.repo)
+        self.unread
+            .then_some(UNREAD)
+            .or_else(|| site_publish::repo_problem(&self.state.repo))
             .or_else(|| site_publish::branch_problem(&self.state.branch))
             .or_else(|| (!self.has_token || self.reach.is_none()).then_some(NO_TOKEN))
+    }
+
+    /// Whether what is kept is known, asked again when it was not.
+    fn known(&mut self, app: &App) -> bool {
+        if let Some(state) = self.unread.then(|| kept(app.folder.as_ref())).flatten() {
+            (self.state, self.unread) = (state, false);
+        }
+        !self.unread
     }
 
     fn save(&mut self, app: &mut App, state: SiteState) {
@@ -151,7 +196,12 @@ impl Site {
     fn refresh(&mut self, app: &App) {
         let deck = &self.state.deck;
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
-        self.behind = !kotlin::is_blank(deck) && changed();
+        self.stands = match () {
+            () if kotlin::is_blank(deck) => Stands::Same,
+            () if matches!(found(app, deck), Ok(None)) => Stands::Orphan,
+            () if changed() => Stands::Behind,
+            () => Stands::Same,
+        };
     }
 
     /// `does` on a thread of its own, if nothing else is under way.
@@ -162,7 +212,7 @@ impl Site {
         // Said where the thread ends without a word.
         let last = Told::Ended("The guide could not be made.".into());
         let Some(mut errand) = self.errand(app, last) else {
-            self.said = Some(NO_TOKEN.to_string());
+            self.said = Some(self.problem().unwrap_or(NO_TOKEN).to_string());
             return;
         };
         self.working = Some(what);
@@ -189,7 +239,13 @@ impl Site {
     }
 
     fn publish(&mut self, app: &App, deck: &str) {
-        let known = stored(app, deck).ok_or("That deck is gone.");
+        if !self.known(app) {
+            self.said = Some(UNREAD.to_string());
+            return;
+        }
+        let known = found(app, deck)
+            .map_err(|()| "The library could not be read just now. Try again in a moment.")
+            .and_then(|stored| stored.ok_or("That deck is gone."));
         let known = known.and_then(|stored| Ok((stored, book(app, deck).ok_or("That deck has no guide yet.")?)));
         let (stored, book) = match known {
             Ok(known) => known,
@@ -198,8 +254,11 @@ impl Site {
                 return;
             }
         };
+        // A deck that came back goes up as any other: this press is the later word.
+        self.gone.retain(|gone| gone != deck);
+        self.gone_elsewhere.retain(|gone| gone != deck);
         // The deck's own list from the library, so the page never depends on what the builder has open.
-        let lists = Lists::of(app, &stored.entry.deck);
+        let lists = Lists::of(app, deck, &stored.entry.deck, stored.extended.as_ref());
         let made = Making {
             deck: deck.to_string(),
             name: stored.entry.name,
@@ -217,22 +276,78 @@ impl Site {
         self.run(app, "Taking it down\u{2026}", move |errand| errand.take_down(now));
     }
 
+    /// `forgetDeck(id)`.
     fn forget(&mut self, app: &mut App, deck: &str) {
-        if self.working.is_some() {
-            // What is under way may be this deck's going up.
-            self.gone.push(deck.to_string());
-        } else if self.state.deck == deck && !deck.is_empty() {
-            if self.problem().is_none() {
-                self.take_down(app);
-                return;
-            }
-            app.note(format!(
-                "\u{201c}{}\u{201d} is still up at {}: this device has no token to take it down with.",
-                self.state.title,
-                site_publish::shown_at(&self.state)
-            ));
-            let state = SiteState { deck: String::new(), title: String::new(), ..self.state.clone() };
-            self.save(app, state);
+        self.gone.push(deck.to_string());
+        self.known(app);
+        // What is under way is let finish: it may be this very guide going up.
+        if self.working.is_none() {
+            self.down_if_gone(app);
+        }
+    }
+
+    /// `downIfGone()`: the guide that is up taken down when its deck is gone. Where it cannot be, the person is told, and
+    /// Settings › Your site keeps its Take down.
+    fn down_if_gone(&mut self, app: &mut App) {
+        if kotlin::is_blank(&self.state.deck) || !self.gone.contains(&self.state.deck) {
+            return;
+        }
+        // One that came back since, from a backup or another device, keeps its guide; one that cannot be looked for waits.
+        let there = found(app, &self.state.deck);
+        if there.is_err() {
+            return;
+        }
+        if there.is_ok_and(|deck| deck.is_some()) {
+            self.gone.retain(|gone| *gone != self.state.deck);
+            return;
+        }
+        let still_up = format!(
+            "\u{201c}{}\u{201d} is still up on your site, though its deck is gone. Take it down in Settings \u{203a} Your site.",
+            self.state.title
+        );
+        if let Some(problem) = self.problem() {
+            let words = format!("{still_up} {problem}");
+            self.said = Some(words.clone());
+            app.note(words);
+            return;
+        }
+        self.still_up = Some(still_up);
+        self.take_down(app);
+    }
+
+    /// `tellOrphan()`: that a guide stays up though another device deleted its deck. A sync takes nothing down.
+    fn tell_orphan(&mut self, app: &mut App) {
+        let elsewhere = self.gone_elsewhere.iter().position(|gone| *gone == self.state.deck);
+        let Some(at) = elsewhere.filter(|_| !kotlin::is_blank(&self.state.deck)) else { return };
+        self.gone_elsewhere.swap_remove(at);
+        self.stands = Stands::Orphan;
+        let words = format!(
+            "\u{201c}{}\u{201d} is still up on your site, though its deck was deleted on another device. Take it down in \
+             Settings \u{203a} Your site if you want it gone.",
+            self.state.title
+        );
+        self.said = Some(words.clone());
+        app.note(words);
+    }
+
+    /// What was under way ended with `words`.
+    fn ended(&mut self, app: &mut App, words: String) {
+        self.working = None;
+        let failed = self.still_up.take();
+        let tried = failed.is_some();
+        let words = match failed.filter(|_| self.gone.contains(&self.state.deck)) {
+            Some(still_up) => format!("{still_up} {words}"),
+            None => words,
+        };
+        app.note(words.clone());
+        self.said = Some(words);
+        self.refresh(app);
+        // Deleted while its guide went up; one that would not come down is not tried again by itself.
+        if !tried {
+            self.down_if_gone(app);
+        }
+        if self.working.is_none() {
+            self.tell_orphan(app);
         }
     }
 }
@@ -341,12 +456,21 @@ impl Errand {
         }
     }
 
-    /// `upload(page, message, path)`: `holds` written to the repository's `path`, over the one there.
-    fn upload(&mut self, holds: &[u8], message: &str, path: &str) -> Result<(), String> {
+    /// `upload(page, message, path)`: `holds` written to the repository's `path`, over the one there. `guide`, a deck and its
+    /// guide's title, is the one that is up from the moment it goes out: an answer that is lost, or the server's own trouble,
+    /// does not say that it was not taken. Only a plain refusal does, and then the one before it still is.
+    fn upload(&mut self, holds: &[u8], message: &str, path: &str, guide: Option<(&str, &str)>) -> Result<(), String> {
         let sha = self.there(path)?;
         let says = site_publish::put_body(message, holds, &self.state.branch, sha.as_deref());
+        let was = (self.state.deck.clone(), self.state.title.clone(), self.state.page_hash.clone());
+        if let Some((deck, title)) = guide {
+            self.keep(|state| (state.deck, state.title, state.page_hash) = (deck.into(), title.into(), String::new()));
+        }
         let answer = self.ask("PUT", path, Some(says))?;
         if !(200..=201).contains(&answer.status) {
+            if guide.is_some() && answer.status < 500 {
+                self.keep(|state| (state.deck, state.title, state.page_hash) = was);
+            }
             return Err(self.failure(&answer));
         }
         let sha = git_blob::sha(holds);
@@ -367,7 +491,7 @@ impl Errand {
             return Ok(());
         }
         for (name, bytes) in files {
-            self.upload(bytes, &format!("The guide's icon: {name}"), name)?;
+            self.upload(bytes, &format!("The guide's icon: {name}"), name, None)?;
         }
         self.keep(|state| state.assets_hash = hash);
         Ok(())
@@ -389,13 +513,13 @@ impl Errand {
             self.keep(|state| state.book_at = read);
             return Ok(format!("Already up to date at {}.", site_publish::shown_at(&self.state)));
         }
-        self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE)?;
-        self.put_mark()?;
-        self.keep(|state| {
-            (state.deck, state.title) = (made.deck.clone(), title.clone());
-            (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash);
-        });
+        self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE, Some((&made.deck, title)))?;
+        self.keep(|state| (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash));
+        let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
+        if let Err(why) = icon {
+            return Err(format!("\u{201c}{title}\u{201d} is up at {at}, but its icon is not: {why}"));
+        }
         Ok(format!("Published \u{201c}{title}\u{201d} at {at}. It shows there in a minute or two."))
     }
 
@@ -403,14 +527,17 @@ impl Errand {
     fn take_down(&mut self, now: i64) -> Outcome {
         let about = site_head::description("Guide", "");
         let page = site_head::into(site_publish::PLACEHOLDER, "Guide", &about, &self.state.address);
-        self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE)?;
-        self.put_mark()?;
+        self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE, None)?;
         let hash = sha256::hex(page.as_bytes());
         self.keep(|state| {
             (state.deck, state.title) = (String::new(), String::new());
             (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
         });
+        let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
+        if let Err(why) = icon {
+            return Err(format!("The guide is taken down at {at}, but the icon could not be written: {why}"));
+        }
         Ok(format!(
             "Taken down: {at} shows the placeholder in a minute or two. The icon files stay, so the address keeps its icon."
         ))
@@ -495,16 +622,7 @@ pub fn follow(app: &mut App) -> bool {
                         site.save(app, *state);
                     }
                 }
-                Told::Ended(words) => {
-                    site.working = None;
-                    app.note(words.clone());
-                    site.said = Some(words);
-                    site.refresh(app);
-                    // The first of them may start another; the rest then wait for that one.
-                    for deck in std::mem::take(&mut site.gone) {
-                        site.forget(app, &deck);
-                    }
-                }
+                Told::Ended(words) => site.ended(app, words),
                 Told::Foreign(turn, foreign, problem) => {
                     if let Some(asking) = site.asking.as_mut().filter(|asking| asking.turn == turn) {
                         (asking.foreign, asking.foreign_problem) = (Some(foreign), problem);
@@ -522,6 +640,7 @@ pub fn ask(app: &mut App, deck: &str) {
     let held = stored(app, deck).map(|stored| stored.entry.deck);
     let review = guide.as_ref().and_then(|book| review(app, deck, book, held.as_ref()));
     app.with(|site: &mut Site, app| {
+        site.known(app);
         site.turns += 1;
         let turn = site.turns;
         site.asking = Some(Asking {
@@ -553,6 +672,18 @@ pub fn forget_deck(app: &mut App, id: &str) {
     app.with(|site: &mut Site, app| site.forget(app, id));
 }
 
+/// The deck `id` was deleted on another device, and a sync brought that here (B678). What is up stays up, since nobody at this
+/// device asked for it to come down, and the person is told where to take it down.
+pub fn deleted_elsewhere(app: &mut App, id: &str) {
+    app.with(|site: &mut Site, app| {
+        site.gone_elsewhere.push(id.to_string());
+        site.known(app);
+        if site.working.is_none() {
+            site.tell_orphan(app);
+        }
+    });
+}
+
 /// What Settings shows of the site.
 pub(crate) struct Shown<'a> {
     /// What is kept of it.
@@ -565,8 +696,10 @@ pub(crate) struct Shown<'a> {
     pub working: Option<&'static str>,
     /// The last outcome.
     pub said: Option<&'a str>,
-    /// Whether the guide that is up was changed since.
-    pub behind: bool,
+    /// How the guide that is up stands to the one that is kept.
+    pub stands: Stands,
+    /// Whether what is kept of it could not be read yet.
+    pub unread: bool,
 }
 
 /// Whether a guide is going up or coming down.
@@ -582,13 +715,19 @@ pub(crate) fn shown(app: &App) -> Option<Shown<'_>> {
         problem: site.problem(),
         working: site.working,
         said: site.said.as_deref(),
-        behind: site.behind,
+        stands: site.stands,
+        unread: site.unread,
     })
 }
 
 /// Reads again whether the guide that is up has changed since: Settings does as it opens.
 pub(crate) fn refresh(app: &mut App) {
-    app.with(|site: &mut Site, app| site.refresh(app));
+    app.with(|site: &mut Site, app| {
+        if site.unread && site.known(app) && site.working.is_none() {
+            site.down_if_gone(app);
+        }
+        site.refresh(app);
+    });
 }
 
 /// `setRepo(typed, branch)`: another repository forgets what was up on the last one.
@@ -596,6 +735,10 @@ pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
     let repo = site_publish::repo_of(typed).to_string();
     let branch = if kotlin::is_blank(branch) { "main" } else { kotlin::trim(branch) }.to_string();
     app.with(|site: &mut Site, app| {
+        if !site.known(app) {
+            app.note(UNREAD);
+            return;
+        }
         if (&repo, &branch) == (&site.state.repo, &site.state.branch) {
             return;
         }

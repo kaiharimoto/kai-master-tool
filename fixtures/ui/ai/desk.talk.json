@@ -1,0 +1,112 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "desk",
+ "desk": {
+  "feed": {
+   "questions": [
+    {
+     "conversation": "c-1",
+     "id": "q-1",
+     "who": "scout",
+     "title": "May it read a page outside?",
+     "detail": "A list from a shop's locals."
+    },
+    {
+     "conversation": "c-1",
+     "id": "q-2",
+     "who": "worker",
+     "title": "A long question",
+     "detail": "",
+     "tooLong": true
+    }
+   ],
+   "reviews": [
+    {
+     "conversation": "c-1",
+     "n": "1",
+     "who": "a worker",
+     "on": "The playbook",
+     "summary": "a line added",
+     "outside": true,
+     "words": "Lantern, then kettle, and end on the heron."
+    }
+   ],
+   "crews": [
+    {
+     "conversation": "c-1",
+     "title": "Lantern lists",
+     "limit": "12 of 45 minutes",
+     "tasks": [
+      {
+       "id": "t-1",
+       "role": "scout",
+       "state": "running",
+       "progress": "reading the second list"
+      },
+      {
+       "id": "t-2",
+       "role": "worker",
+       "state": "done",
+       "report": "Three lists share two lanterns, a kettle and a heron."
+      }
+     ]
+    },
+    {
+     "conversation": "c-0",
+     "title": "Yesterday's",
+     "over": true,
+     "tasks": [
+      {
+       "id": "t-9",
+       "role": "scout",
+       "state": "stopped"
+      }
+     ]
+    }
+   ],
+   "profiles": [
+    {
+     "name": "Study this deck",
+     "minutes": 45
+    },
+    {
+     "name": "Overnight",
+     "minutes": 480
+    }
+   ],
+   "schedules": [
+    {
+     "id": "m-1",
+     "brief": "Read the newest lantern lists",
+     "rhythm": "every day",
+     "paused": false,
+     "runsHere": false,
+     "schedule": {
+      "id": "m-1",
+      "brief": "Read the newest lantern lists",
+      "profile": {
+       "name": "Look only"
+      },
+      "everyMinutes": 1440,
+      "desk": "made-up"
+     }
+    },
+    {
+     "id": "m-2",
+     "brief": "An older desk's",
+     "rhythm": "every week",
+     "paused": true,
+     "runsHere": true
+    }
+   ],
+   "deck": "made-up",
+   "deckName": "Paper lanterns"
+  }
+ }
+}

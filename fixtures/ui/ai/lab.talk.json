@@ -1,0 +1,23 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "lab:paper",
+ "files": {
+  "lab/trials/paper/trial.json": "{\"id\": \"paper\", \"deckId\": \"made-up\", \"connection\": \"made-up\", \"arms\": [\"baseline\", \"short\"], \"repeats\": 2, \"seed\": 7, \"why\": \"Whether a shorter brief writes a better book.\"}",
+  "lab/trials/paper/snapshot.json": "{\"deckId\": \"made-up\", \"deckName\": \"deck\", \"main\": [], \"book\": \"{\\\"title\\\": \\\"deck\\\", \\\"chapters\\\": [{\\\"id\\\": \\\"c0\\\", \\\"title\\\": \\\"The old start\\\", \\\"sections\\\": [{\\\"id\\\": \\\"s0\\\", \\\"title\\\": \\\"First\\\", \\\"blocks\\\": [{\\\"type\\\": \\\"text\\\", \\\"id\\\": \\\"b0\\\", \\\"text\\\": \\\"Open on one lantern.\\\"}]}]}]}\"}",
+  "lab/trials/paper/picks.json": "[]",
+  "lab/trials/paper/runs/00-baseline/run.json": "{\"trial\": \"paper\", \"arm\": \"baseline\", \"pair\": 0, \"seq\": 0, \"end\": \"done\", \"ended\": 1797975000000, \"usage\": {\"input\": 1000, \"output\": 200}}",
+  "lab/trials/paper/runs/00-baseline/book.json": "{\"title\": \"deck\", \"chapters\": [{\"id\": \"c0\", \"title\": \"The old start\", \"sections\": [{\"id\": \"s0\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b0\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c1\", \"title\": \"Going second, baseline\", \"sections\": [{\"id\": \"s1\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b1\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c2\", \"title\": \"What to side\", \"sections\": [{\"id\": \"s2\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b2\", \"text\": \"Open on one lantern.\"}]}]}]}",
+  "lab/trials/paper/runs/01-short/run.json": "{\"trial\": \"paper\", \"arm\": \"short\", \"pair\": 0, \"seq\": 1, \"end\": \"done\", \"ended\": 1797975000000, \"usage\": {\"input\": 1000, \"output\": 200}}",
+  "lab/trials/paper/runs/01-short/book.json": "{\"title\": \"deck\", \"chapters\": [{\"id\": \"c0\", \"title\": \"The old start\", \"sections\": [{\"id\": \"s0\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b0\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c1\", \"title\": \"Going second, short\", \"sections\": [{\"id\": \"s1\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b1\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c2\", \"title\": \"What to side\", \"sections\": [{\"id\": \"s2\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b2\", \"text\": \"Open on one lantern.\"}]}]}]}",
+  "lab/trials/paper/runs/02-short/run.json": "{\"trial\": \"paper\", \"arm\": \"short\", \"pair\": 1, \"seq\": 2, \"end\": \"done\", \"ended\": 1797975000000, \"usage\": {\"input\": 1000, \"output\": 200}}",
+  "lab/trials/paper/runs/02-short/book.json": "{\"title\": \"deck\", \"chapters\": [{\"id\": \"c0\", \"title\": \"The old start\", \"sections\": [{\"id\": \"s0\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b0\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c1\", \"title\": \"Going second, short\", \"sections\": [{\"id\": \"s1\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b1\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c2\", \"title\": \"What to side\", \"sections\": [{\"id\": \"s2\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b2\", \"text\": \"Open on one lantern.\"}]}]}]}",
+  "lab/trials/paper/runs/03-baseline/run.json": "{\"trial\": \"paper\", \"arm\": \"baseline\", \"pair\": 1, \"seq\": 3, \"end\": \"done\", \"ended\": 1797975000000, \"usage\": {\"input\": 1000, \"output\": 200}}",
+  "lab/trials/paper/runs/03-baseline/book.json": "{\"title\": \"deck\", \"chapters\": [{\"id\": \"c0\", \"title\": \"The old start\", \"sections\": [{\"id\": \"s0\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b0\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c1\", \"title\": \"Going second, baseline\", \"sections\": [{\"id\": \"s1\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b1\", \"text\": \"Open on one lantern.\"}]}]}, {\"id\": \"c2\", \"title\": \"What to side\", \"sections\": [{\"id\": \"s2\", \"title\": \"First\", \"blocks\": [{\"type\": \"text\", \"id\": \"b2\", \"text\": \"Open on one lantern.\"}]}]}]}"
+ }
+}

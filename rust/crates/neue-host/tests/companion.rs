@@ -17,6 +17,7 @@ use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Decks, Page};
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
 /// A phone upright at 2 pixels a dp.
@@ -31,8 +32,13 @@ struct Window {
 impl Window {
     /// The preview as a phone opens it on `root`, `now` its clock.
     fn open(root: &Arc<DataRoot>) -> Self {
+        Self::fetching(root, None)
+    }
+
+    /// The same, its pictures fetched by `pictures`.
+    fn fetching(root: &Arc<DataRoot>, pictures: Option<Box<dyn neue_host::Pictures>>) -> Self {
         let now = Rc::new(Cell::new(1_000));
-        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), pictures, Box::new(|_| {}));
         let clock = Rc::clone(&now);
         host.keep_matches(
             Matches::open(root, || {}),
@@ -231,6 +237,25 @@ fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
     assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "a tablet lies down");
 }
 
+/// `MainActivity`'s `presenting`: slides are 16:9, whatever the settings say, but not under the companion.
+#[test]
+fn a_phone_lies_down_on_present_and_stands_up_after_it() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    let go = |w: &mut Window, page: PageId| {
+        w.host.app.go(page, None);
+        w.host.dispatch(Input::Tick);
+        w.host.orientation()
+    };
+    assert_eq!(go(&mut w, PageId::Present), ScreenOrientation::Landscape);
+    assert_eq!(w.host.app.builder.prefs.orientation, None, "nothing is chosen for the person");
+    w.host.open_companion();
+    assert_eq!(w.host.orientation(), ScreenOrientation::Portrait);
+    w.host.companion_back();
+    assert_eq!(w.host.orientation(), ScreenOrientation::Landscape);
+    assert_eq!(go(&mut w, PageId::Builder), ScreenOrientation::Portrait);
+}
+
 /// `MatchBoardTest.keypadPreviewsBeforeApplyingToTheChosenPlayerAndUndoRestoresBothTotals`.
 #[test]
 fn the_keypad_previews_before_it_applies_to_the_chosen_player_and_undo_restores_both_totals() {
@@ -309,4 +334,46 @@ fn a_card_shown_alone_hides_the_others_and_an_opponents_card_is_found() {
     w.tap("c:done");
     assert_eq!(w.page(), Some(Page::Match));
     assert_eq!(w.host.app.builder.deck, builder, "the builder's deck is its own");
+}
+
+/// A fetcher that writes down what is wanted of it.
+struct Wants(Rc<std::cell::RefCell<Vec<i32>>>);
+
+impl neue_host::Pictures for Wants {
+    fn may_ask(&self, _url: &str) -> bool {
+        true
+    }
+    fn want(&mut self, cards: Vec<(i32, String)>) {
+        *self.0.borrow_mut() = cards.into_iter().map(|(passcode, _)| passcode).collect();
+    }
+}
+
+/// The whole original of the card shown alone waits for a network that costs nothing (`Platform.onUnmeteredNetwork`); its
+/// small render does not.
+#[test]
+fn a_whole_original_waits_for_a_network_that_costs_nothing() {
+    let (_dir, root) = root();
+    let wanted = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut w = Window::fetching(&root, Some(Box::new(Wants(Rc::clone(&wanted)))));
+    let mut cards = w.host.app.builder.cards.cards().to_vec();
+    for card in &mut cards {
+        card.image_url_small = Some("https://pictures.invalid/small.jpg".into());
+        card.image_url = Some("https://pictures.invalid/whole.jpg".into());
+    }
+    w.host.app.builder.cards = Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    w.host.app.unmetered = || false;
+    w.host.open_companion();
+    w.tap("c:cards");
+    w.tap("c:card:900000002");
+    let whole = neue_pages::faces::whole(900_000_002);
+    w.host.lay_out();
+    assert!(wanted.borrow().contains(&900_000_002) && !wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
+    w.host.app.unmetered = || true;
+    w.host.invalidate();
+    w.host.lay_out();
+    assert!(!wanted.borrow().contains(&whole), "the system is asked each half minute, not each frame");
+    w.host.app.time += 30_000;
+    w.host.invalidate();
+    w.host.lay_out();
+    assert!(wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
 }

@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
@@ -96,6 +97,7 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         h.deps.deckRepository.all().forEach { d ->
             out[SyncedDeck.path(d.entry.id)] = LocalItem.of(SyncedDeck.of(d).bytes(), d.entry.updatedAtEpochMs)
         }
+        stood = out.mapValues { it.value.hash }
         fun noted(path: String, bytes: ByteArray) {
             out[path] = LocalItem(Sha256.hex(bytes), seen.at(path, Sha256.hex(bytes))) { bytes }
         }
@@ -141,6 +143,48 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         }
     }
 
+    /** Each deck as this sync first found it, by its hash: one saved since is not what the sync decided by. */
+    private var stood: Map<String, String>? = null
+
+    /**
+     * Deck [id] as another device last saved it put in the library ([d]; null deletes it), and on the builder with it where it
+     * is open (B330). False where the person's own is newer than the sync knows, edits not saved yet or saved since it began:
+     * it is offered again, and then both are kept.
+     */
+    private suspend fun put(id: String, path: String, d: SyncedDeck?): Boolean {
+        if (editing(id)) return false
+        val here = h.deps.deckRepository.byId(id)
+        if (stood?.let { it[path] != here?.let { deck -> Sha256.hex(SyncedDeck.of(deck).bytes()) } } == true) return false
+        // The library was read a moment ago, and the person may have gone on.
+        if (editing(id)) return false
+        val before = h.builder.stands()
+        if (d == null) {
+            h.deps.deckRepository.delete(id)
+            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+            h.site.deletedElsewhere(id)
+            stood = stood?.minus(path)
+            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+            h.site.deletedElsewhere(id)
+            return true
+        }
+        val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
+        stood = stood?.plus(path to Sha256.hex(SyncedDeck.of(stored).bytes()))
+        h.webs.came(stored)
+        if (h.builder.arrived(stored, before)) return true
+        // Edited while it was written: the person's stays here, and what came is kept beside it.
+        copy(d, "another device")
+        if (!h.builder.dirty) h.builder.save(quiet = true)
+        return true
+    }
+
+    /** [d] kept as a deck of its own beside the open one, and the person told. */
+    private suspend fun copy(d: SyncedDeck, from: String) {
+        val name = "${d.name} (from $from)"
+        h.deps.deckRepository.save(h.deps.newDeckId(), name, d.deck, d.extended, d.notes)
+        changed += "decks"
+        h.neue.note = Note("“${d.name}” was changed on another device too. Both are kept: the other is “$name”.")
+    }
+
     override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         requireNotNull(InboundPath.safe(path)) { "A path this device does not take: $path" }
         require(InboundPath.guideDeck(path) == null) { "Use the checked guide writer for $path" }
@@ -154,15 +198,9 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             }
             path.startsWith(SyncedDeck.FOLDER) -> {
                 val id = SyncedDeck.idOf(path) ?: return false
-                // The open deck's unsaved edits are not written under, nor its deletion taken; it is offered again.
-                if (editing(id)) return false
-                if (bytes == null) h.deps.deckRepository.delete(id)
-                else {
-                    val d = SyncedDeck.read(bytes) ?: return false
-                    h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
-                }
+                val d = bytes?.let { SyncedDeck.read(it) ?: return false }
+                if (!withContext(Dispatchers.Main) { put(id, path, d) }) return false
                 changed += "decks"
-                changed += "deck:$id"
             }
             path == SyncedPrefs.PATH -> if (bytes != null) {
                 withContext(Dispatchers.Main) { h.neue.update { SyncedPrefs.apply(it, bytes) } }
@@ -252,8 +290,12 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     /** A deck both devices changed: the one that lost is kept beside the other, "Labrynth (from Kai's phone)". */
     override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
-        if (SyncedDeck.idOf(path) == null) return false
+        val id = SyncedDeck.idOf(path) ?: return false
         val d = SyncedDeck.read(bytes) ?: return false
+        if (id == h.builder.deckId) {
+            withContext(Dispatchers.Main) { copy(d, from) }
+            return true
+        }
         h.deps.deckRepository.save(h.deps.newDeckId(), "${d.name} (from $from)", d.deck, d.extended, d.notes)
         changed += "decks"
         return true

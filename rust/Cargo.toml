@@ -20,6 +20,8 @@ repository = "https://github.com/kaiharimoto/kai-master-tool"
 [workspace.dependencies]
 neue-ai = { path = "crates/neue-ai" }
 neue-core = { path = "crates/neue-core" }
+neue-devices = { path = "crates/neue-devices" }
+neue-guest = { path = "crates/neue-guest" }
 neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
@@ -29,9 +31,13 @@ neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
 neue-prior = { path = "crates/neue-prior" }
 neue-profile = { path = "crates/neue-profile" }
+neue-runs = { path = "crates/neue-runs" }
 neue-script = { path = "crates/neue-script" }
+neue-foil = { path = "crates/neue-foil" }
+neue-sound = { path = "crates/neue-sound" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
+neue-takes = { path = "crates/neue-takes" }
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
 miniz_oxide = "0.8"
 # Reads the specimen's pictures (crates/neue-specimen). Pure Rust, no system library.
@@ -56,8 +62,8 @@ process-wrap = { version = "11.1", default-features = false, features = ["std", 
 # The record lock Java takes (neue-profile's `lock`), and a group's signals on Linux and macOS (neue-ai's programs).
 rustix = { version = "1.1", default-features = false, features = ["fs", "process", "std"] }
 # SQLite for the database the Kotlin app keeps (neue-store), built from its own source so every system has one version.
-rusqlite = { version = "0.37", features = ["bundled", "backup"] }
-zip = { version = "2.6", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.41", features = ["bundled", "backup"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 tempfile = "3"
 # The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }
@@ -91,11 +97,23 @@ codegen-units = 1
 # held to Kotlin in one profile answers the same in the other. CI runs the parity lanes in this profile too.
 overflow-checks = true
 
+# The Lounge's page (tools/lounge/page.sh): small before fast, for every friend fetches it.
+[profile.page]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+panic = "abort"
+strip = true
+
 # The specimen's comparison reads every pixel of every picture for each of its controls, which unoptimised takes
 # most of a minute in every test run and every `cargo xtask specimen`. Optimised, with the overflow checks and
 # assertions a dev build keeps. The ports stay unoptimised here: their tests are quick, and a debug build is what
 # says where arithmetic wrapped.
 [profile.dev.package.neue-specimen]
+opt-level = 3
+
+# The foil's arithmetic, some four hundred steps a pixel: unoptimised, a page of cards takes seconds.
+[profile.dev.package.neue-foil]
 opt-level = 3
 
 [profile.dev.package.png]

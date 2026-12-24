@@ -1,0 +1,48 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "crew",
+ "proposal": {
+  "brief": "Read the three newest lantern lists and say what they share.",
+  "preset": "study",
+  "minutes": 45
+ },
+ "files": {
+  "ai/run/routes-seen.json": "{\"study\": {\"scout\": \"paper-lamp-1\", \"worker\": \"paper-lamp-2\"}}"
+ },
+ "ai": {
+  "connections": [
+   {
+    "id": "made-up",
+    "provider": "compatible",
+    "label": "Paper Lamp",
+    "model": "paper-lamp-2",
+    "baseUrl": "https://llm.example.com/v1"
+   },
+   {
+    "id": "second",
+    "provider": "compatible",
+    "label": "Tin Lamp",
+    "model": "tin-lamp-1",
+    "baseUrl": "https://llm.example.com/v1"
+   }
+  ],
+  "routes": {
+   "preset": "custom",
+   "roles": {
+    "scout": {
+     "model": "tin-lamp-mini",
+     "effort": "low"
+    }
+   }
+  },
+  "routeConnections": {
+   "scout": "second"
+  }
+ }
+}

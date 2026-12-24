@@ -10,7 +10,7 @@ use super::{
 use crate::desk::Input;
 use crate::mapper::{Mappers, Tab};
 use crate::pages::sheet::{PLAIN, PRIMARY};
-use crate::parts::Writing;
+use crate::parts::{self, Writing};
 use crate::shell::{After, App, Dialog, Drawn};
 
 /// The board chosen, or the starter.
@@ -79,6 +79,10 @@ impl Dialog for Tune {
         wrote(app, &mut self.writing, &Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut crate::shell::Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -127,6 +131,10 @@ impl Dialog for Again {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         wrote(app, &mut self.writing, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut crate::shell::Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

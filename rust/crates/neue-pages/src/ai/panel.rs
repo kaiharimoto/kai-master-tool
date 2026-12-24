@@ -1,0 +1,570 @@
+//! Ai's panel (`AiPanel.kt`, `AiChat.kt`'s `Composer`, `QueuedRows.kt`): its head, what teaches it, the conversation, and the
+//! box the person writes in. It stands beside every page, in the side column's place on the builder, and over a phone's.
+
+use neue_core::ai::ai_tools;
+use neue_core::ai::chat::{
+    AiSession, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC, MODE_STUDY, MODE_WRITE,
+};
+use neue_core::ai::claude_tools;
+use neue_core::ai::context_windows;
+use neue_core::ai::crew_tools;
+use neue_core::ai::providers::{model_names, providers};
+use neue_core::ai::schedule_tools;
+use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::kotlin;
+use neue_kit::grounds::Ground;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use super::answer::Sheet;
+use super::pictures;
+use super::state::{AiState, Writing};
+use super::talk::{self, Talk};
+use crate::shell::App;
+
+pub(super) const NAME: &str = "ai:name";
+pub(super) const MODEL: &str = "ai:model";
+pub(super) const CONTEXT: &str = "ai:context";
+pub(super) const CREW: &str = "ai:crew";
+pub(super) const SEMINAR: &str = "ai:seminar";
+pub(super) const CHAT: &str = "ai:chat";
+pub(super) const GROUPS: &str = "ai:groups";
+pub(super) const MORE: &str = "ai:more";
+pub(super) const FINISH: &str = "ai:finish";
+pub(super) const READ: &str = "ai:read";
+pub(super) const TEACH: &str = "ai:teach";
+pub(super) const ABOUT: &str = "ai:about";
+pub(super) const BOX: &str = "ai:box";
+pub(super) const PICTURE: &str = "ai:picture";
+pub(super) const PHOTO: &str = "ai:photo";
+pub(super) const SPEAK: &str = "ai:speak";
+pub(super) const TALK: &str = "ai:talk";
+pub(super) const SEND: &str = "ai:send";
+pub(super) const QUEUE: &str = "ai:queue";
+pub(super) const STOP: &str = "ai:stop";
+pub(super) const EDIT: &str = "ai:edit:";
+pub(super) const REMOVE: &str = "ai:remove:";
+/// The panel's left edge, held and dragged for its width.
+pub(super) const EDGE: &str = "ai:edge";
+
+/// Under this many dp the head folds Swarm and Seminar into More, so the model's name keeps its room (`HEAD_ROOMY`).
+const ROOMY: f32 = 400.0;
+/// What the builder's Chat and Groups add to that.
+const WITH_GROUPS: f32 = 128.0;
+/// The edge, in dp: as it is laid out, and as wide as a finger needs to find it.
+const EDGE_DP: f32 = 7.0;
+const EDGE_TOUCH: f32 = 32.0;
+/// The face at the box, in dp, on a desk and a phone (`AvatarSizes`): drawn by another (R7.8e), its room is left.
+const FACE: f32 = 44.0;
+const FACE_PHONE: f32 = 40.0;
+/// The most the box grows to, in dp, before it scrolls.
+const BOX_MOST: f32 = 160.0;
+/// The face at rest, in type (`Expression.IDLE`).
+const AT_REST: &str = "(\u{30fb}_\u{30fb})";
+/// The tools this build's phase offers (`AiState.PHASE`).
+const PHASE: i32 = 3;
+
+/// The panel and the face at its box, by the names the assistant's copies stand clear of them by (`ChessyPoint`).
+const SPOT: &str = "spot:chessy.panel";
+const FACE_SPOT: &str = "spot:chessy.chat";
+
+/// Where the panel stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// Beside a page, with its edge to drag.
+    Beside,
+    /// In the builder's side column, whose width is the page's.
+    Column,
+    /// Over a phone's page.
+    Phone {
+        /// Whether that page is the builder.
+        builder: bool,
+    },
+}
+
+/// The tools a conversation is offered on this device.
+pub(super) fn tools(app: &App) -> Vec<ToolSpec> {
+    let desk = !app.android;
+    let hears = desk && app.settings().operator.on;
+    let crews = if desk { Vec::new() } else { [crew_tools::names(), schedule_tools::names()].concat() };
+    let claudes = if hears { Vec::new() } else { claude_tools::names() };
+    let offered = ai_tools::offered(PHASE);
+    let offered = offered.into_iter().filter(|tool| !crews.contains(&tool.name) && !claudes.contains(&tool.name));
+    offered.cloned().collect()
+}
+
+/// How many tokens the model on the connection in use reads at once.
+pub(super) fn window(app: &App) -> i32 {
+    let Some(connection) = app.settings().ai.connection() else { return 0 };
+    let local = providers::by_id(Some(&connection.provider)).is_some_and(|p| p.kind == providers::ConnectKind::Local);
+    connection.window.unwrap_or_else(|| context_windows::of(&connection.provider, &connection.model, local))
+}
+
+struct Panel<'a> {
+    kit: &'a Kit,
+    app: &'a App,
+    ai: &'a AiState,
+    place: Place,
+    /// Its width, in pixels.
+    width: i32,
+}
+
+/// The panel, `width` × `height` pixels.
+pub fn draw(kit: &Kit, app: &App, (width, height): (i32, i32), place: Place) -> Node {
+    let kit = &kit.clone().for_words();
+    let empty = AiState::default();
+    let ai = app.held::<AiState>().unwrap_or(&empty);
+    let edge = if place == Place::Beside { kit.px(EDGE_DP) } else { 0 };
+    let panel = Panel { kit, app, ai, place, width: width - edge };
+    let whole = panel.whole(height).outside(vec![
+        Modifier::Named(SPOT.into()),
+        Modifier::Width(width - edge),
+        Modifier::Height(height),
+        // The panel is a surface, not a window onto the page: paper, and a press anywhere on it is its own.
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+    ]);
+    if edge == 0 {
+        return whole;
+    }
+    let grip = if app.builder.form.touch() { kit.px(EDGE_TOUCH) } else { edge };
+    let held = Node::space()
+        .with(Modifier::Width(grip))
+        .with(Modifier::Height(height))
+        .pressing(Press::labelled(EDGE, &app.settings().ai.name));
+    Node::place(vec![(edge, 0), ((edge - grip) / 2, 0)], vec![whole, held])
+        .outside(vec![Modifier::Width(width), Modifier::Height(height)])
+}
+
+impl Panel<'_> {
+    fn px(&self, dp: i32) -> i32 {
+        self.kit.px(dp as f32)
+    }
+
+    fn unit(&self, units: i32) -> i32 {
+        self.px(tokens().grid.unit * units)
+    }
+
+    fn gutter(&self) -> i32 {
+        self.px(tokens().grid.gutter)
+    }
+
+    fn phone(&self) -> bool {
+        matches!(self.place, Place::Phone { .. })
+    }
+
+    /// Whether the builder's groups are one press away.
+    fn groups(&self) -> bool {
+        !self.ai.wizard_open && matches!(self.place, Place::Column | Place::Phone { builder: true })
+    }
+
+    fn name(&self) -> &str {
+        &self.app.settings().ai.name
+    }
+
+    fn mode(&self) -> &str {
+        self.ai.session().map_or("", |session| &session.mode)
+    }
+
+    fn action(&self, words: &str, name: &str, style: ActionStyle) -> Node {
+        self.kit.action(words, style).pressing(Press::new(name))
+    }
+
+    fn whole(&self, height: i32) -> Node {
+        let mut parts = vec![self.head()];
+        let configured = self.app.settings().ai.connection().is_some();
+        if self.groups() && self.ai.groups_shown {
+            let app = self.app;
+            let groups = if self.phone() {
+                crate::panel::groups(self.kit, &app.builder, false).with(Modifier::FillMaxWidth)
+            } else {
+                let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+                let room = height - measure(&parts[0], within).bounds.height;
+                crate::builder::groups_and_card(self.kit, &app.builder, &app.faces, (self.width, room), false)
+            };
+            parts.push(groups.weighted(1.0, true));
+            return Node::column(0, Bias::START, parts);
+        }
+        if self.ai.history_open {
+            let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+            let room = height - measure(&parts[0], within).bounds.height;
+            parts.push(super::directory::draw(self.kit, self.app, self.ai, (self.width, room)).weighted(1.0, true));
+            return Node::column(0, Bias::START, parts);
+        }
+        if self.ai.wizard_open {
+            parts.push(super::setup::panel(self.kit, self.app, self.ai).weighted(1.0, true));
+            return Node::column(0, Bias::START, parts);
+        }
+        // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside. It goes down
+        // for a dialog.
+        let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
+        if configured && !typing {
+            parts.push(self.tools());
+        }
+        parts.extend(super::course::strip::draw(self.kit, self.app));
+        // The demo has no box to write in.
+        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
+        let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+        let taken: i32 = parts.iter().chain([&compose]).map(|part| measure(part, most).bounds.height).sum();
+        let sheet = Sheet {
+            kit: self.kit,
+            pool: &self.app.builder.cards,
+            names: &self.ai.names,
+            faces: &self.app.faces,
+            corner: &|card| self.app.builder.listed(card),
+            phone: self.app.builder.form.phone(),
+        };
+        let room = (height - taken).max(0);
+        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width };
+        let talk = self.ai.demo.as_ref().map_or_else(|| talk.draw(room), |demo| talk.demo(demo));
+        let talk = Node::stack((Bias::START, Bias::START), vec![talk]);
+        parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
+        parts.push(compose);
+        Node::column(0, Bias::START, parts)
+    }
+
+    /// The line beside the name: what the conversation is, and the model by its name, with the one that answered where the
+    /// provider says it was another.
+    fn line(&self) -> Option<String> {
+        let connection = self.app.settings().ai.connection()?;
+        let provider = providers::by_id(Some(&connection.provider))?;
+        let model = Some(&connection.model).filter(|model| !kotlin::is_blank(model));
+        let mut who = model
+            .map_or_else(|| provider.label.to_string(), |model| model_names::short_label(model, &connection.provider));
+        if let Some((id, setting, ran)) = &self.ai.served
+            && *id == connection.id
+            && *setting == connection.model
+            && ran != setting
+        {
+            who.push_str(" \u{2192} ");
+            who.push_str(&model_names::short_label(ran, ""));
+        }
+        let mode = self.mode();
+        Some(match mode {
+            MODE_PROFILE => format!("Learn About You \u{b7} {who}"),
+            MODE_REFACTOR => format!("Refactor guide \u{b7} {who}"),
+            MODE_WRITE => format!("Player's guide \u{b7} {who}"),
+            _ => match self.ai.heading() {
+                Some(heading) => format!("{heading} \u{b7} {who}"),
+                None if self.ai.tuning() => {
+                    let how = match mode {
+                        MODE_STUDY => "studying",
+                        MODE_PRINCIPLES => "first principles",
+                        _ => "being taught",
+                    };
+                    format!("Fine Tuning \u{b7} {how} \u{b7} {who}")
+                }
+                None => who,
+            },
+        })
+    }
+
+    fn head(&self) -> Node {
+        let kit = self.kit;
+        let wide = self.width as f32 / kit.density;
+        let roomy = wide >= if self.groups() { ROOMY + WITH_GROUPS } else { ROOMY };
+        let mut who = vec![match self.ai.writing {
+            Some(Writing::Name) => {
+                let field = &self.ai.naming;
+                let field = kit.dense_typed(field.text(), self.name(), Some(field.caret()));
+                field.pressing(Press::field(NAME)).outside(vec![Modifier::Width(kit.px(180.0))])
+            }
+            _ => talk::named(kit, self.name()).pressing(Press::new(NAME).caption("Rename")),
+        }];
+        let over = |name: &str| self.ai.over.as_deref() == Some(name);
+        match self.line() {
+            _ if self.ai.wizard_open => who.push(kit.label("Setting up", true)),
+            _ if self.app.dropping && pictures::takes(self.app) => {
+                who.push(kit.label("Drop it: the picture goes with your next message", false));
+            }
+            Some(line) => {
+                let press =
+                    Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
+                who.push(kit.label(&format!("{line}\u{2026}"), !over(MODEL)).pressing(press));
+            }
+            None => who.push(kit.label("Not connected", true)),
+        }
+        let mut row = vec![Node::row(self.unit(3), Bias::CENTER, who).weighted(1.0, true)];
+        let configured = self.app.settings().ai.connection().is_some();
+        if configured && !self.ai.wizard_open && (!self.groups() || wide >= ROOMY) {
+            row.extend(self.gauge());
+        }
+        // A crew and a seminar are the desk's alone.
+        if !self.ai.wizard_open && !self.phone() && !self.app.android && roomy {
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            if configured {
+                let tip = "Start a swarm: agents working at once, within a budget you set";
+                row.push(kit.action("Swarm", opens).pressing(Press::new(CREW).tip(tip, None)));
+            }
+            let tip = format!("Record a seminar: talk through the deck and play it, for {} to learn from", self.name());
+            row.push(kit.action("Seminar", opens).pressing(Press::new(SEMINAR).tip(&tip, None)));
+        }
+        let mut ends = Vec::new();
+        if self.groups() {
+            let shown = |on: bool| ActionStyle { toggled: Some(on), ..ActionStyle::default() };
+            ends.push(self.action("Chat", CHAT, shown(!self.ai.groups_shown)));
+            ends.push(self.action("Groups", GROUPS, shown(self.ai.groups_shown)));
+        }
+        let more = Press::new(MORE).caption("Find tools and past conversations");
+        ends.push(kit.action("More...", ActionStyle::default()).pressing(more));
+        row.push(Node::row(0, Bias::CENTER, ends));
+        Node::row(self.unit(3), Bias::CENTER, row).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Height(self.px(tokens().grid.bar)),
+            Modifier::Padding(self.gutter(), 0, self.gutter(), 0),
+        ])
+    }
+
+    /// `ContextGauge`: how much the model reads each time it answers, in tokens.
+    fn gauge(&self) -> Option<Node> {
+        let session = self.ai.session().filter(|session| !session.turns.is_empty())?;
+        let measured = session.context > 0;
+        let used = self.ai.used(self.app, session);
+        let window = i64::from(window(self.app).max(1));
+        let share = (used as f64 / window as f64).clamp(0.0, 1.0);
+        let words = context_windows::words;
+        let tip = format!(
+            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
+            if measured { "" } else { "About " },
+            words(used),
+            words(window),
+            (share * 100.0) as i32,
+            if share >= 0.6 { "Nearly full: the start will be summarised soon. " } else { "" },
+        );
+        let loud = share >= 0.6 || self.ai.over.as_deref() == Some(CONTEXT);
+        let figure = format!("{}{}", if measured { "" } else { "\u{2248}" }, words(used));
+        let press = Press::new(CONTEXT).caption("Context").tip(&tip, None);
+        Some(self.kit.label(&figure, !loud).pressing(press))
+    }
+
+    /// What teaches it, or while a lesson runs what ends it.
+    fn tools(&self) -> Node {
+        let kit = self.kit;
+        let mut row = Vec::new();
+        if self.ai.tuning() {
+            let mode = self.mode();
+            let finish = ActionStyle { opens: true, primary: true, ..ActionStyle::default() };
+            let tip = if matches!(mode, MODE_REFACTOR | MODE_WRITE) {
+                "Finish: every change to the guide, to keep or undo"
+            } else {
+                "Finish: its report, and what it learned to keep or undo"
+            };
+            row.push(kit.action("Finish", finish).pressing(Press::new(FINISH).tip(tip, None)));
+            if mode == MODE_WRITE {
+                let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+                let read = Press::new(READ).tip("Read the guide as it is written", None);
+                row.push(kit.action("Read", goes).pressing(read));
+            }
+            let deck = &self.app.builder.name;
+            let what = match mode {
+                MODE_PROFILE => "Learning about you".to_string(),
+                MODE_REFACTOR => format!("Refactoring {deck}'s guide"),
+                MODE_WRITE => format!("Writing {deck}'s guide"),
+                MODE_RUBRIC => "Writing the Shootout rubric".to_string(),
+                _ => format!("Learning {deck}"),
+            };
+            row.push(kit.label(&what, true));
+        } else {
+            let name = self.name();
+            let teach = format!(
+                "Fine Tuning: teach {name} the open deck, let it study it, learn it from first principles, or refactor \
+                 its guide"
+            );
+            let about = format!("Learn About You: {name} interviews you, and keeps your profile");
+            let plain = ActionStyle::default();
+            row.push(kit.action("Teach", plain).pressing(Press::new(TEACH).tip(&teach, None)));
+            row.push(kit.action("About you", plain).pressing(Press::new(ABOUT).tip(&about, None)));
+        }
+        Node::row(self.unit(3), Bias::CENTER, row)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)])
+    }
+
+    /// What it is doing, beside its face (`FaceStrip`); none at rest.
+    fn status(&self) -> Option<String> {
+        let (ai, live) = (self.ai, &self.ai.live);
+        if ai.asks.is_some() {
+            return Some("Waiting on you".into());
+        }
+        if !ai.running() {
+            if ai.is_checked_now() {
+                return Some("Checking its answer against the card text".into());
+            }
+            return ai.problem.is_some().then(|| "Could not finish".into());
+        }
+        let doing = || match self.mode() {
+            _ if !live.written.is_empty() => "Writing",
+            MODE_STUDY | MODE_PRINCIPLES => "Studying the deck",
+            MODE_REFACTOR => "Refactoring the guide",
+            MODE_WRITE => "Writing the guide",
+            _ => "Thinking",
+        };
+        Some(live.working.clone().or_else(|| live.status.clone()).unwrap_or_else(|| doing().into()))
+    }
+
+    fn face(&self, compact: bool) -> Node {
+        let kit = self.kit;
+        let size = kit.px(if compact {
+            28.0
+        } else if self.phone() {
+            FACE_PHONE
+        } else {
+            FACE
+        });
+        let says = format!("{}, idle", self.name());
+        let face =
+            Node::space().with(Modifier::Width(size)).with(Modifier::Height(size)).with(Modifier::Describes(says));
+        let face = face.outside(vec![Modifier::Named(FACE_SPOT.into())]);
+        let status = self.status().map(|status| {
+            let mut letters = status.chars();
+            let first: String = letters.next().into_iter().flat_map(char::to_lowercase).collect();
+            format!("  {first}{}", letters.as_str())
+        });
+        let line = format!("{AT_REST}{}", status.unwrap_or_default());
+        let said = vec![kit.label(self.name(), false), kit.words_line(&line, true, TextAlign::Left)];
+        Node::row(kit.px(10.0), Bias::CENTER, vec![face, Node::column(0, Bias::START, said).weighted(1.0, true)])
+    }
+
+    /// `QueuedRows`: the messages waiting, each with the ways to change it and to take it off.
+    fn queued(&self) -> Option<Node> {
+        let kit = self.kit;
+        let waiting = self.ai.queue.waiting();
+        let first = waiting.first()?;
+        let reads = self.ai.reads_queue();
+        let head = if reads && first.mid_run() {
+            format!("Queued \u{b7} {} reads it at its next step", self.name())
+        } else {
+            "Queued \u{b7} sent when it finishes".to_string()
+        };
+        let row = |message: &super::queue::Message| {
+            let pictures = match message.pictures.len() {
+                0 => String::new(),
+                1 => "a picture".to_string(),
+                many => format!("{many} pictures"),
+            };
+            let mut words = if kotlin::is_blank(&message.text) {
+                if message.pictures.len() == 1 { "A picture".to_string() } else { pictures }
+            } else if pictures.is_empty() {
+                message.text.clone()
+            } else {
+                format!("{}  \u{b7} {pictures}", message.text)
+            };
+            if reads && !message.mid_run() {
+                words.push_str("  \u{b7} when it finishes");
+            }
+            let id = message.id;
+            let parts = vec![
+                kit.words_line(&words, false, TextAlign::Left).weighted(1.0, true),
+                self.action("Edit", &format!("{EDIT}{id}"), ActionStyle::default()),
+                self.action("Remove", &format!("{REMOVE}{id}"), ActionStyle::default()),
+            ];
+            Node::row(kit.px(4.0), Bias::CENTER, parts).with(Modifier::FillMaxWidth)
+        };
+        let lines = std::iter::once(kit.label(&head, false)).chain(waiting.iter().map(row)).collect();
+        Some(Node::column(kit.px(4.0), Bias::START, lines).with(Modifier::FillMaxWidth))
+    }
+
+    /// The box itself: as many lines as are written, up to its most, and then the ones the caret is on.
+    fn field(&self) -> Node {
+        let kit = self.kit;
+        let draft = &self.ai.draft;
+        let caret = (self.ai.writing == Some(Writing::Box)).then(|| draft.caret());
+        let room = self.width - 2 * self.gutter();
+        let most = kit.px(BOX_MOST);
+        let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
+        let before = &draft.text()[..draft.caret().at];
+        let down = (measure(&kit.typed_lines(before, None), within).bounds.height - most).max(0);
+        let mut inside = Vec::new();
+        if draft.text().is_empty() {
+            inside.push(kit.words(&format!("Ask {}\u{2026}", self.name()), false, true));
+        }
+        inside.push(kit.typed_lines(draft.text(), caret).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Editable(draft.text().to_string()),
+            Modifier::Silent,
+            Modifier::VerticalScrolled(0, down),
+        ]));
+        Node::stack((Bias::START, Bias::START), inside).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(self.px(tokens().grid.line), most),
+            Modifier::Press(Press::field(BOX)),
+        ])
+    }
+
+    /// `Composer`: its face and what it is doing, what waits, the box, and what goes with it.
+    fn composer(&self, compact: bool) -> Node {
+        let kit = self.kit;
+        let ai = self.ai;
+        let mut parts = vec![self.face(compact)];
+        parts.extend(self.queued());
+        parts.extend(pictures::waiting(kit, self.app, ai));
+        parts.push(self.field());
+        let picture = Press::new(PICTURE)
+            .caption("Attach a picture")
+            .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
+        let speak = Press::new(SPEAK).tip(&format!("Speak to {}", self.name()), None);
+        let aloud = "Talk mode: a conversation out loud \u{2014} speak, hear the answer, speak again";
+        let plain = ActionStyle::default();
+        let mut row = vec![
+            kit.action("Picture", plain).pressing(picture),
+            kit.action("Speak", plain).pressing(speak),
+            kit.action("Talk", plain).pressing(Press::new(TALK).tip(aloud, None)),
+        ];
+        if self.app.android {
+            let photo = Press::new(PHOTO).tip(&format!("Take a photo for {} to see", self.name()), None);
+            row.push(kit.action("Photo", ActionStyle { opens: true, ..plain }).pressing(photo));
+        }
+        let at = row.len();
+        let holds = !kotlin::is_blank(ai.draft.text()) || !ai.attached.is_empty();
+        let reading = ai.pictures.preparing();
+        if ai.running() {
+            if holds {
+                let press = Press::new(QUEUE).unless(reading, Some(pictures::READING));
+                row.push(
+                    kit.action("Queue", ActionStyle { primary: true, disabled: reading, ..plain }).pressing(press),
+                );
+            }
+            row.push(self.action("Stop", STOP, plain));
+        } else {
+            let why = if reading { pictures::READING } else { "Write something first" };
+            let off = reading || !holds;
+            let press = Press::new(SEND).unless(off, Some(why));
+            row.push(kit.action("Send", ActionStyle { primary: true, disabled: off, ..plain }).pressing(press));
+        }
+        // A hint is shown whole or not at all.
+        let between = self.unit(3);
+        let most = Constraints::up_to(self.width, INFINITY);
+        let taken: i32 = row.iter().map(|node| measure(node, most).bounds.width + between).sum();
+        let room = self.width - 2 * self.gutter() - taken;
+        let hint = self.hint();
+        let hint = if kit.width_of(&hint, Role::Label) <= room {
+            Node::stack((Bias::END, Bias::CENTER), vec![kit.label(&hint, true)]).with(Modifier::FillMaxWidth)
+        } else {
+            Node::space()
+        };
+        row.insert(at, hint.weighted(1.0, true));
+        parts.push(Node::row(between, Bias::CENTER, row));
+        let around = self.gutter();
+        Node::column(self.unit(2), Bias::START, parts)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(around, around, around, around)])
+    }
+
+    /// What Enter does, on what the words are written with: a soft keyboard's breaks the line.
+    fn hint(&self) -> String {
+        let touch = self.app.builder.form.touch();
+        match (self.ai.running(), touch) {
+            (true, false) => "Enter queues it \u{b7} Esc stops".into(),
+            (true, true) => format!("{} is answering \u{b7} Queue to add", self.name()),
+            (false, true) if self.phone() => "Tap Send to send".into(),
+            (false, true) => "Tap Send to send \u{b7} Enter for a new line".into(),
+            (false, false) => "Enter sends".into(),
+        }
+    }
+}
+
+/// The tokens a conversation is, by the provider's count when it gave one, else the app's own.
+pub(super) fn total(app: &App, session: &AiSession) -> i64 {
+    context_windows::total(session, &tools(app))
+}

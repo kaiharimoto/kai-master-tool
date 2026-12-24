@@ -451,6 +451,7 @@ class Seminars(private val h: NeueHolders) {
                     n.startsWith(".") -> null
                     n.endsWith(SeminarPaths.WORKING) -> n.removeSuffix(SeminarPaths.WORKING)
                     n.endsWith(".raw.wav") -> n.removeSuffix(".raw.wav")
+                    n.endsWith(".wav.part") -> n.removeSuffix(".wav.part")
                     n.endsWith(".wav") -> n.removeSuffix(".wav")
                     n.endsWith(".duels") -> n.removeSuffix(".duels")
                     else -> null
@@ -459,15 +460,26 @@ class Seminars(private val h: NeueHolders) {
             ids.forEach { id ->
                 if (recorder?.id == id) return@forEach
                 if (File(dir, id + SeminarPaths.WORKING).exists() || File(dir, ".$id${SeminarPaths.WORKING}.tmp").exists()) return@forEach
-                val text = files.file(SeminarPaths.FOLDER + "/" + dir.name + "/" + id + ".json")
-                if (text.exists()) return@forEach
+                if (!isGone(listOf(SeminarPaths.FOLDER, dir.name, "$id.json"))) return@forEach
                 File(dir, "$id.wav").delete()
                 File(dir, "$id.raw.wav").delete()
+                File(dir, "$id.wav.part").delete()
                 File(dir, "$id.duels").deleteRecursively()
                 DiagnosticLog.event("A seminar's sound and duels were swept: its text is gone ($id)")
             }
             if (dir.list().orEmpty().isEmpty()) dir.delete()
         }
+    }
+
+    /** Whether what stands at [path] in Ai's folder is gone for certain: a folder that cannot be read now says nothing of what is in it. */
+    private fun isGone(path: List<String>): Boolean {
+        var folder = files.root
+        for (name in path) {
+            val names = folder.list() ?: return false
+            if (name !in names) return true
+            folder = File(folder, name)
+        }
+        return false
     }
 
     /**
@@ -538,6 +550,8 @@ class Seminars(private val h: NeueHolders) {
         val sound = File(dataDir, SeminarPaths.audio(s.deck, s.id))
         sound.delete()
         SeminarAudio.rawOf(sound).delete()
+        // One the app closed on as it was made small.
+        File(sound.path + ".part").delete()
         File(dataDir, SeminarPaths.working(s.deck, s.id)).delete()
         if (!soundOnly) {
             File(dataDir, SeminarPaths.duelsDir(s.deck, s.id)).deleteRecursively()

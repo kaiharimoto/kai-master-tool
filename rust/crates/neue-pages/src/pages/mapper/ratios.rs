@@ -33,7 +33,7 @@ const PLAY: &str = "ratios:play:";
 const MOST_HANDS: [i32; 3] = [200, 400, 800];
 
 /// `fieldHold(h)`: the suite's field cards at their shares; none when it holds none.
-pub(super) fn field_hold(app: &App, m: &Mappers) -> Option<FieldHold> {
+pub(crate) fn field_hold(app: &App, m: &Mappers) -> Option<FieldHold> {
     let kit = app.held::<Effects>()?.kit(app);
     let read = app.held::<Field>().and_then(Field::read);
     let copies = read.map(|read| read.profile.interaction()).unwrap_or_default();

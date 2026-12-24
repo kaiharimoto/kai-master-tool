@@ -9,6 +9,9 @@ use neue_core::world::world_codec;
 use neue_core::world::world_limits::MAX_FILE;
 use neue_profile::DataRoot;
 
+/// What tells one writing of a file from another.
+pub type Stamp = (u64, Option<std::time::SystemTime>);
+
 /// The worlds' folder.
 const FOLDER: &str = "world";
 /// What was in a file this version read only a part of, before it was written over.
@@ -146,6 +149,12 @@ impl WorldFiles {
         self.path(at)?.metadata().ok().filter(std::fs::Metadata::is_file).map(|m| m.len())
     }
 
+    /// How long the file at `at` is and when it was last written: another when it is another.
+    pub fn stamp(&self, at: &str) -> Option<Stamp> {
+        let file = self.path(at)?.metadata().ok().filter(std::fs::Metadata::is_file)?;
+        Some((file.len(), file.modified().ok()))
+    }
+
     /// `text` in the file at `at`, its folder made.
     pub fn write(&self, at: &str, text: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
@@ -174,6 +183,26 @@ impl WorldFiles {
     /// The file at `at` taken away.
     pub fn remove(&self, at: &str) -> Result<(), String> {
         self.root.as_ref().map_or(Ok(()), |root| root.remove_file(at).map_err(|e| e.to_string()))
+    }
+
+    /// Whether a program was ever begun in a world.
+    pub fn ran_programs(&self, id: &str) -> bool {
+        self.path(&format!("{}/.py", Self::folder(id))).is_some_and(|p| p.is_dir())
+    }
+
+    /// What says that somebody who had read outside changed a world.
+    fn outside_file(id: &str) -> String {
+        format!("{}/outside", Self::folder(id))
+    }
+
+    /// Whether a world was marked so.
+    pub fn marked_outside(&self, id: &str) -> bool {
+        self.path(&Self::outside_file(id)).is_some_and(|p| p.is_file())
+    }
+
+    /// It is, from now on.
+    pub fn mark_outside(&self, id: &str) -> Result<(), String> {
+        self.write(&Self::outside_file(id), "1")
     }
 
     fn log_file(id: &str) -> String {

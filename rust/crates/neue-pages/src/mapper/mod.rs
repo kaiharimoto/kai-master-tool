@@ -16,11 +16,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
 use neue_core::duel::mapper::board_query::{self, BoardFilter, BoardPreset, Ranked};
 use neue_core::duel::mapper::board_read::{BoardTraits, MORE_IS_BETTER};
-use neue_core::duel::mapper::compare::version_compare::MapCache;
+use neue_core::duel::mapper::compare::version_compare::{DeckChange, MapCache};
 use neue_core::duel::mapper::map_line::MapLine;
 use neue_core::duel::mapper::mapper::{self, MapperRun};
 use neue_core::duel::mapper::mapper_files::{self, MapperPresets, StarterRun};
@@ -30,15 +31,19 @@ use neue_core::duel::mapper::stress::stress_run::Report;
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite};
 use neue_core::kotlin;
 use neue_core::kotlinx::Failure;
+use neue_core::model::card::CardId;
 
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
+use crate::pages::rows::Rows;
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
 
 use runs::{Compared, Doing, Opened, Progress, Ratios, Running, Without};
 
-/// The folder of the library of effects, in which the Mapper's is.
+/// What is said of a file of the deck that could not be written, so is not shown as kept.
+const NOT_WRITTEN: &str =
+    "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
 const FOLDER: &str = "effects";
 
 /// The page's tabs (`MapperTab`).
@@ -168,6 +173,19 @@ pub struct Only {
     pub keys: Vec<String>,
 }
 
+/// The boards ranked, the order they are put in, and them in it.
+type Ordered = (Rc<Vec<Ranked>>, Order, Rc<Vec<Ranked>>);
+
+/// What [`Starters`] were read of: the files, the side, the query, the written effects, the pool, the open deck and its groups.
+pub(crate) type StartersOf = (u32, bool, BoardPreset, u32, usize, Vec<CardId>, StoredGroups);
+
+/// What the Starters tab says of a table's rows: each one's best board, and the chance of opening one over them.
+pub(crate) struct Starters {
+    pub best: Vec<Option<String>>,
+    pub odds: Option<String>,
+    pub audit: Vec<String>,
+}
+
 type Remembered<K, V> = RefCell<Option<(K, V)>>;
 /// What a ranking is of: the revision, the side, the query and the starter it is cut to.
 type Asked = (u32, bool, BoardPreset, Option<Only>);
@@ -225,11 +243,17 @@ pub struct Mappers {
     pub stress_starter: Option<Vec<i32>>,
     /// "Compare with…" is to open once its page is on show, read once.
     pub comparing: bool,
+    /// The change it is filled in with then (`preset`), read once.
+    pub change: Option<DeckChange>,
+    /// What of it, by simulated matches: Ai's offer (`preset`, `presetDeck`, `presetMatches`).
+    pub(crate) matches: Option<series::Asked>,
     compared: Option<Compared>,
     without: Option<Without>,
     ratios: Option<Ratios>,
     /// Maps kept as long as the app runs by what they depend on, so a version compared once costs nothing the next time.
     cache: Arc<Mutex<MapCache>>,
+    /// What the run being begun is to take, the runs' own unless a tool asks for others.
+    sizes: runs::Sizes,
     running: Option<Running>,
     progress: Option<Progress>,
     doing: Option<Work<Doing>>,
@@ -238,8 +262,21 @@ pub struct Mappers {
     /// The line being made again: to be watched, or taught.
     opening: Option<(MapLine, Option<runs::Lesson>, Work<Opened>)>,
     reading: Option<Work<(String, Files)>>,
+    /// The last reading died: it is not begun again by itself.
+    failed: bool,
+    /// Moves on with everything put in the deck's files here, and where it was as they were last asked for: what was read
+    /// before the newest of it is read again.
+    wrote: u32,
+    read_at: u32,
+    /// Files came for the deck while a run went on, which are read once it is over.
+    came: bool,
     ranked: Remembered<Asked, Rc<Vec<Ranked>>>,
-    ordered: Remembered<(*const Vec<Ranked>, Order), Rc<Vec<Ranked>>>,
+    ordered: RefCell<Option<Ordered>>,
+    starter_rows: Remembered<(u32, bool), Rc<Vec<Row>>>,
+    /// What the Starters tab says of them.
+    pub(crate) starters: Remembered<StartersOf, Rc<Starters>>,
+    /// How tall their rows are.
+    pub(crate) rows: Rows,
     shares: Remembered<(u32, bool), HashMap<BoardTraits, f64>>,
     /// What orders a run's moves, with a word on it: a network the person trained, once there is one.
     pub priors: Option<runs::Priors>,
@@ -274,18 +311,28 @@ impl Held for Mappers {
             stressed: HashMap::new(),
             stress_starter: None,
             comparing: false,
+            change: None,
+            matches: None,
             compared: None,
             without: None,
             ratios: None,
             cache: Arc::default(),
+            sizes: runs::Sizes::default(),
             running: None,
             progress: None,
             doing: None,
             stopping: false,
             opening: None,
             reading: None,
+            failed: false,
+            wrote: 0,
+            read_at: 0,
+            came: false,
             ranked: RefCell::default(),
             ordered: RefCell::default(),
+            starter_rows: RefCell::default(),
+            starters: RefCell::default(),
+            rows: Rows::default(),
             shares: RefCell::default(),
             priors: None,
         }
@@ -331,25 +378,6 @@ fn one<T>(store: &Store, rel: &str, parse: impl FnOnce(&str) -> Option<T>, unrea
             None
         }
     }
-}
-
-/// The files read again over what this device holds (a sync or a restore brought them): runs only add, so its boards are put
-/// together with the file's, and written back when that is more than the file has.
-fn reread(store: &Store, id: &str, mine: &[Side; 2]) -> Files {
-    let mut files = read(store, id);
-    for first in [true, false] {
-        let side = &mut files.sides[at(first)];
-        if !side.unreadable.is_empty() {
-            continue;
-        }
-        let merged = mine[at(first)].library.merged(&side.library);
-        if merged != side.library {
-            // Not written, it is still held here, and the next run writes it.
-            let _ = keep(store, &mapper_files::library(id, first), merged.encode());
-            side.library = merged;
-        }
-    }
-    files
 }
 
 impl Mappers {
@@ -398,14 +426,14 @@ impl Mappers {
             }
             return;
         };
-        if self.deck_id.as_deref() == Some(id) && (self.loaded || self.reading.is_some()) {
+        if self.deck_id.as_deref() == Some(id) && (self.loaded || self.failed || self.reading.is_some()) {
             return;
         }
         if self.deck_id.as_deref() != Some(id) {
             self.let_go();
             self.deck_id = Some(id.to_string());
         }
-        self.begin_reading(app, id, None);
+        self.begin_reading(app, id);
     }
 
     /// Its files are being read.
@@ -413,26 +441,28 @@ impl Mappers {
         self.reading.is_some()
     }
 
-    /// `reload()`, after a sync or a restore: the files read again and put together with what is held here. A run under way
-    /// keeps its own, and writes them after.
+    /// `reload()`, after a sync or a restore: the files read again and put together with what is held here. While a run is
+    /// under way that waits for its end.
     pub fn reload(&mut self, app: &App) {
         if self.running.is_some() {
+            self.came = true;
             return;
         }
         let Some(id) = self.deck_id.clone() else { return };
-        let mine = self.loaded.then(|| self.files.sides.clone());
-        self.begin_reading(app, &id, mine);
+        self.begin_reading(app, &id);
     }
 
-    fn begin_reading(&mut self, app: &App, id: &str, mine: Option<[Side; 2]>) {
+    fn begin_reading(&mut self, app: &App, id: &str) {
+        self.read_at = self.wrote;
+        self.failed = false;
         let (store, id) = (self.store.clone(), id.to_string());
         let begun = Work::begin("the Mapper's files", app.waker.clone(), move |_, tell| {
-            let files = mine.map_or_else(|| read(&store, &id), |mine| reread(&store, &id, &mine));
+            let files = read(&store, &id);
             tell.say((id, files));
         });
         match begun {
             Ok(work) => self.reading = Some(work),
-            Err(why) => self.said = Some(why),
+            Err(why) => (self.said, self.failed) = (Some(why), true),
         }
     }
 
@@ -447,12 +477,21 @@ impl Mappers {
         self.stress_starter = None;
         self.stressed = HashMap::new();
         self.reading = None;
+        self.failed = false;
+        self.came = false;
         self.revision += 1;
     }
 
-    fn took_files(&mut self, id: &str, files: Files) {
+    fn took_files(&mut self, app: &App, id: &str, mut files: Files) {
         if self.deck_id.as_deref() != Some(id) {
             return;
+        }
+        if self.loaded {
+            if self.read_at != self.wrote {
+                self.begin_reading(app, id);
+                return;
+            }
+            self.put_together(id, &mut files);
         }
         self.files = files;
         if !self.loaded {
@@ -463,6 +502,23 @@ impl Mappers {
         self.revision += 1;
         if let Some(name) = self.files.unread.iter().flatten().next() {
             self.said = Some(unread(name));
+        }
+    }
+
+    /// Runs only add, so the boards held here are put together with the file's, and written when that is more than it has.
+    /// Here and not on the thread that read: a deck deleted meanwhile gets nothing written back.
+    fn put_together(&mut self, id: &str, files: &mut Files) {
+        for first in [true, false] {
+            let side = &mut files.sides[at(first)];
+            if !side.unreadable.is_empty() {
+                continue;
+            }
+            let merged = self.files.sides[at(first)].library.merged(&side.library);
+            if merged != side.library {
+                // Not written, it is still held here, and the next run writes it.
+                let _ = keep(&self.store, &mapper_files::library(id, first), merged.encode());
+                side.library = merged;
+            }
         }
     }
 
@@ -483,12 +539,15 @@ impl Mappers {
         }
     }
 
-    /// The deck's files of `rel` written now.
-    fn write_small(&mut self, rel: &str, text: Result<String, Failure>) {
-        if let Err(why) = keep(&self.store, rel, text) {
-            self.said = Some(format!("It could not be kept: {why}"));
+    /// The deck's file of `rel` written now. Whether it was: one that could not be is not to be shown as kept (B438).
+    fn write_small(&mut self, rel: &str, text: Result<String, Failure>) -> bool {
+        let kept = keep(&self.store, rel, text).is_ok();
+        if !kept {
+            self.said = Some(NOT_WRITTEN.to_string());
         }
+        self.wrote += 1;
         self.revision += 1;
+        kept
     }
 
     // ---- the stress suite -------------------------------------------------------------------------------------------
@@ -501,8 +560,7 @@ impl Mappers {
 
     /// `putSet(set)`: a set put into the suite, in place of its twin, and shown. Whether it was.
     pub fn put_set(&mut self, set: &StressSet) -> bool {
-        let next = self.files.suite.put(set);
-        let kept = self.set_suite(next);
+        let kept = self.set_suite(|suite| suite.put(set));
         if kept {
             self.stress_set = Some(set.key());
         }
@@ -511,34 +569,59 @@ impl Mappers {
 
     /// `removeSet(key)`.
     pub fn remove_set(&mut self, key: &str) -> bool {
-        let next = self.files.suite.remove(key);
-        let kept = self.set_suite(next);
+        let kept = self.set_suite(|suite| suite.remove(key));
         if kept && self.stress_set.as_deref() == Some(key) {
             self.stress_set = None;
         }
         kept
     }
 
-    fn set_suite(&mut self, next: StressSuite) -> bool {
-        let Some(id) = self.keeping(1) else { return false };
-        let text = next.encode();
-        self.files.suite = next;
-        self.write_small(&mapper_files::suite(&id), text);
-        true
+    fn set_suite(&mut self, change: impl FnOnce(&StressSuite) -> StressSuite) -> bool {
+        let Some(id) = self.keeping() else { return false };
+        let rel = mapper_files::suite(&id);
+        let Some(held) = self.held(&rel, stress_suite::decode) else { return false };
+        let next = change(&held);
+        let kept = self.write_small(&rel, next.encode());
+        if kept {
+            (self.files.suite, self.files.unread[1]) = (next, None);
+        }
+        kept
     }
 
-    /// The deck a small file may be written for now; one that did not read is left as it is, and that is said.
-    fn keeping(&mut self, which: usize) -> Option<String> {
-        if let Some(name) = self.files.unread[which] {
-            self.said = Some(unread(name));
-            return None;
-        }
+    /// The deck a small file may be written for now.
+    fn keeping(&self) -> Option<String> {
         self.deck_id.clone().filter(|_| self.loaded)
+    }
+
+    /// `changed(f, …)`: what a small file holds now, which a change is made to, never to what was read of it as the deck was
+    /// opened. One that is there and does not read is left as it is, and said; the next change asks for it again.
+    fn held<T: Default>(&mut self, rel: &str, parse: impl Fn(&str) -> Option<T>) -> Option<T> {
+        match self.store.to_change(rel, 1, parse) {
+            Ok(held) => Some(held.unwrap_or_default()),
+            Err(why) => {
+                self.said = Some(why);
+                None
+            }
+        }
     }
 
     /// `stressReport(key, first)`: the last run of a set since the app opened.
     pub fn stress_report(&self, key: &str) -> Option<&Report> {
-        self.stressed.get(&(key.to_string(), self.first))
+        self.stress_report_going(key, self.first)
+    }
+
+    /// The same, of the side going first or second.
+    pub(crate) fn stress_report_going(&self, key: &str, first: bool) -> Option<&Report> {
+        self.stressed.get(&(key.to_string(), first))
+    }
+
+    /// `read(id)` and `readPresets(id)`: any deck's files, to be read on whichever thread asks.
+    pub(crate) fn reader(&self, id: &str) -> impl FnOnce() -> ([Side; 2], MapperPresets) + Send + use<> {
+        let (store, id) = (self.store.clone(), id.to_string());
+        move || {
+            let files = read(&store, &id);
+            (files.sides, files.presets)
+        }
     }
 
     // ---- what is on show --------------------------------------------------------------------------------------------
@@ -582,14 +665,14 @@ impl Mappers {
     /// `ordered()`: the same in the order on show.
     pub fn ordered(&self) -> Rc<Vec<Ranked>> {
         let ranked = self.ranked();
-        let key = (Rc::as_ptr(&ranked), self.order);
-        if let Some((of, ordered)) = &*self.ordered.borrow()
-            && *of == key
+        if let Some((of, order, ordered)) = &*self.ordered.borrow()
+            && Rc::ptr_eq(of, &ranked)
+            && *order == self.order
         {
             return ordered.clone();
         }
         let ordered = Rc::new(mapper_view::order(&ranked, self.order, &|e| self.share_of(e)));
-        *self.ordered.borrow_mut() = Some((key, ordered.clone()));
+        *self.ordered.borrow_mut() = Some((ranked, self.order, ordered.clone()));
         ordered
     }
 
@@ -613,8 +696,16 @@ impl Mappers {
     }
 
     /// `starterRows()`: the starter table, the ones that reach the most boards first.
-    pub fn starter_rows(&self) -> Vec<Row> {
-        rows_of(self.side())
+    pub fn starter_rows(&self) -> Rc<Vec<Row>> {
+        let of = (self.revision, self.first);
+        if let Some((was, rows)) = &*self.starter_rows.borrow()
+            && *was == of
+        {
+            return rows.clone();
+        }
+        let rows = Rc::new(rows_of(self.side()));
+        *self.starter_rows.borrow_mut() = Some((of, rows.clone()));
+        rows
     }
 
     /// `step(step)`: the board, or the starter, so many after the one chosen; the first when none is.
@@ -726,8 +817,18 @@ impl Mappers {
         let id = old.map_or_else(|| format!("p{}", now()), |p| p.id.clone());
         let by = board_query::PERSON.to_string();
         let kept = BoardPreset { id, name: name.to_string(), by, why: String::new(), ..self.query.clone() };
-        let next = MapperPresets { chosen: kept.id.clone(), ..presets.put(kept.clone()) };
-        let saved = self.set_presets(next);
+        let saved = self.set_presets(|held| MapperPresets { chosen: kept.id.clone(), ..held.put(kept.clone()) });
+        if saved {
+            self.query = kept;
+        }
+        saved
+    }
+
+    /// `putAiPreset(p)`: a query of Ai's kept as its own preset, and put on screen. Whether it was.
+    pub(crate) fn put_ai_preset(&mut self, p: BoardPreset) -> bool {
+        let id = if p.id.is_empty() { format!("ai{}", now()) } else { p.id.clone() };
+        let kept = BoardPreset { id, by: board_query::AI.to_string(), ..p };
+        let saved = self.set_presets(|held| MapperPresets { chosen: kept.id.clone(), ..held.put(kept.clone()) });
         if saved {
             self.query = kept;
         }
@@ -736,8 +837,7 @@ impl Mappers {
 
     /// `deletePreset(id)`.
     pub fn delete_preset(&mut self, id: &str) -> bool {
-        let next = self.files.presets.remove(id);
-        let gone = self.set_presets(next);
+        let gone = self.set_presets(|held| held.remove(id));
         if gone && self.query.id == id {
             self.query = BoardPreset::default_preset();
         }
@@ -748,18 +848,21 @@ impl Mappers {
     pub fn choose_preset(&mut self, id: &str) {
         let Some(preset) = self.files.presets.by_id(id) else { return };
         self.query = preset;
-        if self.files.presets.chosen != id && self.files.unread[0].is_none() {
-            let next = MapperPresets { chosen: id.to_string(), ..self.files.presets.clone() };
-            self.set_presets(next);
+        if self.files.presets.chosen != id {
+            self.set_presets(|held| MapperPresets { chosen: id.to_string(), ..held.clone() });
         }
     }
 
-    fn set_presets(&mut self, next: MapperPresets) -> bool {
-        let Some(id) = self.keeping(0) else { return false };
-        let text = next.encode();
-        self.files.presets = next;
-        self.write_small(&mapper_files::presets(&id), text);
-        true
+    fn set_presets(&mut self, change: impl FnOnce(&MapperPresets) -> MapperPresets) -> bool {
+        let Some(id) = self.keeping() else { return false };
+        let rel = mapper_files::presets(&id);
+        let Some(held) = self.held(&rel, mapper_files::decode_presets) else { return false };
+        let next = change(&held);
+        let kept = self.write_small(&rel, next.encode());
+        if kept {
+            (self.files.presets, self.files.unread[0]) = (next, None);
+        }
+        kept
     }
 
     // ---- what is typed ----------------------------------------------------------------------------------------------
@@ -815,6 +918,13 @@ pub(crate) fn follow(app: &mut App) -> bool {
     series::follow(app) || solved || ran || trained
 }
 
+/// A sync or a restore put others in the place of the open deck's files.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Mappers>().is_some() {
+        app.with(|m: &mut Mappers, app| m.reload(app));
+    }
+}
+
 /// A deck deleted: everything kept of its boards goes.
 pub(crate) fn forget(app: &mut App, id: &str) {
     training::forget(app, id);
@@ -822,16 +932,71 @@ pub(crate) fn forget(app: &mut App, id: &str) {
 }
 
 impl Mappers {
-    fn take_files(&mut self) -> bool {
+    fn take_files(&mut self, app: &App) -> bool {
         let mut changed = false;
         while let Some(came) = self.reading.as_ref().and_then(Work::next) {
             changed = true;
             match came {
-                Came::Found((id, files)) => self.took_files(&id, files),
-                Came::Died(why) => self.said = Some(format!("The deck's boards could not be read: {why}")),
+                Came::Found((id, files)) => self.took_files(app, &id, files),
+                Came::Died(why) => {
+                    self.said = Some(format!("The deck's boards could not be read: {why}"));
+                    self.failed = true;
+                }
                 Came::Over => self.reading = None,
             }
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::Waker;
+
+    /// No run is begun over files that are not read yet: it would not know what is there, and write over it.
+    #[test]
+    fn nothing_runs_while_the_boards_are_still_being_read() {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let app = App::new(builder, Faces::new());
+        let kit = neue_core::duel::effects::goldfish::kit::GoldfishKit::of(&fx_ref::all_scripts(), &fx_ref::cards());
+        let main = fx_ref::cards().iter().map(|c| c.id.0).take(40).collect();
+        let deck = GoldfishDeck { id: Some("a".into()), ..GoldfishDeck::new(main, Vec::new()) };
+        let mut m = <Mappers as Held>::make(&app);
+        m.open(&app, Some("a"));
+        let still = Some("The deck's boards are still being read.");
+        assert_eq!(m.refusal(&deck, &kit, true).as_deref(), still);
+        while !m.loaded() {
+            m.take_files(&app);
+        }
+        assert_eq!(m.refusal(&deck, &kit, true), None);
+        m.open(&app, Some("b"));
+        assert_eq!(m.refusal(&deck, &kit, true).as_deref(), still, "another deck's are");
+    }
+
+    /// A reading that dies is said once, and not begun again by the next layout: the next deck, or a sync, reads.
+    #[test]
+    fn a_reading_that_dies_is_not_begun_again_by_itself() {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let app = App::new(builder, Faces::new());
+        let mut m = <Mappers as Held>::make(&app);
+        m.open(&app, Some("a"));
+        m.reading = Some(Work::begin("a death", Waker::default(), |_, _| panic!("made for this test")).expect("begun"));
+        while m.is_reading() {
+            m.take_files(&app);
+        }
+        assert!(m.said.as_ref().is_some_and(|said| said.starts_with("The deck's boards could not be read: ")));
+        m.open(&app, Some("a"));
+        assert!(!m.is_reading() && !m.loaded());
+        m.reload(&app);
+        assert!(m.is_reading());
+        m.open(&app, Some("b"));
+        assert!(m.is_reading() && m.deck_id() == Some("b"));
     }
 }

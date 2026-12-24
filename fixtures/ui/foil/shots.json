@@ -1,0 +1,18 @@
+[
+  {"name": "deck", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true"]},
+  {"name": "printed", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--foil-names=printed"]},
+  {"name": "outlined", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--foil-names=outline", "--theme=ink", "--groups=true"]},
+  {"name": "classic", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=classic"]},
+  {"name": "lit", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--hover=0.08,0.27"]},
+  {"name": "lit-classic", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=classic", "--hover=0.08,0.27"]},
+  {"name": "chosen", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--mouse=left@0.08,0.27"]},
+  {"name": "dense", "args": ["--page=builder", "--width=2560", "--height=1440", "--density=1.5", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true"]},
+  {"name": "phone", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true"]},
+  {"name": "phone-wide", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true"]},
+  {"name": "shown", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--showcase=3"]},
+  {"name": "shown-tipped", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--showcase=3", "--mouse=left@0.95,0.03"]},
+  {"name": "shown-art", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--showcase=3", "--mouse=left@0.9675,0.022"]},
+  {"name": "shown-turned", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--showcase=30", "--hover=0.8,0.3"]},
+  {"name": "shown-phone", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--showcase=25"]},
+  {"name": "shown-ink", "args": ["--page=builder", "--width=1920", "--height=1080", "--scene=<repo>/fixtures/ui/foil/scene", "--scene-foil=true", "--theme=ink", "--showcase=12"]}
+]

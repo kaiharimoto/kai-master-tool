@@ -614,6 +614,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-reach",
         file: REACH,
+        from: "kotlin::lowercase(kotlin::trim(tool_spec::string(input, \"lang\").unwrap_or_default()))",
+        to: "kotlin::lowercase(tool_spec::string(input, \"lang\").unwrap_or_default())",
+        what: "a World's Python named with a space let through",
+    },
+    Mutant {
+        lane: "operator-reach",
+        file: REACH,
         from: "!o.is_empty()\n                && ",
         to: "",
         what: "an empty change to its own switches let by",
@@ -813,6 +820,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "&[\"secrets\", \"cli-run\", \"browser\"]",
         to: "&[\"secrets\", \"browser\"]",
         what: "a run's token within reach",
+    },
+    Mutant {
+        lane: "operator-files",
+        file: FILES,
+        from: "&[\"before-\", \"replaced\"]",
+        to: "&[\"before-\"]",
+        what: "what a way back put aside within reach",
     },
     Mutant {
         lane: "operator-files",
@@ -1095,6 +1109,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        let last = self.scopes.remove(at);\n        self.scopes.push(last);",
         to: "        let last = self.scopes.remove(at);\n        self.scopes.insert(at, last);",
         what: "a scope let go though it was just used",
+    },
+    Mutant {
+        lane: "operator-decisions",
+        file: DECIDE,
+        from: "let source = one_line::of(source, one_line::MAX, false);",
+        to: "",
+        what: "a file's name that starts a line of its own",
+    },
+    Mutant {
+        lane: "operator-decisions",
+        file: DECIDE,
+        from: "kotlinx::decode::<Doc>(text, &LENIENT).ok().map(|d| d.changes)",
+        to: "Some(kotlinx::decode::<Doc>(text, &LENIENT).map(|d| d.changes).unwrap_or_default())",
+        what: "a store that does not read taken for an empty one",
     },
     Mutant {
         lane: "operator-decisions",

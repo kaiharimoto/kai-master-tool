@@ -1,0 +1,32 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "And now?"
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ },
+ "problem": {
+  "message": "The key was refused. Make another where the model is from.",
+  "connection": true
+ }
+}

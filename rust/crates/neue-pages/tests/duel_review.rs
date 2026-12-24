@@ -77,6 +77,10 @@ fn every_decision_is_weighed_marked_and_kept() {
     t.pass(2_000);
     let wakes = t.window.hands.shell.wakes(&t.window.hands.app, t.window.hands.clock);
     assert_eq!(wakes, None, "a review that is done asks for no frame");
+    // The library and Prep read it as this very replay's.
+    t.window.hands.app.go(PageId::Duel, Some("replays".into()));
+    t.window.settled();
+    assert!(t.window.mentions("Reviewed: ") && !t.window.mentions("edited since"), "{:?}", t.window.said());
 }
 
 /// A review begun from here on waits at its first word, no decision weighed yet, until what is given back is true: a fast

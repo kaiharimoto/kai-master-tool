@@ -31,5 +31,9 @@
   {"name": "lean", "args": ["--hovers=card@0.56,0.27"]},
   {"name": "lean-edge", "args": ["--groups=true", "--hovers=card@0.42,0.62"]},
   {"name": "lean-dark", "args": ["--theme=ink", "--hovers=card@0.63,0.45"]},
-  {"name": "sets", "args": ["--mouse=left@0.254,0.058"]}
+  {"name": "sets", "args": ["--mouse=left@0.254,0.058"]},
+  {"name": "group-chosen", "args": ["--groups=true", "--mouse=left@0.2331,0.1569"]},
+  {"name": "group-alone", "args": ["--groups=true", "--mouse=left@0.8125,0.2259"]},
+  {"name": "group-new", "args": ["--groups=true", "--mouse=left@0.8336,0.3148;left@0.2372,0.1611;left@0.8635,0.0907"]},
+  {"name": "group-edit", "args": ["--groups=true", "--theme=ink", "--mouse=left@0.2331,0.1569;left@0.8417,0.2259"]}
 ]

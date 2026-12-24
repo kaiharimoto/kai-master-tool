@@ -16,8 +16,18 @@ static COMPANION: AtomicBool = AtomicBool::new(false);
 /// Whether the launcher can pin a shortcut (`isRequestPinShortcutSupported`), as Java last asked it.
 pub static PINNABLE: AtomicBool = AtomicBool::new(false);
 
-/// The sensors' readings, and how the face leans since the app's thread last looked.
-static LEAN: Mutex<(Option<Lean>, Option<LeanPose>)> = Mutex::new((None, None));
+/// How the phone is held: how the companion's face leans by it, and how far it is tipped for the light on the cards, none
+/// once nothing listens.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Held {
+    /// The lean.
+    pub pose: LeanPose,
+    /// The tilt, -1 to 1 each way.
+    pub tilt: Option<(f32, f32)>,
+}
+
+/// The sensors' readings, and how the phone is held since the app's thread last looked.
+static LEAN: Mutex<(Option<Lean>, Option<Held>)> = Mutex::new((None, None));
 
 /// The system's text size and the device's name, since the app's thread last looked.
 static DEVICE: Mutex<Option<(f32, String)>> = Mutex::new(None);
@@ -53,7 +63,7 @@ pub fn tilt_begins() {
 /// A reading, made into a lean by `read`: the app's thread is woken only when the face moved.
 pub fn tilted(read: impl FnOnce(&mut Lean) -> Option<LeanPose>) {
     let mut lean = LEAN.lock().unwrap_or_else(PoisonError::into_inner);
-    let moved = lean.0.as_mut().and_then(read);
+    let moved = lean.0.as_mut().and_then(|lean| Some(Held { pose: read(lean)?, tilt: lean.shown() }));
     if moved.is_some() {
         lean.1 = moved;
         drop(lean);
@@ -64,14 +74,28 @@ pub fn tilted(read: impl FnOnce(&mut Lean) -> Option<LeanPose>) {
 /// `Rust.tiltEnds()`: the sensors let go of; the face is level again.
 pub fn tilt_ends() {
     let mut lean = LEAN.lock().unwrap_or_else(PoisonError::into_inner);
-    *lean = (None, Some(LeanPose::REST));
+    *lean = (None, Some(Held { pose: LeanPose::REST, tilt: None }));
     drop(lean);
     platform::wake();
 }
 
-/// How the face leans now, when that changed since this was last asked.
-pub fn take_lean() -> Option<LeanPose> {
+/// How the phone is held now, when that changed since this was last asked.
+pub fn take_lean() -> Option<Held> {
     LEAN.lock().unwrap_or_else(PoisonError::into_inner).1.take()
+}
+
+/// Whether the system's animations were removed, and whether that was said since the app's thread last looked.
+static STILL: Mutex<Option<bool>> = Mutex::new(None);
+
+/// `Rust.still(still)`.
+pub fn still(still: bool) {
+    *STILL.lock().unwrap_or_else(PoisonError::into_inner) = Some(still);
+    platform::wake();
+}
+
+/// Whether nothing is to move, when Java said so since this was last asked.
+pub fn take_still() -> Option<bool> {
+    STILL.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
 /// How the screen may turn before the settings are read, on a touch device `smallest` dp across at its smallest

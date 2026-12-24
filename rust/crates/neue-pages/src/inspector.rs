@@ -4,6 +4,7 @@
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
 use neue_core::ai::meta::strategy_ratios;
+use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
@@ -16,6 +17,7 @@ use neue_core::shootout::model::trial::Stratum;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -25,6 +27,7 @@ use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 use crate::lists;
 use crate::own_art::{self, Artwork};
+use crate::pages;
 use crate::questions;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 
@@ -205,13 +208,15 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
     if hide {
         children.push(
             Node::row(0, Bias::CENTER, vec![Node::space().weighted(1.0, true), hidden(kit)])
-                .with(Modifier::FillMaxWidth),
+                .with(Modifier::FillMaxWidth)
+                .outside(vec![state.zen.quiet()]),
         );
     }
-    match state.inspected() {
+    match state.read() {
         None => {
-            children.push(kit.title("Nothing here.", false));
-            children.push(kit.words(desk_words::inspector_empty(false), false, true));
+            let empty = desk_words::inspector_empty(state.form.touch());
+            let says = [kit.title("Nothing here.", false), kit.words(empty, false, true)];
+            children.extend(says.map(|words| words.outside(vec![state.zen.quiet()])));
         }
         Some(card) => children.extend(read(kit, state, faces, card, width)),
     }
@@ -220,6 +225,7 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
         .with(Modifier::Named(CARD_SCROLL.into()))
         .with(Modifier::FillMaxSize)
         .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.scrolled.get().card))
+        .outside(vec![state.zen.away()])
 }
 
 /// What the part says of `card`, in its order.
@@ -228,7 +234,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     let width = kit.px(CARD);
     // `aspectRatio(CARD_RATIO)`: the height that goes with the width, rounded.
     let height = kotlin_round(width as f32 / CARD_RATIO);
-    let shown = Shown { corner: state.corner(&state.marks(), card, None), ..Shown::default() };
+    let shown = Shown { corner: state.corner(&state.marks(), card, None), shines: true, ..Shown::default() };
     let face = faces::face(kit, faces, Slot::Inspector, card, width, height, shown);
     let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
     let beside = Node::column(
@@ -243,7 +249,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
             figure(kit, "Artwork", &format!("{} / {}", art.at, art.of)),
         ],
     )
-    .outside(vec![Modifier::Padding(kit.px(tokens().grid.gutter as f32), 0, 0, 0)]);
+    .outside(vec![state.zen.quiet(), Modifier::Padding(kit.px(tokens().grid.gutter as f32), 0, 0, 0)]);
     let mut kind: Vec<String> = Vec::new();
     if let Some(race) = card.race.as_ref().filter(|r| !kotlin::is_blank(r)) {
         kind.push(race.clone());
@@ -281,14 +287,17 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
         fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
     ];
-    let written = state.written.as_ref();
+    let written = state.effect.as_ref();
     folds.extend(written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card))));
     folds.push(fold(kit, state, ("Artwork", "art"), || art));
+    // In zen the card stays a moment longer than what is written about it.
+    let quiet = |node: Node| node.outside(vec![state.zen.quiet()]);
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
-        Node::column(kit.px(unit), Bias::START, says),
-        kit.words(text, false, false),
-        Node::column(0, Bias::START, folds).outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
+        quiet(Node::column(kit.px(unit), Bias::START, says)),
+        quiet(kit.words(text, false, false)),
+        Node::column(0, Bias::START, folds)
+            .outside(vec![state.zen.quiet(), Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
 }
 
@@ -379,7 +388,7 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
             let held = every.into_iter().flatten().any(|id| card_identity::canonical(*id, find) == canonical);
             lists::show_like(app, vec![card.clone()], format!("Like {}", card.name), held.then_some(card));
         }
-        "one-more" => app.missing("\u{201c}One more copy, on the same hands\u{201d}"),
+        "one-more" => pages::compare_change(app, DeckChange { out: None, into: Some(card.id.0), copies: 1 }),
         _ => {
             if let Some(key) = part.strip_prefix("fold:") {
                 let folded = &mut app.builder.prefs.folded;
@@ -419,7 +428,7 @@ fn group_menu(app: &App, at: (f32, f32), card: &Card) -> Menu {
 pub(crate) fn heading(kit: &Kit, state: &BuilderState, card: &Card, large: bool) -> Node {
     let standing = state.rules().standing(card, &state.today);
     let mut said = vec![
-        kit.nu_text(&card.name, Role::Title, kit.colors.ink, Some(3), TextAlign::Left),
+        kit.nu_text(&card.name, Role::Title, kit.colors.ink, Some(3), TextAlign::Left).is(Is::a(What::Heading)),
         lines(kit, &card.type_name, Role::Label, true, 2),
         lines(kit, &standing.words, Role::Label, !standing.blocked, 2),
     ];

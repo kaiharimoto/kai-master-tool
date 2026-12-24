@@ -9,6 +9,7 @@
 //! names the linker finds, and the activity's reference taken as an object.
 #![allow(unsafe_code)]
 
+use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -16,15 +17,17 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
+use accesskit_android::InjectingAdapter;
 use android_activity::{AndroidApp, AndroidAppWaker, ndk_sys};
 use glutin::config::{Config, ConfigTemplate};
 use glutin::context::{ContextAttributes, NotCurrentContext};
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
 use jni::errors::LogErrorAndDefault;
-use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JShortArray, JString, JValue};
 use jni::refs::Global;
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
+use neue_takes::phone::{Piece, Told};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
 /// `GameActivity`'s entry, on a thread of its own; called again for an activity made anew in the same process.
@@ -195,6 +198,49 @@ pub extern "system" fn Java_rs_neue_preview_Rust_started<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `Keys.java`'s class, held from when the library was loaded: a thread of Rust's own finds only the system's classes.
+static KEYS: OnceLock<Global<JClass<'static>>> = OnceLock::new();
+
+/// `Rust.keys(Keys.class)`: who shuts the person's keys away.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_keys<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    keys: JClass<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let _ = KEYS.set(env.new_global_ref(keys)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Keys.shut(bytes)`, or `Keys.open(bytes)`: what the Android Keystore makes of them; none when it would not, with nothing
+/// said of why, since a word of it could be a word of theirs.
+pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
+    let (vm, keys) = (JavaVM::singleton().ok()?, KEYS.get()?);
+    let how = if open { jni_str!("open") } else { jni_str!("shut") };
+    let made = vm.attach_current_thread(|env| -> jni::errors::Result<Option<Vec<u8>>> {
+        let bytes = env.byte_array_from_slice(bytes)?;
+        let made = env.call_static_method(keys, how, jni_sig!("([B)[B"), &[JValue::Object(&bytes)])?.l()?;
+        if made.is_null() {
+            return Ok(None);
+        }
+        let made = JByteArray::cast_local(env, made)?;
+        env.convert_byte_array(&made).map(Some)
+    });
+    made.ok().flatten()
+}
+
+/// `Keys.lost()`: whether the Keystore answered and holds no key of the app's. One that would not answer has lost nothing.
+pub fn keystore_lost() -> bool {
+    let (Ok(vm), Some(keys)) = (JavaVM::singleton(), KEYS.get()) else { return false };
+    let lost = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        env.call_static_method(keys, jni_str!("lost"), jni_sig!("()Z"), &[])?.z()
+    });
+    lost.unwrap_or(false)
+}
+
 /// `Rust.watched(debuggable)`: whether the device's log may say what is typed and where everything stands.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_watched(_env: *mut c_void, _class: *mut c_void, debuggable: u8) {
@@ -310,14 +356,14 @@ pub extern "system" fn Java_rs_neue_preview_Rust_answered<'local>(
     wake();
 }
 
-/// `Rust.most(picture)`: the most a file may hold that is a picture, or else a deck ([`crate::limits`]).
+/// `Rust.most(ask)`: the most the file an ask brings may hold ([`crate::limits`]).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_most<'local>(
     _env: EnvUnowned<'local>,
     _class: JClass<'local>,
-    picture: u8,
+    ask: i32,
 ) -> i64 {
-    i64::try_from(crate::limits::most(picture != 0)).unwrap_or(i64::MAX)
+    i64::try_from(crate::limits::most(&crate::asks::opens(ask))).unwrap_or(i64::MAX)
 }
 
 /// `Rust.codesRead(ask, texts)`: the codes read out of a picture or by the camera.
@@ -334,6 +380,23 @@ pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
             read.push(texts.get_element(env, i)?.try_to_string(env)?);
         }
         crate::asks::codes_read(ask, read);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+    wake();
+}
+
+/// `Rust.picked(ask, name, bytes)`: a file the person chose, or the picture on the clipboard.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_picked<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    ask: i32,
+    name: JString<'local>,
+    bytes: JByteArray<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::asks::picked(ask, name.try_to_string(env)?, env.convert_byte_array(&bytes)?);
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
@@ -361,6 +424,140 @@ pub extern "system" fn Java_rs_neue_preview_Rust_hold<'local>(
     crate::crashes::HOLD.store(hold != 0, Ordering::SeqCst);
 }
 
+/// `Rust.recognises(there)`: whether the phone has a recogniser.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_recognises<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    there: u8,
+) {
+    crate::voice::phone().0.0.has(there != 0);
+}
+
+/// `Rust.heard(number, kind, value, words)`: what a listening or a reading came to. Whoever waits for it has a thread of
+/// their own, which wakes the window itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_heard<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    kind: i32,
+    value: f32,
+    words: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let words = words.try_to_string(env)?;
+        if let (Ok(number), Some(told)) = (u64::try_from(number), crate::voice::told(kind, value, words)) {
+            crate::voice::phone().1.told(number, told);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// Java's number for a thing asked; none for one that is no number of ours.
+fn numbered(number: i64) -> Option<(u64, &'static neue_takes::phone::Phone)> {
+    Some((u64::try_from(number).ok()?, crate::takes::phone()))
+}
+
+/// `Rust.takes(number, kind, value, words)`: what a thing asked for a take came to. Whoever waits for it has a thread of
+/// their own, which wakes the window itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_takes<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    kind: i32,
+    value: i32,
+    words: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let words = words.try_to_string(env)?;
+        if let (Some((number, phone)), Some(told)) = (numbered(number), neue_takes::phone::told(kind, value, words)) {
+            phone.told(number, told);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.picture(number, bytes, length)`: a camera's picture, a JPEG.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_picture<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    bytes: JByteArray<'local>,
+    length: i32,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut read = vec![0i8; usize::try_from(length).unwrap_or_default()];
+        bytes.get_region(env, 0, &mut read)?;
+        if let Some((number, phone)) = numbered(number) {
+            phone.told(number, Told::Picture(read.into_iter().map(i8::cast_unsigned).collect()));
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.samples(number, samples, count)`: a piece of a microphone's sound.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_samples<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    samples: JShortArray<'local>,
+    count: i32,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut read = vec![0i16; usize::try_from(count).unwrap_or_default()];
+        samples.get_region(env, 0, &mut read)?;
+        if let Some((number, phone)) = numbered(number) {
+            phone.told(number, Told::Samples(read));
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+thread_local! {
+    /// What is handed to an encoder, on its own thread: as large as its pictures, and made once.
+    static PIECE: RefCell<(Vec<u8>, Vec<i8>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
+
+/// `Rust.nextOfVideo(number, into)`: an encoder comes for what is next of its video. What fails here is no longer wanted
+/// there (-3), never nothing yet: it would come again for ever.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_nextOfVideo<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    into: JByteArray<'local>,
+) -> i32 {
+    let mut said = Piece::LetGo.number();
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let Some((number, phone)) = numbered(number) else { return Ok(()) };
+        let room = into.len(env)?;
+        PIECE.with_borrow_mut(|(piece, signed)| {
+            piece.resize(room, 0);
+            let next = phone.next(number, piece);
+            let some = match next {
+                Piece::Picture => room,
+                Piece::Sound(bytes) => bytes.min(room),
+                _ => 0,
+            };
+            signed.clear();
+            signed.extend(piece[..some].iter().map(|byte| byte.cast_signed()));
+            into.set_region(env, 0, signed)?;
+            said = next.number();
+            Ok(())
+        })
+    })
+    .resolve::<LogErrorAndDefault>();
+    said
+}
+
 /// `Rust.companion()`: the companion's shortcut was pressed.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_companion<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
@@ -380,6 +577,26 @@ pub extern "system" fn Java_rs_neue_preview_Rust_device<'local>(
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.still(still)`: whether the person removed the system's animations.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_still<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    still: u8,
+) {
+    crate::handed::still(still != 0);
+}
+
+/// `Rust.reading(on)`: whether anything that reads the screen is on.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    on: u8,
+) {
+    crate::reader::reading(on != 0);
 }
 
 /// `Rust.pinnable(supported)`: whether the launcher can pin a shortcut.
@@ -478,6 +695,23 @@ pub fn zone_ahead(at: i64) -> i64 {
     .unwrap_or(0)
 }
 
+/// AccessKit's adapter on the view `app`'s activity draws its page in (`NeueActivity.page()`), asking `wanted` for the page and
+/// handing `kept` what is asked of it, both on Android's own thread.
+pub fn reads(
+    app: &AndroidApp,
+    wanted: impl accesskit::ActivationHandler + Send + 'static,
+    kept: impl accesskit::ActionHandler + Send + 'static,
+) -> Result<InjectingAdapter, String> {
+    let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
+    vm.attach_current_thread(|env| -> jni::errors::Result<InjectingAdapter> {
+        // SAFETY: the activity's global reference, as in `ask`.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let view = env.call_method(&activity, jni_str!("page"), jni_sig!("()Landroid/view/View;"), &[])?.l()?;
+        Ok(InjectingAdapter::new(env, &view, wanted, kept))
+    })
+    .map_err(|why: jni::errors::Error| why.to_string())
+}
+
 /// `NeueActivity.ask(what, first, second)` on the activity `app` is: a picker, the camera, a document to write or the
 /// share sheet, which Java answers through [`Java_rs_neue_preview_Rust_answered`] and the others.
 pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) -> Result<(), String> {
@@ -492,6 +726,25 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) -> Result<(),
             jni_str!("ask"),
             jni_sig!("(ILjava/lang/String;Ljava/lang/String;)V"),
             &[JValue::Int(what), JValue::Object(&first), JValue::Object(&second)],
+        )?;
+        Ok(())
+    })
+    .map_err(|why: jni::errors::Error| why.to_string())
+}
+
+/// `NeueActivity.give(what, name, type, bytes)`: a file of `bytes` to the share sheet, answered as an ask is.
+pub fn give(app: &AndroidApp, what: i32, (name, mime): (&str, &str), bytes: &[u8]) -> Result<(), String> {
+    let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: the activity's global reference, as in `ask`.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let (name, mime) = (JString::from_str(env, name)?, JString::from_str(env, mime)?);
+        let bytes = env.byte_array_from_slice(bytes)?;
+        env.call_method(
+            &activity,
+            jni_str!("give"),
+            jni_sig!("(ILjava/lang/String;Ljava/lang/String;[B)V"),
+            &[JValue::Int(what), JValue::Object(&name), JValue::Object(&mime), JValue::Object(&bytes)],
         )?;
         Ok(())
     })
@@ -528,6 +781,11 @@ fn places<T>(does: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) ->
         }
         _ => "the system did not answer".to_string(),
     })
+}
+
+/// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); not, where it does not say.
+pub fn unmetered() -> bool {
+    places(|env, places| env.call_method(places, jni_str!("unmetered"), jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
 }
 
 /// An answer of words, one after another.
@@ -626,15 +884,4 @@ pub fn tree_delete(tree: &str, id: &str) -> Result<(), String> {
         env.call_method(places, jni_str!("delete"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"), &given)?;
         Ok(())
     })
-}
-
-/// These shut (`shut`) or opened with the Keystore's key.
-pub fn sealed(given: &[u8], shut: bool) -> Result<Vec<u8>, String> {
-    let made = places(|env, places| {
-        let given = env.byte_array_from_slice(given)?;
-        let name = if shut { jni_str!("shut") } else { jni_str!("open") };
-        let made = env.call_method(places, name, jni_sig!("([B)[B"), &[JValue::Object(&given)])?.l()?;
-        bytes(env, made)
-    })?;
-    made.ok_or_else(|| "the system did not answer".to_string())
 }

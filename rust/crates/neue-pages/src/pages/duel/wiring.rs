@@ -12,6 +12,7 @@ use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::layout::duel_focus::{Dir, FocusSlot};
 
+use super::at_table::Want;
 use super::chrome::{VerbMenu, verb_menu};
 use super::duels::{Aim, Duels};
 use super::hands::attack_of;
@@ -119,16 +120,7 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         return Asked::Nothing;
     }
     if let Some((kind, index)) = zone_of(action) {
-        let placing = duels.placed.filter(|p| duels.now() < p.until);
-        if placing.is_none() && duels.by_keys() {
-            if let Some(uid) = duels.key_target(app) {
-                place_by_key(app, duels, uid, kind, index);
-            }
-            return Asked::Nothing;
-        }
-        // Shift and a number is a Spell & Trap Zone; a plain number is the zone of the kind just placed in.
-        let spell = kind == ZoneKind::Monster && duels.placed.is_some_and(|p| p.kind == ZoneKind::Spell);
-        duels.replace(if spell { ZoneKind::Spell } else { kind }, index);
+        zone_key(app, duels, kind, index);
         return Asked::Nothing;
     }
     let bottom = duels.bottom;
@@ -152,9 +144,12 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
             duels.act(app, &[DuelAction::Thinking(action::Thinking { seat: bottom, on })], Some(bottom));
         }
         DeskAction::DuelCommand => duels.open_spotlight("", Mode::Typing),
+        // What was picked of Ai's question is sent before the box is written in.
+        DeskAction::DuelChat if duels.answer_picked(app) => {}
         DeskAction::DuelChat => return Asked::Chat,
-        // No Ai at this table: Y is No response while a chain stands.
-        DeskAction::DuelAiAnswer | DeskAction::DuelPass => {
+        DeskAction::DuelAiAnswer => duels.cue_by_key(app, false),
+        DeskAction::DuelAiCatchUp => duels.cue_by_key(app, true),
+        DeskAction::DuelPass => {
             duels.pass(app);
         }
         DeskAction::DuelSides => app.update_settings(|s| s.duel.two_sided = !s.duel.two_sided),
@@ -179,6 +174,34 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         _ => {}
     }
     Asked::Nothing
+}
+
+/// A zone's key: an answer to Ai's question, the card the keys have put there, or the card just placed put there instead.
+fn zone_key(app: &mut App, duels: &mut Duels, kind: ZoneKind, index: i32) {
+    let placing = duels.placed.filter(|p| duels.now() < p.until);
+    // While Ai's question stands in the log a digit answers it, unless a card was just placed.
+    if placing.is_none() && digit_of(kind, index).is_some_and(|n| duels.answer_digit(app, n)) {
+        return;
+    }
+    if placing.is_none() && duels.by_keys() {
+        if let Some(uid) = duels.key_target(app) {
+            place_by_key(app, duels, uid, kind, index);
+        }
+        return;
+    }
+    // Shift and a number is a Spell & Trap Zone; a plain number is the zone of the kind just placed in.
+    let spell = kind == ZoneKind::Monster && duels.placed.is_some_and(|p| p.kind == ZoneKind::Spell);
+    duels.replace(if spell { ZoneKind::Spell } else { kind }, index);
+}
+
+/// The digit that chooses a zone, of those that choose an answer too.
+fn digit_of(kind: ZoneKind, index: i32) -> Option<usize> {
+    let index = usize::try_from(index).ok()?;
+    match kind {
+        ZoneKind::Monster => Some(index + 1),
+        ZoneKind::Emz => (index == 0).then_some(6),
+        _ => None,
+    }
 }
 
 /// A verb's key: every card selected where the pointer's card is one of them, else the card the keys act on.
@@ -236,6 +259,17 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
+    } else if d.matches.running() {
+        // A match watched: Esc is Stop while it runs, then the way back to the person's own duel.
+        d.matches.stop();
+    } else if d.spectating() {
+        d.close_match();
+    } else if d.answers_here(app) {
+        // Ai thinking at the table, and the moves it was playing out with it.
+        d.ai.wants.push(Want::Stop);
+        if d.plays_out() {
+            d.stop_playing();
+        }
     } else if d.plays_out() {
         d.stop_playing();
     } else if !d.selection.is_empty() || d.selecting {
@@ -251,7 +285,7 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
 }
 
 /// Whether Esc or Back would put anything of the table away.
-pub(super) fn dismisses(d: &Duels) -> bool {
+pub(super) fn dismisses(app: &App, d: &Duels) -> bool {
     d.spot.open.is_some()
         || d.choosing().is_some()
         || d.choice.resolve_strip
@@ -266,6 +300,8 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.verbs_shown()
         || d.strip.is_some()
         || d.picked.is_some()
+        || d.spectating()
+        || d.answers_here(app)
         || d.plays_out()
         || !d.selection.is_empty()
         || d.selecting
@@ -416,6 +452,16 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
         say(app, "Empty. Shift Enter picks a card up; Enter here puts it down.");
     }
     Asked::Nothing
+}
+
+/// A screen reader's press on a place of the table: the arrows are put there, and Enter does what it does there.
+pub(super) fn enter_at(app: &mut App, d: &mut Duels, slot: FocusSlot) {
+    // It asked for the card, not for the verb or the link a menu open now stands on.
+    d.show_verbs(false);
+    d.chain_menu = None;
+    d.sel_cursor = None;
+    d.focus_on(app, Some(slot));
+    enter(app, d);
 }
 
 /// The card picked up put down at the focus.

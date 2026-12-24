@@ -489,6 +489,15 @@ impl Hands {
         super::dice::empty_handed(duels);
     }
 
+    /// The right button on a card or a pile a screen reader named, wherever it is drawn.
+    pub fn others(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit) {
+        let x = match hit {
+            Hit::Card(f) => f.center_x(),
+            _ => 0.0,
+        };
+        right_click(app, duels, scene, hit, x);
+    }
+
     /// A press let go where it was, before it was a hold.
     fn click(&mut self, app: &mut App, duels: &mut Duels, scene: &Scene, down: &Down) {
         let (x, y) = down.at;

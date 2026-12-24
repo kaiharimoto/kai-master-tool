@@ -188,6 +188,12 @@ impl Cards {
         self.held.iter()
     }
 
+    /// `cards.mapValues`: a plain map of the same cards, those `change` answers for changed.
+    pub(crate) fn each(&self, change: impl Fn(&CardInst) -> Option<CardInst>) -> Self {
+        let held = self.held.iter().map(|c| change(c).map_or_else(|| Rc::clone(c), Rc::new)).collect();
+        Self::built(self.uids.to_vec(), held, false)
+    }
+
     /// [`Printed`] by `book` and `facts`; none when these positions were first asked by others, as no search does.
     pub(crate) fn printed(&self, book: &Rc<ScriptBook>, facts: &Rc<FxFacts>) -> Option<&Printed> {
         let kept = self.slots.printed.get_or_init(|| Printed::of(&self.held, book, facts));

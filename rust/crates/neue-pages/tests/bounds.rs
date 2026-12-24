@@ -124,7 +124,7 @@ fn every_card_and_word_stands_where_the_studio_put_it() {
 
 #[test]
 fn a_card_said_twice_a_word_moved_or_one_too_many_is_noticed() {
-    let app = common::scene();
+    let app = common::studio_scene();
     let ours = common::ours(&common::laid_out(&app));
     let theirs = common::reference("plain");
     let none = Waiting { strict: true, ..Waiting::default() };
@@ -158,7 +158,7 @@ fn a_card_said_twice_a_word_moved_or_one_too_many_is_noticed() {
 
 #[test]
 fn at_twice_the_density_the_deck_and_the_pool_stand_twice_as_far() {
-    let app = common::scene();
+    let app = common::studio_scene();
     let ours = common::ours(&common::laid_out_at(&app, 3840, 2160, 2.0));
     let cards: Vec<&Read> =
         ours.iter().filter(|(p, v, _)| p == "ContentDescription" && v.starts_with("Made-up")).collect();

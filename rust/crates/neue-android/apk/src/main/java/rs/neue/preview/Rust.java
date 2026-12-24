@@ -24,6 +24,9 @@ final class Rust {
     /** The app's version and the device in a line, for every crash after. */
     static native void started(String version, String system);
 
+    /** Who shuts the person's keys away ({@link Keys}), for Rust to ask on any thread. */
+    static native void keys(Class<?> keys);
+
     /** Whether the walk may read what the device's log says of the page and the keys: a debug build alone. */
     static native void watched(boolean debuggable);
 
@@ -54,11 +57,14 @@ final class Rust {
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 
-    /** The most a file may hold that is a picture, or else a deck, in bytes ({@code src/limits.rs}). */
-    static native long most(boolean picture);
+    /** The most the file an ask of {@code NeueActivity}'s brings may hold, in bytes ({@code src/limits.rs}). */
+    static native long most(int ask);
 
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);
+
+    /** A file the person chose, or the picture on the clipboard ({@code NeueActivity.ask}'s numbers). */
+    static native void picked(int ask, String name, byte[] bytes);
 
     /** Whether the launcher can pin a shortcut ({@code isRequestPinShortcutSupported}). */
     static native void pinnable(boolean supported);
@@ -66,8 +72,35 @@ final class Rust {
     /** How large the system asks for words to be ({@code Configuration.fontScale}), and what the device is called. */
     static native void device(float fontScale, String name);
 
+    /** Whether the phone has a recogniser ({@link Hearing}). */
+    static native void recognises(boolean there);
+
+    /** What listening or reading {@code number} came to ({@code src/voice.rs}'s {@code told}). */
+    static native void heard(long number, int kind, float value, String words);
+
+    /** What a thing asked for a take came to ({@link Takes}; {@code neue-takes/src/phone.rs}'s {@code told}). */
+    static native void takes(long number, int kind, int value, String words);
+
+    /** A camera's picture, a JPEG: the first {@code length} of {@code bytes}. */
+    static native void picture(long number, byte[] bytes, int length);
+
+    /** A piece of a microphone's sound: the first {@code count} of {@code samples}. */
+    static native void samples(long number, short[] samples, int count);
+
+    /**
+     * What is next of a video, written into {@code into}: -1 a picture, its Y, then its U, then its V; -2 its end; -3 it is not
+     * wanted any more; 0 nothing yet; else so many bytes of its sound. It waits a tenth of a second at the most.
+     */
+    static native int nextOfVideo(long number, byte[] into);
+
     /** The companion's shortcut was pressed. */
     static native void companion();
+
+    /** Whether the person removed the system's animations ({@code ANIMATOR_DURATION_SCALE} of nought). */
+    static native void still(boolean still);
+
+    /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
+    static native void reading(boolean on);
 
     /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
     static native String firstWay(float smallestWidthDp);

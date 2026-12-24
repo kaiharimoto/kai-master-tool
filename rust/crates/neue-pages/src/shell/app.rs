@@ -2,10 +2,11 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
@@ -27,10 +28,12 @@ use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
+use crate::foil::Shine;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
-use crate::{effects, field, imports, offline, own_art, remote, rules, shootout};
+use crate::zen::Zen;
+use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -40,6 +43,9 @@ pub trait Held: Any {
     where
         Self: Sized;
 }
+
+/// What takes a file by its name and what it holds, and whether it did.
+type Takes = fn(&mut App, &str, &[u8]) -> bool;
 
 /// Something the app is fetching, as the bar and the index say it (`Offline.readout`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -90,6 +96,8 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
+    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
     /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
@@ -101,12 +109,19 @@ pub struct App {
     pub holding: Holding,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
+    /// Whether this is the Lounge's page in a friend's browser ([`crate::lounge::guest`]): one page, its bar its own, and no
+    /// keys but the duel's.
+    pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
+    /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
+    pub unmetered: fn() -> bool,
+    /// What it last said, and when ([`App::on_free_network`]).
+    pub(super) network: Cell<Option<(i64, bool)>>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -135,9 +150,15 @@ pub struct App {
     pub tapped: Tapped,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// Whether a screen reader listens to the window.
+    pub listened: bool,
+    /// Zen's clock and its hands.
+    pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// Whether what is done now is done by Claude at the desk, for the person (`OperatorActing`): a move of the duel's says so.
+    pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
     /// The frame meter, while it is shown.
@@ -146,8 +167,22 @@ pub struct App {
     pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
+    /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
+    /// save of the person's never write over each other.
+    pub books: BookLock,
+    /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
+    /// turned from.
+    pub(crate) taking: Option<Takes>,
+    /// The time of the input being answered, on the clock [`Page::input`](super::Page::input) is given.
+    pub time: i64,
+    /// How many screens this computer has, as the window last counted them.
+    pub screens: usize,
+    /// The window beside this one is to be drawn again, and this one need not be.
+    pub beside_changed: bool,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
+    /// What kind of dialog was last closed by what it was asked.
+    shut: Option<TypeId>,
     /// The settings, as they are kept.
     settings: NeuePreferences,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
@@ -182,6 +217,20 @@ pub(crate) struct Own {
     dialogs: Vec<Box<dyn Dialog>>,
     going: Option<(PageId, Option<String>)>,
     doing: Vec<DeskAction>,
+    /// Zen's clock and hands, on the layer the window's own deck floats in.
+    pub zen: Zen,
+}
+
+/// One writer of guide books at a time, on any thread (`BookLocks`).
+#[derive(Debug, Clone, Default)]
+pub struct BookLock(Arc<Mutex<()>>);
+
+impl BookLock {
+    /// `step`, while nobody else writes one.
+    pub fn with<R>(&self, step: impl FnOnce() -> R) -> R {
+        let _held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        step()
+    }
 }
 
 impl App {
@@ -199,6 +248,7 @@ impl App {
         swap(&mut self.dialogs, &mut other.dialogs);
         swap(&mut self.going, &mut other.going);
         swap(&mut self.doing, &mut other.doing);
+        swap(&mut self.zen, &mut other.zen);
     }
 
     /// Whether this window is the phone's preview, which has none of its own (`isPhonePreview`).
@@ -218,18 +268,25 @@ impl App {
         builder.prefs.write(&mut settings);
         builder.lists = Lists::of(&settings);
         App {
+            listened: false,
+            zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),
             faces,
             library: None,
+            models: None,
             folder: None,
             unread: RefCell::default(),
+            books: BookLock::default(),
             shares: false,
             dropping: false,
             holding: Holding::default(),
+            guest: false,
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
+            unmetered: || true,
+            network: Cell::new(None),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -246,11 +303,17 @@ impl App {
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            at_desk: false,
             start_again: false,
             meter: None,
             memory: None,
             waker: Waker::default(),
+            taking: None,
+            time: 0,
+            screens: 1,
+            beside_changed: false,
             dialogs: Vec::new(),
+            shut: None,
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
@@ -337,6 +400,17 @@ impl App {
         self.font_scale * self.settings.text_scale_on(form.touch(), form.phone())
     }
 
+    /// How the cards that shine do: the foil and the names the settings chose, none while the builder's Foil is off.
+    pub fn shine(&self) -> Shine {
+        // On again from off is Holo (`toggleFoil`), whatever the settings still say.
+        let foil = match (self.builder.prefs.foil, self.settings.foil.as_str()) {
+            (false, _) => "off",
+            (true, "off") => "holo",
+            (true, foil) => foil,
+        };
+        Shine::of(foil, &self.settings.foil_names)
+    }
+
     /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it
     /// (`NeueState.railPinned`). A phone has tabs in its place, and in immersive mode it comes out over the page.
     pub fn index_stands(&self) -> bool {
@@ -397,6 +471,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
     pub fn page(&self) -> PageId {
         self.going.as_ref().map_or(self.on, |(page, _)| *page)
@@ -412,11 +491,6 @@ impl App {
         self.out = HashSet::new();
     }
 
-    /// The page it is about to turn to.
-    pub fn going(&self) -> Option<PageId> {
-        self.going.as_ref().map(|(page, _)| *page)
-    }
-
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);
@@ -425,15 +499,21 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
         let written = effects::follow(self);
-        let listed = lists::follow(self);
+        let presented =
+            present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
+        let taken = shot::follow(self);
         remote::follow(self);
+        let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || written || found
+        field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -462,9 +542,20 @@ impl App {
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
     /// take, else the card's that is read; a deck's file is the builder's next deck.
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.dropping = false;
         if own_art::is_picture(bytes) {
+            // Ai's panel takes it where it stands open: its head says so while one is carried over the window.
+            if crate::ai::pictures::takes(self) {
+                crate::ai::pictures::attach(self, name, bytes);
+                return;
+            }
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
+            if took != Some(true) && self.takes(name, bytes) {
+                return;
+            }
             match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
@@ -472,11 +563,32 @@ impl App {
             }
             return;
         }
+        if self.takes(name, bytes) {
+            return;
+        }
         if imports::is_deck(name) {
             // What is not UTF-8, a comment in an old program's file, is passed over, as Import passes over it.
             imports::document(self, name, &String::from_utf8_lossy(bytes));
         } else {
             self.note("That is not a deck file or a picture Neue can read.");
+        }
+    }
+
+    /// Whether the page on show took a file for itself.
+    fn takes(&mut self, name: &str, bytes: &[u8]) -> bool {
+        self.taking.is_some_and(|taking| taking(self, name, bytes))
+    }
+
+    /// Whether the network costs nothing, asked of the system at most each half minute: a frame may ask.
+    pub fn on_free_network(&self) -> bool {
+        const KEPT: i64 = 30_000;
+        match self.network.get() {
+            Some((at, free)) if (0..KEPT).contains(&(self.time - at)) => free,
+            _ => {
+                let free = (self.unmetered)();
+                self.network.set(Some((self.time, free)));
+                free
+            }
         }
     }
 
@@ -502,6 +614,14 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
+    pub(crate) fn shut<T: Dialog>(&mut self) {
+        self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
+        // One that closes itself is off the list while it is asked.
+        self.shut = Some(TypeId::of::<T>());
+        self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+    }
+
     /// Where a menu was scrolled to, forgotten once it is not the one open: the next opens at its top.
     pub(super) fn forget_menus(&mut self) {
         let open = self.menu.as_ref().map(Menu::scroll);
@@ -512,10 +632,10 @@ impl App {
     pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
-        self.finished = false;
+        (self.shut, self.finished) = (None, false);
         let (after, said) = change(dialog.as_mut(), self);
-        let after = if std::mem::take(&mut self.finished) { After::Closes } else { after };
-        if after == After::Stays {
+        let shut = self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id());
+        if after == After::Stays && !std::mem::take(&mut self.finished) && !shut {
             // Under any it opened itself.
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {
@@ -526,10 +646,17 @@ impl App {
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
-        let mut open = std::mem::take(&mut self.dialogs);
+        let mut open = Vec::new();
         let mut changed = false;
-        for dialog in &mut open {
+        for mut dialog in std::mem::take(&mut self.dialogs) {
+            self.shut = None;
             changed |= dialog.settle(self, drawn);
+            if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
+                self.scrolls.remove(&dialog::scroll(open.len()));
+                changed = true;
+            } else {
+                open.push(dialog);
+            }
         }
         open.append(&mut self.dialogs);
         self.dialogs = open;
@@ -564,7 +691,7 @@ impl App {
 
     /// Whether anything stands over the page that takes the keys from it (`NeueState.overlayOpen`).
     pub fn covered(&self) -> bool {
-        self.overlaid() || self.desk.viewing.is_some()
+        self.overlaid() || self.desk.viewing.is_some() || self.under_ai()
     }
 
     /// Closes what is on top (`NeueState.dismissTop`): a menu, the card opened large, the palette, then the newest dialog.
@@ -574,11 +701,17 @@ impl App {
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
             || self.back_or_close()
+            || crate::ai::hands::back(self)
     }
 
     /// What is inside the newest dialog put away, else the dialog. Whether there was one.
     pub(super) fn back_or_close(&mut self) -> bool {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
+    }
+
+    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
+    pub(super) fn under_ai(&self) -> bool {
+        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

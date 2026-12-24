@@ -88,7 +88,7 @@ internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
     val f = LocalNuFonts.current
     val lines = world.terminal
     val list = rememberLazyListState()
-    FollowEnd(list, world.open?.id, lines.size)
+    FollowEnd(list, world.open?.id, lines.size, world.printed)
     val base = NuType.text(f)
     // The last line's place and its words' width, for the avatar to wait beside (§5.2).
     val last = remember { arrayOfNulls<Any>(2) }

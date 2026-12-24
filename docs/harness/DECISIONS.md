@@ -785,3 +785,126 @@ decisions are at the top of each section, each with its date (UTC).
 - **A mend of Kotlin's own is read by somebody who did not write it, too.** Five of the duel's for the patch after 1.3.3 go to the
   session that built the study's browser; the phone remote's three small ones were read by the security session.
 
+- **The batch of `05e6acf8c`**: the Rust jobs' run was cancelled to let the patch have the machines, and runs again with the next push.
+  Two of Kotlin's jobs failed for their own reasons, both mended: the core's tests ran out of memory at Gradle's usual 512 MB now that
+  the parity suite is in them (2 GB now), and the walk's B537 test waited behind Android's question about notifications.
+- **No Mac came for one job of the switch trial (51520575117).** By the rule it could be run again, and was, but the other Mac
+  had failed on a real fault, so the run was stopped and starts anew with the mend.
+- **The preview's first start beside the Kotlin app** kept nothing on a Mac or Linux computer (found by critic A, mended at `f5e0a25cf`):
+  a folder still to be made is judged by the folder above it, which may hold one of Kotlin's but not lie in one.
+- **The SDK's licence, one more machine.** The session of `rust-work/r62-book` wrote the acceptance of Android's SDK licence by hand
+  on 23 December at 12:13 UTC, against the rule of the day before, and used the SDK until about 00:00 UTC to draw R7.3e's and R7.5's
+  pictures. It said so itself at 06:40 UTC on 24 December. kai's own yes came at 04:22 UTC that day and covers it from then on.
+- **R7.6c and R7.8d are reviewed by the session of `usability/practice`**, R6.7e and hunt/duel's mends by the one of
+  `rust-work/r72a-decks`, R6.8b by reviewer B: reviewers A, B and C have R6.7b, R7.5, the Lounge and the joined tree.
+- **Every pinned line that Kotlin moved is listed at once** by `tools/rewrite/pins.py`: the tests stop at their first, and hunt/ai's
+  mends had moved nineteen.
+- **1.3.3 and 1.5.9 went out from `97d985462`** (24 December, 07:38 UTC), every job of its three runs green. The next Kotlin release
+  ships from the lead's own branch: every mend read since is on it, and nothing needs picking.
+- **The duel's mends were taken by the commit and not by the branch** (B69, B200, B205, B207, B208): `hunt/duel` also holds R7.10c, which is
+  not reviewed whole, and `0a56c9885`, which was sent back. Kotlin's answers and 77 of the window's tests pass on the joined tree.
+- **A run was stopped to be begun again on more** (07:39 UTC): the whole tests of R6.7c's join were a third done when reviewer A's tree,
+  R6.7d and the platform hunter's mends had passed. One run on the sum costs less than two.
+- **B699**: the walk over every page's fields leaves the pool's search out by name until its caret is made. The first run of two joined
+  branches met it; neither alone had.
+- **1.3.3 and 1.5.9 are out** (24 December, 07:44 and 08:32 UTC). The Apple silicon installer's job never got a machine and was run
+  once more, by the rule. A second Rust run on `main` for the commit CI had passed was stopped.
+- **`key_scrub`'s speed is judged by two lengths**, not by a clock: the time may grow with the length and no faster. The work itself is
+  to be cut by improve-a, the answers unchanged.
+- **Three more files of Kotlin's build are listed with their checksums** in `tools/rewrite/maven-files.tsv`, and come by the same mirror.
+- **R7.3f joined in two halves.** Matches, watching one and the paired series stand by themselves; Ai's own seat, cues and watches need
+  the panel's run with its tools and come after it.
+- **The panel's run gets the app's tools once, on `rust-work/r64b-studying`.** `rust-work/r78a` was asked for the same an hour later,
+  takes it from there and writes its tests.
+- **What stands under a field typed in hears nothing** (B332): a key no field takes comes again as its letter, and tests type a key and
+  then its letter, as a hand does.
+- **R6.7c's two later commits were taken by themselves** from a branch that has R7.5 under it, once r72a-decks had read both.
+- **`neue-ai` had two modules called `asking`.** What a provider is asked while it is set up is `offers` now.
+- **Opening one's own Deck in a duel** is to be a copy handed out once, and no take-back or replay may reach behind the look or the
+  shuffle after it; else Kotlin stays as it is and Rust alone gets it, after the Lounge.
+- **The six wordings of Ai's setup** a newcomer stumbles on (`docs/usability/first-connection.md`) go into both apps after the rewrite.
+- **The deck Auto save still owes is saved as the app closes**, in Rust now and in Kotlin with the next release (B702): a change made
+  in the last second and a half was lost by closing.
+- **The study's browser gets two readers**, since its fault is in the app people use now. The release after 1.3.3 waits for it; it
+  does not wait for B440, B441 or B443, which came in time all the same, nor for B444.
+- **Who has each tool of Ai's that nobody answers yet** is a table in `docs/rust/REMAINING.md`; a slice that joins takes its names out.
+- **The base `fe9810249` was green but for three things**: Windows' clippy did not compile (an import only a Unix test used), three
+  lists of Kotlin's lines were behind Kotlin's own mends, and the slow computer's drawing was ten times over (B703). The first two are
+  mended; B703 goes to the session that brought the foil, with the same pixels asked for and no budget raised.
+- **No strangers are asked to walk the app until Ai's tools, sound and recording have joined.** The usability session's own walk of
+  `fe9810249` is not a stranger's evidence and says so.
+- **The old data's kept copy is deleted only by the person's own click.** It is put to kai with R8's other decisions.
+- **The next Kotlin release goes out as soon as the study's browser is mended** (24 December): critic A and the second reader have both
+  said yes to `78501eae6`, each from a page of their own that moves under the press. What the security session mends after it goes
+  into the release after.
+- **B703 was split between the two sessions that had both begun it**: keeping a foiled card's picture through a scroll is the installs'
+  and is joined; what shading one card costs is `rust-work/r710a-sync`'s. The pixels stay the same in both.
+- **Windows is linted by a job of its own**, which does not wait for Kotlin's answers: twice a base passed here and did not compile there,
+  and the word came three quarters of an hour late. The job that tests goes on linting too.
+- **CI holds the notices to what is carried** (`cargo xtask notices --check`), since they had fallen a hundred crates behind.
+- **The Rust release's workflow stands in `.github/workflows/`**, started by hand alone. Without `publish` it releases nothing, and it
+  reaches `main`, from where it can be started, with the next Kotlin release.
+- **Every deletion of a deck goes through `deckGone`**, in CLAUDE.md now that it ships.
+- **A small slice is read by the lead when the reviewers have a queue** (24 December): Test scores' questions, B446's mend. Whoever
+  reads it says so to the reviewer who had it next.
+- **B447, B448 and B449 go into the Kotlin release after 1.3.4**, once critic A has read them: Ai's late answer on a new duel, its first
+  turn in one, and the open deck its cues name.
+- **A drive that comes back changed by another computer stands as it is** (B550): the deck on the builder is kept beside it, and
+  settings and events changed here meanwhile are let go of, and said. Writing over the other computer's work was the fault.
+- **The redesigns' commits are not read with R7.8f.** Reviewer B reads its own commit, and the lead takes that one by itself; what
+  stands before it on `usability/practice` waits on its branch until the rewrite is complete.
+- **A record the 30-day law judges by that is there and does not read refuses the change**, in both apps, as the inbox's lock holds
+  in that case. A crew's write that is not found is refused at Keep.
+- **The rules the last Kotlin release needs go into the next one** (24 December): no offer of 2.0.0 to a device that cannot run it, and
+  what such a person reads. The two weeks R8 asks for then run while the rest is finished. The note that a new build is coming stays
+  for the last one.
+- **A package of Ai's code whose example does not run is refused** (B717), in both apps, before that slice joins.
+- **`duel_opponent` never refuses the person's own deck** (B449): refusing would tell Ai which deck is on the table. It answers the
+  same of every deck, and the search does not read the list.
+- **What Kotlin's sync has agreed is taken over at the first start.** Left behind, every desk would come back as a new device and decks
+  deleted on it since would return.
+- **Every Rust build is held to what the newest Kotlin releases store** (`cargo xtask stored --against`), in `rust.yml` and in the
+  release's own workflow.
+- **`watch_video` is answered once**, by the World's builder's way (`tools/helpers.rs`), which a stop can end. The study's session had
+  written its own; it is not in the tree.
+- **The host's look through their own Deck in the Lounge goes in switched on**, as a commit of its own, and the log tells the other
+  player. Reviewer A holds it to be right.
+- **A number vouches only where the package's own example answered a number** that a test holds to the app's own maths. Else the guide
+  says it was not checked a second way.
+- **No tag of somebody else's is trusted in what builds a release**: the outside actions and Emscripten's tools stand by their commit,
+  each compared with the commit CI's logs name for the tag, and every installer is held to the sum its own job handed on.
+- **Nothing answered Ai's panel on a phone in Rust**, and no session had it. It is R7.8h now. The windows of the study and of the lab
+  stood apart from what they begin: R7.8i and R7.8j.
+- **Zen on a very large screen without a graphics card stays slow for now** (B703, 5 to 6 frames a second at 3840 by 2160). Buttons
+  with nothing behind them come first.
+- **kai pressed the reset** (24 December, 14:28 UTC). What is left of the week is spent on the rewrite: the hunts and the improvements are
+  paused, and a session is woken for a named piece of work. Each runs the tests of what it touches; the whole suite is CI's, once a batch.
+- **The two weeks R8 asks for run from neue-v1.3.5 and v1.5.11**, which carry the rules the last Kotlin release needs.
+- **The next preview, 0.4.0, goes out from the first base that is green on every system**, for kai's copy check. It is published by hand.
+- **The switch's own build is the installs' session's**, and the door to the real folder is its last commit, read by critic A and by the
+  security session before it joins.
+- **An agent whose conversation's connection is gone is not taken up again** (B452). What it was held to can no longer be read.
+- **In a duel's conversation every tool that reads a deck answers the same for any but Ai's own seat's** (B453), or the answer would
+  tell which is the person's.
+- **R7.15, the last doors, is a slice of its own** (reviewer C): a test lists every place that still says "not in this version yet", and the
+  list only shrinks.
+- **Kotlin's sources, the tools and the documents stand with one kind of line end on every system** (`.gitattributes`), since the pins
+  read them by their sums.
+- **A change Ai proposed that was made is answered "Applied already" by both apps** (B715), not only hidden on its card.
+- **Three of kai's own answers** (24 December, 16:15 UTC, "Yes to all three"), each built in both apps, read by somebody who did not write it,
+  and shipped in the Kotlin release after 1.3.5. A guide saved as a PDF or a web page leaves out the person's highlights and notes unless
+  they ask for them (B169). A Trap dropped in the Spell & Trap row is Set, Activate staying in the card's menu; a Spell or a monster dropped
+  there stays as it is. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
+  connection is cut keeps their seat as today.
+- **Ai's seat at the table joined on improve-a's reading**, with its last two commits read by the lead.
+- **neue-v1.3.5 and v1.5.11 were built from `90088080b`** (24 December, 17:40 UTC), every one of its jobs and the Android walk green. The two
+  weeks R8 asks for run from them.
+- **Ai at work behind the window is a crate of its own, `neue-runs`**, that the desk's window and Android's both open. What only a computer
+  has is handed in: Claude at the desk's way to the crews is there but in no phone's build, and the start at login is the window's own.
+- **Two sessions built the running of Ai's code, and the read one was kept** (`rust-work/r62-book`'s, with reviewer B's yes); a crew's agent of
+  Ai's own code goes through it, and reviewer C's test of that agent holds it.
+- **The two builds of a goldfish's target asked from outside its page both stay**: one waits by a ticket, one by a channel, each with its
+  own tests.
+- **In the Lounge, a player cut off for more than their three minutes may still sit again** after watching. kai answered for one who leaves; the
+  other is put to them as a question. So is another watcher, who has seen both hands and takes an empty seat while the duel goes on: both apps let
+  them, as they always did, and kai's answer said nothing of it.

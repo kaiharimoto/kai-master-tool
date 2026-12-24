@@ -104,7 +104,7 @@ pub struct Driver {
 
 impl Driver {
     pub fn new(script: &Script) -> Self {
-        let mut app = super::scene();
+        let mut app = super::studio_scene();
         let kit = super::kit_in(Look::Light);
         let shell = Shell::new();
         // Settled as it opens, as the studio's scene is before its flags.

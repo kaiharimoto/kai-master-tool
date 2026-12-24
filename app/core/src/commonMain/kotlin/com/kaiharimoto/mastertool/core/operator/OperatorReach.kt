@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.world.WorldPaths
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -96,9 +97,9 @@ object OperatorReach {
         in CrewTools.names -> "$tool runs as the root of whatever conversation is open, with no profile: Claude's door to crews is desk_crew."
         in ClaudeTools.names -> "$tool is Ai's word to you: Claude never writes it for Ai."
         "world_run" -> {
-            val lang = ToolArgs.string(input, "lang")?.lowercase()
-            val path = ToolArgs.string(input, "path")?.lowercase().orEmpty()
-            if (lang == "py" || lang == "python" || path.endsWith(".py")) PYTHON else null
+            val lang = ToolArgs.string(input, "lang")?.trim()?.lowercase()
+            val path = ToolArgs.string(input, "path").orEmpty()
+            if (lang == "py" || lang == "python" || WorldPaths.runsIn(path) == WorldPaths.LANG_PY) PYTHON else null
         }
         else -> null
     }

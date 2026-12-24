@@ -1,0 +1,432 @@
+//! What Ai learned, before it is kept (`AiTuning.kt`'s snapshot and review, `ReviewDialog`): each memory file, skill and guide a
+//! session of learning wrote, with the entries added and the ones gone. Keep leaves them; Undo puts back what was. However such
+//! a session is left (Finish, a new conversation, another from the history, another begun), what it learned is put before
+//! the person: nothing is learned behind their back.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
+
+use neue_core::ai::memory::ai_memory::MemoryKind;
+use neue_core::ai::memory::memory_review::{self, MemoryChange};
+use neue_core::ai::memory::persona;
+use neue_core::ai::report::book::{book_review, guide_book};
+use neue_core::ai::report::session_report::{self, SessionReport};
+use neue_core::ai::skills::skills;
+use neue_core::kotlin;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
+
+use super::answer::Sheet;
+use super::cards::Names;
+use super::context::form;
+use super::memory::{self, on_disk, to_disk};
+use super::state::AiState;
+use super::{lessons, living};
+use crate::shell::{After, App, Dialog};
+use crate::shootout::Shootouts;
+use crate::study;
+use crate::study::halt::held;
+use crate::tools::{self, Host};
+
+const KEEP: &str = "ai:review:keep";
+const UNDO_ALL: &str = "ai:review:undo-all";
+const SAVE: &str = "ai:review:report";
+const NOTES: &str = "ai:review:notes";
+/// One entry's own Undo: the change it is of, whether it was added, and its place among those.
+const UNDO: &str = "ai:review:undo:";
+
+/// Files as they stood, by their path in Ai's folder.
+#[derive(Debug, Clone, Default)]
+struct Stood {
+    /// What each said; none for one that was not there.
+    said: BTreeMap<String, Option<String>>,
+    /// Those that could not be read then: what changed in them is not known, so it is never listed and never undone.
+    unread: HashSet<String>,
+}
+
+impl Stood {
+    fn pairs(&self, books: bool, but: &HashSet<String>) -> Vec<(String, Option<String>)> {
+        let of = self.said.iter().filter(|(path, _)| is_book(path) == books && !but.contains(*path));
+        of.map(|(path, text)| (path.clone(), text.clone())).collect()
+    }
+
+    fn of(&self, path: &str) -> Option<&str> {
+        self.said.get(path)?.as_deref()
+    }
+}
+
+/// A session that teaches Ai something: which conversation it is, and what Ai's files said as it began (`tuneBefore`).
+#[derive(Debug)]
+pub(super) struct Lesson {
+    conversation: String,
+    before: Stood,
+    /// What the person is told as it ends, once it used all of its room in the guide (`guideFilled`).
+    pub(super) filled: Option<String>,
+}
+
+fn is_book(path: &str) -> bool {
+    path.strip_suffix(".book.json").is_some()
+}
+
+/// Whether a file is undone an entry at a time (`entryWise`): never a skill, which is put back whole, nor the playbook's words,
+/// which are drawn from its data.
+fn entry_wise(path: &str) -> bool {
+    !skills::is_path(path) && !path.starts_with("playbooks/")
+}
+
+/// `snapshot()`: every memory file, skill and guide as it stands now.
+fn stands(app: &mut App) -> Stood {
+    let Some(root) = app.folder.clone() else { return Stood::default() };
+    let mut paths: HashSet<String> =
+        [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()].into_iter().map(String::from).collect();
+    let ending = |folder: &str, end: &str| -> Vec<String> {
+        let names = root.list(&format!("ai/{folder}")).unwrap_or_default();
+        let of = names.into_iter().filter(|name| name.strip_suffix(end).is_some());
+        of.map(|name| format!("{folder}/{name}")).collect()
+    };
+    for (folder, end) in
+        [("decks", ".md"), ("guides", ".md"), ("webs", ".md"), ("playbooks", ".md"), ("guides", ".book.json")]
+    {
+        paths.extend(ending(folder, end));
+    }
+    paths.extend(root.list("ai/skills").unwrap_or_default().into_iter().map(|name| format!("skills/{name}/SKILL.md")));
+    // The deck's own notes and book, there or not: one that is not there yet is one Undo takes away again.
+    paths.extend(tools::scope(app).map(|scope| scope.path()));
+    let session = app.held::<AiState>().and_then(AiState::session).and_then(|s| s.deck_id.as_deref());
+    paths.extend(app.builder.deck_id.as_deref().into_iter().chain(session).map(guide_book::path));
+    // The rubric an interview writes is reviewed as a guide is.
+    paths.extend(app.held::<Shootouts>().and_then(Shootouts::interviewed));
+    let mut stood = Stood::default();
+    for path in paths {
+        match on_disk(&root, &path) {
+            Ok(said) => _ = stood.said.insert(path, said),
+            Err(_) => _ = stood.unread.insert(path),
+        }
+    }
+    stood
+}
+
+/// A lesson begun: what `begins` starts is compared, at its end, with what Ai's files say now. `begins` gives the id of its
+/// conversation, or none where nothing began.
+pub(super) fn lesson(app: &mut App, begins: impl FnOnce(&mut AiState, &mut App) -> Option<String>) {
+    let before = stands(app);
+    app.with(|ai: &mut AiState, app| {
+        ai.lesson = begins(ai, app).map(|conversation| Lesson { conversation, before, filled: None });
+    });
+}
+
+/// `settleTuning()`: a lesson whose conversation is no longer the one on screen is over, and what it learned is put before the
+/// person. Whether it was.
+pub(super) fn settle(app: &mut App) -> bool {
+    let left = |ai: &AiState| {
+        ai.lesson.as_ref().is_some_and(|of| ai.session().map(|s| s.id.as_str()) != Some(of.conversation.as_str()))
+    };
+    app.held::<AiState>().is_some_and(left) && over(app)
+}
+
+/// The lesson over, and what it learned offered. Whether there was anything.
+pub(super) fn over(app: &mut App) -> bool {
+    ends(app, None)
+}
+
+/// The same with the `report` it filed, which is shown whether or not it learned anything.
+pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
+    let filled = lessons::let_go(app);
+    let lesson = app.with(|ai: &mut AiState, _| ai.lesson.take());
+    let (before, told) = lesson.map(|lesson| (lesson.before, lesson.filled)).unzip();
+    // The lesson was full, never the guide.
+    if let Some(words) = filled.or(told.flatten()) {
+        app.note(words);
+    }
+    let changes = before.as_ref().map(|before| changed(before, &stands(app))).unwrap_or_default();
+    if changes.is_empty() && report.is_none() {
+        return false;
+    }
+    // It takes the place of what was still before the person, as Kotlin's does.
+    app.shut::<Review>();
+    let before = before.unwrap_or_default();
+    let said = before.said.iter().map(|(path, text)| (path.clone(), text.clone())).collect();
+    let slot = app.with(|host: &mut Host, _| Arc::clone(&host.talk.review));
+    *held(&slot) = Some(study::Review { before: said, changes: changes.clone() });
+    puts(app, Waits(slot), before, changes, report);
+    true
+}
+
+/// What a course's study wrote put before the person, once there is something and nothing else of Ai's is there already
+/// (`offerCourseReview`). Whether it was.
+pub(super) fn offered(app: &mut App) -> bool {
+    let Some(slot) = app.held::<Host>().map(|host| Arc::clone(&host.talk.review)) else { return false };
+    if !app.settings().ai.enabled || app.dialog_is::<Review>() {
+        return false;
+    }
+    let Some(study::Review { before, changes }) = held(&slot).clone() else { return false };
+    let before = Stood { said: before.into_iter().collect(), unread: HashSet::new() };
+    puts(app, Waits(slot), before, changes, None);
+    true
+}
+
+fn puts(app: &mut App, waits: Waits, before: Stood, changes: Vec<MemoryChange>, report: Option<SessionReport>) {
+    let known = crate::library::names(app);
+    let names = changes.iter().map(|change| (change.path.clone(), memory::called(app, &known, &change.path))).collect();
+    let report = report.map(|report| {
+        let log = app.folder.as_ref().and_then(|root| on_disk(root, &session_report::path(&report.deck_id)).ok());
+        let log = session_report::read(log.flatten().as_deref());
+        let log = if log.is_empty() { vec![report.clone()] } else { log };
+        Filed { report, log }
+    });
+    app.open_dialog(Review { names, before, changes, filed: report, _waits: waits });
+}
+
+/// While a review is before the person no other takes its place; once it is gone the next may come.
+struct Waits(study::Reviews);
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        *held(&self.0) = None;
+    }
+}
+
+fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
+    let unread: HashSet<String> = before.unread.union(&after.unread).cloned().collect();
+    let mut changes = memory_review::diff(&before.pairs(false, &unread), &after.pairs(false, &unread));
+    let books: BTreeSet<String> =
+        before.pairs(true, &unread).into_iter().chain(after.pairs(true, &unread)).map(|(path, _)| path).collect();
+    for path in books {
+        // A book is data, not entries: its change is told a chapter at a time, and undone so.
+        if let Ok((added, removed)) = book_review::diff(before.of(&path), after.of(&path)) {
+            changes.push(MemoryChange { path, added, removed });
+        }
+    }
+    changes.retain(|change| !change.is_empty());
+    changes
+}
+
+/// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`saveByHand`): the review
+/// lists Ai's changes alone, and Undo never takes the person's back.
+pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
+    app.with(|ai: &mut AiState, _| {
+        let Some(lesson) = &mut ai.lesson else { return };
+        let was = lesson.before.of(path);
+        let is = if memory::is_entries(path) { memory::merged(loaded, was, text) } else { text.to_string() };
+        lesson.before.said.insert(path.to_string(), Some(is));
+    });
+}
+
+/// The report a lesson filed, and the deck's others with it.
+struct Filed {
+    report: SessionReport,
+    log: Vec<SessionReport>,
+}
+
+/// The review.
+struct Review {
+    /// The report above what it learned (`EndReport`).
+    filed: Option<Filed>,
+    /// What the files listed are called.
+    names: HashMap<String, String>,
+    before: Stood,
+    changes: Vec<MemoryChange>,
+    _waits: Waits,
+}
+
+impl Review {
+    fn called<'a>(&'a self, path: &'a str) -> &'a str {
+        self.names.get(path).map_or(path, String::as_str)
+    }
+
+    /// `text` put in the place of the file at `path`; none is no file.
+    fn put_back(app: &mut App, path: &str, text: Option<&str>) -> Result<(), String> {
+        let Some(root) = app.folder.clone() else { return Err("there is no folder to keep it in".into()) };
+        match text {
+            Some(text) => to_disk(&root, path, text)?,
+            None if on_disk(&root, path)?.is_none() => {}
+            None => root.remove_file(&memory::place(path)).map_err(|why| why.to_string())?,
+        }
+        if is_book(path) {
+            crate::reader::shelf::changed(app);
+        } else if path.starts_with(memory::OUT) {
+            app.with(|s: &mut Shootouts, app| s.rubric_changed(app));
+        }
+        Ok(())
+    }
+
+    /// What `change` says of one file taken back, and whatever anyone else wrote there meanwhile left.
+    fn undo(&self, app: &mut App, change: &MemoryChange) -> Result<(), String> {
+        if is_book(&change.path) {
+            // Read and written with no other writer at it.
+            let books = app.books.clone();
+            return books.with(|| self.undone(app, change));
+        }
+        self.undone(app, change)
+    }
+
+    fn undone(&self, app: &mut App, change: &MemoryChange) -> Result<(), String> {
+        let root = app.folder.clone().ok_or("there is no folder to keep it in")?;
+        let path = change.path.as_str();
+        let now = on_disk(&root, path)?;
+        let text = if is_book(path) {
+            let each = change.added.iter().map(|e| (e, true)).chain(change.removed.iter().map(|e| (e, false)));
+            let mut text = now;
+            for (entry, added) in each {
+                text =
+                    book_review::revert(self.before.of(path), text.as_deref(), entry, added).map_err(|why| why.what)?;
+            }
+            text
+        } else if skills::is_path(path) {
+            self.before.of(path).map(String::from)
+        } else {
+            memory_review::revert(now.as_deref(), change)
+        };
+        Self::put_back(app, path, text.as_deref())
+    }
+
+    /// One entry put back (`undoEntry`), and listed no longer.
+    fn undo_one(&mut self, app: &mut App, name: &str) {
+        let mut at = name.split(':').map(str::parse::<usize>);
+        let (Some(Ok(of)), Some(Ok(added)), Some(Ok(entry))) = (at.next(), at.next(), at.next()) else { return };
+        let Some(change) = self.changes.get(of).filter(|change| entry_wise(&change.path)) else { return };
+        let list = if added == 1 { &change.added } else { &change.removed };
+        let Some(entry) = list.get(entry).cloned() else { return };
+        let mut one = MemoryChange { path: change.path.clone(), added: Vec::new(), removed: Vec::new() };
+        if added == 1 {
+            one.added.push(entry.clone());
+        } else {
+            one.removed.push(entry.clone());
+        }
+        if let Err(why) = self.undo(app, &one) {
+            app.note(format!("{} was not put back: {why}", self.called(&one.path)));
+            return;
+        }
+        let change = &mut self.changes[of];
+        let list = if added == 1 { &mut change.added } else { &mut change.removed };
+        list.retain(|e| *e != entry);
+        self.changes.retain(|change| !change.is_empty());
+    }
+
+    /// Everything put back; what could not be stays, to be undone again.
+    fn undo_all(&mut self, app: &mut App) {
+        let mut left = Vec::new();
+        for change in std::mem::take(&mut self.changes) {
+            if let Err(why) = self.undo(app, &change) {
+                app.note(format!("{} was not put back: {why}", self.called(&change.path)));
+                left.push(change);
+            }
+        }
+        self.changes = left;
+    }
+
+    /// `EndReport`: what the lesson came to, its scores beside the last ones, and what can be done with it.
+    fn report(kit: &Kit, app: &App, filed: &Filed) -> Node {
+        let Filed { report, log } = filed;
+        let mut parts = Vec::new();
+        if !kotlin::is_blank(&report.summary) {
+            let names = Names::default();
+            let sheet = Sheet {
+                kit,
+                pool: &app.builder.cards,
+                names: &names,
+                faces: &app.faces,
+                corner: &|card| app.builder.listed(card),
+                phone: app.builder.form.phone(),
+            };
+            parts.push(sheet.marked(&report.summary, false));
+        }
+        parts.push(living::scores_row(kit, app.builder.form.phone(), report, log));
+        if !kotlin::is_blank(&report.why) {
+            parts.push(kit.words(&report.why, false, false));
+        }
+        let save = kit.action("Save the report as a PDF", ActionStyle::default()).pressing(Press::new(SAVE));
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        let notes = kit.action("Teaching notes", opens).pressing(Press::new(NOTES));
+        parts.push(Node::flow_plain(kit.px(8.0), 0, vec![save, notes]).outside(vec![kit.flush_start()]));
+        form(kit, parts)
+    }
+
+    fn change(&self, kit: &Kit, of: usize, change: &MemoryChange) -> Node {
+        let one = entry_wise(&change.path);
+        let mut parts = vec![kit.label(self.called(&change.path), false)];
+        let each = |entries: &[String], added: bool| -> Vec<Node> {
+            let line = |(at, entry): (usize, &String)| {
+                let mark = if added { "+" } else { "\u{2212}" };
+                let mut row = vec![kit.words(mark, false, !added), kit.words(entry, false, !added).weighted(1.0, true)];
+                if one {
+                    let press = Press::new(format!("{UNDO}{of}:{}:{at}", u8::from(added)));
+                    row.push(kit.action("Undo", ActionStyle::default()).pressing(press));
+                }
+                Node::row(kit.px(8.0), Bias::START, row).with(Modifier::FillMaxWidth)
+            };
+            entries.iter().enumerate().map(line).collect()
+        };
+        parts.extend(each(&change.added, true));
+        parts.extend(each(&change.removed, false));
+        Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
+    }
+}
+
+impl Dialog for Review {
+    fn title(&self, app: &App) -> String {
+        match &self.filed {
+            Some(Filed { report, .. }) => format!("Fine Tuning \u{b7} {}", report.deck_name),
+            None => format!("What {} learned", app.settings().ai.name),
+        }
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        let n = memory_review::count(&self.changes);
+        let s = if n == 1 { "" } else { "s" };
+        Some(match self.filed.as_ref().map(|filed| session_report::mode_words(&filed.report.mode)) {
+            Some(mode) if n > 0 => {
+                let ai = &app.settings().ai.name;
+                format!("{mode}. The report, then {n} change{s} to {ai}'s memory to keep or undo.")
+            }
+            Some(mode) => format!("{mode}: the session's report."),
+            None => format!("{n} change{s} to its memory. Keep them, or put its memory back as it was."),
+        })
+    }
+
+    fn width(&self) -> f32 {
+        if self.filed.is_some() { 720.0 } else { 560.0 }
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        let mut parts: Vec<Node> = self.filed.iter().map(|filed| Review::report(kit, app, filed)).collect();
+        if !parts.is_empty() && !self.changes.is_empty() {
+            parts.push(Node::space());
+        }
+        parts.extend(self.changes.iter().enumerate().map(|(of, change)| self.change(kit, of, change)));
+        Some(form(kit, parts))
+    }
+
+    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+        if self.changes.is_empty() {
+            return vec![kit.action("Done", primary).pressing(Press::new(KEEP))];
+        }
+        vec![
+            kit.action("Undo all", ActionStyle::default()).pressing(Press::new(UNDO_ALL)),
+            kit.action("Keep", primary).pressing(Press::new(KEEP)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        match name {
+            KEEP => return After::Closes,
+            UNDO_ALL => self.undo_all(app),
+            SAVE | NOTES => {
+                let Some(Filed { report, .. }) = &self.filed else { return After::Stays };
+                if name == SAVE {
+                    living::deliver_report(app, report);
+                } else {
+                    super::hands::open_notes(app, Some(&report.deck_id));
+                }
+            }
+            _ => {
+                if let Some(one) = name.strip_prefix(UNDO) {
+                    self.undo_one(app, one);
+                }
+            }
+        }
+        if self.changes.is_empty() && self.filed.is_none() { After::Closes } else { After::Stays }
+    }
+}

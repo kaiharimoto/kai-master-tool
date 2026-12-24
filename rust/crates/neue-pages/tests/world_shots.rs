@@ -23,11 +23,11 @@ use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
 /// where Kotlin shows its reader's own exception and this says it in words (`boards::why`).
 const OTHERS: [usize; 5] = [10, 11, 12, 14, 16];
 
-/// Whether a shot is of what is here: the boards stand in the Browser, which is R7.6c's; and what Ai thinks and asks is Ai's to
+/// Whether a shot is of what is here: of the desktop's programs the ones brought over; and what Ai thinks and asks is Ai's to
 /// have said (R7.8).
 fn here(shot: &Shot) -> bool {
     let ai = matches!(shot.arg("world-status"), Some("thinking" | "waiting"));
-    shot.arg("world-app").is_none() && !ai
+    !ai
 }
 
 #[test]
@@ -103,8 +103,8 @@ fn a_board_that_is_not_drawn_says_why() {
     assert_eq!(says("chart", "{}", as_it_is), [not, "a chart needs labels"]);
     let newer = ["Made by a newer version of the app: update to see this board."];
     assert_eq!(says("hologram", "{}", as_it_is), newer);
-    let words = says("markdown", "# Words", as_it_is);
-    assert!(words.len() == 1 && words[0].contains("A board of words, cards or a line of play"), "{words:?}");
+    assert_eq!(says("markdown", "# Words\n\nOf **mine**.", as_it_is), ["Words", "Of mine."]);
+    assert_eq!(says("line", "Normal Summon a lamp", as_it_is), ["01", "Normal Summon a lamp"]);
     // A stat of blanks is its number alone.
     assert_eq!(says("stat", r#"{"value":"12","label":" ","detail":" "}"#, as_it_is), ["12"]);
     // A table's heads are capitals, but for Ai's name while there is an Ai.

@@ -243,6 +243,36 @@ impl Carry {
         Landing { section: Some(section), index: target.index, accepted: target.accepted }
     }
 
+    /// Whether letting go now takes the copy out of the deck (`overPool`).
+    pub fn over_pool(&self) -> bool {
+        self.from.is_some() && self.hover.is_some_and(|landed| landed.section.is_none())
+    }
+
+    /// `destination`: where it would land, in words, over the deck in its row's place. `bands` says whether the Main Deck
+    /// stands in bands of groups.
+    pub fn destination(&self, state: &BuilderState, bands: bool) -> String {
+        let Some(landed) = self.hover else { return "Choose a drop position".to_string() };
+        let Some(section) = landed.section else { return "Release to remove this copy".to_string() };
+        let grouped = bands && section == DeckSection::Main;
+        if !landed.accepted {
+            let within = grouped && self.from == Some(section);
+            return if within { "Move within the same group" } else { "Not allowed here" }.to_string();
+        }
+        let name = section.display_name();
+        if grouped && self.from != Some(section) {
+            return format!("{name} \u{b7} Place by group");
+        }
+        let Some((by, after)) = self.mark else { return format!("{name} \u{b7} Original position") };
+        let beside = usize::try_from(by).ok().and_then(|by| state.deck.section(section).get(by));
+        let Some(card) = beside.and_then(|id| state.cards.by_id(*id)) else {
+            return format!("Drop into the {name} deck");
+        };
+        if grouped {
+            return format!("{name} \u{b7} Move set {} {}", if after { "after" } else { "before" }, card.name);
+        }
+        format!("{name} \u{b7} {} {}", if after { "After" } else { "Before" }, card.name)
+    }
+
     /// `drop`: let go, and the edit the landing promised made; whether the deck or its groups changed.
     pub fn drop(self, state: &mut BuilderState) -> bool {
         let valid = (&state.deck, &state.groups, state.groups_on) == (&self.before.0, &self.before.1, self.before.2);

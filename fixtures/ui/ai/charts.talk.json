@@ -1,0 +1,38 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Show me."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "At least one starter:\n\n```chart\n{\"type\": \"bar\", \"title\": \"In the opening hand\", \"labels\": [\"9\", \"12\", \"15\"], \"series\": [{\"name\": \"First\", \"values\": [78, 88, 94]}, {\"name\": \"Second\", \"values\": [83, 91, 96]}], \"unit\": \"%\"}\n```\n\n```chart\n{\"type\": \"line\", \"title\": \"Wins by week\", \"labels\": [\"W1\", \"W2\", \"W3\", \"W4\", \"W5\"], \"series\": [{\"name\": \"Paper\", \"values\": [2, 5, 3, 8, 7]}, {\"name\": \"Glass\", \"values\": [1, 1, 4, 4, 6]}, {\"name\": \"Tin\", \"values\": [6, 4, 4, 2, 1]}, {\"name\": \"Wax\", \"values\": [0, 3, -2, 1, 3]}]}\n```\n\n```chart\n{\"type\": \"hbar\", \"labels\": [\"Lantern\", \"Heron and a longer name\", \"Kettle\"], \"values\": [34.5, 12, -6], \"unit\": \"%\"}\n```\n\n```chart\n{\"type\": \"stacked\", \"title\": \"Where the copies are\", \"labels\": [\"Main\", \"Extra\", \"Side\"], \"series\": [{\"name\": \"Monsters\", \"values\": [20, 9, 5]}, {\"name\": \"Spells\", \"values\": [12, 0, 6]}, {\"name\": \"Traps\", \"values\": [8, 0, 4]}, {\"name\": \"Other\", \"values\": [2, 6, 0]}]}\n```"
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

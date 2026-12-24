@@ -38,6 +38,12 @@ pub(crate) struct Tell<T> {
     waker: Waker,
 }
 
+impl<T> Clone for Tell<T> {
+    fn clone(&self) -> Self {
+        Tell { to: self.to.clone(), waker: self.waker.clone() }
+    }
+}
+
 impl<T> Tell<T> {
     /// One thing found.
     pub fn say(&self, found: T) {
@@ -96,6 +102,15 @@ impl<T: Send + 'static> Work<T> {
     /// It is asked to stop.
     pub fn stop(&self) {
         self.asked.0.store(true, Ordering::Relaxed);
+    }
+
+    /// The next thing to come of it, waited for.
+    pub fn wait(&self) -> Came<T> {
+        match self.found.recv() {
+            Ok(Ok(found)) => Came::Found(found),
+            Ok(Err(why)) => Came::Died(why),
+            Err(_) => Came::Over,
+        }
     }
 
     /// It stops as what is given here is let go of.

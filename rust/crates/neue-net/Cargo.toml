@@ -1,6 +1,6 @@
 [package]
 name = "neue-net"
-description = "The preview's one way out: GET requests to YGOPRODeck for the card pool and its pictures, and to Yugipedia for the banlists, a table for two on their own network, and the browser a course study reads in."
+description = "The preview's one way out: GET requests to YGOPRODeck for the card pool and its pictures, and to Yugipedia for the banlists, and nothing else."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 serde_json = { workspace = true }
+# The page is sent packed (the workspace's own deflate).
+miniz_oxide = { workspace = true }
 httparse = { workspace = true }
 # The remote's keys and signatures (`identity`), by the library rustls stands on here, and Java's base64 round them. Both are in
 # the graph already.
@@ -23,13 +25,14 @@ rustls-platform-verifier = "0.7"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
-[dev-dependencies]
-tempfile = { workspace = true }
-
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # This computer's addresses, each with its network's name, for the person to say which the phone shares (`remote_server`):
 # the standard library lists none. A phone opens no door, so Android does without.
 if-addrs = "0.15"
+
+[target.'cfg(unix)'.dependencies]
+# How many files the system lets the app have open at once (`handles`), which the standard library does not say.
+rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Android's own trust, asked through the platform verifier's Java component, which needs the JVM and the app's context
@@ -39,6 +42,9 @@ jni = "0.22"
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The tests' own callers from other addresses of this device, which only Linux has.
 rustix = { version = "1.1", default-features = false, features = ["net", "std"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

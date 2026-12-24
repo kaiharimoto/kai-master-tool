@@ -206,7 +206,10 @@ object LadderCodec {
     fun encode(b: LadderBook): String = json.encodeToString(LadderBook.serializer(), b)
 
     /** Forgiving: a file that does not read is an empty ladder, never an error. */
-    fun decode(text: String): LadderBook = runCatching { json.decodeFromString(LadderBook.serializer(), text) }.getOrDefault(LadderBook())
+    fun decode(text: String): LadderBook = read(text) ?: LadderBook()
+
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): LadderBook? = runCatching { json.decodeFromString(LadderBook.serializer(), text) }.getOrNull()
 }
 
 /** A game the ladder owes: [seed] with [players] in seat order. */

@@ -155,12 +155,13 @@ impl Forms {
         } else {
             kit.field_typed(shown, None, placeholder, caret, None)
         };
+        let node = if line.secret { node.outside(vec![Modifier::HoldsKey(said.to_string())]) } else { node };
         node.outside(vec![Modifier::Press(Press::field(line.name))]).named(line.name)
     }
 }
 
 /// The first `most` letters of `text`, as Kotlin counts them (`take`), and never half of one.
-fn first(text: &str, most: usize) -> &str {
+pub(super) fn first(text: &str, most: usize) -> &str {
     let mut units = 0;
     let end = text.char_indices().find(|(_, c)| {
         units += c.len_utf16();

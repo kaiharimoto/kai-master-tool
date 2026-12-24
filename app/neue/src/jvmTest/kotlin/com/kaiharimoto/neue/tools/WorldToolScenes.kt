@@ -28,7 +28,7 @@ object WorldToolScenes {
         Kept("deck-lanterns", "Lanterns", Deck(codes(1, 1, 1, 2, 2, 3, 6, 6, 7, 14, 14, 14), codes(8, 9), codes(7, 7, 4)), grouped, BEGAN),
         Kept("deck-tide", "Tide", Deck(codes(4, 7, 7, 1, 2, 2, 6), emptyList(), emptyList()), null, BEGAN + DAY),
     )
-    private val every = arrayOf("world_state", "world_new", "world_write", "world_read", "world_open", "world_run", "world_tool", "world_show", "run_instrument")
+    private val every = arrayOf("world_state", "world_new", "world_write", "world_read", "world_open", "world_run", "world_tool", "world_show", "world_app", "run_instrument")
 
     private val board = Board("b-odds", "Openings", "markdown", "# Openings\n\nIt opens.", updated = BEGAN, note = "Counted from a run")
     private val one = World("w-one", "Odds", "deck:deck-lanterns", BEGAN, BEGAN + 9, listOf(board, Board("b-old", "Old", "hologram", "?", updated = BEGAN)), open = "lab/count.js")
@@ -39,13 +39,15 @@ object WorldToolScenes {
     }
     private val worlds = kept(one, "README.md" to "# Odds\n\nWhat it is for.\n", "lab/count.js" to "print(1 + 1)\nprint('done')\n", "lab/twice.txt" to "again and again\nonce\naaa", "long.txt" to (1..900).joinToString("\n") { "Line $it: hold the Nix until the search." }, "empty.txt" to "") +
         kept(two, "README.md" to "# Another\n") + ("world/w-one/log.jsonl" to runs.joinToString("") { WorldCodec.line(it) + "\n" }) + ("world/w-torn/world.json" to "{")
+    /** An app that starts: one that did not would be said in the world's log wherever its window runs it. */
+    private fun whole(slug: String) = "// $slug\nfunction init() { return {}; }\nfunction view(s) { return ui.text('$slug'); }\nfunction on(s, e) { return s; }\n"
     private val apps = mapOf(
-        "world/w-one/${AppPaths.manifest("notes")}" to AppCodec.encode(AppManifest("notes", "Notes", description = "Keeps notes", version = 3, created = BEGAN, updated = BEGAN)), "world/w-one/${AppPaths.code("notes")}" to "// notes\n",
-        "world/w-one/${AppPaths.manifest("bare")}" to AppCodec.encode(AppManifest("bare", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-one/${AppPaths.code("bare")}" to "// bare\n",
+        "world/w-one/${AppPaths.manifest("notes")}" to AppCodec.encode(AppManifest("notes", "Notes", description = "Keeps notes", version = 3, created = BEGAN, updated = BEGAN)), "world/w-one/${AppPaths.code("notes")}" to whole("notes"),
+        "world/w-one/${AppPaths.manifest("bare")}" to AppCodec.encode(AppManifest("bare", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-one/${AppPaths.code("bare")}" to whole("bare"),
     )
     /** [open] is a World of the scene's own: a desktop left by the scene before is written a while after it. */
-    private fun on(name: String, open: String? = "w-one", files: Map<String, String> = worlds, follow: Boolean = true, python: Boolean = false, page: Page = Page.BUILDER, calls: List<Call>) =
-        Scene(name, decks, "deck-lanterns", page = page, session = chat(), banlists = DeckToolScenes.banlists, settings = NeuePreferences().let { it.copy(world = it.world.copy(open = open, follow = follow, python = python, typing = 100_000)) }, files = files.map { (path, text) -> path.replace("w-one", open ?: "w-one") to text.replace("w-one", open ?: "w-one") }.toMap(), calls = calls)
+    private fun on(name: String, open: String? = "w-one", files: Map<String, String> = worlds, follow: Boolean = true, python: Boolean = false, page: Page = Page.BUILDER, always: Boolean = false, calls: List<Call>) =
+        Scene(name, decks, "deck-lanterns", page = page, session = chat(), banlists = DeckToolScenes.banlists, settings = NeuePreferences().let { it.copy(ai = it.ai.copy(alwaysAllow = always), world = it.world.copy(open = open, follow = follow, python = python, typing = 100_000)) }, files = files.map { (path, text) -> path.replace("w-one", open ?: "w-one") to text.replace("w-one", open ?: "w-one") }.toMap(), calls = calls)
 
     private val none = on("no world at all", null, emptyMap(), calls = every.flatMap { badly(it) } + listOf(
         call("world_state", "world_id" to "w-nine"), call("world_write", "path" to "a.js", "text" to "1"), call("world_write", "path" to "a.js", "delete" to true), call("world_write", "path" to "a.js", "edits" to listOf(input("find" to "a", "replace" to "b"))),
@@ -93,8 +95,8 @@ object WorldToolScenes {
     // What each engine says of a script it cannot read is its own: only what a script throws itself is asked.
     private val edges = on("a world at its edges", "w-edge", python = true, page = Page.DECKS, files = kept(edge, "README.md" to "# Edges\n", "lab/count.js" to "print(1)\n", "browser" to "a file by an app's name") + mapOf(
         "world/w-edge/log.jsonl" to runsLong.joinToString("") { WorldCodec.line(it) + "\n" }, "world/w-edge/desk.json" to DeskCodec.encode(tabs),
-        "world/w-edge/${AppPaths.manifest("blank")}" to AppCodec.encode(AppManifest("blank", "Blank", description = "  ", created = BEGAN, updated = BEGAN)), "world/w-edge/${AppPaths.code("blank")}" to "// blank\n",
-        "world/w-edge/${AppPaths.manifest("next")}" to AppCodec.encode(AppManifest("next", "Next", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-edge/${AppPaths.code("next")}" to "// next\n",
+        "world/w-edge/${AppPaths.manifest("blank")}" to AppCodec.encode(AppManifest("blank", "Blank", description = "  ", created = BEGAN, updated = BEGAN)), "world/w-edge/${AppPaths.code("blank")}" to whole("blank"),
+        "world/w-edge/${AppPaths.manifest("next")}" to AppCodec.encode(AppManifest("next", "Next", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-edge/${AppPaths.code("next")}" to whole("next"),
     ), calls = listOf(
         call("world_state"), call("world_open", "address" to "  library "), call("world_open", "address" to "Thoughts"), call("world_open", "address" to " lab/count.js "), call("world_open", "address" to "world://apps/blank"), call("world_open", "address" to "world://boards/b-blank"), call("world_state"),
         call("world_write", "path" to "lab/count.js", "edits" to listOf(input("find" to long, "replace" to ""))), call("world_write", "path" to "lab/count.js", "edits" to listOf(input("find" to "print", "replace" to "print"), input("find" to "gone", "replace" to ""))),
@@ -105,5 +107,20 @@ object WorldToolScenes {
     ))
     private val odd = on("words that are none", "w-odd", calls = misshapen(*every))
 
-    val scenes = listOf(odd, none, looking, writing, running, showing, bare, shut, edges)
+    private val counter = """
+        function init() { return { n: 0, label: 'Count' }; }
+        function view(s) { if (s.n > 8) throw new Error('drawn wrong'); return ui.col([ui.stat({ value: String(s.n), label: s.label }), ui.button({ id: 'add', label: 'Add one', kind: 'primary' }), ui.input({ id: 'label', label: 'Label', value: s.label })]); }
+        function on(s, e) { if (e.id === 'add') s.n = s.n + 1; else if (e.id === 'far') s.n = 9; else if (e.id === 'label') s.label = String(e.value); else if (e.id === 'boom') throw new Error('it broke'); return s; }
+    """.trimIndent()
+    private fun app(action: String, slug: String, vararg more: Pair<String, Any?>) = call("world_app", "action" to action, "slug" to slug, *more)
+    private val made = on("apps made", "w-apps", always = true, calls = listOf(
+        call("world_app", "slug" to "tally"), call("world_app", "action" to "open"), app("open", "No Slug"), app("dance", "tally"), app("open", "tally"), app("press", "tally", "id" to "add"), app("press", "tally"), app("state", "tally"), app("delete", "tally"), app("back", "tally"), app("back", "tally", "to" to 1), app("change", "tally", "code" to counter), app("close", "tally"),
+        app("make", "tally"), app("make", "tally", "code" to "function init() {}"), app("make", " TALLY ", "code" to counter, "name" to "A tally", "description" to "Counts lamps", "kind" to "calculator", "w" to 100, "h" to 5000), app("make", "tally", "code" to counter), call("world_state"),
+        app("press", "tally", "id" to "add"), app("press", "tally", "id" to "add", "value" to 3), app("press", "tally", "id" to "label", "type" to "change", "value" to "Lamps"), app("press", "tally", "id" to "label", "type" to "change"), app("press", "tally", "id" to "boom"), call("world_state"), call("world_state"), app("press", "tally", "id" to "add"), app("open", "tally"), app("state", "tally"),
+        app("change", "tally"), app("change", "tally", "edits" to listOf(input("find" to "Add one", "replace" to "One more"))), app("change", "tally", "edits" to listOf(input("find" to "nowhere", "replace" to ""))), app("change", "tally", "edits" to listOf(input("find" to "s.n", "replace" to "s.m"))), app("change", "tally", "edits" to listOf(input("find" to "", "replace" to "x"))), app("change", "tally", "code" to counter, "name" to "Tally", "w" to 640),
+        app("change", "tally", "code" to "function init() { throw new Error('no start'); }\nfunction view(s) { return ui.text('x'); }\nfunction on(s, e) { return s; }"), app("back", "tally", "to" to 1), app("back", "tally", "to" to 77), app("press", "tally", "id" to "far"), app("open", "tally"),
+        app("close", "tally"), app("state", "tally"), app("change", "tally", "code" to counter, "description" to ""), call("world_read", "path" to AppPaths.code("tally")), app("make", "shut", "code" to counter, "open" to false), app("make", "torn", "code" to "function init() { return {}; }\nfunction view(s) { throw new Error('no screen'); }\nfunction on(s, e) { return s; }"), call("world_state"), app("delete", "tally"), app("delete", "tally"), app("open", "tally"), call("world_state"),
+    ))
+
+    val scenes = listOf(odd, none, looking, writing, running, showing, bare, shut, edges, made)
 }

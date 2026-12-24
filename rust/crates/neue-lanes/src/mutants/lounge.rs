@@ -637,8 +637,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-table",
         file: TABLE,
-        from: "if !theirs || !self.game.can_undo()",
-        to: "if !self.game.can_undo()",
+        from: "if self.game.last_move().and_then(|e| e.seat) != Some(asker) {",
+        to: "if self.game.last_move().is_none() {",
         what: "the other player's own move taken back",
     },
     Mutant {

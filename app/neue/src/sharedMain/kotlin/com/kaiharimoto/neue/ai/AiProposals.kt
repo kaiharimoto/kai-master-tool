@@ -25,10 +25,13 @@ fun AiState.proposalBook(deckId: String): ProposalBook = ProposalCodec.decode(fi
 
 /** [p] kept (or put in place of the one with its id), and every card showing it told. */
 fun AiState.keepProposal(p: Proposal) {
-    val book = proposalBook(p.deckId)
+    val book = ProposalCodec.decode(files.readToChange(ProposalPaths.of(p.deckId)))
     files.write(ProposalPaths.of(p.deckId), ProposalCodec.encode(book.copy(deckId = p.deckId).put(p)))
     proposalsRevision++
 }
+
+/** The person's answer to [p], kept; one that could not be is said in a note, its card as it was. */
+fun AiState.answerProposal(p: Proposal) = orSaid { keepProposal(p) }
 
 /** Every deck's proposals, read now (G2.3: the suggestions scored across them all). */
 fun AiState.allProposals(): List<Proposal> =
@@ -45,8 +48,14 @@ suspend fun NeueHolders.proposalScore(): ProposalScore.Score = withContext(Dispa
     ProposalScore.score(proposals, games.distinctBy { it.id })
 }
 
-/** [p] as it stands now (applied, put aside), from its deck's book; the card's own copy until it is kept. */
-fun AiState.proposalNow(p: Proposal): Proposal = proposalBook(p.deckId).byId(p.id) ?: p
+/**
+ * [p] as it stands now (applied, put aside), from its deck's book; the card's own copy until it is kept. One applied whose
+ * book could not be written stands as applied while the app is open: a second Apply would make the change twice (B715).
+ */
+fun AiState.proposalNow(p: Proposal): Proposal {
+    val kept = proposalBook(p.deckId).byId(p.id) ?: p
+    return proposalsMade[p.id]?.takeIf { kept.state == Proposal.OPEN } ?: kept
+}
 
 /**
  * What the change from [before] to [after] breaks in [deckId]'s lines (A4): the combos, the playbook's lines and the mapped

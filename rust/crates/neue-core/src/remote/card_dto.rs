@@ -35,17 +35,17 @@ impl fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-fn wrong(what: &str) -> DecodeError {
+pub(super) fn wrong(what: &str) -> DecodeError {
     DecodeError::Json(what.to_string())
 }
 
 /// A required or nullable whole number.
-fn int(value: &Element, field: &str) -> Result<i32, DecodeError> {
+pub(super) fn int(value: &Element, field: &str) -> Result<i32, DecodeError> {
     json::decode_int(value).map_err(|e| wrong(&format!("{field}: {e}")))
 }
 
 /// A field's text: a string, a number or a word as its text; anything else is wrong.
-fn text(value: &Element, field: &str) -> Result<String, DecodeError> {
+pub(super) fn text(value: &Element, field: &str) -> Result<String, DecodeError> {
     match value {
         Element::Primitive { content, .. } => Ok(content.clone()),
         _ => Err(wrong(&format!("{field} is not text"))),
@@ -58,7 +58,7 @@ fn int_or_none(value: &Element, field: &str) -> Result<Option<i32>, DecodeError>
 }
 
 /// `String?`: null is none.
-fn text_or_none(value: &Element, field: &str) -> Result<Option<String>, DecodeError> {
+pub(super) fn text_or_none(value: &Element, field: &str) -> Result<Option<String>, DecodeError> {
     if matches!(value, Element::Null) { Ok(None) } else { text(value, field).map(Some) }
 }
 

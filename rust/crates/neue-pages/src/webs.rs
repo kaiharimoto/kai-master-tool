@@ -342,6 +342,9 @@ impl Webs {
     pub fn remove(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<()> {
         self.edit(app, web, |w| w.without(deck));
         let gone = forget(app, deck);
+        if gone.is_ok() {
+            library::gone(app, deck);
+        }
         self.reread(app);
         gone
     }
@@ -356,9 +359,17 @@ impl Webs {
         let next = self.library.clone().remove(id);
         self.commit(app, next);
         self.selected = self.selected.take().filter(|s| s != id);
-        let gone = web.entries.iter().try_for_each(|e| forget(app, &e.deck_id));
-        // Its notes go with it (`onDeleted`); each deck of it keeps nothing of its own but the deck.
+        // All of them out of the library first: the builder must not move from one of them to the next.
+        let (left, mut gone) = (web.entries.iter().map(|e| (&e.deck_id, forget(app, &e.deck_id))), Ok(()));
+        let left: Vec<_> = left.collect();
+        // Its notes go with it (`onDeleted`).
         crate::tools::delete(app, &ai_memory::path(MemoryKind::Web, Some(id)));
+        for (deck, done) in left {
+            match done {
+                Ok(()) => library::gone(app, deck),
+                Err(why) => gone = gone.and(Err(why)),
+            }
+        }
         self.reread(app);
         gone
     }

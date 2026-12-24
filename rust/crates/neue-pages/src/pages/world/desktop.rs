@@ -67,7 +67,10 @@ impl View<'_> {
             Modifier::Width(size.0),
             Modifier::Height(size.1),
             Modifier::Named(DESKTOP.into()),
-            Modifier::Press(Press { shows_words: true, ..Press::new(DESKTOP) }.with_menu().handed()),
+            // Its name is for a screen reader: a pointer over it is told nothing, as in Kotlin.
+            Modifier::Press(
+                Press { shows_words: true, ..Press::labelled(DESKTOP, "The desktop") }.with_menu().handed(),
+            ),
         ]);
         let (mut at, mut on) = (vec![(0, 0)], vec![ground]);
         let mut put = |x: i32, y: i32, node: Node| {
@@ -109,6 +112,7 @@ impl View<'_> {
             ]);
             put(self.px(r.x as f32), self.px(r.y as f32), outline);
         }
+        // Not clipped: a window as large as the desktop has its edge just outside it.
         Node::place(at, on).outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)])
     }
 

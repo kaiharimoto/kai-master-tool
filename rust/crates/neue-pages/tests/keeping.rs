@@ -6,6 +6,7 @@ mod common;
 use common::window::Window;
 use neue_core::duel::log::DuelHeader;
 use neue_core::model::card::Format;
+use neue_core::model::deck::Deck;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_pages::backups::{self, Backups, Entry};
 use neue_pages::builder::Form;
@@ -15,6 +16,8 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{Held, Notes, PageId};
 use neue_pages::updates;
 use neue_pages::webs::Webs;
+use neue_profile::DataRoot;
+use neue_store::start;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -336,7 +339,7 @@ fn what_the_table_holds_is_what_was_restored() {
     let rule = |window: &mut Window, text: &str| {
         window.hands.app.with(|duels: &mut Duels, _| {
             duels.clock = now;
-            duels.keep_ruling(None, None, text);
+            duels.keep_ruling(None, None, text).expect("kept");
         });
     };
     let on_the_table = |window: &mut Window, id: &str| {
@@ -773,4 +776,92 @@ fn an_installer_that_cannot_be_checked_is_not_downloaded() {
     window.settled();
     assert!(window.mentions("Its page has the installer."));
     assert!(!window.has("update:install") && window.has("update:page"));
+}
+
+/// A window on a made-up folder of the Kotlin app's, its library opened there as this start left it.
+fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), density: f32) -> Window {
+    let root = DataRoot::open_taken_at(folder).expect("a made-up one");
+    let began = start::begin(&root, "2.0.0").expect("begun");
+    let mut window = Window::bare(form, size, density);
+    let app = &mut window.hands.app;
+    app.version = "2.0.0".into();
+    app.zone = |_| 0;
+    app.library = Some(neue_store::open(&root).expect("the library"));
+    app.folder = Some(root);
+    backups::at_once(app, now);
+    backups::opened(app);
+    backups::began(app, &began);
+    window.settled();
+    window
+}
+
+/// The first start on the Kotlin app's data, what it says, and the way back as a person presses it, at a desk and on a phone.
+#[test]
+fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 3.0)] {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let file = |name: &str| dir.path().join(name);
+        {
+            let library =
+                neue_store::open(&DataRoot::open_taken_at(dir.path()).expect("a made-up one")).expect("a database");
+            for (id, name) in [("d1", "Lantern Parade"), ("d2", "Paper Boats")] {
+                neue_store::decks::save(&library, id, name, &Deck::default(), None, "", 5).expect("a deck");
+            }
+        }
+        std::fs::create_dir_all(file("duel/replays")).expect("made");
+        std::fs::create_dir_all(file("backups")).expect("made");
+        std::fs::write(file("duel/replays/broken.json"), b"{\"header\":{").expect("written");
+        std::fs::write(file("backups/last-version.txt"), b"1.3.3").expect("written");
+
+        let mut window = on_a_taken_folder(dir.path(), form, size, density);
+        let words = note(&window);
+        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Backups.";
+        assert_eq!(words, unread);
+
+        neue_store::decks::save(
+            window.hands.app.library.as_ref().expect("it"),
+            "d1",
+            "Changed",
+            &Deck::default(),
+            None,
+            "",
+            9,
+        )
+        .expect("changed");
+        window.go(PageId::Settings);
+        if form == Form::Desk {
+            window.click("settings:family:3");
+            window.click("settings:topic:11");
+        } else {
+            window.tap("settings:topics");
+            window.tap("settings:family:3");
+            window.tap("settings:topic:11");
+        }
+        window.settled();
+        let row = |window: &Window| window.said().into_iter().find(|said| said.contains("Neue 1.3.3 left it"));
+        assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")), "{:?}", window.said());
+        let row_says = row(&window).expect("the row");
+        assert_eq!(row_says.contains("you need only install it"), form == Form::Desk, "{row_says}");
+        assert_eq!(row_says.contains("removing it deletes your decks"), form != Form::Desk, "{row_says}");
+        window.click("settings:backup:before");
+        assert!(window.said().iter().any(|said| said == "Put everything back as it was?"), "{:?}", window.said());
+        window.click("before:cancel");
+        assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
+        window.click("settings:backup:before");
+        window.click("before:yes");
+        assert!(row(&window).is_some_and(|said| said.contains("the next time Neue opens")));
+        window.click("settings:backup:not-before");
+        assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
+        window.click("settings:backup:before");
+        window.click("before:yes");
+        drop(window);
+
+        let window = on_a_taken_folder(dir.path(), form, size, density);
+        let words = note(&window);
+        assert!(words.contains("as they were before the new Neue") && words.contains("backups/replaced"), "{words}");
+        let decks = neue_store::decks::all(window.hands.app.library.as_ref().expect("it")).expect("decks");
+        let mut names: Vec<_> = decks.iter().map(|deck| deck.entry.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["Lantern Parade", "Paper Boats"]);
+    }
 }

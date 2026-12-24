@@ -127,8 +127,7 @@ class RemoteDesk(private val ai: AiState) {
             // What the phone showed is what is kept or undone (the review of slice 10): its print worked out again, live.
             if (change(m.conversation, w).print != m.print) error("That change is not the one your phone showed: open the review again.")
             if (m.keep) {
-                reviews.keep(m.conversation, n)
-                "Kept."
+                reviews.keep(m.conversation, n)?.let { error(it) } ?: "Kept."
             } else {
                 reviews.undo(m.conversation, n)?.let { error(it) } ?: "Undone."
             }
@@ -223,7 +222,7 @@ class RemoteDesk(private val ai: AiState) {
         /** [profile]'s minutes kept as the phone's next default, when its budget is a clock. */
         fun remember(ai: AiState, profile: RunProfile) {
             if (profile.budget.kind != RunBudget.CLOCK) return
-            ai.files.overwrite(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)))
+            ai.files.write(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)), whole = true)
         }
     }
 }

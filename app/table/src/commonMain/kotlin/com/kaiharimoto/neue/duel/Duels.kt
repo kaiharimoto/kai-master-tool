@@ -53,7 +53,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
-data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?)
+data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries)
 
 /**
  * A replay open on the table: its record, where it stands ([at] entries played), and whether it is
@@ -343,6 +343,7 @@ class Duels(val store: DuelStore) {
     /** A result made away from the duel in play (an Ai vs Ai match's), kept with the rest. */
     fun keepResult(r: DuelResult) = records.keep(r)
     /** The duel in play looked at again: its result written when it has ended, taken away when the end was undone. */
+    val resultId: String? get() = game?.let { records.idOf(it) }
     fun noteResult() = records.note(game)
 
     /** A log line picked or let go; two at most, for a span. */
@@ -352,12 +353,10 @@ class Duels(val store: DuelStore) {
     }
 
     /** A span of the log kept as one of a deck's combos. */
-    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, done: (String) -> Unit) {
+    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val book = combos(deckId)
             val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            saveCombos(deckId, book.copy(combos = book.combos + combo))
-            done(name)
+            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
@@ -443,14 +442,16 @@ class Duels(val store: DuelStore) {
 
     /** Reads the duel in play again: a backup restored. */
     fun reload() {
-        aiWatch.forgetTriggers(clearWatches = true)
+        aiWatch.otherDuel()
         loaded = false
         game = null
         network.dealt()
         load()
     }
 
-    fun start(header: DuelHeader) {
+    /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
+    fun start(header: DuelHeader, byAi: Boolean = false) {
+        aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()
         game = DuelGame.start(header, now())
@@ -473,8 +474,6 @@ class Duels(val store: DuelStore) {
         newTopic()
         logPick = emptyList()
         insertAfter = null
-        aiWatch.forgetTriggers(clearWatches = true)
-        aiWatch.queuedCue = null
         save()
         // Turn 1 opens by itself too (1.0.86): Standby and Main 1, nothing drawn.
         opener.beginTurn()
@@ -901,6 +900,16 @@ class Duels(val store: DuelStore) {
     fun dragActor(): Int? = network.dragActor()
     fun host(mine: SeatSetup) = network.host(mine)
     fun join(code: String, mine: SeatSetup) = network.join(code, mine)
+    /** Respond or Pass to a window at a networked table: to that table, whatever is on show over it (a replay). */
+    fun answerWindow(respond: Boolean) {
+        val answer = listOf(DuelAction.Answer(network.mySeat, respond))
+        when (network.role) {
+            NetRole.GUEST -> network.ask(answer)
+            NetRole.HOST -> network.hostAct(answer, network.mySeat)
+            null -> act(answer, network.mySeat)
+        }
+    }
+
     fun answerTakeBack(yes: Boolean) = network.answerTakeBack(yes)
     fun leave() = network.leave()
 
@@ -915,7 +924,7 @@ class Duels(val store: DuelStore) {
     fun deckOf(seat: Int): String? = combosPart.deckOf(seat)
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
-    suspend fun saveCombos(deckId: String, book: ComboBook) = combosPart.saveCombos(deckId, book)
+    suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)
     suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): PlayReport =
         combosPart.playOut(steps, seat, paceMs, viewer, guard)
 
@@ -931,6 +940,7 @@ class Duels(val store: DuelStore) {
     fun reloadRulings() = houseRulings.reloadRulings()
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling = houseRulings.keepRuling(code, card, text)
     fun forgetRuling(id: String): Boolean = houseRulings.forgetRuling(id)
+    suspend fun rulingsSettled() = houseRulings.settled()
 
     private var tallyOf: Triple<DuelGame, Int?, Tally>? = null
 

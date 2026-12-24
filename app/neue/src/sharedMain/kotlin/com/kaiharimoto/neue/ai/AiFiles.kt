@@ -24,9 +24,6 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-/** A file of Ai's that is there and could not be read just now: what would have been written over it is not. */
-class FileUnread(val path: String) : java.io.IOException("ai/$path could not be read just now, so nothing is written over it. Try again.")
-
 /**
  * Ai's folder, `<data>/ai`: the memory files, the skills it wrote, the saved
  * conversations — markdown and JSON the person can open, read and edit (Settings →
@@ -48,45 +45,59 @@ class AiFiles(val root: File) {
 
     fun file(path: String): File = File(root, path)
 
-    /**
-     * The files whose last read failed: there, and held by another program or refused by the disk. What was read of one is
-     * nothing, and what is made of nothing is never written over it (B523: a guide was).
-     */
+    /** The files that were there and did not read the last time they were asked for ([write]). */
     private val unread = ConcurrentHashMap.newKeySet<String>()
 
     /** How a file's words are read: a test's way to make one fail. */
     @Volatile internal var words: (File) -> String = { it.readText() }
 
-    /** [path]'s words; null when it is not there, and when it could not be read. Where the two must be told apart, [known]. */
+    /** What [path] says; null when it is not there, or when it is and cannot be read, which [write] remembers. */
     fun read(path: String): String? {
-        val f = file(path)
-        val text = if (f.isFile) runCatching { words(f) }.getOrNull() else null
-        if (text == null && f.isFile) unread += path else unread -= path
-        return text
+        val file = file(path)
+        if (file.isFile) {
+            runCatching { words(file) }.onSuccess {
+                unread.remove(path)
+                return it
+            }
+        }
+        if (file.isFile) unread.add(path) else unread.remove(path)
+        return null
     }
 
-    /** [path]'s words, null only when it is not there; [FileUnread] when it is there and could not be read. */
-    fun known(path: String): String? = read(path) ?: if (path in unread) throw FileUnread(path) else null
-
-    /** Whether [path] is there and its last read failed. */
-    fun isUnread(path: String): Boolean = path in unread
-
-    /** [text] written to [path], made from what was read there: [FileUnread] when that read failed, and nothing is written. */
-    fun write(path: String, text: String) {
-        if (path in unread && file(path).isFile) throw FileUnread(path)
-        overwrite(path, text)
+    /**
+     * [read], for one who goes on to write [path] from what it says: [UnreadableFile] when it is there and cannot be read, so
+     * what is written never starts from nothing, whoever else reads the file meanwhile ([unread] is the path's, not a reader's).
+     * Another program may hold a file for a moment (Windows, a cloud's folder), so it is asked for a few times.
+     */
+    fun readToChange(path: String): String? {
+        for (again in 1..TRIES) {
+            read(path)?.let { return it }
+            if (!file(path).isFile) return null
+            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
+        }
+        throw UnreadableFile(path)
     }
 
-    /** [path] put back as [text], or taken away when that is null; [FileUnread] as [write], since what is there is not known. */
-    fun putBack(path: String, text: String?) {
-        if (path in unread && file(path).isFile) throw FileUnread(path)
-        if (text == null) delete(path) else overwrite(path, text)
+    /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
+    fun unreadable(path: String): Boolean = try {
+        readToChange(path)
+        false
+    } catch (e: UnreadableFile) {
+        true
     }
 
-    /** [text] written to [path] whatever is there: for what is new and whole, never for what was made from the old words. */
+    /**
+     * [text] put in [path]'s place, whole. A file that is there and did not read when it was last asked for is never written
+     * over (B428): whoever writes took it for empty, and what it held would be gone. It throws [UnreadableFile] and leaves
+     * the file as it is, until it has been read. [whole] is for a writer that holds all of the file itself.
+     */
     @Synchronized
-    fun overwrite(path: String, text: String) {
-        unread -= path
+    fun write(path: String, text: String, whole: Boolean = false) {
+        if (!whole && path in unread) {
+            // Within reach again, the next try reads it first; this one is refused all the same.
+            read(path)
+            if (file(path).isFile) throw UnreadableFile(path)
+        }
         val target = file(path)
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "." + target.name + ".tmp")
@@ -98,6 +109,23 @@ class AiFiles(val root: File) {
         } catch (e: java.io.IOException) {
             java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
+        unread.remove(path)
+    }
+
+    /** [path] put back as [text], or taken away when that is null: refused as [write] is, since what is there is not known. */
+    @Synchronized
+    fun putBack(path: String, text: String?) {
+        if (text != null) return write(path, text)
+        if (path in unread && file(path).isFile) throw UnreadableFile(path)
+        delete(path)
+    }
+
+    /** [text] put in [path]'s place only while it still says [was], what [text] was made from; whether it did. In one step. */
+    @Synchronized
+    fun writeOver(path: String, was: String?, text: String): Boolean {
+        if (readToChange(path) != was) return false
+        write(path, text)
+        return true
     }
 
     fun delete(path: String) {
@@ -110,7 +138,7 @@ class AiFiles(val root: File) {
     // ---- memory -------------------------------------------------------------
 
     fun soul(name: String): String {
-        val stored = read(Persona.FILE) ?: return Persona.default(name).also { if (!isUnread(Persona.FILE)) write(Persona.FILE, it) }
+        val stored = read(Persona.FILE) ?: return Persona.default(name).also { if (Persona.FILE !in unread) write(Persona.FILE, it) }
         // 1.0.43–1.0.45 wrote the British "duelling"; kai's app speaks American English (1.0.46).
         if ("uelling" !in stored) return stored
         return stored.replace("duelling", "dueling").replace("Duelling", "Dueling").also { write(Persona.FILE, it) }
@@ -118,6 +146,11 @@ class AiFiles(val root: File) {
 
     fun memory(kind: MemoryKind, id: String? = null, name: String): MemoryDoc =
         read(AiMemory.path(kind, id))?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
+
+    /** [memory], or [UnreadableFile] when its file is there and cannot be read: what a change starts from. */
+    fun memoryToChange(kind: MemoryKind, id: String? = null, name: String): MemoryDoc {
+        return readToChange(AiMemory.path(kind, id))?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
+    }
 
     fun save(kind: MemoryKind, id: String?, doc: MemoryDoc) = write(AiMemory.path(kind, id), doc.render())
 
@@ -139,7 +172,7 @@ class AiFiles(val root: File) {
 
     fun addReport(report: SessionReport) = write(
         ReportLog.path(report.deckId),
-        ReportLog.write(ReportLog.add(reports(report.deckId), report)),
+        ReportLog.write(ReportLog.add(ReportLog.read(readToChange(ReportLog.path(report.deckId))), report)),
     )
 
     fun deleteReports(deckId: String) {
@@ -196,7 +229,7 @@ class AiFiles(val root: File) {
 
     fun saveSession(session: AiSession) {
         val path = "sessions/${AiMemory.safeId(session.id)}.json"
-        write(path, json.encodeToString(AiSession.serializer(), session))
+        write(path, json.encodeToString(AiSession.serializer(), session), whole = true)
         // The list's line for it, from the conversation in hand rather than read back.
         val f = file(path)
         listed[f.name] = Listed(f.lastModified(), f.length(), SessionSummary.of(session))
@@ -301,6 +334,13 @@ class AiFiles(val root: File) {
         ?.sortedByDescending { it.updatedAt }
         .orEmpty()
 }
+
+/** A file of Ai's that could not be read ([com.kaiharimoto.neue.platform.UnreadableFile]). */
+typealias UnreadableFile = com.kaiharimoto.neue.platform.UnreadableFile
+
+/** How often a file that is there is asked for before it counts as one that cannot be read, and how far apart. */
+private const val TRIES = 3
+private const val TRY_AGAIN_MS = 40L
 
 /** One saved conversation as the history shows it: what its line needs, not its turns. */
 class SessionSummary(val id: String, val title: String, val updatedAt: Long, val mode: String, val messages: Int) {

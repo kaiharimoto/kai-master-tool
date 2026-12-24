@@ -1,0 +1,158 @@
+# `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
+
+## The foil's drawing (R7.11's), 24 December
+
+Measured, mended and in `docs/release/SLOW.md`. The cards kept (`light.rs`, `Kept`) go by paintings and not layouts, at most 64 MB; an upright card is read back out
+of the layer it is drawn in, as the base does, and one raised or turned is drawn on a sheet of its own and kept; `neue-foil` works the shader out on the processor, held to Skia's by
+`the_processors_foil_is_the_shaders`. Change `holo.sksl` and `neue-foil` together. Zen at 3840 by 2160 is still about 200 ms a frame: the pictures in
+perspective and the shadows. `neue-host`'s example `large` measures it.
+
+Critic A's two points on `5fbc1bf25`: a guide's book is undone under `app.books` now. "Undo all" on a playbook puts back its words and not its entries,
+as Kotlin's does; that is a fault of both, left as it is.
+
+## R7.8d as it stands
+
+- **The setup is here.** Every step of Kotlin's, over the window the first time and in the panel after. A key is typed once, kept through
+  `neue-store`'s `Secrets` and used by name; it is never put back in the field, drawn, logged or read out. The desk answers with a key now:
+  Anthropic, and any OpenAI-compatible address (`neue-app/src/talk.rs`, `ways.rs`). A plan's command-line app can be set up, and answering
+  through one says it is not here yet.
+- **Its settings are here**: Connections, Permissions, the name, and the brain's switches. Ai's being there, its tiers and a connection's limit
+  are written by those rows alone, and `tests/ai_settings.rs` reads the source for it.
+- **Its brain is here** (`ai/memory.rs`): every file read and edited, what it knows of a deck with how it is known, and Forget everything.
+- **Its documents are here** (`ai/living.rs`): a deck's teaching notes, the profile, and the PDFs of the notes and of a session's report.
+- **Test scores are here** (`ai/trust.rs`): each set's last score and what it means, what a run would spend, what it missed, and what is measured with
+  no connection. Asking the questions waits for the app's tools (R6.7c). The ladder, the playbook's series and the crew's trial say they are not here.
+- **The key for videos is here** (`ai/video_key.rs`, in quick settings): tried against Gemini, then kept, and never shown again. Its box in the
+  conversation waits for the tool that asks for it (`watch_video`, R6.7c). "Remove the key" is a word of its own; Kotlin removes it when it is saved empty.
+- **"What can you do?" at the setup's end shows the demo**, which was here already.
+- **Usage is here** (`ai/usage.rs`), read from the runs kept.
+- **"Read the deck guide" and the lesson's Read open the reader**, which was here already; both had said it was not.
+- **Kotlin's pictures**, all matched: 12 of the setup (`fixtures/ui/setup/`), 5 of the settings, and 11 of the brain, the notes, the profile, forgetting
+  and Test scores (`fixtures/ui/ai/`). They were drawn with no Android SDK, by the lead's `page_shots.py`. Comparing them found the brain's document
+  8 dp too high, its rows' words too narrow and a key card a pixel short; all three are mended.
+- **Held to Kotlin**: 959 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
+  (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
+- **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
+- **Mistakes planted**: 216 over the slice's files. What got through has tests now, but for six that change only how strong a word is drawn, or nothing
+  a person meets: `setup.rs` 313 and 327, `setup/draw.rs` 596, `memory.rs` 364, `trust.rs` 211, and `video_key.rs` 80.
+- **Merged**: `review/a` at `4e4fda8ee`, which has `rust-work/r713` and the lead's base in it.
+- **After reviewer A's first reading**: a name given in the middle of a conversation goes to Ai with the next message, once. Both key fields are the shared
+  one drawn as dots: Ctrl C and Ctrl X give nothing out, whether the letters are shown or not, and a press among the dots is at that letter (Sync's
+  password had the same fault, and is mended with them). Ai's name in Settings is one of that page's own fields now.
+- **After the second reading** (the reviewer of R7.8d, nine findings):
+  - Forget everything lets go what still waits to be kept (`Run::forget`), so a conversation stopped for it does not come back, and takes this
+    desk's schedules out of the list every device shares. Kotlin also stops crews and course studies and ends work in the background: whoever brings
+    those (R6.7d, R7.8c) calls their own ends from `AiState::forgets`.
+  - The key for videos that is kept is the one that was tried: changing the field, or Remove, ends the trying.
+  - In the setup a changed key, address, program or model ends the check under way. A key given for one host is let go, and it is said, when the
+    address becomes another's; one given before any address was there waits for the first. One saved with a service is not used for another. Kotlin sends it on.
+  - What the person changes above the first entry of a memory is kept though the file was written meanwhile (`memory.rs`, `merged`): on purpose,
+    where Kotlin's `MemoryReview.merge` lets it go. The core's port and its lane stay as Kotlin's.
+  - Letters typed in Ai's panel are its own on every page, whatever the page's keys do. Ctrl V pastes into every field for a key, as dots.
+  - The tests' `Window::typed` presses each letter's key before the letter, as a window does. It found that a slash typed in a field of Settings
+    (a repository, a server's address) opened the page's search instead: mended.
+  - The brain's words are as tall as what is left of a phone lying down, where Kotlin's are never under 140 dp and the caret goes out of sight.
+- **From the lead's newer Kotlin**: words in the brain that cannot be saved stop whoever leaves them once, and the second time they are let go.
+- **One store of keys for the whole desktop app**: the setup, sync and the site had two on one file.
+- **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
+  cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
+  app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
+- **For R7.8c (Fine Tuning).** `hands::deliver_report` keeps a session's report, `living::scores_row` draws its scores, and `memory::save_by_hand` is where the
+  person's own edit has to reach a run's "before" as well, once there is a review to undo.
+- **Learn About You's interview begins here** (`ai/tune.rs`, `interview`), a conversation of MODE_PROFILE with Kotlin's first message, and **what it learned is
+  put before the person** (`ai/review.rs`, `ReviewDialog` and `AiTuning.kt`'s snapshot): Keep, Undo all, or one entry's Undo; what the person or anybody
+  else wrote meanwhile stays, a file that did not read is never listed, and one that cannot be put back stays in the list. It is offered however the
+  interview is left (`review::settle`, each frame). For R7.8c: Fine Tuning's lessons begin through `review::lesson` too; the end report, `finishTuning`'s last
+  ask, the rubric and the words said when the guide's room is used up are left to them. Its questions and its writes are the joined tools'
+  (`rust-work/r64b-studying`).
+- **Sleep's pane is in the brain** (`ai/memory/sleep.rs`), over `ai::crews::Sleeps` of `rust-work/r64b-studying`: Sleep, Sleep with Ai for the minutes given,
+  Deep with its cost said first, the review, and each change's Keep or Undo. Closing the brain ends a sleep with Ai. On a narrow window its actions go on to
+  another line and scroll with the list, where Kotlin's run out of sight. Without the seam (the studio, Android for now) it says it is not here;
+  `crews::sleeps_by` gives it to an app with no crews. **Not here**: a hypothesis the person's games supported, "Add to the playbook"
+  (behind the brain's insights, which are off).
+- **Android's keys are joined** (24 December, 08:30 UTC): `ways::Keystore` is `Keys.java` now, and the second copy of it in `Places.java`, which made a
+  key while opening and so could never say it was lost, is gone. `lost` is true only when the Keystore answered and holds no key; then the setup offers
+  to start anew, on the person's press. A field that holds a key or a password, wherever it is, is asked for once (`Shell::hides`): the soft keyboard
+  is told it is a password and to learn nothing, and neither app's trace says what is typed in it (Sync's password and the site's token were said there).
+  A file shut with another key that is still there (`AEADBadTagException`) is "could not be opened", never "lost". **Not built here**: this session's own
+  permissions refused the Android kit, so CI's Android run is the first to compile it.
+- **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
+- **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep, whose work is R6.7d's; and talk mode, which waits for `neue-sound`.
+
+## R7.11 (zen, the foil, screen readers, the last of the builder)
+
+- **Branch.** The brief asks for `rust-work/r711`. This session may push to `rust-work/r710a-sync` alone, so R7.11 is here.
+- **Done, all six pieces**, and since then:
+  - **R7.13 at `37fcccd6` is merged.** Its words of the pool, the deck's row and the card read are the ones kept, with their names;
+    what they do is R7.11's (`panes.rs`). A pane the width hid comes out over the deck, so R7.13's "not here yet" is gone. R7.13's
+    newer commits (Ai's panel) are not in.
+  - **The deck turns toward the pointer in deep zen**, and what leans catches the light. The studio's cards in `zen/drags` lean as to
+    a pointer 27 pixels lower than the one it was handed. Nobody knows why; that one picture is held a pixel and a half looser.
+  - **Groups edited on their rows and drawn up on the deck**: `drafting.rs`, `panel.rs`, `tests/grouping.rs`, the lane `group-drafts`,
+    four pictures `building/group-*`. The questions over the groups were in R7.13 already.
+  - **A tablet's builder and Text size there (B315)** were done in R7.11: `plain` is gone, and `ways/tablet*` hold it upright and lying.
+  - **R7.9a and `review/a-tests` are merged**, and the lead's branch as of `f0443924b`. Both zen faults reviewer A sent are mended,
+    with tests in `zen.rs`, `tabbing.rs` and `light.rs`; B315's test is here too.
+  - **A deck just edited is kept before another takes its place** (B162): the lead's branch had it, and its way is the one kept. Kotlin's
+    lost the edit until that same patch. New here: the desktop saves it as it closes too, and nothing replaces a deck that could not be saved.
+  - **What a screen reader is told was walked by ear** (`docs/usability/by-ear.md` on `usability/practice`) and mended:
+    `tests/table_by_ear.rs`. Each card of the duel's table can be pressed and says where it lies. The arrows' place, headings, fields and
+    dialogs are told. Left: signs in words that are no control, a verb's key, and the other hand on a phone lying down while it is folded.
+- **One test fails**: `reader_shots`. The studio drew the reader's 68 pictures after R7.9a's code was written, and nobody has compared
+  them. It is R7.9a's next step, not this branch's.
+- **Android's SDK and NDK were used here**, before the lead's word of 24 December: the studio's pictures of zen, the foil, the panes and the groups,
+  and clippy for Android, last at `9db7375cd`. Neither has been used since. To run where the SDK may be used: Android's clippy from there on.
+- **Run on 24 December, over the merge**: clippy, coverage, the kit and the host; all 350 lanes, 52,686 cases, none different; and every
+  test file of the pages but `shootout`, `webs_shots` and `reader_shots`, which take longer than this machine gives them or fail as above.
+- **Mistakes that got through** (reviewer A's seed 91, and 70 of my own over the table's words): what a hand does in zen, a square tapped
+  twice, More like these and the palettes have tests now. Without one yet: `shell/resting.rs` 127 and 135 (zen's corner told by the
+  pointer), `panes.rs` 176 (the edge of a pane out over the deck) and `showcase.rs` 190 (the light held while a card comes in).
+- **On the Duel page Tab is the other seat**, as in Kotlin, so its controls are not walked to by Tab; Esc closes its drawer.
+- **Not tried on a machine.** Windows', the Mac's and TalkBack's readers; the APK.
+- **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
+  (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
+
+## For `R7.md`
+
+### R7.7c: deck profiles made from a guide
+
+A cloud worker ported Kotlin's pull request 24 below its screens: a presentation made from a saved list and its player's guide.
+Four new lanes and 592 cases. The page is R7.7b's.
+
+- **What it holds.** The plan of a profile, its slides, what is read out of the guide for each card, and the review that says what
+  is missing or no longer agrees with its source. Presentations, themes, takes and sync learned the new shapes in their own lanes.
+- **The lanes**: `profile-slides` 208 cases, `profile-guide` 198, `profile-plan` 115, `profile-review` 71.
+- **How it was checked.** 63 wrong ports, all caught. About 35,000 random inputs, none different. 2,544 small mistakes planted:
+  61 got through, and reading them showed none that changes an answer.
+- **Found in Kotlin** (B158 to B161). A card in the Main and the Side Deck has its chapter's note put on the Side Deck's slide, and "Side by side"
+  is read as the Side Deck. Ai is never told of the theme called Neue. A line can end at "vs.".
+
+### R7.11: zen, the foil, screen readers, and the last of the builder
+
+A cloud worker finished the builder. Kotlin's logic for it was ported already but for ten small lanes; the rest is held by tests that
+press it and by the studio's pictures.
+
+- **What it holds.** Zen, its float, its shadows and its hands; the foil on every card, the names stamped in it and a card shown full
+  screen; Material's moving ground; the panes on a narrow window, the phone's dock and tabs; Tab and Enter on every control; the deck
+  named in its bar; groups edited and drawn up; and the page read aloud on Windows, the Mac, Linux and Android.
+- **How it was checked.** Clippy, Android's too. The table played by ear alone in a test. Pictures of zen, the foil, the narrow window, the tablet and the phone. On Linux a
+  screen reader's own interface read the page and pressed Export.
+- **Differences from Kotlin.** Enter and Space press the control Tab stands on. Zen stops drawing as soon as the deck is home.
+- **Found in Kotlin.** Deleting a group forgets the order the others stand in when Fitted. Deleting the group seen alone leaves every
+  card faint until Esc. A deleted group's Undo takes back whatever was edited last; ours only the deletion.
+- **Left for later**: undo by two and three fingers in deep zen, and the small tap a phone gives as a card snaps.
+
+### R7.8d: Ai's setup, settings and dialogs
+
+A cloud worker ported how Ai is connected, what it is allowed, and the dialogs over what it keeps.
+
+- **What it holds.** The setup, over the window the first time and in the panel after; Connections, Permissions, the name, the brain's switches and Usage in
+  Settings; the brain, its files edited by hand; a deck's notes, the profile and their PDFs; Test scores read; the key for videos; voice's dialog.
+- **How it was checked.** 860 lines of Kotlin's source pinned. `AiDirectoryTest` by name. 28 of the studio's pictures matched, and both PDFs, every page line for
+  line. Tests press each control as a window does. Small mistakes planted over every file of it, and tests written for what got through.
+- **Differences from Kotlin.** A saved key is never put back in a field, and removing one is a word of its own. A connection whose key cannot be kept is
+  not made. When a device has lost what its keys were shut with, the setup says so and starts them anew on the person's press alone.
+  A key given for one address is let go, and said, when the address becomes another's. A change above a memory's first entry is never lost.
+- **Found by the comparison.** The brain's document stood 8 dp too high, its rows were too narrow, and a key card was a pixel short.
+- **Left for later**: what needs the app's tools (the interview about you, asking Test scores' questions, `AiPermissionsTest`, the videos' box in the
+  conversation), Sleep, talk mode, and Android's own store for keys.

@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.world.WorldHost
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.DeckEntry
+import com.kaiharimoto.neue.effects.Effects
 import com.kaiharimoto.neue.world.WorldMount
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.Dispatchers
@@ -114,11 +115,12 @@ internal class CodeLibrary(
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read; $name@$version was admitted but is not in use.")
         write(CodePaths.manifest(deck), CodeCodec.write(manifest.copy(inUse = manifest.inUse + (name to version))))
         restale(deck)
-        return MetaAnswer("$name@$version admitted and in use${a.sameModelWords}:\n$gates$mutants$flags", "$name@$version admitted${a.sameModelWords}")
+        val alone = if (Admit.vouches(a)) "" else "\nIts numbers prove nothing yet: that takes an example it answers with a number, and a test that holds that number to the app's own maths."
+        return MetaAnswer("$name@$version admitted and in use${a.sameModelWords}:\n$gates$mutants$flags$alone", "$name@$version admitted${a.sameModelWords}")
     }
 
     /** A package's run: what it is, its file's "name@v#hash", and its answer — or why not, in words. */
-    class Ran(val p: CodePackage, val code: String, val lines: List<String>, val answer: JsonElement?, val words: String)
+    class Ran(val p: CodePackage, val code: String, val lines: List<String>, val answer: JsonElement?, val words: String, val vouches: Boolean)
 
     /** [name] in use for [deck]: its version, file and package — or why not. */
     private fun inUse(deck: String, name: String): Triple<Int, String, CodePackage> {
@@ -135,10 +137,16 @@ internal class CodeLibrary(
      */
     suspend fun admitInUse(deck: String, name: String): MetaAnswer {
         val (version, text, p) = runCatching { inUse(deck, name) }.getOrElse { return fail(it.message ?: "It could not be read.") }
-        CodeTools.admittedHere(admissions(deck), text)?.let { return MetaAnswer("$name@$version is already admitted on this device${it.sameModelWords}.", "$name@$version admitted") }
+        CodeTools.admittedHere(admissions(deck), text)?.let {
+            // What a package proved that vouches for nothing now (`Admit.vouches`) is proved no longer.
+            restale(deck)
+            return MetaAnswer("$name@$version is already admitted on this device${it.sameModelWords}.", "$name@$version admitted")
+        }
         val a = admit(deck, p, text)
         if (!a.passed) {
             val failed = a.gates.firstOrNull { !it.ok }
+            // One let in before may be refused now (`Admit.onNothing`): what it proved is proved no longer.
+            restale(deck)
             return fail("$name@$version is not admitted on this device: ${failed?.name}${failed?.words?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}.")
         }
         return MetaAnswer("$name@$version admitted on this device${a.sameModelWords}.", "$name@$version admitted")
@@ -165,19 +173,23 @@ internal class CodeLibrary(
         val o = out.data as? JsonObject
         val lines = (o?.get("lines") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
         val answer = o?.get("answer")
+        val vouches = CodeTools.vouchesHere(admissions(deck), text)
         val words = buildString {
-            // The package as it ran, by its file's hash (W.4d): what a number written from this answer is proved by.
-            append(Evidence.codeLine(name, version, CodeTools.hash(text)) + "\n")
+            // The package as it ran, by its file's hash (W.4d): what a number written from this answer is proved by — and no
+            // such line where nothing checked its number, which is said instead.
+            append((if (vouches) Evidence.codeLine(name, version, CodeTools.hash(text)) else Admit.ALONE) + "\n")
             append("$name@$version")
             if (lines.isNotEmpty()) append(":\n" + lines.take(MAX_LINES).joinToString("\n"))
             if (lines.size > MAX_LINES) append("\n(${lines.size - MAX_LINES} more lines)")
             append("\nAnswer: " + (answer?.let { show(it) } ?: "none"))
         }
-        Ran(p, "$name@$version#" + CodeTools.hash(text).take(12), lines, answer, words)
+        // Its lines are its own: one that reads as the app's proof line would vouch in another package's name.
+        if (!vouches && Evidence.codeOf(words).isNotEmpty()) error("$name@$version printed a line only the app writes, one that names a package as proof. Nothing it computed is kept.")
+        Ran(p, "$name@$version#" + CodeTools.hash(text).take(12), lines, answer, words, vouches)
     }
 
     suspend fun run(deck: String, name: String, args: String): MetaAnswer =
-        ran(deck, name, args).fold({ MetaAnswer(it.words, "Ran ${it.p.name}@${it.p.version}") }, { fail(it.message ?: "It did not run.") })
+        ran(deck, name, args).fold({ MetaAnswer(it.words, "Ran ${it.p.name}@${it.p.version}" + if (it.vouches) "" else ": not checked a second way") }, { fail(it.message ?: "It did not run.") })
 
     /** A classifier's run kept as a reading of its own (W.4e), or why not. Never read by the event's odds. */
     suspend fun reading(deck: String, name: String, args: String): MetaAnswer {
@@ -188,12 +200,12 @@ internal class CodeLibrary(
         return MetaAnswer("Kept as a reading of its own, shown on Prep: ${reading.words()} It is never part of the event's odds.", "Kept ${r.p.name}'s reading")
     }
 
-    /** The packages in use and admitted here, as proofs name them ("name@v#hash12"): what may still vouch for a number. */
+    /** The packages in use, admitted here and with their number checked, as proofs name them ("name@v#hash12"): what may still vouch for a number. */
     fun mounted(deck: String): Set<String> {
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return emptySet()
         val here = admissions(deck)
         return manifest.inUse.mapNotNull { (name, v) ->
-            read(CodePaths.version(deck, name, v))?.takeIf { CodeTools.admittedHere(here, it) != null }?.let { "$name@$v#" + CodeTools.hash(it).take(12) }
+            read(CodePaths.version(deck, name, v))?.takeIf { CodeTools.vouchesHere(here, it) }?.let { "$name@$v#" + CodeTools.hash(it).take(12) }
         }.toSet()
     }
 
@@ -330,7 +342,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             val same = doc.targets.firstOrNull { it.name.equals(label, ignoreCase = true) }
             if (same != null && same.by != EndBoard.AI) return fail("“$label” is the person's target: name the package's differently.")
             val t = runCatching { GoldfishCodec.target(same?.id ?: "ai-$now", label, deck, all, EndBoard.AI, now) }.getOrElse { return fail("Not kept: ${it.message}") }
-            fx.putTarget(deck, t)
+            fx.putTarget(deck, t) ?: return fail(Effects.GOLDFISH_HELD)
             said += "the goldfish's targets as “$label”"
         }
         (o["mapper"] as? JsonObject)?.let { fields ->
@@ -341,7 +353,9 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             if (same != null && same.by != BoardPreset.AI) return fail("“$label” is the person's preset: name the package's differently.")
             val (query, problems) = MapperTools.query(fields, BoardPreset()) { w -> (CardWords.resolve(w, h.builder.index) as? Resolved.Found)?.card?.id?.value }
             if (problems.isNotEmpty()) return fail("Its Mapper preset does not read: " + problems.joinToString("; "))
-            m.putAiPreset(query.copy(id = same?.id ?: "", name = label, why = "Ai's code ${r.p.name}@${r.p.version}: ${r.p.summary}".take(200)))?.join()
+            val made = query.copy(id = same?.id ?: "", name = label, why = "Ai's code ${r.p.name}@${r.p.version}: ${r.p.summary}".take(200))
+            m.putAiPreset(made)?.join()
+            if (m.presets.presets.none { it.copy(id = "") == made.copy(id = "", by = BoardPreset.AI) }) return fail(m.said ?: "The Mapper's preset could not be kept.")
             said += "the Mapper's presets as “$label”"
         }
         if (said.isEmpty()) return fail("${r.p.name}'s answer names neither a goldfish end board nor a Mapper preset.")
@@ -377,7 +391,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
 
         /**
          * Whether a `code_run` answer's package — its "code name@v #hash" line — is admitted on this device for that exact
-         * file of [deck]'s library (W.4d): a record that arrived from elsewhere, or a file changed by a byte, is not.
+         * file of [deck]'s library (W.4d), and its number checked a second way ([Admit.vouches]): a record that arrived from elsewhere, or a file changed by a byte, is not.
          */
         fun admittedSource(read: (String) -> String?, deck: String, content: String): Boolean {
             val code = Evidence.codeOf(content).ifEmpty { return false }
@@ -385,7 +399,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             val version = code.substringAfter('@').substringBefore('#').toIntOrNull() ?: return false
             val text = read(CodePaths.version(deck, name, version)) ?: return false
             if (CodeTools.hash(text).take(12) != code.substringAfter('#')) return false
-            return CodeTools.admittedHere(CodeTools.readAdmitted(read(CodeTools.admittedPath(deck))), text) != null
+            return CodeTools.vouchesHere(CodeTools.readAdmitted(read(CodeTools.admittedPath(deck))), text)
         }
 
         internal fun libraryFor(h: NeueHolders, ai: AiState, host: WorldHost) = CodeLibrary(

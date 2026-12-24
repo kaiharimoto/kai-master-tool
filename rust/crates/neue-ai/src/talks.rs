@@ -7,11 +7,14 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::SystemTime;
 
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON};
 use neue_core::ai::latest_writes::LatestWrites;
 use neue_core::ai::memory::ai_memory;
 use neue_core::kotlinx;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, Refusal};
+use sha1::{Digest, Sha1};
+
+use crate::picture_files;
 
 /// Where conversations are kept, in the data folder.
 const FOLDER: &str = "ai/sessions";
@@ -150,6 +153,39 @@ impl Talks {
         out
     }
 
+    /// `putImage(sessionId, bytes, mime, width, height)`: a picture the person showed, kept for the conversation under the
+    /// name its own bytes give it, so that one shown twice is one file; and the part that names it.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    pub fn put_picture(
+        &self,
+        session: &str,
+        bytes: &[u8],
+        mime: &str,
+        (width, height): (i32, i32),
+    ) -> Result<Image, Refusal> {
+        let mut name = String::new();
+        for byte in Sha1::digest(bytes) {
+            name += &format!("{byte:02x}");
+        }
+        let kind = match mime {
+            "image/png" => "png",
+            "image/webp" => "webp",
+            "image/gif" => "gif",
+            _ => "jpg",
+        };
+        let folder = format!("images/{}", ai_memory::safe_id(session));
+        let file = format!("{folder}/{name}.{kind}");
+        let root = &self.0.root;
+        if root.size(&format!("ai/{file}")).is_err() {
+            root.create_dir(&format!("ai/{folder}"))?;
+            root.write(&format!("ai/{file}"), bytes)?;
+        }
+        Ok(Image { file, mime: mime.to_string(), width, height, data: None })
+    }
+
     /// `hydrate(turns)`: `turns` with each picture's bytes put in, as a wire sends them; one whose file is gone is left
     /// without. They are never kept in a conversation.
     #[must_use]
@@ -230,8 +266,7 @@ impl Kept {
     /// Where a picture is, by its name in a conversation: a file inside the pictures' own folder, wherever a link leads.
     fn pictures_own(&self, file: &str) -> Option<String> {
         let relative = format!("ai/images/{}", file.strip_prefix("images/")?);
-        let real = |of: &str| self.root.file_path(of).ok()?.canonicalize().ok();
-        real(&relative)?.starts_with(real("ai/images")?).then_some(relative)
+        picture_files::of_conversation(&self.root.file_path("ai").ok()?, file).map(|_| relative)
     }
 
     fn picture(&self, file: &str) -> Option<String> {
@@ -266,7 +301,27 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::base64;
+    use super::{DataRoot, READY, Talks, base64, held};
+
+    #[test]
+    fn so_many_pictures_are_kept_ready_and_no_more() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let talks = Talks::new(folder.root().clone());
+        let shown: Vec<String> = (0..READY + 3)
+            .map(|n| {
+                talks.put_picture("t", &[u8::try_from(n).expect("a few")], "image/png", (1, 1)).expect("kept").file
+            })
+            .collect();
+        for file in shown.iter().chain([&shown[3]]).chain(&shown[READY..]) {
+            assert!(talks.0.picture(file).is_some());
+        }
+        let ready = held(&talks.0.pictures);
+        assert_eq!(
+            (ready.len(), ready[0].0.as_str()),
+            (READY, shown[4].as_str()),
+            "the one used longest ago goes first"
+        );
+    }
 
     #[test]
     fn bytes_are_written_as_java_writes_them() {

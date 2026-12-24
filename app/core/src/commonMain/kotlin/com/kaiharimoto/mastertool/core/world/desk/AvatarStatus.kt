@@ -207,7 +207,8 @@ data class AvatarStatus(
          * What the avatar says now (§5.7), in order:
          * 1. a question or a confirmation waiting on the person;
          * 2. a run's end ([outcome] at [outcomeAt]) for its while — until what Ai went to do next ([doing], since
-         *    [doingSince]) takes over, though the turn's Done never hides a failure;
+         *    [doingSince]) takes over, though the turn's Done never hides a failure, and nothing hides that Python has to
+         *    be allowed: Ai arriving where the run was refused took it away before it could be read;
          * 3. another tool than the World's, in its own words;
          * 4. Ai's reply streaming;
          * 5. between tools in a turn, thinking — what it went to do is done;
@@ -217,7 +218,7 @@ data class AvatarStatus(
         fun resolve(doing: AvatarStatus?, doingSince: Long, outcome: AvatarStatus?, outcomeAt: Long, ai: AiNow, now: Long): AvatarStatus? {
             if (ai.asking) return WAITING
             if (outcome != null && now - outcomeAt < hold(outcome)) {
-                val superseded = doing != null && doingSince > outcomeAt && !(doing.kind == Kind.DONE && outcome.kind != Kind.SUCCEEDED)
+                val superseded = doing != null && doingSince > outcomeAt && outcome.kind != Kind.BLOCKED && !(doing.kind == Kind.DONE && outcome.kind != Kind.SUCCEEDED)
                 if (!superseded) return outcome
             }
             val tool = ai.tool

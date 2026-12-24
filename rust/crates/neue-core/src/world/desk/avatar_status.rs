@@ -376,8 +376,9 @@ pub fn resolve(
         return Some(waiting());
     }
     if let Some((ended, at)) = outcome.filter(|(o, at)| now.wrapping_sub(*at) < hold(o)) {
-        let superseded =
-            doing.is_some_and(|(d, since)| since > at && !(d.kind == Kind::Done && ended.kind != Kind::Succeeded));
+        // That Python has to be allowed is hidden by nothing for its while: Ai arriving where the run was refused took it away.
+        let superseded = ended.kind != Kind::Blocked
+            && doing.is_some_and(|(d, since)| since > at && !(d.kind == Kind::Done && ended.kind != Kind::Succeeded));
         if !superseded {
             return Some(ended.clone());
         }

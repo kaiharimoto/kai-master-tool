@@ -98,29 +98,31 @@ fn an_upright_phone_s_dock_stops_where_a_finger_taps_and_typing_takes_the_screen
     let at = hands.middle(&format!("{DOCK}PEEK"));
     hands.finger(0, FingerPhase::Down, at);
     hands.finger(0, FingerPhase::Up, at);
+    hands.wait(1_000);
     assert_eq!(hands.app.builder.prefs.dock, PoolStop::Peek);
     assert!(hands.page.targets("card:pool:").is_empty(), "at Deck, no results");
     assert!(hands.rect("wheel:deck")[3] > deck[3]);
     // Pool takes the screen.
-    hands.clock += 1_000;
     let at = hands.middle(&format!("{DOCK}FULL"));
     hands.finger(0, FingerPhase::Down, at);
     hands.finger(0, FingerPhase::Up, at);
+    hands.wait(1_000);
     assert_eq!(hands.frame().dock.map(|d| d.stop), Some(PoolStop::Full));
     // Back to Deck, then the search: it takes the screen while it has the keys, and lets go to Split, never Deck.
-    hands.clock += 1_000;
     let at = hands.middle(&format!("{DOCK}PEEK"));
     hands.finger(0, FingerPhase::Down, at);
     hands.finger(0, FingerPhase::Up, at);
+    hands.wait(1_000);
     assert_eq!(hands.app.builder.prefs.dock, PoolStop::Peek);
     // At Deck the field is not in view: the stop it remembers is Deck while a search from Split goes on.
-    hands.clock += 1_000;
     let at = hands.middle(&format!("{DOCK}HALF"));
     hands.finger(0, FingerPhase::Down, at);
     hands.finger(0, FingerPhase::Up, at);
+    hands.wait(1_000);
     hands.app.builder.prefs.dock = PoolStop::Peek;
     hands.app.builder.search_focused = true;
     hands.lay_out();
+    hands.wait(1_000);
     assert_eq!(hands.frame().dock.map(|d| d.stop), Some(PoolStop::Full), "typing means the pool");
     // The dock covers the deck whole: nothing of the deck is laid out under it, to be drawn or touched (the first walk
     // drew the deck squeezed into the dock's top), and the field stands near the top of the page.

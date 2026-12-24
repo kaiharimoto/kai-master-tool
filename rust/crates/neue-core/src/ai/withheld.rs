@@ -163,13 +163,13 @@ pub fn host(url: &str) -> String {
 pub struct WithheldBackend<B> {
     /// `inner`.
     pub inner: B,
-    secrets: Box<dyn Fn() -> Vec<String>>,
+    secrets: Box<dyn Fn() -> Vec<String> + Send>,
 }
 
 impl<B> WithheldBackend<B> {
     /// `WithheldBackend(inner, secrets)`.
     #[must_use]
-    pub fn new(inner: B, secrets: Box<dyn Fn() -> Vec<String>>) -> Self {
+    pub fn new(inner: B, secrets: Box<dyn Fn() -> Vec<String> + Send>) -> Self {
         Self { inner, secrets }
     }
 }

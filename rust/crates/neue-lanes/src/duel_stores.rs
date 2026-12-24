@@ -22,8 +22,8 @@ fn bits(x: f64) -> Value {
 }
 
 fn ladder_book(text: &str) -> Value {
-    // Kotlin's reader answers a file that does not read with an empty book; here none is, and the page leaves the file alone.
-    let b = ladder::decode(text).unwrap_or_default();
+    // Kotlin's reader answers a file that does not read with an empty book; so does this one, and the page asks `read`, which leaves the file alone.
+    let b = ladder::decode(text);
     let g = LadderGame {
         seed: 3,
         players: vec!["a".into(), "b".into()],
@@ -38,8 +38,8 @@ fn ladder_book(text: &str) -> Value {
     json!([
         ladder::FILE,
         b.version,
-        b.encode().expect("a book is written"),
-        b.with(g).encode().expect("a book is written"),
+        ladder::encode(&b),
+        ladder::encode(&b.with(g)),
         seeds(b.on("x")),
         seeds(b.earlier_pairing()),
         b.games.iter().map(|g| [g.score("a").map(bits), g.score("b").map(bits)]).collect::<Vec<_>>()

@@ -327,7 +327,7 @@ const PROFILE_ALIASES: &[(&str, &str)] = &[
 
 /// `GuideDoc.profile(text)`: the person's profile from USER.md, sectioned as [`PROFILE`].
 #[must_use]
-pub(crate) fn profile(text: Option<&str>) -> GuideDoc {
+pub fn profile(text: Option<&str>) -> GuideDoc {
     parse_with(text, PROFILE, PROFILE_ALIASES)
 }
 
@@ -364,7 +364,7 @@ fn parse_with(text: Option<&str>, order: &[&str], aliases: &[(&str, &str)]) -> G
 
 /// `GuideDoc.split(entry)`: an entry's section and what follows its label; an entry with no known label is a note.
 #[must_use]
-pub(crate) fn split(entry: &str) -> (String, String) {
+pub fn split(entry: &str) -> (String, String) {
     split_with(entry, ORDER, ALIASES)
 }
 

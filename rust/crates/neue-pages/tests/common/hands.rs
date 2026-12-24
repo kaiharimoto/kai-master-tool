@@ -7,8 +7,9 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Frame};
-use neue_pages::desk::{Input, Outcome};
+use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::menus::Ask;
 use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
 /// The builder in a window, with a clock kept by hand and touched by fingers.
@@ -21,10 +22,23 @@ pub struct Hands {
     pub clock: i64,
 }
 
+/// The key that does again what was taken back, as this system has it: a Mac has no Command Y.
+pub const AGAIN: Input<'static> =
+    if cfg!(target_os = "macos") { Input::Key("z", true, true, false) } else { Input::Key("y", true, false, false) };
+
+/// `key` with what goes a word at a time held on this system (Option on a Mac, whose Command goes to a line's ends), and Shift.
+pub fn by_words(key: &str, shift: bool) -> Input<'_> {
+    if cfg!(target_os = "macos") { Input::Key(key, false, shift, true) } else { Input::Key(key, true, shift, false) }
+}
+
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
-        let mut app = super::scene();
+        Self::on(super::scene(), form, (width, height), density)
+    }
+
+    /// The same with `app` in the window.
+    pub fn on(mut app: App, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         app.builder.form = form;
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();
@@ -95,17 +109,82 @@ impl Hands {
     /// Time passing, ticked only when the page said, as a window sleeps; what is on its way is ticked a frame at a time.
     pub fn wait(&mut self, ms: i64) {
         let end = self.clock + ms;
-        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end) {
+        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end && self.clock < end) {
             self.clock = if at == i64::MIN { self.clock + 16 } else { self.clock.max(at) };
+            let was = self.clock;
             self.dispatch(Input::Tick);
+            let next = self.shell.wakes(&self.app, self.clock);
+            assert!(
+                next.is_none_or(|next| next == i64::MIN || next > was),
+                "a tick at {was} leaves one wanted at {next:?}"
+            );
         }
-        self.clock = end;
+        self.clock = self.clock.max(end);
     }
 
     pub fn tap(&mut self, at: (f32, f32)) {
         self.finger(0, FingerPhase::Down, at);
         self.clock += 40;
         self.finger(0, FingerPhase::Up, at);
+    }
+
+    /// [`Window::works_as_a_field`](super::window::Window::works_as_a_field), with `words` typed.
+    pub fn works_with(&mut self, name: &str, words: &str) {
+        let says = |w: &Self| w.shell.field(&w.app).map(str::to_string);
+        let press = |w: &mut Self| {
+            let r = w.page.press_at(name).unwrap_or_else(|| panic!("nothing called {name} to press"));
+            let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+            w.dispatch(Input::Moved(x, y));
+            w.dispatch(Input::Pressed(x, y, Button::Primary, false));
+            w.clock += 40;
+            w.dispatch(Input::Released(x, y, Button::Primary));
+            // Two clicks a moment apart are a double-click.
+            w.clock += 1_000;
+        };
+        let ctrl = |w: &mut Self, key: &str| w.dispatch(Input::Key(key, true, false, false));
+        press(self);
+        let was = says(self).unwrap_or_else(|| panic!("{name} has not the keys"));
+        ctrl(self, "a");
+        self.typed(words);
+        assert_eq!(says(self).as_deref(), Some(words), "{name}: typed over what was chosen");
+        press(self);
+        // Each word typed is a step.
+        let steps = words.split(' ').count();
+        for _ in 0..steps {
+            ctrl(self, "z");
+        }
+        assert_eq!(says(self).as_deref(), Some(was.as_str()), "{name}: taken back, after a click in it");
+        for _ in 0..steps {
+            self.dispatch(AGAIN);
+        }
+        assert_eq!(says(self).as_deref(), Some(words), "{name}: done again");
+        self.dispatch(Input::Key("home", false, false, false));
+        self.dispatch(Input::Key("right", true, true, false));
+        std::mem::take(&mut self.app.asked);
+        ctrl(self, "x");
+        let cut = std::mem::take(&mut self.app.asked).into_iter().find_map(|ask| match ask {
+            Ask::Copy { text, .. } => Some(text),
+            _ => None,
+        });
+        let cut = cut.unwrap_or_else(|| panic!("{name}: nothing was cut"));
+        let left = says(self).expect("it has the keys still");
+        assert!(!cut.is_empty() && format!("{cut}{left}") == words, "{name}: {cut:?} and {left:?}");
+        ctrl(self, "v");
+        assert!(std::mem::take(&mut self.app.asked).contains(&Ask::PasteWords), "{name}: the clipboard is asked for");
+        self.dispatch(Input::Typed(&cut));
+        assert_eq!(says(self).as_deref(), Some(words), "{name}: brought in at the caret");
+        ctrl(self, "a");
+        if was.is_empty() {
+            self.dispatch(Input::Key("delete", false, false, false));
+        } else {
+            for part in neue_pages::shell::pasting(&was, self.shell.many_lines()) {
+                self.dispatch(part.input());
+            }
+            if was.ends_with('\n') {
+                self.dispatch(Input::Key("enter", false, false, false));
+            }
+        }
+        assert_eq!(says(self), Some(was), "{name}");
     }
 
     /// A double-tap: two taps, the second 120 ms after the first lifts.
@@ -125,6 +204,52 @@ impl Hands {
         }
         self.clock += 16;
         self.finger(0, FingerPhase::Up, to);
+    }
+
+    /// Typed a key at a time, as a keyboard is: what no page or dialog has a use for as a key is a letter in the field.
+    pub fn typed(&mut self, words: &str) {
+        for letter in words.chars() {
+            let (low, mut own) = (letter.to_ascii_lowercase(), [0; 4]);
+            let key = match low {
+                'a'..='z' | '0'..='9' => &*low.encode_utf8(&mut own),
+                ' ' => "space",
+                '/' | '?' => "slash",
+                ',' | '<' => "comma",
+                '.' | '>' => "period",
+                '=' | '+' => "equals",
+                '-' | '_' => "minus",
+                '[' | '{' => "bracketleft",
+                ']' | '}' => "bracketright",
+                '`' | '~' => "backquote",
+                _ => "",
+            };
+            let shift = letter.is_ascii_uppercase() || "?<>+_{}~".contains(letter);
+            if key.is_empty() || !self.dispatch(Input::Key(key, false, shift, false)).handled {
+                self.dispatch(Input::Typed(letter.encode_utf8(&mut [0; 4])));
+            }
+        }
+    }
+
+    /// The field that has the keys, whose words are all chosen, copied, taken out and put back by the keys alone (`B327`).
+    pub fn chooses(&mut self, what: &str) {
+        let said = |hands: &Hands| hands.shell.field(&hands.app).map(str::to_string);
+        self.typed("12");
+        self.lay_out();
+        let whole = said(self).unwrap_or_else(|| panic!("{what} has no keys"));
+        self.app.asked.clear();
+        self.dispatch(Input::Key("a", true, false, false));
+        self.dispatch(Input::Key("c", true, false, false));
+        let copied = self.app.asked.iter().find_map(|ask| match ask {
+            Ask::Copy { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        assert_eq!(copied.as_ref(), Some(&whole), "{what} is chosen and copied whole");
+        self.dispatch(Input::Key("delete", false, false, false));
+        assert_eq!(said(self).as_deref(), Some(""), "{what} lets go of what was chosen");
+        self.dispatch(Input::Key("z", true, false, false));
+        assert_eq!(said(self), Some(whole), "{what} goes back");
+        self.app.asked.clear();
+        self.lay_out();
     }
 
     /// Where the builder's panes and cards stand.

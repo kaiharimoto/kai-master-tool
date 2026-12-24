@@ -2,8 +2,9 @@
 # app put over it under the same names by the Kotlin app's own update scripts, and the Kotlin app put back. On Windows, both
 # Macs, Linux and an Android emulator, with made-up data. It releases nothing: the installers are kept as artifacts.
 #
-# The Rust program in them still keeps to a data folder of its own (the wall in neue-profile), so nobody's decks are opened by
-# one of these builds, and the operator's update is expected to be put back until the Rust app says it is alive as Kotlin does.
+# The Rust program in them is the app itself (`--features switched`): it opens the Kotlin app's own data folder, so an installer
+# from here is for the machine that made it and nobody's computer. On Windows and the Macs the operator's update runs twice: put
+# back where the new app does not say it is alive, and kept where it does.
 name: Try the switch to the Rust app
 
 on:
@@ -79,11 +80,11 @@ jobs:
       matrix:
         include:
           # The oldest there is: a program asks for the C library of the system it was built on, or a newer one.
-          - { name: linux, os: ubuntu-22.04, installer: '*.deb' }
+          - { name: linux, os: ubuntu-22.04, installer: '*.deb', ffmpeg: linux-x86_64 }
           # WiX v3 is on the 2022 image.
-          - { name: windows, os: windows-2022, installer: '*.msi' }
-          - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg' }
-          - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg' }
+          - { name: windows, os: windows-2022, installer: '*.msi', ffmpeg: windows-x86_64 }
+          - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg', ffmpeg: macosx-arm64 }
+          - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg', ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -97,9 +98,15 @@ jobs:
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --no-self-update
 
-      - name: Skia's Linux link libraries
+      - name: Skia's Linux link libraries, and what sound is built with
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: The program's icon and version
         if: matrix.name == 'windows'
@@ -116,17 +123,18 @@ jobs:
       - name: Build the app
         working-directory: rust
         run: |
-          cargo build --locked --release --package neue-app
+          NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app --features switched
           cargo xtask exchange --write "$RUNNER_TEMP/exchange"
 
       - name: Package it
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          name="neue-master-tool-$VERSION"
+          name="neue-master-tool-$VERSION" ffmpeg="$RUNNER_TEMP/ffmpeg"
+          rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$ffmpeg"
           case ${{ matrix.name }} in
-            linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name.deb" ;;
-            macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name-${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}.dmg" ;;
-            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" ;;
+            linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name.deb" "$ffmpeg" ;;
+            macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name-${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}.dmg" "$ffmpeg" ;;
+            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" -FFmpeg "$(cygpath -w "$ffmpeg")" ;;
           esac
           ls -l "$RUNNER_TEMP/out"
 
@@ -156,8 +164,19 @@ jobs:
           { echo "## ${{ matrix.name }}: ${{ needs.kotlin.outputs.desk }} to $VERSION and back"; } > "$report"
           ended=0
           case ${{ matrix.name }} in
-            linux) sudo NEUE_THROWAWAY=1 tools/rewrite/switch-linux.sh "$kotlin" "$rust" "$report" || ended=$? ;;
-            macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$report" || ended=$? ;;
+            linux)
+              # The package alone on the oldest and the newest Ubuntu it is for, with nothing there but what it asks for.
+              for bare in 22.04 24.04; do
+                docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" "ubuntu:$bare" \
+                  tools/rewrite/ffmpeg-linux.sh "$rust" "$report" || ended=1
+              done
+              # The Kotlin package asks for libraries by the names Ubuntu 24.04 gave them, so it goes on nothing older. The Rust one
+              # is tried alone on this older system, and the two against each other on that one.
+              { sudo apt-get install -y -q "$rust" > /dev/null && test -x /opt/neue-master-tool/bin/NeueMasterTool && ! ldd /opt/neue-master-tool/bin/NeueMasterTool | grep 'not found' &&
+                sudo apt-get remove -y -q neue-master-tool > /dev/null && echo "- The Rust package alone on Ubuntu 22.04: installed, every library there, removed" >> "$report"; } || ended=1
+              docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" ubuntu:24.04 \
+                bash -c 'apt-get update -q > /dev/null && exec tools/rewrite/switch-linux.sh "$@"' switch "$kotlin" "$rust" "$RUNNER_TEMP/exchange/rust-wrote.db" "$report" || ended=$? ;;
+            macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$RUNNER_TEMP/exchange/rust-wrote.db" "$report" || ended=$? ;;
             windows) pwsh tools/rewrite/switch-windows.ps1 -Kotlin "$(cygpath -w "$kotlin")" -Rust "$(cygpath -w "$rust")" -Scripts "$(cygpath -w "$RUNNER_TEMP/scripts/windows-scripts")" -Database "$(cygpath -w "$RUNNER_TEMP/exchange/rust-wrote.db")" -Report "$(cygpath -w "$report")" || ended=$? ;;
           esac
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
@@ -198,7 +217,7 @@ jobs:
           # The certificate release.yml holds every published APK to.
           expected=$(sed -n 's/^ *EXPECTED_SHA256: //p' "$GITHUB_WORKSPACE/.github/workflows/release.yml")
           test -n "$expected"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep -q "$expected"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep "$expected" > /dev/null
 
       - uses: actions/upload-artifact@v4
         with:

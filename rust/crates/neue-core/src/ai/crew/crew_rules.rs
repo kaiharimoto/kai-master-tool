@@ -5,6 +5,8 @@
 use super::agent_role::AgentRole;
 use super::crew_fold::CrewSnapshot;
 use super::crew_log;
+use crate::kotlin;
+use crate::stored::generated::AiConnection;
 
 /// `CrewBounds`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,4 +88,14 @@ pub fn steps(role: &AgentRole, asked: Option<i32>) -> i32 {
 #[must_use]
 pub fn circling<S: AsRef<str>>(last_calls: &[S]) -> bool {
     last_calls.last_chunk::<3>().is_some_and(|[a, b, c]| a.as_ref() == b.as_ref() && b.as_ref() == c.as_ref())
+}
+
+/// `Crews.leftBehind(held)`: why no agent of a swarm may be taken up again, for its row: the connection its conversation is `held`
+/// on is none of `connections` any more, so nobody can tell what limit it began under. None where it may be.
+#[must_use]
+pub fn left_behind(held: Option<&str>, connections: &[AiConnection]) -> Option<&'static str> {
+    let held = held.filter(|id| !kotlin::is_blank(id))?;
+    (!connections.iter().any(|c| c.id == held)).then_some(
+        "it cannot go on, because the connection this conversation was on has been removed. Start a new swarm to do the work again.",
+    )
 }

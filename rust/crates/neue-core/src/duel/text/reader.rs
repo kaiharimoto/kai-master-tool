@@ -850,7 +850,7 @@ impl Reader<'_> {
         if !self.sees(uid) {
             return problem("You cannot see that card: a Shortcut reads what the card is");
         }
-        let effect = Some(body[used..].join(" ")).filter(|e| !e.is_empty());
+        let effect = Some(kotlin::trim(&body[used..].join(" ")).to_string()).filter(|e| !e.is_empty());
         let label = self.label(uid, !is_coordinate(&body[0]));
         let named = effect.as_ref().map(|e| format!(" \u{00b7} {e}")).unwrap_or_default();
         let said = format!("Shortcut: {label}{named}");
@@ -1117,7 +1117,7 @@ impl Reader<'_> {
 
     fn counter(&self, rest: &[String], at: usize) -> Read<Parsed> {
         let q = rest[..at].join(" ");
-        if q.is_empty() {
+        if kotlin::is_blank(&q) {
             return problem("Counters on which card? \u{201c}counter m3 +2\u{201d}");
         }
         let delta = number(without(&rest[at], "+"))?;
@@ -1264,7 +1264,8 @@ impl Reader<'_> {
     fn card_command(&self, words: &[String]) -> Read<Parsed> {
         let Shape { mut verb, body, dest, from, from_field, defense } = self.shape(words)?;
         let (s, seat) = (self.s, self.seat);
-        let query = body.join(" ");
+        // A space no keyboard has (an em space, pasted) is no part of a name.
+        let query = kotlin::trim(&body.join(" ")).to_string();
         if query.is_empty() {
             return problem("Which card?");
         }

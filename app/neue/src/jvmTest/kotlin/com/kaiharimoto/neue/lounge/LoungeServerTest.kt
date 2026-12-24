@@ -41,10 +41,11 @@ class LoungeServerTest {
     private val recorded = java.util.concurrent.CopyOnWriteArrayList<DuelResult>()
     private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it })
     private val port = ServerSocket(0).use { it.localPort }
-    @Volatile private var passcode = "labrynth-night"
+    @Volatile private var passcode: String? = "labrynth-night"
+    @Volatile private var unreadable = false
     private val server = LoungeServer(
         host,
-        passcodeHash = { LoungeAuth.hash(passcode, ByteArray(16) { it.toByte() }, iterations = 1_000) },
+        passcodeHash = { if (unreadable) Result.failure(java.io.IOException("locked")) else Result.success(passcode?.let { LoungeAuth.hash(it, ByteArray(16) { i -> i.toByte() }, iterations = 1_000) }) },
         pool = { emptyList() },
         original = { null },
         artCache = dir.resolve("art"),
@@ -106,7 +107,7 @@ class LoungeServerTest {
     }
 
     private fun cookie(): String {
-        val r = enter(passcode)
+        val r = enter(passcode!!)
         assertEquals(204, r.statusCode())
         return r.headers().firstValue("Set-Cookie").get().substringBefore(';')
     }
@@ -121,7 +122,7 @@ class LoungeServerTest {
         // Five wrong tries are free; the sixth makes the address wait.
         // A right one clears the count; then six wrong tries make the address wait, even for the right one.
         repeat(6) { enter("wrong-$it") }
-        assertEquals(429, enter(passcode).statusCode())
+        assertEquals(429, enter(passcode!!).statusCode())
     }
 
     @Test
@@ -138,7 +139,25 @@ class LoungeServerTest {
             assertTrue("413" in socket.getInputStream().bufferedReader().readLine(), "answered at once")
         }
         // None of it counted as a wrong guess, and the door still answers.
-        assertEquals(204, enter(passcode).statusCode())
+        assertEquals(204, enter(passcode!!).statusCode())
+    }
+
+    @Test
+    fun aPasscodeThatCannotBeReadForAMomentPutsNobodyOut() {
+        val ash = Friend(cookie())
+        ash.say(LoungeWire.Hi(nick = "Ash"))
+        ash.next<LoungeWire.Welcome>()
+        unreadable = true
+        repeat(3) { ash.say(LoungeWire.Decks); ash.next<LoungeWire.DeckList>() }
+        assertEquals(403, enter("not-it").statusCode(), "and the door still asks for the one it knew")
+        unreadable = false
+        ash.say(LoungeWire.Decks)
+        ash.next<LoungeWire.DeckList>()
+        // None at all is another matter.
+        passcode = null
+        runCatching { ash.say(LoungeWire.Decks) }
+        assertNotNull(ash.closed.poll(5, TimeUnit.SECONDS))
+        assertEquals(503, enter("labrynth-night").statusCode())
     }
 
     @Test
@@ -165,7 +184,7 @@ class LoungeServerTest {
         assertEquals(List(PasscodeGate.FAILURES) { 403 }, codes.take(PasscodeGate.FAILURES))
         assertTrue(codes.drop(PasscodeGate.FAILURES).all { it == 429 }, "$codes")
         // Even the right passcode from yet another address waits it out, and is told how long.
-        val r = enter(passcode, visitor = "198.51.100.9")
+        val r = enter(passcode!!, visitor = "198.51.100.9")
         assertEquals(429, r.statusCode())
         assertTrue(r.headers().firstValue("Retry-After").get().toLong() in 1..PasscodeGate.WINDOW_MS / 1000, r.headers().toString())
     }

@@ -6,10 +6,12 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
+use crate::ai;
 use crate::builder::{
-    self, ARRANGE, Arrangement, CARD_SCROLL, EXTRA, FILTER, FILTERS_SCROLL, FOIL, GROUPS, GROUPS_SCROLL, SIDE, Scrolled,
+    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled,
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
@@ -17,16 +19,25 @@ use crate::effects::coverage;
 use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
+use crate::parts::{self, Writing, Wrote};
 use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
-use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
+use crate::shell::{App, Bar, Drawn, Field, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, lists, own_art, panel, reader, rules, shot, slides, studio};
+use crate::{drafting, library, lists, own_art, panel, panes, reader, rules, shot, slides, studio, viewer};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
-pub(super) struct Builder;
+#[derive(Default)]
+pub(super) struct Builder {
+    /// The deck's name, while it is being typed.
+    writing: Option<Writing>,
+    /// Whether a group was being drawn up when the page was last looked at.
+    drawing: bool,
+}
 
 /// What the bar's other actions are called.
+/// The deck's name, a field where it stands (`DeckNameField`).
+const NAME: &str = "action:deck-name";
 const GUIDE: &str = "action:guide";
 const UNDO: &str = "action:undo";
 const REDO: &str = "action:redo";
@@ -61,29 +72,36 @@ impl Page for Builder {
     }
 
     fn close(&mut self, app: &mut App) {
+        self.leave(app);
+        app.builder.tuck_away();
+        // Come back to, it is as it was first opened.
+        (self.drawing, app.builder.ai_layer) = (false, (false, false));
         app.desk.put_down(&mut app.builder);
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
+        let written = self.writing.as_ref().map(|w| (w.name.clone(), w.field.text().to_string(), w.field.caret()));
+        app.builder.typing.replace(written);
         app.builder.scrolled.set(Scrolled {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
         });
-        builder::body(kit, &app.builder, &app.faces, (room.width, room.height))
+        let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
+        builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         Bar::Own {
             // The deck's name stands on the deck's own edge (NEUE-UI §7).
             edge: Some(room.left + app.builder.frame().map_or(0, |frame| frame.deck_left + frame.inset)),
-            items: Box::new(move |room| bar(kit, app, room)),
+            items: Box::new(move |room| bar(kit, app, self.writing.as_ref(), room)),
             switches: true,
         }
     }
 
     fn phone_bar(&self, kit: &Kit, app: &App, room: f32) -> Option<Node> {
-        Some(phone_bar(kit, app, room / kit.text_scale.max(1.0)))
+        Some(phone_bar(kit, app, self.writing.as_ref(), room / kit.text_scale.max(1.0)))
     }
 
     fn count(&self, app: &App) -> Option<String> {
@@ -105,8 +123,11 @@ impl Page for Builder {
         More { first: vec![undo, redo], apart: false, then, last: web_steps(app) }
     }
 
-    fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
-        builder::carried(kit, &app.builder, &app.faces).into_iter().collect()
+    fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
+        let carried = builder::carried(kit, &app.builder, &app.faces);
+        // Under a phone's Ai it is the window's to draw, over that.
+        let viewer = (!(app.builder.form.phone() && ai::hands::open(app))).then(|| viewer::draw(kit, app, window));
+        carried.into_iter().chain(viewer.flatten()).collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
@@ -119,10 +140,11 @@ impl Page for Builder {
             return Outcome::done();
         }
         app.builder.filling.let_go();
-        if pool(app, name) {
+        self.leave(app);
+        if viewer::chose(app, drawn, name) || pool(app, name) {
             return Outcome::done();
         }
-        let inspected = app.builder.inspected().cloned();
+        let inspected = app.builder.read().cloned();
         if inspected.is_some_and(|card| inspector::chose(app, drawn, (INSPECT, name), &card)) {
             return Outcome::done();
         }
@@ -132,26 +154,15 @@ impl Page for Builder {
         }
         match name {
             questions::NEW => questions::write(app, None),
-            inspector::HIDE => app.builder.prefs.inspector_visible = false,
             STANDING => app.run(DeskAction::Issues),
             SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
-            builder::SHOW_POOL | builder::SHOW_COLUMN => shows(app, name),
-            GROUPS => app.run(DeskAction::ToggleKeys),
-            FOIL => app.builder.prefs.foil = !app.builder.prefs.foil,
-            EXTRA => app.builder.prefs.extra_visible = !app.builder.prefs.extra_visible,
-            SIDE => app.builder.prefs.side_visible = !app.builder.prefs.side_visible,
-            ARRANGE => {
-                let now = app.builder.prefs.arrangement;
-                let rows = Arrangement::ALL
-                    .into_iter()
-                    .map(|a| Row::new(a.key(), a.words(), move |app: &mut App| arrange(app, a)).chosen(a == now));
-                app.menu = Some(Menu::new("arrange", drawn.below(ARRANGE), rows.collect()));
+            NAME => {
+                app.builder.let_go_of_search();
+                self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }
-            name if name.starts_with(ARRANGE) => {
-                let chosen = Arrangement::ALL.into_iter().find(|a| name[ARRANGE.len()..].ends_with(&a.key()));
-                if let Some(chosen) = chosen {
-                    arrange(app, chosen);
-                }
+            SEARCH => {
+                app.builder.composing = None;
+                app.builder.focus_search();
             }
             panel::MORE => {
                 let at = drawn.placed.press_at(panel::MORE).unwrap_or_default();
@@ -176,12 +187,18 @@ impl Page for Builder {
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
             coverage::WRITE => coverage::not_written(app),
+            name if name == drafting::DRAFT_NAME || name.starts_with(drafting::NAME) => {
+                app.builder.let_go_of_search();
+                self.writing = kept(&app.builder, name).map(|says| Writing::new(name, &says, false));
+            }
+            name if drafting::chose(&mut app.builder, name) || panes::chose(app, drawn, name) => {}
             _ => return Outcome::default(),
         }
         Outcome::done()
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        // The pool's filters have a field of their own, which a press anywhere else lets go of too.
         let state = &mut app.builder;
         if matches!(input, Input::Pressed(..)) {
             state.filling.let_go();
@@ -195,25 +212,107 @@ impl Page for Builder {
                 return Outcome::done();
             }
         }
+        // A press on anything else lets go of the deck's name, and is what it is there.
+        let left = matches!(input, Input::Pressed(..)) && self.leave(app);
+        if let Some(writing) = &mut self.writing {
+            let was = writing.name.clone();
+            match writing.takes(&input) {
+                // A key it has no use for is no shortcut of the cards' either: the window types its letter next.
+                Wrote::Nothing if matches!(input, Input::Key(..) | Input::Again(..) | Input::Typed(_)) => {
+                    return Outcome::default();
+                }
+                Wrote::Nothing => {}
+                Wrote::Moved => return Outcome::done(),
+                Wrote::Done => {
+                    self.leave(app);
+                    if app.builder.draft.is_some() && was == drafting::DRAFT_NAME {
+                        app.builder.save_draft();
+                    }
+                    return Outcome::done();
+                }
+                Wrote::Changed if was == drafting::DRAFT_NAME => {
+                    if let Some(draft) = &mut app.builder.draft {
+                        writing.field.text().clone_into(&mut draft.name);
+                    }
+                    return Outcome::done();
+                }
+                // A group is named once its field is left: one step of undo, and not one a letter.
+                Wrote::Changed if was != NAME => return Outcome::done(),
+                Wrote::Changed => {
+                    // No step to undo, but something to save (`DeckBuilderState.rename`, B157).
+                    writing.field.text().clone_into(&mut app.builder.name);
+                    app.builder.dirty = true;
+                    return Outcome { edited: true, ..Outcome::done() };
+                }
+            }
+        }
+        // A group's colours come out under the pointer.
+        let at = match input {
+            Input::Moved(x, y) => Some((x, y)),
+            Input::Left => None,
+            _ => app.desk.pointer(),
+        };
+        let over =
+            at.filter(|_| !app.builder.form.touch()).and_then(|(x, y)| drawn.placed.hit(drafting::COLOURS, x, y));
+        let over = over.as_deref().and_then(|own| own.strip_prefix(drafting::COLOURS));
+        let coloured = app.builder.swatches.follow(over, time);
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
-        app.desk.dispatch(&mut app.builder, &View { page: drawn.placed, frame: &frame }, input, time)
+        let mut outcome = app.desk.dispatch(&mut app.builder, &View { page: drawn.placed, frame: &frame }, input, time);
+        outcome.redraw |= left || coloured;
+        outcome
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let Some(frame) = app.builder.frame() else { return false };
-        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame })
+        // A group begun on the deck or by a key has its fields even with Ai open.
+        let drawing = app.builder.draft.is_some();
+        let turned = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing && ai::hands::show_groups(app);
+        if let Some(writing) = &mut self.writing {
+            // Another deck was opened meanwhile, or the search took the keys.
+            match kept(&app.builder, &writing.name) {
+                Some(says) if !writing.name.starts_with(drafting::NAME) => writing.kept(says),
+                Some(_) => {}
+                None => self.writing = None,
+            }
+            if app.builder.search_focused {
+                self.leave(app);
+            }
+        }
+        let Some(frame) = app.builder.frame() else { return turned };
+        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame }) || turned
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
-        app.desk.wakes()
+        if app.desk.moving(&app.builder) {
+            return Some(i64::MIN);
+        }
+        app.desk.wakes().into_iter().chain(app.builder.swatches.wakes()).min()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        let state = &mut app.builder;
+        if let Some(writing) = &mut self.writing {
+            change(&mut writing.field);
+        } else if state.filling.field().is_some() {
+            state.filling.edits(change);
+        } else if state.search_focused {
+            change(state.search());
+        } else {
+            return false;
+        }
+        true
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        let name = self.writing.as_ref().map(|writing| writing.field.text());
         let state = &app.builder;
-        state.filling.field().or_else(|| state.search_focused.then_some(state.query.as_str()))
+        name.or(state.filling.field()).or_else(|| state.search_focused.then_some(state.query.as_str()))
     }
 
-    fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, _: (f32, f32)) -> Outcome {
+    fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        if let Some(id) = name.strip_prefix(drafting::ROW).or_else(|| name.strip_prefix(drafting::SQUARE)) {
+            app.menu = drafting::menu(app, id, at);
+            return Outcome::done();
+        }
         let Some(id) = name.strip_prefix(lists::LIST) else { return Outcome::default() };
         app.menu = lists::menu(app, id, drawn.below(name));
         Outcome::done()
@@ -224,16 +323,28 @@ impl Page for Builder {
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
-        flags.focus = app.builder.search_focused || app.builder.filling.field().is_some();
+        // A pane out over the deck goes before anything else of the page.
+        flags.top |= app.builder.layered();
+        flags.focus = app.builder.search_focused || self.writing.is_some() || app.builder.filling.field().is_some();
+        flags.draft = app.builder.draft.is_some();
+        flags.isolation = app.builder.alone.is_some();
+        flags.palettes = app.builder.palettes_open;
         flags.selection = app.builder.selection.is_some();
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
+            Unwind::Top => {
+                app.builder.tuck_away();
+            }
+            Unwind::Draft => app.builder.draft = None,
+            Unwind::Isolation => app.builder.alone = None,
             Unwind::Focus => {
+                self.leave(app);
                 app.builder.filling.let_go();
                 app.builder.let_go_of_search();
             }
+            Unwind::Palettes => app.builder.palettes_open = false,
             Unwind::Selection => app.builder.selection = None,
             _ => {}
         }
@@ -325,6 +436,30 @@ impl Page for Builder {
     }
 }
 
+impl Builder {
+    /// The field being written lets go of the keys; a group's name is kept then. Whether one was.
+    fn leave(&mut self, app: &mut App) -> bool {
+        let Some(writing) = self.writing.take() else { return false };
+        if let Some(id) = writing.name.strip_prefix(drafting::NAME) {
+            app.builder.name_group(id, writing.field.text());
+        }
+        true
+    }
+}
+
+/// What the field called `name` says, where what it is of is still there.
+fn kept(state: &BuilderState, name: &str) -> Option<String> {
+    match name {
+        NAME => Some(state.name.clone()),
+        drafting::DRAFT_NAME => state.draft.as_ref().map(|draft| draft.name.clone()),
+        name => {
+            let id = name.strip_prefix(drafting::NAME)?;
+            let group = state.groups.groups.by_id(id).filter(|_| state.draft.is_none())?;
+            Some(group.name.clone())
+        }
+    }
+}
+
 /// What turning to the builder for its search pop-out is asked about.
 const STUDIO: &str = "Search";
 
@@ -334,9 +469,6 @@ fn pool(app: &mut App, name: &str) -> bool {
     match name {
         builder::FILTERS => prefs.filters_open = !prefs.filters_open,
         builder::ADVANCED => studio::open(app, None),
-        builder::HIDE => prefs.pool_visible = false,
-        builder::TEXT => prefs.search_effects = !prefs.search_effects,
-        builder::TO_SIDE => prefs.pool_to_side = !prefs.pool_to_side,
         lists::ALL => lists::show(app, None),
         lists::LIKE => lists::unlike(app),
         lists::NEW => lists::begin(app),
@@ -348,27 +480,6 @@ fn pool(app: &mut App, name: &str) -> bool {
         }
     }
     true
-}
-
-/// `showPool` and `showColumn`: a pane put away brought back. One the width has no room for comes out over the deck, which
-/// is not here yet.
-fn shows(app: &mut App, name: &str) {
-    let Some(budget) = app.builder.frame().map(|frame| frame.budget) else { return };
-    let prefs = &mut app.builder.prefs;
-    let (layer, shown, words) = if name == builder::SHOW_POOL {
-        (budget.pool_layer, &mut prefs.pool_visible, "The pool over the deck")
-    } else {
-        (budget.column_layer, &mut prefs.inspector_visible, "The side column over the deck")
-    };
-    if std::mem::replace(shown, true) && layer {
-        app.missing(words);
-    }
-}
-
-/// How the groups stand chosen: with them put away it brings them out (`arrange`).
-fn arrange(app: &mut App, how: Arrangement) {
-    app.builder.prefs.arrangement = how;
-    app.builder.groups_on = true;
 }
 
 /// An action called `name`, and what a pointer hears of it.
@@ -486,18 +597,28 @@ fn undo_redo(kit: &Kit, app: &App) -> [Node; 2] {
 }
 
 /// The deck's name where it stands, editable, `hugged` pixels wide where it is given a width.
-fn name(kit: &Kit, app: &App, hugged: Option<i32>) -> Node {
+fn name(kit: &Kit, app: &App, writing: Option<&Writing>, hugged: Option<i32>) -> Node {
     let state = &app.builder;
-    let named = Node::stack((Bias::START, Bias::START), vec![kit.title(&state.name, false).with(Modifier::Silent)]);
+    let (said, caret) = parts::written(writing, NAME, &state.name);
+    let words = match caret {
+        Some(_) => kit.typed_as(said, Role::Title, caret, None),
+        None => kit.title(said, false),
+    };
+    let named = Node::stack((Bias::START, Bias::START), vec![words.with(Modifier::Silent)]);
     let named = match hugged {
         Some(width) => named.with(Modifier::Width(width)),
         None => named.with(Modifier::FillMaxWidth),
     };
-    named.with(Modifier::Editable(state.name.clone()))
+    named.with(Modifier::Editable(said.to_string())).pressing(renames())
+}
+
+/// The press of the deck's name: the caret put in it.
+fn renames() -> Press {
+    Press { label: Some("Deck name".to_string()), ..Press::field(NAME).caption("Rename") }
 }
 
 /// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
-fn bar(kit: &Kit, app: &App, room: f32) -> Node {
+fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let state = &app.builder;
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
@@ -506,7 +627,7 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
         .clamp(px(48), px(560));
-    let mut named = vec![name(kit, app, Some(hugged)).weighted(1.0, false)];
+    let mut named = vec![name(kit, app, writing, Some(hugged)).weighted(1.0, false)];
     if !least {
         named.push(legality::standing(kit, state, keys(DeskAction::Issues).as_deref()));
     }
@@ -539,7 +660,9 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
         let export = "Export: a .ydk or .ydkx file, a YDKe code or a text list to paste, or a QR code to scan";
         let mut tools = vec![
             tool("Import", IMPORT, import, DeskAction::Import),
-            tool("Export", EXPORT, export, DeskAction::Export),
+            kit.action("Export", ActionStyle::default())
+                .is(Is::a(What::Opens))
+                .pressing(Press::new(EXPORT).tip(export, keys(DeskAction::Export).as_deref())),
         ];
         // A tablet has no picture of the deck yet (`NEUE.md` §1b, 1.3.2).
         if !touch {
@@ -585,14 +708,18 @@ fn save(kit: &Kit, app: &App) -> Node {
 
 /// The builder's part of a phone's bar (`PhoneBar`), `room` dp wide: the deck's name over its standing, Guide, and Undo and
 /// Redo where they fit; they are also at the start of More.
-fn phone_bar(kit: &Kit, app: &App, room: f32) -> Node {
+fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let grid = tokens().grid;
     let state = &app.builder;
-    let small =
-        kit.nu_text(&state.name, Role::TextMedium, kit.colors.ink, Some(1), skia_safe::textlayout::TextAlign::Left);
+    let (said, caret) = parts::written(writing, NAME, &state.name);
+    let small = match caret {
+        Some(_) => kit.typed_as(said, Role::TextMedium, caret, None),
+        None => kit.nu_text(said, Role::TextMedium, kit.colors.ink, Some(1), skia_safe::textlayout::TextAlign::Left),
+    };
     let named = Node::stack((Bias::START, Bias::START), vec![small.with(Modifier::Silent)])
         .with(Modifier::FillMaxWidth)
-        .with(Modifier::Editable(state.name.clone()));
+        .with(Modifier::Editable(said.to_string()))
+        .pressing(renames());
     let under = if app.syncing { kit.label("Sync", true) } else { legality::standing(kit, state, None) };
     let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true), guide(kit, app)];
     if room >= PHONE_UNDO {

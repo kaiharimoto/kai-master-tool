@@ -1,0 +1,22 @@
+[
+  {"name": "narrow", "args": ["--page=builder", "--width=1000", "--height=800"]},
+  {"name": "narrow-pool", "args": ["--page=builder", "--width=1000", "--height=800", "--layer=pool"]},
+  {"name": "narrow-groups", "args": ["--page=builder", "--width=1000", "--height=800", "--groups=true"]},
+  {"name": "narrower-column", "args": ["--page=builder", "--width=800", "--height=800", "--layer=column", "--groups=true"]},
+  {"name": "scaled", "args": ["--page=builder", "--width=1920", "--height=1080", "--scale=1.25"]},
+  {"name": "phone", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "phone-deck", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--dock=PEEK"]},
+  {"name": "phone-pool", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--dock=FULL"]},
+  {"name": "phone-groups", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--groups=true"]},
+  {"name": "phone-standard", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--phone-cards=standard"]},
+  {"name": "phone-immersive", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--immersive=true"]},
+  {"name": "phone-360", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=720", "--height=1560", "--density=2"]},
+  {"name": "phone-360-groups", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=720", "--height=1560", "--density=2", "--groups=true"]},
+  {"name": "lying", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "lying-groups", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--groups=true"]},
+  {"name": "lying-immersive", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--immersive=true"]},
+  {"name": "lying-large", "args": ["--page=builder", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--phone-cards=large"]},
+  {"name": "tablet", "args": ["--page=builder", "--touch=true", "--width=2560", "--height=1600", "--density=2"]},
+  {"name": "tablet-groups", "args": ["--page=builder", "--touch=true", "--width=2560", "--height=1600", "--density=2", "--groups=true"]},
+  {"name": "tablet-upright", "args": ["--page=builder", "--touch=true", "--width=1600", "--height=2560", "--density=2"]}
+]

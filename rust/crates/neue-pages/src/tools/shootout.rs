@@ -4,12 +4,12 @@
 use std::sync::mpsc::TryRecvError;
 use std::task::Poll;
 
+use neue_core::ai::chat::MODE_RUBRIC;
 use neue_core::ai::evidence::evidence::{self, Verdict};
 use neue_core::ai::memory::ai_memory::MemoryWrite;
 use neue_core::ai::tool_spec;
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::teach::rubric;
 
 use super::{Answer, Desk, Group, Reply, files, units};
@@ -62,15 +62,19 @@ fn told(app: &mut App, did: &'static str, ask: impl FnOnce(&mut Shootouts) -> Op
 
 fn write(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     let string = |key: &str| tool_spec::string(i, key);
-    let on = desk.app.with(|s: &mut Shootouts, app| {
-        Some((s.rubric_of(app)?, s.deck_name.clone(), s.opponent_name().map(String::from)))
-    });
-    let Some(((id, against), title, opponent)) = on else {
+    let talk = desk.talk.session.as_ref().filter(|s| s.mode == MODE_RUBRIC).map(|s| s.id.as_str());
+    let on = desk.app.with(|s: &mut Shootouts, app| s.rubric_target(app, talk));
+    let Some(on) = on else {
         return Ok(Answer::fail("Shootout has no saved deck chosen, so there is no rubric to write."));
     };
-    let path = shootout_paths::rubric(&id, against.as_deref());
-    let doc = rubric::read(files::beside(desk.app, &path).as_deref(), &title, opponent.as_deref());
+    let (path, title, opponent) = (on.path(), on.deck_name, on.opponent_name);
     let (action, text, old) = (string("action"), string("text"), string("old_text"));
+    // One that is there and does not read is not an empty one, and nothing is made of it (B430).
+    let kept = files::beside(desk.app, &path);
+    if kept.is_none() && desk.app.folder.as_ref().is_some_and(|root| root.size(&path).is_ok()) {
+        return Ok(Answer::fail(super::unread(&path)));
+    }
+    let doc = rubric::read(kept.as_deref(), &title, opponent.as_deref());
     if action == Some("read") {
         let said = doc.render();
         let said = if kotlin::is_blank(&said) { "(empty)".to_string() } else { said };
@@ -96,7 +100,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     match write {
         MemoryWrite::Refused(why) => Ok(Answer::fail(why)),
         MemoryWrite::Done(doc, message) => {
-            desk.app.with(|s: &mut Shootouts, app| s.keep_rubric(app, &path, doc.render()))?;
+            desk.app.with(|s: &mut Shootouts, app| s.keep_rubric(app, &path, &doc.render()))?;
             let did = match action {
                 Some("add") => format!("Wrote to the rubric: {}", units(text.unwrap_or_default(), 100)),
                 Some("replace") => "Sharpened a rule of the rubric".to_string(),

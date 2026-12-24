@@ -10,7 +10,8 @@ use super::exports::{self, Kind};
 use super::item::OPEN;
 use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
 use super::shelf::Books;
-use crate::shell::{After, App, Dialog, Drawn};
+use crate::present::holder;
+use crate::shell::{After, App, Dialog, Drawn, PageId};
 use crate::sync;
 
 /// What needs Ai, which is not here yet.
@@ -29,7 +30,7 @@ pub fn open_guide(app: &mut App, deck: &str) -> Result<(), String> {
 
 const CLOSE: &str = "tools:close";
 /// What each of the reader's own rows is called, here and on the reader.
-const ASKS: [&str; 9] = [EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN];
+const ASKS: [&str; 10] = [EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN, COPIES];
 
 /// The dialog, for the guide open now: what is asked of the reader is done by the reader, once this has gone.
 #[allow(clippy::struct_excessive_bools)] // What the reader is doing, each on its own.
@@ -141,7 +142,14 @@ impl Dialog for Tools {
             return After::Stays;
         }
         if name == PROFILE {
-            app.missing("Present");
+            // The talk open there is written first: the page may be left for good. One that could not be stays where it is, and
+            // why is said (Kotlin's Guide tools close and say nothing).
+            if let Some(why) = holder::kept_now(app) {
+                app.note(why);
+                return After::Closes;
+            }
+            app.shut::<Reader>();
+            app.go(PageId::Present, Some(self.deck.clone()));
         }
         if ASKS.contains(&name) || name == DESIGN || name == TAGLINE {
             app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
@@ -154,3 +162,5 @@ const KEEP: &str = "tools:keep:";
 const PROFILE: &str = "tools:profile";
 /// The reader's Sync now.
 pub(super) const SYNC_NOW: &str = "reader:sync-now";
+/// Its Review copies, which closes Guide tools first.
+pub(super) const COPIES: &str = "reader:copies";

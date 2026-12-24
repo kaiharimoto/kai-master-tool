@@ -10,6 +10,8 @@ class FileDuelStore(val dir: File) : DuelStore {
 
     override suspend fun read(path: String): String? = withContext(Dispatchers.IO) { readNow(path) }
 
+    override suspend fun exists(path: String): Boolean = withContext(Dispatchers.IO) { file(path).exists() }
+
     override fun readNow(path: String): String? = runCatching { file(path).takeIf { it.exists() }?.readText() }.getOrNull()
 
     override suspend fun write(path: String, text: String) = withContext(Dispatchers.IO) {

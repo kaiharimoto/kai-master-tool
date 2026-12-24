@@ -42,8 +42,10 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
     ) {
         Words(
             when {
+                state.deck.isNotBlank() && site.orphan -> "“${state.title}” is up at ${SitePublish.shownAt(state)}, though its deck is deleted."
                 state.deck.isNotBlank() -> "“${state.title}” is up at ${SitePublish.shownAt(state)}."
                 state.repo.isNotBlank() -> "Nothing of yours is up at ${SitePublish.shownAt(state)}."
+                site.unread -> site.problem.orEmpty()
                 else -> "Not set up."
             },
         )
@@ -94,6 +96,7 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
             busy != null -> busy
             site.problem != null && state.repo.isNotBlank() -> site.problem!!
             state.deck.isBlank() -> "Open a deck's guide in the reader and press Publish to put it up."
+            site.orphan -> "Its deck is deleted, so it can no longer be updated. Take down puts the placeholder back."
             site.behind -> "The guide has changed since it went up. Update puts it up as it is now."
             else -> site.said ?: "Up as it is in the reader."
         },
@@ -102,9 +105,9 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
         Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.deck.isNotBlank()) {
                 // Update in Medium while the guide has changed since it went up: the one to press.
-                Action("Update", { site.publish(state.deck) }, primary = site.behind,
+                if (!site.orphan) Action("Update", { site.publish(state.deck) }, primary = site.behind,
                     enabled = site.ready && busy == null, reason = site.problem ?: busy)
-                Action("Take down", site::takeDown, enabled = site.ready && busy == null, reason = site.problem ?: busy)
+                Action("Take down", site::takeDown, primary = site.orphan, enabled = site.ready && busy == null, reason = site.problem ?: busy)
             }
             if (state.address.isNotBlank()) Action("Open", { Platform.browse(state.address) }, goes = true)
         }

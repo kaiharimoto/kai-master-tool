@@ -145,7 +145,7 @@ fn room(sheet: &Sheet<'_>, web: &DeckWeb, other: i32) -> Option<Node> {
         return None;
     }
     let shares = Node::flow(kit.px(tokens().grid.gutter as f32), Along::Start, 0, parts);
-    Some(Node::column(0, Bias::START, vec![kit.label("The room", false), shares]))
+    Some(Node::column(0, Bias::START, vec![kit.section("The room"), shares]))
 }
 
 /// The match win against the whole of the field, the cut, and what to practise next.
@@ -172,7 +172,7 @@ fn interrupts(sheet: &Sheet<'_>) -> Node {
     let words = |words: &str, quiet: bool| kit.words(words, false, quiet);
     let field = app.held::<Field>();
     let read = field.and_then(Field::read);
-    let mut lines = vec![kit.label("What the field interrupts with", false)];
+    let mut lines = vec![kit.section("What the field interrupts with")];
     if let (Some(read), Some(field)) = (read, field) {
         let o = &read.profile.field;
         lines.push(words(

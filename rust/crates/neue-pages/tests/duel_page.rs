@@ -5,7 +5,7 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
@@ -85,6 +85,34 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
     }
 }
 
+/// Another duel dealt over one for two stands where it was dealt at once, with nobody's hand on the mouse to have it drawn.
+#[test]
+fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+    let mut hands = Vec::new();
+    for deal in 0..4 {
+        t.click("duel:bar:new");
+        for seat in ["duel:setup:mine", "duel:setup:theirs"] {
+            t.click(seat);
+            t.choose("Made-up One");
+        }
+        // Pressed with a finger: no pointer is left over the table for it to be drawn again under.
+        t.window.tap("duel:setup:deal");
+        let hand = t.duel().game.as_ref().expect("a duel").state.seats[0].hand.clone();
+        assert!(!hands.contains(&hand), "another hand each time");
+        hands.push(hand.clone());
+        let places = |t: &Table| -> Vec<[f32; 4]> {
+            let of = |uid: &i32| t.window.hands.page.whole(&format!("duel:card:{uid}")).expect("the card");
+            hand.iter().map(of).collect()
+        };
+        let drawn = places(&t);
+        t.pass(1_000);
+        t.window.hands.lay_out();
+        assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
+    }
+}
+
 #[test]
 fn cancel_and_esc_leave_the_table_as_it_was() {
     let mut t = Table::desk();
@@ -131,6 +159,60 @@ fn the_duel_in_play_is_kept_as_it_goes_and_read_back() {
     assert_eq!(t.zone(0, ZoneKind::Monster, 3), Some(uid));
     t.key("ctrl shift z");
     assert_eq!(t.state().seats[0].lp, 7300, "what was taken back can still be put back");
+}
+
+/// `HeldDuelFilesTest.aRulingIsNeverWrittenOverRulingsThatCannotBeRead`.
+#[test]
+fn a_ruling_is_never_written_over_rulings_that_cannot_be_read() {
+    let mut t = Table::desk();
+    t.line("/ruling the dice pick who starts");
+    let kept = std::fs::read(file(&t, "rulings.json")).expect("kept");
+    std::fs::write(file(&t, "rulings.json"), [0xff, 0xfe]).expect("spoilt");
+    t.opened_again();
+    let entries = t.entries();
+    t.key("ctrl enter");
+    t.window.typed("/ruling best of three");
+    t.window.key("enter");
+    assert!(t.window.mentions("nothing was written and they are as they were"), "{:?}", t.window.said());
+    assert_eq!(std::fs::read(file(&t, "rulings.json")).expect("there"), [0xff, 0xfe]);
+    assert!(t.duel().rulings.rulings.is_empty() && t.entries() == entries, "nor is it said as agreed");
+    std::fs::write(file(&t, "rulings.json"), kept).expect("back");
+    // The line is still in its box: Enter again.
+    t.window.key("enter");
+    t.still();
+    let texts: Vec<_> = t.duel().rulings.rulings.iter().map(|r| r.text.clone()).collect();
+    assert_eq!(texts, ["the dice pick who starts", "best of three"]);
+    let kept = std::fs::read_to_string(file(&t, "rulings.json")).expect("kept");
+    assert!(kept.contains("the dice") && kept.contains("best of three"), "{kept}");
+}
+
+/// `HeldDuelFilesTest.aRulingThatCannotBeWrittenIsNotShownAsKept`.
+#[test]
+fn a_ruling_that_cannot_be_written_is_not_shown_as_kept() {
+    let mut t = Table::desk();
+    t.line("/ruling the dice pick who starts");
+    // What it is written through first cannot be made: a folder stands at each name it could have.
+    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}", std::process::id()));
+    let in_the_way: Vec<_> = (0..4_000).map(beside).collect();
+    for at in &in_the_way {
+        std::fs::create_dir(at).expect("made");
+    }
+    let entries = t.entries();
+    t.key("ctrl enter");
+    t.window.typed("/ruling best of three");
+    t.window.key("enter");
+    assert!(t.window.mentions("could not be written just now"), "{:?}", t.window.said());
+    let texts = |t: &Table| t.duel().rulings.rulings.iter().map(|r| r.text.clone()).collect::<Vec<_>>();
+    assert!(texts(&t) == ["the dice pick who starts"] && t.entries() == entries, "nor is it said as agreed");
+    let id = t.duel().rulings.rulings[0].id.clone();
+    assert!(!t.duels(|d, _| d.forget_ruling(&id)), "one that cannot be forgotten stays");
+    assert_eq!(texts(&t), ["the dice pick who starts"]);
+    for at in &in_the_way {
+        std::fs::remove_dir(at).expect("gone");
+    }
+    t.window.key("enter");
+    t.still();
+    assert_eq!(texts(&t), ["the dice pick who starts", "best of three"]);
 }
 
 #[test]
@@ -213,6 +295,26 @@ fn conceding_is_asked_first_and_ends_the_duel() {
     assert!(t.window.says("New duel starts another; Undo takes it back."));
     t.click("duel:bar:undo");
     assert!(t.state().conceded.is_none() && !t.window.mentions("Sam wins"));
+}
+
+/// Who won, and what comes after, stand over the table's top edge and leave the table in sight, however narrow it is.
+#[test]
+fn a_duel_that_has_ended_leaves_its_table_in_sight_on_a_phone() {
+    for wide in [720, 822, 960] {
+        let mut t = Table::new(Form::Phone { tall: true }, (wide, 1600), 2.0);
+        t.duels(|d, app| d.do_one(app, DuelAction::Concede(Concede { seat: 0 })));
+        t.window.settled();
+        let page = t.window.hands.page.said();
+        let tall = |words: &str| {
+            let all = page.all();
+            let said =
+                all.iter().find(|said| said.name.contains(words)).unwrap_or_else(|| panic!("{:?}", t.window.said()));
+            said.at[3] - said.at[1]
+        };
+        // Two lines of twenty at the most.
+        let both = [tall("wins the duel"), tall("New duel starts another")];
+        assert!(both.iter().all(|tall| *tall <= 80.0), "{wide}: {both:?}");
+    }
 }
 
 // ---- the log
@@ -518,6 +620,8 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
 #[test]
 fn a_phones_log_and_card_are_drawers_that_shut() {
     let mut t = Table::phone();
+    // Words in the log are Ai's where it sits here.
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     t.tap("duel:bar:log");
     assert_eq!(t.duel().drawer, Some(Drawer::Log));
     assert!(t.window.says("Turn 1"));

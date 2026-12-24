@@ -98,4 +98,7 @@ object WorldPaths {
 
     const val LANG_JS = "js"
     const val LANG_PY = "py"
+
+    /** The language [raw] runs in, read of the file a run opens for it ([safe]): what a call is judged by is what runs. */
+    fun runsIn(raw: String): String? = lang(safe(raw) ?: raw.trim())
 }

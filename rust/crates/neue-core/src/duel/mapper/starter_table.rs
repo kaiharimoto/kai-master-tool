@@ -1,11 +1,12 @@
 //! `core/duel/mapper/StarterTable.kt`: every engine card alone, and every pair of them, mapped beside the deck's own
 //! cards that do nothing, the library's beginning and the answer to which cards start the deck.
 //!
-//! `runOn` spreads the same maps over workers; one thread maps them here in order, the same rows and library by the
-//! same rule ([`super::map_work`]). Its file is [`super::mapper_files::StarterRun`].
+//! `runOn` spreads the same maps over workers, as the settings' crew does here ([`super::map_work`]): the same rows and
+//! library however many there are. Its file is [`super::mapper_files::StarterRun`].
 //!
 //! Parity lane: `mapper-library`.
 
+use crate::duel::mapper::map_work::Crew;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -174,6 +175,8 @@ pub struct Settings {
     pub at: i64,
     /// `cancelled`.
     pub cancelled: Rc<dyn Fn() -> bool>,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 impl Default for Settings {
@@ -189,6 +192,7 @@ impl Default for Settings {
             prior: map_search::none(),
             at: 0,
             cancelled: Rc::new(|| false),
+            crew: Crew::default(),
         }
     }
 }
@@ -246,7 +250,7 @@ pub fn run_telling(
         }
     }
     let per = usize::try_from(orders).expect("a few orders");
-    let dones = map_work::here(&plan, &deals, &set.cancelled, &mut |n| {
+    let dones = map_work::all(&plan, &set.crew, &deals, &set.cancelled, &mut |n| {
         if n % per == 0 {
             progress(n / per, list.len());
         }

@@ -7,7 +7,7 @@ use neue_core::shootout::bench::shootout_reasons as reasons;
 use neue_core::shootout::bench::shootout_run::SESSION_MS;
 use neue_core::shootout::bench::shootout_words as words;
 use neue_core::shootout::bench::trial_draws::Shown as Hand;
-use neue_core::shootout::model::trial::Answer;
+use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::RATE;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::ActionStyle;
@@ -17,7 +17,7 @@ use neue_kit::press::Press;
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
 use super::{PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::shell::{App, Room, SWIPE};
-use crate::shootout::{Shootouts, View, WhyAsk, chose_left};
+use crate::shootout::{Shootouts, View, WhyAsk, answer_of, chose_left};
 
 /// The surprise question's few words.
 pub(super) const WHY: &str = "shootout:in:why";
@@ -58,8 +58,14 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 impl Sheet<'_> {
     pub fn trial(&self, room: Room) -> Node {
         let s = self.s;
-        let Some(dealt) = &s.dealt else { return self.working("Choosing a hand") };
-        let mut above = self.situation(words::situation(dealt.proposal.stratum()), &self.progress());
+        // The question about the hand just answered stands though the last one left the screen while Ai judged alone.
+        let of_asked =
+            s.asking.as_ref().and_then(|a| Stratum::ENTRIES.into_iter().find(|of| of.name() == a.trial.stratum));
+        let Some(stratum) = s.dealt.as_ref().map(|dealt| dealt.proposal.stratum()).or(of_asked) else {
+            let judging = format!("{} is judging a hand of a kind it has earned", self.name);
+            return self.working(if s.teach.routing { &judging } else { "Choosing a hand" });
+        };
+        let mut above = self.situation(words::situation(stratum), &self.progress());
         above.extend(self.teach_banner());
         if s.lasted >= SESSION_MS {
             above.push(self.long_enough(false));
@@ -73,14 +79,17 @@ impl Sheet<'_> {
         if let Some(asking) = &s.asking {
             return self.asked(above, asking, alone, room);
         }
+        let Some(dealt) = &s.dealt else { return self.working("Choosing a hand") };
         let mut below = Vec::new();
         below.extend(self.note_card());
         if s.teach.note.is_none() {
             below.push(self.reading_strip());
         }
+        below.extend(self.verdict(alone));
         if dealt.rates() {
             below.push(self.words(words::question(alone)));
-            below.push(self.answers(s.thinking, alone, ANSWER));
+            let shown = s.teach.verdict.as_ref().filter(|_| self.ai).and_then(answer_of);
+            below.push(self.answers(s.thinking, alone, ANSWER, shown));
             below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
         } else {
             let this =
@@ -194,24 +203,37 @@ impl Sheet<'_> {
 
     /// A first visit's answers: the scale, still.
     pub fn still_answers(&self, alone: bool) -> Node {
-        self.answers(true, alone, STILL)
+        self.answers(true, alone, STILL, None)
     }
 
     /// The scale of a hand being judged.
     pub fn answer_scale(&self, thinking: bool, alone: bool) -> Node {
-        self.answers(thinking, alone, ANSWER)
+        self.answers(thinking, alone, ANSWER, None)
     }
 
-    /// `AnswerScale`: the five answers, best to worst, each a word and its band in tens, under its key at a desk.
-    fn answers(&self, off: bool, alone: bool, prefix: &str) -> Node {
+    /// `AnswerScale`: the five answers, best to worst, each a word and its band in tens, under its key at a desk; Ai's own, once
+    /// it is shown, under its name.
+    fn answers(&self, off: bool, alone: bool, prefix: &str, ai: Option<Answer>) -> Node {
         let one = |(i, answer): (usize, &Answer)| {
             let label = words::label(*answer, alone);
             let mut head = Vec::new();
             if !self.phone {
                 head.push(self.kit.label(&words::key_of(*answer).to_string(), false));
             }
-            head.push(self.kit.label(words::band(*answer), true));
-            let parts = vec![self.row(8.0, head), self.lines(label, false, if self.phone { 2 } else { 1 })];
+            let chosen = ai == Some(*answer);
+            // A phone's place has room for the band or Ai's name, not both side by side.
+            if !chosen || !self.phone {
+                head.push(self.kit.label(words::band(*answer), true));
+            }
+            if chosen && !self.phone {
+                head.push(Node::space().weighted(1.0, true));
+            }
+            if chosen {
+                head.push(self.kit.label(self.name, false));
+            }
+            let most = if self.phone { 2 } else { 1 };
+            let said = if chosen { self.medium(label, Some(most)) } else { self.lines(label, false, most) };
+            let parts = vec![self.row(8.0, head).with(Modifier::FillMaxWidth), said];
             let (across, down) = (self.px(if self.phone { 6.0 } else { 12.0 }), self.px(8.0));
             Node::column_along(0, Along::Between, Bias::START, parts)
                 .outside(vec![
@@ -228,7 +250,7 @@ impl Sheet<'_> {
 
     /// `WhyRow`: the reasons the hand went as it did, and the card that decided it. They explain a rating and never move one.
     fn why(&self, tags: &[String], decisive: Option<i32>, alone: bool) -> Node {
-        let label = self.kit.label("Why, if you like", false);
+        let label = self.kit.section("Why, if you like");
         let mut row = vec![label.outside(vec![Modifier::Padding(0, 0, self.px(4.0), 0)])];
         row.extend(reasons::tags_for(alone).iter().map(|tag| {
             let on = tags.iter().any(|t| t == tag);

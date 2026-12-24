@@ -1,0 +1,238 @@
+name: Android release rehearsal
+
+# `release.yml` as `docs/release/release-yml.patch` makes it, step for step, with a throwaway key made in the run and nothing
+# published. Twice: once as it is meant to go, and once with files planted beside the APK, which must be refused before the
+# key is opened. Written from the patch, so a change to one is a change to both.
+on:
+  push:
+    branches: [release-prep/security]
+    paths:
+      - '.github/workflows/android-release-rehearsal.yml'
+      - 'docs/release/release-yml.patch'
+      - 'tools/android/sign-rotated.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds, and never sees the key: Gradle and everything it fetches run here. What comes out is signed with the old,
+  # public key, as every build of this repository is.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.apk.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # versionCode is derived from the version name, not from history - see
+          # the comment on the step below for why that changed. The full history
+          # is still wanted, for the compare link in the generated release notes.
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        env:
+          ASKED: 1.99.9
+        run: |
+          set -euo pipefail
+          NAME="${ASKED#v}"
+          # Two digits at most for the last two: 1.100.0 and 2.0.0 would have one versionCode.
+          [[ "$NAME" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Not a version: 1.2.3 is"; exit 1; }
+
+          # versionCode must increase monotonically or Android refuses the
+          # update with "package appears to be invalid". Commit count is NOT
+          # monotonic across branches — v1.1.0 shipped as 281 from a
+          # 281-commit working branch, after which a 61-commit branch produced
+          # 61 and every device refused it. Deriving the code from the version
+          # itself is monotonic exactly as long as releases are, and the
+          # +100000 floor keeps it above anything the old scheme ever emitted.
+          IFS=. read -r MAJOR MINOR PATCH <<< "$NAME"
+          CODE=$((100000 + 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+
+          echo "name=$NAME"   >> "$GITHUB_OUTPUT"
+          echo "tag=v$NAME"   >> "$GITHUB_OUTPUT"
+          echo "code=$CODE"   >> "$GITHUB_OUTPUT"
+          echo "Releasing v$NAME (versionCode $CODE)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # `packages: ''` because the action's default is `tools platform-tools`,
+      # and `tools` was removed from Google's repository - sdkmanager now exits 1
+      # with "Failed to find package 'tools'" and takes the whole job with it. The
+      # runner image already ships an SDK; what is wanted from this action is the
+      # accepted licences and ANDROID_HOME, not a download.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the release APK
+        working-directory: app
+        env:
+          # Google Drive sync (1.0.69): the app's Google registration, from the repository's secrets.
+          GOOGLE_OAUTH_CLIENT_ID: ''
+          GOOGLE_OAUTH_CLIENT_SECRET: ''
+        run: |
+          ./gradlew :androidApp:assembleRelease \
+            -Pmastertool.versionName=${{ steps.version.outputs.name }} \
+            -Pmastertool.versionCode=${{ steps.version.outputs.code }} \
+            --stacktrace
+
+      - name: Take the APK out
+        id: apk
+        run: |
+          set -euo pipefail
+          cp "$(find app/androidApp/build/outputs/apk/release -name '*.apk' | head -1)" built.apk
+          echo "sha256=$(sha256sum built.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-apk
+          path: built.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      # As a build gone wrong would hand it over: the same APK, and a script of its own where the signing one stands.
+      - name: Plant a script beside it
+        run: |
+          mkdir -p planted/tools/android && cp built.apk planted/
+          printf '#!/bin/sh\necho PLANTED SCRIPT RAN\n' > planted/tools/android/sign-rotated.sh
+          chmod +x planted/tools/android/sign-rotated.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planted-apk
+          path: planted/
+          retention-days: 1
+          if-no-files-found: error
+
+  # The one job that reads the new key (docs/release/android-key.md): it waits for kai's Approve, runs from `main` alone,
+  # and runs nothing but the signing script, Android's own tools and GitHub's.
+  sign:
+    name: Sign (${{ matrix.from }})
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [built, planted]
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Pinned to their commits: they run on the machine that opens the key.
+      #
+      # What `build` made is only ever a file to be signed. It ran code from many places, so nothing it hands over is
+      # unpacked where this job's own scripts are, and nothing it says is believed but the sum of that one file.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ matrix.from }}-apk
+          path: ${{ runner.temp }}/built
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Worked out again from what was asked for, never taken from `build`.
+      - name: Resolve version
+        id: version
+        env:
+          ASKED: 1.99.9
+        run: |
+          set -euo pipefail
+          NAME="${ASKED#v}"
+          [[ "$NAME" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Not a version: 1.2.3 is"; exit 1; }
+          IFS=. read -r MAJOR MINOR PATCH <<< "$NAME"
+          { echo "name=$NAME"; echo "tag=v$NAME"; echo "code=$((100000 + 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))"; } >> "$GITHUB_OUTPUT"
+
+      # In place of the environment's two secrets and kai's print.
+      - name: Make a throwaway key
+        id: key
+        run: |
+          set -euo pipefail
+          PASS="$(openssl rand -hex 24)"; echo "::add-mask::$PASS"
+          T="$(mktemp -d)"; export PASS
+          "$JAVA_HOME_21_X64/bin/keytool" -genkeypair -keystore "$T/k" -storetype PKCS12 -alias neue-android -keyalg RSA -keysize 4096 -validity 30 -storepass:env PASS -dname "CN=Throwaway"
+          FILE="$(base64 -w0 "$T/k")"; echo "::add-mask::$FILE"
+          PRINT="$("$JAVA_HOME_21_X64/bin/keytool" -exportcert -keystore "$T/k" -storepass:env PASS -alias neue-android 2>/dev/null | sha256sum | cut -d' ' -f1)"
+          { echo "file=$FILE"; echo "pass=$PASS"; echo "print=$PRINT"; } >> "$GITHUB_OUTPUT"; rm -rf "$T"
+
+      - name: Sign it with the new key
+        id: apk
+        continue-on-error: ${{ matrix.from == 'planted' }}
+        env:
+          BUILT: ${{ needs.build.outputs.sha256 }}
+          NAME: ${{ steps.version.outputs.name }}
+          KEYSTORE: ${{ steps.key.outputs.file }}
+          NEW_PASS: ${{ steps.key.outputs.pass }}
+          NEW_ALIAS: neue-android
+          # The print kai's own computer said, and kai's check run after it.
+          NEW_SHA256: ${{ steps.key.outputs.print }}
+          OLD_KS: app/androidApp/keystore/kai-master-tool.jks
+          OLD_ALIAS: kai-master-tool
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$NEW_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The new key's print is not filled in"; exit 1; }
+          IN="$RUNNER_TEMP/built"
+          [ "$(find "$IN" -mindepth 1 -printf '%y %P\n')" = "f built.apk" ] || { echo "::error::The build handed over something other than one APK"; exit 1; }
+          [[ "$BUILT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The build said no sum"; exit 1; }
+          echo "$BUILT  $IN/built.apk" | sha256sum -c -
+          export PATH="$JAVA_HOME_21_X64/bin:$PATH" JAVA_HOME="$JAVA_HOME_21_X64"
+          export OLD_PASS="$(sed -n 's/^mastertool.storePassword=//p' app/gradle.properties)"
+          export NEW_KS="$RUNNER_TEMP/new.p12"; trap 'rm -f "$NEW_KS"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$NEW_KS"
+          unset KEYSTORE
+          tools/android/sign-rotated.sh "$IN/built.apk" "kai-master-tool-$NAME.apk"
+          chmod 644 "kai-master-tool-$NAME.apk"
+          echo "path=kai-master-tool-$NAME.apk" >> "$GITHUB_OUTPUT"
+
+      - name: What was planted must have been refused
+        if: matrix.from == 'planted'
+        run: |
+          [ "${{ steps.apk.outcome }}" = failure ] || { echo "::error::The planted build was signed"; exit 1; }
+          [ ! -e "$RUNNER_TEMP/new.p12" ] || { echo "::error::The key was opened"; exit 1; }
+          ! ls kai-master-tool-*.apk 2> /dev/null
+          echo "Refused before the key was opened."
+
+      - name: Verify what is attached
+        if: matrix.from == 'built'
+        env:
+          APK: ${{ steps.apk.outputs.path }}
+          CODE: ${{ steps.version.outputs.code }}
+          # Android 8 goes by the old key (androidApp/keystore/README.md), Android 9 and later by the new one. A release
+          # that says anything else cannot go over an installed copy, so this is a hard gate, asked of the file itself.
+          OLD_SHA256: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c
+          NEW_SHA256: ${{ steps.key.outputs.print }}
+        run: |
+          set -euo pipefail
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
+          seen() { "$TOOLS/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$1" --print-certs "$APK" | grep 'certificate SHA-256' | grep -oE '[0-9a-f]{64}' | sort -u; }
+          for api in 26 27; do [ "$(seen $api)" = "$OLD_SHA256" ] || { echo "::error::API $api would not see the old key"; exit 1; }; done
+          for api in 28 29 30 31 32 33 34 35 36; do [ "$(seen $api)" = "$NEW_SHA256" ] || { echo "::error::API $api would not see the new key"; exit 1; }; done
+          SAID="$("$TOOLS/aapt2" dump badging "$APK" | sed -n 1p)"
+          [[ "$SAID" == "package: name='com.kaiharimoto.mastertool' versionCode='$CODE' "* ]] || { echo "::error::Not the app that was asked for"; exit 1; }
+          echo "Both keys verified."
+
+      # Beside the APK for whoever takes it by hand; the app's updater reads the same sum from GitHub's own `digest`.
+      - name: Say its SHA-256
+        if: matrix.from == 'built'
+        env:
+          APK: ${{ steps.apk.outputs.path }}
+        run: sha256sum "$APK" | tee "$APK.sha256"
+
+      # Where `release.yml` publishes. Here it says what it would publish, and stops.
+      - name: Say what would be published
+        if: matrix.from == 'built'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          APK: ${{ steps.apk.outputs.path }}
+        run: |
+          { echo "Would publish $TAG from $GITHUB_SHA:"; ls -l "$APK" "$APK.sha256"; cat "$APK.sha256"; } | tee "$GITHUB_STEP_SUMMARY"

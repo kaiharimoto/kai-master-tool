@@ -150,17 +150,16 @@ pub(crate) fn of_the_deck(app: &App, card: &Card, section: DeckSection, at: usiz
     if current.is_some() {
         rows.push(put("group-none".into(), "No group", None));
     }
-    // Drawing up a group is not here yet: the page says so.
-    let later = |key: &str, label: String| {
-        let said = format!("\u{201c}{label}\u{201d}");
-        Row::new(key, label, move |app: &mut App| app.missing(&said))
-    };
-    rows.push(later("group-new", "New group from this card".into()));
+    let seed = card.id;
+    let from = move |app: &mut App| app.builder.start_draft(Some(seed));
+    rows.push(Row::new("group-new", "New group from this card", from));
     if let Some(group) = current.and_then(|id| groups.by_id(id)) {
-        rows.push(later("group-edit", format!("Edit \u{201c}{}\u{201d}", group.name)));
+        let id = group.id.clone();
+        let edit = move |app: &mut App| app.builder.edit_group(&id);
+        rows.push(Row::new("group-edit", format!("Edit \u{201c}{}\u{201d}", group.name), edit));
     }
     rows.push(
-        Row::new("groups", "Manage groups", |app: &mut App| app.builder.groups_on = true)
+        Row::new("groups", "Manage groups", |app: &mut App| app.builder.set_groups(true))
             .hint(keys(DeskAction::Groups).unwrap_or_default()),
     );
     rows.extend(art(app, card));

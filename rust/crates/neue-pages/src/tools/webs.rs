@@ -308,7 +308,7 @@ fn fold_into_web(app: &App, deck: &str, name: &str, of: &neue_core::stored::gene
         return Ok(());
     }
     let path = ai_memory::path(MemoryKind::Web, Some(&of.id));
-    let held = files::read(app, &path)
+    let held = files::known(app, &path)?
         .map_or_else(|| MemoryDoc::blank(&ai_memory::title(MemoryKind::Web, &of.name)), |text| ai_memory::parse(&text));
     files::write(app, &path, &ai_memory::fold(&held, &notes, name).render())
 }

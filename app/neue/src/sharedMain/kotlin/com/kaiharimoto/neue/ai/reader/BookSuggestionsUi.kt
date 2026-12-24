@@ -237,7 +237,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
     val state = remember(deckId) {
         val path = BookSuggestions.path(deckId)
         SuggestionsState(
-            load = { runCatching { BookSuggestions.read(ai.files.known(path)) }.getOrNull() },
+            load = { runCatching { BookSuggestions.read(ai.files.readToChange(path)) }.getOrNull() },
             save = { s ->
                 ai.files.write(path, BookSuggestions.write(s))
                 ai.bookChanged()

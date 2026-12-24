@@ -86,7 +86,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     let p = &sheet.prep.doc().profile;
     let field = |words: &str, hint: Option<&str>, name: &str| {
-        Node::column(0, Bias::START, vec![sheet.head(words, hint), sheet.field(name, "")])
+        Node::column(0, Bias::START, vec![sheet.head(words, hint), sheet.field(name, words, "")])
     };
     let who = vec![
         field("Your name", Some("as on your ID"), NAME).weighted(1.0, true),

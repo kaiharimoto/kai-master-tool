@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use neue_core::ai::library::library_catalog::{self, LibraryCatalog};
+use neue_core::ai::library::library_knowledge::LibraryKnowledge;
 use neue_core::cards::banlists::BanlistHistory;
 use neue_core::deck::deck_groups_codec;
 use neue_core::duel::ai::combos::{self, Combo, ComboBook};
@@ -22,11 +24,13 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::search::search_query::SearchScope;
 use neue_core::stored::generated::TestGame;
 use neue_core::world::goldfish_instrument::GoldfishHost;
-use neue_core::world::world_api::WorldHost;
+use neue_core::world::world_api::{KnownDoc, KnownHit, WorldHost, WorldKnowledge};
 use neue_core::world::world_codec::safe;
+use neue_core::world::world_limits::WorldPage;
 use neue_profile::DataRoot;
 use neue_script::Host;
 
+use super::known::Shelves;
 use crate::banlists::{self, Banlists};
 use crate::builder::Form;
 use crate::pages::duel::duels::Duels;
@@ -62,6 +66,15 @@ pub(super) struct WorldSnapshot {
     files: Option<String>,
     mounts: Vec<Mounted>,
     phone: bool,
+    /// What the Library lists, once it has been read.
+    known: Option<Arc<LibraryCatalog>>,
+}
+
+/// Where a world's own files are, the folders its scripts reach by name, and what the Library lists.
+pub(super) struct Reaches {
+    pub files: Option<String>,
+    pub mounts: Vec<Mounted>,
+    pub known: Option<Arc<LibraryCatalog>>,
 }
 
 /// The pool shared with the scripts, copied once for as long as it stays the pool.
@@ -86,9 +99,10 @@ impl SharedPool {
     }
 }
 
-/// The app read now for a script of the world whose files are in `files`.
-pub(super) fn take(app: &mut App, pool: &mut SharedPool, files: Option<String>, mounts: Vec<Mounted>) -> Host {
-    for region in [Format::Tcg, Format::Ocg] {
+/// The app read now for a script of a world's.
+pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept: bool) -> Host {
+    // Where the outside is not allowed, a script reads the lists there are.
+    for region in [Format::Tcg, Format::Ocg].into_iter().filter(|_| !kept) {
         if region == app.builder.format || app.held::<Banlists>().is_some_and(|b| b.of(region).is_some()) {
             banlists::ask(app, region);
         }
@@ -136,8 +150,9 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, files: Option<String>, 
         day: b.today.clone(),
         fork: fork(app),
         root: app.folder.clone(),
-        files,
-        mounts,
+        files: reaches.files,
+        mounts: reaches.mounts,
+        known: reaches.known,
         phone: matches!(b.form, Form::Phone { .. }),
     })
 }
@@ -267,6 +282,33 @@ impl WorldHost for WorldSnapshot {
     }
     fn goldfish(&self) -> Option<&dyn GoldfishHost> {
         Some(self)
+    }
+    fn knowledge(&self) -> Option<&dyn WorldKnowledge> {
+        Some(self)
+    }
+}
+
+impl WorldSnapshot {
+    /// Asks what the Library lists, and nothing it does not (`WorldLibrary.knowledge`).
+    fn knows<T>(&self, ask: impl FnOnce(&LibraryKnowledge<'_>) -> T) -> Option<T> {
+        let shelves = Shelves(self.root.clone()?);
+        let listed = || match &self.known {
+            Some(known) => LibraryCatalog::clone(known),
+            None => library_catalog::build(&shelves, &[], &[]),
+        };
+        Some(ask(&LibraryKnowledge::new(&shelves, &listed)))
+    }
+}
+
+impl WorldKnowledge for WorldSnapshot {
+    fn list(&self, scope: Option<&str>) -> Vec<KnownDoc> {
+        self.knows(|known| known.list(scope)).unwrap_or_default()
+    }
+    fn read(&self, path: &str, from: i32) -> Option<(KnownDoc, WorldPage)> {
+        self.knows(|known| known.read(path, from))?
+    }
+    fn search(&self, q: &str, scope: Option<&str>, limit: i32) -> Vec<KnownHit> {
+        self.knows(|known| known.search(q, scope, limit)).unwrap_or_default()
     }
 }
 

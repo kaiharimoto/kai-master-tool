@@ -1,0 +1,14 @@
+[
+  {"name": "name", "args": ["--ai-off=false", "--ai=setup"]},
+  {"name": "name-dark", "args": ["--ai-off=false", "--ai=setup", "--theme=ink"]},
+  {"name": "connect", "args": ["--ai-off=false", "--ai=setup", "--ai-step=CONNECT"]},
+  {"name": "provider", "args": ["--ai-off=false", "--ai=setup", "--ai-step=PROVIDER"]},
+  {"name": "key-anthropic", "args": ["--ai-off=false", "--ai=setup", "--ai-step=KEY:anthropic"]},
+  {"name": "key-compatible", "args": ["--ai-off=false", "--ai=setup", "--ai-step=KEY:compatible"]},
+  {"name": "permissions", "args": ["--ai-off=false", "--ai=setup", "--ai-step=PERMISSIONS:compatible"]},
+  {"name": "done-compatible", "args": ["--ai-off=false", "--ai=setup", "--ai-step=DONE:compatible"]},
+  {"name": "name-phone", "args": ["--ai-off=false", "--ai=setup", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "connect-phone", "args": ["--ai-off=false", "--ai=setup", "--ai-step=CONNECT", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "key-phone", "args": ["--ai-off=false", "--ai=setup", "--ai-step=KEY:anthropic", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "panel-key", "args": ["--ai-off=false", "--ai=wizard", "--ai-step=KEY:compatible"]}
+]

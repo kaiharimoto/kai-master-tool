@@ -54,6 +54,26 @@ fn end_and_look(t: &mut Table) {
     until(t, "its thinking", |t| t.duel().search.thinking);
 }
 
+/// The same once it is turned on again. On a busy machine it may have made a move before it was turned off, which waits on the
+/// person's pass, or have ended its turn, which the person hands it again.
+fn look_again(t: &mut Table) {
+    for _ in 0..40 {
+        until(t, "its thinking, or what the person owes", |t| {
+            t.duel().search.thinking || (idle(t) && (!t.state().chain.is_empty() || t.state().active == 0))
+        });
+        let waits = !t.state().chain.is_empty();
+        t.window.hands.app.with(|d: &mut Duels, app| match () {
+            () if d.search.thinking => (),
+            () if waits => assert!(d.pass(app)),
+            () => assert!(d.act(app, &[DuelAction::EndTurn], Some(0))),
+        });
+        if t.duel().search.thinking {
+            return;
+        }
+    }
+    panic!("it never thinks");
+}
+
 /// Its turn played out, the person passing on each of its links.
 fn played_out(t: &mut Table, turn: i32) {
     for _ in 0..40 {
@@ -141,10 +161,12 @@ fn the_dialog_sets_how_it_plays() {
     let mut t = bench::desk(7);
     t.click("duel:bar:table");
     t.choose("Ai and combos\u{2026}");
-    assert!(t.window.mentions("is not in this version yet"), "Ai itself comes later");
+    // Ai itself is asked, and there is no connection to ask on: the search does not play in its place, and it is set up.
     t.click("duel:ai:turn");
-    assert!(t.note().contains("Ai at the table"), "{}", t.note());
     assert!(idle(&t));
+    assert!(neue_pages::ai::hands::setting_up(&t.window.hands.app));
+    t.key("escape");
+    assert!(!neue_pages::ai::hands::setting_up(&t.window.hands.app));
     t.click("duel:bar:table");
     t.choose("Ai and combos\u{2026}");
     for press in ["seat:0", "player:1", "knows:2", "strength:2", "pace:3", "itself:on"] {
@@ -222,7 +244,7 @@ fn turned_off_or_another_table_shown_it_makes_nothing_more() {
     // Turned on again it is cued again; and a new duel is not played into by what thought of the last.
     settled(&mut t, true);
     slowly(&mut t);
-    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    look_again(&mut t);
     let header = common::table::header(&t.window);
     t.duels(|d, app| d.start(app, &header));
     let was = t.log();

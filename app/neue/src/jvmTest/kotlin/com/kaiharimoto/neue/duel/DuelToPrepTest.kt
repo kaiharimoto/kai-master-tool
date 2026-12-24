@@ -1,0 +1,61 @@
+package com.kaiharimoto.neue.duel
+
+import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.neue.TestHolders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** A finished duel is one practice game on Prep, and says how the duel ended as it stands: an end taken back takes it out. */
+class DuelToPrepTest {
+    @Test
+    fun oneGameADuelAndItSaysHowItEnded() = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        h.prep.load()
+        withTimeout(10_000) { while (!h.prep.loaded) delay(20) }
+        withContext(Dispatchers.Main) {
+            val d = h.duel
+            fun seat(name: String) = SeatSetup(name, List(40) { 900000001 }, deckId = name, deckName = name)
+            fun results() = h.prep.doc.games.map { it.result }
+            d.start(DuelHeader("d1", 3, listOf(seat("a"), seat("b"))))
+            fun lp(seat: Int) { d.act(DuelAction.Lp(seat, delta = -8000), 0); logFinishedDuel(h) }
+            lp(0)
+            assertEquals(listOf("L"), results())
+            logFinishedDuel(h)
+            assertEquals(1, results().size, "the same end looked at again")
+            d.undo()
+            logFinishedDuel(h)
+            assertEquals(emptyList(), results(), "a slip taken back is no game")
+            lp(1)
+            assertEquals(listOf("W"), results())
+            // The app opened again with the finished duel on the table.
+            d.loggedDuel = null
+            logFinishedDuel(h)
+            assertEquals(listOf("W"), results())
+            // Looked at from the other chair, or by an app that knows nothing of it, it is the same deck's same game.
+            d.bottom = 1
+            logFinishedDuel(h)
+            d.loggedDuel = null
+            logFinishedDuel(h)
+            assertEquals(listOf("a" to "W"), h.prep.doc.games.map { it.deckId to it.result })
+            // Another end is still written in its place, for the deck whose game it was.
+            d.undo()
+            d.act(DuelAction.Lp(0, delta = -8000), 0)
+            logFinishedDuel(h)
+            assertEquals(listOf("a" to "L"), h.prep.doc.games.map { it.deckId to it.result })
+            // One the person took out stays out.
+            d.loggedDuel = "g-d1"
+            h.prep.removeGame("g-d1")
+            logFinishedDuel(h)
+            assertEquals(emptyList(), results())
+        }
+    }
+}

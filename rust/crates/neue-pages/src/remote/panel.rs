@@ -31,7 +31,7 @@ use crate::desk::Input;
 use crate::library::now;
 use crate::pages::duel::ai_name;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row, Waker};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Waker};
 use crate::work::{Came, Work};
 
 const TITLE: &str = "Your desk";
@@ -81,7 +81,7 @@ pub(crate) struct YourDesk {
 }
 
 /// The dialog opened, and the desk called.
-pub(crate) fn open(app: &mut App) {
+pub fn open(app: &mut App) {
     let Some(phone) = super::phone(app) else { return };
     if !app.settings().ai.enabled {
         return;
@@ -529,7 +529,10 @@ impl YourDesk {
         let mut parts = vec![
             pen.quiet("Under a profile saved on your desk; what it may do is set there."),
             pen.words(&on),
-            kit.choice_menu(&profile.name).pressing(Press::new(PROFILE).caption("Profile")).named(PROFILE),
+            kit.choice_menu(&profile.name)
+                .pressing(Press::new(PROFILE).caption("Profile"))
+                .outside(vec![Modifier::Describes("Profile".into())])
+                .named(PROFILE),
             pen.field(BRIEF, "What to do", &self.brief, ""),
             inside.pressing(Press::new(INSIDE)).outside(vec![kit.flush_start()]),
             Node::row(gap, Bias::END, vec![minutes, start]),
@@ -668,6 +671,10 @@ impl Dialog for YourDesk {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.wrote(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

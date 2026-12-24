@@ -27,6 +27,8 @@ import com.kaiharimoto.neue.ai.playbook
 import com.kaiharimoto.neue.ai.windowOf
 import com.kaiharimoto.neue.duel.DuelMatches
 import com.kaiharimoto.neue.duel.tableGuide
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -49,7 +51,27 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
     private val backends = HashMap<MatchPlayer, ModelBackend>()
     private val talkBackends = HashMap<LoungeTalker, ModelBackend>()
     private val spendFile get() = File(dir, "ai-spend.json")
-    private var spend: AiSpend = runCatching { json.decodeFromString(AiSpend.serializer(), spendFile.readText()) }.getOrDefault(AiSpend())
+
+    /** What the file says is spent; null while it is there and cannot be read, when nothing more is spent either (B430). */
+    private var kept: AiSpend? = readSpend()
+
+    private fun readSpend(): AiSpend? = try {
+        FileToChange.read(spendFile, spendFile.name, { runCatching { json.decodeFromString(AiSpend.serializer(), it) }.getOrNull() ?: allSpent() }, tries = 1) ?: AiSpend()
+    } catch (e: UnreadableFile) {
+        null
+    }
+
+    /** For a file that says nothing this version knows: as if today's were spent, kept so, and tomorrow starts at nothing. */
+    private fun allSpent() = AiSpend(today(), Long.MAX_VALUE / 2).also(::keep)
+
+    private fun keep(spend: AiSpend) {
+        runCatching {
+            dir.mkdirs()
+            spendFile.writeText(json.encodeToString(AiSpend.serializer(), spend))
+        }
+    }
+
+    private fun spend(): AiSpend? = kept ?: readSpend()?.also { kept = it }
 
     private fun today(): String = LocalDate.now().toString()
 
@@ -61,6 +83,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         if (DuelMatches.unusable(c) != null) return "kai's Ai runs on a plan's command-line app; the Lounge's tables need an API connection"
         val cap = h.lounge.prefs.aiDailyTokens
         if (cap <= 0) return "kai keeps Ai out of the Lounge"
+        val spend = spend() ?: return "what Ai has spent here today cannot be read just now; try again in a moment"
         if (spend.spent(today(), cap)) return "today's Ai budget is spent (${cap / 1000}k tokens); it comes back tomorrow"
         return null
     }
@@ -140,11 +163,10 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
     }
 
     override fun spent(tokens: Long) {
-        spend = spend.add(today(), tokens)
-        runCatching {
-            dir.mkdirs()
-            spendFile.writeText(json.encodeToString(AiSpend.serializer(), spend))
-        }
+        // Spent under a cap that was read, so it is there: [unavailable] lets nobody ask otherwise.
+        val spend = (spend() ?: return).add(today(), tokens)
+        kept = spend
+        keep(spend)
     }
 
     override fun release(player: MatchPlayer) {

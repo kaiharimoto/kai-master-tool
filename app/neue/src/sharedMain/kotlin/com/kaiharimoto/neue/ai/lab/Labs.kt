@@ -259,7 +259,7 @@ class Labs(
         ai.running -> "Ai is answering in the panel"
         ai.evalJob?.isActive == true -> "Test scores are running"
         ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a swarm is at work"
-        ai.crews.jobsAlive.isNotEmpty() -> "one of the app's own jobs (a sleep, a study, an exam) is running"
+        ai.crews.jobsAlive.isNotEmpty() || ai.exams.running -> "one of the app's own jobs (a sleep, a study, an exam) is running"
         else -> null
     }
 
@@ -555,7 +555,7 @@ class Labs(
             return@withContext "The deck changed since this trial: its numbers were worked out on the old list. A new trial on the deck as it is writes one you can keep."
         }
         val path = GuideBook.path(plan.deckId)
-        val text = runCatching { ai.files.known(path) }.getOrElse { return@withContext it.message }
+        val text = runCatching { ai.files.readToChange(path) }.getOrElse { return@withContext it.message }
         val real = if (text == null) GuideBook(stored.name) else GuideBook.read(text)
             ?: return@withContext "Your guide book cannot be read by this version: nothing is written over it."
         val had = real.chapters.firstOrNull { it.written && it.title.equals(chapter.title, ignoreCase = true) }

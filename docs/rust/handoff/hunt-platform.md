@@ -40,13 +40,29 @@
 - **The platform's loose ends before the switch** (the lead's five): a home with no `~/.local/share` (B163, the security session's own mend taken in);
   a limit on what another app hands over on Android (B544); the pictures held to 512 MB (B545); a held key's two ways of ending pinned by the
   shells' lines, and what they do was tested already; the search's copy of the card library is `rust-work/r62-book`'s, done there and not touched here.
-- **Next**: nothing is in hand. Open here: B515; B544 in Kotlin.
+- **rust-work/r712 on Android** (recording and rendering, `aff36f90c`): read and built, findings with its builder. The debug APK builds here without
+  rustls-platform-verifier's Java part, whose repository is refused: such an APK proves the build, the permissions and the sizes, and reaches no network.
+- **B544 in Kotlin** is mended for the patch after 1.3.3 (`platform/HandedFile.kt`); it compiles for Android and has not been tried on a device.
+- **Next**: the lead's change to `NeueSmokeTest`'s notification prompt, to be read when its hash comes; then, once r712 and Ai's panel are on the base,
+  how heavy the preview is on a slow tablet: start to first deck, frames at rest, memory after an hour of turning pages. Open here: B515, B546, B547.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool
   and the deck (B508).
 - **Open here**: B515 (a search off the window's thread).
 - **The Kotlin patch** (B519, B156, B157, B505) is with reviewer B, a commit a mend.
+- **What the memory guard waits for** (B548): a slice that brings a run, a recording or a download ends its line in `NOT_HERE`
+  (`neue-host/tests/waits.rs`), which then asks for its line in `guard.rs` and how it is begun in `BEGUN`.
+- **B549 to B551**: a phone lies down on Present; a library whose drive went and came back is opened again, and one changed elsewhere
+  meanwhile is read and never written over; what came in a sync that is cut off is remembered. Tried by killing the app at random in
+  80 syncs. The walk's take (`walk.sh` 20b) ran on a phone in
+  run 51585046637: recorded, rendered and shared. Its two failures were the script's own (a default that is not written, a space in the
+  video's name), mended and not run since.
+- **The tests on a Mac** (B552 to B555; run 51563847025 failed 22 there): four were the app's own faults, the others asked for Linux's keys,
+  its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
+  keys is left. A Mac has yet to answer.
+- **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
+  which calls `start::came_back` before it opens a library no start has kept; a way back asked for waits for the next start).
 
 ## R6.7a reviewed, for `docs/rust/R6.md`
 

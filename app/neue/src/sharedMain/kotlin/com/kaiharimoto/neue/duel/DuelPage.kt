@@ -102,7 +102,7 @@ internal fun DuelPage(h: NeueHolders) {
         // immersive mode; a phone's bar is its own, so the row stays here.
         if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
         else if (phone) PhoneDuelBar(h, duels)
-        if (duels.role != null && phone) NetBar(h, duels)
+        if (duels.role != null && phone) NetBar(h.table, duels)
         if (game == null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EmptyState(
@@ -123,7 +123,6 @@ internal fun DuelPage(h: NeueHolders) {
             DuelPlayArea(
                 h.table, duels, game, neue.form, phone, Modifier.weight(1f).fillMaxWidth(),
                 logHead = { LogHead(h) },
-                netBar = if (duels.role != null && !phone) { { NetBar(h, duels, overlay = true) } } else null,
             )
         }
     }
@@ -142,7 +141,7 @@ internal fun DuelPage(h: NeueHolders) {
     }
     // A duel that ends against a known deck is a practice game on Prep (1.0.80).
     // Every finished duel is a result too (Phase C): written as it ends, taken away if Undo takes the end back.
-    LaunchedEffect(live?.state?.conceded, live?.state?.seats?.map { it.lp }) {
+    LaunchedEffect(live?.header?.id, live?.state?.conceded, live?.state?.seats?.map { it.lp }, h.prep.loaded) {
         logFinishedDuel(h)
         duels.noteResult()
     }

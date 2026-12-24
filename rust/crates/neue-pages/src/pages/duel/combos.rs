@@ -23,8 +23,8 @@ use super::library;
 use super::seat_dialog;
 use super::store::Kept;
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote, written};
-use crate::shell::{After, App, Dialog};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{After, App, Dialog, Field, Stands};
 
 const TITLE: &str = "Ai and combos";
 const NAME: &str = "duel:combo:name";
@@ -296,6 +296,9 @@ struct Combos {
 
 /// Opens it, once, over the duel whose holder is `duels`.
 pub(super) fn open(app: &mut App, duels: &Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }
@@ -431,6 +434,11 @@ impl Dialog for Combos {
         TITLE.into()
     }
 
+    /// It is the page's own: the bar stands clear of it.
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn width(&self) -> f32 {
         600.0
     }
@@ -501,6 +509,10 @@ impl Dialog for Combos {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

@@ -1,0 +1,93 @@
+package rs.neue.preview;
+
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.Arrays;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/**
+ * The person's keys on a phone or a tablet, shut with AES-GCM under a key that lives in the Android Keystore and never
+ * leaves it ({@code SecretStore} in {@code AiPlatform.android.kt}): the file alone, copied off the device, is noise. The
+ * file itself is Rust's ({@code neue-store}'s {@code secrets.rs}); it is laid out as Kotlin lays it out, the twelve bytes
+ * each shutting begins with and then what was shut, under the same name in the Keystore.
+ *
+ * <p>Nothing says why the Keystore would not: whoever asks is given {@code null}, and no line of any log holds a word of it.
+ */
+final class Keys {
+    private static final String STORE = "AndroidKeyStore";
+    private static final String ALIAS = "neue-ai-secrets";
+    private static final String CIPHER = "AES/GCM/NoPadding";
+    private static final int IV_BYTES = 12;
+    private static final int TAG_BITS = 128;
+
+    private Keys() {}
+
+    /** The bytes to keep for {@code plain}; {@code null} when the Keystore would not. */
+    static synchronized byte[] shut(byte[] plain) {
+        try {
+            SecretKey key = kept();
+            Cipher cipher = Cipher.getInstance(CIPHER);
+            cipher.init(Cipher.ENCRYPT_MODE, key == null ? made() : key);
+            byte[] iv = cipher.getIV();
+            byte[] shut = cipher.doFinal(plain);
+            if (iv == null || iv.length != IV_BYTES) return null;
+            byte[] all = Arrays.copyOf(iv, IV_BYTES + shut.length);
+            System.arraycopy(shut, 0, all, IV_BYTES, shut.length);
+            return all;
+        } catch (Exception refused) {
+            return null;
+        }
+    }
+
+    /**
+     * What was shut in {@code kept}; {@code null} when it was not shut here or the Keystore would not. No key is made for it:
+     * one made now opens nothing that was shut before it.
+     */
+    static synchronized byte[] open(byte[] kept) {
+        try {
+            SecretKey key = kept();
+            if (key == null || kept.length < IV_BYTES) return null;
+            Cipher cipher = Cipher.getInstance(CIPHER);
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, kept, 0, IV_BYTES));
+            return cipher.doFinal(kept, IV_BYTES, kept.length - IV_BYTES);
+        } catch (Exception refused) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the Keystore answered and holds no key of the app's, so that what was shut can never be opened again (a file
+     * brought to another device, or the app's keys cleared). A Keystore that would not answer has lost nothing.
+     */
+    static synchronized boolean lost() {
+        try {
+            return kept() == null;
+        } catch (Exception refused) {
+            return false;
+        }
+    }
+
+    private static SecretKey kept() throws Exception {
+        KeyStore store = KeyStore.getInstance(STORE);
+        store.load(null);
+        KeyStore.Entry entry = store.getEntry(ALIAS, null);
+        return entry instanceof KeyStore.SecretKeyEntry ? ((KeyStore.SecretKeyEntry) entry).getSecretKey() : null;
+    }
+
+    private static SecretKey made() throws GeneralSecurityException {
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE);
+        generator.init(
+                new KeyGenParameterSpec.Builder(
+                                ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build());
+        return generator.generateKey();
+    }
+}

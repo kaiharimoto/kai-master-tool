@@ -1,5 +1,6 @@
 //! The Kotlin lines the builder's own tools are read from, held to the Kotlin source (R7.13): sets of groups, groups in
-//! numbers, lists of cards, the search pop-out, a card read large, how the deck leans, and the phone's preview on the desk.
+//! numbers, lists of cards, the search pop-out, a card read large, how the deck leans, the phone's preview on the desk, and
+//! every card's full-size picture (R7.2c, `neue-pages`'s `tests/art_library.rs`).
 //!
 //! They are in `:neue` and `:table`, where no lane can call them: `neue_pages`'s modules named here are the port, and its own
 //! tests hold it to what each hand and key does (`tests/{sets,slides,lists,studio,viewer,lean,deck_ways}.rs`, and
@@ -12,6 +13,72 @@ use std::path::PathBuf;
 
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
+    (
+        "drafting",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/GroupsPanel.kt",
+        &[
+            "Label(if (draft.isNew) \"New group\" else \"Edit group\")",
+            "onSubmit = state::saveGroupDraft,",
+            "FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {",
+            "Words(if (draft.selection.size == 1) \"1 card\" else \"${draft.selection.size} cards\")",
+            "Words(\"Click cards in the deck — main, extra or side — to add or remove them\", quiet = true)",
+            "Tip(\"Delete the group. Its cards stay in the deck\") { Action(\"Delete group\", state::deleteDraftGroup) }",
+            "Action(\"Save group\", state::saveGroupDraft, primary = true)",
+            "val chosenKey = if (!column) null else state.isolatedKey ?: neue.selection?.card?.let { state.groups.groupOf(it.id) }",
+            "actions = !column || group.id == chosenKey,",
+            "if (onSquare || onSwatches) lingering = true else { delay(450); lingering = false }",
+            "val swatchesOut = onSquare || onSwatches || lingering || tapped",
+            "MenuEntry(\"Edit cards in “${group.name}”\") { state.editGroup(group) },",
+            "MenuEntry(if (isolated) \"Show every group\" else \"See it alone\") { state.toggleIsolation(group.id) },",
+            "neue.showLike(state, members, \"Like ${group.name}\")",
+            ".cursorPointer(caption = if (isolated) \"Show all\" else \"Isolate\")",
+            "if (neue.touchFirst) tapped = !tapped else state.toggleIsolation(group.id)",
+            "if (name.isNotEmpty() && name != group.name) state.updateGroups { it.upsert(group.copy(name = name)) }",
+            "Words(odds?.let(::pctBare).orEmpty(), Modifier.width(FIGURE), medium = isolated, maxLines = 1, align = TextAlign.End)",
+            "Row(Modifier.hoverable(swatchSource), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 3.dp)) {",
+            "state.updateGroups { it.upsert(group.copy(color = h)) }",
+            "if (touch && swatchesOut) swatches()",
+            "if (!touch && swatchesOut) swatches() else {",
+            "Glyph(\"↑\", { state.updateGroups { it.reorder(group.id, index - 1) } }, label = \"Move up\", enabled = !first, reason = \"Already first\")",
+            "Glyph(\"↓\", { state.updateGroups { it.reorder(group.id, index + 1) } }, label = \"Move down\", enabled = !last, reason = \"Already last\")",
+            "if (!touch) Action(\"Delete\", { com.kaiharimoto.neue.shell.deleteGroup(state, group.id) })",
+        ],
+    ),
+    (
+        "drafting",
+        "app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt",
+        &[
+            "internal const val DRAFT_GROUP_ID = \"__draft\"",
+            "name = draft.name.ifBlank { \"New group\" },",
+            "order = Int.MAX_VALUE,",
+            "isolatedKey = if (isolatedKey == keyId) null else keyId",
+            "color = preset?.color ?: groups.nextColor(),",
+            "groupDraft = GroupDrafts.edit(groups, group, deck.main + deck.extra + deck.side)",
+            "val printings = (deckIds(deck) + id).filter { canonicalOf(it) == card }.toSet()",
+            "updateGroups { GroupDrafts.commit(it, draft, ::mintGroupId) }",
+            "\"$name — ${draft.selection.size} card${if (draft.selection.size == 1) \"\" else \"s\"}.\"",
+            "showToast(\"Deleted ${name ?: \"the group\"}.\")",
+            "private fun mintGroupId(): String = \"g-${Random.nextLong().toString(16)}\"",
+        ],
+    ),
+    (
+        "drafting",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt",
+        &[
+            "alphaOf = { id -> crack * fade * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },",
+            ".alpha(if (held) 0.3f else if (covered) 0.3f else 1f),",
+            "taps = if (state.groupDraft != null) null else taps,",
+        ],
+    ),
+    (
+        "drafting",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt",
+        &[
+            "state.toggleDraftSelection(card.id)",
+            "MouseAction.ADD_COPY -> if (state.groupDraft == null && state.remaining(card) > 0) {",
+            "MouseAction.REMOVE -> if (state.groupDraft == null) {",
+        ],
+    ),
     (
         "studio",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/SearchStudio.kt",
@@ -639,6 +706,47 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "matches.filter { it !in chosen }.forEach { a -> Chip(a, false) { onChange(chosen + a) } }",
         ],
     ),
+    (
+        "art_library",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/ArtLibrary.kt",
+        &[
+            "while (urgent.size > 400) urgent.removeLast()",
+            "if (card.id.value > 0 && card.id.value !in present && card.id.value !in missing) urgent.addFirst(card)",
+            "get() = if (enabled && running && !count.complete) \"HD art ${percent()}\" else null",
+            "if (id !in present && id !in missing && card.imageUrl != null && inFlight.add(id)) return card",
+            "fault = \"The disk is full, so downloading stopped\"",
+            "fault = \"Waiting for the network\"",
+            "if (status == 404) {",
+            "if (part.length() < 1024 || head[0] != 0xFF.toByte() || head[1] != 0xD8.toByte()) {",
+            "val file = File(dir, \"$id.jpg\")",
+            "running = enabled && workers.any { it.isActive } && have + unavailable < total",
+            "val span = (now - sweepStarted).coerceIn(5_000L, RATE_WINDOW_MS)",
+            "val rate = if (!running) 0.0 else kotlin.math.round(arrivals.size * 10_000.0 / span) / 10.0",
+            "private const val WORKERS = 4",
+            "private const val MIN_INTERVAL_MS = 90L",
+            "private const val RATE_WINDOW_MS = 30_000L",
+        ],
+    ),
+    (
+        "art_library",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueEffects.kt",
+        &[
+            "val free = Platform.onUnmeteredNetwork()",
+            "neue.waitingForWifi = neue.prefs.hdArt && !free",
+            "h.art.enable(neue.prefs.hdArt && free)",
+            "kotlinx.coroutines.delay(30_000)",
+        ],
+    ),
+    (
+        "settings::rows",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt",
+        &[
+            "(if (prefs.hdArt && neue.waitingForWifi) \"Waiting for Wi-Fi. \" else \"\") +",
+            "\"${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
+            "if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {",
+            "Action(\"Open folder\", { Platform.open(art.dir) })",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -660,5 +768,5 @@ fn the_kotlin_lines_the_builder_s_tools_are_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 525, "pinned lines were lost: {held}");
+    assert!(held >= 548, "pinned lines were lost: {held}");
 }

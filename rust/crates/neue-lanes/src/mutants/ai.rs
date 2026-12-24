@@ -331,9 +331,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-tiers",
         file: TIERS,
-        from: "        || path.is_some_and(|p| lang(p) == Some(LANG_PY))\n",
+        from: "        || path.is_some_and(|p| runs_in(p) == Some(LANG_PY))\n",
         to: "",
         what: "a .py path not judged as Python",
+    },
+    Mutant {
+        lane: "ai-tiers",
+        file: TIERS,
+        from: "lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))",
+        to: "lang(kotlin::trim(raw))",
+        what: "a path judged as it was written, not as the file it opens",
+    },
+    Mutant {
+        lane: "ai-tiers",
+        file: TIERS,
+        from: "lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))",
+        to: "lang(safe(raw).as_deref().unwrap_or_default())",
+        what: "a path that opens no file judged as no script",
     },
     Mutant {
         lane: "ai-tiers",
@@ -614,8 +628,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-session",
         file: CHAT,
-        from: "self.role == Role::User && !self.parts.is_empty() && self.parts.iter()",
-        to: "self.role == Role::User && self.parts.iter()",
+        from: "self.parts.iter().any(|p| matches!(p, Part::ToolResult(_)))\n",
+        to: "true\n",
         what: "a turn of nothing read as a turn of results",
     },
     Mutant {
@@ -1101,8 +1115,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();\n                for result in done {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
-        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.run_one(tools, call);\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },
     Mutant {

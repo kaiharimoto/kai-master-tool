@@ -5,8 +5,8 @@
 //! The model and the app's tools are seams ([`ModelBackend`], [`ToolRunner`]), and so are the clock and the wait
 //! before a retry ([`AgentLoop::now`], [`AgentLoop::sleep`]). Kotlin's flow becomes a sink: every event is pushed to
 //! `emit`, which answers [`ControlFlow::Break`] when the person's Stop cancels the run there, exactly where Kotlin's
-//! collector would have cancelled it. Calls of one round that may run [`AgentLoop::together`] run one after another
-//! here, in their order, which is the order Kotlin starts them and hands back their results.
+//! collector would have cancelled it. Calls of one round that may run [`AgentLoop::together`] are handed over
+//! as one ([`ToolRunner::run_together`]): whoever can run them at once does, and their results stand in their order.
 //!
 //! Parity lane: `ai-loop`.
 
@@ -140,6 +140,11 @@ pub trait ToolRunner {
     ///
     /// The tool threw.
     fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown>;
+
+    /// Calls of one round that may run at once, each one's answer in its place: here one after another.
+    fn run_together(&mut self, calls: &[ToolUse]) -> Vec<Result<ToolResult, Thrown>> {
+        calls.iter().map(|call| self.run(call)).collect()
+    }
 }
 
 /// `AgentEvent`: what the chat hears while Ai answers.
@@ -410,8 +415,11 @@ impl AgentLoop {
                 for call in &batch {
                     emit(AgentEvent::ToolRunning(call.clone()))?;
                 }
-                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();
-                for result in done {
+                let done = match batch.as_slice() {
+                    [call] => vec![tools.run(call)],
+                    calls => tools.run_together(calls),
+                };
+                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {
                     emit(AgentEvent::ToolDone(result.clone()))?;
                     results.push(result);
                 }
@@ -434,9 +442,9 @@ impl AgentLoop {
         emit(AgentEvent::Done { stop: StopReason::MaxTokens, usage, out_of_steps: true, served })
     }
 
-    /// `runOne(call)`: one call, its result held to the cap and its failure said, never thrown.
-    fn run_one(&self, tools: &mut dyn ToolRunner, call: &ToolUse) -> ToolResult {
-        match tools.run(call) {
+    /// `runOne(call)`'s end: one call's result held to the cap and its failure said, never thrown.
+    fn held(&self, call: &ToolUse, done: Result<ToolResult, Thrown>) -> ToolResult {
+        match done {
             Ok(mut r) => {
                 // No one result may crowd out the conversation: head and tail kept.
                 if crate::kotlin::length(&r.content) > self.result_cap {

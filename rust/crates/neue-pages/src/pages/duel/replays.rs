@@ -44,6 +44,8 @@ pub struct ReplayInfo {
     pub saved: i64,
     /// How many of its entries are somebody's.
     pub entries: usize,
+    /// Every step of its log, the deal's own included: what a review counts.
+    pub steps: usize,
 
     /// The decks that met, or who sat.
     pub decks: String,
@@ -194,6 +196,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         name: if kotlin::is_blank(&r.name) { UNTITLED.to_string() } else { r.name.clone() },
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
+        steps: r.entries.len(),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }
@@ -234,6 +237,17 @@ impl Duels {
         kept
     }
 
+    /// `keepReplay(name, g)`: a duel kept that was never this table's.
+    pub(crate) fn keep_replay(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut id = now;
+        while self.library.replays.iter().any(|r| r.id == format!("r{id}")) {
+            id += 1;
+        }
+        self.write_replay(&format!("r{id}"), &game.record(name, None, None, now));
+        self.load_replays();
+    }
+
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
     pub fn open_replay(&mut self, id: &str, at: Option<usize>) -> bool {
         self.attacking = None;
@@ -265,12 +279,24 @@ impl Duels {
         true
     }
 
+    /// `keepReplay(name, game)`: a game that was never the person's kept in the library.
+    pub(super) fn keep_game(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut at = now;
+        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
+            at += 1;
+        }
+        self.write_replay(&format!("r{at}"), &game.record(name, None, None, now));
+        self.load_replays();
+    }
+
     fn on_the_table(&mut self, replay: Replay) {
         self.load_reviews();
         // A line half typed, or a question half answered, was for the duel in play.
         self.close_spotlight();
         self.close_choice();
         self.replay = Some(replay);
+        self.forget_answers(false);
         self.turned();
         self.clear_selection();
         self.strip = None;
@@ -300,6 +326,8 @@ impl Duels {
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
         if self.replay.take().is_some() {
+            // What lay open was the replay's, never the table's behind it.
+            self.strip = None;
             self.turned();
         }
     }
@@ -458,6 +486,9 @@ impl Duels {
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;
+                // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
+                self.other_duel(false);
+                self.new_topic();
                 self.changed(game);
                 self.dealt();
                 self.clear_selection();
@@ -468,7 +499,7 @@ impl Duels {
         }
     }
 
-    fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
+    pub(super) fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
         let text = DuelCodec::encode(record).map_err(|_| "its log does not write".to_string());
         let written = text.and_then(|text| self.store.write(&format!("{FOLDER}/{id}{ENDS}"), &text));
         if let Err(why) = &written {

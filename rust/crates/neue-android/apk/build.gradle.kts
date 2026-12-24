@@ -22,8 +22,8 @@ val sceneAssets = layout.buildDirectory.dir("sceneAssets")
 
 // The app in the Kotlin APK's place (docs/rust/R8.md, docs/release/INSTALLERS.md): `-PneueTakesOver=<version>` gives the APK the
 // Kotlin one's id, its version codes' own rule and its key, and the `takesOver` build type its launcher's name. For the
-// switch's trial on an emulator, and one day the release. Nothing else passes it, and the data wall still refuses that id's
-// folder, so such a build opens nobody's decks before the switch does.
+// switch's trial on an emulator, and one day the release. Nothing else passes it: such a build
+// opens the Kotlin app's own data (neue-profile's `switched`).
 val takesOver = providers.gradleProperty("neueTakesOver").orNull
 val kotlinKeys = Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
 
@@ -40,6 +40,8 @@ android {
         versionCode = 60001
         versionName = "0.0.0-r5"
         ndk { abiFilters += abis }
+        // Where the browser hands back to the app (neue_core::edition).
+        manifestPlaceholders["backTo"] = if (takesOver != null) "neuemastertool" else "neue-rust-preview"
         if (takesOver != null) {
             applicationId = "com.kaiharimoto.mastertool"
             val (major, minor, patch) = takesOver.split('.').map(String::toInt)
@@ -113,6 +115,11 @@ dependencies {
     // app/gradle/libs.versions.toml (zxing, zxingAndroid), held there by neue-lanes/tests/crash_pins.rs. Apache 2.0.
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // A take's camera, by Kotlin's own CameraX (`camerax` in app/gradle/libs.versions.toml), held there by
+    // neue-lanes/tests/crash_pins.rs. Apache 2.0.
+    implementation("androidx.camera:camera-core:1.5.3")
+    implementation("androidx.camera:camera-camera2:1.5.3")
+    implementation("androidx.camera:camera-lifecycle:1.5.3")
     // Android's certificate verifier for rustls (R5.2): the Java half of rustls-platform-verifier. MIT or Apache 2.0.
     implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }
@@ -129,10 +136,14 @@ val cargoNdk by tasks.registering(Exec::class) {
         .flatMap { listOf(it.resolve("musl/lib"), it.resolve("lib")) }
         .firstOrNull { dir -> dir.listFiles().orEmpty().any { it.name.startsWith("libclang.") } }
         ?.let { environment("LIBCLANG_PATH", it.absolutePath) }
+    // What the app calls itself, and holds a newer version against.
+    takesOver?.let { environment("NEUE_VERSION", it) }
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +
-            listOf("build", "--release", "--locked", "-p", "neue-android", "--lib"),
+            listOf("build", "--release", "--locked", "-p", "neue-android", "--lib") +
+            // The app itself, by its own name and its own releases (neue_core::edition).
+            (if (takesOver != null) listOf("--features", "switched") else emptyList()),
     )
     // Cargo decides what is fresh: the library depends on half the workspace.
     outputs.upToDateWhen { false }

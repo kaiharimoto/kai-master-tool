@@ -25,7 +25,7 @@ actual object RemoteDoor {
 
     actual fun chosen(ai: AiState): String? = ai.files.read(CHOSEN)?.trim()?.takeIf { it.isNotEmpty() }
 
-    actual fun choose(ai: AiState, address: String) = ai.files.overwrite(CHOSEN, address)
+    actual fun choose(ai: AiState, address: String) = ai.files.write(CHOSEN, address, whole = true)
 
     actual fun open(ai: AiState): String? {
         close()
@@ -59,7 +59,7 @@ actual object RemoteDoor {
     actual fun throughDoor(ai: AiState): Boolean = ai.files.read(THROUGH_DOOR)?.trim() == "on"
 
     actual fun setThroughDoor(ai: AiState, on: Boolean): String? {
-        ai.files.overwrite(THROUGH_DOOR, if (on) "on" else "off")
+        ai.files.write(THROUGH_DOOR, if (on) "on" else "off", whole = true)
         val s = server ?: return null
         // Off takes effect at once: the door end closes with the next opening of the door; on opens it now.
         if (on) return runCatching { s.startDoorEnd(); null }.getOrElse { "The door end could not open: ${it.message}" }

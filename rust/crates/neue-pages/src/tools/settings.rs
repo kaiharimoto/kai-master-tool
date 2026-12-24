@@ -11,15 +11,20 @@ use neue_core::duel::ai::secrets;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::kotlin;
+use neue_core::kotlinx::Typed;
+use neue_core::operator::{decision_log, operator_reach};
 use neue_core::stored::generated::NeuePreferences;
 
-use super::policy::page_name;
+use super::policy::{held_now, page_name};
 use super::{Answer, Desk, Group, Reply, edits, files, must, units};
 use crate::rules;
 use crate::shell::{App, PageId};
 
 /// `AiPrefs.MAX_NAME`.
 const MAX_NAME: usize = 24;
+
+/// The person's own actions that record them.
+const RECORDS: [DeskAction; 3] = [DeskAction::PresentRecord, DeskAction::SeminarRecord, DeskAction::SeminarMark];
 
 /// The tools for the app itself.
 pub(super) struct Settings;
@@ -61,6 +66,8 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
             "A Shootout hand is yours to judge only when Shootout asks you."
         } else if action == DeskAction::WorldRun {
             "Run code in the World with world_run."
+        } else if RECORDS.contains(&action) {
+            "Only they start a recording."
         } else {
             "At the duel table, move your own seat with duel_act."
         };
@@ -80,7 +87,7 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
     }
     if steps
         && desk.app.page() != PageId::Present
-        && let Some(why) = edits::steps_refused(desk, action == DeskAction::Redo, 1)
+        && let Some(why) = edits::held_back(desk, action == DeskAction::Redo, 1)
     {
         return Answer::fail(why);
     }
@@ -156,7 +163,8 @@ fn set_setting(desk: &mut Desk<'_>, key: &str, value: &Element) -> Reply {
         && let Some(to) = next.ai.connection()
     {
         let from = desk.talk.run_connection.as_ref().or_else(|| desk.prefs().connection());
-        if let Some(why) = tool_tiers::switch_refusal(from, to) {
+        let from = from.map(|on| held_now(on, desk.prefs()));
+        if let Some(why) = tool_tiers::switch_refusal(from.as_ref(), to) {
             return Answer::fail(why).into();
         }
     }
@@ -179,17 +187,24 @@ fn set_setting(desk: &mut Desk<'_>, key: &str, value: &Element) -> Reply {
             asked,
             Box::new(move |desk, said| {
                 if said == Said::Confirmed(true) {
-                    apply(desk, &key, &value, next, &changes)
+                    apply(desk, &key, &value, &changes)
                 } else {
                     Answer::fail(format!("The person kept {} on.", desk.name())).into()
                 }
             }),
         );
     }
-    apply(desk, key, value, next, &changes)
+    apply(desk, key, value, &changes)
 }
 
-fn apply(desk: &mut Desk<'_>, key: &str, value: &Element, next: NeuePreferences, changes: &Changes) -> Reply {
+/// This one key set on the settings as they are now: what the person changed while they were asked stands (B427).
+fn apply(desk: &mut Desk<'_>, key: &str, value: &Element, changes: &Changes) -> Reply {
+    let Ok(next) = ai_settings::set(desk.app.settings(), key, value) else {
+        return Answer::fail(format!(
+            "{key} was not set: it no longer fits the settings, which were changed meanwhile. Read them again with get_settings."
+        ))
+        .into();
+    };
     let flat = ai_settings::flatten(&next);
     let shown = flat.iter().find(|(k, _)| k == key).map_or(value, |(_, v)| v);
     let shown = to_text(shown);
@@ -198,14 +213,15 @@ fn apply(desk: &mut Desk<'_>, key: &str, value: &Element, next: NeuePreferences,
     Answer::ok(format!("{key} is now {shown}."), format!("Set {key} to {shown}")).into()
 }
 
-/// Every setting that is not what it was.
+/// Every setting that is not what it was, by the path to its own value (`ClaudeSettings.changes`): one inside another is
+/// named by both, as a patch of Claude's names it.
 fn moved(was: &NeuePreferences, will: &NeuePreferences) -> Changes {
-    let (was, will) = (ai_settings::flatten(was), ai_settings::flatten(will));
-    let before = |key: &str| was.iter().find(|(k, _)| k == key).map(|(_, v)| to_text(v));
-    will.iter()
-        .map(|(key, v)| (key.clone(), before(key), to_text(v)))
-        .filter(|(_, was, will)| was.as_ref() != Some(will))
-        .collect()
+    let tree = |prefs: &NeuePreferences| match prefs.write(&operator_reach::JSON) {
+        Ok(Element::Object(tree)) => tree,
+        _ => Object::default(),
+    };
+    let changes = decision_log::changes(&tree(was), &tree(will), 0);
+    changes.into_iter().map(|c| (c.path, c.before, c.after)).collect()
 }
 
 /// `AiState.rename`: a new name, which the voice's file and the conversation on screen learn too.

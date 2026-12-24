@@ -182,14 +182,14 @@ fn a_duel_and_its_rulings_restored_are_the_ones_on_the_table() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
-    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the first round"));
+    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the first round").expect("kept"));
     neue_pages::backups::export(&mut host.app);
     let asked = host.take_window_asks();
     let [neue_pages::menus::Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("one backup") };
     let first = host.app.held::<Duels>().expect("made").rulings.rulings[0].id.clone();
     host.app.with(|d: &mut Duels, _| d.forget_ruling(&first));
     neue_pages::backups::restore(&mut host.app, bytes.clone());
-    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the second"));
+    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the second").expect("kept"));
     let kept = String::from_utf8(root.read("duel/rulings.json").expect("there")).expect("text");
     assert!(kept.contains("first round") && kept.contains("second"), "{kept}");
 }
@@ -412,7 +412,7 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
-    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the first round"));
+    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the first round").expect("kept"));
     neue_pages::backups::export(&mut host.app);
     let asked = host.take_window_asks();
     let [neue_pages::menus::Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("one backup") };

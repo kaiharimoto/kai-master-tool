@@ -1,0 +1,165 @@
+//! The ways to the Lounge's door, as this computer has them (`LoungeDoor.jvm.kt`): the door itself, Cloudflare's tunnel, the
+//! page put inside the app, and the cards' pictures, each kept once it was fetched, so a duel's cards cost their server one
+//! request each, ever. What is asked here is asked on the door's own threads, never the window's.
+
+use neue_core::edition::NAME;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
+use neue_host::kept::kept_as;
+use neue_net::knock::knock;
+use neue_net::lounge_door::{self as door, Behind};
+use neue_net::table::lan_address;
+use neue_net::tunnel::{self, LOUNGE, Tunnel};
+use neue_net::ws;
+use neue_pages::faces;
+use neue_pages::lounge::center::{Ended, House, Line, Opened, Says, TUNNEL, Ways};
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+use crate::remote;
+
+mod page {
+    include!(concat!(env!("OUT_DIR"), "/lounge_page.rs"));
+}
+
+/// The page's files, each copied out once.
+static PAGE: LazyLock<HashMap<&str, Arc<Vec<u8>>>> =
+    LazyLock::new(|| page::FILES.iter().map(|(name, bytes)| (*name, Arc::new(bytes.to_vec()))).collect());
+
+/// This computer's ways.
+pub struct Desk {
+    root: DataRoot,
+    tunnel: Tunnel,
+    /// The door for the person's paired phones, which a phone away from home reaches through this one.
+    phones: Arc<remote::Door>,
+}
+
+impl Desk {
+    /// With the pictures kept in the app's folder, over the app's one `tunnel`; `phones` is the door a paired phone is carried
+    /// to.
+    pub fn new(root: DataRoot, tunnel: Tunnel, phones: Arc<remote::Door>) -> Self {
+        Desk { root, tunnel, phones }
+    }
+}
+
+/// This computer's one tunnel, for the Lounge's door and the operator's (`NeueHolders.tunnel`): its token is read among the
+/// app's keys each time it starts.
+pub fn tunnel(secrets: Secrets) -> Tunnel {
+    Tunnel::new(tunnel::running(tunnel::cloudflared), Box::new(move || secrets.get(TUNNEL)))
+}
+
+impl Ways for Desk {
+    fn open(&self, house: Arc<House>, port: u16, lan: bool) -> Result<Opened, String> {
+        let id = format!("{:016x}{:016x}", door::chance(), door::chance());
+        let behind = Doorman { house, root: self.root.clone(), phones: self.phones.clone(), fetching: Mutex::new(()) };
+        let holds = door::open(Box::new(behind), &id, port, lan)?;
+        Ok(Opened { holds: Box::new(holds), id })
+    }
+
+    fn tunnel(&self, line: Line, ended: Ended) -> Result<(), String> {
+        if self.tunnel.wanting().iter().any(|who| who == LOUNGE) {
+            self.tunnel.restart()
+        } else {
+            self.tunnel.want(LOUNGE, &line, &ended)
+        }
+    }
+
+    fn release(&self) {
+        self.tunnel.release(LOUNGE);
+    }
+
+    fn installed(&self) -> bool {
+        tunnel::cloudflared().is_some()
+    }
+
+    fn lan(&self) -> Option<String> {
+        lan_address().map(|at| at.to_string())
+    }
+
+    fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
+        knock
+    }
+
+    fn chance(&self) -> fn() -> u64 {
+        door::chance
+    }
+}
+
+/// What stands behind the door: the pages' own house, the page and the pictures.
+struct Doorman {
+    house: Arc<House>,
+    root: DataRoot,
+    phones: Arc<remote::Door>,
+    /// One picture is asked for at a time, whoever wants it.
+    fetching: Mutex<()>,
+}
+
+impl Behind for Doorman {
+    fn passcode(&self) -> Option<String> {
+        self.house.passcode()
+    }
+
+    fn page(&self, path: &str) -> Option<Arc<Vec<u8>>> {
+        PAGE.get(path).cloned()
+    }
+
+    fn cards(&self) -> (u64, Arc<Vec<u8>>) {
+        self.house.cards()
+    }
+
+    fn art(&self, _original: bool, id: i32) -> Option<Vec<u8>> {
+        // Only a card of the pool's: nobody has this computer ask for whatever number they like. The original pictures are
+        // not in this version, so the small one stands for each.
+        if !self.house.knows(id) {
+            return None;
+        }
+        let url = format!("https://images.ygoprodeck.com/images/cards_small/{id}.jpg");
+        let (folder, file) = kept_as(&url)?;
+        if let Ok(kept) = self.root.read(&file) {
+            return Some(kept);
+        }
+        let _turn = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Ok(kept) = self.root.read(&file) {
+            return Some(kept);
+        }
+        let bytes = neue_net::get(&url).ok()?;
+        // Only a picture is kept, or handed on.
+        faces::decode(id, &bytes).ok()?;
+        let kept = self.root.create_dir(&folder).and_then(|()| self.root.write(&file, &bytes));
+        if let Err(why) = kept {
+            eprintln!("{NAME}: the picture of {id} was not kept: {why}");
+        }
+        Some(bytes)
+    }
+
+    fn opened(&self, guest: u64, says: ws::Says) {
+        let tells: Says = Box::new(move |message| match message {
+            Some(text) => says.say(&text),
+            None => says.close(),
+        });
+        self.house.opened(guest, tells);
+    }
+
+    fn heard(&self, guest: u64, message: String) {
+        self.house.heard(guest, message);
+    }
+
+    fn gone(&self, guest: u64) {
+        self.house.gone(guest);
+    }
+
+    /// Asked as each phone comes: the person opens and shuts their own door, and lets phones through this one, while it is open.
+    fn remote(&self) -> Option<u16> {
+        self.phones.end()
+    }
+
+    fn now(&self) -> i64 {
+        neue_pages::library::now()
+    }
+}
+
+#[cfg(test)]
+mod browser;
+#[cfg(test)]
+mod phones;

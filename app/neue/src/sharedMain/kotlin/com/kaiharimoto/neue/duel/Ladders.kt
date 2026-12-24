@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderMatch
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderReading
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRoster
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRun
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,8 +89,10 @@ class Ladders(private val dir: File) {
     /** Read again (another device's games or versions arrived through sync). */
     fun reload() {
         scope.launch {
-            val (b, v) = withContext(Dispatchers.IO) { read() to readVersions() }
+            val (kept, v) = withContext(Dispatchers.IO) { read() to readVersions() }
             if (running) return@launch
+            read = kept != null
+            val b = kept ?: book
             book = b
             versions = v
             reading = withContext(Dispatchers.Default) { LadderReading.of(b, LadderRoster(v)) }
@@ -98,11 +102,13 @@ class Ladders(private val dir: File) {
     /** The reading as it stands, read from the book first when it never was (Ai's `duel_ladder`). */
     suspend fun current(): LadderReading {
         reading?.let { return it }
-        val (b, v) = withContext(Dispatchers.IO) { read() to readVersions() }
+        val (kept, v) = withContext(Dispatchers.IO) { read() to readVersions() }
+        val b = kept ?: LadderBook()
         val r = withContext(Dispatchers.Default) { LadderReading.of(b, LadderRoster(v)) }
         withContext(Dispatchers.Main) {
             if (reading == null && !running) {
                 loaded = true
+                read = kept != null
                 book = b
                 versions = v
                 reading = r
@@ -126,8 +132,9 @@ class Ladders(private val dir: File) {
      */
     suspend fun propose(v: SearchVersion): SearchVersion {
         val all = versionsNow()
-        val kept = v.copy(n = SearchVersions.next(all), parent = inUse.n, source = SearchVersions.PROPOSED, verdict = null, at = System.currentTimeMillis())
-        withContext(Dispatchers.IO) { writeVersion(kept) }
+        val kept = withContext(Dispatchers.IO) {
+            numbered(v.copy(n = SearchVersions.next(all), parent = inUse.n, source = SearchVersions.PROPOSED, verdict = null, at = System.currentTimeMillis())).also(::writeVersion)
+        }
         versions = SearchVersions.all(versions.filter { it.source != SearchVersions.BUILT_IN } + kept)
         reading = withContext(Dispatchers.Default) { LadderReading.of(book, roster) }
         return kept
@@ -140,11 +147,20 @@ class Ladders(private val dir: File) {
         job = scope.launch {
             progress = 0 to 0
             try {
+                // A ladder that is there and could not be read is not an empty one: nothing is played until it can be (B430).
+                if (!read) {
+                    val kept = withContext(Dispatchers.IO) { read() }
+                    if (kept == null) {
+                        problem = "The ladder's games are there but could not be read just now, so nothing was played and they are as they were. Try again in a moment."
+                        return@launch
+                    }
+                    book = kept
+                    read = true
+                }
                 // W.5c's candidate, kept once the person runs the ladder: the version in use with Regret's ties broken by a
                 // canonical key, judged against it like any candidate — never at the table unless its gate passes.
                 if (versions.none { it.ties == SearchVersions.CANONICAL }) {
-                    val made = SearchVersions.canonicalTies(inUse, SearchVersions.next(versions), System.currentTimeMillis())
-                    withContext(Dispatchers.IO) { writeVersion(made) }
+                    val made = withContext(Dispatchers.IO) { numbered(SearchVersions.canonicalTies(inUse, SearchVersions.next(versions), System.currentTimeMillis())).also(::writeVersion) }
                     versions = SearchVersions.all(versions.filter { it.source != SearchVersions.BUILT_IN } + made)
                 }
                 var played = 0
@@ -153,8 +169,8 @@ class Ladders(private val dir: File) {
                     if (owed.isEmpty()) {
                         if (!tune) break
                         // The next step from the version in use; none left: the sweep is done until one passes.
-                        val step = ValueTuning.next(versions, System.currentTimeMillis()) ?: break
-                        withContext(Dispatchers.IO) { writeVersion(step) }
+                        val next = ValueTuning.next(versions, System.currentTimeMillis()) ?: break
+                        val step = withContext(Dispatchers.IO) { numbered(next).also(::writeVersion) }
                         versions = SearchVersions.all(versions.filter { it.source != SearchVersions.BUILT_IN } + step)
                         continue
                     }
@@ -206,7 +222,22 @@ class Ladders(private val dir: File) {
         return "Seed ${m.seed.n}: ${names[0]} against ${names[1]}"
     }
 
-    private fun read(): LadderBook = runCatching { if (file.exists()) LadderCodec.decode(file.readText()) else LadderBook() }.getOrDefault(LadderBook())
+    /** Whether [book] is what the file says: false until it was read, and when it is there and cannot be. */
+    private var read = false
+
+    /** The book kept, empty when there is none; null when it is there and cannot be read. */
+    private fun read(): LadderBook? = try {
+        FileToChange.read(file, LadderCodec.FILE, LadderCodec::read) ?: LadderBook()
+    } catch (e: UnreadableFile) {
+        null
+    }
+
+    /** [v] under the first number no file has: one that could not be read is not on the list, and keeps its own. */
+    private fun numbered(v: SearchVersion): SearchVersion {
+        var n = v.n
+        while (File(versionsDir, SearchVersions.file(n)).exists()) n++
+        return if (n == v.n) v else v.copy(n = n)
+    }
 
     private fun readVersions(): List<SearchVersion> = SearchVersions.all(
         versionsDir.listFiles().orEmpty().filter { it.name.startsWith("value-") && it.name.endsWith(".json") }

@@ -6,12 +6,17 @@
 //! A run goes on a thread of its own, one at a time, and what it prints comes back in order. A world or a desk that is there
 //! and cannot be read is left as it is, said, and never written over.
 
+mod apps;
+mod browser;
 pub mod desk;
 mod files;
+mod known;
 mod mount;
 mod opening;
 mod runs;
 mod snapshot;
+mod talk;
+mod ui_words;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -23,21 +28,29 @@ use neue_core::world::desk::app_ref::{BuiltInApp, is_slug};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::world::{AI, Board, EventKind, MAX_BOARDS, SCOPE_DECK, World, WorldEvent, YOU};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::{lang, safe};
+use neue_core::world::world_codec::{LANG_PY, lang, safe};
 use neue_core::world::world_limits::MAX_FILE;
 use neue_core::world::{world, world_show};
 use neue_script::Host;
 use neue_script::store::AppStore;
 
+pub use apps::{AppHost, Apps};
+pub use browser::Browser;
 pub use desk::WorldDesk;
+pub use files::Stamp;
 use files::{Kept, WorldFiles};
+pub(crate) use known::day;
+pub use known::{Library, Opened};
 pub use mount::WorldMount;
 pub use opening::opens_as_page;
 pub use runs::{RunOutcome, Running};
-use snapshot::{Mounted, SharedPool};
+use snapshot::{Mounted, Reaches, SharedPool};
+pub use talk::{Talk, WorldAi};
 
+use crate::effects::Effects;
 use crate::library::{self, base36};
 use crate::shell::{App, Held, Note};
+use crate::tools::code::DeckCode;
 
 /// `Worlds.MAX_TERMINAL`: the lines the terminal keeps.
 const MAX_TERMINAL: usize = 2_000;
@@ -88,6 +101,8 @@ struct Typing {
     next: i64,
     /// Begun with the first look at the clock.
     begun: bool,
+    /// It is shown and no more: what becomes of it is not the file's.
+    shown_only: bool,
 }
 
 /// What became of a write.
@@ -130,6 +145,8 @@ pub struct Worlds {
     pub selected_board: Option<String>,
     /// The desktop.
     pub desk: WorldDesk,
+    /// The apps Ai made in it.
+    pub apps: Apps,
     /// The app's folders every world sees.
     pub mounts: Vec<Box<dyn WorldMount>>,
     /// The wall's clock, in milliseconds.
@@ -142,6 +159,18 @@ pub struct Worlds {
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
     pub typed: Option<Result<String, String>>,
+    /// What the Browser shows besides the page in view.
+    pub browser: Browser,
+    /// Ai's conversation.
+    pub talk: Talk,
+    /// Who answers what is asked here.
+    pub ai: Option<Box<dyn WorldAi>>,
+    /// What was chosen in a menu of the page's, for the page to take.
+    pub chosen_in_menu: Option<String>,
+    /// The Library: everything Ai knows.
+    pub library: Library,
+    /// What runs now may not have the banlists read again.
+    pub(crate) kept_lists: bool,
     disk: WorldFiles,
     running: Option<Running>,
     typing: Option<Typing>,
@@ -155,7 +184,12 @@ pub struct Worlds {
 /// The worlds, with the app beside them, and what follows from what was done: what could not be read is said, the taskbar's pins
 /// are this device's, and the world open is opened again next time.
 pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
+    // The library of effects first, whose place in every world a world is made with.
+    if app.held::<Worlds>().is_none() {
+        app.with(|_: &mut Effects, _| ());
+    }
     app.with(|w: &mut Worlds, app| {
+        w.mounts.iter().for_each(|m| m.follow(app));
         let done = change(w, app);
         w.follow(app);
         done
@@ -164,6 +198,9 @@ pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut 
 
 /// What the World did while another page was on show, or this one (`Shell`'s tick). Whether anything did.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Worlds>().is_none() {
         return false;
     }
@@ -176,6 +213,7 @@ pub fn keep(app: &mut App) {
         on_worlds(app, |w, app| {
             w.save_editor(app);
             w.desk.flush();
+            w.keep_apps();
         });
     }
 }
@@ -184,6 +222,8 @@ impl Held for Worlds {
     /// The worlds there are, and the one open last (`Worlds.load`).
     fn make(app: &App) -> Self {
         let mut worlds = Worlds::new(app);
+        // The library of effects is every world's, where the app reads it.
+        worlds.mounts.extend(app.held::<Effects>().map(Effects::mount));
         worlds.load(app);
         worlds
     }
@@ -231,12 +271,19 @@ impl Worlds {
             picked: None,
             selected_board: None,
             desk: WorldDesk::new(app.folder.clone()),
-            mounts: Vec::new(),
+            apps: Apps::default(),
+            mounts: vec![Box::new(DeckCode::of(app))],
             clock: library::now,
             host: None,
             unsaid: Vec::new(),
             outcome: None,
             typed: None,
+            browser: Browser::default(),
+            talk: Talk::default(),
+            ai: None,
+            chosen_in_menu: None,
+            library: Library::new(app.folder.clone()),
+            kept_lists: false,
             disk: WorldFiles::new(app.folder.clone()),
             running: None,
             typing: None,
@@ -261,6 +308,8 @@ impl Worlds {
             let open = open.cloned();
             app.update_settings(|s| s.world.open = open);
         }
+        self.follow_apps(app);
+        self.follow_library(app);
     }
 
     // ---- Loading, making and opening ----
@@ -297,6 +346,7 @@ impl Worlds {
             }
             self.refresh(app);
             self.load_desk(app, &id);
+            self.reload_apps();
             // The file in the editor as it is now, unless the person's own words or Ai's typing are in it.
             if !self.edited && !self.is_typing() {
                 self.show_file(self.editor_path.clone());
@@ -357,6 +407,7 @@ impl Worlds {
         let runs = self.files.iter().find(|f| lang(f).is_some());
         let first = w.open.or_else(|| runs.or(self.files.first()).cloned());
         self.show_file(first);
+        self.apps.load(self.disk.root(), &id);
         self.load_desk(app, &id);
     }
 
@@ -408,6 +459,35 @@ impl Worlds {
     // ---- Reading ----
 
     /// The app's own folder `path` lies in, and the path under it.
+    /// `shared(path)`: whether `path` is in one of the app's folders that every world sees.
+    pub(crate) fn shared(&self, path: &str) -> bool {
+        safe(path).is_some_and(|path| self.mount_of(&path).is_some())
+    }
+
+    /// `holdsOutside`: whether a world may hold words from outside: a program ran in it, which can reach the network and write any
+    /// of its files, or somebody who had read outside changed it. A program's folder is there from the moment one begins; the log
+    /// and the mark say so on the person's other devices too.
+    pub(crate) fn holds_outside(&self, id: &str) -> bool {
+        self.disk.ran_programs(id)
+            || self.marked_outside(id)
+            || self.disk.log(id).iter().any(|e| e.run.as_ref().is_some_and(|r| r.lang == LANG_PY))
+    }
+
+    /// `markOutside`: whatever is read of a world from now on counts as outside: the whole of it and not a file, since a script may
+    /// copy one into another.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    pub(crate) fn mark_outside(&self, id: &str) -> Result<(), String> {
+        if self.marked_outside(id) { Ok(()) } else { self.disk.mark_outside(id) }
+    }
+
+    /// `markedOutside`.
+    pub(crate) fn marked_outside(&self, id: &str) -> bool {
+        self.disk.marked_outside(id)
+    }
+
     fn mount_of<'p>(&self, path: &'p str) -> Option<(usize, &'p str)> {
         self.mounts.iter().enumerate().find_map(|(i, m)| {
             let rel = path.strip_prefix(m.prefix()).filter(|rel| !rel.is_empty())?;
@@ -448,6 +528,11 @@ impl Worlds {
         self.disk.size(&self.place(&safe(path)?)?)
     }
 
+    /// What tells the file at `path` from what it was when it was last read.
+    pub fn stamp(&self, path: &str) -> Option<files::Stamp> {
+        self.disk.stamp(&self.place(&safe(path)?)?)
+    }
+
     /// The bytes of a file of the world open: a picture a run saved.
     pub fn bytes(&self, path: &str) -> Option<Vec<u8>> {
         self.disk.root()?.read(&self.place(&safe(path)?)?).ok()
@@ -480,12 +565,12 @@ impl Worlds {
     ///
     /// Why it was not written.
     pub fn write(&mut self, app: &mut App, path: &str, text: &str, by: &str) -> Result<Written, String> {
-        let w = self.open.clone().ok_or(NO_WORLD)?;
+        self.open.as_ref().ok_or(NO_WORLD)?;
         if kotlin::length(text) > MAX_FILE {
             return Err(format!("a file holds at most {}k characters", MAX_FILE / 1000));
         }
         if let Some(slug) = safe(path).as_deref().and_then(slug_of_code) {
-            return self.write_app(app, &w, slug, text, by);
+            return self.write_app(app, slug, text, by);
         }
         let (safe, _) = self.may_write(path, by)?;
         if by != AI {
@@ -504,41 +589,61 @@ impl Worlds {
             let stays = format!("The Editor stays on {theirs}, which the person is writing and has not saved.");
             return Ok(Written::Done(format!("{said}\n{stays}")));
         }
+        if self.types_out(app, &safe, text, false) {
+            return Ok(Written::Typing);
+        }
+        self.put(app, &safe, text, AI).map(Written::Done)
+    }
+
+    /// `typeIn(slug, code)`: an app's code typed into the editor for whoever watches, before it is tried; nothing is written by
+    /// it. While the person writes there it stays theirs. What it came to is in [`Worlds::typed`].
+    pub(crate) fn type_in_app(&mut self, app: &mut App, slug: &str, code: &str) {
+        self.typed = Some(Ok(String::new()));
+        if self.edited {
+            return;
+        }
+        let path = app_codec::code_path(slug);
+        self.arrive(app, BuiltInApp::Editor, &AiDoes::Write(path.clone()));
+        if self.types_out(app, &path, code, true) {
+            self.typed = None;
+        }
+    }
+
+    /// `typeOut(path, text)`: `text` in the editor, a few letters at a time. Whether it is on its way, or there at once.
+    fn types_out(&mut self, app: &App, path: &str, text: &str, shown_only: bool) -> bool {
         let a_second = f64::from(app.settings().world.typing);
-        self.editor_path = Some(safe.clone());
+        self.editor_path = Some(path.to_string());
         self.edited = false;
         self.taken_over = false;
         if a_second <= 0.0 || text.is_empty() {
-            return self.put(app, &safe, text, AI).map(Written::Done);
+            self.editor_text = text.to_string();
+            return false;
         }
         let frame = TYPING_FRAME as f64;
         let letters = text.chars().count();
         let per_frame = (a_second * frame / 1000.0).max(letters as f64 / (MAX_TYPING_MS / frame));
         self.editor_text = String::new();
         self.typing = Some(Typing {
-            path: safe,
+            path: path.to_string(),
             text: text.to_string(),
             per_frame: (per_frame as usize).max(1),
             shown: 0,
             next: i64::MIN,
             begun: false,
+            shown_only,
         });
-        Ok(Written::Typing)
+        true
     }
 
     /// An app's code saved from the editor is a new version of the app.
-    fn write_app(&mut self, app: &App, w: &World, slug: &str, text: &str, by: &str) -> Result<Written, String> {
+    fn write_app(&mut self, app: &App, slug: &str, text: &str, by: &str) -> Result<Written, String> {
         if by != YOU {
             return Err("an app's code changes through world_app change, not world_write".to_string());
         }
-        let root = self.disk.root().ok_or("There is no folder to keep it in.")?.clone();
-        let folder = WorldFiles::folder(&w.id);
-        let (m, said) = AppStore::new(&root, &folder).change(slug, text, self.now(), by, None)?;
+        let m = self.put_app(app, slug, text, None, by)?;
         self.editor_path = Some(app_codec::code_path(slug));
         self.editor_text = text.to_string();
         self.edited = false;
-        self.log(app, said);
-        self.desk.refresh_apps();
         Ok(Written::Done(format!("Saved {} as v{}.", m.title(), m.version)))
     }
 
@@ -634,6 +739,11 @@ impl Worlds {
 
     fn finish_typing(&mut self, app: &mut App) {
         if let Some(t) = self.typing.take() {
+            if t.shown_only {
+                (self.editor_text, self.edited) = (t.text, false);
+                self.typed = Some(Ok(String::new()));
+                return;
+            }
             self.typed = Some(self.put(app, &t.path, &t.text, AI));
             // What the person took over is theirs from here, Ai's text and all.
             if self.taken_over {
@@ -859,6 +969,11 @@ impl Worlds {
         self.terminal = Vec::new();
     }
 
+    /// Every line the Terminal was given, those it let go of too.
+    pub fn printed(&self) -> usize {
+        usize::try_from(self.forgotten).unwrap_or(usize::MAX).saturating_add(self.terminal.len())
+    }
+
     /// A line in the terminal.
     pub fn line(&mut self, kind: LineKind, text: impl Into<String>) {
         self.terminal.push(TermLine::new(kind, text));
@@ -916,6 +1031,7 @@ impl Worlds {
         self.terminal = terminal;
         self.activity = events;
         self.show_file(editor.map(str::to_string));
+        self.apps.load(self.disk.root(), &id);
         self.load_desk(app, &id);
     }
 
@@ -933,7 +1049,7 @@ impl Worlds {
     fn mounted(&self, app: &App) -> Vec<Mounted> {
         let of = |m: &dyn WorldMount| Mounted {
             prefix: m.prefix().to_string(),
-            dir: m.dir().to_string(),
+            dir: m.dir(),
             listed: m.listed(app).into_iter().filter(|rel| m.readable(rel)).collect(),
         };
         self.mounts.iter().map(AsRef::as_ref).map(of).collect()
@@ -946,6 +1062,7 @@ impl Worlds {
         }
         let files = self.open.as_ref().map(|w| WorldFiles::files_folder(&w.id));
         let mounts = self.mounted(app);
-        snapshot::take(app, &mut self.pool, files, mounts)
+        let known = self.library.ready.then(|| std::sync::Arc::clone(&self.library.catalog));
+        snapshot::take(app, &mut self.pool, Reaches { files, mounts, known }, self.kept_lists)
     }
 }

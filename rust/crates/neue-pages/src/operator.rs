@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use neue_core::duel::lounge::lounge_probe::Probe;
 use neue_core::kotlin;
 use neue_core::operator::operator_log::OperatorCall;
 use neue_kit::kit::Kit;
@@ -32,12 +33,18 @@ pub struct View {
     pub problem: Option<String>,
     /// What the tunnel said last.
     pub tunnel: Option<String>,
+    /// `checking`: Settings' Test is knocking.
+    pub checking: bool,
+    /// `check`: what it found last.
+    pub check: Option<Probe>,
     /// The newest calls, newest first.
     pub calls: Vec<OperatorCall>,
     /// When a call last came in; 0 for never.
     pub last_at: i64,
     /// Knocks refused since the app opened.
     pub refused: i32,
+    /// `keepProblem`: why Keep Neue running is not as its switch says.
+    pub keep_problem: Option<String>,
     /// Missed check-ins the person has not dismissed: each one's key and words.
     pub missed: Vec<(String, String)>,
     /// How many times they were looked for and found: each says them again.
@@ -62,6 +69,12 @@ pub trait AtDesk: Send + Sync {
     fn regenerate(&self) -> Result<(), String>;
     /// A missed check-in dismissed.
     fn dismiss(&self, key: &str);
+    /// `canKeepRunning`: whether the app can be kept running here.
+    fn keeps_running(&self) -> bool;
+    /// Whether there is a tunnel for its door here.
+    fn tunnels(&self) -> bool;
+    /// `test()`: knocks on the person's own address, from outside; what it finds is [`View::check`].
+    fn test(&self);
 }
 
 /// What the window holds of it.
@@ -127,11 +140,17 @@ fn here(app: &App) -> bool {
 
 /// When the bar next lets go of it; at once for a call just seen, which is not given its time yet.
 pub(crate) fn next(app: &App) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     app.held::<Operator>().filter(|held| held.here).map(|held| held.until.unwrap_or(i64::MIN))
 }
 
 /// Time passed. Whether the bar let go of it.
 pub(crate) fn tick(app: &mut App, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if next(app).is_none() {
         return false;
     }
@@ -230,6 +249,13 @@ mod tests {
         fn dismiss(&self, key: &str) {
             self.1.lock().expect("it").push(key.to_string());
         }
+        fn keeps_running(&self) -> bool {
+            false
+        }
+        fn tunnels(&self) -> bool {
+            false
+        }
+        fn test(&self) {}
     }
 
     fn app(on: bool) -> (App, Arc<Fake>) {

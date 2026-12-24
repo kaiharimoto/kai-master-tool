@@ -7,10 +7,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use neue_core::motion::desk_lean::{self, HOVER_LIFT, LeanField};
-use neue_core::motion::lean_pose::LeanPose;
+use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_kit::layout::{Chooses, Layered, Modifier, Node, Rect, View, turned};
 
-use crate::faces::SELECT_RAISE;
+use crate::faces::{SELECT_RAISE, Slot};
+use crate::light::Lights;
 
 /// `EYE_WIDTHS`: how far the eye is off the page, in card widths.
 const EYE: f32 = 2.2;
@@ -92,24 +93,40 @@ fn layer(pose: &LeanPose, bounds: Rect, raise: f32) -> Option<skia_safe::Matrix>
     ))
 }
 
+/// The light that falls on the cards, and the box one is drawn in: what leans catches it (`NeueCard`'s `leanPose`).
+pub(crate) type Lit = (Rc<Lights>, Slot);
+
 /// A card's `face`, called `name` on the page: rising under a press, and leaning with the deck where it is one of its.
-pub(crate) fn leaning(face: Node, lean: &Rc<Lean>, name: &str, (deck, selected): (bool, bool)) -> Node {
+pub(crate) fn leaning(
+    face: Node,
+    lean: &Rc<Lean>,
+    (lights, slot): Lit,
+    name: &str,
+    (deck, selected): (bool, bool),
+) -> Node {
     let (lean, name) = (Rc::clone(lean), name.to_string());
     let raise = if selected { SELECT_RAISE } else { 0.0 };
     let drawn = move |bounds: Rect| {
         let own = if deck { lean.over(bounds) } else { LeanPose::REST };
+        if own != LeanPose::REST {
+            lights.tips(slot, own.light(MAX_DEGREES));
+        } else if !deck {
+            lights.leans(slot, None);
+        }
         layer(&own.plus(&lean.pressed(&name)), bounds, raise)
     };
     face.outside(vec![Modifier::Layered(Layered(Rc::new(drawn)))])
 }
 
 /// The card in the air: tilted against the way it goes, and lifted.
-pub(crate) fn carried(face: Node, lean: &Rc<Lean>) -> Node {
+pub(crate) fn carried(face: Node, lean: &Rc<Lean>, lights: Rc<Lights>) -> Node {
     let lean = Rc::clone(lean);
     let drawn = move |bounds: Rect| {
         let (x, y, raise) = lean.lag.get();
         let width = (bounds.width as f32).max(1.0);
-        layer(&desk_lean::carried(x / width, y / width, raise), bounds, 0.0)
+        let pose = desk_lean::carried(x / width, y / width, raise);
+        lights.leans(Slot::Carried, Some(pose.light(MAX_DEGREES)));
+        layer(&pose, bounds, 0.0)
     };
     face.outside(vec![Modifier::Layered(Layered(Rc::new(drawn)))])
 }

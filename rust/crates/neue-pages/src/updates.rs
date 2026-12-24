@@ -5,13 +5,14 @@
 //! that runs, as Kotlin's scripts do, waits for their port (R6.8a). How GitHub is asked is the window's to hand over
 //! ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
 
+use neue_core::edition::{self, NAME};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use neue_core::kotlin;
 use neue_core::update::download::Wanted;
-use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Track, Update};
+use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -166,8 +167,8 @@ pub fn check(app: &mut App, asked: bool) {
         updates.checking = true;
         let run = move || {
             let newest = fetch().map(|release| release.into_iter().collect::<Vec<Release>>());
-            let newer =
-                newest.and_then(|all| Track::PREVIEW.newest(&all, &version, os, arch).map_err(|why| why.to_string()));
+            let newer = newest
+                .and_then(|all| edition::THIS.track().newest(&all, &version, os, arch).map_err(|why| why.to_string()));
             // The app may have closed; then there is no one to tell.
             let _ = tell.send((asked, newer));
             waker.wake();
@@ -275,16 +276,49 @@ fn encoded(words: &str) -> String {
 /// The app and the system in a line, for an issue and for the log (`Platform.systemLine`): the preview's own name, so nobody
 /// reads it as the app's.
 pub fn system(version: &str) -> String {
-    format!("Neue (Rust preview) {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
+    format!("{NAME} {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// `words` with each of `folders` (its path, and what is written for it) taken out, the longest first, whatever its case and
+/// whichever way its separators lean: a folder's path mostly holds the person's name. One of fewer than two parts (`/`,
+/// `C:\`) says nothing of anyone and stays. It is what `PathScrub` does for the diagnostics file.
+fn without_folders(words: &str, folders: &[(String, &str)]) -> String {
+    let mut forms: Vec<(String, &str)> = Vec::new();
+    for (path, stands) in folders {
+        let path = path.trim_end_matches(['/', '\\']);
+        if path.split(['/', '\\']).filter(|part| !part.is_empty()).count() < 2 {
+            continue;
+        }
+        let back = path.replace('/', "\\");
+        for form in [path.to_string(), path.replace('\\', "/"), back.replace('\\', "\\\\"), back] {
+            let form = form.to_ascii_lowercase();
+            if !forms.iter().any(|(had, _)| *had == form) {
+                forms.push((form, stands));
+            }
+        }
+    }
+    forms.sort_by_key(|(form, _)| std::cmp::Reverse(form.len()));
+    let mut out = words.to_string();
+    for (form, stands) in forms {
+        let mut rest = 0;
+        // Only ASCII changes its case here, so a place in one is the same place in the other.
+        while let Some(at) = out.to_ascii_lowercase().get(rest..).and_then(|low| low.find(&form)) {
+            out.replace_range(rest + at..rest + at + form.len(), stands);
+            rest += at + stands.len();
+        }
+    }
+    out
 }
 
 /// Where a new issue is written, the version and the system already in it (`Platform.reportIssue`). `trace`: a crash's, cut
-/// to what an address holds.
-pub fn issue(version: &str, trace: Option<&str>) -> String {
+/// to what an address holds. An issue is public, so the person's own `folders` are taken out of it first, which Kotlin
+/// does not do.
+pub fn issue(version: &str, trace: Option<&str>, folders: &[(String, &str)]) -> String {
     let mut body = "**What happened**\n\n\n**What you expected**\n\n\n---\n".to_string();
     body.push_str(&system(version));
     body.push('\n');
     if let Some(trace) = trace {
+        let trace = without_folders(trace, folders);
         body.push_str(&format!("\n```\n{}\n```\n", trace.chars().take(5000).collect::<String>()));
     }
     let title = if trace.is_some() { "Neue crash" } else { "Neue: " };
@@ -293,7 +327,7 @@ pub fn issue(version: &str, trace: Option<&str>) -> String {
 
 /// An issue begun in the browser.
 pub fn report(app: &mut App) {
-    let url = issue(&app.version, None);
+    let url = issue(&app.version, None, &[]);
     app.asked.push(Ask::Browse(url));
 }
 
@@ -303,7 +337,7 @@ struct Newer;
 impl Dialog for Newer {
     fn title(&self, app: &App) -> String {
         let version = available(app).map_or("", |update| &update.version_name);
-        format!("Neue (Rust preview) {version}")
+        format!("{NAME} {version}")
     }
 
     fn describes(&self, app: &App) -> Option<String> {
@@ -383,11 +417,32 @@ mod tests {
 
     #[test]
     fn an_issue_says_the_version_and_no_trace_but_a_crash_s() {
-        let plain = issue("0.4.0", None);
+        let plain = issue("0.4.0", None, &[]);
         assert!(plain.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%3A%20&body=")), "{plain}");
         assert!(plain.contains(&encoded("\n---\nNeue (Rust preview) 0.4.0 \u{b7} ")) && !plain.contains("%60"));
-        let crash = issue("0.4.0", Some(&"x".repeat(6000)));
+        let crash = issue("0.4.0", Some(&"x".repeat(6000)), &[]);
         assert!(crash.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%20crash&body=")), "{crash}");
         assert!(crash.ends_with(&encoded(&format!("\n\n```\n{}\n```\n", "x".repeat(5000)))), "cut to 5,000");
+    }
+
+    #[test]
+    fn an_issue_names_none_of_the_person_s_folders() {
+        let folders = [
+            ("/home/someone".to_string(), "<home>"),
+            ("/home/someone/.local/share/neue".to_string(), "<data>"),
+            ("C:\\Users\\Some One\\".to_string(), "<home>"),
+            ("/".to_string(), "<root>"),
+        ];
+        let said = "at /home/someone/.local/share/neue/a.db, /HOME/Someone/x, C:\\Users\\Some One\\y, \
+                    \"C:\\\\Users\\\\some one\\\\z\", C:/Users/Some One/w and /etc/hosts \u{b7} \u{130}";
+        let told = without_folders(said, &folders);
+        assert_eq!(
+            told,
+            "at <data>/a.db, <home>/x, <home>\\y, \"<home>\\\\z\", <home>/w and /etc/hosts \u{b7} \u{130}"
+        );
+        // A folder whose name is in what stands for it ends all the same.
+        assert_eq!(without_folders("/a/b/a/b", &[("/a/b".to_string(), "</a/b>")]), "</a/b></a/b>");
+        let crash = issue("0.4.0", Some(said), &folders).to_lowercase();
+        assert!(!crash.contains("some"), "{crash}");
     }
 }

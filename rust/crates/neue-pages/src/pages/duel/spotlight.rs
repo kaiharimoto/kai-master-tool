@@ -153,7 +153,7 @@ impl Duels {
     /// `openSpotlight(text, mode)`: the box opened on `text`, the letter that opened it or a line. Open already, it keeps its
     /// line where only its mode changes. Nothing opens over a replay, or with no duel.
     pub fn open_spotlight(&mut self, text: &str, mode: Mode) {
-        if self.shown().is_none() || self.replay.is_some() {
+        if self.shown().is_none() || self.replay.is_some() || self.spectating() {
             return;
         }
         let was = self.spot.open.take().filter(|_| text.is_empty());

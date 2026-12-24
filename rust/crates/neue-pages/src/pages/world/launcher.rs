@@ -376,16 +376,18 @@ enum Naming {
 struct Name {
     of: Naming,
     field: Field,
+    /// Why the name was refused, until it is another.
+    refused: Option<String>,
 }
 
 /// Asks for a new file's path.
 pub fn new_file(app: &mut App) {
-    app.open_dialog(Name { of: Naming::New, field: Field::new("") });
+    app.open_dialog(Name { of: Naming::New, field: Field::new(""), refused: None });
 }
 
 /// Asks for another path for `path`.
 pub fn rename(app: &mut App, path: &str) {
-    app.open_dialog(Name { of: Naming::Rename(path.to_string()), field: Field::new(path) });
+    app.open_dialog(Name { of: Naming::Rename(path.to_string()), field: Field::new(path), refused: None });
 }
 
 fn last_part(path: &str) -> &str {
@@ -393,23 +395,18 @@ fn last_part(path: &str) -> &str {
 }
 
 impl Name {
-    fn submit(&self, app: &mut App) -> After {
+    fn submit(&mut self, app: &mut App) -> After {
         let name = kotlin::trim(self.field.text()).to_string();
         if name.is_empty() {
             return After::Stays;
         }
-        on_worlds(app, |w, app| {
-            // As Kotlin's: one that could not be made or renamed is not said.
-            match &self.of {
-                Naming::New => {
-                    if let Ok(path) = w.new_file(app, &name) {
-                        w.open_file(app, &path);
-                    }
-                }
-                Naming::Rename(path) => drop(w.rename(app, path, &name)),
-            }
+        let done = on_worlds(app, |w, app| match &self.of {
+            Naming::New => w.new_file(app, &name).map(|path| w.open_file(app, &path)),
+            Naming::Rename(path) => w.rename(app, path, &name).map(drop),
         });
-        After::Closes
+        // One that is refused stays, with what was typed and why.
+        self.refused = done.err();
+        if self.refused.is_some() { After::Stays } else { After::Closes }
     }
 }
 
@@ -434,7 +431,9 @@ impl Dialog for Name {
 
     fn body(&self, kit: &Kit, _: &App, _room: i32) -> Option<Node> {
         let field = kit.field_typed(self.field.text(), Some("Path"), "", Some(self.field.caret()), None);
-        Some(field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(NAME))]))
+        let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(NAME))]);
+        let why = self.refused.as_ref().map(|why| kit.words(why, false, false));
+        Some(Node::column(kit.px(8.0), Bias::START, std::iter::once(field).chain(why).collect()))
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
@@ -456,10 +455,12 @@ impl Dialog for Name {
     }
 
     fn typed(&mut self, _: &mut App, words: &str) -> bool {
+        self.refused = None;
         self.field.typed(words)
     }
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
+        self.refused = None;
         self.field = Field::new(words.replace('\n', " "));
         true
     }
@@ -471,7 +472,15 @@ impl Dialog for Name {
             }
             return true;
         }
-        self.field.key(key)
+        let was = self.field.text().len();
+        let took = self.field.key(key);
+        self.refused.take_if(|_| self.field.text().len() != was);
+        took
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        change(&mut self.field);
+        true
     }
 
     fn field(&self) -> Option<&str> {

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
     (
         "neue-pages/src/chessy/petting.rs",
@@ -23,17 +24,32 @@ const WAKES: &[(&str, &str)] = &[
         "a film the person started, to its end; then her face while somebody is there",
     ),
     ("neue-pages/src/desk.rs", "a press until it is a hold"),
+    ("neue-pages/src/drafting.rs", "a group's colours, for a moment after the pointer left them"),
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
+    ("neue-pages/src/lounge/guest.rs", "a friend's table, and a deck they changed until it is checked"),
     ("neue-pages/src/pages/builder.rs", "the desk's"),
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
     ("neue-pages/src/pages/prep/mod.rs", "the drill's"),
+    ("neue-pages/src/pages/present/canvas.rs", "a finger held on the slide until its menu opens"),
+    ("neue-pages/src/pages/present/editor.rs", "the canvas's"),
+    (
+        "neue-pages/src/pages/present/export.rs",
+        "a frame waiting for its pictures, until they are there or it gives them up",
+    ),
+    ("neue-pages/src/pages/present/mod.rs", "the show's, the editor's, an export's and what is to be kept"),
+    (
+        "neue-pages/src/pages/present/show.rs",
+        "a slide on its way in, the seconds of a clock on show, and the pointer until it hides",
+    ),
     (
         "neue-pages/src/pages/settings/mod.rs",
         "the seconds a code to pair a phone by has left, until it is over or put away",
     ),
     ("neue-pages/src/pages/world/mod.rs", "its clock as a minute begins, a run's seconds while it goes on, the desk's"),
+    ("neue-pages/src/present/holder.rs", "an edit to be written, until it is"),
+    ("neue-pages/src/present/takes.rs", "the seconds of the take the person records, until it is stopped or paused"),
     (
         "neue-pages/src/reader/page.rs",
         "a glide to a passage, and the pointer at rest on a link until its preview opens",
@@ -41,18 +57,40 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/shell/dialog.rs", "none, unless the dialog says"),
     ("neue-pages/src/shell/mod.rs", "the page's and a note's, and what moves by itself only while somebody is there"),
     ("neue-pages/src/shell/page.rs", "none, unless the page says"),
+    ("neue-pages/src/showcase.rs", "a card shown alone coming in, until it is all the way in"),
+    ("neue-pages/src/world/apps.rs", "an app's state to keep, a press that waits, and once for an app that is slow"),
     (
         "neue-pages/src/world/desk.rs",
         "a desk to keep, a toast to put away, a window that waits for Ai, Ai's walk to its end",
+    ),
+    (
+        "neue-pages/src/zen.rs",
+        "a phase coming or going, the clock to the next one, and the deck afloat while somebody is there",
     ),
 ];
 
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
+    ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's lead is asked to go on"),
+    ("neue-ai/src/crews/hosted.rs", 1, "to when the engine says something is due, and it ends when nothing is"),
+    (
+        "neue-ai/src/crews/schedule_runs.rs",
+        1,
+        "between two looks at the schedules, for as long as one is on this device",
+    ),
+    ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
+    ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    (
+        "neue-core/src/duel/mapper/map_work.rs",
+        1,
+        "for the engine's workers' next answer, looking between whether the run was stopped, until all of it is mapped",
+    ),
+    ("neue-devices/src/sound.rs", 3, "for a device, while it is listened to or played on by whoever opened it"),
+    ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
@@ -60,36 +98,111 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     (
         "neue-net/src/browser/mod.rs",
         2,
-        "for the study's browser: its answer, no longer than its time, and its end, three seconds",
+        "for what was asked of the study's browser, no longer than its time, and for it to close",
     ),
     ("neue-net/src/door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/live.rs", 1, "between a request that failed and its next try, until it is stopped"),
+    ("neue-net/src/lounge_door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),
     ("neue-net/src/remote_server.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/sign_in.rs", 1, "for the browser to come back, until it does, is let go of or five minutes are up"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
+    ("neue-net/src/tunnel.rs", 1, "for the tunnel the person started to end, until it does"),
+    ("neue-net/src/ws.rs", 2, "for a friend's next word, a ping between, and once for the last words to go out"),
     (
         "neue-operator/src/center.rs",
-        2,
-        "once before a port or the tunnel is tried again, and once an hour for a missed check-in",
+        4,
+        "once before a port or the tunnel is tried again, once an hour for a missed check-in, every half hour while the door \
+         is on for a tunnel nobody came through, and a second for the answer \
+         of the call that turned it off to get out",
     ),
     (
         "neue-operator/src/inbox.rs",
         1,
         "for a message, at most as long as whoever reads it said, or until the server stops",
     ),
+    (
+        "neue-operator/src/operate/versions.rs",
+        3,
+        "a moment before the app closes and fifteen seconds after, and every five while an update or a restart waits for work",
+    ),
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
-    ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
+    (
+        "neue-operator/src/window.rs",
+        3,
+        "for the window's answer, a minute and a half at most, or as long as a look is worth",
+    ),
+    ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
+    (
+        "neue-pages/src/art_library.rs",
+        3,
+        "between two requests, no faster than the site allows; for a network that is away; and between two tellings of what \
+         came, while anything comes and somebody is there",
+    ),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
+    (
+        "neue-pages/src/lounge/center.rs",
+        2,
+        "for the first cards, and for each tick of the rooms' clock while the Lounge is open",
+    ),
+    (
+        "neue-pages/src/pages/duel/matches.rs",
+        2,
+        "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
+    ),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    (
+        "neue-pages/src/pages/duel/store.rs",
+        1,
+        "a moment, for whoever holds a file that is about to be written over, three tries at most",
+    ),
+    ("neue-pages/src/present/render.rs", 1, "for a video's pictures, until they are there or it is stopped"),
+    (
+        "neue-pages/src/present/takes.rs",
+        2,
+        "for a microphone to open, three seconds at most; and a picture of a render, until it is let go of",
+    ),
+    (
+        "neue-pages/src/seminars/listen.rs",
+        1,
+        "for the microphone's own listener to be done, or the seminar's to be stopped",
+    ),
+    ("neue-pages/src/seminars/mod.rs", 1, "for a recording to be put down as the app closes, a moment at most"),
+    (
+        "neue-pages/src/seminars/record.rs",
+        1,
+        "between two savings of a recording the person began, until it is stopped",
+    ),
+    (
+        "neue-pages/src/shot.rs",
+        2,
+        "for the sets a picture is drawn with, no longer than they are waited for; and once, for its cards' own pictures",
+    ),
+    (
+        "neue-pages/src/study/halt.rs",
+        1,
+        "for a study's next page, at a person's pace, until it is due or the study is stopped",
+    ),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
+    ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
+    ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
+    ("neue-prior/src/desk.rs", 1, "for a Python to say its version, until it does or its time is up"),
+    ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
+    ("neue-sound/src/aloud.rs", 2, "for what is read aloud to end, or to be hushed"),
+    ("neue-sound/src/recognised.rs", 1, "for what a phone hears, while somebody speaks to it"),
+    ("neue-sound/src/source.rs", 1, "for a microphone's next piece, while it is listened to"),
+    ("neue-sound/src/waits.rs", 1, "for a microphone to be shut, no longer than whoever waits said"),
+    ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
+    ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
+    ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
+    ("neue-takes/src/video.rs", 3, "for FFmpeg to read or to take a picture, while a video is made"),
 ];
 
 /// The words of a wait by the clock, however they are brought in.
@@ -107,6 +220,7 @@ const WAITS: &[&str] = &[
 /// The files that ask the window for a frame, that send its loop an event, and that wake it for a page: how many times, and
 /// what for.
 const ASKS: &[(&str, &str, usize, &str)] = &[
+    ("request_redraw(", "neue-app/src/beside.rs", 1, "the slides' own window, when something on it changed"),
     (
         "request_redraw(",
         "neue-app/src/main.rs",
@@ -121,26 +235,96 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu",
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
+    ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
-    ("wake(", "neue-android/src/handed.rs", 4, "the system handed something over"),
-    ("wake(", "neue-android/src/platform.rs", 7, "the system handed something over"),
+    ("wake(", "neue-android/src/handed.rs", 5, "the system handed something over"),
+    ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
+    ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
+    ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
+    ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
+    ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
-    ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),
+    (
+        "wake(",
+        "neue-operator/src/window.rs",
+        2,
+        "the window is asked something, and did something it is to keep and draw",
+    ),
+    ("wake(", "neue-pages/src/ai/crews/mod.rs", 1, "something of the crews that is shown is another"),
+    (
+        "wake(",
+        "neue-pages/src/ai/crews/wishes.rs",
+        3,
+        "an engine asks the window something, or its own thread waits for it",
+    ),
+    (
+        "wake(",
+        "neue-pages/src/ai/seminar/list.rs",
+        1,
+        "a seminar's duel is on the table, and the page is to turn to it",
+    ),
+    (
+        "wake(",
+        "neue-pages/src/art_library.rs",
+        2,
+        "pictures came, a few times a second at most and only where somebody is there",
+    ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
+    ("wake(", "neue-pages/src/ground.rs", 1, "Material's clock, as somebody came back"),
+    ("wake(", "neue-pages/src/lab/bench.rs", 1, "a trial got further"),
+    ("wake(", "neue-pages/src/lab/mod.rs", 1, "an experiment asked something of the window"),
+    ("wake(", "neue-pages/src/lounge/center.rs", 2, "a friend said something, or the rooms' clock went on"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    (
+        "wake(",
+        "neue-pages/src/present/takes.rs",
+        3,
+        "a camera's picture came, or a microphone's level where it is shown",
+    ),
     ("wake(", "neue-pages/src/remote.rs", 1, "a letter for the desk was written, for whoever syncs"),
+    ("wake(", "neue-pages/src/shell/resting.rs", 3, "zen, by a key or a press"),
     ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
     ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
+    (
+        "wake(",
+        "neue-pages/src/shot.rs",
+        2,
+        "the sets came, or did not, or its cards' pictures were waited for long enough",
+    ),
     ("wake(", "neue-pages/src/site.rs", 1, "a guide went up, came down or did not"),
+    ("wake(", "neue-pages/src/study/engine.rs", 4, "a study read, wrote or asked something"),
+    ("wake(", "neue-pages/src/study/exams.rs", 3, "an exam's turn was answered or marked"),
+    ("wake(", "neue-pages/src/study/mod.rs", 1, "something done for a study ended"),
+    (
+        "wake(",
+        "neue-pages/src/study/shelf.rs",
+        2,
+        "a replay is asked for, or is on the table and the page is to turn to it",
+    ),
     ("wake(", "neue-pages/src/sync/centre.rs", 3, "a sync asked something or ended, or more of its questions wait"),
-    ("wake(", "neue-pages/src/tools/mod.rs", 2, "Ai asked for a tool, or let one go"),
+    ("wake(", "neue-pages/src/tools/mod.rs", 3, "Ai asked for a tool or something of the window, or let one go"),
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
-    ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
+    ("wake(", "neue-pages/src/zen.rs", 4, "where zen is woken, and what wakes it"),
+    (
+        "wake(",
+        "neue-runs/src/crew_tools.rs",
+        1,
+        "what an agent, a helper or the person was waited for has come, or ended",
+    ),
+    ("wake(", "neue-runs/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
+    (
+        "wake(",
+        "neue-runs/src/scores.rs",
+        2,
+        "a question of Test scores was graded, or the last; a crew's trial is over",
+    ),
+    ("wake(", "neue-runs/src/talk.rs", 2, "the run said something, or an answer was looked at"),
+    ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
 ];
 
 /// The crates that are the app; a lane, a test and the build's own tools never run with a window open.
@@ -149,26 +333,32 @@ const APP: &[&str] = &[
     "neue-android",
     "neue-app",
     "neue-core",
+    "neue-devices",
     "neue-host",
     "neue-kit",
     "neue-net",
     "neue-operator",
     "neue-pages",
+    "neue-prior",
     "neue-profile",
+    "neue-runs",
     "neue-script",
+    "neue-sound",
     "neue-store",
+    "neue-takes",
 ];
 
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
 
+/// Every source under `dir`, but a file of tests alone (`talk_tests.rs`).
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a folder of sources") {
         let path = entry.expect("a file").path();
         if path.is_dir() {
             sources(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
+        } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
             out.push(path);
         }
     }
@@ -181,8 +371,19 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    let of_tests: Vec<PathBuf> = files
+        .iter()
+        .flat_map(|path| {
+            let text = fs::read_to_string(path).expect("a source");
+            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            names.map(|(name, _)| path.with_extension("").join(format!("{name}.rs"))).collect::<Vec<_>>()
+        })
+        .collect();
     files
         .into_iter()
+        .filter(|path| !of_tests.contains(path))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

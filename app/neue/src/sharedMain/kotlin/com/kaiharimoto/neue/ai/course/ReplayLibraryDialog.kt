@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.course.ReplayLibrary
 import com.kaiharimoto.mastertool.core.ai.course.ReplayReading
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.orSaid
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
@@ -159,7 +160,7 @@ private fun ColumnScope.Reader(ai: AiState, e: ReplayLibrary.Entry?, play: (Repl
             reason = if (e.heldOut) "Held out for Ai's exam: read it here, but it is not put on the table" else "Choose a game where cards were played",
         )
         Action("Open on DuelingBook", { Platform.browse(e.url) }, goes = true)
-        if (e.added) Action("Remove", { shelf.remove(e) })
+        if (e.added) Action("Remove", { ai.orSaid { shelf.remove(e) } })
     }
     if (showNotes) {
         LazyColumn(Modifier.weight(1f, fill = false)) { item { SelectionContainer { Words(notes.orEmpty()) } } }

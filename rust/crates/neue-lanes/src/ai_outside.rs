@@ -1,7 +1,6 @@
 //! R6.7a's first lanes, in the shapes `ParityAiOutside.kt` wrote Kotlin's answers: `web-guard`, `ai-spend`, `ai-pictures`,
 //! `ai-video`, `ai-advisor` and `ai-writes`. Every number stands in words.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::OnceLock;
 
 use neue_core::ai::advisor::{self, Iteration};
@@ -24,26 +23,28 @@ use crate::input::text;
 use crate::world_desk::{int, long, many, name, opt, or_null, real, steps, words};
 use crate::world_library;
 
+/// The bytes two digits of sixteen write each.
+fn bytes(h: &str) -> Vec<u8> {
+    let digit = |b: &u8| char::from(*b).to_digit(16).and_then(|d| u8::try_from(d).ok()).expect("a digit of sixteen");
+    h.as_bytes().chunks(2).map(|two| two.iter().fold(0, |all, one| all * 16 + digit(one))).collect()
+}
+
 /// `web-guard`.
 pub fn web_guard(input: &Value) -> Value {
     match text(input, "op") {
         "refusal" => words(input, "of").iter().map(|u| or_null(url_guard::refusal(u))).collect(),
-        "numbers" => {
-            let one = |h: &&str| {
-                let (four, six) = (url_guard::ipv4(h), url_guard::ipv6(h));
-                // An address a name leads to is judged as the same address written out is, which Kotlin answers above.
-                if let Some(at) = four.and_then(|n| u32::try_from(n).ok()) {
-                    let written = url_guard::refusal(&format!("https://{}/", Ipv4Addr::from(at)));
-                    assert_eq!(url_guard::address_refused(Ipv4Addr::from(at).into()), written.is_some(), "{h}");
-                }
-                if let Some(at) = six {
-                    let written = url_guard::refusal(&format!("https://[{h}]/"));
-                    assert_eq!(url_guard::address_refused(Ipv6Addr::from(at).into()), written.is_some(), "{h}");
-                }
-                format!("{} {}", or_null(four), or_null(six.map(many)))
-            };
-            words(input, "of").iter().map(one).collect()
+        "numbers" => words(input, "of")
+            .iter()
+            .map(|h| format!("{} {}", or_null(url_guard::ipv4(h)), or_null(url_guard::ipv6(h).map(many))))
+            .collect(),
+        "looked-up" => {
+            words(input, "of").iter().map(|h| json!(url_guard::address_refused(&bytes(h)).to_string())).collect()
         }
+        "redirect" => words(input, "at")
+            .iter()
+            .zip(words(input, "to"))
+            .map(|(at, to)| json!(url_guard::resolved(at, to)))
+            .collect(),
         "cache" => {
             let titled = |b: &str| b.contains("title");
             let never = |_: &str| false;

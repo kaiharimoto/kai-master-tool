@@ -77,6 +77,29 @@ pub fn export(root: &DataRoot, id: &str) -> Said<Vec<u8>> {
     Ok(bytes)
 }
 
+/// The same, for another of the person's devices: one put here by hand is looked through before it is shared.
+///
+/// # Errors
+///
+/// It is not here, has changed, or is no pack.
+pub fn export_synced(root: &DataRoot, id: &str) -> Said<Vec<u8>> {
+    let bytes = export(root, id)?;
+    unpack(&bytes, &|leaf| POSTERS.contains(&leaf) || leaf == DEPTH)?;
+    Ok(bytes)
+}
+
+/// The pack called `id` as another device sent it, taken in under that name alone.
+///
+/// # Errors
+///
+/// It is not the one of that name, or nothing a pack may be.
+pub fn install_synced(root: &DataRoot, id: &str, bytes: &[u8]) -> Said<()> {
+    holds(is_id(id), "Invalid guide artwork reference.")?;
+    holds((1..=PACK_LIMIT).contains(&bytes.len()), "Choose a nonempty file up to 24 MiB.")?;
+    holds(digest(bytes) == id, "Guide artwork did not match the book.")?;
+    install(root, bytes, "art.zip").map(drop)
+}
+
 /// The still cover of the pack.
 ///
 /// # Errors
@@ -189,7 +212,8 @@ fn unpack(bytes: &[u8], wanted: &dyn Fn(&str) -> bool) -> Said<Files> {
         let entry = archive.by_index(i).map_err(broken)?;
         let told = (entry.crc32(), entry.size());
         holds(agrees(bytes, entry.header_start(), entry.name_raw(), told), COMPLETE)?;
-        let name = entry.name().strip_suffix('/').unwrap_or(entry.name()).to_string();
+        let name = entry.name().map_err(broken)?.into_owned();
+        let name = name.strip_suffix('/').unwrap_or(&name).to_string();
         let once = names.insert(kotlin::lowercase(&name));
         holds(once, "Too many files or repeated names in the art pack.")?;
         let segments = (1..=512).contains(&kotlin::length(&name)) && name.split('/').all(valid_segment);

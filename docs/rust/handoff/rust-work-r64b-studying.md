@@ -37,14 +37,13 @@
     is made small (a Turkish capital I with a dot) shifts every place after it: a title loses a letter, and near the page's
     end it throws. Rust does the same but never throws.
   - Reviewed: critic A read the first part (up to `8a6e94ae9`); its five points are mended at `f9cb7ca13`, and it is asked to
-    look again, and at what came after. Android's clippy is clean on both crates. No small mistakes are planted by this
-    session over R6.7b's files yet: `tools/mistakes` before the slice is handed over.
+    look again, and at what came after. Android's clippy is clean on both crates.
   - **The seam with Ai's panel** (R7.8b, `rust-work/r713`, `neue-pages/src/ai/run.rs`), proposed by it and answered with four
-    changes, not yet agreed: the run holds and saves the conversation and gives it whole at each change
+    changes, all agreed: the run holds and saves the conversation and gives it whole at each change
     (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
     `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
   - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
-    advisor's. Lanes `anthropic-request` (114 cases) and `anthropic-stream` (935). `:core`'s tests compile Neue's own
+    advisor's. Lanes `anthropic-request` (479 cases) and `anthropic-stream` (1,431). `:core`'s tests compile Neue's own
     `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
     library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
     that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
@@ -65,11 +64,40 @@
       person, for a page) should wait on that same `Stop` (`Stop::also`, `Stop::wait`), though a stop never waits for it.
     - Its `Told` is `neue-pages/src/ai/run.rs`'s without the asks, which are the tools' and R6.7c's to add. An empty
       `Status` says the last one is over. A failure is told once, in `Over`.
-    - Left: the helpers' own requests (the fact-check, `delegate`, `consult`), a fresh start that carries a summary,
-      keeping a new picture, what a crew's profile lets its root reach, `tell_claude`.
+    - `Talk::change` changes the conversation under way, which nobody else may: the run writes its own over any other. Whoever
+      holds the queue keeps a batch it gave until an `Appended` turn with queued words comes.
+    - `Work::Correction` answers a fact-check's correction: at the duel table it is offered the tools that look and talk alone,
+      and any other is refused though it be called (a safety rule, the red team's R11). `Work::Fresh` sums a conversation up
+      for a new one.
+  - Done: **the helpers** (`neue-ai/src/helper.rs`): the check of an answer (`check`, `due`, `kept`; the logic is
+    `neue-core/src/ai/check/fact_check.rs`, lane `fact-check`), `delegate` and `consult` as they run where no crew does.
+    What a helper was not offered is refused before the tools hear of it.
+  - Done: a picture shown in a conversation (`Talks::put_picture`).
+  - Done: Android's half of the keys: `Keys.java` (AES-GCM under a key of the Android Keystore, the file laid out as Kotlin
+    lays it out) and its door, `platform::keystore`. Tried on a desk against a stand-in Keystore; **not yet built or run on
+    Android**. Where `neue-store`'s `secrets.rs` comes in, `Seal` is those two calls. When the Keystore has lost its key the
+    file can never be opened, and the store refuses to write over it: somebody has to say so to the person and offer to
+    start anew.
+  - **Three safety rules this slice does not hold yet, R6.7d's**: what a crew's profile lets its root reach (its tools and the
+    provider's own web: `profile.offersOutward`, `profile.serverWeb`); the mark on a root whose provider read the web itself
+    (`crews.reviews.taint`); and that a fresh start takes over what the old conversation had read from outside
+    (`crews.reviews.carry`). `tell_claude` is offered to nobody until the operator's line is built.
+  - **Rust is apart from Kotlin on purpose**, each until Kotlin's mend comes from `hunt/ai`: an error in the middle of an
+    answer says what it is, and an answer another model took over is read by the table on Anthropic's page
+    (`AnthropicStream::as_kotlin` is what the lane asks for; take it out then); an answer ends at `[DONE]`; a call with no id
+    is given one no other day's is. **For that merge**: give the `[DONE]` line to the stream first and end on its `done()`.
+  - Not transcribed: `AiEndToEndTest`'s tests that need the tools (R6.7c) and `ProviderMixTest` (crews, R6.7d).
+  - **Checked**: wrong ports, all caught: 40 in `anthropic-request`, 71 in `anthropic-stream`, 32 in `fact-check`, 5 in
+    `ai-strength`. Random inputs 0 to 399 of each kind on the first three: 3,592 cases, 0 differing. Another maths library:
+    7 lanes, 0 differing. The mistakes tool over the wire's and the check's files, 1,480 tried: 1,276 caught, and about
+    twenty of the rest asked for cases, now there. In `neue-ai` and `live.rs` about 85 planted by hand, and 22 more by
+    critic A, who passed the slice at `9da225331`: each that can be told is caught.
+  - **Android**: clippy was run here with the NDK on the crates `neue-net` and `neue-ai` on 23 December, before the lead's
+    word on the SDK's licence; nothing of Android's has been used since. `neue-android` with `Keys.java` waits for CI.
+- **Next**: R6.7d (`docs/harness/briefs/r67d.md`), on this branch, over `rust-work/r67b-apps`' `neue-ai/src/crews/`.
   - The command-line apps and the MCP server are the session's on `rust-work/r67b-apps`, which kept one of the two versions:
     take its files for `program.rs`, `programs.rs` and `cli.rs` when it is merged.
-  - Found in Kotlin, in Anthropic's wire (ported as they are, but the first): with an advisor the request says `fallbacks`
+  - Found in Kotlin, in Anthropic's wire (the second and third not followed, see above): with an advisor the request says `fallbacks`
     twice; an error in the middle of a stream ("Overloaded") reads as "Anthropic answered 200" and is not tried again;
     a `fallback` block, or any block the library has no name for, fails the whole answer at its end on the plain wire,
     though the plain request asks for fallbacks; and the network's failures name `api.anthropic.com` whatever the address.
@@ -92,3 +120,144 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   `is_error` or a cost that is a list or an object is lost (`cli/Cli.kt`, `ClaudeStream.line`); a decklist's row with a count
   past an Int throws (`eval/Eval.kt`, `decklist`); on a line longer than a window the Library may take a word's middle for
   its start, and misses words that stand in separate pieces (`library/LibrarySearch.kt`, `walkOne`).
+
+# R6.7d, crews, schedules and Heavy Swarm, running (`docs/harness/briefs/r67d.md`)
+
+- **In hand**, one commit a piece in the brief's order. Everything is in `rust/crates/neue-ai/src/crews/`.
+- Done: **a crew's agents.** `hosted.rs` hosts one engine (a thread a task, one clock thread that sleeps until something is
+  due, nothing while nothing runs). `running.rs` and `asked.rs` are `Crews`; what they ask of the app is the trait
+  `running::App`. `agent.rs` is one agent's run, `tools.rs` the crew's tools, `seat.rs` an Ai vs Ai seat, `tray.rs` the
+  Questions tray, `outside.rs` what each task read from outside, `keeper.rs` the one thread every file is written on.
+  Tests: `hosted.rs`, `crews.rs` (`CrewsTest` by name, and the app cut off after every line of a log), `crew_seat.rs`.
+  - A plan's command-line app gets a tool server of its own (`mcp_desk::own`) that answers through the same `Answers`.
+  - `AgentLoop::together`'s calls are handed over as one (`ToolRunner::run_together`), and an agent's reads run at once.
+  - Written against `neue-pages/src/tools/crews.rs` of `rust-work/r67c`: its seam `Crews` is answered by `Crews` here once
+    both are on the line (`profile_of`, `before_root_tool`, `claims_of`, `ask`, `reviews().outside()`).
+- Done: **a crew's root, its budget and its cues.** `Talker::with_crews(crews)` makes a conversation's own run a crew's root:
+  offered what its profile lets it reach, its model calls the crew's budget's, tainted by a provider's own web, and once
+  it has answered cued on or its crew's run over (`crews/carry_on.rs`). Whoever stops a conversation also calls
+  `Crews::stop`; the host asks `Crews::before_root_tool` before each of its tools. `carry_on::opening` is what `startCrew` says.
+- Done: **the reviews and the schedules.** `reviews.rs` records each write with its undo (`snapshot` before, `wrote` after),
+  `schedule_runs.rs` runs what is due and is the tool that makes one. The clock ticks only while a schedule of this desk's
+  may run, so call `Crews::start_schedules` at launch and whenever the list changes. Tests: `crew_reviews.rs`,
+  `crew_schedules.rs`. `remote::standing::Standing` still makes `Reviews` and `Schedules` of its own: they are to be the crews'.
+- Done: **Sleep.** `neue-ai/src/sleep/`: the light sleep and the person's Keep (`mod.rs`), Ai's part (`sweep.rs`), a Deep
+  one's answer probes (`deep.rs`) and Anthropic's Message Batches over HTTP (`batches.rs`); `memory_room.rs` beside it. What
+  Sleep asks of a deck's brain is the trait `sleep::Home`: `brain` and `measure` are `neue-pages/src/tools/`'s `brain.rs` and
+  `measure.rs` of `rust-work/r67c`, `save` its playbook writer, `batches` is `batches::of` with the key kept. Tests:
+  `sleep.rs` (Kotlin's three files by name), `memory_room.rs`. A plan's app whose tool server does not open is refused in
+  words for the answer probes, where Kotlin asks it with the panel's own server.
+- Done: **Heavy Swarm.** `neue-ai/src/swarm/`: `unit.rs` (a unit's draft, its overlay), `study.rs` (a unit run as a crew, and
+  those started by hand), `keeper.rs`, `judge.rs`, `land.rs` (the gates, the advisor, a Keep proved or taken back),
+  `review.rs` and `feed.rs` (the person's and the phone's), `campaigns.rs` and `tick.rs` (the loops), `scheduler.rs`,
+  `measures.rs`, `files.rs` (`swarm/desk.lock` by `neue_profile::lock`, which the Kotlin app's hold is seen by). What it asks of
+  the app is the trait `swarm::Home`: `check` is `rust-work/r67c`'s `playbook_check` run as the app, `with_book` is
+  `BookLocks`, `series` the playbook's paired series. The host answers a unit's `playbook_write` and `playbook_check` through
+  `Swarms::unit_of(crew)` (`overlay`, `drafted`, `ran`, `saw`) and refuses its other writes (`DRAFTED`, `ORPHAN`).
+  - Call `Swarms::restore` at launch, `switched_off` when either switch goes off, `close` as the app ends.
+  - Three-way drafting and the weekly exam are switched off in Kotlin's release, and are not ported beyond `neue-core`.
+  - Tests: `swarm.rs` (`SwarmOnPathTest`, `SwarmOffTest`, `ProviderMixTest` by name, whole campaigns, cut off at every line).
+- As in Kotlin: a log cut off in the middle of a line gets its next entry on that half line, and loses it.
+- Done: **the phone's side.** `remote/on_desk.rs` answers `remote::standing::Runs` (crews, questions, Heavy Swarm), and
+  `Standing::over(crews)` makes the desk's reviews and schedules the crews' own. `neue-app/src/remote.rs` still hands over
+  `NoneRuns`: it takes `OnDesk::new(crews, swarms, window)` once the window makes the crews; `Begins` is what the window does.
+- **Small mistakes** over Sleep and Heavy Swarm: 94 planted, 21 got through; most have a test now. What is left is the same
+  answer another way (a unit's own check of a settled draft beside its campaign's, a claim the board lets go of by itself, a
+  writer named twice), or needs what no test has: a unit past its 75 minutes, a machine that loses power after a line.
+- Left of this slice: `CrewTrialRunTest` (its asking is the Test scores', R6.7e), `StudyCrewProofTest` and
+  `WorkerPinnedTest`, whose hosts are `rust-work/r67c`'s; whole crews played by both languages with equal logs, which needs
+  `:neue`'s tests and so an Android SDK; mistakes planted over `crews/`; what `r78c-wiring.md` (critic A) asks beyond Kotlin.
+- **R6.7b's own hash** is `4472d03b1`: `f97ea20fb` with the lead's `f0505c472` merged and Anthropic's lanes asked five more
+  ways another model takes over (six wrong ports had got through). It is in this branch's history, and R6.7d stands on it.
+- **An undo of a guide's write** reads the book again once it holds it (`Follows::with_book`, `BookLocks` in Kotlin): the
+  window gives that lock, and Heavy Swarm's `Home::with_book` must be the same one.
+- **What R7.8c's screens asked** (`improve/a-critic`, `r78c-wiring.md`), done beyond Kotlin: `Crews::start_swarm(form, window)`
+  resolves the routes again as Start is pressed and answers in words when nothing began (`Crews::routed`, `routes_moved` for the
+  dialog); a campaign's empty order is refused; `Swarms::decided(most)` gives every held decision whatever its age and how many
+  there are in all; `Swarms::shown_feed()` is none until the first is read; a crew opened again is shown as its log left it at
+  once. `tests/person_law.rs` names who may call Start, Keep, Undo, an answer and a schedule's yes: **a screen that calls one
+  joins its list**.
+- **Forgetting everything** while an agent was just beginning could leave its transcript behind, about one run in eight here
+  (Kotlin reads the run's number at the same late moment): what a forgotten crew writes goes as its task ends.
+- **Small mistakes over `crews/`**: 126 planted, 78 got through the first tests; `crew_rest.rs`, `crew_tools.rs` and
+  `crew_outside.rs` hold them now. Eleven are left, each because nothing outside shows it: what is let go of twice over (a
+  forgotten crew's lines, a full transcript, a second `reopen`), the clock of a crew that was replaced, a wait nobody hears
+  any more, which words refuse a task that cannot be taken up, and a blank report, which an agent cannot end with.
+
+## A disk that fails (critic A's five musts on R6.7d, one root)
+
+Kotlin's `AiFiles.known` throws on a file that is there and does not read, and `write` on one whose last read failed; the work
+stops there. Here the same is an error every caller must answer. `AiFiles` refuses the write itself, as Kotlin's does: the last
+guard. The first is `remote::kept`, asked before anything stands on a file. Held by `tests/crew_disk.rs`, and by the last tests
+of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` that let one go, and whether Kotlin stops there:
+
+| Where | Kotlin | Here now |
+| --- | --- | --- |
+| `outside.rs`: taint, inherit, carry, arrived, begun here | stops | an error; what was not written is kept in memory, read with the record and written with the next |
+| An agent offered the provider's web, a note, a conversation's own provider web | stops | does not begin; not sent; the answer ends, said |
+| `reviews.rs`: snapshot, wrote, launder, keep, undo, settle | stops | an error: the tool must not run, nothing is decided |
+| `reviews.rs`: settle, as a crew begins | the crew does not begin | it begins, what waited still waits, said in the log |
+| `schedules.rs`: tick | runs, then writes, before any model | written first; nothing runs that was not |
+| `schedules.rs`: add, delete, pause, forget, a yes | writes over nothing: refused by `write` | an error |
+| A crew's log that does not read | opens with no profile: no budget, the person's own tiers | starts nothing, its root only looks, until it reads |
+| A crew's log line not written | noted | noted |
+| An agent's transcript before its calls | stops | its task fails, no call runs |
+| Swarm: `journalNow`, `saveDraft`, `append`, `save` | stops | an error: no Keep without its intent, a failed step backs off |
+| Swarm: Pause, Go on, a class, an order, a mark | throws, unseen by the person | they are told it is as before |
+| Swarm: Stop | throws before it stops anything | stops everything, and says it was not written |
+| Swarm: a playbook, journal, log, campaign or gate ledger that does not read | read as none | an error, or the draft waits: never none |
+| Swarm: a unit's draft not written | throws | the write is refused to the unit; what it read from outside stays on it |
+| Swarm: ratings | read as none, then refused by `write` | worked out again, the kept ones not written over |
+| Swarm: the desk's id | a new one | an error: its campaigns wait |
+| Swarm: a campaign restored from a backup whose log does not read | taken as one with no log | an error: it must not run |
+| Swarm: what a model cost | stops a unit, not the advisor | the same |
+| Sleep: marks, archive, the guide's opening | read as none, then refused by `write` | an error before anything is decided |
+| Shown only: the feed, the journal as listed, history, what each route came to last time | read as none | the same |
+
+- `Sleep::resume` takes the deck's claim: one hand finishes a batch.
+- `Follows`, `Files`, `Runs` and `desk::Swarm` changed with it: `Swarm::go` answers; `Reviews::snapshot`, `settle`, `launder` and
+  `Outside`'s writers answer. **R6.7c's host must not run a tool whose snapshot failed, nor give an answer whose taint did.**
+
+
+# R6.7d’s second half: the crews, schedules, Sleep and Heavy Swarm behind the page
+
+- **Where.** `neue-pages/src/ai/crews/`: the traits a page asks (`Engine`, `Sleeps`, `Campaigns`), what runs asks of the
+  window (`wishes.rs`), each tick (`hears.rs`), the panel's rows (`block.rs`). `ai/joined.rs` joins the panel's conversation to
+  the tools. `ai/crew/{listed,schedules,route,start}.rs`, `pages/settings/{running,swarm}.rs`, `ai/swarm/`. In `neue-app`:
+  `crews.rs` (the window's side and `Engine`), `brains.rs` (Sleep and Heavy Swarm), `crew_tools.rs` (the tools that wait),
+  `model.rs` (a connection's model; a command-line app gets a server of the run's own).
+- **How it holds.** The page knows no engine: it is tested over a made-up one (`tests/common/crews.rs`). What is decided is the
+  person's press: `neue-ai/tests/person_law.rs` holds who may call the engine, `neue-pages/tests/crews_law.rs` who may ask
+  it from the page. Files are read off the window's thread, and again when `Beat` says that something is another.
+- **Whole-app tests**, over a model of the test's own on this machine (`neue-app/src/crews_tests.rs`): an agent started and its
+  report joined, a swarm under its profile with its writes kept and taken back, a schedule's Yes and No, Stop while an agent's
+  model has not answered, a campaign begun, paused, gone on with and stopped, and a planted key in nothing that is left.
+- **Unlike Kotlin, on purpose.** A write in the review is shown whole with its actions under it, not cut at four lines. A
+  question asked while the conversation is empty stands in place of the greeting: in Kotlin the greeting hides it, so a
+  schedule confirmed from Settings in a new conversation waits for ever. A connection's models are asked for as an editor
+  opens, never at an address the setup would refuse a key.
+- **Presses go one after the other** in a lane of their own (`crews::does`, `crews::swarms`), so Pause and then Go on come
+  out as they were pressed.
+- **Studies as swarms** is a switch now (`rows/assistant.rs`). `ai/crews/learns.rs` is what a study or an exam asks, and
+  `neue-app/src/learning.rs` holds a deck to one study, exam or sleep at a time and runs a study as its crew's task. Nothing
+  asks it yet: once the studies (`neue-pages/src/study`, R6.7e) are on the base, `mod.rs`, `exams.rs` and `step.rs` there join it
+  (`studies` round the loop, `sits` round the exam, `Works.agent` into the caller beside `study`, each round's use into `spent`).
+- **Where it stands, 24 December**: joined to the lead's branch as far as `61349e505`; the rest, to `461a54242`, waits to be
+  read. After its last merge of the lead's branch clippy and `neue-lanes`' laws were run, and not the pages' whole suite again.
+- **Not here yet**, and said where a person would look: "Start when you log in" (the operator's session has the keeper in hand;
+  `login_start` in `brains.rs` is its place); an agent that runs Ai's own code (R7.6b); a paired series for Heavy Swarm's
+  gates (`Home::series` in `brains.rs`, once the match page's series are on the base, with a test that the deals a gate named
+  are the ones played); `engine_busy` once the Mapper is on the base.
+- **Claude at the desk and the crews** (`desk_crew`, over `rust-work/r68a` at `8eab99288`, merged in here): `CrewRuns` in
+  `neue-operator/src/desk.rs`, answered by `neue-app/src/desk_crews.rs` over the same crews as the page's. What it begins says
+  that Claude began it, its brief is Claude's words, and a draft it decides is journalled as the operator's. `start` reads the
+  form in the window and begins on the server's own thread: beginning waits for the window. `neue-operator/tests/law.rs` holds
+  that nothing but `operate/crew.rs` works the crews.
+- **Two mends in Kotlin** with their tests, read by critic A by hash: kept private.
+- **One study or exam at a time** also of the same course, and a study says who ended it: by its own stop it is `Stopped`, and
+  otherwise `Failed` in the words its course is put on hold with (improve/a's three).
+- **Red, and another's**: `tools_pins` for `AiMapper.kt`, changed on the lead's base after the Mapper's tools were ported.
+- **improve/a's four planted mistakes**: three are caught now (what learns about a deck, and an Undo behind a slow Keep in the
+  same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
+  stops every later one of the lane by itself.
+- **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.

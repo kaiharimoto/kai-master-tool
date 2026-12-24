@@ -487,12 +487,14 @@ fn a_file_is_picked_opened_renamed_and_deleted() {
     w.click("world:dialog:do");
     assert!(world(&mut w, |x, _| !x.files.contains(&"engine.py3".to_string())));
     w.click("world:files:new");
+    w.hands.chooses("a file's name");
+    (0..2).for_each(|_| w.key("backspace"));
     assert_eq!(w.why_not("world:dialog:do").as_deref(), Some("Give it a name"));
-    // A path a world cannot have makes nothing and, as in Kotlin, says nothing.
+    // A path a world cannot have makes nothing.
     w.typed("a b.js");
     w.click("world:dialog:do");
     assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("README.md"));
-    w.click("world:files:new");
+    w.hands.dispatch(Input::Key("a", true, false, false));
     w.typed("lib/b.js");
     w.click("world:dialog:do");
     assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("lib/b.js"));
@@ -626,12 +628,12 @@ fn the_terminal_keeps_up_with_its_last_line_only_while_its_reader_is_there() {
     open(&mut w, &[BuiltInApp::Terminal]);
     w.settled();
     let end = |w: &Window| w.hands.page.scroll("scroll:world:terminal").expect("its lines");
-    // Its window opened on more than it holds is read from the top, and follows nothing yet, as Kotlin's does.
+    // Its window opened on more than it holds is at its last line, and goes on with it (B670).
     let (at, most) = end(&w);
-    assert!(most > 0 && at == 0, "{at} of {most}");
-    world(&mut w, |x, _| x.line(LineKind::Out, "not followed"));
+    assert!(most > 0 && at == most, "{at} of {most}");
+    world(&mut w, |x, _| x.line(LineKind::Out, "followed at once"));
     w.settled();
-    assert_eq!(end(&w).0, 0);
+    assert!(end(&w).0 > at && end(&w).0 == end(&w).1);
     let r = rect(&mut w, "terminal");
     w.point((r.center().x as f32, r.center().y as f32 + 48.0));
     wheel(&mut w, 100.0);
@@ -649,6 +651,57 @@ fn the_terminal_keeps_up_with_its_last_line_only_while_its_reader_is_there() {
     world(&mut w, |x, _| x.line(LineKind::Out, "and another"));
     w.settled();
     assert_eq!(end(&w).0, end(&w).1);
+}
+
+/// The terminal holds two thousand lines and goes on: its last is in sight though it grows no more, and not while its reader is
+/// further up (B670).
+#[test]
+fn a_terminal_that_holds_its_most_lines_still_shows_the_newest() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Terminal]);
+    world(&mut w, |x, _| (0..2_000).for_each(|i| x.line(LineKind::Out, format!("line {i}"))));
+    w.settled();
+    assert!(w.says("line 1999"));
+    world(&mut w, |x, _| x.line(LineKind::Out, "the newest\nof two lines"));
+    w.settled();
+    let (at, most) = w.hands.page.scroll("scroll:world:terminal").expect("its lines");
+    assert_eq!(at, most, "{:?}", w.said());
+    let r = rect(&mut w, "terminal");
+    w.point((r.center().x as f32, r.center().y as f32));
+    wheel(&mut w, -8.0);
+    let read = w.hands.page.scroll("scroll:world:terminal").expect("its lines").0;
+    world(&mut w, |x, _| x.line(LineKind::Out, "one more"));
+    w.settled();
+    assert!(w.hands.page.scroll("scroll:world:terminal").expect("its lines").0 <= read);
+}
+
+/// A name a world refuses is said in its dialog, which stays with what was typed (B669).
+#[test]
+fn a_name_refused_is_said_and_its_dialog_stays() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Files]);
+    let files = world(&mut w, |x, _| x.files.clone());
+    w.click("world:files:new");
+    w.typed("../out.md");
+    w.click("world:dialog:do");
+    assert!(w.mentions("is not a path inside the world"), "{:?}", w.said());
+    assert!(w.says("New file"), "it stays with what was typed");
+    w.typed("x");
+    assert!(!w.mentions("is not a path inside the world"), "another name is not refused yet");
+    assert_eq!(world(&mut w, |x, _| x.files.clone()), files);
+    w.key("escape");
+    w.right_click("world:file:engine.py");
+    w.click("menu:world:rename");
+    w.hands.dispatch(Input::Key("a", true, false, false));
+    w.typed("openings.js");
+    w.key("enter");
+    assert!(w.says("Rename engine.py") && w.says("There is a openings.js already."));
+    assert_eq!(world(&mut w, |x, _| x.files.clone()), files);
+    w.hands.dispatch(Input::Key("a", true, false, false));
+    w.typed("lib/engine.py");
+    w.key("enter");
+    assert!(!w.says("Rename engine.py"));
+    assert!(world(&mut w, |x, _| x.files.contains(&"lib/engine.py".to_string())));
 }
 
 // ---- By itself ----
@@ -1398,8 +1451,9 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     let mut w = desk();
     stood(&mut w, DeskPoint::new(700.0, 400.0));
     assert!(w.hands.page.targets("world:ring").is_empty());
-    // Nobody is there: it stands breathed in.
+    // Nobody is there: it stands breathed in. What Ai needs is said for a while by the world's clock, which stands still here.
     world(&mut w, |x, _| {
+        (x.clock, x.desk.clock) = (|| 5_000_000, || 5_000_000);
         let now = x.now();
         x.desk.avatar.ran("a.py", Err("Python is off on this computer"), now);
     });
@@ -2359,6 +2413,46 @@ fn a_click_on_one_icon_and_then_another_opens_neither() {
     assert_eq!(world(&mut w, |x, _| x.desk.selected_icon.clone()).as_deref(), Some("editor"));
 }
 
+// ---- `WorldReadabilityTest`: its rules over the files the World is drawn by ----
+
+/// Every file the World's page is drawn by, a line at a time without what is said beside it.
+fn drawn_by() -> Vec<(String, usize, String)> {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pages/world");
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("the page's files") {
+        let path = entry.expect("a file").path();
+        let name = path.file_name().expect("a name").to_string_lossy().to_string();
+        let text = std::fs::read_to_string(&path).expect("text");
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let lines = code.lines().enumerate();
+        out.extend(lines.map(|(i, l)| (name.clone(), i + 1, l.split("//").next().unwrap_or_default().to_string())));
+    }
+    out
+}
+
+#[test]
+fn the_files_are_there() {
+    let files: std::collections::BTreeSet<String> = drawn_by().into_iter().map(|(name, ..)| name).collect();
+    assert!(files.len() > 15, "the test is looking in the wrong place: {files:?}");
+}
+
+/// A size of letters is on the scale: the kit's roles, and the boards' own tiers of them.
+#[test]
+fn every_size_is_on_the_scale() {
+    let sized = |l: &str| l.contains("TypeRole") || l.contains("line_height") || l.contains("font_size");
+    let off: Vec<_> = drawn_by().into_iter().filter(|(name, _, l)| name != "boards.rs" && sized(l)).collect();
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// Faint ink is a rule's and a mark's, never a word's: no call that sets words is handed it.
+#[test]
+fn faint_ink_never_colours_words() {
+    let faint = |l: &str| ["ink25", "ink12", "ink06"].iter().any(|ink| l.contains(ink));
+    let words = |l: &str| ["nu_text", "words", "label", "title(", "typed", "Words {"].iter().any(|set| l.contains(set));
+    let off: Vec<_> = drawn_by().into_iter().filter(|(_, _, l)| faint(l) && words(l)).collect();
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// The file in the editor written in, and nothing let go of yet.
 fn typed_into(w: &mut Window) -> (String, String) {
     open(w, &[BuiltInApp::Editor]);
@@ -2506,8 +2600,8 @@ impl neue_pages::world::WorldMount for Own {
     fn prefix(&self) -> &'static str {
         "lib/own/"
     }
-    fn dir(&self) -> &'static str {
-        "own"
+    fn dir(&self) -> String {
+        "own".into()
     }
     fn readable(&self, _: &str) -> bool {
         true

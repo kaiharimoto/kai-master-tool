@@ -34,12 +34,15 @@ pub mod kept;
 pub mod log;
 pub mod panics;
 pub mod pool;
+pub mod reader;
 pub mod seed;
 pub mod system;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::card_art;
@@ -48,17 +51,20 @@ use neue_core::stored::generated::WindowBounds;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
+use neue_kit::reader::Does;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Input, Outcome};
+use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::phone_preview::{self, Beside, Viewport};
-use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, operator, prep, sync, updates, webs, world};
+use neue_pages::phone_preview::{self, Viewport};
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
+use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -75,6 +81,9 @@ pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 /// free by then, and a person who has stopped typing never makes the edit that would try it.
 pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
+/// How often at most the library's file is looked at for what the app's own threads wrote to it.
+const LOOKS_AGAIN: Duration = Duration::from_secs(30);
+
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
     /// Whether the picture at `url` may be asked for at all. A card whose address may not be asked for has failed at
@@ -85,6 +94,11 @@ pub trait Pictures {
     /// fetched from now on, in place of what waited before. What arrives is handed back with [`Host::picture`]; a card's
     /// original (`ArtLibrary`'s), asked for by its own name ([`neue_pages::faces::whole`]), among them.
     fn want(&mut self, cards: Vec<(i32, String)>);
+
+    /// The originals are `library`'s from now on: one asked for here is read from it, or fetched into it.
+    fn originals(&mut self, library: Arc<Library>) {
+        let _ = library;
+    }
 }
 
 /// The device's clocks for a round's timer: how long since it started, sleep included, and the wall's. A window says what
@@ -107,6 +121,11 @@ pub struct Window {
     pub height: u32,
     /// Pixels a dp.
     pub density: f32,
+}
+
+/// Milliseconds on the hands' clock as the ground counts them.
+fn nanos(ms: i64) -> i64 {
+    ms.saturating_mul(1_000_000)
 }
 
 /// The page as last laid out, for drawing and for finding what the pointer is over.
@@ -133,11 +152,13 @@ impl Laid {
 struct Other {
     /// What the preview is of.
     view: Viewport,
-    own: Beside,
+    own: phone_preview::Beside,
     shell: Shell,
     window: Option<Window>,
     laid: Option<Laid>,
     ground: WindowGround,
+    /// Whether a screen reader listens to it, and was told of its page as it stands.
+    heard: (bool, bool),
     redraw: bool,
     /// Whether nobody can see it: one may be covered while the other is looked at.
     hidden: bool,
@@ -148,11 +169,22 @@ struct Other {
     wanted: Vec<(i32, String)>,
 }
 
+/// How the app closes by itself, everything it owes kept first and no person having quit it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaves {
+    /// It opens again, as it was started.
+    Again,
+    /// A script waits for it to go, and starts what is to run then.
+    HandedOver,
+}
+
 /// The app hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
 /// saved.
 #[allow(clippy::struct_excessive_bools)] // Facts of the window and what stands on it, each read alone.
 pub struct Host {
     fonts: Fonts,
+    /// How the app is to close by itself; none while it is to stay.
+    pub leaves: Option<Leaves>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
     pub app: App,
     /// The window's frame and its pages.
@@ -163,12 +195,22 @@ pub struct Host {
     window: Option<Window>,
     /// The page as last laid out; none once something changed.
     laid: Option<Laid>,
+    /// Whether a screen reader listens, and whether what it was last told is still so.
+    read: bool,
+    heard_whole: bool,
+    /// Whether nothing is to move ([`Host::keep_still`]).
+    still: bool,
     /// What the window stands on.
     ground: WindowGround,
     /// When a changed deck is next saved.
     save_at: Option<Instant>,
     /// When changed settings are next kept.
     keep_at: Option<Instant>,
+    /// The library's file as this window last saw it, and when it last looked.
+    seen: Option<Seen>,
+    looked: Instant,
+    /// The data folder held again, where the drive it was held on went away.
+    hold: Option<neue_profile::lock::Hold>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -197,6 +239,8 @@ pub struct Host {
     /// A desk's dialogs and clipboard, and whether one of its dialogs stands.
     system: Option<Box<dyn system::System>>,
     dialog: bool,
+    /// Whether it is where a course's copy goes.
+    copying: bool,
     /// What was last pressed on the companion, by its name on the page, for the window's log.
     pressed: Option<String>,
     /// Whether the window has the focus.
@@ -214,6 +258,23 @@ pub struct Host {
     other: Option<Box<Other>>,
 }
 
+/// The library as this window last saw it: how often this window had written to it, how often others had, and its file then.
+struct Seen {
+    own: u64,
+    others: Option<i64>,
+    print: neue_store::Print,
+}
+
+/// What became of a library that could not be written.
+enum Back {
+    /// It is away, or could be written but for something else.
+    Away,
+    /// It is back as it was.
+    Same,
+    /// It is back, and another app wrote to it meanwhile.
+    Other,
+}
+
 /// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
 pub(crate) fn owes_deck(app: &App) -> bool {
     let builder = &app.builder;
@@ -226,16 +287,25 @@ impl Host {
     pub fn new(fonts: Fonts, loaded: Loaded, pictures: Option<Box<dyn Pictures>>, say: Box<dyn Fn(&str)>) -> Self {
         let state = &loaded.app.builder;
         let classic = (state.format, state.prefs.search_effects);
-        Host {
+        let mut ground = WindowGround::default();
+        ground.on_a_thread(loaded.app.waker.clone());
+        let mut host = Host {
             fonts,
+            leaves: None,
             app: loaded.app,
             shell: Shell::new(),
             pictures,
             window: None,
             laid: None,
-            ground: WindowGround::default(),
+            read: false,
+            heard_whole: false,
+            still: false,
+            ground,
             save_at: None,
             keep_at: None,
+            seen: None,
+            looked: Instant::now(),
+            hold: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -251,6 +321,7 @@ impl Host {
             asked: Vec::new(),
             system: None,
             dialog: false,
+            copying: false,
             pressed: None,
             focused: true,
             hidden: false,
@@ -259,7 +330,9 @@ impl Host {
             metered: None,
             wanted: Vec::new(),
             other: None,
-        }
+        };
+        host.sees();
+        host
     }
 
     /// The other window made the one that is drawn and pressed, and this one the other; asked again, back. Whether there is
@@ -271,6 +344,8 @@ impl Host {
         std::mem::swap(&mut self.window, &mut other.window);
         std::mem::swap(&mut self.laid, &mut other.laid);
         std::mem::swap(&mut self.ground, &mut other.ground);
+        std::mem::swap(&mut self.read, &mut other.heard.0);
+        std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
         std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
@@ -295,13 +370,16 @@ impl Host {
         let wanted = self.app.preview;
         match (wanted, &self.other) {
             (Some(view), None) => {
+                let mut ground = WindowGround::default();
+                ground.on_a_thread(self.app.waker.clone());
                 self.other = Some(Box::new(Other {
                     view,
-                    own: Beside::preview(view),
+                    own: phone_preview::Beside::preview(view),
                     shell: Shell::new(),
                     window: None,
                     laid: None,
-                    ground: WindowGround::default(),
+                    ground,
+                    heard: (false, false),
                     redraw: true,
                     hidden: false,
                     companion: None,
@@ -372,6 +450,11 @@ impl Host {
             // No key down now will be heard to come up.
             self.dispatch(Input::LetGo(None));
             self.app.ambient.rest();
+            // Nothing is left held in a hand that is somewhere else now.
+            if self.app.zen.held() {
+                self.app.zen.let_go();
+                self.invalidate();
+            }
         }
     }
 
@@ -423,11 +506,52 @@ impl Host {
         self.pressed.take()
     }
 
-    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): never for the companion, which
-    /// lets it sleep, in Standby most of all. What does keep it on, a presentation, deep zen and a card shown full screen, is
-    /// R7's, each added here with its page.
+    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
+    /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
+    /// screen, and a take's video being made, which a phone gone to sleep would stop.
     pub fn keeps_screen_on(&self) -> bool {
-        false
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+        let renders = present::takes::renders(&self.app);
+        self.companion.is_none() && (shows || rests || renders)
+    }
+
+    /// The pointer over the window.
+    pub fn pointer(&self) -> Pointer {
+        if self.companion.is_some() { Pointer::Triangle } else { self.shell.wears(&self.app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one: the slides of a presentation.
+    pub fn beside(&self) -> Option<Beside> {
+        if self.companion.is_some() { None } else { self.shell.beside(&self.app) }
+    }
+
+    /// Whether that window is to be drawn again, since this was last asked.
+    pub fn take_beside_redraw(&mut self) -> bool {
+        std::mem::take(&mut self.app.beside_changed)
+    }
+
+    /// That window painted at `size` pixels and the system's `density`.
+    pub fn paint_beside(&self, canvas: &Canvas, size: (u32, u32), density: f32) {
+        let (look, high) = self.app.look();
+        let density = density * self.app.settings().scale;
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+        self.shell.lay_out_beside(&kit, &self.app, (size.0 as i32, size.1 as i32)).paint(canvas);
+    }
+
+    /// One input on that window, `size` pixels large, or (`None`) it was closed by the person. A key there is this window's.
+    pub fn dispatch_beside(&mut self, input: Option<Input<'_>>, size: (u32, u32)) {
+        let time = self.now();
+        self.app.ambient.input(time);
+        if self.lay_out().is_none() {
+            return;
+        }
+        let Some(laid) = &self.laid else { return };
+        let given = (input, (size.0 as i32, size.1 as i32));
+        if self.shell.beside_input(&mut self.app, &laid.drawn(), given, time).redraw {
+            self.invalidate();
+        }
+        self.follow();
     }
 
     /// What became of asking the launcher to pin the shortcut.
@@ -550,15 +674,26 @@ impl Host {
         next
     }
 
-    /// How the screen may turn (`NeueState.orientation`): what the settings say, else the form's own way.
+    /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
+    /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        self.way(self.companion.is_none() && (self.shell.page() == PageId::Present || shows))
+    }
+
+    /// `NeueState.orientation`: what the settings say, else the form's own way.
+    fn chosen_way(&self) -> ScreenOrientation {
+        self.way(false)
+    }
+
+    fn way(&self, lying: bool) -> ScreenOrientation {
         let form = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
-        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, false)
+        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, lying)
     }
 
     /// The next of the three ways the screen may turn (`NeueState.rotate`), kept in the settings.
     fn rotate(&mut self) {
-        let next = self.orientation().next();
+        let next = self.chosen_way().next();
         self.app.update_settings(|settings| settings.orientation = Some(next.key().to_string()));
         self.app.note(format!("Screen: {}", next.label()));
     }
@@ -585,7 +720,10 @@ impl Host {
 
     fn invalidate_own(&mut self) {
         self.laid = None;
+        self.heard_whole = false;
         self.redraw = true;
+        // What changed here may stand there too.
+        self.app.beside_changed = true;
     }
 
     fn invalidate_other(&mut self) {
@@ -598,6 +736,107 @@ impl Host {
     /// see it; what changed is still owed when somebody can.
     pub fn take_redraw(&mut self) -> bool {
         !self.hidden && std::mem::take(&mut self.redraw)
+    }
+
+    /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
+    /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
+    pub fn listens(&mut self, on: bool) {
+        (self.read, self.heard_whole) = (on, false);
+        self.app.listened = on;
+        self.invalidate();
+    }
+
+    /// The page for a screen reader, when one listens and it was not told of this one yet.
+    pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
+        if !self.read || self.heard_whole {
+            return None;
+        }
+        self.lay_out()?;
+        self.heard_whole = true;
+        Some(self.tell())
+    }
+
+    /// The whole page as it stands, for a reader that has just begun; empty while nothing is laid out.
+    pub fn tell(&self) -> accesskit::TreeUpdate {
+        let page = self.said();
+        if let Some(open) = &self.companion {
+            let on = open.field.and_then(|field| reader::handled(&page, field.name()));
+            return reader::tree(&page, on, "Duel Companion");
+        }
+        let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
+        let on = reader::focused(&page, on.as_deref());
+        reader::tree(&page, on, self.shell.on().title())
+    }
+
+    /// The page as it is laid out, in the kit's words for a reader.
+    fn said(&self) -> neue_kit::reader::Said {
+        let Some(laid) = &self.laid else { return reader::nothing() };
+        if self.companion.is_some() { laid.placed.said_of(neue_pages::companion::TAP) } else { laid.placed.said() }
+    }
+
+    /// Something a screen reader asked of the page: done as the hand it stands for would do it.
+    pub fn asked_by_reader(&mut self, request: &accesskit::ActionRequest) -> Outcome {
+        let asked = reader::asked(&self.said(), request);
+        if self.companion.is_some() {
+            return asked.map_or_else(Outcome::default, |asked| self.companion_asked(asked));
+        }
+        match asked {
+            Some(reader::Asked::Of(does, ask)) => self.dispatch(Input::Asked(&does, ask)),
+            Some(reader::Asked::Write(does, words)) => {
+                self.dispatch(Input::Asked(&does, neue_pages::desk::Ask::Focus));
+                self.dispatch(Input::Query(&words))
+            }
+            None => Outcome::default(),
+        }
+    }
+
+    /// The same of the companion, which has hands of its own.
+    fn companion_asked(&mut self, asked: reader::Asked) -> Outcome {
+        let (does, words) = match asked {
+            reader::Asked::Write(does, words) => (does, Some(words)),
+            reader::Asked::Of(does @ Does::Hands(_), Asks::Press | Asks::Focus) => (does, None),
+            reader::Asked::Of(Does::Scrolls(name), ask @ (Asks::On | Asks::Back)) => {
+                let (Some(open), Some(laid)) = (&mut self.companion, &self.laid) else { return Outcome::default() };
+                let Some(r) = laid.placed.whole(&name) else { return Outcome::default() };
+                let by = (r[3] - r[1]) * if ask == Asks::On { MOST_OF } else { -MOST_OF };
+                if !open.scroll(&name, by, &laid.placed) {
+                    return Outcome::taken();
+                }
+                self.invalidate();
+                return Outcome::done();
+            }
+            reader::Asked::Of(..) => return Outcome::default(),
+        };
+        let Does::Hands(name) = does else { return Outcome::default() };
+        let at =
+            self.laid.as_ref().and_then(|laid| laid.placed.targets(&name).into_iter().find(|(own, _)| *own == name));
+        let Some((_, r)) = at else { return Outcome::default() };
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        let outcome = self.companion_input(Input::Released(x, y, Button::Primary));
+        if let Some(words) = words {
+            self.companion_typed(&words, words.len(), None);
+            return Outcome::done();
+        }
+        outcome
+    }
+
+    /// Whether Material's ground moves at `time`: the person lets it (*Motion*, and the device's own switch), somebody is
+    /// there, and nothing a hand moves has the window's frames.
+    fn ground_moves(&self, time: i64) -> bool {
+        self.companion.is_none()
+            && self.app.settings().material_motion
+            && !self.still
+            && self.app.ambient.awake(time)
+            && !self.shell.moves_something(&self.app)
+    }
+
+    /// Whether the device was asked for no motion (Android's *Remove animations*): what would glide or fade is there at once,
+    /// and what moves by itself does not.
+    pub fn keep_still(&mut self, still: bool) {
+        if std::mem::replace(&mut self.still, still) != still {
+            neue_pages::motion::stand_still(still);
+            self.invalidate();
+        }
     }
 
     /// Milliseconds on the hands' clock.
@@ -672,7 +911,7 @@ impl Host {
         let mut failed = false;
         // What something being made waits for comes after what is on screen.
         for passcode in drawn.into_iter().chain(self.app.faces.owed()) {
-            if self.app.faces.has(passcode) || self.app.faces.failed(passcode) {
+            if self.app.faces.has(passcode) || self.app.faces.failed(passcode) || self.app.faces.has_sharp(passcode) {
                 continue;
             }
             // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
@@ -689,16 +928,21 @@ impl Host {
         }
         // The card shown alone is drawn from its whole original, once it is here (`ArtLibrary.want`).
         let alone = self.companion.as_ref().filter(|open| !open.words).and_then(|open| open.reading);
+        // On a phone it waits, as the library of them does, for a network that costs nothing (`ArtLibrary.enable`).
         if let Some(id) = alone
             && !self.app.faces.has_whole(id.0)
             && !self.app.faces.failed(whole(id.0))
+            && (self.app.faces.whole_kept(id.0) || self.app.on_free_network())
             && let Some(url) = self.app.builder.cards.by_id(id).and_then(|card| card.image_url.as_ref())
             && pictures.may_ask(url)
         {
             wanted.push((whole(id.0), url.clone()));
         }
-        // So is the one whose frame is kept round the person's own art, whichever of its artworks that is.
-        if let Some(passcode) = self.app.faces.wanted_whole() {
+        // So is one shown full screen, which waits as well; and the one whose frame is kept round the person's own art,
+        // which does not (`ArtCropDialog.kt`: `library.ensure`). Whichever of its artworks that is.
+        if let Some(passcode) = self.app.faces.wanted_whole()
+            && (!self.app.faces.whole_waits() || self.app.faces.whole_kept(passcode) || self.app.on_free_network())
+        {
             let card =
                 self.app.builder.cards.by_id(CardId(passcode)).map(|c| card_art::show(c, Some(CardId(passcode))));
             if let Some(url) = card.and_then(|c| c.image_url).filter(|url| pictures.may_ask(url)) {
@@ -713,6 +957,15 @@ impl Host {
         let beside = self.other.iter().flat_map(|other| &other.wanted);
         pictures.want(self.wanted.iter().chain(beside).cloned().collect());
         failed
+    }
+
+    /// The library of every card's original opened, fetched by `ways`; there is none where the folder cannot be used.
+    pub fn opens_art(&mut self, ways: Arc<dyn Ways>) {
+        if let Some(library) = art_library::opened_by(&mut self.app, ways, Manners::default())
+            && let Some(pictures) = &mut self.pictures
+        {
+            pictures.originals(library);
+        }
     }
 
     /// A card's picture arrived, or (`None`) could not be had: the page is laid out again with it.
@@ -731,11 +984,18 @@ impl Host {
         let Some(laid) = &mut self.laid else { return };
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
+        self.app.faces.lights().paints(canvas);
         self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
         // The cursor's caption over everything; the triangle is the system's own pointer.
+        if let Some(at) = self.shell.focus_mark(&laid.placed) {
+            cursor::draw_focus(canvas, &laid.kit, at);
+        }
         if let Some(caption) = self.shell.caption(&self.app) {
             cursor::draw_caption(canvas, &laid.kit, caption, size);
         }
+        // Another card may be under a pointer that did not move.
+        self.app.faces.lights().settle();
+        self.shine();
         let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
         if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
             // Its line is set anew with the frame it asks for next.
@@ -793,6 +1053,33 @@ impl Host {
         let Some(laid) = &self.laid else { return Outcome::default() };
         let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
+        // A tick says itself whether the window beside this one moved: the presenter's clock is not on it.
+        let beside = !matches!(input, Input::Tick) || self.app.beside_changed;
+        match input {
+            Input::Moved(x, y) => self.ground.points(Some((x, y)), nanos(time)),
+            Input::Finger(finger) => self.ground.points(Some((finger.x, finger.y)), nanos(time)),
+            Input::Left => self.ground.points(None, nanos(time)),
+            _ => {}
+        }
+        self.after(outcome, filled, beside)
+    }
+
+    /// One of the desk's actions done for Claude at the desk (`OperatorActing.asOperator { h.run(action) }`), as its key does it;
+    /// none while there is no window for it to be done in.
+    pub fn act(&mut self, action: DeskAction) -> Option<Outcome> {
+        let time = self.now();
+        self.lay_out()?;
+        let laid = self.laid.as_ref()?;
+        let filled = self.app.immersive();
+        self.app.at_desk = true;
+        let outcome = self.shell.act(&mut self.app, &laid.drawn(), action, time);
+        self.app.at_desk = false;
+        Some(self.after(outcome, filled, true))
+    }
+
+    /// What an input or an action came to: the page laid out again if it changed, and its edits kept a moment later. `filled` is
+    /// whether the page filled the screen before it, `beside` whether the window beside this one is to be drawn again.
+    fn after(&mut self, outcome: Outcome, filled: bool, beside: bool) -> Outcome {
         if outcome.redraw && self.app.immersive() != filled {
             // The window is about to have another size: the page is laid out once, at that one.
             self.invalidate_own();
@@ -806,6 +1093,7 @@ impl Host {
                 self.invalidate_own();
             }
         }
+        self.app.beside_changed = beside;
         // What one window changes of the deck, the settings or anything else they share is seen in the other.
         if outcome.redraw || outcome.edited {
             self.invalidate_other();
@@ -814,7 +1102,45 @@ impl Host {
         self.redraw |= outcome.repaint;
         self.edited(outcome);
         self.follow();
+        self.shine();
         outcome
+    }
+
+    /// The light moved on a card's foil: the page as it is laid out is painted again.
+    fn shine(&mut self) {
+        self.redraw |= self.app.faces.lights().take_repaint();
+    }
+
+    /// Whether the light on the cards follows how the phone is held (`rememberDeviceTilt`): there is foil to light, the person
+    /// left it on, and the page on show draws a card that shines.
+    pub fn lit_by_tilt(&self) -> bool {
+        self.foil_leans() || self.ground_leans()
+    }
+
+    /// Whether Material's ground parts by how a phone is held (`GroundTilt`): only while it may move.
+    fn ground_leans(&self) -> bool {
+        self.app.look().0 == Look::Material
+            && self.app.builder.form.phone()
+            && self.app.settings().material.react.part.on
+            && self.ground_moves(self.now())
+    }
+
+    fn foil_leans(&self) -> bool {
+        let state = &self.app.builder;
+        let bare = matches!(self.shell.on(), PageId::Settings | PageId::World);
+        self.companion.is_none()
+            && state.form.touch()
+            && state.prefs.foil_tilt
+            && state.prefs.foil
+            && (!bare || neue_pages::showcase::is_open(&self.app))
+    }
+
+    /// How the phone is tipped now, -1 to 1 each way, or none while its sensors are not listened to: the light on every card
+    /// no finger is over.
+    pub fn tipped(&mut self, tilt: Option<(f32, f32)>) {
+        self.app.faces.lights().tip(tilt.filter(|_| self.foil_leans()));
+        self.ground.tips(tilt.filter(|_| self.ground_leans()));
+        self.shine();
     }
 
     /// What was asked while an input was answered that is the host's own to do; a picker and the camera are the window's
@@ -885,9 +1211,25 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
+    /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
         world::keep(&mut self.app);
+        present::holder::closing(&mut self.app);
+        self.keep_settings();
+    }
+
+    /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
+    /// and a take being recorded is kept as it stands. A video being made goes on for as long as the phone lets it.
+    pub fn out_of_sight(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
+        world::keep(&mut self.app);
+        present::holder::out_of_sight(&mut self.app);
         self.keep_settings();
     }
 
@@ -896,6 +1238,90 @@ impl Host {
     /// A settings document this
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        self.keep_owed(true);
+    }
+
+    /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
+    /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
+    fn library_again(&mut self) -> Back {
+        let (Some(root), Some(library)) = (self.app.folder.clone(), &self.app.library) else { return Back::Away };
+        if !neue_store::gone(library) || !neue_store::stands(&root) {
+            return Back::Away;
+        }
+        // The folder is held by a file that went with the drive. One that another app holds by now is its own.
+        self.hold = None;
+        match root.hold(Duration::ZERO) {
+            Ok(None) => return Back::Away,
+            // A folder that cannot be held (some shares) is used without, as it is at a start.
+            hold => self.hold = hold.ok().flatten(),
+        }
+        // One the Kotlin app left, that was away as this app started, is kept before it is written to, as at a first start.
+        if root.taken() {
+            let kept = match &self.hold {
+                Some(_) => neue_store::start::came_back(&root, &self.app.version).map_err(|why| why.to_string()),
+                None => Err("the folder could not be held for this app alone".to_string()),
+            };
+            if let Err(why) = kept {
+                (self.say)(&format!("the library is back and was not opened: {why}"));
+                return Back::Away;
+            }
+        }
+        // A write that was cut off as the drive went is undone by the opening, so the file is looked at after it.
+        let Some(now) = neue_store::again(&root) else { return Back::Away };
+        let print = neue_store::print(&root);
+        let same = print.is_some() && self.seen.as_ref().is_some_and(|seen| Some(seen.print) == print);
+        (self.app.library, self.seen) = (Some(now), None);
+        self.sees();
+        if same {
+            (self.say)("the library was opened again: the file that was open had gone away");
+            return Back::Same;
+        }
+        (self.say)("the library was opened again, changed by another app while it was away: it is read as it stands");
+        self.stands_beside();
+        Back::Other
+    }
+
+    /// The library is another's work by now: the deck on the builder, if it has changes, is made a deck of its own beside it, and
+    /// everything else is read from where it is kept.
+    fn stands_beside(&mut self) {
+        let state = &mut self.app.builder;
+        let own = state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+        let mut words =
+            "The drive with your decks is back, and was changed somewhere else meanwhile. What is on it stands"
+                .to_string();
+        if own {
+            if state.deck_id.take().is_some() {
+                state.name = format!("{} (from this window)", state.name);
+            }
+            if state.prefs.auto_save && neue_pages::library::save_builder(&mut self.app).is_err() {
+                self.save_at = Some(Instant::now() + TRY_AGAIN);
+            }
+            let kept = if self.app.builder.dirty { "is on the builder, not saved yet" } else { "is kept beside it" };
+            words = format!("{words}, and your deck {kept} as \u{201c}{}\u{201d}", self.app.builder.name);
+        }
+        (self.owed, self.keep_at) = ((false, false), None);
+        backups::another_library(&mut self.app);
+        self.told = (false, false);
+        self.sees();
+        self.app.note(format!("{words}. Settings and events changed here since are not kept."));
+        self.follow();
+        self.invalidate();
+    }
+
+    /// The library's file as it stands remembered, where this window or another thread of the app wrote to it.
+    fn sees(&mut self) {
+        let (Some(root), Some(library)) = (&self.app.folder, &self.app.library) else { return };
+        let (own, others) = (neue_store::changes(library), neue_store::others(library));
+        let moved = self.seen.as_ref().is_none_or(|seen| (seen.own, seen.others) != (own, others));
+        // Of a file that cannot be read nothing new is known, and one put in its place is not it.
+        if let Some(print) = neue_store::print(root).filter(|_| moved && others.is_some()) {
+            self.seen = Some(Seen { own, others, print });
+        }
+        self.looked = Instant::now();
+    }
+
+    /// `again`: whether a library that went away may be looked for once more.
+    fn keep_owed(&mut self, again: bool) {
         self.keep_at = None;
         webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
@@ -922,6 +1348,16 @@ impl Host {
         // it is tried.
         if self.owed != (false, false) {
             self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        if again && self.keep_at.is_some() {
+            match self.library_again() {
+                Back::Same => return self.keep_owed(false),
+                Back::Other => return,
+                Back::Away => {}
+            }
+        }
+        if failed.is_empty() {
+            self.sees();
         }
         let told = self.told.1;
         if settings || classic {
@@ -991,12 +1427,17 @@ impl Host {
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
         }
+        let moves = self.ground_moves(self.now());
+        self.redraw |= self.ground.tick(nanos(self.now()), moves);
         let beside = self.in_preview(|phone| phone.tick_beside(woken)).flatten();
         if self.save_at.is_some_and(|at| Instant::now() >= at) {
             self.save();
         }
         if self.keep_at.is_some_and(|at| Instant::now() >= at) {
             self.keep_settings();
+        }
+        if self.looked.elapsed() >= LOOKS_AGAIN {
+            self.sees();
         }
         let companion = self.companion_tick();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
@@ -1006,10 +1447,21 @@ impl Host {
             .wakes(&self.app, now)
             .filter(|_| open)
             .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+        // Material's next step, or the moment nobody has been there for a minute.
+        let moves = self.ground_moves(now);
+        let step =
+            self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
         let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
-        let page = tick.into_iter().chain(beside).chain(due);
-        page.chain(self.save_at).chain(self.keep_at).chain(companion).chain(meter).min()
+        tick.into_iter()
+            .chain(step)
+            .chain(due)
+            .chain(self.save_at)
+            .chain(self.keep_at)
+            .chain(beside)
+            .chain(companion)
+            .chain(meter)
+            .min()
     }
 
     /// Time passed in the phone's preview, `woken` by a thread or not: its page's own tick, and when it wants the next. What the
@@ -1022,9 +1474,13 @@ impl Host {
         if woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at) {
             self.dispatch(Input::Tick);
         }
+        let moves = self.ground_moves(self.now());
+        self.redraw |= self.ground.tick(nanos(self.now()), moves);
         let now = self.now();
-        let next = self.shell.wakes(&self.app, now)?;
-        Some(Instant::now() + Duration::from_millis(u64::try_from(next.saturating_sub(now)).unwrap_or(0)))
+        let step = self.ground.due(nanos(now), moves).map(|due| Duration::from_nanos(due.unsigned_abs()));
+        let next = self.shell.wakes(&self.app, now);
+        let next = next.map(|at| Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+        step.into_iter().chain(next).min().map(|wait| Instant::now() + wait)
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that
@@ -1042,9 +1498,18 @@ impl Host {
         if self.app.library.is_none() {
             return false;
         }
-        match neue_pages::library::save_builder(&mut self.app) {
+        let mut saved = neue_pages::library::save_builder(&mut self.app);
+        if saved.is_err() {
+            match self.library_again() {
+                Back::Same => saved = neue_pages::library::save_builder(&mut self.app),
+                Back::Other => return !self.app.builder.dirty,
+                Back::Away => {}
+            }
+        }
+        match saved {
             Ok(()) => {
                 self.told.0 = false;
+                self.sees();
                 self.invalidate();
             }
             Err(why) => {

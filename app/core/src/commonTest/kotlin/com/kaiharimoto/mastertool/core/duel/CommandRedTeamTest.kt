@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.duel
 import com.kaiharimoto.mastertool.core.ai.voice.CommandClip
 import com.kaiharimoto.mastertool.core.ai.voice.Hints
 import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.CommandFixtures.BEWD
 import com.kaiharimoto.mastertool.core.duel.CommandFixtures.bare
 import com.kaiharimoto.mastertool.core.duel.CommandFixtures.battle
@@ -12,8 +13,10 @@ import com.kaiharimoto.mastertool.core.duel.CommandFixtures.play
 import com.kaiharimoto.mastertool.core.duel.CommandFixtures.problem
 import com.kaiharimoto.mastertool.core.duel.CommandFixtures.uid
 import com.kaiharimoto.mastertool.core.duel.ai.ComboRunner
+import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand.Parsed
 import com.kaiharimoto.mastertool.core.duel.text.DuelComplete
+import com.kaiharimoto.mastertool.core.duel.text.Spotlight
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,6 +41,43 @@ class CommandRedTeamTest {
         theirHand.forEach { assertFalse(p.text.contains(it), p.text) }
         // A card the seat could see at the start is fair to name later in the line.
         assertIs<Parsed.Many>(parse("g om1; b ogy1", s))
+    }
+
+    @Test
+    fun aLineOfMovesIsAnsweredAlikeWhateverTheDecksOrder() {
+        // Two tables that differ only in the order of Kai's Deck, the same card in his hand and another in his GY.
+        val cards = listOf(DuelFixtures.ASH, DuelFixtures.DROLL, DuelFixtures.POT, DuelFixtures.CALLED, DuelFixtures.PENDY) + List(33) { DuelFixtures.FILLER }
+        fun table(main: List<Int>): DuelState {
+            val h = DuelFixtures.header()
+            val all = main + listOf(DuelFixtures.ASH, DuelFixtures.PENDY)
+            val dealt = DuelSetup.initial(h.copy(seats = listOf(h.seats[0].copy(main = all), h.seats[1])))
+            return play(dealt, DuelAction.Move(uid(0, 38), Place.Pile(0, PileKind.HAND)), DuelAction.Move(uid(0, 39), Place.Pile(0, PileKind.GY)), DuelAction.Phase(DuelPhase.MAIN1))
+        }
+        val tables = listOf(cards, cards.reversed(), listOf(cards[2], cards[0]) + cards.drop(5) + listOf(cards[1], cards[3], cards[4])).map(::table)
+        val names = DuelFixtures.catalog
+        // The cards themselves are not said: which copy a name finds is a number no one is shown.
+        fun answer(line: String, t: DuelState): String {
+            val p = DuelCommand.preview(line, t, 0, names)
+            val v = Spotlight.view(line, line.length, t, 0, names, emptyList())
+            val c = DuelComplete.suggest(line, line.length, t, 0, names, emptyList())
+            return listOf(p.ok, p.words, p.problem, p.choices, p.fixes, v.label, v.rows.map { listOf(it.kind, it.words, it.consequence, it.coords, it.line) }, v.problem, c.map { it.insert to it.label }, DuelSpeech.normalize(line)).joinToString("\n")
+        }
+        val first = listOf("mill 1", "mill 3", "excavate 1", "look 2", "draw", "shuffle", "dk1 to gy", "lp -100; mill 2")
+        val then = listOf(
+            "t gy1", "t gy2", "h gy1", "b gy1", "read gy1", "gy1 to deck", "ss gy1", "h dk1", "t dk1", "ss dk1", "mill 1", "ash to hand", "ash to gy", "ss ash", "t ash", "droll to hand",
+            "set pot", "activate called", "a", "p", "pendulum pal to hand", "s h1 m3", "h h2", "attach gy1 to h1", "mill 1; t gy2",
+        )
+        for (a in first) for (b in then) {
+            val line = "$a; $b"
+            val said = tables.map { answer(line, it) }.distinct()
+            assertEquals(1, said.size, "$line\n${said.joinToString("\n--\n")}")
+        }
+        // And what a line may still do: moves that know what they name.
+        for (line in listOf("mill 1; mill 1", "ash to gy; t gy1", "droll to gy; pot to hand", "lp -100; ash to hand", "mill 1; s h1 m3")) {
+            assertIs<Parsed.Many>(DuelCommand.parse(line, tables[0], 0, names), line)
+        }
+        // The first move alone still names what it asks for.
+        assertTrue(DuelCommand.preview("droll to gy; t gy1", tables[0], 0, names).words.contains("Droll"), "a card named by its name")
     }
 
     @Test

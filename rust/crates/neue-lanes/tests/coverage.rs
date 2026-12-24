@@ -30,6 +30,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/dice/toss.rs", "toss"),
     // R7.13, the builder's last pieces.
     ("deck/group_stats.rs", "group_stats"),
+    ("deck/group_drafts.rs", "GroupDraft"),
     ("layout/text_first.rs", "text_first"),
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),
@@ -481,6 +482,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("update/release_track.rs", "DesktopOs"),
     ("update/release_track.rs", "CpuArch"),
     ("update/release_track.rs", "Track"),
+    ("edition.rs", "edition"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),
@@ -582,8 +584,14 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/duel_input.rs", "duel_input"),
     ("input/mapper_input.rs", "mapper_input"),
     ("input/present_input.rs", "present_input"),
+    ("input/present_input.rs", "PresentPress"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
+    ("look/material/cadence.rs", "cadence"),
+    ("remote/card_set_release.rs", "card_set_release"),
+    ("ydk/file_names.rs", "file_names"),
+    ("look/material/cadence.rs", "MaterialCadence"),
+    ("look/material/cadence.rs", "MaterialLadder"),
     ("look/material/tables.rs", "tables"),
     ("look/material/tile.rs", "tile"),
     ("look/material/tile.rs", "MaterialTile"),
@@ -630,6 +638,15 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/device_tilt.rs", "TiltFilter"),
     ("motion/lean_pose.rs", "lean_pose"),
     ("motion/lean_pose.rs", "LeanPose"),
+    ("motion/zen.rs", "zen"),
+    ("motion/zen.rs", "Homes"),
+    ("motion/zen.rs", "ZenArrangement"),
+    ("motion/zen.rs", "ZenShadow"),
+    ("motion/zen.rs", "ZenStage"),
+    ("motion/zen_labels.rs", "zen_labels"),
+    ("model/hsb.rs", "hsb"),
+    ("layout/name_ink.rs", "name_ink"),
+    ("layout/showcase.rs", "showcase"),
     ("layout/deck_box.rs", "deck_box"),
     ("layout/deck_fit.rs", "deck_fit"),
     ("layout/deck_fit.rs", "SectionFitRequest"),
@@ -655,6 +672,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("layout/group_rows.rs", "group_rows"),
     ("layout/group_rows.rs", "RowInput"),
     ("layout/pane_budget.rs", "pane_budget"),
+    ("layout/tool_fold.rs", "tool_fold"),
     ("deck/card_marks.rs", "CardFailures"),
     ("deck/card_marks.rs", "CardMarks"),
     ("deck/deck_counts.rs", "deck_counts"),
@@ -811,6 +829,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "ladder_of"),
     ("duel/search/ladder/ladder.rs", "LadderRoster"),
     ("duel/search/ladder/ladder_ratings.rs", "ratings"),
+    ("duel/search/ladder/ladder_run.rs", "ladder_run"),
+    ("duel/search/ladder/ladder_words.rs", "ladder_words"),
+    ("duel/search/value_proposal.rs", "value_proposal"),
     ("duel/search/play_around.rs", "play_around"),
     ("duel/search/play_around.rs", "Position"),
     ("duel/search/regret.rs", "regret"),
@@ -1043,6 +1064,13 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R7.3a, the duel's words.
     ("ai/vision/name_match.rs", "name_match"),
     ("ai/voice/hints.rs", "hints"),
+    ("ai/voice/command_clip.rs", "command_clip"),
+    ("ai/voice/command_tuning.rs", "command_tuning"),
+    ("ai/voice/pcm.rs", "pcm"),
+    ("ai/voice/speech_gate.rs", "speech_gate"),
+    ("ai/voice/speech_gate.rs", "SpeechGate"),
+    ("ai/voice/spoken.rs", "spoken"),
+    ("ai/voice/voice_model.rs", "VoiceModel"),
     ("duel/selection.rs", "selection"),
     ("duel/shortcut_asking.rs", "ReplayChooser"),
     ("duel/shortcut_asking.rs", "ShortcutAsking"),
@@ -1323,6 +1351,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/report_measures.rs", "report_measures"),
     ("ai/report/report_pdf.rs", "report_pdf"),
     ("pdf/decklist_page.rs", "decklist_page"),
+    ("siding/siding_guide.rs", "siding_guide"),
     ("ai/report/book/book_refs.rs", "BookRefs"),
     ("ai/report/book/book_refs.rs", "book_refs"),
     ("ai/report/book/book_style.rs", "book_style"),
@@ -1485,20 +1514,44 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7c, the numbers a round of training is asked for with.
+    ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
+    // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
+    ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
+    ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
+    // R7.8d, the documents Ai keeps.
+    ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
+    ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
+    // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
+    // R7.11, Material's motion.
+    (
+        "look/material/cadence.rs",
+        "STEPS",
+        "a step's seconds are read by it, which material-time asks of ground_dt and awake_dt",
+    ),
+    (
+        "look/material/cadence.rs",
+        "PERIOD",
+        "MaterialCadence's steps are due by it, which material-time looks at to the nanosecond",
+    ),
+    // R7.11, zen.
+    ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
+    ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
+    ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
-    // R7.5, a series stopped between two moves.
     (
-        "duel/matches/series/match_series.rs",
-        "play_until",
-        "play is it with nothing to stop it, which match-series asks",
+        "ai/eval/mod.rs",
+        "new",
+        "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
     ),
-    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
-    (
-        "duel/effects/goldfish/goldfish_result.rs",
-        "read",
-        "GoldfishDoc::decode is it, and an empty file of what does not read",
-    ),
+    ("ai/eval/mod.rs", "refusal", "Kotlin's startEval says it, whose words neue-ai's scores tests hold to its record"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -1530,6 +1583,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/wire/anthropic_models.rs",
         "status",
         "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
     ),
     (
         "duel/ai/combos.rs",
@@ -1636,7 +1701,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/key_tagline.rs", "CUSTOM", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ai/report/book/key_tagline.rs", "NONE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
-    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads each section by it"),
     (
         "store/guide_art.rs",
         "DIR",
@@ -1664,6 +1728,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "store/guide_art.rs",
+        "export_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
         "poster",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
@@ -1687,12 +1761,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "install",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
-    // R6.7b, reaching a model and the web.
-    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
-    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.8a, Ai's face, Chessy and the sounds: what a lane reaches through another function.
     ("ai/avatar/eye_shape.rs", "POINTS", "eye_shape::glyph and target give that many, which avatar-faces asks whole"),
     ("ai/chessy/chessy.rs", "GRIN", "chessy::face_of_mood answers it, which chessy-moods asks of every mood"),
@@ -1859,6 +1927,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
     ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
     ("duel/lounge/rooms.rs", "MAX", "lounge_rules::apply lets a room think as hard as it says"),
+    ("duel/lounge/rooms.rs", "empty", "lounge_rules::apply asks it of a seat, and Room::can_start of both"),
     ("duel/lounge/rooms.rs", "new", "lounge_rules::apply makes a room with it"),
     (
         "duel/lounge/rooms.rs",
@@ -1904,6 +1973,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
+    ("update/release_track.rs", "PHONE", "the APK's track by its word, held by neue-core's tests/edition.rs"),
+    (
+        "edition.rs",
+        "PREVIEW",
+        "which app a build is, which Kotlin has no word for: held by neue-core's tests/edition.rs",
+    ),
+    ("edition.rs", "NEUE", "as PREVIEW"),
+    ("edition.rs", "SWITCHED", "as PREVIEW"),
+    ("edition.rs", "THIS", "as PREVIEW"),
+    ("edition.rs", "NAME", "as PREVIEW"),
+    ("edition.rs", "track", "as PREVIEW"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),
@@ -1971,6 +2051,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_review.rs", "FILE", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "PENDING", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "KEPT", "a write's word, which crew-review's documents hold"),
+    (
+        "ai/crew/crew_rules.rs",
+        "left_behind",
+        "the crews and their rows in the panel ask it, whose Kotlin ai_panel_pins holds",
+    ),
     ("ai/crew/crew_rules.rs", "refusal", "spawn refuses by it, which crew-engine plays"),
     ("ai/crew/routes.rs", "SAME", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "BALANCED", "resolve, route_for, budgetable and the routes kept read it"),
@@ -1986,6 +2071,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/routes.rs", "panels", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "no_family", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "is_plan", "resolve, route_for, budgetable and the routes kept read it"),
+    ("ai/crew/routes.rs", "capital", "a route's words and resolve's name a family by it, which the lane routes asks"),
     (
         "ai/crew/run_profile.rs",
         "NONE",
@@ -2330,7 +2416,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
     ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
-    ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
     ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
@@ -2343,7 +2428,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check",
         "CardRepository.check asks the network, so no lane can call Kotlin's: neue-store's tests run every answer against a made-up source, and it decides by PoolFreshness.isCurrent, which pool-sync holds",
     ),
-    ("stored/documents.rs", "default_preferences", "neue_ui answers settings that do not read with it"),
     (
         "store/prefs.rs",
         "get",
@@ -2443,7 +2527,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "damaged",
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
+    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),
+    ("store/lib.rs", "stands", "neue-store's tests of a library that is not down yet, or was cut off in a write"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
@@ -2484,6 +2575,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",
+        "again",
+        "neue-host's tests/drive.rs takes the folder away and puts it back under the open library",
+    ),
+    ("store/lib.rs", "print", "neue-host's tests/drive.rs brings the folder back changed, which is told by it"),
+    (
+        "store/lib.rs",
+        "others",
+        "neue-host's tests/drive.rs has another thread of the app write the library, which is told by it",
+    ),
+    (
+        "store/lib.rs",
         "open",
         "the preview's door to its own file: file_path behind the wall, then bring_up; held by the store's own tests until the app opens it (R3)",
     ),
@@ -2493,6 +2595,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "cargo xtask exchange reads every database Kotlin wrote through it, held to the fixture",
     ),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section with it"),
+    ("present/profile_plan.rs", "pictures", "make asks for every picture of a page through it"),
+    ("present/profile_reasons.rs", "explanation", "field is it, for a card's slide"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("kotlin.rs", "contains_ignore_case", "Card's category, Extra Deck and playability are read through it"),
     ("json.rs", "parse_stream", "card_dto::decode reads a card through it"),
@@ -2749,6 +2854,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_walk.rs", "unread_cond", "fx_walk::unread_effect walks every condition through it"),
     ("duel/effects/fx_walk.rs", "unread_pick", "fx_walk::unread_effect walks every pick through it"),
     ("duel/effects/fx_walk.rs", "unread_op", "fx_walk::unread_effect walks every step through it"),
+    (
+        "duel/turn_start.rs",
+        "FOR_AI",
+        "a cue at the duel's table tells Ai it, which neue-app's table_tests read and table_ai_pins hold",
+    ),
     ("duel/turn_start.rs", "next_for", "TurnStart::next answers through it"),
     ("duel/verbs.rs", "NEVER_SHOWN", "name_of names a card a converted replay never showed with it"),
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
@@ -2863,10 +2973,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mapper/map_work.rs", "zones_matter", "MapPlan::new decides by it whether the zones matter"),
     (
         "duel/mapper/map_work.rs",
-        "here",
+        "all",
         "mapper::run, starter_table::run and version_compare::run map their deals through it",
     ),
     ("duel/mapper/map_work.rs", "each", "version_compare::run runs its stress tests through it"),
+    (
+        "duel/mapper/map_work.rs",
+        "ordered_by",
+        "GateRun's maps and a round's go by it to more workers than one, held in neue-core's tests/workers.rs",
+    ),
     ("duel/mapper/mapper_words.rs", "head", "mapper_report and stress_run::report name a head through it"),
     (
         "duel/mapper/mapper_words.rs",
@@ -2906,7 +3021,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "with_capacity",
         "HandCounter::probability keeps each card's states in it, sized as Kotlin's",
     ),
-    ("kotlin.rs", "round_to_long", "words::pct and mapper_report's tenths round through it"),
     ("world/hand_math.rs", "of", "starter_odds::probability counts a deck's cards through it"),
     ("world/hand_math.rs", "probability", "starter_odds::probability is it"),
     ("world/hand_math.rs", "meets", "HandCounter::probability asks every hand's counts through it"),
@@ -2925,15 +3039,19 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "fast", "LadderRoster names each version's player through it"),
     ("duel/search/ladder/ladder.rs", "in_use_version", "LadderRoster::in_use reads it"),
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),
-    ("duel/search/ladder/ladder.rs", "PAIRING", "LadderBook::on keeps the games named by place by it"),
     ("duel/search/ladder/ladder.rs", "owed", "ratings::reading counts the games owed through it"),
+    (
+        "duel/search/ladder/ladder.rs",
+        "make_until",
+        "LadderRoster::make and ladder_run::play seat every player through it",
+    ),
+    ("duel/search/ladder/ladder.rs", "owed_of", "ladder_words::judge asks it of each candidate's pair"),
     ("duel/search/ladder/ladder_ratings.rs", "BASE", "ratings::fit anchors every rating at it"),
     ("duel/search/ladder/ladder_ratings.rs", "ALPHA", "ratings::judge's bar is it shared"),
     ("duel/search/ladder/ladder_ratings.rs", "MIN_SEEDS", "ratings::judge and a verdict's words read it"),
     ("duel/search/ladder/ladder_ratings.rs", "judge", "ratings::reading answers each question through it"),
     ("duel/search/play_around.rs", "bait", "play_around::all holds it"),
     ("duel/search/search_player.rs", "MOVES_A_CUE", "the search player's turn stops at it, which search-ladder holds"),
-    ("duel/search/search_version.rs", "FOLDER", "the folder a version's file is kept in, which no lane may name"),
     ("duel/search/search_version.rs", "BUILT_IN", "a version's default source is it, which search-versions writes"),
     ("duel/search/search_version.rs", "TUNED", "search_version::apply writes a tuned version's source as it"),
     ("duel/search/search_version.rs", "COORDINATES", "search_version::steps reads them"),
@@ -2959,6 +3077,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
+    (
+        "ai/tool_tiers.rs",
+        "runs_in",
+        "runs_python and the operator's tool_refusal read a path through it, which ai-tiers and operator-reach ask",
+    ),
     ("ai/trace/run_trace.rs", "feed", "Traced::event feeds every event of a traced run through it"),
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),
@@ -3359,10 +3482,15 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
+    ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
+    ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
+    ("store/trial.rs", "trial", "../neue-store/tests/homes.rs"),
+    ("store/start.rs", "start", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
@@ -3372,6 +3500,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
     ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
     ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("sha1.rs", "sha1", "../neue-core/tests/sha1.rs"),
+    ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
@@ -3534,15 +3664,21 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, the backups its window makes and restores, the library it opens on, and a guide's artwork.
+    // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
+    // keeps, a guide's artwork, and what Ai is told at the duel's table.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "ai/setup.rs"),
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
+        ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "ai/crews/block.rs"),
+        ("neue-pages/src", "tools/training.rs"),
+        ("neue-pages/src", "pages/duel/at_table.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

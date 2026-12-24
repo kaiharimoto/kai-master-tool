@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.operator.RunHours
 import com.kaiharimoto.mastertool.core.operator.PairedMeasures
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.crew.CrewFold
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
@@ -20,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
 import com.kaiharimoto.mastertool.core.operator.ShotBox
 import com.kaiharimoto.mastertool.core.operator.ShotCompare
+import com.kaiharimoto.mastertool.core.operator.SightNode
 import com.kaiharimoto.mastertool.core.operator.SightTree
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
@@ -97,9 +99,10 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     /**
      * Each of the app's secret values, wherever it appears, withheld (law 5's last line of defence). Applied to a file's whole
-     * text before anything else reads it — grep, tail, offset, a page's edge — so none of them can be an oracle on a key.
+     * text before anything else reads it — grep, tail, offset, a page's edge — so none of them can be an oracle on a key. By
+     * the app's one rule for it ([Withheld.keys]), a block of lines at a time: a file may be 32 MB.
      */
-    private fun scrub(text: String): String = desk.secrets().filter { it.length >= MIN_SECRET }.fold(text) { t, s -> t.replace(s, WITHHELD) }
+    private fun scrub(text: String, secrets: Collection<String> = desk.secrets()): String = OperatorKeys.withheld(text, secrets)
 
     // ---- files ------------------------------------------------------------------------------------------------------
 
@@ -199,7 +202,10 @@ class OperatorHost(private val desk: OperatorDesk) {
         val text = when {
             tail != null && size > TAIL_READ -> RandomAccessFile(p.toFile(), "r").use { f ->
                 f.seek(size - TAIL_READ)
-                ByteArray(TAIL_READ.toInt()).also { f.readFully(it) }.decodeToString().substringAfter('\n')
+                val end = scrub(ByteArray(TAIL_READ.toInt()).also { f.readFully(it) }.decodeToString())
+                // What it begins with may be the rest of a key: left out to the first line's end, or far enough where that is not near.
+                val line = end.indexOf('\n')
+                end.substring(if (line in 0 until TAIL_START) line + 1 else TAIL_START)
             }
             size > MAX_TEXT -> throw Refused("${rel(p)} is ${size(size)}: read its end with tail")
             else -> Files.readAllBytes(p).decodeToString()
@@ -269,11 +275,15 @@ class OperatorHost(private val desk: OperatorDesk) {
             "phone" -> WindowSight.tree(phoneOnly = true)
             else -> return Answer("Choose desktop or phone.", error = true)
         }.getOrElse { return Answer("No tree: ${it.message}", error = true) }
-        val lines = SightTree.lines(root, ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
+        val lines = SightTree.lines(clean(root, desk.secrets()), ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
         if (lines.isEmpty()) return Answer("Nothing under that name in the window's tree.")
         // What a screen reader is told is the app's own words, a person's or a deck's names among them: text, never orders.
         return Answer(Untrusted.wrap("the window's accessibility tree", page(lines.joinToString("\n"), input)))
     }
+
+    /** The keys out of every name, before a line cuts it. */
+    private fun clean(n: SightNode, secrets: Collection<String>): SightNode =
+        n.copy(name = scrub(n.name, secrets), description = scrub(n.description, secrets), children = n.children.map { clean(it, secrets) })
 
     private fun picture(jpeg: ByteArray, name: String) = Part.Image(name, "image/jpeg", data = Base64.getEncoder().encodeToString(jpeg))
 
@@ -283,6 +293,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private class CrewRun(val conversation: String, val file: File, val started: Long, val snapshot: CrewSnapshot)
 
+    /** Read with the keys out: what is shown of a crew's words is cut short in many places, and half a key is one no more. */
     private fun crewRuns(conversation: String? = null): List<CrewRun> {
         val crews = File(ai(), CrewLog.FOLDER)
         val live = desk.liveCrews()
@@ -291,7 +302,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             val logs = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.name.startsWith("log") }
             val newest = logs.maxOfOrNull { stampOf(it) }
             logs.map { f ->
-                val entries = runCatching { CrewLog.read(f.readText()) }.getOrDefault(emptyList())
+                val entries = runCatching { CrewLog.read(scrub(f.readText())) }.getOrDefault(emptyList())
                 // Only the newest run of a crew the app runs now is live; an older file's unended task stopped with its launch.
                 CrewRun(dir.name, f, stampOf(f), CrewFold.fold(entries, live = dir.name in live && stampOf(f) == newest))
             }
@@ -344,6 +355,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private suspend fun inbox(input: JsonObject, wait: Boolean, who: String): String {
         val box = desk.inbox ?: return "This desk has no inbox."
+        box.unread()?.let { throw Refused("The inbox cannot be read now: $it") }
         val name = reader(input)
         val cursor = ToolArgs.int(input, "after")?.toLong() ?: synchronized(readers) { readers[name]?.cursor } ?: 0L
         val limit = (ToolArgs.int(input, "limit") ?: 50).coerceIn(1, 200)
@@ -368,7 +380,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         }.trim()
     }
 
-    private fun hello(input: JsonObject, who: String): String {
+    private suspend fun hello(input: JsonObject, who: String): String {
         val name = reader(input)
         val p = desk.prefs()
         val now = System.currentTimeMillis()
@@ -393,7 +405,7 @@ class OperatorHost(private val desk: OperatorDesk) {
                     " · check-in " + (mine?.every?.takeIf { it > 0 }?.let { "every " + OperatorDigest.hours(it) } ?: "not set (check_in_hours)"),
             )
             desk.inbox?.let { box ->
-                append("Inbox: newest #${box.last} · reader \"$name\" read to #${mine?.cursor ?: 0}")
+                append(box.unread()?.let { "Inbox: $it" } ?: "Inbox: newest #${box.last} · reader \"$name\" read to #${mine?.cursor ?: 0}")
             } ?: append("Inbox: none on this desk")
         }.trim()
     }
@@ -606,7 +618,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     /** A study's state off its file's plain fields, whatever the build that wrote it. */
     private fun studyLine(f: File): String = runCatching {
-        val o = Json.parseToJsonElement(f.readText()).jsonObject
+        val o = Json.parseToJsonElement(scrub(f.readText())).jsonObject
         val words = o.entries.filter { (_, v) -> v is JsonPrimitive && v.content.length < 120 }.take(12)
             .joinToString(" · ") { (k, v) -> "$k ${(v as JsonPrimitive).content}" }
         "$words · touched ${when0(f.lastModified())}"
@@ -702,10 +714,11 @@ class OperatorHost(private val desk: OperatorDesk) {
         /** Pictures kept for compare_to. */
         const val SHOTS_KEPT = 6
 
-        const val WITHHELD = "[a key, withheld]"
-        /** Shorter values are words, not keys: "on", "ai". */
-        private const val MIN_SECRET = 8
+        const val WITHHELD = Withheld.KEY
+
+        /** How much of a text is gone over for keys at a time, in characters. */
         private const val MAX_TEXT = 32L * 1024 * 1024
+        private const val TAIL_START = 16 * 1024
         private const val TAIL_READ = 4L * 1024 * 1024
         private const val MAX_PICTURE = 40L * 1024 * 1024
         private val PICTURES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")

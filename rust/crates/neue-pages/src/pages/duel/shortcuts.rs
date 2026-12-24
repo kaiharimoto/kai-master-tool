@@ -254,7 +254,7 @@ impl Duels {
         if let Some((_, _, now)) = memo.as_ref().filter(|(t, r, _)| (*t, *r) == (turn, of)) {
             return now.clone();
         }
-        let game = self.shown().filter(|_| self.replay.is_none());
+        let game = self.shown().filter(|_| self.replay.is_none() && !self.spectating());
         let now = self
             .effects
             .written()

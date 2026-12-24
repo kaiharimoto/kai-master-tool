@@ -8,12 +8,9 @@
 use skia_safe::textlayout::{FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle};
 use skia_safe::{Canvas, Color, FontMgr, Rect};
 
-/// The report's own title, for its window.
-pub const TITLE: &str = "Neue (Rust preview)";
 /// How large its window opens, in dp (`Main.kt`).
 pub const SIZE: (f64, f64) = (900.0, 640.0);
 
-const HEADING: &str = "Neue (Rust preview) closed unexpectedly last time.";
 const WORDS: &str = "This is all a report holds. Report opens it on GitHub, where you read it and send it, or do not.";
 
 /// Its padding, the room between its parts and the trace's own room above and below, in dp.
@@ -46,6 +43,7 @@ const VERBS: [(Verb, &str); 3] =
 
 /// The report of one trace.
 pub struct CrashScreen {
+    name: &'static str,
     fonts: FontCollection,
     /// The trace, as it was written.
     pub trace: String,
@@ -59,11 +57,11 @@ pub struct CrashScreen {
 }
 
 impl CrashScreen {
-    /// The report of `trace`.
-    pub fn new(trace: String) -> Self {
+    /// The report of `trace`, in the app called `name`.
+    pub fn new(name: &'static str, trace: String) -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(FontMgr::new(), None);
-        CrashScreen { fonts, trace, down: 0.0, furthest: 0.0, verbs: Vec::new(), pressed: None }
+        CrashScreen { name, fonts, trace, down: 0.0, furthest: 0.0, verbs: Vec::new(), pressed: None }
     }
 
     /// `words` at `size` pixels, `width` wide.
@@ -87,7 +85,7 @@ impl CrashScreen {
         let dp = |n: f32| n * density;
         let (left, width) = (dp(PADDING), (size.0 - 2.0 * dp(PADDING)).max(0.0));
         let mut top = dp(PADDING);
-        for (words, large) in [(HEADING, 20.0), (WORDS, 14.0)] {
+        for (words, large) in [(&*format!("{} closed unexpectedly last time.", self.name), 20.0), (WORDS, 14.0)] {
             let set = self.set(words, &SANS, dp(large), width);
             set.paint(canvas, (left, top));
             top += set.height() + dp(GAP);
@@ -173,7 +171,7 @@ mod tests {
     #[test]
     fn each_verb_answers_a_press_that_comes_up_on_it_and_nothing_else_does() {
         for density in [1.0, 2.0] {
-            let mut screen = CrashScreen::new(trace(3));
+            let mut screen = CrashScreen::new("Neue", trace(3));
             let size = (SIZE.0 * density as i32, SIZE.1 * density as i32);
             drawn(&mut screen, size, density);
             let places = screen.verbs.clone();
@@ -202,7 +200,7 @@ mod tests {
     #[test]
     fn a_tab_in_a_trace_is_a_space_and_never_an_empty_box() {
         let pixels = |words: &str| {
-            let mut surface = drawn(&mut CrashScreen::new(words.into()), SIZE, 1.0);
+            let mut surface = drawn(&mut CrashScreen::new("Neue", words.into()), SIZE, 1.0);
             surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
         };
         assert!(pixels("\tat a line") == pixels(" at a line"), "a tab is drawn otherwise than a space");
@@ -210,7 +208,7 @@ mod tests {
 
     #[test]
     fn a_long_trace_moves_under_the_wheel_to_its_end_and_no_further_and_a_short_one_does_not() {
-        let mut long = CrashScreen::new(trace(400));
+        let mut long = CrashScreen::new("Neue", trace(400));
         drawn(&mut long, SIZE, 1.0);
         assert!(!long.wheel(-1.0, 1.0), "at the top already");
         // The furthest is the faces' to say, and this system may have none: then nothing is long.
@@ -224,7 +222,7 @@ mod tests {
             assert!((long.down - long.furthest).abs() < 0.01);
         }
         // A notch is as long to the eye on a finer screen, and what is off the trace's place is not drawn over the rest.
-        let mut fine = CrashScreen::new(trace(400));
+        let mut fine = CrashScreen::new("Neue", trace(400));
         drawn(&mut fine, (1_800, 1_280), 2.0);
         assert_eq!(fine.wheel(2.0, 2.0), fine.furthest > 0.0);
         assert!(fine.furthest <= 0.0 || (fine.down - 256.0).abs() < 0.01);
@@ -234,7 +232,7 @@ mod tests {
         let pixels = image.peek_pixels().expect("pixels");
         let row = |y: i32| &pixels.bytes().expect("bytes")[y as usize * pixels.row_bytes()..][..1_800 * 4];
         assert!((foot - 20..foot).all(|y| row(y).iter().all(|&n| n == 255)), "nothing between the trace and the verbs");
-        let mut short = CrashScreen::new(trace(2));
+        let mut short = CrashScreen::new("Neue", trace(2));
         drawn(&mut short, SIZE, 1.0);
         assert!(!short.wheel(3.0, 1.0));
     }
@@ -242,7 +240,7 @@ mod tests {
     #[test]
     fn a_window_too_small_for_it_is_drawn_and_nothing_breaks() {
         for size in [(1, 1), (40, 60), (200, 120), (900, 150)] {
-            let mut screen = CrashScreen::new(trace(40));
+            let mut screen = CrashScreen::new("Neue", trace(40));
             drawn(&mut screen, size, 1.5);
             assert!(screen.down.is_finite() && screen.furthest >= 0.0, "{size:?}");
         }
@@ -250,7 +248,7 @@ mod tests {
 
     #[test]
     fn it_is_black_on_white() {
-        let mut screen = CrashScreen::new(trace(8));
+        let mut screen = CrashScreen::new("Neue", trace(8));
         let mut surface = drawn(&mut screen, SIZE, 1.0);
         let image = surface.image_snapshot();
         let pixels = image.peek_pixels().expect("pixels");

@@ -173,16 +173,21 @@ pub struct Heatmap {
 }
 
 impl Heatmap {
-    /// `min`: not a number when any cell is empty.
+    /// The cells that hold a number: an empty one is no end of the scale.
+    fn numbers(&self) -> impl Iterator<Item = f64> + '_ {
+        self.values.iter().flatten().copied().filter(|v| !v.is_nan())
+    }
+
+    /// `min`.
     #[must_use]
     pub fn min(&self) -> f64 {
-        self.values.iter().flatten().copied().reduce(min_of).unwrap_or(0.0)
+        self.numbers().reduce(min_of).unwrap_or(0.0)
     }
 
     /// `max`.
     #[must_use]
     pub fn max(&self) -> f64 {
-        self.values.iter().flatten().copied().reduce(max_of).unwrap_or(0.0)
+        self.numbers().reduce(max_of).unwrap_or(0.0)
     }
 }
 

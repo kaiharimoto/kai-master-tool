@@ -29,9 +29,15 @@ const FIRST: &str = r#"<html><head><title>Going first</title></head><body><h1>Go
 <div id="more" style="display:none"><p>Then the Keeper.</p></div>
 <button onclick="document.getElementById('more').style.display='block'">Show more</button>
 <button onclick="window.open('/guide')">Another window</button>
+<button onclick="setTimeout(() => window.open('/guide'), 2500)">A late window</button>
 <div style="position:relative;width:200px;height:40px"><button style="width:200px;height:40px">Under</button>
 <div style="position:absolute;inset:0;background:#fff">A cover</div></div>
 <script>document.body.insertAdjacentHTML('beforeend', '<p>Drawn by a script.</p>')</script></body></html>"#;
+
+/// A page that is another as the button goes down on it.
+const MOVES: &str = r#"<html><head><title>One</title></head><body>
+<button onmousedown="history.pushState(null, '', '?lesson=2')" onclick="document.body.append('Clicked.')">Next words</button>
+<button onclick="document.body.append('Still here.')">These words</button></body></html>"#;
 
 const WATCH: &str = r#"<html><head><title>Replay</title></head><body><p>Loading the replay.</p><script>setTimeout(function () {
 var xhr = new XMLHttpRequest(); xhr.open("POST", "/view-replay?id=1-11", true);
@@ -70,6 +76,7 @@ impl Pages {
         let pages: HashMap<&str, (&str, &str)> = HashMap::from([
             ("/guide", ("text/html", GUIDE)),
             ("/guide/going-first", ("text/html", FIRST)),
+            ("/moves", ("text/html", MOVES)),
             ("/replay", ("text/html", WATCH)),
             ("/view-replay", ("text/plain", REPLAY)),
             ("/login", ("text/html", LOGIN)),
@@ -194,6 +201,10 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     // A window a press opens is closed, and the study's own page stays as it was.
     assert_eq!(b.press(named("Another window").handle, &yes), Ok(None));
     assert_eq!(b.here().expect("here").title, "Going first");
+    // One that comes later is closed before a picture, and every picture after it is of the study's page.
+    assert_eq!(b.press(named("A late window").handle, &yes), Ok(None));
+    thread::sleep(Duration::from_secs(3));
+    assert!(b.screenshot().is_ok_and(|png| png.starts_with(b"\x89PNG")));
     b.scroll(true).expect("scrolled");
 
     let png = b.screenshot().expect("a picture");
@@ -203,6 +214,27 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     b.close();
     assert!(!b.alive());
     assert_eq!(b.here().expect_err("closed"), "The browser was closed.");
+}
+
+/// The button comes up where it went down or presses nothing: a page that moved under it is read again, and never clicked.
+#[test]
+fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), never());
+    b.open(&format!("{}/moves", pages.base), None).expect("the page");
+    let shown = b.elements().expect("what can be pressed");
+    let named = |words: &str| shown.iter().find(|e| e.text == words).expect("the button").handle;
+    assert_eq!(b.press(named("These words"), &yes), Ok(None));
+    assert!(b.html().expect("its page").contains("Still here."));
+    let why = b.press(named("Next words"), &yes).expect_err("it moved");
+    assert!(why.starts_with("The page went on to another as it was pressed"), "{why}");
+    assert!(b.here().expect("here").url.ends_with("/moves?lesson=2"));
+    // On the page it moved to, the same button is that page's own.
+    assert!(
+        !b.html().expect("its page").contains(">Clicked.")
+            && !b.html().expect("its page").contains("Still here.Clicked.")
+    );
 }
 
 fn course() -> Course {
@@ -292,11 +324,13 @@ fn one_that_is_not_a_browser_is_said() {
         visible: false,
         extra: &[],
     };
-    let why = browser::launch(how("/bin/true"), never()).expect_err("no browser");
+    // A program that ends at once, where Linux has it or where a Mac does.
+    let nothing = if std::path::Path::new("/bin/true").exists() { "/bin/true" } else { "/usr/bin/true" };
+    let why = browser::launch(how(nothing), never()).expect_err("no browser");
     assert!(why.starts_with("The browser closed as it started"), "{why}");
     assert!(browser::launch(how("/never/there"), never()).is_err());
     for start in ["--load-extension=/tmp/x", "http://guides.example/", "file:///etc/passwd", ""] {
-        let why = browser::launch(Launch { start, ..how("/bin/true") }, never()).expect_err("no page of a course's");
+        let why = browser::launch(Launch { start, ..how(nothing) }, never()).expect_err("no page of a course's");
         assert!(why.starts_with("Only https pages are opened: "), "{why}");
     }
     assert_eq!(finder::find("/never/there"), None, "the person's own choice alone");
@@ -308,5 +342,4 @@ fn one_that_is_not_a_browser_is_said() {
 fn it_may_be_held_by_another_thread() {
     fn goes<T: Send>() {}
     goes::<Browser>();
-    goes::<browser::guided::Guided>();
 }

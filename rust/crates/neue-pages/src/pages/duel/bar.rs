@@ -11,6 +11,7 @@ use neue_kit::tokens::tokens;
 
 use super::chrome::{can_concede, key_of};
 use super::duels::{Drawer, Duels};
+use super::match_bar;
 use super::voice::{ALOUD, Phase, SPEAKING, Voice};
 use crate::shell::{App, Menu, Row};
 
@@ -56,7 +57,8 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     if let Some((duels, s)) = game.and_then(|d| Some((d, d.state()?))) {
         let tip = Press::new(TABLE).tip("The table: its sides, whose eyes, which way their cards face", None);
         row.push(action(kit, "Table", opens(), tip));
-        if !phone && !s.solo && !duels.networked() {
+        // Watching a match there is no seat of the person's to sit at, and nothing of theirs to take back.
+        if !phone && !s.solo && !duels.networked() && !duels.spectating() {
             let words = format!("Seat: {}", words::seat_name(s, duels.bottom));
             let press = Press::new(SEAT)
                 .caption("Sit at the other seat")
@@ -84,8 +86,12 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
             let style = ActionStyle { toggled: Some(on), ..ActionStyle::default() };
             row.push(action(kit, "Log", style, Press::new(LOG)));
         } else {
-            row.push(command(kit, narrow).weighted(1.0, true));
-            row.push(speak(kit, &duels.voice, 28.0));
+            if duels.spectating() {
+                row.extend(match_bar::status(kit, duels));
+            } else {
+                row.push(command(kit, narrow).weighted(1.0, true));
+                row.push(speak(kit, &duels.voice, 28.0));
+            }
             let shown = app.settings().duel.log_shown;
             let (caption, tip) = if shown {
                 ("Hide the log and the card", "Put the log and the card away: the table takes their room")
@@ -113,13 +119,15 @@ fn full_screen(kit: &Kit, app: &App) -> Node {
 }
 
 fn undo_redo(kit: &Kit, duels: &Duels) -> [Node; 2] {
-    let (undo, redo) = duels.game.as_ref().map_or((false, false), |g| (g.can_undo_move(), g.can_redo()));
-    [(UNDO, "Undo", undo, "Nothing to take back"), (REDO, "Redo", redo, "Nothing to put back")].map(
-        |(name, words, can, why)| {
-            let style = ActionStyle { disabled: !can, ..ActionStyle::default() };
-            action(kit, words, style, Press::new(name).unless(!can, Some(why)))
-        },
-    )
+    let watching = duels.spectating();
+    let game = duels.game.as_ref().filter(|_| !watching);
+    let (undo, redo) = game.map_or((false, false), |g| (g.can_undo_move(), g.can_redo()));
+    let why = |words| if watching { "Ai vs Ai is on the table" } else { words };
+    let undoes = (UNDO, "Undo", undo, why("Nothing to take back"));
+    [undoes, (REDO, "Redo", redo, why("Nothing to put back"))].map(|(name, words, can, why)| {
+        let style = ActionStyle { disabled: !can, ..ActionStyle::default() };
+        action(kit, words, style, Press::new(name).unless(!can, Some(why)))
+    })
 }
 
 /// `SpotlightOpener`: a field at rest, its placeholder quiet and its key beside it.
@@ -132,7 +140,10 @@ fn command(kit: &Kit, short: bool) -> Node {
     }
     Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
         Modifier::HeightIn(kit.line(), INFINITY),
-        Modifier::Press(Press::new(COMMAND).caption("Type a command")),
+        Modifier::Press(Press {
+            label: Some("Type a command".into()),
+            ..Press::new(COMMAND).caption("Type a command")
+        }),
     ])
 }
 
@@ -177,7 +188,9 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
         ])
     };
     let mut rows = vec![line(PHONE_ROWS.0, items(kit, app, duels, (true, true)))];
-    if let Some(d) = duels.filter(|d| d.shown().is_some()) {
+    if let Some(watched) = duels.filter(|d| d.replay.is_none()).and_then(|d| match_bar::phone(kit, d)) {
+        rows.push(watched);
+    } else if let Some(d) = duels.filter(|d| d.shown().is_some()) {
         rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, &d.voice, 36.0)]));
     }
     rows
@@ -192,6 +205,45 @@ pub(super) fn bar(kit: &Kit, app: &App, duels: Option<&Duels>, narrow: bool) -> 
 /// What a row of the Table menu that is not here yet says.
 fn missing(key: &str, label: &str, what: &'static str) -> Row {
     Row::new(key, label, move |app: &mut App| app.missing(what))
+}
+
+/// Whose cards a watcher of a room looks at.
+fn sights(duels: &Duels) -> Vec<Row> {
+    let row = |(i, (words, _)): (usize, &(&str, &[i32]))| {
+        let watches = move |app: &mut App| app.with(|duels: &mut Duels, _| duels.sees_as(i));
+        Row::new(format!("sight{i}"), *words, watches).chosen(duels.watch_sight() == i)
+    };
+    if duels.watching() { super::room::SIGHTS.iter().enumerate().map(row).collect() } else { Vec::new() }
+}
+
+/// The rows of the Table menu that ask Ai, or the search, for something.
+fn ai_rows(app: &App, duels: &Duels, online: bool, rows: &mut Vec<Row>) {
+    let hinted = |row: Row, a: DeskAction| match key_of(a) {
+        Some(key) => row.hint(key),
+        None => row,
+    };
+    let ai = &app.settings().ai;
+    let label = if ai.enabled {
+        format!("{} and combos\u{2026}", super::library::ai_name(app))
+    } else {
+        "Combos\u{2026}".into()
+    };
+    rows.push(Row::new("combos", label, |app: &mut App| {
+        app.with(|duels: &mut Duels, app| super::combos::open(app, duels));
+    }));
+    let solve = Row::new("solve", "Solve this turn\u{2026}", |app: &mut App| {
+        app.with(|duels: &mut Duels, app| super::solve::open(app, duels));
+    });
+    if !online {
+        rows.push(hinted(solve, DeskAction::DuelSolve));
+        let puzzle =
+            Row::new("puzzle", "Save as puzzle\u{2026}", |app: &mut App| crate::pages::mapper::save_puzzle(app));
+        rows.push(puzzle.hint("Solve it on the Mapper"));
+    }
+    if !online && ai.enabled && !duels.matches.running() {
+        let watch = Row::new("aivsai", "Ai vs Ai\u{2026}", super::match_dialog::open);
+        rows.push(watch.hint("Watch two Ai players duel"));
+    }
 }
 
 /// `tableMenu`: the switches that change how the table is shown, not what is on it.
@@ -226,6 +278,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(hinted(swap, DeskAction::DuelSwap));
     }
+    rows.extend(sights(duels));
     let label = if prefs.coordinates { "Hide the coordinates" } else { "Show the coordinates" };
     rows.push(hinted(set("coordinates", label, |d| d.coordinates = !d.coordinates), DeskAction::DuelCoordinates));
     if !online {
@@ -261,27 +314,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(open.hint("Keep this duel, or watch one again"));
     }
-    let ai = &app.settings().ai;
-    let label = if ai.enabled {
-        format!("{} and combos\u{2026}", super::library::ai_name(app))
-    } else {
-        "Combos\u{2026}".into()
-    };
-    rows.push(Row::new("combos", label, |app: &mut App| {
-        app.with(|duels: &mut Duels, app| super::combos::open(app, duels));
-    }));
-    let solve = Row::new("solve", "Solve this turn\u{2026}", |app: &mut App| {
-        app.with(|duels: &mut Duels, app| super::solve::open(app, duels));
-    });
-    if !online {
-        rows.push(hinted(solve, DeskAction::DuelSolve));
-        let puzzle =
-            Row::new("puzzle", "Save as puzzle\u{2026}", |app: &mut App| crate::pages::mapper::save_puzzle(app));
-        rows.push(puzzle.hint("Solve it on the Mapper"));
-    }
+    ai_rows(app, duels, online, &mut rows);
     let lounge = !app.builder.form.touch();
     if lounge {
-        rows.push(missing("lounge", "The Lounge\u{2026}", "The Lounge").apart(true));
+        rows.push(Row::new("lounge", "The Lounge\u{2026}", crate::lounge::desk::open).apart(true));
     }
     if can_concede(duels) {
         let concede = Row::new("concede", "Concede the duel", |app: &mut App| {

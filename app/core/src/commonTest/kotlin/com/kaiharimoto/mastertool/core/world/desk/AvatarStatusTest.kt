@@ -108,6 +108,10 @@ class AvatarStatusTest {
         // The turn's Done takes over a success, never a failure.
         assertEquals(AvatarStatus.DONE, AvatarStatus.resolve(AvatarStatus.DONE, 200, ranOk, 100, AiNow(), 300))
         assertEquals(failed, AvatarStatus.resolve(AvatarStatus.DONE, 200, failed, 100, AiNow(), 300))
+        // That Python has to be allowed stands for its while, though Ai has just come to where the run was refused.
+        val python = AvatarStatus.ran("odds.py", ok = false, error = "Python is off on this computer.")
+        assertEquals(python, AvatarStatus.resolve(writing, 200, python, 100, AiNow(running = true, tool = "world_run"), 300))
+        assertEquals(writing, AvatarStatus.resolve(writing, 200, python, 100, AiNow(running = true, tool = "world_run"), 100 + AvatarStatus.FAILED_MS))
         // A question answered is no longer waited on.
         assertEquals(AvatarStatus.THINK, AvatarStatus.resolve(AvatarStatus.WAITING, 0, null, 0, AiNow(running = true), 10))
         assertNull(AvatarStatus.resolve(AvatarStatus.WAITING, 0, null, 0, AiNow(), 10))

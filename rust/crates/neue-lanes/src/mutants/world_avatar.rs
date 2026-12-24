@@ -143,6 +143,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-status",
         file: STATUS,
+        from: "let superseded = ended.kind != Kind::Blocked",
+        to: "let superseded = ended.kind != Kind::Waiting",
+        what: "Python to be allowed hidden by what Ai does next",
+    },
+    Mutant {
+        lane: "world-status",
+        file: STATUS,
         from: "if ok {\n        ended(Kind::Succeeded, \"Ran\")",
         to: "if ok && !error.starts_with(PYTHON_OFF) {\n        ended(Kind::Succeeded, \"Ran\")",
         what: "a run that went well blocked",

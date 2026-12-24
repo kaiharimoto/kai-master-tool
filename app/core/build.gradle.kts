@@ -127,6 +127,12 @@ sqldelight {
     }
 }
 
+// The parity suite answers for every lane of the Rust rewrite in the same process as the rest. In Gradle's own 512 MB it
+// ran the heap out on CI (2026-12), and what failed was an app of the World's that had asked for almost nothing.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2048m"
+}
+
 // WindowsScriptsExportTest writes this build's Windows scripts to build/windows-scripts for build-app.yml's "Windows
 // scripts" job. Declared as an output, so a jvmTest restored from the build cache brings them back: without it a commit
 // whose tests were already cached uploaded nothing and the job failed (run 48001060013, 2026-12-08).

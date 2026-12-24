@@ -252,8 +252,8 @@ class ParityFixturesTest {
         val found = buildList {
             for (file in sources) {
                 file.readLines().forEachIndexed { i, line ->
-                    // `CrewClock` reads no clock: it folds a crew's log, and is told when it is.
-                    refused.filter { it in line.replace("CrewClock", "") }.forEach { add("${file.name}:${i + 1} names $it") }
+                    // `CrewClock` reads no clock: it folds a crew's log, and is told when it is. `ZenClock` is told too.
+                    refused.filter { it in line.replace("CrewClock", "").replace("ZenClock", "") }.forEach { add("${file.name}:${i + 1} names $it") }
                     // `Path` and `Paths` as words: the file system's types. The app's own path rules (`InboundPath`,
                     // `FxPaths`) are strings in and strings out, and a lane may ask them.
                     Regex("\\bPaths?\\b").findAll(line).forEach { add("${file.name}:${i + 1} names ${it.value}") }

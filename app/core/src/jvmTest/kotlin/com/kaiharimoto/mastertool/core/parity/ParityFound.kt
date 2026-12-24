@@ -27,6 +27,9 @@ internal object ParityFound {
     private val named = ParityTables.pool.values.map { it.name }.distinct().flatMap { n -> listOf("summon $n", "set $n", "special $n", "activate $n", "place $n", "$n to m4", "$n to s4") }
 
     val parsed: List<At> = listOf(
+        // Spaces a keyboard does not have: `clean` leaves them, and what reads a name takes them off it.
+        At(T.stranger, 1, listOf("a\u2003 do", "ash\u2003 to gy")),
+        At(T.main, 0, listOf("h1\u2003 do", "h2\u2003 to gy", "m1\u2003 to gy", "zzzz\u2003 do", "wyrm\u2003 do", "wyrm\u2003", "\u2003 do", "summon \u2003 to m4", "mage\u2003 to gy", "wyrm \u2003 gy", "u h1 \u2003", "u h1 \u2003 e1 \u2003", "u h1 search \u2003", "counter \u2003 +2", "counter m1\u2003 +2", "counter m1 +2 \u2003 spell")),
         At(T.main, 0, common + matrix + listOf("\"as a Continuous Spell\"", "as a Continuous Spell")),
         At(T.crowd, 0, common.filterIndexed { i, _ -> i % 2 == 0 } + named + (listOf("m1", "m2", "m3", "m4", "e2", "s1", "s2", "s5", "fz", "gy1", "h1", "om1").map { "detach $it" }) + listOf("Ai: Don't wait", "stow my dice and", "om5 hey ai #99999999999", "ruling sheep: x", "sheep facedown", "goat")),
         At(T.crowd, 1, listOf("unlock ", "counter m3 TO +2", "look at ogy", "token om4", "token their", "open ogy", "look ogy", "lp o -5")),

@@ -17,6 +17,7 @@ use skia_safe::textlayout::TextAlign;
 use super::app::App;
 use super::dialog::Dialog;
 use super::palette::keys;
+use crate::ai::hands;
 use crate::builder::Form;
 
 /// Its title with a mouse, and with a finger.
@@ -69,7 +70,7 @@ impl Dialog for Help {
             tables.push(card_gestures(kit, form, room));
             tables.push(kit.words(desk_words::TOUCH_FOOTER, false, true));
         } else {
-            tables.push(shortcuts(kit, room));
+            tables.push(shortcuts(kit, room, hands::enabled(app)));
         }
         let rows = |of: &[(&'static str, &'static str, &'static str)]| -> Vec<Line> {
             of.iter().map(|(target, words, does)| Line { target, words, does }).collect()
@@ -118,7 +119,7 @@ struct Line {
 
 /// A heading in Label, `top` and `bottom` dp of paper round it.
 fn heading(kit: &Kit, words: &str, top: f32, bottom: f32) -> Node {
-    kit.label(words, false).with(Modifier::Padding(0, kit.px(top), 0, kit.px(bottom)))
+    kit.section(words).with(Modifier::Padding(0, kit.px(top), 0, kit.px(bottom)))
 }
 
 /// A heading as long as it is, over the rows of one thing.
@@ -156,12 +157,13 @@ fn beside<T>(kit: &Kit, room: f32, of: &[T], most: usize, between: f32, column: 
 }
 
 /// The keyboard, from its own table: every scope, in two columns where they fit (`KeyTable`).
-fn shortcuts(kit: &Kit, room: f32) -> Node {
+fn shortcuts(kit: &Kit, room: f32, ai_on: bool) -> Node {
     beside(kit, room, DeskScope::ENTRIES, 2, 24.0, |scope, half| {
         let mut rows = vec![heading(kit, scope.heading(), 0.0, 8.0)];
         let mut seen: Vec<(DeskAction, &str)> = Vec::new();
-        // Ai is not here yet (R7.8), and off there is no trace of it, its keys included.
-        for row in desk_shortcuts::ALL.iter().filter(|r| r.scope == *scope && !DeskAction::AI.contains(&r.action)) {
+        // Off, there is no trace of Ai, its keys included.
+        let shown = |action: &DeskAction| ai_on || !DeskAction::AI.contains(action);
+        for row in desk_shortcuts::ALL.iter().filter(|r| r.scope == *scope && shown(&r.action)) {
             let said = (row.action, row.description);
             if !seen.contains(&said) {
                 seen.push(said);

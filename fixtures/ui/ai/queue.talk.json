@@ -1,0 +1,70 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Side this deck for the field."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Reading the deck and the field first."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "tool_result",
+      "id": "t-get_deck",
+      "name": "get_deck",
+      "content": "{}",
+      "summary": "Read the open deck",
+      "isError": false,
+      "queued": [
+       "Keep three Heron whatever you do."
+      ]
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ },
+ "working": "Reading the field's lists",
+ "streaming": "So far **two** cards stand out: [[Made-up Heron]] and",
+ "reasoning": "Two copies are enough.",
+ "activity": [
+  {
+   "name": "field",
+   "summary": "Read 12 lists"
+  }
+ ],
+ "queued": [
+  "And write the plan for going second as well",
+  "Then check the Side Deck stays at fifteen"
+ ],
+ "served": "paper-lamp-2-mini",
+ "draft": "Also"
+}

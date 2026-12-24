@@ -25,6 +25,7 @@ use crate::menus::{Ask, From};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
+use crate::siding_guide;
 use crate::webs::{self, View, Webs};
 
 /// The webs' page.
@@ -196,7 +197,12 @@ impl Page for Format {
             (EXPORT, Some(web)) if app.shares => app.menu = Some(export_menu(&web.id, drawn.below(EXPORT))),
             (EXPORT, Some(web)) => export(app, &web.id, false),
             (DELETE, Some(web)) => ask_delete(app, web),
-            (matchups::GUIDE, _) => app.missing("The siding guide"),
+            (matchups::GUIDE, _) => {
+                let own = app.held::<Webs>().and_then(|webs| matchups::own(webs, self.own.as_deref()));
+                if let Some(me) = own {
+                    siding_guide::deliver(app, &me, false);
+                }
+            }
             _ => return self.chose_one(app, drawn, name),
         }
         Outcome::done()
@@ -538,7 +544,7 @@ impl Sheet<'_> {
     /// The webs down the left, the open one marked.
     fn list(&self, open: &DeckWeb) -> Node {
         let (kit, unit) = (self.kit, self.px(8.0));
-        let mut lines = vec![kit.label("Webs", false).with(Modifier::Padding(unit, 0, 0, unit))];
+        let mut lines = vec![kit.section("Webs").with(Modifier::Padding(unit, 0, 0, unit))];
         lines.extend(self.webs.library().webs.iter().map(|w| {
             let on = w.id == open.id;
             let name = if kotlin::is_blank(&w.name) { "Untitled web" } else { &w.name };

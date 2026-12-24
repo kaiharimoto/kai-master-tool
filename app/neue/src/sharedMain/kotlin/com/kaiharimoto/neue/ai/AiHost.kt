@@ -21,7 +21,8 @@ import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import androidx.compose.runtime.snapshotFlow
-import com.kaiharimoto.neue.versions.forgetVersions
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
@@ -37,6 +38,7 @@ import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
+import com.kaiharimoto.mastertool.core.ai.LearnTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.ai.crew.AiScheduleTools
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
@@ -61,9 +63,9 @@ import com.kaiharimoto.mastertool.core.deck.DeckValidator
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.core.deck.RejectionReason
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.Card
@@ -73,6 +75,7 @@ import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.core.search.CardSort
@@ -128,7 +131,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val webs get() = h.webs
     private val index get() = state.index
 
-    private class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList())
+    private class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList(), val outside: Boolean = false)
 
     private fun ok(content: String, summary: String) = Answer(content, summary)
     private fun ok(content: JsonElement, summary: String) = Answer(content.toString(), summary)
@@ -206,12 +209,14 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
+            // A program's output is outside words whether or not it ended well.
+            if (answer.outside) withContext(Dispatchers.IO) { ai.crews.reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input))) }
             if (!answer.isError) withContext(Dispatchers.IO) {
                 val reviews = ai.crews.reviews
                 // O.4d: what it read from outside, the reports it read of agents that did, and knowledge a tainted write left
                 // waiting — each taints what it writes after.
                 if (Taint.readsOutside(spec.name)) reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input)))
-                if (spec.name == "agent_wait" || spec.name == "agent_inbox" || spec.name == "consult") {
+                if (spec.name in REPORTS) {
                     reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
                 }
                 if (spec.name in Taint.KNOWLEDGE_READS) reviews.launder(agent.crew, agent.task)
@@ -220,13 +225,24 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             return result(call, answer)
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).
-        if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL) {
+        // A course study's calls are not the panel's: one at work while the person duels keeps its own (B454).
+        if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL && currentCoroutineContext()[StudyRun] == null) {
             return result(call, fail("${spec.name} is not used at the duel table."))
         }
         if (OpenAiStream.BROKEN_ARGS in call.input) {
             return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
         }
         ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
+        // Across the table from the person, what is kept of a deck is read of its own seat's alone (B453).
+        if (playsAcross && spec.name in OF_A_DECK && currentCoroutineContext()[StudyRun] == null) {
+            val named = ToolArgs.string(call.input, "deck_id")?.trim()?.takeIf { it.isNotEmpty() }
+            val own = h.duel.game?.header?.seats?.getOrNull(neue.prefs.duel.aiSeat)?.deckId
+            // Every other id is answered alike, or the answer would tell which is the person's.
+            if (named != null && named != own) return result(call, fail("At this table you read your own seat's deck alone: omit deck_id."))
+            if (own == null) return result(call, fail("Your seat plays no saved deck, so there is nothing kept of it to read."))
+            // Said by its id: left out, hand_odds would read the builder's deck, which is mostly the person's.
+            if (named == null) return run(call.copy(input = JsonObject(call.input + ("deck_id" to JsonPrimitive(own)))))
+        }
         // What the mode closes, whatever the model tries — over a CLI too, whose MCP list is the whole catalogue: the decks
         // while Ai learns one or the person, and from first principles (1.0.54) the web and the community's lists.
         // A course study's step runs in a context of its own (StudyRun): its mode, deck and turns, never the panel's.
@@ -282,7 +298,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         ai.activity(Part.Activity(spec.name, answer.summary, answer.isError))
         // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
         // conversation: it taints nothing there (the review of S5).
-        if (!answer.isError && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
+        if ((!answer.isError || answer.outside) && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input, answer.outside) }
         if (!answer.isError && before.isNotEmpty() && conversation != null) {
             withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before, book) }
         }
@@ -299,12 +315,12 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
      * read from outside, by the reports of agents it read, and by knowledge a tainted write left waiting. What it starts, the
      * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root").
      */
-    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject) {
+    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject, outside: Boolean) {
         if (!ai.crews.here) return
         withContext(Dispatchers.IO) {
             val reviews = ai.crews.reviews
-            if (Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
-            if ((tool == "agent_wait" || tool == "agent_inbox" || tool == "consult") && ai.crews.has(conversation)) {
+            if (outside || Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
+            if (tool in REPORTS && ai.crews.has(conversation)) {
                 reviews.inherit(conversation, CrewEntry.ROOT, ai.crews.of(conversation).snapshot().children(CrewEntry.ROOT).map { it.id })
             }
             if (tool in Taint.KNOWLEDGE_READS) reviews.launder(conversation, CrewEntry.ROOT)
@@ -340,7 +356,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         asPerson: Boolean = false,
     ): Answer {
         if (asPerson) {
-            for (handler in handlers) handler(spec.name, i, null)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
+            for (handler in handlers) handler(spec.name, i, null)?.let { return Answer(it.content, it.summary, it.isError, it.pictures, it.outside) }
             return fail("${spec.name} is not in this version of the app yet.")
         }
         // What Ai may do, by tier (H.4): the person's conversations. A course study is the person's own start, under its
@@ -349,15 +365,19 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Judged per call where the reach depends on what is asked (the red team, 2026-10): a Python run reaches outside too,
         // a deck imported is a change too, an app of the World deleted is Deleting — the strictest tier winning.
         // An agent on a route's connection is judged on the stricter of that connection's ceiling and its run's (O.3c's review).
-        val runOn = ai.runConnection ?: ai.prefs.connection
-        val agentOn = (agent ?: currentCoroutineContext()[CrewRun])?.connection
-        val on = when {
-            agentOn == null -> runOn
-            runOn == null -> agentOn
-            else -> runOn.copy(ceiling = runOn.ceiling.with(agentOn.ceiling))
+        // Each is read with its limit as it is now too, so one the person lowers while a run goes on holds from then.
+        val agentBegan = (agent ?: currentCoroutineContext()[CrewRun])?.connection
+        fun on(): AiConnection? {
+            val runOn = (ai.runConnection ?: ai.prefs.connection)?.heldNow(ai.prefs)
+            val agentOn = agentBegan?.heldNow(ai.prefs)
+            return when {
+                agentOn == null -> runOn
+                runOn == null -> agentOn
+                else -> runOn.copy(ceiling = runOn.ceiling.with(agentOn.ceiling))
+            }
         }
         val deletes = ToolTiers.deletes(spec, i)
-        val person = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
+        fun person(): String = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on()) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
         // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser. A study
         // running as a crew's task is clamped by that crew's profile too — the study's own rule is no exemption from it
         // (the review of O.2b's plan, D); the panel's own course study, outside any crew, keeps its rule as it was.
@@ -369,10 +389,12 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             studyCrew != null -> ai.crews.profileOf(studyCrew.crew)
             else -> null
         }
-        val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
+        fun policy(): String = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person()) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on())) } } ?: person()
+        val policy = policy()
         // Nothing from outside the app (IMPROVEMENTS #74): a crew started so reads nothing that brings outside words in — the
         // course's kept pages and replays too, which no tier names.
         if (profile != null && profile.barsOutside(spec.name)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
+        if (profile?.insideOnly == true && worldTools.readsOutside(spec.name, i)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
         // Under a crew a change to a deck's cards is the person's to apply (O.4b, G.9): the conversation's own included.
         if (profile != null && spec.name in ClaimScope.DECK_CARDS) return fail(ClaimScope.PROPOSE)
         // Undo, redo and the app's own actions move cards too: under a crew they are the person's (the red team).
@@ -390,10 +412,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             return ReviewTargets.outsideRefusal(spec.name, withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(crew, by?.task ?: CrewEntry.ROOT) })
         }
         outsideRefusal()?.let { return fail(it) }
-        if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
+        if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on(), i))
         // A schedule shows its own whole card every time (O.2c): never a second, shorter one before it.
         if (policy == TierPrefs.ASK && spec.name !in ScheduleTools.names) {
-            val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
+            val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on()))
+            val still = stillAbout(spec, i)
             // An agent never takes the panel's one card (O.1's review): under its crew's profile it waits in the Questions tray,
             // assumes no, or tells the agent that started it (O.2b). A yes comes from the person alone, never an agent's word.
             // A study run as a crew's task (h2) asks as its crew says, as an agent does — never the panel's card.
@@ -403,11 +426,40 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } else if (!ai.ask(Confirm(title, detail, action = spec.name))) {
                 return fail(ToolTiers.DENIED)
             }
+            // The answer is to what was asked: judged again on the settings as they are now, and on what was in view then.
+            if (policy() == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on(), i))
+            if (!still()) return fail(MOVED_ON)
+        }
+        // Where the outside is not allowed, a call judged to reach nothing reads what is kept here alone ([KeptLists]). A dated
+        // check whose lists are due may ask for them; a no, or no one to ask, and it reads the ones kept and says so.
+        fun outside(): String = ToolTiers.policy(ToolTier.OUTWARD, ai.prefs, on()).let { p -> profile?.let { TierCeiling.stricter(p, it.policy(ToolTier.OUTWARD, ai.prefs, on())) } ?: p }
+        val own = study != null && studyCrew == null
+        val kept = !own && ToolTier.OUTWARD !in ToolTiers.tiersOf(spec, i) && when (outside()) {
+            TierPrefs.ALLOW -> false
+            TierPrefs.ASK -> !banTools.wouldRead(spec.name, i) || run {
+                val (title, detail) = asking(spec, i, setOf(ToolTier.OUTWARD))
+                val asker = agent ?: studyCrew
+                val yes = if (asker != null) ai.crews.ask(asker, spec.name, title, detail) == null else ai.ask(Confirm(title, detail, action = spec.name))
+                !yes || outside() == TierPrefs.OFF
+            }
+            else -> true
         }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
         outsideRefusal()?.let { return fail(it) }
         beforeRun?.invoke()
-        for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
+        var context: CoroutineContext = if (kept) KeptLists else EmptyCoroutineContext
+        if (study == null && (spec.name in AiWorld.CHANGES || spec.name == "world_new")) {
+            // A task that read outside marks the world it changes or makes ([AiWorld.run]).
+            val task = agent?.let { it.crew to it.task } ?: ai.session?.id?.let { it to CrewEntry.ROOT }
+            if (task != null && withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(task.first, task.second) }.isNotEmpty()) {
+                context += ReadOutside(inCrew = agent != null || profile != null)
+            }
+        }
+        return withContext(context) { answered(spec, i, study) }
+    }
+
+    private suspend fun answered(spec: ToolSpec, i: JsonObject, study: StudyRun?): Answer {
+        for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures, it.outside) }
         return fail("${spec.name} is not in this version of the app yet.")
     }
 
@@ -506,6 +558,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             val g = h.duel.game
             val seat = if (g?.state?.solo == true) 0 else neue.prefs.duel.aiSeat
             g?.header?.seats?.getOrNull(seat)?.deckId?.let { return it }
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against (B449).
+            if (acrossTheTable) return null
         }
         return state.deckId
     }
@@ -555,8 +609,41 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         else -> "${spec.name}?" to spec.description
     }
 
+    /**
+     * Whether what a call is about is still what it was when the person was asked: the deck or web it touches
+     * ([scopeTargets]), and the open deck itself for the app's own actions, which work on whatever is open. A deck with no id
+     * yet that was saved meanwhile is the same deck.
+     */
+    private suspend fun stillAbout(spec: ToolSpec, i: JsonObject): suspend () -> Boolean {
+        val (about, id, name) = Triple(scopeTargets(spec.name, i), state.deckId, state.deckName)
+        val open = spec.name == "run_action" || about?.contains("deck:" + id.orEmpty()) == true
+        val was = place(spec.name, about)
+        return {
+            val now = scopeTargets(spec.name, i)
+            if (place(spec.name, about) != was) false
+            else if (id == null && open) state.deckName == name && (now == about || now == listOf("deck:" + state.deckId.orEmpty()))
+            else now == about && (spec.name != "run_action" || state.deckId == id)
+        }
+    }
+
+    /** The world, presentation or duel that is open, for a call that works in whichever is ([ScopeTargets] names the area alone). */
+    private fun place(tool: String, about: List<String>?): List<String?> {
+        fun on(area: String) = tool == "run_action" || (about?.contains(area) == true && tool != "world_new")
+        return listOf(
+            if (on(ScopeTargets.WORLD) && h.worldStarted) h.world.open?.id else null,
+            if (on(ScopeTargets.PRESENT) && h.presentStarted) h.present.open?.id else null,
+            if (on(ScopeTargets.DUEL) && h.duelStarted) h.duel.game?.header?.id else null,
+        )
+    }
+
+    /** The deck a change is about, by name, for the card that asks: the call names none and it is the open one, or it names it. */
+    private suspend fun deckAsked(spec: ToolSpec, i: JsonObject): String? {
+        val id = scopeTargets(spec.name, i)?.singleOrNull()?.takeIf { it.startsWith("deck:") }?.removePrefix("deck:") ?: return null
+        return if (id.isEmpty() || id == state.deckId) state.deckName else h.deps.deckRepository.byId(id)?.entry?.name
+    }
+
     /** What the person is asked before a change or a reach outside the app, when they asked to be (H.4): [tiers] are the ones asking. */
-    private fun asking(spec: ToolSpec, i: JsonObject, tiers: Set<ToolTier>): Pair<String, String> {
+    private suspend fun asking(spec: ToolSpec, i: JsonObject, tiers: Set<ToolTier>): Pair<String, String> {
         val doing = describe(spec, i)
         val what = when {
             ToolTier.OUTWARD in tiers && ToolTiers.runsPython(spec, i) -> "This runs Python, a program on this computer that can reach the network (${spec.name})"
@@ -564,7 +651,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             ToolTier.OUTWARD in tiers -> "This reaches outside the app (${spec.name})"
             else -> "This changes something of yours (${spec.name})"
         }
-        return "Let ${ai.name} go ahead? $doing" to "$what. You asked to be asked first: Settings › Ai."
+        val deck = deckAsked(spec, i)?.let { " The deck is “$it”." }.orEmpty()
+        return "Let ${ai.name} go ahead? $doing" to "$what.$deck You asked to be asked first: Settings › Ai."
     }
 
     // ---- where the person is ---------------------------------------------------
@@ -647,15 +735,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     fun notes(scope: MemoryScope, query: String = ""): String =
         ai.promptMemory(scope.kind, scope.id, if (scope.kind == MemoryKind.WEB) "web" else "deck", query)
 
-    /** What <app_context> says: the date, the device, the page, the open deck, the selection. */
-    fun situation(): List<String> = buildList {
+    /** Whether Ai sits across a table from the person and is to know its own seat's cards alone. */
+    internal val acrossTheTable: Boolean
+        get() = h.duel.game?.state?.solo == false && h.duel.role == null && neue.prefs.duel.aiKnowledge != DuelBrief.FULL
+
+    /** The same, in the duel's own conversation: what is asked in another is the person's to have answered whole. */
+    internal val playsAcross: Boolean get() = ai.session?.mode == AiSession.MODE_DUEL && acrossTheTable
+
+    /**
+     * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
+     * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom
+     * Ai plays against (B449).
+     */
+    fun situation(duel: Boolean = false): List<String> = buildList {
+        val secret = duel && acrossTheTable
         val today = LocalDate.now()
         add("Date: $today (${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)})")
         add("Device: ${if (neue.phone) "phone" else if (neue.touchFirst) "tablet" else "desktop"}; format ${state.format.name}")
         add("Page: ${neue.page.title}")
         val v = state.validation
         val web = webs.webOf(state.deckId)
-        add(
+        if (!secret) add(
             "Open deck: “${state.deckName}” (${state.deckId?.let { "id $it" } ?: "never saved"}${if (state.dirty) ", unsaved changes" else ""}) — " +
                 "main ${state.deck.main.size}, extra ${state.deck.extra.size}, side ${state.deck.side.size}; " +
                 (if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
@@ -664,7 +764,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         pinned?.takeIf { it.deckId != state.deckId }?.let {
             add("This run writes the guide and report for “${it.deckName}” (id ${it.deckId}). Use get_deck with deck_id ${it.deckId} and only that guide's writing style.")
         }
-        neue.selection?.let { add("Selected card: ${it.card.name}") }
+        if (!secret) neue.selection?.let { add("Selected card: ${it.card.name}") }
         if (neue.page == Page.FORMAT || neue.page == Page.SIDING) webs.selected?.let { add("Web on screen: “${it.name}” (id ${it.id}), ${it.entries.size} decks") }
         if (neue.page == Page.PREP) h.prep.active?.let { e -> add("Event being prepared for: “${e.name}” (id ${e.id}) on ${e.date}, tab ${h.prep.tab.title}; prep_state has the rest") }
         if (neue.page == Page.DUEL) h.duel.game?.let { g ->
@@ -683,4 +783,22 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             )
         }
     }
+
+    private companion object {
+        /** The tools an agent's report comes back through: what the agent read from outside comes with it. */
+        val REPORTS = setOf("agent_wait", "agent_inbox", "consult", "delegate")
+
+        /** What the duel table's tools read of a deck, whichever `deck_id` names: held to Ai's own seat's there (B453). */
+        val OF_A_DECK = LearnTools.reading + "hand_odds"
+
+        /** What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before. */
+        const val MOVED_ON = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."
+    }
 }
+
+/**
+ * This connection with its limit no looser than the one the person has set on it by now ([prefs]): a run judges by the
+ * connection it began on, and a limit lowered since holds for the rest of it. One no longer kept stays as it was.
+ */
+internal fun AiConnection.heldNow(prefs: AiPrefs): AiConnection =
+    prefs.connections.firstOrNull { it.id == id }?.let { copy(ceiling = ceiling.with(it.ceiling)) } ?: this

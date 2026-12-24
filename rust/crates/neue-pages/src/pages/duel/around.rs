@@ -12,6 +12,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::bar::{NEW, REPLAYS};
@@ -86,9 +87,11 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     if v.duels.replay.is_some() {
         return out;
     }
-    out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
+    if !v.duels.spectating() {
+        out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
+    }
     if let Some(end) = duel_results::ending(v.state()) {
-        out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, across)));
+        out.push((at, rails::over_bar(kit, v.duels, v.state(), end, (across, height))));
     }
     out
 }
@@ -145,6 +148,7 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Width(wide),
         Modifier::Height(height),
     ]);
+    let sheet = sheet.is(Is::a(What::Dialog).called(title));
     let veil = Node::space().outside(vec![
         Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),

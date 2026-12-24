@@ -425,7 +425,7 @@ impl Sheet<'_> {
         let shares = self.m.counted().is_some();
         if let Some(((of, w, was, with, sp), lines)) = &*kept.lines.borrow()
             && Rc::ptr_eq(of, list)
-            && (*w, *was, *with, *sp) == (width, show, shares, self.kit.sp(Role::Text).to_bits())
+            && (*w, *was, *with, *sp) == (width, show, shares, self.kit.sp(Role::Label).to_bits())
         {
             return lines.clone();
         }
@@ -454,7 +454,7 @@ impl Sheet<'_> {
             tops.push(top + if tops.len() < of.len() { between } else { 0 });
         }
         let lines = Rc::new(Lines { of, tops, cells });
-        let key = (list.clone(), width, show, shares, self.kit.sp(Role::Text).to_bits());
+        let key = (list.clone(), width, show, shares, self.kit.sp(Role::Label).to_bits());
         *kept.lines.borrow_mut() = Some((key, lines.clone()));
         lines
     }

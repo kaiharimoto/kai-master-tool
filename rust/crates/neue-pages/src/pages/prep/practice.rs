@@ -18,6 +18,7 @@ use neue_core::stored::generated::TestGame;
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -265,14 +266,14 @@ fn form(sheet: &Sheet<'_>) -> Vec<Node> {
     });
     let who = if foes.is_empty() { "Who against: a deck's name" } else { "Or another deck, by name" };
     let mut lines =
-        vec![kit.label("Log a game", false), sheet.flow((0.0, 0.0), picks.collect()), sheet.named_deck(TYPED, who)];
+        vec![kit.section("Log a game"), sheet.flow((0.0, 0.0), picks.collect()), sheet.named_deck(TYPED, who)];
     let game = usize::try_from(log.game - 1).ok();
     lines.push(sheet.flow(
         (12.0, 8.0),
         vec![
             sheet.choice(Some(usize::from(log.second)), &["Going first", "Going second"], TURN),
             sheet.choice(game, &["Game 1", "Game 2", "Game 3"], GAME),
-            sheet.dense(MINUTES, "Minutes"),
+            sheet.dense(MINUTES, "Minutes", "Minutes"),
         ],
     ));
     let mut why: Vec<Node> = REASONS
@@ -490,7 +491,7 @@ fn by_turn(sheet: &Sheet<'_>, rows: &[&Row], odds: &Reading) -> Node {
 
 fn recent(sheet: &Sheet<'_>, games: &[TestGame]) -> Node {
     let kit = sheet.kit;
-    let mut lines = vec![kit.label("Recent games", false)];
+    let mut lines = vec![kit.section("Recent games")];
     lines.extend(games.iter().rev().take(RECENT).map(|g| {
         let said = [
             Some(g.opponent_name.clone()),
@@ -500,7 +501,14 @@ fn recent(sheet: &Sheet<'_>, games: &[TestGame]) -> Node {
             g.minutes.map(|m| format!("{m} min")),
         ];
         let said: Vec<String> = said.into_iter().flatten().collect();
-        row(sheet, vec![result(sheet, &g.result), sheet.words(&said.join(" \u{b7} ")).weighted(1.0, true)], &g.id)
+        let said = said.join(" \u{b7} ");
+        let cells = vec![result(sheet, &g.result), sheet.words(&said).weighted(1.0, true)];
+        let ended = match g.result.as_str() {
+            WIN => "won",
+            LOSS => "lost",
+            _ => "drawn",
+        };
+        row(sheet, cells, &g.id, &format!("{said} \u{b7} {ended}"))
     }));
     sheet.column(4.0, lines)
 }
@@ -512,9 +520,10 @@ pub(super) fn result(sheet: &Sheet<'_>, how: &str) -> Node {
     word.with(Modifier::Width(sheet.px(22.0)))
 }
 
-/// A game's line, and the way to take it out of the log.
-pub(super) fn row(sheet: &Sheet<'_>, mut cells: Vec<Node>, id: &str) -> Node {
+/// A game's line, and the way to take it out of the log; `what` is the game to who hears that and does not see the line.
+pub(super) fn row(sheet: &Sheet<'_>, mut cells: Vec<Node>, id: &str, what: &str) -> Node {
     let remove = Press::labelled(format!("{UNLOG}{id}"), "Remove");
-    cells.push(sheet.kit.glyph("\u{d7}", false, false).pressing(remove));
+    let is = Is::a(What::Button).called(format!("Remove {what}"));
+    cells.push(sheet.kit.glyph("\u{d7}", false, false).pressing(remove).is(is));
     Node::row(0, Bias::CENTER, cells).with(Modifier::FillMaxWidth)
 }

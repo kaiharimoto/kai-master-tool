@@ -6,8 +6,11 @@
 //! Python and the network's engine are the app's to hand in ([`train_over`]); without them, on a phone, nothing trains and
 //! every map keeps the hand-written order.
 
+use neue_core::duel::mapper::map_work::Crew;
+use neue_core::duel::mapper::train::net_prior::Copies;
 use std::cell::Cell;
 use std::path::Path;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,7 +31,7 @@ use neue_core::duel::mapper::train::train_loop::{
 };
 use neue_core::duel::mapper::train::train_words;
 use neue_core::duel::mapper::train::trainer::{Found, Trainer};
-use neue_core::duel::mapper::train::trainer_link::{TrainCurves, TrainEvent};
+use neue_core::duel::mapper::train::trainer_link::{TrainConfig, TrainCurves, TrainEvent};
 use neue_core::duel::mapper::training_export::{self, MapperVocab, board_heads};
 use neue_core::kotlin;
 use neue_core::stored::generated::MapperTrainPrefs;
@@ -46,7 +49,7 @@ pub const WHY: &str = "Training is the desk's alone. A phone or tablet maps in t
 /// Where the trainer's own files are laid out, beside the decks' folders (`TRAINER`).
 const TRAINER: &str = "effects/mapper/trainer";
 /// At most this often how far a mapping is is told (`POST_MS`).
-const POST: Duration = Duration::from_millis(120);
+const POST: Duration = Duration::from_millis(150);
 
 /// Where a deck's training is kept, from the app's folder.
 fn folder(deck: &str) -> String {
@@ -129,6 +132,12 @@ impl NetLoader for Loads {
     fn load(&self, path: &str, version: i32) -> Result<Rc<dyn PriorNet>, Option<String>> {
         self.0.load(Path::new(path), version).map_err(Some)
     }
+
+    fn copies(&self, path: &str, version: i32) -> Option<Copies> {
+        let (trainer, path) = (self.0.clone(), PathBuf::from(path));
+        let again = move || trainer.load(&path, version).unwrap_or_else(|why| panic!("{why}"));
+        Some(Arc::new(again))
+    }
 }
 
 /// What a deck's training is, as it is kept.
@@ -156,6 +165,12 @@ fn read(root: &DataRoot, deck: String) -> Kept {
         unread,
         deck,
     }
+}
+
+/// Any deck's training as it is kept, the open one or not: where its rounds stand, its networks and its held-out hands.
+pub(crate) fn kept(root: &DataRoot, deck: &str) -> (TrainState, TrainLadder, Option<GateSet>) {
+    let kept = read(root, deck.to_string());
+    (kept.state, kept.ladder, kept.gate_set)
 }
 
 /// What the search for a Python finds as it goes.
@@ -392,6 +407,11 @@ impl Training {
         (self.python, self.missing, self.typing) = (None, None, None);
     }
 
+    /// The tab is opened: a Python not found the last time may be there now.
+    pub(crate) fn opened(&mut self) {
+        self.looked = false;
+    }
+
     /// The tab is on show and the switch is on: a Python is looked for, once, when none was.
     pub(crate) fn look_once(&mut self, app: &App) -> bool {
         let prefs = Self::prefs(app);
@@ -486,6 +506,32 @@ impl Training {
         }
     }
 
+    /// `tune(config, by, why)`: the next round's settings, inside their bounds, as `by` gave them; the batch and the minutes stay
+    /// the plan's. None while a round runs, whose own the file is until it stops, or where it does not read.
+    pub(crate) fn tune(&mut self, app: &App, config: &TrainConfig, by: &str, why: &str) -> Option<TrainConfig> {
+        let (id, root) = (app.builder.deck_id.as_ref()?, app.folder.as_ref()?);
+        if self.running() {
+            return None;
+        }
+        let files = Files { root: root.clone(), dir: folder(id), gone: Arc::default() };
+        let base = match files.read(STATE) {
+            None => TrainState::new(id),
+            Some(text) => train_loop::decode_state(&text)?,
+        };
+        let config = config.bounded();
+        let why = if kotlin::is_blank(why) { String::new() } else { format!(" ({why})") };
+        let next = TrainState { config: config.clone(), ..base }.noted(
+            by,
+            &format!("Set the training{why}: {}", config.json()),
+            now(),
+        );
+        files.write(STATE, &next.encode().ok()?);
+        if self.deck_id.as_ref() == Some(id) {
+            self.state = next;
+        }
+        Some(config)
+    }
+
     /// The round was asked to pause and has not yet.
     pub fn pausing(&self) -> bool {
         self.round.as_ref().is_some_and(|round| round.pausing.load(Ordering::SeqCst))
@@ -516,6 +562,8 @@ impl Training {
                 last.set(Some(Instant::now()));
                 tell.say(Told::Far(Box::new(p)));
             };
+            let (kits, workers) = (recipe.clone(), usize::try_from(plan.workers).unwrap_or(1));
+            let crew = Crew::new(workers, Arc::new(move || kits.kit()));
             let made = home_of(Some(&root)).and_then(|home| trainer.helper(&python, Path::new(&home)));
             let words = match made {
                 Err(why) => format!("The round failed: {why}"),
@@ -531,6 +579,7 @@ impl Training {
                         confirmed: &[],
                         now: &now,
                         told: &told,
+                        crew,
                     };
                     if gate_only { round.gate(&stop) } else { round.round(&stop) }.words
                 }

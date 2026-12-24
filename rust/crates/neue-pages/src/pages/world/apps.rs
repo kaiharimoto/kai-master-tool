@@ -1,13 +1,12 @@
 //! What runs inside a window (`DeskApps.kt`): the desktop draws the frame and asks here what goes in it, what tools its bar
 //! carries, what the bar says after its name, and the phone's line about it. **The one seam between the desktop and the
-//! programs**: Files, the Editor and the Terminal are the desktop's own, and Effects is `pages::effects`; the Browser, the
-//! Library, Thoughts, the Instruments and the apps Ai makes answer here when they are brought over (R7.6c), and say they are not here until then.
+//! programs**: Files, the Editor and the Terminal are the desktop's own, Effects is `pages::effects`, and an app Ai made is
+//! `app_window`'s.
 
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::Node;
 
 use super::view::View;
-use crate::shell::not_here;
 use crate::world::LineKind;
 
 impl View<'_> {
@@ -17,13 +16,12 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Files) => self.files(size),
             AppRef::BuiltIn(BuiltInApp::Editor) => self.editor(size),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
-            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size.0),
-            AppRef::BuiltIn(_) | AppRef::Made(_) => {
-                let name = self.worlds.desk.title(&app.key());
-                let pad = self.px(12.0);
-                let said = self.kit.words(&not_here(&name), false, false);
-                Node::stack((Bias::START, Bias::START), vec![said]).with(Modifier::Padding(pad, pad, pad, pad))
-            }
+            AppRef::BuiltIn(BuiltInApp::Effects) => self.page.effects.body(self.kit, self.app, size),
+            AppRef::BuiltIn(BuiltInApp::Library) => self.library(size),
+            AppRef::BuiltIn(BuiltInApp::Instruments) => self.instruments(size),
+            AppRef::BuiltIn(BuiltInApp::Thoughts) => self.thoughts(size),
+            AppRef::BuiltIn(BuiltInApp::Browser) => self.browser(size),
+            AppRef::Made(slug) => self.app_window(slug, size),
         }
     }
 
@@ -32,7 +30,8 @@ impl View<'_> {
         match app {
             AppRef::BuiltIn(BuiltInApp::Files) => self.files_tools(),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal_tools(),
-            AppRef::BuiltIn(_) | AppRef::Made(_) => Vec::new(),
+            AppRef::BuiltIn(_) => Vec::new(),
+            AppRef::Made(slug) => self.app_tools(slug),
         }
     }
 
@@ -45,7 +44,9 @@ impl View<'_> {
                 let last = worlds.terminal.iter().rev().find(|line| line.kind == LineKind::Command)?;
                 Some(last.text.split_once(' ').map_or(last.text.as_str(), |(_, rest)| rest).to_string())
             }),
+            AppRef::BuiltIn(BuiltInApp::Browser) => super::browser::context(worlds),
             AppRef::BuiltIn(BuiltInApp::Files) => worlds.open.as_ref().map(|w| w.title.clone()),
+            AppRef::BuiltIn(BuiltInApp::Library) => worlds.library.opened.as_ref().map(|o| o.doc.title.clone()),
             AppRef::BuiltIn(BuiltInApp::Effects) => {
                 Some(self.app.builder.name.clone()).filter(|name| !neue_core::kotlin::is_blank(name))
             }
@@ -61,11 +62,13 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Editor) => super::editor::summary(worlds),
             AppRef::BuiltIn(BuiltInApp::Terminal) => super::terminal::summary(worlds),
             AppRef::BuiltIn(BuiltInApp::Files) => format!("{} files", worlds.files.len()),
-            AppRef::BuiltIn(BuiltInApp::Browser) => format!("{} tabs", worlds.desk.desk.tabs.tabs.len()),
-            AppRef::BuiltIn(BuiltInApp::Library) => "Everything Ai knows".into(),
+            AppRef::BuiltIn(BuiltInApp::Browser) => super::browser::summary(worlds),
+            AppRef::BuiltIn(BuiltInApp::Library) => {
+                worlds.library.opened.as_ref().map_or_else(|| "Everything Ai knows".into(), |o| o.doc.title.clone())
+            }
             AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
             AppRef::BuiltIn(BuiltInApp::Effects) => crate::pages::effects::summary(self.app),
-            AppRef::BuiltIn(BuiltInApp::Thoughts) => not_here(&worlds.desk.title(&app.key())),
+            AppRef::BuiltIn(BuiltInApp::Thoughts) => super::thoughts::summary(&worlds.talk),
             AppRef::Made(slug) => {
                 worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| a.description.clone()).unwrap_or_default()
             }

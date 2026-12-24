@@ -12,22 +12,29 @@ use std::thread;
 
 use neue_core::kotlin;
 use neue_core::world::apps::app_codec::{code_problem, state_problem};
-use neue_core::world::apps::app_limits::{CALL_STEPS, HEAP_MB, INIT_MS, ON_MS, SHOWS, VIEW_MS, VIEW_STEPS};
+use neue_core::world::apps::app_limits::{CALL_STEPS, HEAP_MB, INIT_MS, ON_MS, SHOWS, STRING, VIEW_MS, VIEW_STEPS};
 use neue_core::world::apps::app_prelude;
 use neue_core::world::apps::app_runner::{AppCall, AppCode, Failed, check};
 use neue_core::world::apps::ui_node::UiEvent;
 use neue_core::world::apps::ui_tree::{self, UiTree};
 use neue_core::world::world_api::{self, Shown};
-use rquickjs::{Ctx, Function, Value};
+use rquickjs::{CString, Ctx, Function, Value};
 
-use crate::door::{Door, Host, text};
-use crate::engine::{Budget, Ended, Fault, Limits, PRELUDE, STACK, evaluate, shut_in};
+use crate::asked::{Host, Limits};
+use crate::door::{Door, cut, past};
+use crate::engine::{Budget, Ended, Fault, PRELUDE, STACK, evaluate, shut_in};
 use crate::run::{millis, open, wait};
 
 /// `JsApp.CODE_NAME`: the name an app's code runs under, so its errors say `main.js, line 41`.
 pub const CODE_NAME: &str = "main.js";
 /// Lines an app may print in one call.
 const MAX_PRINTED: usize = 200;
+/// How much of each is kept, in bytes: what a widget holds of a text.
+const LINE_BYTES: usize = STRING;
+/// The most of a screen that is read, in bytes and in parts. [`ui_tree`] draws the first few thousand parts of one; a screen far
+/// past that is refused before it is copied out of the engine, whose own memory is bounded and the app's is not.
+const SCREEN_BYTES: usize = 16 * 1024 * 1024;
+const SCREEN_PARTS: usize = 1_000_000;
 /// Door calls an app may not make: `use` runs code.
 const REFUSED: [&str; 1] = ["file"];
 
@@ -169,7 +176,7 @@ fn answer(
         move |line: &str| {
             let mut lines = heard(&printed);
             if lines.len() < MAX_PRINTED {
-                lines.push(line.to_string());
+                lines.push(cut(line, LINE_BYTES).to_string());
             }
         }
     };
@@ -177,7 +184,7 @@ fn answer(
     let door = Door::new(host, limits, &REFUSED, budget, keep(printed));
     let sources = [(CODE_NAME, app.source.as_str())];
     let came = shut_in(budget, &sources, |ctx| {
-        open(ctx, &door, keep(printed))?;
+        open(ctx, &door, LINE_BYTES, keep(printed))?;
         evaluate::<()>(ctx, app_prelude::JS, "ui")?;
         let globals = ctx.globals();
         let math: Function = globals.get(app_prelude::MATH_FOR)?;
@@ -204,7 +211,11 @@ impl Call {
                 if screen.is_null() || screen.is_undefined() {
                     return says("view(state) returned nothing: return ui.col([...])");
                 }
-                Ok(written(ctx, screen)?.unwrap_or_else(|| "null".to_string()))
+                let Some(raw) = written(ctx, screen)? else { return Ok("null".to_string()) };
+                match past(raw.as_bytes(), SCREEN_BYTES, SCREEN_PARTS) {
+                    Some(most) => says(format!("the screen is more than {most}. Show less at once.")),
+                    None => Ok(String::from_utf8_lossy(raw.as_bytes()).into_owned()),
+                }
             }
             Self::On(state, event) => {
                 let state = ctx.json_parse(state.as_str())?;
@@ -244,16 +255,19 @@ fn needed<'js>(ctx: &Ctx<'js>, name: &str) -> Result<Function<'js>, Ended> {
     }
 }
 
-fn written<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> Result<Option<String>, Ended> {
-    Ok(ctx.json_stringify(value)?.map(|s| text(s.as_value())).transpose()?)
+/// `value` as JSON, in the engine's own memory still.
+fn written<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> Result<Option<CString<'js>>, Ended> {
+    Ok(ctx.json_stringify(value)?.map(rquickjs::String::to_cstring).transpose()?)
 }
 
 fn state_out<'js>(ctx: &Ctx<'js>, state: Value<'js>) -> Result<String, Ended> {
-    let Some(text) = written(ctx, state)? else {
+    let Some(raw) = written(ctx, state)? else {
         return says("the state must be JSON: plain objects, arrays, strings, numbers, true, false and null");
     };
+    // Looked at where it is: a state too long is not copied.
+    let text = String::from_utf8_lossy(raw.as_bytes());
     match state_problem(&text) {
         Some(why) => says(why),
-        None => Ok(text),
+        None => Ok(text.into_owned()),
     }
 }

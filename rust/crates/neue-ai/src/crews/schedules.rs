@@ -1,5 +1,5 @@
 //! `CrewSchedules.kt`'s keeping: the synced list of schedules, this desk's own id, and what this desk said yes to, which is
-//! kept here and never synced. Its clock and its runs come with the crews (R6.7d).
+//! kept here and never synced. Its clock and its runs are [`super::schedule_runs`]'s.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -61,12 +61,23 @@ impl Schedules {
         core::read(self.files.read(PATH).as_deref())
     }
 
+    /// The list, to be written again: one that is there and does not read is never taken for none.
+    fn known(&self) -> Result<Vec<Schedule>, String> {
+        Ok(core::read(kept(&*self.files, PATH)?.as_deref()))
+    }
+
     fn write(&self, next: &[Schedule]) -> Result<(), String> {
         self.files.write(PATH, Some(&core::write(next).map_err(|why| why.what)?))
     }
 
     fn confirmed(&self) -> Confirmed {
         core::read_confirmed(self.files.read(CONFIRMED_PATH).as_deref())
+    }
+
+    /// This desk's own id, where it has one: looking makes none.
+    #[must_use]
+    pub fn this_desk(&self) -> Option<String> {
+        self.id()
     }
 
     /// Every schedule, each with whether it runs here as it stands (`runsHere`): made here, and what it is now is what this
@@ -101,13 +112,116 @@ impl Schedules {
                     .to_string(),
             );
         }
+        self.keep_yes(&s)
+    }
+
+    /// `keepYes(s)`: this desk's yes to `s` as it is now.
+    fn keep_yes(&self, s: &Schedule) -> Result<(), String> {
         kept(&*self.files, CONFIRMED_PATH)?;
-        let mut next = self.confirmed();
+        let (mut next, print) = (self.confirmed(), core::print(s));
         match next.0.iter_mut().find(|(of, _)| *of == s.id) {
-            Some((_, kept)) => *kept = print.to_string(),
-            None => next.0.push((s.id, print.to_string())),
+            Some((_, kept)) => *kept = print,
+            None => next.0.push((s.id.clone(), print)),
         }
         self.files.write(CONFIRMED_PATH, Some(&core::write_confirmed(&next).map_err(|why| why.what)?))
+    }
+
+    /// `add(s)`: one the person said yes to, on its card: this desk's, and its yes kept here.
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    pub fn add(&self, s: &Schedule) -> Result<(), String> {
+        let _turn = self.turn();
+        let mut all = self.known()?;
+        all.retain(|other| other.id != s.id);
+        all.push(s.clone());
+        self.write(&all)?;
+        self.keep_yes(s)
+    }
+
+    /// `confirmAgain(id)`: one that changed on another device, or was never confirmed here: its whole card shown again by `ask`,
+    /// and only on the person's yes does it run here. Whether they said so.
+    ///
+    /// # Errors
+    ///
+    /// Their yes was not kept.
+    pub fn confirm_again(&self, id: &str, ask: &dyn Fn(&str) -> bool) -> Result<bool, String> {
+        let desk = self.desk()?;
+        let Some(s) = self.read().into_iter().find(|s| s.id == id && s.desk == desk) else { return Ok(false) };
+        if !ask(&core::card(&s)) {
+            return Ok(false);
+        }
+        let _turn = self.turn();
+        self.keep_yes(&s).map(|()| true)
+    }
+
+    /// `delete(id)`: the person's; Settings' Delete is its only caller.
+    ///
+    /// # Errors
+    ///
+    /// It is still there.
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        let _turn = self.turn();
+        let mut all = self.known()?;
+        let had = all.len();
+        all.retain(|s| s.id != id);
+        if all.len() == had { Ok(()) } else { self.write(&all) }
+    }
+
+    /// `forgetHere()`: this desk's out of the synced list and every other desk's kept, since a list merges a deletion as gone
+    /// everywhere; and this desk's id and its yeses with them, so that it is a new desk after.
+    ///
+    /// # Errors
+    ///
+    /// One of them is still there.
+    pub fn forget_here(&self) -> Result<(), String> {
+        let _turn = self.turn();
+        let all = self.known()?;
+        let kept = core::forget(&all, &self.id().unwrap_or_default());
+        if kept != all {
+            self.write(&kept)?;
+        }
+        self.files.write(CONFIRMED_PATH, None)?;
+        self.files.write(DESK_FILE, None)
+    }
+
+    /// Whether this desk has one that may run by itself: its clock ticks for nothing else.
+    #[must_use]
+    pub fn any_here(&self) -> bool {
+        self.standing().iter().any(|(s, here)| *here && !s.paused)
+    }
+
+    /// `tick(now)`: what is due here at `now`, each handed to `run` with the conversation it begins; one whose last crew still
+    /// works, as `live` says, is skipped. Kept as run before any of them is handed on: one that cannot be written down would run
+    /// again every minute, each a paid crew.
+    ///
+    /// # Errors
+    ///
+    /// The list could not be read, or they could not be kept as run: none of them ran.
+    pub fn tick(
+        &self,
+        now: i64,
+        live: &dyn Fn(&Schedule) -> bool,
+        run: &mut dyn FnMut(&Schedule, &str),
+    ) -> Result<Vec<Schedule>, String> {
+        let _turn = self.turn();
+        let mut all = self.known()?;
+        let due = core::due(&all, now, &self.id().unwrap_or_default(), &self.confirmed(), live);
+        if due.run.is_empty() {
+            return Ok(due.skipped);
+        }
+        let conversation = |s: &Schedule| format!("sched-{}-{now}", s.id);
+        for s in &due.run {
+            for one in all.iter_mut().filter(|one| one.id == s.id) {
+                *one = core::ran(one, now, &conversation(s));
+            }
+        }
+        self.write(&all)?;
+        for s in &due.run {
+            run(s, &conversation(s));
+        }
+        Ok(due.skipped)
     }
 
     /// `pause(id, paused)`.
@@ -117,8 +231,8 @@ impl Schedules {
     /// It was not kept.
     pub fn pause(&self, id: &str, paused: bool) -> Result<(), String> {
         let _turn = self.turn();
-        let mut all = self.read();
-        // Nothing of that name leaves the file as it is: one that did not read is never written over with nothing.
+        let mut all = self.known()?;
+        // Nothing of that name leaves the file as it is.
         let Some(s) = all.iter_mut().find(|s| s.id == id) else { return Ok(()) };
         s.paused = paused;
         self.write(&all)

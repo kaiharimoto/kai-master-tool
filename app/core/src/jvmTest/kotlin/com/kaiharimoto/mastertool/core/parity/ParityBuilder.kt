@@ -5,6 +5,8 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.GroupSet
 import com.kaiharimoto.mastertool.core.deck.GroupSets
 import com.kaiharimoto.mastertool.core.deck.GroupStats
+import com.kaiharimoto.mastertool.core.deck.GroupDraft
+import com.kaiharimoto.mastertool.core.deck.GroupDrafts
 import com.kaiharimoto.mastertool.core.hand.Ask
 import com.kaiharimoto.mastertool.core.hand.HandGoal
 import com.kaiharimoto.mastertool.core.hand.HandGoals
@@ -31,6 +33,7 @@ import kotlinx.serialization.json.put
  * group-sets: a deck's sets of groups as they are chosen, made, copied, renamed, deleted and moved.
  * group-stats: a deck's groups in numbers.
  * group-cards: cards given to groups and taken out of them, every printing together.
+ * group-drafts: a group drawn up or edited and kept, and the groups put in, taken out, moved and coloured.
  * hand-goals: the deck's questions as they are written, changed, and pruned of a group that is gone.
  * card-lists: the lists of cards kept for consideration.
  * text-first: a card's words fitted before its picture.
@@ -43,6 +46,7 @@ internal object ParityBuilder {
         ParityLane("group-sets", "com.kaiharimoto.mastertool.core.deck.GroupSets", sets()),
         ParityLane("group-stats", "com.kaiharimoto.mastertool.core.deck.GroupStats", stats()),
         ParityLane("group-cards", "com.kaiharimoto.mastertool.core.deck.DeckGroups.assignCard", given()),
+        ParityLane("group-drafts", "com.kaiharimoto.mastertool.core.deck: GroupDraft, GroupDrafts, DeckGroups", drafts()),
         ParityLane("hand-goals", "com.kaiharimoto.mastertool.core.hand: Ask, HandGoal, HandGoals", goals()),
         ParityLane("card-lists", "com.kaiharimoto.mastertool.core.prefs.CardLists", lists()),
         ParityLane("text-first", "com.kaiharimoto.mastertool.core.layout.TextFirst", texts()),
@@ -199,6 +203,66 @@ internal object ParityBuilder {
         for (run in 1..12) {
             val r = SplitMix(71_600L + run)
             one("run $run", List(4) { listOf("${1 + r.below(60)}", "abd"[r.below(3)].toString()) }, List(20) { 1 + r.below(60) }, List(14) { listOf("${1 + r.below(60)}", "abcd-"[r.below(5)].toString()) })
+        }
+    }
+
+    // ---- group-drafts -------------------------------------------------------------------------------------------------
+
+    private fun said(g: DeckGroups, d: GroupDraft?): String =
+        g.groups.joinToString(" ") { "[${it.id}|${it.name}|${it.color}|${it.order}]" } +
+            " in ${g.ordered().joinToString("") { it.id }}, cards ${g.assignments.entries.joinToString(" ") { "${it.key.value - BASE}:${it.value}" }}," +
+            " fitted ${g.fitted.map { it.value - BASE }}, next ${g.nextColor()}" +
+            (d?.let { ", draft ${it.editingId}|${it.name}|${it.color}|${it.isNew}|${it.selection.map { id -> id.value - BASE }}" } ?: "")
+
+    /** Steps: put id name colour order; gone id; to id at; new colour; edit id; name; colour; pick card; keep id for a new one. */
+    private fun drafts(): List<ParityCase> = buildList {
+        fun one(name: String, cards: List<Int>, steps: List<List<String>>) {
+            val section = cards.map { CardId(BASE + it) }
+            var g = DeckGroups(
+                listOf(DeckGroup("a", "Starters", 2, 0), DeckGroup("b", "Extenders", 3, 1), DeckGroup("c", "Bricks", 0, 2)),
+                mapOf(CardId(BASE + 1) to "a", CardId(BASE + 2) to "a", CardId(BASE + 3) to "b", CardId(BASE + 90) to "a", CardId(BASE + 4) to "gone"),
+                listOf(CardId(BASE + 3), CardId(BASE + 1)),
+            )
+            var d: GroupDraft? = null
+            add(case(name, { put("cards", ints(cards)); put("steps", rows(steps)) }, steps.map { w ->
+                when (w[0]) {
+                    "put" -> g = g.upsert(DeckGroup(w[1], w[2], w[3].toInt(), w[4].toInt()))
+                    "gone" -> g = g.remove(w[1])
+                    "to" -> g = g.reorder(w[1], w[2].toInt())
+                    "new" -> d = GroupDraft(color = w[1].toInt())
+                    "edit" -> d = g.byId(w[1])?.let { GroupDrafts.edit(g, it, section) }
+                    "name" -> d = d?.copy(name = w[1])
+                    "colour" -> d = d?.copy(color = w[1].toInt())
+                    "pick" -> d = d?.toggle(CardId(BASE + w[1].toInt()))
+                    else -> { d?.let { draft -> g = GroupDrafts.commit(g, draft) { w[1] } }; d = null }
+                }
+                said(g, d)
+            }))
+        }
+        val deck = listOf(1, 1, 2, 3, 4, 5, 6)
+        fun s(vararg all: String) = all.map { it.split('/') }
+        one("a new group", deck, s("new/4", "pick/5", "pick/1", "pick/5", "pick/6", "name/ Hand traps ", "keep/n1", "new/1", "keep/n2", "keep/n3"))
+        one("an old one edited", deck, s("edit/a", "pick/2", "pick/3", "colour/5", "name/", "keep/zz", "edit/a", "name/Openers", "keep/zz", "edit/q", "keep/zz"))
+        one("a card that has left the deck", deck, s("edit/a", "keep/zz", "edit/b", "pick/1", "keep/zz"))
+        one("the group gone while it is edited", deck, s("edit/b", "gone/b", "keep/n1", "edit/a", "gone/a", "name/", "keep/n2"))
+        one("moved", deck, s("to/a/2", "to/a/-1", "to/c/99", "to/c/0", "to/q/0", "put/d/Outs/1/0", "to/d/1", "gone/a", "to/d/0"))
+        one("the least used colour", deck, s("put/d/D/4/3", "put/e/E/5/4", "put/f/F/1/5", "put/g/G/2/6", "put/h/H/9/7", "gone/a", "gone/b", "put/b/B/3/1"))
+        for (run in 1..14) {
+            val r = SplitMix(71_900L + run)
+            one("run $run", List(12) { 1 + r.below(9) }, List(24) { i ->
+                val id = "abcd"[r.below(4)].toString()
+                when (r.below(12)) {
+                    0 -> listOf("put", id, "Named ${r.below(3)}", "${r.below(7)}", "${r.below(5)}")
+                    1 -> listOf("gone", id)
+                    2, 3 -> listOf("to", id, "${r.below(6) - 1}")
+                    4 -> listOf("new", "${r.below(6)}")
+                    5 -> listOf("edit", id)
+                    6 -> listOf("name", listOf("", "  ", "Kept $i")[r.below(3)])
+                    7 -> listOf("colour", "${r.below(6)}")
+                    8, 9 -> listOf("pick", "${1 + r.below(9)}")
+                    else -> listOf("keep", "n$i")
+                }
+            })
         }
     }
 

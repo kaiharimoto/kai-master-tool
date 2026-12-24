@@ -1,0 +1,59 @@
+[
+ {
+  "entry": "The deck opens a starter in 63.4% of hands.",
+  "proofs": [
+   {
+    "tool": "hand_odds",
+    "input": "{\"copies\":12,\"hand\":5}",
+    "at": 1796126400000
+   }
+  ],
+  "status": "CHECKED",
+  "checkedAt": 1796126400000
+ },
+ {
+  "entry": "Going second, two breakers are seen in 31.0% of hands, long enough a line that it goes on past the width its column has and is cut after the fourth line of it, wherever the window that it is read in happens to be narrow, as a phone standing upright always is, whatever anybody would like.",
+  "proofs": [
+   {
+    "tool": "goldfish",
+    "input": "{\"trials\":100000,\"target\":\"a line of an input that is far longer than eighty letters, and so is cut\"}",
+    "at": 1793534400000,
+    "deck": "old"
+   }
+  ],
+  "status": "STALE",
+  "checkedAt": 1793534400000
+ },
+ {
+  "entry": "The Marsh is 40% of the room.",
+  "proofs": [
+   {
+    "tool": "the person",
+    "input": ""
+   }
+  ],
+  "status": "QUOTED",
+  "checkedAt": 0
+ },
+ {
+  "entry": "A brick is 1 hand in 8 (estimate).",
+  "status": "ESTIMATE"
+ },
+ {
+  "entry": "A combo ends on two interruptions in 71.2% of hands.",
+  "proofs": [
+   {
+    "tool": "package",
+    "input": "{}",
+    "code": "ends@2#0a1b2c"
+   }
+  ],
+  "status": "CHECKED",
+  "checkedAt": 1796126400000
+ },
+ {
+  "entry": "The mirror is won 55% of the time.",
+  "status": "CONTRADICTED",
+  "checkedAt": 1796126400000
+ }
+]

@@ -11,7 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.course.ReplayLibrary
 import com.kaiharimoto.mastertool.core.ai.course.ReplayReading
 import com.kaiharimoto.mastertool.core.duel.replay.DbConvert
 import com.kaiharimoto.neue.ai.AiState
-import com.kaiharimoto.neue.ai.orSay
+import com.kaiharimoto.neue.ai.orSaid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,6 +42,8 @@ class ReplayShelf(private val ai: AiState) {
     private val parsed = ConcurrentHashMap<String, DbReplay>()
 
     fun added(): List<ReplayLibrary.Added> = ReplayLibrary.readIndex(files.read(ReplayLibrary.index()))
+
+    private fun toChange(): List<ReplayLibrary.Added> = ReplayLibrary.readIndex(files.readToChange(ReplayLibrary.index()))
 
     fun entries(): List<ReplayLibrary.Entry> = ReplayLibrary.entries(ai.courses.courses(), added())
 
@@ -85,9 +87,9 @@ class ReplayShelf(private val ai: AiState) {
                 val raw = withContext(Dispatchers.IO) { ai.courses.receiveReplay(url.trim()) }
                 val replay = DbReplays.parse(raw) ?: error("DuelingBook sent something that is not a replay.")
                 withContext(Dispatchers.IO) {
-                    files.overwrite(ReplayLibrary.raw(id), raw)
-                    files.overwrite(ReplayLibrary.text(id), DbReplays.render(replay, "Replay $id (${DbReplays.normal(url) ?: url})"))
-                    files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.add(added(), url.trim(), replay, System.currentTimeMillis(), note.trim())))
+                    files.write(ReplayLibrary.raw(id), raw, whole = true)
+                    files.write(ReplayLibrary.text(id), DbReplays.render(replay, "Replay $id (${DbReplays.normal(url) ?: url})"), whole = true)
+                    files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.add(toChange(), url.trim(), replay, System.currentTimeMillis(), note.trim())))
                 }
                 parsed[id] = replay
                 said = "Added: ${replay.players.joinToString(" vs ")}, ${replay.games.size} game${if (replay.games.size == 1) "" else "s"}."
@@ -104,7 +106,7 @@ class ReplayShelf(private val ai: AiState) {
     /** An added replay taken out of the library; a course's stays with its course. */
     fun remove(e: ReplayLibrary.Entry) {
         if (!e.added) return
-        ai.orSay { files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.remove(added(), e.id))) } ?: return
+        ai.orSaid { files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.remove(toChange(), e.id))) } ?: return
         files.file(ReplayLibrary.raw(e.id)).delete()
         files.file(ReplayLibrary.text(e.id)).delete()
         parsed.remove(e.id)

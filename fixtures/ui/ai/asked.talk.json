@@ -1,0 +1,54 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Let us begin."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Let me see whether I have you right."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ },
+ "question": {
+  "question": "Which of [[Made-up Lantern]] and Heron is your real starter?",
+  "options": [
+   "Lantern",
+   "Heron",
+   "Both, by the hand"
+  ],
+  "cards": [
+   900000001,
+   900000002
+  ],
+  "heard": [
+   "You take the lanterns to the regional.",
+   "You want short answers."
+  ]
+ }
+}

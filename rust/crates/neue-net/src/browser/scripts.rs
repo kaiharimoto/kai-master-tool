@@ -32,7 +32,7 @@ pub const HERE: &str = include_str!("scripts/here.js");
 pub const RATIO: &str = "window.devicePixelRatio || 1";
 
 /// The app's own, in the place of `CENTRE`: where to press, what is over it, and what the press would reach.
-const PRESS: &str = include_str!("press.js");
+const PRESS: &str = include_str!("scripts/press.js");
 const AT: &str = include_str!("scripts/at.js");
 const START_LISTENING: &str = include_str!("scripts/start_listening.js");
 

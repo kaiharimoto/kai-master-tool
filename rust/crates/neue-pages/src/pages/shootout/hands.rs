@@ -311,7 +311,7 @@ impl Sheet<'_> {
                 card,
                 size.0,
                 size.1,
-                Shown::default(),
+                Shown { shines: true, ..Shown::default() },
             );
             let press = match how.tap {
                 Tap::Marks => marks,

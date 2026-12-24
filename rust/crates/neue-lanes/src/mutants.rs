@@ -19,6 +19,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod card_sets;
 mod chessy;
 mod coach;
 mod course;
@@ -52,6 +53,7 @@ mod health;
 mod input;
 mod key_scrub;
 mod lab;
+mod ladder_book;
 mod layout;
 mod learn_brain;
 mod learn_code;
@@ -68,6 +70,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod material_time;
 mod operator;
 mod petting;
 mod phone;
@@ -94,10 +97,12 @@ mod sync_cloud;
 mod sync_engine;
 mod takes;
 mod train;
+mod voice;
 mod world_avatar;
 mod world_desk;
 mod world_pages;
 mod world_study;
+mod zen;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -124,6 +129,7 @@ pub const SETS: &[&[Mutant]] = &[
     duel_match::MUTANTS,
     duel_net::MUTANTS,
     duel_series::MUTANTS,
+    ladder_book::MUTANTS,
     duel_search::MUTANTS,
     lounge::MUTANTS,
     mapper::MUTANTS,
@@ -137,6 +143,7 @@ pub const SETS: &[&[Mutant]] = &[
     guide::MUTANTS,
     lab::MUTANTS,
     seminar::MUTANTS,
+    voice::MUTANTS,
     guide_layout::MUTANTS,
     phone::MUTANTS,
     duel_words::MUTANTS,
@@ -185,6 +192,9 @@ pub const SETS: &[&[Mutant]] = &[
     site::MUTANTS,
     train::MUTANTS,
     duel_stores::MUTANTS,
+    zen::MUTANTS,
+    card_sets::MUTANTS,
+    material_time::MUTANTS,
     face::MUTANTS,
     chessy::MUTANTS,
     petting::MUTANTS,
@@ -1066,10 +1076,10 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlin-chars",
-        file: TABLES,
-        from: "(0x0041, 0x0061)",
-        to: "(0x0041, 0x0041)",
-        what: "A lowered to itself",
+        file: KOTLIN,
+        from: "return u16::from(ascii.to_ascii_lowercase());",
+        to: "return u16::from(ascii);",
+        what: "an ASCII capital lowered to itself",
     },
     Mutant {
         lane: "kotlin-chars",

@@ -15,7 +15,7 @@ use crate::duel::Thrown;
 use crate::duel::action::{DuelAction, Place};
 use crate::duel::ai::cue::AiCue;
 use crate::duel::rules;
-use crate::duel::state::{DuelState, PileKind};
+use crate::duel::state::{CardInst, DuelState, PileKind};
 use crate::duel::verbs::{DuelCatalog, DuelVerb};
 use crate::duel::view::DuelSight;
 use crate::kotlin::{self, regex::Regex};
@@ -471,12 +471,17 @@ fn many(lines: Vec<String>, first: &Reader<'_>) -> Result<Parsed, Thrown> {
     let mut state = start.clone();
     let mut parts: Vec<Moves> = Vec::new();
     let mut rolled = false;
-    let known = |uid: i32, rolled: bool| {
-        // A token made earlier in the line is no card of the start's.
-        let Some(c) = start.card(uid) else { return true };
-        let listed =
-            matches!(start.place_of(uid), Some(Place::Pile(p)) if matches!(p.kind, PileKind::Deck | PileKind::Extra));
-        DuelSight::sees(start, uid, Some(seat)) || (!rolled && c.owner == seat && listed)
+    // A card taken from the seat's own Deck by its place: from here on the Deck's cards have no names, or which of them is gone
+    // would tell what it was.
+    let mut blind = false;
+    let mut named: Vec<i32> = Vec::new();
+    let in_own_deck = |at: &DuelState, uid: i32| {
+        start.card(uid).is_some_and(|c| c.owner == seat)
+            && matches!(at.place_of(uid), Some(Place::Pile(p)) if p.kind == PileKind::Deck)
+    };
+    // What the seat could see at the start, or named by name since; a token made earlier in the line is no card of the start's.
+    let seen = |uid: i32, named: &[i32]| {
+        start.card(uid).is_none() || named.contains(&uid) || DuelSight::sees(start, uid, Some(seat))
     };
     for (i, l) in lines.iter().enumerate() {
         let ahead = || {
@@ -485,7 +490,16 @@ fn many(lines: Vec<String>, first: &Reader<'_>) -> Result<Parsed, Thrown> {
                 "Move {n} (\u{201c}{l}\u{201d}) depends on the moves before it: make those first, then type it."
             ))
         };
-        let p = match (Reader { s: &state, ..*first }).read(l)? {
+        // The table as the seat may read it: a card it could not know keeps its place and loses its name.
+        let mut readable = Rc::clone(&state);
+        if i > 0 {
+            let cards = state.cards.each(|c| {
+                let known = seen(c.uid, &named) || (!blind && !rolled && in_own_deck(&state, c.uid));
+                (!known).then(|| CardInst { code: NOBODY, ..c.clone() })
+            });
+            readable = Rc::new(DuelState { cards: Rc::new(cards), ..(*state).clone() });
+        }
+        let p = match (Reader { s: &readable, ..*first }).read(l)? {
             Parsed::Actions(p) => p,
             Parsed::Problem(p) if i == 0 => {
                 return Ok(Parsed::Problem(Problem { text: format!("Move 1 (\u{201c}{l}\u{201d}): {}", p.text), ..p }));
@@ -495,9 +509,16 @@ fn many(lines: Vec<String>, first: &Reader<'_>) -> Result<Parsed, Thrown> {
                 return Ok(Parsed::problem(format!("\u{201c}{l}\u{201d} is not a move: only moves join with ;")));
             }
         };
-        if i > 0 && touched_by(&p.actions).iter().any(|u| !known(*u, rolled)) {
+        let touched = touched_by(&p.actions);
+        let known = |uid: i32| {
+            let unseen = || !rolled && in_own_deck(&state, uid) && !DuelSight::sees(&state, uid, Some(seat));
+            seen(uid, &named) || unseen()
+        };
+        if i > 0 && touched.iter().any(|u| !known(*u)) {
             return Ok(ahead());
         }
+        named.extend(&p.named);
+        blind = blind || touched.iter().any(|u| !seen(*u, &named));
         match rules::apply_all(&state, &p.actions, Some(seat))? {
             Ok(next) => state = next,
             Err(why) if i == 0 => return Ok(Parsed::problem(format!("Move 1 (\u{201c}{l}\u{201d}): {why}"))),
@@ -508,6 +529,9 @@ fn many(lines: Vec<String>, first: &Reader<'_>) -> Result<Parsed, Thrown> {
     }
     Ok(Parsed::Many { parts, lines })
 }
+
+/// `NOBODY`: the passcode of a card whose name a line may not read: no card has it.
+const NOBODY: i32 = 0;
 
 /// `touchedBy(actions)`: every card they name, each once.
 #[must_use]

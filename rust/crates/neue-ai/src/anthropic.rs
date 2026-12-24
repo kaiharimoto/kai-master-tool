@@ -12,6 +12,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::anthropic::{self, Request};
 use neue_core::ai::wire::anthropic_stream::{self, AnthropicStream, Wrong};
+use neue_core::ai::wire::unreachable;
 use neue_core::json::{self, Element};
 use neue_net::live::{self, Ask, Got, Live, Place, Stop};
 
@@ -44,6 +45,12 @@ impl std::fmt::Debug for AnthropicBackend {
 enum Short {
     Stopped,
     Wrong(Wrong),
+}
+
+/// Why the API did not answer, and whether to try again.
+pub(crate) struct Refused {
+    pub words: String,
+    pub again: bool,
 }
 
 impl AnthropicBackend {
@@ -82,6 +89,25 @@ impl AnthropicBackend {
             }
         }
         Ok(all)
+    }
+
+    /// What the API answers at `url`, whole: asked with `body`, or read.
+    pub(crate) fn said(&self, url: &str, body: Option<&str>) -> Result<String, Refused> {
+        let mut ask = self.ask(url, "application/json");
+        if let Some(body) = body {
+            ask.headers.push(("Content-Type".to_string(), "application/json".to_string()));
+            ask.body = Some(body.to_string());
+        }
+        self.begin(ask).and_then(|mut live| rest(&mut live)).map_err(|short| match short {
+            Short::Stopped => Refused { words: "Stopped.".to_string(), again: false },
+            Short::Wrong(why) => Refused {
+                again: match &why {
+                    Wrong::Service(status, _) => matches!(status, 408 | 409 | 429) || *status >= 500,
+                    Wrong::Thrown(fault) => unreachable::is_network(fault),
+                },
+                words: self.kept_back(&anthropic_stream::said(&why)),
+            },
+        })
     }
 
     fn ask(&self, url: &str, accept: &str) -> Ask {

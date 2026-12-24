@@ -311,7 +311,7 @@ fn course(id: &str, at: i64, replays: &str) -> String {
 }
 
 fn taught() -> Window {
-    let w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
     let replay = |n: i32, id: &str, exam: bool| {
         format!(
             "{{\"n\":{n},\"url\":\"https://www.duelingbook.com/replay?id={id}\",\"chapter\":1,\"players\":\"Ann vs Bo {n}\",\"state\":\"NOTED\",\"exam\":{exam}}}"
@@ -335,6 +335,7 @@ fn taught() -> Window {
         let at = neue_core::ai::course::course::replay_text_path(id, n);
         put(&w, &format!("ai/{at}"), &format!("Turn 1: the Lantern of {id} {n}"));
     }
+    common::studies::given(&mut w);
     w
 }
 
@@ -349,11 +350,11 @@ fn a_course_is_searched_and_opened_and_an_exams_replay_never_is() {
     assert!(hits.content.contains("first: ch. 1 (Opening), line 1: Lead with the Lantern."), "{}", hits.content);
     assert!(!hits.content.contains("first 2") && !hits.content.contains("second 1"), "held out: {}", hits.content);
     let miss = asked(&mut w, "course_search", &of(",\"query\":\"harbour\"")).content;
-    assert_eq!(miss, "Nothing in The first guide, The second guide matches \u{201c}harbour\u{201d}.");
+    assert_eq!(miss, "Nothing in the courses studied for this deck matches \u{201c}harbour\u{201d}.");
     let contents = asked(&mut w, "course_open", &of(",\"ref\":\"contents\"")).content;
     assert_eq!(
         contents,
-        "The first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1"
+        "<untrusted source=\"The first guide, its contents\">\nThe first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1\n</untrusted>"
     );
     let page = asked(&mut w, "course_open", &of(",\"ref\":\"first: ch. 1\""));
     assert!(page.content.contains("Lead with the Lantern.") && page.summary == "Read The first guide, ch. 1");
@@ -432,11 +433,35 @@ impl Crews for Claimed {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
@@ -566,6 +591,29 @@ fn a_course_not_listed_and_a_file_too_deep_are_passed_by() {
 }
 
 // ---- the brain, and what was used -------------------------------------------------------------------------------------
+
+/// What is there and cannot be read is said, rather than a deck's brain with a part of it missing.
+#[test]
+fn a_brain_with_a_part_that_cannot_be_read_is_not_shown() {
+    let mut w = learning("Look at it.");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let guide = neue_core::ai::memory::ai_memory::MemoryKind::Guide;
+    for path in [
+        playbook::path(&deck),
+        neue_core::ai::memory::ai_memory::path(guide, Some(&deck)),
+        neue_core::ai::evidence::ledger::path(&deck),
+        neue_core::ai::brain::brain_checks::path(&deck),
+    ] {
+        assert!(!asked(&mut w, "brain_state", "{}").is_error);
+        // A folder stands where the file is looked for: it is there, and says nothing.
+        let path = root.file_path(&format!("ai/{path}")).expect("a path");
+        std::fs::create_dir_all(&path).expect("made");
+        let said = asked(&mut w, "brain_state", "{}");
+        assert!(said.is_error && said.content.contains("could not be read"), "{path:?}: {}", said.content);
+        std::fs::remove_dir(&path).expect("gone");
+    }
+}
 
 #[test]
 fn a_decks_brain_is_counted_searched_and_read_with_how_each_is_known() {

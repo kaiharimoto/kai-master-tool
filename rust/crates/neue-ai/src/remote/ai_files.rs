@@ -1,6 +1,9 @@
 //! `AiFiles`, as the remote and what stands behind it at the desk read and write it: the files under Ai's folder in the data
 //! folder, each checked to be inside it, and none written half.
 
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use neue_profile::{DataRoot, Refusal};
 
 use super::Files;
@@ -13,15 +16,28 @@ fn unwritten(_: Refusal) -> String {
     "It could not be written to this computer's disk.".to_string()
 }
 
+/// `FileUnread`: said of a write over a file that is there and did not read, whose words would be lost.
+const UNREAD: &str = "What stands there could not be read just now, so nothing is written over it. Try again.";
+
 /// The files under Ai's folder.
+///
+/// One whose last read failed is not written over (`AiFiles.write`): what was made of it was made of nothing. It is the last
+/// guard, and not the first: whoever stands on a file asks [`super::kept`], and does not begin.
 #[derive(Debug, Clone)]
-pub struct AiFiles(DataRoot);
+pub struct AiFiles {
+    root: DataRoot,
+    unread: Arc<Mutex<BTreeSet<String>>>,
+}
 
 impl AiFiles {
     /// Those of the data folder `root`.
     #[must_use]
     pub fn new(root: DataRoot) -> Self {
-        Self(root)
+        Self { root, unread: Arc::default() }
+    }
+
+    fn unread(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.unread.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn at(path: &str) -> String {
@@ -29,41 +45,66 @@ impl AiFiles {
     }
 
     fn folder(&self, path: &str) -> Result<(), String> {
-        self.0.create_dir(path.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder)).map_err(unwritten)
+        self.root.create_dir(path.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder)).map_err(unwritten)
     }
 }
 
 impl Files for AiFiles {
     fn read(&self, path: &str) -> Option<String> {
         // As Kotlin's `readText` reads: a byte that is no letter spoils that letter, and not the file.
-        self.0.read(&Self::at(path)).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        let read = self.root.read(&Self::at(path)).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        if read.is_none() && self.size(path).is_some() {
+            self.unread().insert(path.to_string());
+        } else {
+            self.unread().remove(path);
+        }
+        read
     }
 
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
         let at = Self::at(path);
-        let there = self.0.file_path(&at).map_err(unwritten)?.exists();
+        let there = self.root.file_path(&at).map_err(unwritten)?.exists();
+        if there && text.is_some() && self.unread().contains(path) {
+            return Err(UNREAD.to_string());
+        }
         let done = match text {
             Some(text) => {
                 self.folder(&at)?;
-                self.0.write(&at, text.as_bytes())
+                self.root.write(&at, text.as_bytes())
             }
-            None if there => self.0.remove_file(&at),
+            None if there => self.root.remove_file(&at),
             None => Ok(()),
         };
         done.map_err(unwritten)
     }
 
     fn size(&self, path: &str) -> Option<u64> {
-        self.0.size(&Self::at(path)).ok()
+        self.root.size(&Self::at(path)).ok()
     }
 
     fn list(&self, folder: &str) -> Vec<String> {
-        self.0.list(&Self::at(folder)).unwrap_or_default()
+        self.root.list(&Self::at(folder)).unwrap_or_default()
+    }
+
+    fn remove_folder(&self, folder: &str) {
+        if let Ok(path) = self.root.file_path(&Self::at(folder)) {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
+
+    fn is_folder(&self, folder: &str) -> bool {
+        self.root.file_path(&Self::at(folder)).is_ok_and(|path| path.is_dir())
+    }
+
+    fn append_line(&self, path: &str, line: &str) -> Result<(), String> {
+        let at = Self::at(path);
+        self.folder(&at)?;
+        self.root.append_line(&at, line.as_bytes()).map_err(unwritten)
     }
 
     fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let at = Self::at(path);
         self.folder(&at)?;
-        self.0.append(&at, line.as_bytes()).map_err(unwritten)
+        self.root.append(&at, line.as_bytes()).map_err(unwritten)
     }
 }

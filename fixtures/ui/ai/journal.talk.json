@@ -1,0 +1,16 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "journal",
+ "ai": {
+  "heavySwarm": true
+ },
+ "files": {
+  "ai/swarm/made-up/journal.jsonl": "{\"n\": 1, \"at\": 1797975060000, \"campaign\": \"made-up\", \"draft\": \"d1\", \"title\": \"One lantern opens the whole board\", \"outcome\": \"KEPT\", \"sure\": 4, \"sameModel\": true, \"reasons\": [\"The line runs to its end.\", \"It is new.\"]}\n{\"n\": 2, \"at\": 1797975120000, \"campaign\": \"made-up\", \"draft\": \"d2\", \"title\": \"Always open on the bell\", \"outcome\": \"UNDONE\", \"sure\": 2, \"outside\": [\"a page\"], \"reasons\": [\"It says what an entry says already.\"]}\n{\"n\": 3, \"at\": 1797975180000, \"campaign\": \"made-up\", \"draft\": \"d3\", \"title\": \"The kettle after the lantern, when the first is answered and there is still a card left in the hand to go on with\", \"outcome\": \"HELD\", \"by\": {\"person\": \"desk\"}, \"why\": \"Not sure of this one.\"}\n{\"n\": 4, \"at\": 1797975240000, \"campaign\": \"made-up\", \"draft\": \"d4\", \"title\": \"A line with a card the deck does not hold\", \"outcome\": \"REFUSED\", \"reasons\": [\"The deck holds no Tin Whistle.\"], \"by\": {\"gate\": \"G2\"}}\n"
+ }
+}

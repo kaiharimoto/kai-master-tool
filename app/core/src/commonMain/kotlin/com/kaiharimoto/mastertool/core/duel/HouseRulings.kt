@@ -35,5 +35,8 @@ object HouseRulingCodec {
     const val PATH = "rulings.json"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = false; prettyPrint = true }
     fun encode(b: HouseRulingBook): String = json.encodeToString(HouseRulingBook.serializer(), b)
-    fun decode(text: String): HouseRulingBook = runCatching { json.decodeFromString(HouseRulingBook.serializer(), text) }.getOrElse { HouseRulingBook() }
+    fun decode(text: String): HouseRulingBook = read(text) ?: HouseRulingBook()
+
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): HouseRulingBook? = runCatching { json.decodeFromString(HouseRulingBook.serializer(), text) }.getOrNull()
 }

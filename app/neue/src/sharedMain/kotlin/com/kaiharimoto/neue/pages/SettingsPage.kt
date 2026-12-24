@@ -64,6 +64,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
+import com.kaiharimoto.neue.ai.orSaid
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.neue.ai.VoiceModelChoice
@@ -81,6 +82,7 @@ import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.holdsKey
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
@@ -588,7 +590,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                 }
                 problem?.let { Words(it, medium = true) }
                 code?.let { c ->
-                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }
+                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp).holdsKey(c)) }
                     Words("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.")
                 }
                 if (devices.isEmpty()) Words("No phone is paired.")
@@ -938,9 +940,9 @@ private fun RunSettings(ai: AiState, neue: NeueState) {
                         medium = waits,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (waits) Action("Confirm", { scope.launch { sched.confirmAgain(s.id) } })
-                        Action(if (s.paused) "Resume" else "Pause", { scope.launch { sched.pause(s.id, !s.paused) } })
-                        Action("Delete", { scope.launch { sched.delete(s.id) } })
+                        if (waits) Action("Confirm", { scope.launch { ai.orSaid { sched.confirmAgain(s.id) } } })
+                        Action(if (s.paused) "Resume" else "Pause", { scope.launch { ai.orSaid { sched.pause(s.id, !s.paused) } } })
+                        Action("Delete", { scope.launch { ai.orSaid { sched.delete(s.id) } } })
                     }
                 }
             }

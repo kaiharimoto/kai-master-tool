@@ -365,6 +365,7 @@ fn session(input: &Value) -> Result<Value, Thrown> {
             "answer" => t.answer_take_back(seat, step[2] == json!(true))?,
             other => panic!("no such step: {other}"),
         };
+        let same = made.table.game.shared_with(&t.game);
         t = made.table;
         let mut told = Vec::new();
         for v in VIEWERS {
@@ -373,7 +374,8 @@ fn session(input: &Value) -> Result<Value, Thrown> {
         }
         let waits = said(t.game.state.window.as_ref().map(|w| w.responder));
         let [zero, one] = &t.windows;
-        let at = format!("{zero} {one} {} {} {waits}", said(t.take_back_from), t.game.cursor);
+        let last = said(t.game.last_move().map(|e| e.i));
+        let at = format!("{same} {last} {zero} {one} {} {} {waits}", said(t.take_back_from), t.game.cursor);
         answers.push(json!([made.refused, at, told]));
     }
     let mut lines = Vec::new();

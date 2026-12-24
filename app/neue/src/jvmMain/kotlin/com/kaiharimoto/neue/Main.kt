@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,6 +38,7 @@ import com.kaiharimoto.mastertool.core.prefs.WindowBounds
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.update.CpuArch
+import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
@@ -148,7 +150,10 @@ fun main() {
 
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
-        DeskLaunch.closeApp = { exitApplication() }
+        DeskLaunch.closeApp = {
+            DeskLaunch.beforeExit?.invoke()
+            exitApplication()
+        }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
@@ -219,6 +224,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 CpuArch.of(System.getProperty("os.arch").orEmpty()),
                 // The releases' notes kept (Phase K): desk_crashes reads "Fixes crash <id>" in them.
                 onReleases = { releases -> ReleaseNotesFile.keep(Platform.dataDir, releases) },
+                device = Device(Platform.os, osVersion = System.getProperty("os.version").orEmpty()),
             ),
             scope,
         )
@@ -264,6 +270,11 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The app's own lifetime — the pool, the preferences, the art library — is here,
     // outside the windows, so a window swapped in for immersive mode starts nothing over.
     NeueEffects(h)
+    // A restart, the operator's update and kai's own close through DeskLaunch, which keeps what waits first (B702).
+    DisposableEffect(h) {
+        DeskLaunch.beforeExit = { h.closing() }
+        onDispose { DeskLaunch.beforeExit = null }
+    }
     // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
     if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }
     // The JVM gives memory back at rest (docs/PERFORMANCE.md §2.2j): on unless Settings › Diagnostics turns it off (kai, 2026-12-09).
@@ -358,12 +369,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     if (mac) {
         LaunchedEffect(Unit) {
             MacChrome.handleAppMenu(h) {
-                h.neue.flush()
-                h.prep.flush()
-                h.flushDuel()
-                h.flushWorld()
-                h.flushPresent()
-                h.flushSeminar()
+                h.closing()
                 exit()
             }
         }
@@ -452,12 +458,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
         Window(
             onCloseRequest = {
-                h.neue.flush()
-                h.prep.flush()
-                h.flushDuel()
-                h.flushWorld()
-                h.flushPresent()
-                h.flushSeminar()
+                h.closing()
                 exit()
             },
             title = "Neue Master Tool",

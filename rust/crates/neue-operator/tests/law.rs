@@ -7,8 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use desk::{FakeDesk, SECRET, ask, tools};
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::{ai_settings, ai_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_tools as names;
 use neue_core::sync::synced_prefs;
 use neue_operator::desk::Desk;
@@ -28,7 +30,7 @@ fn shipped() -> Vec<(String, String)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
                 out.push(path);
             }
         }
@@ -42,6 +44,8 @@ fn shipped() -> Vec<(String, String)> {
             walk(&src, &mut files);
         }
     }
+    // Two machines give a folder's files in two orders.
+    files.sort();
     let read = |path: PathBuf| {
         let name = path.strip_prefix(crates()).expect("inside").to_string_lossy().replace('\\', "/");
         let text = fs::read_to_string(&path).expect("a source");
@@ -56,11 +60,13 @@ fn shipped() -> Vec<(String, String)> {
 
 /// The files outside `here` that hold one of `words`.
 fn holding(here: &[&str], words: &[&str]) -> Vec<String> {
-    shipped()
+    let mut names: Vec<String> = shipped()
         .into_iter()
         .filter(|(name, code)| !here.iter().any(|h| name.starts_with(h)) && words.iter().any(|w| code.contains(w)))
         .map(|(name, _)| name)
-        .collect()
+        .collect();
+    names.sort();
+    names
 }
 
 #[test]
@@ -73,22 +79,48 @@ fn its_tools_are_not_ais() {
         names::operate().iter().all(|t| t.destructive && !t.read_only),
         "every operate tool says it changes things"
     );
-    // And none that operates is served by this version.
-    let operate: Vec<String> = names::operate().into_iter().map(|t| t.name).collect();
-    assert!(served().iter().all(|t| t.read_only && !operate.contains(&t.name)));
+    // Those of this version, in Kotlin's order, each as Kotlin says it.
+    let acts = served().into_iter().filter(|t| !t.read_only).collect::<Vec<_>>();
+    let named =
+        [names::ACTION, names::AI_TOOL, names::SET_PREFS, names::CREW, names::NOTE, names::UPDATE, names::RESTART];
+    assert_eq!(acts.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), named);
+    assert!(acts.iter().all(|t| names::operate().contains(t)));
 }
 
 #[test]
 fn only_the_operator_makes_an_operator_run() {
-    let made = holding(&["neue-operator/src/"], &["OperatorRun {", "OperatorRun::new(", "OperatorRun("]);
-    assert_eq!(made, Vec::<String>::new(), "an OperatorRun is made outside the operator");
+    // `tools::Operator` is Rust's `OperatorRun`: named where it is defined and in the one place that makes it.
+    let made = ["operator: Some(", ".operator = Some(", "tools::Operator"];
+    assert_eq!(holding(&["neue-app/src/operator.rs"], &made), ["neue-operator/src/operate/mod.rs"]);
+    let named = holding(&["neue-pages/src/tools/mod.rs", "neue-operator/"], &["turns, law", "dyn Law>"]);
+    assert_eq!(named, Vec::<String>::new());
+    let all = shipped();
+    let operate = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/mod.rs").expect("it").1;
+    assert_eq!(operate.matches("Operator {").count(), 1);
+    // Nor does anything else act in the person's place at the duel.
+    let acts = holding(&[], &["at_desk = "]);
+    assert_eq!(acts, ["neue-host/src/lib.rs"]);
+    assert_eq!(holding(&["neue-host/"], &["host.act("]), ["neue-operator/src/operate/mod.rs"]);
 }
 
 #[test]
 fn ais_code_never_reaches_the_operator() {
     // The operator's own crate, and the window that begins it, are the only ones that name it.
     let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
-    assert_eq!(named, Vec::<String>::new());
+    // But for the crews and their writes, and how the system starts the app, which the app hands it.
+    let hands = ["desk_crews", "launch", "main", "remote", "versions"].map(|name| format!("neue-app/src/{name}.rs"));
+    assert_eq!(named, hands);
+    let all = shipped();
+    for file in named {
+        let code = &all.iter().find(|(name, _)| *name == file).expect("it").1;
+        let lines: Vec<&str> = code.lines().filter(|l| l.contains("neue_operator")).collect();
+        let desk = |line: &&&str| line.starts_with("use neue_operator::desk::");
+        assert_eq!(lines.iter().filter(desk).count(), 1, "{file}");
+        // The start of a version is told by the stamp the operator writes.
+        let others: Vec<&&str> = lines.iter().filter(|line| !desk(line)).collect();
+        let named: &[&&str] = if file.ends_with("/launch.rs") { &[&"use neue_operator::center::ALIVE;"] } else { &[] };
+        assert_eq!(others, named, "{file}");
+    }
     let ai: Vec<String> = holding(&[], &["operator_tools", "OperatorTools", "operator_server"])
         .into_iter()
         .filter(|name| name.starts_with("neue-ai/") || name.starts_with("neue-pages/src/pages/ai"))
@@ -100,6 +132,19 @@ fn ais_code_never_reaches_the_operator() {
         let takes = cargo.lines().any(|l| l.starts_with("neue-operator"));
         assert_eq!(takes, name == "neue-app", "{name}");
     }
+}
+
+/// The crews are worked by `desk_crew` alone, and never by a tool of Ai's: what it begins says that Claude began it.
+#[test]
+fn only_desk_crew_works_the_crews() {
+    let own = ["neue-operator/src/desk.rs", "neue-operator/src/center.rs", "neue-app/src/"];
+    assert_eq!(holding(&own, &["CrewRuns"]), ["neue-operator/src/operate/crew.rs"]);
+    let app = holding(&["neue-operator/"], &["CrewRuns"]);
+    assert_eq!(app, ["neue-app/src/desk_crews.rs", "neue-app/src/main.rs", "neue-app/src/operator.rs"]);
+    let all = shipped();
+    let crew = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/crew.rs").expect("it").1;
+    assert_eq!(crew.matches(".start(").count(), 1);
+    assert!(crew.contains("crews.start(&brief, &profile, operator_words::BY)"));
 }
 
 #[test]
@@ -124,12 +169,31 @@ fn no_action_palette_or_command_turns_it_on() {
     let writes: Vec<&str> = writes.iter().map(String::as_str).collect();
     // (The stored settings' own sources only say what they are.)
     let stored = ["neue-core/src/stored/"];
-    assert_eq!(holding(&stored, &writes), ["neue-pages/src/operator.rs", "neue-pages/src/pages/settings/operator.rs"]);
+    assert_eq!(
+        holding(&stored, &writes),
+        [
+            "neue-operator/src/operate/prefs.rs",
+            "neue-pages/src/operator.rs",
+            "neue-pages/src/pages/settings/operator.rs"
+        ]
+    );
     // The bar's only ever turns it off.
     let all = shipped();
     let bar = &all.iter().find(|(name, _)| name == "neue-pages/src/operator.rs").expect("the bar's").1;
     assert_eq!(bar.matches("operator.on = ").count(), 1);
     assert!(bar.contains("s.operator.on = false"));
+    // Claude itself: off, and Keep Neue running, and the rest put back as they were.
+    let own = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/prefs.rs").expect("Claude's").1;
+    let set: Vec<&str> =
+        own.lines().map(str::trim_ascii).filter(|l| l.contains(".operator") && l.contains(" = ")).collect();
+    assert_eq!(
+        set,
+        [
+            "next.operator = host.app.settings().operator.clone();",
+            "next.operator.on = false;",
+            "next.operator.keep_running = keep;"
+        ]
+    );
     // Nor does the keyboard's table, the palette or what the window does by name say a word of it.
     for file in ["neue-core/src/input/desk_shortcuts.rs", "neue-pages/src/shell/palette.rs"] {
         let code = &all.iter().find(|(name, _)| name == file).expect(file).1;
@@ -142,10 +206,22 @@ fn it_is_started_from_the_apps_lifetime() {
     // As the app is read, before any window or page, and made to match its switches between two events.
     let main = shipped().into_iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
     assert!(
-        main.contains("operator::begin(&mut host.app, proxy, secrets)")
+        main.contains("operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there))")
             && main.contains("operator.follow(&mut self.host)")
     );
     assert_eq!(holding(&["neue-app/src/"], &["operator::begin("]), Vec::<String>::new());
+}
+
+#[test]
+fn the_app_runs_one_tunnel_for_both_doors() {
+    // Made in one place, once, and stopped by nobody who only wants it.
+    let made = holding(&["neue-net/src/"], &["Tunnel::new(", "cloudflared("]);
+    assert_eq!(made, ["neue-app/src/lounge.rs"]);
+    let all = shipped();
+    let main = &all.iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
+    assert_eq!(main.matches("lounge::tunnel").count(), 1);
+    let own = &all.iter().find(|(name, _)| name == "neue-operator/src/center.rs").expect("the center").1;
+    assert!(own.contains("tunnel.release(OPERATOR)") && !own.contains(".restart()") && !own.contains("LOUNGE"));
 }
 
 #[test]
@@ -153,9 +229,19 @@ fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
     let own: Vec<_> = shipped().into_iter().filter(|(name, _)| name.starts_with("neue-operator/")).collect();
     assert!(own.len() > 12);
     for (name, code) in &own {
-        for word in
-            ["process::Command", "Command::new", "TcpListener", "TcpStream", "UNSPECIFIED", "0.0.0.0", "unattended"]
-        {
+        for word in [
+            "process::Command",
+            "Command::new",
+            "TcpListener",
+            "TcpStream",
+            "UNSPECIFIED",
+            "0.0.0.0",
+            // An update's scripts are the app's to write and to begin (`neue_operator::desk::Launch`).
+            "unattended::windows",
+            "unattended::sh_restart",
+            "mac_install",
+            "process::exit",
+        ] {
             assert!(!code.contains(word), "{name} holds {word}");
         }
         let opens = code.contains("door::open(");
@@ -165,6 +251,16 @@ fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
         assert!(!code.contains("neue.lock"), "{name}");
         assert!(!code.contains("47_617") || name == "neue-operator/src/center.rs", "{name}");
     }
+}
+
+#[test]
+fn a_version_is_put_in_place_by_the_operators_own_tool_and_by_nothing_of_ais() {
+    let named =
+        holding(&["neue-core/", "neue-operator/src/"], &["launch.put_back(", "launch.install(", "Leaves::HandedOver"]);
+    // The app puts out a version that crashed, at its start.
+    assert_eq!(named, ["neue-app/src/versions.rs"]);
+    let own = holding(&["neue-core/", "neue-app/"], &["launch.install(", "host.leaves = "]);
+    assert_eq!(own, ["neue-operator/src/operate/versions.rs"]);
 }
 
 #[test]
@@ -243,6 +339,88 @@ fn no_answer_carries_a_planted_secret() {
     assert!(!listed.contains("Cookies") && !listed.contains("mcp-1.json"), "{listed}");
     #[cfg(unix)]
     assert!(listed.contains("out  [a link, not followed]"), "{listed}");
+}
+
+/// What of a kept value may turn up: a part of one that is a document, and one that a cut goes through.
+#[test]
+fn a_part_of_a_kept_value_is_withheld_too() {
+    let token = format!("madeup-{}-0123456789", ('a'..='z').collect::<String>());
+    // One as short as this is looked for whole.
+    let short = "kept-k9x2q7w4z1b";
+    let desk = FakeDesk::new();
+    let document = format!(r#"{{"refresh":"{token}","account":"someone"}}"#);
+    desk.more.lock().expect("the keys").extend([document, short.to_string()]);
+    *desk.tree.lock().expect("the tree") = Ok(SightNode {
+        role: "button".to_string(),
+        name: format!("{} {short}", "n".repeat(110)),
+        description: format!("{}{short}", "d".repeat(113)),
+        ..SightNode::default()
+    });
+    let tools = tools(&desk);
+    let asked = |name: &str, input: &str| ask(&tools, name, input).content;
+    // Any eight of its characters in a row.
+    let clean = |words: &str| {
+        for kept in [token.as_str(), short] {
+            for at in 0..=kept.len() - 8 {
+                assert!(!words.contains(&kept[at..at + 8]), "{}", words.chars().take(400).collect::<String>());
+            }
+        }
+    };
+    let notes = r#"{"path":"ai/notes.md"}"#;
+    let lines = "A line of words.\n".repeat(40_000);
+    desk.write("ai/notes.md", format!("Sent {token} by mistake.\n{lines}And again: {token}\nend"));
+    let read = asked(names::READ, notes);
+    assert!(read.contains("by mistake"));
+    clean(&read);
+    let end = asked(names::READ, r#"{"path":"ai/notes.md","tail":2}"#);
+    assert!(end.contains("And again") && end.contains("end"), "{end}");
+    clean(&end);
+    let tree = asked(names::TREE, "{}");
+    assert!(tree.contains("nnn"), "{tree}");
+    clean(&tree);
+    // As an address writes it, and as JSON does.
+    desk.write("ai/notes.md", format!("a={} b={} end", short.replace('-', "%2D"), short.replace('k', "\\u006b")));
+    let read = asked(names::READ, notes);
+    assert!(read.contains("end") && !read.contains("k9x2q7w4") && !read.contains("9x2q7w4z1b"), "{read}");
+    // The end of a file of one line, begun inside a key: Kotlin shows it without its first characters, and here it is not read.
+    for last in ["", "\n"] {
+        desk.write("ai/notes.md", format!("{short}{}{last}", "x".repeat(4 * 1024 * 1024 - 9 - last.len())));
+        let read = asked(names::READ, r#"{"path":"ai/notes.md","tail":5}"#);
+        assert!(!read.contains(&short[short.len() - 9..]), "{}", read.chars().take(300).collect::<String>());
+    }
+    // A crew's words are cut at 80 to 600 characters: the key lies over each of them.
+    for cut in [80, 120, 140, 160, 200, 300, 600] {
+        for key in [token.as_str(), short] {
+            let words = format!("{} {key}", "x".repeat(cut - 13));
+            let of = |seq, at, kind: &str| CrewEntry { seq, text: words.clone(), ..CrewEntry::new(at, "t1", kind) };
+            let spawned = CrewEntry {
+                role: Some("worker".to_string()),
+                parent: Some("root".to_string()),
+                steps: Some(40),
+                ..of(1, 1_000, crew_log::SPAWNED)
+            };
+            let entries = [
+                spawned,
+                CrewEntry { text: String::new(), ..of(2, 1_100, crew_log::STARTED) },
+                of(3, 1_200, crew_log::PROGRESS),
+                of(4, 1_300, crew_log::REPORT),
+                CrewEntry { state: Some(crew_log::FAILED.to_string()), ..of(5, 1_400, crew_log::ENDED) },
+            ];
+            let lines: Vec<String> = entries.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
+            desk.write("ai/crews/c1/log-1000.jsonl", lines.concat());
+            let crew = asked(names::RUNS, r#"{"id":"c1"}"#);
+            assert!(crew.contains("brief: xxx"), "{crew}");
+            clean(&crew);
+            for (tool, input) in [
+                (names::RUNS, "{}"),
+                (names::RUNS, r#"{"id":"c1","brief":true}"#),
+                (names::STATUS, "{}"),
+                (names::DIGEST, "{}"),
+            ] {
+                clean(&asked(tool, input));
+            }
+        }
+    }
 }
 
 #[test]

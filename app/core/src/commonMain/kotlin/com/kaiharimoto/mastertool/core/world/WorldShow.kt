@@ -94,8 +94,9 @@ sealed interface WorldChart {
         val values: List<List<Double>>,
         val unit: String = "",
     ) : WorldChart {
-        val min: Double get() = values.flatten().minOrNull() ?: 0.0
-        val max: Double get() = values.flatten().maxOrNull() ?: 0.0
+        /** The least and the most of the cells that hold a number: an empty one (NaN) is no end of the scale. */
+        val min: Double get() = values.flatten().filterNot(Double::isNaN).minOrNull() ?: 0.0
+        val max: Double get() = values.flatten().filterNot(Double::isNaN).maxOrNull() ?: 0.0
     }
 
     companion object {

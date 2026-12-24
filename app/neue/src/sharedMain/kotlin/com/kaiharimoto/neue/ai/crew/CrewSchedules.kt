@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,6 +84,9 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         readConfirmed()
     }
 
+    /** The schedules as they are written back changed: refused when the file is there and cannot be read ([AiFiles.readToChange]). */
+    private suspend fun toChange(): List<Schedule> = withContext(Dispatchers.IO) { Schedules.read(ai.files.readToChange(Schedules.PATH)) }
+
     private suspend fun write(next: List<Schedule>) {
         withContext(Dispatchers.IO) { ai.files.write(Schedules.PATH, Schedules.write(next)) }
         withContext(Dispatchers.Main) { list = next }
@@ -96,14 +100,15 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         withContext(Dispatchers.IO) { Schedules.readConfirmed(ai.files.read(Schedules.CONFIRMED_PATH)) }.also { got -> withContext(Dispatchers.Main) { confirmed = got } }
 
     private suspend fun keepYes(s: Schedule) {
-        val next = readConfirmed() + (s.id to Schedules.print(s))
+        val kept = withContext(Dispatchers.IO) { Schedules.readConfirmed(ai.files.readToChange(Schedules.CONFIRMED_PATH)) }
+        val next = kept + (s.id to Schedules.print(s))
         withContext(Dispatchers.IO) { ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(next)) }
         withContext(Dispatchers.Main) { confirmed = next }
     }
 
     /** A schedule the person said yes to, on its card: this desk's, and its yes kept here. */
     suspend fun add(s: Schedule) = lock.withLock {
-        write(read().filter { it.id != s.id } + s)
+        write(toChange().filter { it.id != s.id } + s)
         keepYes(s)
     }
 
@@ -134,10 +139,10 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         null
     }
 
-    suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(read().map { if (it.id == id) it.copy(paused = paused) else it }) }
+    suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(toChange().map { if (it.id == id) it.copy(paused = paused) else it }) }
 
     /** Deleting is the person's: Settings' Delete is the only caller. */
-    suspend fun delete(id: String) = lock.withLock { write(read().filter { it.id != id }) }
+    suspend fun delete(id: String) = lock.withLock { write(toChange().filter { it.id != id }) }
 
     /** What is due here at [now] runs; what is due while its last crew still works is skipped, and said. */
     internal suspend fun tick(now: Long) = lock.withLock {
@@ -147,13 +152,18 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         val due = Schedules.due(all, now, desk, readConfirmed()) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
         due.skipped.forEach { DiagnosticLog.event("Schedule ${it.id} skipped: its last crew (${it.lastConversation}) still works.") }
         if (due.run.isEmpty()) return@withLock
-        var next = all
-        for (s in due.run) {
-            val conversation = "sched-${s.id}-$now"
-            next = next.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it }
-            runOne(s, conversation, now)
+        // Kept as run before any of them begins: one that could not be would begin again every minute, each a paid crew.
+        val going = due.run.map { it to "sched-${it.id}-$now" }
+        write(going.fold(all) { list, (s, conversation) -> list.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it } })
+        for ((s, conversation) in going) {
+            try {
+                runOne(s, conversation, now)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                DiagnosticLog.event("Schedule ${s.id} could not start: ${e.message}")
+            }
         }
-        write(next)
     }
 
     /**

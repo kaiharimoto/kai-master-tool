@@ -136,7 +136,7 @@ pub(super) fn decided(sheet: &Sheet<'_>, read: &Ledger, games: &[TestGame], vers
     if decided == 0 {
         return None;
     }
-    let mut lines = vec![kit.label("What decided games", false)];
+    let mut lines = vec![kit.section("What decided games")];
     let now = current(sheet);
     let at = |print: Option<&str>| read.versions.iter().find(|v| Some(v.print.as_str()) == print);
     let played = at(Some(version)).or_else(|| at(now.as_deref()));

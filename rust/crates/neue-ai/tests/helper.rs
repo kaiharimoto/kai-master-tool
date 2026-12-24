@@ -155,6 +155,12 @@ fn a_big_reading_job_comes_back_as_its_report() {
     assert_eq!(room.with(vec![answer(" ")], job), Err("The helper came back without a report.".to_string()));
     let fails = || BackendEvent::Failed { message: "The key is wrong.".to_string(), auth: true, retryable: false };
     assert_eq!(room.with(vec![says(fails)], job), Err("The key is wrong.".to_string()));
+    let writes = || {
+        let Part::ToolUse(one) = call("c1") else { unreachable!() };
+        finished(StopReason::ToolUse, vec![Part::of_text("So far."), Part::ToolUse(one)])
+    };
+    let half = room.with(vec![says(writes), says(fails)], job);
+    assert_eq!(half, Err("The key is wrong.".to_string()), "what it had written is no report");
     room.own_loop = true;
     let why = room.with(vec![answer("x")], job).expect_err("not here");
     assert!(why.starts_with("A helper needs an API connection;"), "{why}");
@@ -193,6 +199,10 @@ fn an_advisor_is_given_what_it_is_to_read_and_nothing_of_the_conversation() {
     let why = more(&room, "And?", &mut had).expect_err("enough");
     assert_eq!(why, "No more consults in this answer: 3 were asked. Decide with what you have.");
     assert_eq!((had, room.asked().len()), (3, 3));
+    room.prefs.tiers.outward = "off".to_string();
+    assert!(more(&room, "And?", &mut 0).is_ok());
+    let last = room.asked().pop().expect("asked");
+    assert!(!last.server_web && !offered(&last).contains(&"web_search"), "the person's word holds for an advisor too");
     room.own_loop = true;
     assert!(more(&room, "And?", &mut 0).expect_err("not here").starts_with("An advisor needs an API connection here;"));
 }
@@ -264,6 +274,15 @@ fn a_stopped_helper_says_nothing() {
     assert_eq!(room.with(vec![first], |h| h.delegate(AI, "x", 5)), None);
     assert!(stopping.join().expect("stopped").elapsed() < Duration::from_secs(1));
     assert_eq!(room.traces.recent()[0].end, "stopped");
+    // One stopped as its last word came says nothing either.
+    let late = Room::new();
+    let stop = late.stop.clone();
+    let last_word: Round = Box::new(move |_, _, emit| {
+        let end = emit(finished(StopReason::End, vec![Part::of_text("Too late.")]));
+        stop.stop();
+        end
+    });
+    assert_eq!(late.with(vec![last_word], |h| h.delegate(AI, "x", 5)), None);
     // And one that would begin after it asks nobody.
     let index = cards();
     assert_eq!(room.with(vec![answer("x")], |h| h.check(REPLY, &index, false)), None);

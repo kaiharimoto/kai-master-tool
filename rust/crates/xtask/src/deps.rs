@@ -93,7 +93,7 @@ const CLIENT: [&str; 2] = ["rustls", "ureq"];
 /// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and through it the apps, the desktop's
 /// and Android's (`docs/rust/R5.md`, R5.2), Ai's connections (R6.7b), and the operator, which only opens a door of its own on this
 /// computer (R6.8b).
-const NETWORKED: [&str; 5] = ["neue-ai", "neue-android", "neue-app", "neue-net", "neue-operator"];
+const NETWORKED: [&str; 6] = ["neue-ai", "neue-android", "neue-app", "neue-net", "neue-operator", "neue-runs"];
 
 /// The one crate that may use [`CLIENT`] itself: every request goes through its host list.
 const CLIENT_USER: [&str; 1] = ["neue-net"];
@@ -112,15 +112,17 @@ const ENGINE_USER: [&str; 1] = ["neue-prior"];
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
 
 /// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
-const DRAWING: [&str; 6] = ["neue-android", "neue-app", "neue-host", "neue-kit", "neue-operator", "neue-pages"];
+const DRAWING: [&str; 8] =
+    ["neue-android", "neue-app", "neue-guest", "neue-host", "neue-kit", "neue-operator", "neue-pages", "neue-runs"];
 
 /// The Android app's own packages (`docs/rust/R5.md`): `GameActivity`'s glue, the NDK's bindings and EGL's contexts.
 /// Allowed only as [`ANDROID_REACH`] and [`ANDROID_USER`] say.
 const ANDROID: [&str; 3] = ["android-activity", "glutin", "ndk"];
 
-/// The crates whose graphs may hold [`ANDROID`]: the Android app, and the desktop's window, which reaches `GameActivity`'s
-/// glue and the NDK's bindings through winit and softbuffer as the Android triples resolve it and is never built there.
-const ANDROID_REACH: [&str; 2] = ["neue-android", "neue-app"];
+/// The crates whose graphs may hold [`ANDROID`]: the Android app, the desktop's window, which reaches `GameActivity`'s glue
+/// and the NDK's bindings through winit and softbuffer as the Android triples resolve it and is never built there, and the
+/// machine's sound, whose speaker is the NDK's on a phone (`cpal`).
+const ANDROID_REACH: [&str; 3] = ["neue-android", "neue-app", "neue-devices"];
 
 /// The one crate that may use [`ANDROID`] itself.
 const ANDROID_USER: [&str; 1] = ["neue-android"];
@@ -401,7 +403,7 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
 /// The systems the preview is built for: the graph is judged as each builds it, so a package only another target pulls
 /// in (winit's browser support brings an async runtime for WebAssembly) is not counted against a desktop. Android's two
 /// (`docs/rust/R5.md`): a device, and an emulator on an x86-64 machine.
-const TARGETS: [&str; 6] = [
+pub(crate) const TARGETS: [&str; 6] = [
     "x86_64-unknown-linux-gnu",
     "x86_64-pc-windows-msvc",
     "aarch64-apple-darwin",
@@ -410,24 +412,27 @@ const TARGETS: [&str; 6] = [
     "x86_64-linux-android",
 ];
 
+/// `cargo metadata`'s answer for the locked graph as `target` builds it.
+pub(crate) fn metadata(target: &str) -> Result<Value, String> {
+    let output = Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path"])
+        .arg(repository().join("rust/Cargo.toml"))
+        .output()
+        .map_err(|e| format!("cargo metadata did not start: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("cargo metadata failed for {target}:\n{}", String::from_utf8_lossy(&output.stderr)));
+    }
+    serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata is not JSON: {e}"))
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     Args::read("deps", args, &[])?;
-    let manifest = repository().join("rust/Cargo.toml");
     let mut wrong = Vec::new();
     let mut packages = 0;
     let mut built = 0;
     let mut by_licence: BTreeMap<String, usize> = BTreeMap::new();
     for target in TARGETS {
-        let output = Command::new(env!("CARGO"))
-            .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path"])
-            .arg(&manifest)
-            .output()
-            .map_err(|e| format!("cargo metadata did not start: {e}"))?;
-        if !output.status.success() {
-            return Err(format!("cargo metadata failed for {target}:\n{}", String::from_utf8_lossy(&output.stderr)));
-        }
-        let metadata: Value =
-            serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata is not JSON: {e}"))?;
+        let metadata = metadata(target)?;
         match judge(&metadata) {
             Ok(graph) => {
                 println!("dependencies for {target}: {} packages", graph.packages);

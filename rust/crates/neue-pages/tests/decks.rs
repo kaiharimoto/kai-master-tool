@@ -167,7 +167,7 @@ impl Shelf {
     }
 
     fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
     }
 
     fn key(&mut self, key: &str) {

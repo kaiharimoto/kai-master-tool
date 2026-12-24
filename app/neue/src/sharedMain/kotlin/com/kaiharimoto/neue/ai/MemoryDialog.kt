@@ -102,7 +102,7 @@ fun MemoryDialog(ai: AiState) {
     fun save(): Boolean {
         val f = loaded ?: return true
         if (saved) return true
-        ai.orSay { ai.saveByHand(path, f.raw, f.withPage(page, text)) } ?: return false
+        ai.orSaid { ai.saveByHand(path, f.raw, f.withPage(page, text)) } ?: return false
         saved = true
         stamp.intValue++
         return true

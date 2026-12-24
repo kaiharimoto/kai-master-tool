@@ -107,9 +107,9 @@ impl Sheet<'_> {
             let at = s.pinned.and_then(|pin| stand.strata.iter().position(|of| *of == pin)).map_or(0, |at| at + 1);
             self.flush(self.choice_row(at, &options, WHICH))
         };
-        page.push(self.column(8.0, vec![self.kit.label("Which hands", false), which]));
+        page.push(self.column(8.0, vec![self.kit.section("Which hands"), which]));
         if !stand.waiting.is_empty() {
-            let mut parts = vec![self.kit.label("Waiting", false)];
+            let mut parts = vec![self.kit.section("Waiting")];
             parts.extend(stand.waiting.iter().map(|(of, why)| {
                 self.row(12.0, vec![self.words(words::situation(*of)), self.quiet(why).weighted(1.0, false)])
             }));
@@ -145,7 +145,7 @@ impl Sheet<'_> {
         self.column(
             10.0,
             vec![
-                self.kit.label("A hand looks like this", false),
+                self.kit.section("A hand looks like this"),
                 Node::row(self.px(8.0), Bias::END, cards.collect()),
                 self.words(words::question(alone)),
                 self.still_answers(alone),
@@ -159,9 +159,11 @@ impl Sheet<'_> {
         let s = self.s;
         let next = s.teach.progress.as_ref().filter(|_| teaching).and_then(|p| p.next());
         let style = if next.is_none() { PRIMARY } else { PLAIN };
-        let begin = self.act_unless("Begin a session", style, BEGIN, s.thinking, None);
+        let sitting = self.sitting();
+        let off = s.thinking || sitting.is_some();
+        let begin = self.act_unless("Begin a session", style, BEGIN, off, sitting.as_deref());
         let mut row = vec![self.row(8.0, std::iter::once(begin).chain(self.key(DeskAction::ShootoutStart)).collect())];
-        row.extend(next.map(|step| self.act_unless(&step.label, PRIMARY, NEXT, s.thinking, None)));
+        row.extend(next.map(|step| self.act_unless(&step.label, PRIMARY, NEXT, off, sitting.as_deref())));
         self.flush(self.flow_middle((12.0, 8.0), row))
     }
 
@@ -172,6 +174,6 @@ impl Sheet<'_> {
                      without being told which beyond the card itself. The results say which card is better on its own, \
                      beside which of your cards, and which deck does better overall.";
         let compare = self.flush(self.act("Compare two cards", GOES, COMPARE));
-        self.held(READ, 8.0, vec![self.kit.label("Card against card", false), self.words(about), compare])
+        self.held(READ, 8.0, vec![self.kit.section("Card against card"), self.words(about), compare])
     }
 }

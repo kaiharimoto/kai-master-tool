@@ -143,7 +143,7 @@ fn step(v: f32) -> f32 {
 
 /// `mainBands` and `BandCache.layout` on a fresh deck: the Main Deck's positions `ids` keyed `keying` in bands for a pane
 /// `pane` pixels (each side stepped to 40), `others` rows of other sections under it, `gaps` apart across and down, the
-/// Fitted order `set_order`; `None` when nothing is grouped.
+/// Fitted order `set_order`, in rows of `columns` where a phone fixes them; `None` when nothing is grouped.
 pub fn main_bands(
     ids: &[i32],
     keying: &Keying,
@@ -151,15 +151,17 @@ pub fn main_bands(
     others: i32,
     gaps: (f32, f32),
     set_order: &[i32],
-    how: Bands,
+    (how, columns): (Bands, Option<i32>),
 ) -> Option<BandLayout> {
     if keying.is_empty() {
         return None;
     }
     let order = keying.order();
     let pane = (step(pane.0), step(pane.1));
+    let widths = columns.map(|of| of..=of);
     let rows = || {
         let input = RowInput {
+            widths: widths.clone(),
             other_rows: others,
             gap_y: gaps.1,
             set_order,
@@ -171,13 +173,15 @@ pub fn main_bands(
         Bands::Separate => rows(),
         Bands::Fitted => {
             let input = BandInput {
+                widths: widths.clone(),
                 other_rows: others,
                 gap_x: gaps.0,
                 gap_y: gaps.1,
                 set_order,
                 ..BandInput::new(ids, &keying.of_cell, &order, pane)
             };
-            group_bands::layout(&input, None).or_else(|| if set_order.is_empty() { None } else { rows() })
+            group_bands::layout(&input, None)
+                .or_else(|| if columns.is_none() && set_order.is_empty() { None } else { rows() })
         }
     }
 }

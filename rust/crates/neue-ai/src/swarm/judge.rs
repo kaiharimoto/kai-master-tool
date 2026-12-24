@@ -1,0 +1,393 @@
+//! The advisor's Keep (`Swarms.judge`): one draft judged at a time, in the order they arrive: the code's gates first, whose refusal
+//! is final, then the advisor, then the playbook ([`super::land`]), each outcome one line of the journal. A draft that must wait
+//! says why once, and is judged again only when what it waited on has changed.
+
+use std::collections::BTreeMap;
+
+use neue_core::ai::playbook::playbook::{Play, Playbook};
+use neue_core::ai::seminar::seminar::{self, Seminar};
+use neue_core::ai::seminar::seminar_codec;
+use neue_core::ai::swarm::campaign_decisions;
+use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
+use neue_core::ai::swarm::keep::conflicts;
+use neue_core::ai::swarm::keep::draft::{
+    self, AWAITING_KEEPER, Draft, HELD, Held, READ, REFUSED, SETTLED, WAITING, Who, wait_ready,
+};
+use neue_core::ai::swarm::keep::keep_apply;
+use neue_core::ai::swarm::keep::keep_gates::{self, Brain, Context, Refusal};
+use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, JournalOutcome};
+use neue_core::ai::swarm::keep::keeper_brief::{self, MOST_CARDS, MOST_RELATED, Shown};
+use neue_core::ai::swarm::keep::keeper_calibration;
+use neue_core::ai::swarm::keep::keeper_pick;
+use neue_core::ai::swarm::keep::keeper_verdict::{self, Outcome};
+use neue_core::ai::swarm::keep::seminar_cite;
+use neue_core::kotlin;
+use neue_core::stored::generated::AiConnection;
+use neue_net::live::Stop;
+
+use super::keeper::KeeperRun;
+use super::study::Cut;
+use super::unit::distinct;
+use super::{HAND, Swarms, held};
+use crate::crews::hosted::Stopped;
+use crate::crews::take;
+use crate::remote::kept;
+use crate::sleep::Sight;
+
+/// `CAMPAIGN_UNREADABLE`: its drafts are held, never refused for good.
+pub const CAMPAIGN_UNREADABLE: &str =
+    "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you";
+const OFF_WAITS: &str = "Heavy Swarm is off: the draft waits.";
+/// `unitBriefOf(d)`.
+const UNIT_BRIEF: &str = "Study the deck's lines for its playbook (a study-line unit).";
+
+/// `KeepJournal`'s words for a draft: its kind, its title, what it holds; the outcome is whoever's that decides.
+pub(super) fn entry_of(d: &Draft, outcome: JournalOutcome) -> JournalEntry {
+    let s = |n: usize| if n == 1 { "" } else { "s" };
+    let passed = d.runs.iter().filter(|r| r.ok).count();
+    JournalEntry {
+        unit: d.unit.clone(),
+        kind: d.kind.clone(),
+        deck: d.deck.clone(),
+        against: d.against.clone(),
+        resource: d.resource.clone(),
+        title: keep_journal::title(d),
+        summary: format!("{} change{}, {passed} run{} passed", d.ops.len(), s(d.ops.len()), s(passed)),
+        outside: d.outside.clone(),
+        writer: d.writer.clone(),
+        read: d.read.clone(),
+        ..JournalEntry::new(0, 0, &d.campaign, &d.id, outcome)
+    }
+}
+
+/// A draft's gates' refusals as its journal line gives them.
+fn refused(gates: &[Refusal], base: JournalEntry) -> JournalEntry {
+    JournalEntry {
+        by: DecidedBy { gate: gates.first().map(|g| g.gate.to_string()).unwrap_or_default(), ..DecidedBy::default() },
+        reasons: gates.iter().take(6).map(|g| take(&g.to_string(), 300)).collect(),
+        ..base
+    }
+}
+
+impl Swarms {
+    /// `judge(campaign, id)`: a draft judged now, and its outcome in words.
+    ///
+    /// # Errors
+    ///
+    /// It was stopped, or what it came to could not be written down: the draft waits as it did.
+    pub fn judge(&self, campaign: &str, id: &str, stop: &Stop) -> Result<String, Cut> {
+        let _turn = self.0.judging.enter(stop)?;
+        let Some(d) = self.draft(campaign, id) else { return Ok(format!("No draft {id}.")) };
+        if SETTLED.contains(&d.state.as_str()) {
+            return Ok(format!("Draft {id} is already {}.", d.state));
+        }
+        self.judge_now(&d, stop)
+    }
+
+    /// `waits(d, state, why, waitFor, decided)`: a draft that waits, and why, said once in the journal: a waiting line decides
+    /// nothing. `decided` is a decision already made that lands once it may, never asked again.
+    pub(super) fn waits(
+        &self,
+        d: &Draft,
+        state: &str,
+        why: &str,
+        wait_for: &str,
+        decided: Option<&JournalEntry>,
+    ) -> Result<String, String> {
+        self.save_draft(&Draft {
+            state: state.to_string(),
+            wait_for: wait_for.to_string(),
+            waited_at: self.now(),
+            decided: decided.cloned(),
+            ..d.clone()
+        })?;
+        if !keep_journal::said_waiting(&self.journal_known(&d.campaign)?, &d.id, why) {
+            let line = JournalEntry { reasons: vec![why.to_string()], ..entry_of(d, JournalOutcome::Waiting) };
+            self.journal_now(&d.campaign, line)?;
+        }
+        let mut words = why.to_string();
+        if let Some(first) = words.get_mut(..1) {
+            first.make_ascii_uppercase();
+        }
+        Ok(words + ".")
+    }
+
+    /// `settle(d, state, e)`: the journal's line, and the draft settled by it.
+    ///
+    /// # Errors
+    ///
+    /// One of the two could not be written. Without its line it is not settled.
+    pub(super) fn settle(&self, d: &Draft, state: &str, e: JournalEntry) -> Result<(), String> {
+        let entry = self.journal_now(&d.campaign, e)?;
+        self.save_draft(&Draft {
+            state: state.to_string(),
+            entry: entry.n,
+            decided: None,
+            wait_for: String::new(),
+            ..d.clone()
+        })
+    }
+
+    /// `readyAgain(d)`: whether a waiting draft may be judged again now.
+    pub(super) fn ready_again(&self, d: &Draft) -> bool {
+        let resource = format!("playbook:{}", d.deck);
+        let claim = held(self.0.crews.board())
+            .holders()
+            .iter()
+            .any(|(_, claims)| claims.iter().any(|c| c.write && c.resource == resource));
+        let now = Held { engine: self.0.home.engine_busy(), claim, sitting: self.0.home.sitting(&d.deck) };
+        wait_ready(&d.wait_for, d.waited_at, self.now(), now)
+    }
+
+    fn judge_now(&self, d: &Draft, stop: &Stop) -> Result<String, Cut> {
+        if !self.on() {
+            return Ok(OFF_WAITS.to_string());
+        }
+        let decided = d.decided.clone();
+        let waits = |why: &str| self.waits(d, WAITING, why, READ, decided.as_ref());
+        let Some(stored) = self.stored(&d.deck) else {
+            return Ok(waits(&format!("the playbook of {} could not be read: the draft waits", d.deck))?);
+        };
+        // A Keep the app was stopped in between its save and its journal: its entries are there, so it is checked as any Keep is
+        // and settled, never applied twice and never journalled as kept without its check.
+        let journal = self.journal_known(&d.campaign)?;
+        if let Some(intent) = keep_journal::keeping(&journal, &d.id)
+            && keep_apply::landed(&stored, &intent.undo)
+        {
+            let reasons = intent.reasons.iter().skip(1).cloned().collect();
+            let decided = JournalEntry { reasons, ..intent.clone() };
+            return Ok(self.land_keep(d, &decided, Some(intent))?);
+        }
+        // A campaign whose file cannot be read has no scope to check: held for the person, and said once in its log.
+        if !d.campaign.starts_with(HAND) && self.campaign(&d.campaign).is_none() {
+            if !self.log_known(&d.campaign)?.iter().any(|e| e.why == CAMPAIGN_UNREADABLE) {
+                let said = CampaignEntry { why: CAMPAIGN_UNREADABLE.to_string(), ..self.entry(kinds::FAILED) };
+                self.append(&d.campaign, said)?;
+            }
+            let line =
+                JournalEntry { reasons: vec![CAMPAIGN_UNREADABLE.to_string()], ..entry_of(d, JournalOutcome::Held) };
+            self.settle(d, HELD, line)?;
+            return Ok("Held for you: its campaign's file could not be read.".to_string());
+        }
+        let Some(gates) = self.gates(d, &stored) else {
+            let why = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
+            return Ok(waits(why)?);
+        };
+        let base = entry_of(d, JournalOutcome::Refused);
+        if let Some(first) = gates.first() {
+            self.settle(d, REFUSED, refused(&gates, base))?;
+            return Ok(format!("Refused by {first}"));
+        }
+        // A decision already made, the advisor's or the person's, lands as it is: the advisor is never asked twice.
+        if let Some(decided) = &d.decided {
+            return Ok(self.land_keep(d, decided, None)?);
+        }
+        let cls = keeper_calibration::of(&base);
+        // A class the person's checks paused holds its drafts for them.
+        if self.paused_classes(&d.campaign)?.contains(&cls.id()) {
+            let why = format!("{} is paused by your checks: held for you", cls.words());
+            self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base })?;
+            return Ok("Held for you: its class is paused.".to_string());
+        }
+        let brief = self.brief_of(d, &stored, &journal);
+        self.ask_the_advisor(d, &brief, base, stop)
+    }
+
+    fn brief_of(&self, d: &Draft, stored: &Playbook, journal: &[JournalEntry]) -> (String, keeper_verdict::Facts) {
+        let named = distinct(d.after().iter().flat_map(Play::all_cards));
+        let cards: Vec<String> = named.iter().map(|c| kotlin::lowercase(c)).collect();
+        let on_them = |p: &&Play| p.all_cards().iter().any(|c| cards.contains(&kotlin::lowercase(c)));
+        let related: Vec<&Play> = stored.entries.iter().filter(on_them).take(MOST_RELATED).collect();
+        let texts: Vec<(String, String)> = named.iter().take(MOST_CARDS).filter_map(|n| self.0.home.card(n)).collect();
+        // The person's reasons when they reversed the advisor on drafts of the same kind: precedents, their words.
+        let cls = keeper_calibration::of(&entry_of(d, JournalOutcome::Waiting));
+        let shown = Shown {
+            unit_brief: UNIT_BRIEF,
+            candidates: &conflicts::candidates(d, stored),
+            related: &related,
+            cards: &texts,
+            precedents: &keeper_calibration::precedents(journal, cls),
+            omitted: conflicts::omitted(d, stored),
+            ..Shown::default()
+        };
+        keeper_brief::of(d, &shown)
+    }
+
+    /// The keeper's order: one whose provider fails is passed over for the next; when none answers the draft waits, never held,
+    /// which would be a decision nobody made. Two advisors for a draft from outside: one of them failing is a Hold.
+    fn ask_the_advisor(
+        &self,
+        d: &Draft,
+        brief: &(String, keeper_verdict::Facts),
+        base: JournalEntry,
+        stop: &Stop,
+    ) -> Result<String, Cut> {
+        let mut tried: Vec<String> = Vec::new();
+        let left = |tried: &[String]| -> Vec<Who> {
+            let mut all = self.keeper_candidates(&d.campaign);
+            all.retain(|c| !tried.contains(&c.connection));
+            all
+        };
+        let waits = |why: &str| self.waits(d, AWAITING_KEEPER, why, READ, d.decided.as_ref());
+        let (pick, runs) = loop {
+            if !self.on() {
+                return Ok(OFF_WAITS.to_string());
+            }
+            let pick = match keeper_pick::choose(d, &left(&tried)) {
+                Ok(pick) => pick,
+                Err(why) => return Ok(waits(&format!("waiting for the advisor: {why}"))?),
+            };
+            let mut runs = Vec::new();
+            for keeper in &pick.keepers {
+                runs.push(self.one_advisor(d, brief, keeper, stop)?);
+            }
+            let failed: Vec<&KeeperRun> = runs.iter().filter(|r| r.failed).collect();
+            if failed.is_empty() {
+                break (pick, runs);
+            }
+            let said = failed.iter().map(|r| take(&r.verdict.void, 200)).collect::<Vec<_>>().join(", ");
+            self.0.home.note(&format!("an advisor failed on {}: {said}", d.id));
+            if d.outside_sourced() && pick.keepers.len() >= 2 {
+                let why = "one of its two advisors failed, and an outside-sourced draft needs both: held for you";
+                let by =
+                    DecidedBy { keepers: runs.into_iter().map(|r| r.verdict.keeper).collect(), ..DecidedBy::default() };
+                let reasons = vec![why.to_string()];
+                self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, by, reasons, ..base })?;
+                return Ok("Held for you: one of its two advisors failed.".to_string());
+            }
+            let out = pick.keepers.iter().zip(&runs).filter(|(_, run)| run.failed).map(|(k, _)| k.connection.clone());
+            tried.extend(out);
+            // No other after this one: it waits, and is tried again later, not at every tick.
+            if left(&tried).is_empty() {
+                return Ok(waits("every advisor failed just now: tried again later")?);
+            }
+        };
+        let verdicts: Vec<_> = runs.into_iter().map(|r| r.verdict).collect();
+        let (outcome, why) = keeper_verdict::combine(&verdicts);
+        let mut reasons: Vec<String> = verdicts.iter().flat_map(|v| v.reasons.clone()).take(8).collect();
+        if !kotlin::is_blank(&why) {
+            reasons.push(why.clone());
+        }
+        let decided = JournalEntry {
+            by: DecidedBy { keepers: verdicts.iter().map(|v| v.keeper.clone()).collect(), ..DecidedBy::default() },
+            reasons,
+            relied: distinct(verdicts.iter().flat_map(|v| v.relied.clone())),
+            sure: verdicts.iter().map(|v| v.sure).min().unwrap_or(0),
+            same_model: pick.same_model,
+            ..base
+        };
+        Ok(match outcome {
+            Outcome::Undo => {
+                self.settle(d, draft::UNDONE, JournalEntry { outcome: JournalOutcome::Undone, ..decided })?;
+                "Undone by the advisor.".to_string()
+            }
+            Outcome::Hold => {
+                self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, ..decided })?;
+                // A hold raised: the progress chapter says so now, not at the cycle's end.
+                if let Some(c) = self.campaign(&d.campaign) {
+                    self.say_unwritten(self.write_progress(&c, false));
+                }
+                let why = if kotlin::is_blank(&why) { "the advisor held it" } else { &why };
+                format!("Held for you: {why}.")
+            }
+            Outcome::Keep => self.land_keep(d, &JournalEntry { outcome: JournalOutcome::Kept, ..decided }, None)?,
+        })
+    }
+
+    /// One advisor on exactly the connection and the model the pick chose, what it cost in the campaign's log.
+    fn one_advisor(
+        &self,
+        d: &Draft,
+        brief: &(String, keeper_verdict::Facts),
+        keeper: &Who,
+        stop: &Stop,
+    ) -> Result<KeeperRun, Stopped> {
+        let Some(on) = self.connections().into_iter().find(|c| c.id == keeper.connection) else {
+            let gone = "the advisor's connection is gone".to_string();
+            return Ok(KeeperRun::failed(gone, Who::default(), neue_core::ai::chat::Usage::default(), true));
+        };
+        let on = pinned(on, &keeper.model);
+        let run = self.verdict(d, brief, &on, stop)?;
+        // Its verdict stands whatever the log says of its cost, as in Kotlin.
+        self.say_unwritten(self.spent_on(&d.campaign, &on, &run.usage, !run.priced, "the advisor"));
+        Ok(run)
+    }
+
+    /// The gates' refusals (`gateContext`, `KeepGates.judge`): the store as kept, and the deck's brain whole as Sleep reads it.
+    /// None when the brain cannot be read: they fail closed, and the draft waits.
+    pub(super) fn gates(&self, d: &Draft, stored: &Playbook) -> Option<Vec<Refusal>> {
+        let sight: Sight = self.0.sleep.sight(&d.deck)?;
+        let read = |v: &_| sight.read(v);
+        let mut view = sight.view.clone();
+        view.book = stored.clone();
+        let states = read(&view).0.states;
+        // Against what the draft does not say of itself: its campaign's own deck, or the one its hand campaign is named for. A
+        // draft that names another deck fails.
+        let deck = self.campaign(&d.campaign).map(|c| c.deck);
+        let deck = deck.or_else(|| (Self::hand_campaign(&d.deck) == d.campaign).then(|| d.deck.clone()));
+        let scope: Vec<String> = deck.map(|deck| format!("playbook:{deck}")).into_iter().collect();
+        // A seminar cited, as it is on this desk.
+        let mut cited: BTreeMap<String, Seminar> = BTreeMap::new();
+        for source in d.after().iter().flat_map(|p| &p.sources) {
+            if let Some(cite) = seminar_cite::parse(&source.ref_, &source.note)
+                && !cited.contains_key(&cite.seminar)
+                && let path = seminar::path(&d.deck, &cite.seminar)
+                // One that is there and does not read cannot be held to: the draft waits, and is never refused for it.
+                && let Some(s) = seminar_codec::read(kept(&*self.0.files, &path).ok()?.as_deref())
+            {
+                cited.insert(cite.seminar, s);
+            }
+        }
+        let exam = |r: &str| r.starts_with("exam:") || r.starts_with("sitting:") || self.0.home.held_out(&d.deck, r);
+        let context = Context {
+            stored,
+            sources: &[],
+            held_out: &exam,
+            scope: &scope,
+            states: &states,
+            now: self.now(),
+            seminars: &|id| cited.get(id),
+            brain: Some(Brain { view: &sight.view, read: &read }),
+        };
+        Some(keep_gates::judge(d, &context))
+    }
+
+    /// `keeperCandidates(campaign)`: this desk's connections as the pick weighs them: in the campaign's keeper order when it has
+    /// one, then the panel's first and the rest. An order the person set is the whole list of who may decide.
+    #[must_use]
+    pub fn keeper_candidates(&self, campaign: &str) -> Vec<Who> {
+        let (all, c) = (self.connections(), self.campaign(campaign));
+        let order = c.as_ref().and_then(|c| c.failover.0.iter().find(|(role, _)| role == "keeper"));
+        let step = |s: &neue_core::ai::swarm::campaign::RouteStep| {
+            all.iter().find(|c| c.id == s.connection).map(|on| pinned(on.clone(), &s.model))
+        };
+        let mut ordered: Vec<AiConnection> = order.map_or_else(Vec::new, |(_, o)| o.iter().filter_map(step).collect());
+        if !c.is_some_and(|c| c.orders_set) {
+            let rest = self.0.app.chosen().into_iter().chain(all.iter().cloned());
+            let known: Vec<String> = ordered.iter().map(|c| c.id.clone()).collect();
+            ordered.extend(rest.filter(|c| !known.contains(&c.id)));
+        }
+        let mut out: Vec<Who> = Vec::new();
+        for c in ordered {
+            if !out.iter().any(|w| w.connection == c.id) {
+                out.push(Who::new(&c.id, &c.provider, &c.model));
+            }
+        }
+        out
+    }
+
+    /// A line for a campaign's log, dated now; [`Self::append`] numbers it.
+    pub(super) fn entry(&self, kind: &str) -> CampaignEntry {
+        super::campaigns::entry(0, self.now(), kind)
+    }
+}
+
+/// `connection` on `model`, where one is named.
+pub(super) fn pinned(connection: AiConnection, model: &str) -> AiConnection {
+    if kotlin::is_blank(model) { connection } else { AiConnection { model: model.to_string(), ..connection } }
+}
+
+/// `CampaignDecisions.why(words)`.
+pub(super) fn short(words: &str) -> String {
+    campaign_decisions::why(Some(words))
+}

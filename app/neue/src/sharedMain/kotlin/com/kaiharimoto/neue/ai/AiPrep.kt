@@ -317,7 +317,7 @@ internal class AiPrep(private val h: NeueHolders) {
         h.duel.loadReplays()
         val books = reviews.readAll()
         val kept = h.duel.replays.associateBy { it.id }
-        val items = MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.entries) } == true })
+        val items = MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps) } == true })
         if (items.isEmpty()) return fail("No mistakes to drill yet: the person reviews a kept replay (Review in its bar), and its mistakes and blunders become drills.")
         fun name(id: String) = kept[id]?.name ?: "a replay"
         return when (ToolArgs.string(i, "action")) {

@@ -135,7 +135,7 @@ fn hand_odds(desk: &mut Desk<'_>, i: &Object) -> Reply {
     };
     let region = region(app, tool_spec::string(&i, "format")).unwrap_or(app.builder.format);
     let on = day.clone();
-    list_on(app, region, &day, move |app, dated| {
+    list_on(app, region, &day, desk.caller.within.kept_lists, move |app, dated| {
         let cards = &app.builder.cards;
         let dated = match dated {
             Ok(dated) => dated,

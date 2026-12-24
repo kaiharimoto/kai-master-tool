@@ -1,0 +1,54 @@
+//! Ai beside every page (`neue/ai`): the panel, the conversation in it and what an answer is drawn as, the box, the queue and
+//! what is behind More. What answers is a [`run::Run`], and nothing here is one.
+
+pub mod ablation;
+pub mod answer;
+pub(crate) mod at_table;
+pub mod cards;
+pub mod chart;
+mod context;
+pub mod course;
+pub mod crew;
+pub mod crews;
+pub mod demo;
+mod directory;
+pub mod eval_pictures;
+pub mod exams;
+mod feedback;
+pub mod hands;
+mod in_world;
+pub mod interview;
+pub(crate) mod joined;
+pub mod lab;
+pub mod ladder;
+mod lazy;
+mod lessons;
+mod living;
+mod memory;
+pub mod notice;
+mod offered;
+pub mod panel;
+pub mod pictures;
+pub mod playbook_series;
+mod proposed;
+pub mod queue;
+mod quick;
+pub(crate) mod review;
+pub mod rows;
+pub mod run;
+mod scores;
+pub mod seminar;
+pub mod setup;
+mod state;
+pub(crate) mod stored;
+pub mod swarm;
+mod talk;
+mod trust;
+pub mod tune;
+pub(crate) mod usage;
+pub mod video_key;
+mod voice;
+
+pub use state::{AiState, Standing};
+pub(crate) use state::{Cued, Guide};
+pub use talk::{SCROLL, marked};

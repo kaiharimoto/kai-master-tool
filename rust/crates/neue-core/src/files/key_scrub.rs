@@ -161,10 +161,17 @@ fn header_line(t: Text<'_>, at: usize) -> Option<Match> {
 const FLAGS: [&str; 5] = ["key", "token", "secret", "password", "passcode"];
 const FLAG_MOST: usize = 40;
 
+/// Whether one of [`FLAGS`] may begin with `c`: asked first, since a line of dashes asks for all of them at every one of its
+/// places. What is not ASCII may be a letter whose capital is.
+fn begins_flag(c: char) -> bool {
+    !c.is_ascii() || matches!(c, 'k' | 'K' | 't' | 'T' | 's' | 'S' | 'p' | 'P')
+}
+
 /// What a program is started with: `--token value`, or the two as members of a list.
 fn flag(t: Text<'_>, at: usize) -> Option<Match> {
     let from = word(t, at, "--")?;
-    let ends = |at| {
+    let ends = |at: usize| {
+        t.get(at).filter(|c| begins_flag(**c))?;
         let end = FLAGS.iter().find_map(|w| any_case(t, at, w))?;
         least(t, end, 1, is_blank).or_else(|| {
             let quote = optional(t, end, '\\');
@@ -389,7 +396,11 @@ fn word(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
 /// The same whatever the case of its letters, each put into capitals and back as Java does; `w` in small letters.
 fn any_case(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
     let end = at + w.len();
-    let small = |c: char| kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c)));
+    // An ASCII letter's answer is known without the tables, and a long line asks for millions of them.
+    let small = |c: char| match c {
+        '\0'..='\x7f' => u32::from(c.to_ascii_lowercase()),
+        _ => kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c))),
+    };
     let stands = t.get(at..end)?.iter().zip(w.chars()).all(|(c, w)| *c == w || small(*c) == u32::from(w));
     stands.then_some(end)
 }
@@ -451,6 +462,22 @@ mod tests {
 
     use super::*;
 
+    /// The first letters looked at are the names' own, in either case, and a letter that is one of them only once folded.
+    #[test]
+    fn a_flag_is_known_by_its_first_letter_whatever_its_case() {
+        for name in FLAGS {
+            let (small, large) = (name.to_string(), name.to_uppercase());
+            for name in [small.as_str(), large.as_str()] {
+                assert!(name.starts_with(begins_flag), "{name}");
+                assert_eq!(scrub(&format!("run --my-{name} abc1")), format!("run --my-{name} {PLACE}"));
+            }
+        }
+        for folded in ["\u{212a}ey", "\u{17f}ecret"] {
+            assert_eq!(scrub(&format!("--{folded} abc1")), format!("--{folded} {PLACE}"));
+        }
+        assert_eq!(scrub("--level abc1"), "--level abc1");
+    }
+
     /// A line that begins the same thing over and over is not read again from each beginning (`aVeryLongLineIsGoneOver`).
     #[test]
     fn a_very_long_line_is_gone_over_once() {
@@ -485,11 +512,17 @@ mod tests {
             " ",
             "\u{301}",
         ];
-        for piece in pieces {
-            let line = piece.repeat(100_000 / piece.len());
+        let took = |piece: &str, length: usize| {
+            let line = piece.repeat(length / piece.len());
             let began = Instant::now();
             assert!(!scrub(&line).is_empty());
-            assert!(began.elapsed() < Duration::from_secs(3), "{piece} took {:?}", began.elapsed());
+            began.elapsed()
+        };
+        for piece in pieces {
+            // A slow machine is slow at both lengths. Gone over once, eight times the line is eight times the time; read again
+            // from each beginning, it is sixty-four.
+            let (short, long) = (took(piece, 12_500), took(piece, 100_000));
+            assert!(long < 24 * short + Duration::from_millis(100), "{piece} took {short:?}, and then {long:?}");
         }
     }
 }

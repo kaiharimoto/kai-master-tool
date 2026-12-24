@@ -282,6 +282,30 @@ impl MaterialTile {
         }
     }
 
+    /// How fast its time runs: slower under a dialog.
+    #[must_use]
+    pub fn rate(&self) -> f64 {
+        if self.receded() { 0.4 } else { 1.0 }
+    }
+
+    /// The window it is of.
+    #[must_use]
+    pub fn window(&self) -> Window {
+        self.window
+    }
+
+    /// `copyStateFrom`: everything that moves, from a tile of the same window at another pixel (§4.4's fourth rung): the clock,
+    /// the field, the pointer, the holds and the recede, none of which the pixel is part of.
+    pub fn take_after(&mut self, other: &MaterialTile) {
+        self.clock = other.clock;
+        self.pointer.clone_from(&other.pointer);
+        self.field.clone_from(&other.field);
+        self.set_holds(&other.holds);
+        if other.receded() != self.receded() {
+            self.set_recede(other.receded());
+        }
+    }
+
     /// Whether a dialog recedes it.
     #[must_use]
     pub fn receded(&self) -> bool {

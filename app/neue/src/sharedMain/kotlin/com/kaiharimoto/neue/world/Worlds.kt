@@ -169,6 +169,10 @@ class Worlds(val dir: File) {
 
     val terminal = mutableStateListOf<TermLine>()
 
+    /** Every line the Terminal was given, those it let go of too: it holds [MAX_TERMINAL], and goes on. */
+    var printed by mutableStateOf(0L)
+        private set
+
     /** What is running, in words, or null. */
     var running by mutableStateOf<String?>(null)
         private set
@@ -209,12 +213,14 @@ class Worlds(val dir: File) {
 
     fun load() {
         scope.launch {
+            val before = list.map { it.id }
             val read = withContext(Dispatchers.IO) {
                 dir.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { d ->
                     WorldCodec.decode(File(d, "world.json").takeIf { it.isFile }?.readText())
                 }.sortedByDescending { it.updated }
             }
-            list = read
+            // One made while the folder was read stays.
+            list = list.filter { w -> w.id !in before && read.none { it.id == w.id } } + read
             if (open == null) prefs().open?.let { id -> read.firstOrNull { it.id == id } }?.let { openNow(it) }
         }
     }
@@ -232,7 +238,9 @@ class Worlds(val dir: File) {
     suspend fun create(title: String, scopeOf: String?, by: String = WorldEvent.AI): World {
         check(keepEditor()) { NOT_KEPT }
         val now = System.currentTimeMillis()
-        val w = World(id = "w" + now.toString(36), title = title.trim().ifEmpty { "World" }.take(80), scope = scopeOf, created = now, updated = now)
+        // Two made in one moment are two worlds.
+        val id = generateSequence(now) { it + 1 }.map { "w" + it.toString(36) }.first { id -> list.none { it.id == id } }
+        val w = World(id = id, title = title.trim().ifEmpty { "World" }.take(80), scope = scopeOf, created = now, updated = now)
         withContext(Dispatchers.IO) {
             filesDir(w).mkdirs()
             File(filesDir(w), "README.md").writeText("# ${w.title}\n\nWhat this world is for, and what each file answers.\n")
@@ -607,6 +615,7 @@ class Worlds(val dir: File) {
         refreshFiles()
         terminal.clear()
         terminal += lines
+        printed += lines.size
         activity = events
         apps.load(root(w))
         showFile(editor)
@@ -628,7 +637,7 @@ class Worlds(val dir: File) {
             !code.isNullOrBlank() -> code
             else -> error("Give a path to run, or code.")
         }
-        val language = safe?.let { WorldPaths.lang(it) ?: error("$it is not code: .js or .py") } ?: (lang ?: WorldPaths.LANG_JS)
+        val language = path?.let { WorldPaths.runsIn(it) ?: error("$safe is not code: .js or .py") } ?: (lang ?: WorldPaths.LANG_JS)
         val limit = seconds.coerceIn(1, 120)
         val label = safe ?: "snippet.$language"
         if (by == WorldEvent.AI) desk.arrive(BuiltInApp.TERMINAL.ref, AiDoes.Run(label))
@@ -674,7 +683,7 @@ class Worlds(val dir: File) {
         val python = withContext(Dispatchers.IO) { WorldPython.find(p.pythonPath) }
             ?: error("No Python 3 was found${if (p.pythonPath.isNotBlank()) " at ${p.pythonPath}" else " on the PATH"}.")
         val base = filesDir(w)
-        val support = File(root(w), ".py")
+        val support = File(root(w), SUPPORT)
         val script = withContext(Dispatchers.IO) {
             support.mkdirs()
             File(support, WorldPrelude.PY_MODULE).writeText(WorldPrelude.PYTHON)
@@ -845,6 +854,7 @@ class Worlds(val dir: File) {
     private fun line(kind: TermLine.Kind, text: String) {
         scope.launch {
             terminal += TermLine(kind, text)
+            printed++
             if (terminal.size > MAX_TERMINAL) terminal.removeRange(0, terminal.size - MAX_TERMINAL)
         }
     }
@@ -878,13 +888,36 @@ class Worlds(val dir: File) {
         }
     }
 
+    /**
+     * Whether [w] may hold words from outside: a program (Python) ran in it, which can reach the network and write any of its
+     * files, or somebody who had read outside changed it ([markOutside]). A program's folder is there from the moment one
+     * begins; the log and the mark say so on the person's other devices too.
+     */
+    suspend fun holdsOutside(w: World): Boolean = withContext(Dispatchers.IO) {
+        File(root(w), SUPPORT).isDirectory || markedOutside(w) ||
+            WorldCodec.events(File(root(w), "log.jsonl").takeIf { it.isFile }?.readText()).any { it.run?.lang == WorldPaths.LANG_PY }
+    }
+
+    /** [w], made or about to be changed by a task that read outside: whatever is read of it from now on counts as outside.
+     * The whole world and not a file of it, since a script may copy one into another. */
+    suspend fun markOutside(w: World) {
+        withContext(Dispatchers.IO) { File(root(w), OUTSIDE).takeIf { !it.isFile }?.apply { parentFile?.mkdirs(); writeText("1") } }
+    }
+
+    /** Whether [w] was marked so. */
+    suspend fun markedOutside(w: World): Boolean = withContext(Dispatchers.IO) { File(root(w), OUTSIDE).isFile }
+
+    /** Whether [path] is in one of the app's folders that every world sees ([mounts]). */
+    fun shared(path: String): Boolean = WorldPaths.safe(path)?.let { mountOf(it) } != null
+
     /** The world as Ai reads it (`world_state`): its files, boards and last runs. */
     fun describe(w: World? = open): String {
         if (w == null) {
             return if (list.isEmpty()) "No worlds yet: world_new makes one." else
                 "Worlds (newest first):\n" + list.joinToString("\n") { "- ${it.id} | ${it.title}${it.scope?.let { s -> " | $s" }.orEmpty()} | ${it.boards.size} boards" }
         }
-        val runs = activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5)
+        // The activity is the open world's: another is told without it, as it is without its files.
+        val runs = if (w.id == open?.id) activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5) else emptyList()
         return buildString {
             appendLine("World ${w.id}: “${w.title}”${w.scope?.let { " ($it)" }.orEmpty()}${if (w.id == open?.id) ", open" else ""}.")
             appendLine("Files: " + (if (w.id == open?.id) files else emptyList()).joinToString().ifEmpty { "none" })
@@ -913,6 +946,12 @@ class Worlds(val dir: File) {
         // 16 MB from 1.1.x (`docs/world/DESKTOP.md` §11): the number lives in core, beside the World's other limits.
         const val MAX_FILE = WorldLimits.MAX_FILE
         const val MAX_OUTPUT = 64_000
+
+        /** What a world keeps for the programs that ran in it. */
+        private const val SUPPORT = ".py"
+
+        /** Says that somebody who had read outside changed the world ([markOutside]). */
+        private const val OUTSIDE = "outside"
         const val MAX_TERMINAL = 2_000
         const val MAX_ACTIVITY = 500
         const val MAX_TYPING_MS = 6_000L

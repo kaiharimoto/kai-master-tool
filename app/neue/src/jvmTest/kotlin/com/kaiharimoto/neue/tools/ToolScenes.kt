@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.deck.Legality
+import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -165,14 +166,21 @@ private fun element(v: Any?): JsonElement = when (v) {
     else -> error("no element for $v")
 }
 
-/** The texts of one scene made the same on every run and every machine. */
-private class Said(private val whole: File?, private val near: Boolean) {
+/** The texts of one scene made the same on every run and every machine; [timed] leaves out how long a run in it took. */
+internal class Said(private val whole: File?, private val near: Boolean, private val timed: Boolean = true) {
     private val ids = LinkedHashMap<String, String>()
+    /** What a presentation, a slide and what is on it are called: a letter and eight more, as many a word is, so known by their files. */
+    private val own = HashSet<String>()
+
+    fun knows(state: Map<String, String>) =
+        state.filterKeys { it.startsWith("file present/") }.values.forEach { text -> OWNED.findAll(text).forEach { own += it.groupValues[1] } }
+
     private val today = LocalDate.now(ZoneOffset.UTC).toString()
 
     fun text(raw: String): String {
-        val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(TOOK.replace(named, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        val named = MADE.replace(raw) { m -> if (OWN.matches(m.value) && m.value !in own && !m.value.startsWith("wm")) m.value else ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
+        val hashless = HASHED.replace(named, "\"<hash>\"")
+        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -185,9 +193,15 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|(?:[cdr]|ai)1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b)|fxr-[0-9a-z]{8}|[a-z][0-9a-z]{8})\b""")
+        val OWN = Regex("[a-z][0-9a-z]{8}")
+        val OWNED = Regex("\"(?:id|group)\": *\"([a-z][0-9a-z]{8})\"")
         /** How long a run in a World took. */
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
+        /** And how long the Mapper did. */
+        val MAPPED = Regex("""(engine moves in )[\d.]+(?= s\b)""")
+        /** The hash a package of Ai's is let in by: of its file, which says when it was written. */
+        val HASHED = Regex(""""[0-9a-f]{64}"(?=:\s*\{\s*"gates")""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -225,6 +239,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         preferences.savePrep(scene.prep)
         preferences.saveNeue(scene.settings)
     })
+    // A picture that is not here is asked of the art's service, and waited for.
+    if (scene.calls.any { it.tool.startsWith("present_") }) h.art.enable(false)
     val said = Said(whole, scene.near)
     try {
         return runBlocking {
@@ -247,7 +263,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 h.ai.tournaments = YgoProDeckDecks(web ?: busy, clock = { System.currentTimeMillis() + 2_000 * looks++ })
                 scene.served?.let { (on, model) -> served(h, Triple(on, "", model)) }
             }
-            scene.profile?.let { profile(h, scene.session!!.id, it) }
+            scene.profile?.let { profile(h, scene.session!!.id, it, scene.calls.any { c -> (c.by as? By.Agent)?.crew == scene.session.id }) }
             // What the Duel page reads as it opens: the duel left in play, and the replays kept.
             if ("duel/current.json" in scene.files) {
                 withContext(Dispatchers.Main) { h.duel.load() }
@@ -273,13 +289,21 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
             scene.settings.world.open?.let { open -> settle { h.world.open?.id == open } }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
+            said.knows(before)
             val calls = scene.calls.map { call ->
                 val questions = ArrayList<JsonElement>()
                 asked.clear()
                 val result = answered(h, call, questions)
                 // The duel in play is written a moment after its last move: written now, and never into the next scene.
                 if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
+                // No window is drawn here: an app's own starts it, as it does on the page.
+                if (h.neue.page == Page.WORLD) h.world.apps.list.map { it.slug }.forEach { slug ->
+                    if (withContext(Dispatchers.Main) { h.world.apps.windows.isOpen(AppRef.Made(slug)) }) withContext(Dispatchers.Main) { h.world.apps.screenNow(slug) }
+                }
+                // A presentation is written a while after its last edit.
+                if (call.tool.startsWith("present_")) withContext(Dispatchers.Main) { h.present.flushNow() }
                 val after = settled(h, before)
+                said.knows(after)
                 val line = buildJsonObject {
                     put("tool", call.tool)
                     if (call.by != By.Panel) put("by", by(call.by))
@@ -367,10 +391,11 @@ private fun run(h: NeueHolders, by: By.Agent) =
 /** A role by its name, the course's student with them. */
 private fun role(name: String) = checkNotNull(Roles.STUDENT.takeIf { it.name == name } ?: Roles.named(name)) { name }
 
-/** The crew's engine is made by a start on screen: its profile alone is put where it would be. */
+/** The crew's engine is made by a start on screen: its profile alone is put where it would be, over an engine where it has [agents], whose first call would open one without it. */
 @Suppress("UNCHECKED_CAST")
-private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
+private fun profile(h: NeueHolders, conversation: String, profile: RunProfile, agents: Boolean) {
     val held = h.ai.crews.javaClass.getDeclaredField("profiles").apply { isAccessible = true }.get(h.ai.crews) as MutableMap<String, RunProfile>
+    if (agents) h.ai.crews.of(conversation)
     held[conversation] = profile
 }
 
@@ -421,13 +446,14 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
         out["searchEffects"] = b.searchEffects.toString()
         // Which World is open is kept by its page, which is not here.
         AiSettings.flatten(h.neue.prefs).filterKeys { it != "world" }.forEach { (k, v) -> out["setting $k"] = v.toString() }
+        if (h.presentStarted) h.present.open?.let { out["present"] = "${it.id} | ${h.present.slideId} | ${h.present.history.undoLabel}" }
         out["webs"] = json.encodeToString(WebLibrary.serializer(), h.webs.library)
         out["prep"] = json.encodeToString(PrepDoc.serializer(), h.prep.doc)
     }
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
     }
     return out
 }
@@ -443,12 +469,14 @@ private fun groups(g: DeckGroups): String = g.ordered().joinToString("; ") { gro
 
 // ---- what was given, as the port reads it ------------------------------------------------------------------------------
 
-private fun card(c: Card): JsonObject = buildJsonObject {
+internal fun card(c: Card): JsonObject = buildJsonObject {
     put("id", c.id.value); put("name", c.name); put("type", c.type); put("frame", c.frameType); put("text", c.description)
     put("race", c.race); put("attribute", c.attribute.name); put("atk", c.atk); put("def", c.def); put("level", c.level)
     put("link", c.linkValue); put("archetype", c.archetype); put("tcg", c.tcgBanStatus.name); put("ocg", c.ocgBanStatus.name)
     put("alternates", element(c.alternateIds.map { it.value })); put("konami", c.konamiId); put("tcgDate", c.tcgDate); put("ocgDate", c.ocgDate)
     put("formats", element(c.formats)); put("points", c.genesysPoints)
+    if (c.linkMarkers.isNotEmpty()) put("arrows", element(c.linkMarkers))
+    c.pendulumScale?.let { put("scale", it) }
 }
 
 private fun codes(ids: List<CardId>) = element(ids.map { it.value })

@@ -69,7 +69,7 @@ class RemoteThroughDoorTest {
     private val lounge = LoungeServer(
         LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { _, _ -> }, record = { }),
         // A passcode is set, and the remote never sends it.
-        passcodeHash = { LoungeAuth.hash("labrynth-night", ByteArray(16) { it.toByte() }, iterations = 1_000) },
+        passcodeHash = { Result.success(LoungeAuth.hash("labrynth-night", ByteArray(16) { it.toByte() }, iterations = 1_000)) },
         pool = { emptyList() },
         original = { null },
         artCache = dir.resolve("art"),

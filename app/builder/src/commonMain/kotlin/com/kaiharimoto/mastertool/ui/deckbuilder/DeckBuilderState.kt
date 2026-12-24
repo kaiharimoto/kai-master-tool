@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.data.PoolCheck
 import com.kaiharimoto.mastertool.core.data.PoolProgress
+import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.data.SyncResult
 import com.kaiharimoto.mastertool.core.deck.DeckEdit
 import com.kaiharimoto.mastertool.core.deck.DeckEditor
@@ -1251,11 +1252,29 @@ class DeckBuilderState(
             if (kept.fresh && deckId == kept.id) deckId = null
             throw e
         }
+        written(kept)
+    }
+
+    /** [kept] is in the library: whoever waits on a save is told, and the deck here is saved if it is still that one. */
+    private fun written(kept: Standing) {
         if (afterFirstSave === kept.first) afterFirstSave = null
         kept.first?.invoke(kept.id)
         afterEverySave?.invoke(kept.id, kept.name, kept.deck)
         // A new name is no step of its own, and is compared.
         if (editSerial == kept.serial && deckName.ifBlank { "Untitled Deck" } == kept.name) dirty = false
+    }
+
+    /** What Auto save owes as the app closes: [write] puts it in the library, on any thread, and [told] is for the builder's own once it has. */
+    class Owed internal constructor(val write: suspend () -> Unit, val told: () -> Unit)
+
+    /**
+     * The deck changed so lately that Auto save has not come to it, as it stands now (B702): null while Auto save is off, or
+     * when nothing is unsaved. Apart from [save], whose own scope ends with the window.
+     */
+    fun owed(): Owed? {
+        if (!savesByItself() || !unkept()) return null
+        val kept = standing()
+        return Owed({ deps.deckRepository.save(kept.id, kept.name, kept.deck, kept.extended) }, { written(kept) })
     }
 
     /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */
@@ -1304,19 +1323,38 @@ class DeckBuilderState(
                 }
                 if (!keepStanding()) return@launch
             }
-            asking = null
-            afterFirstSave = null
-            deck = stored.entry.deck
-            deckName = stored.entry.name
-            deckId = stored.entry.id
-            extended = stored.extended
-            applyStoredGroups(DeckGroupsCodec.read(stored.extended))
-            undoStack.clear()
-            redoStack.clear()
-            stamp()
-            dirty = false
+            show(stored)
             loaded()
         }
+    }
+
+    private fun show(stored: StoredDeck) {
+        asking = null
+        afterFirstSave = null
+        deck = stored.entry.deck
+        deckName = stored.entry.name
+        deckId = stored.entry.id
+        extended = stored.extended
+        applyStoredGroups(DeckGroupsCodec.read(stored.extended))
+        undoStack.clear()
+        redoStack.clear()
+        stamp()
+        dirty = false
+    }
+
+    /** Which deck stands here, and every edit to it: the same twice is a deck nothing was done to between. */
+    fun stands(): Any = Triple(deckId, editSerial, deckName)
+
+    /**
+     * [stored], which another device's sync has just put in the library, on the builder at once where that deck is open: an edit
+     * made before the sync has ended is then of it, and never saved over it (B330). False where the open deck was edited since it
+     * [stood] so, or is not saved: then it stays, and what came is the caller's to keep.
+     */
+    fun arrived(stored: StoredDeck, stood: Any): Boolean {
+        if (deckId != stored.entry.id) return true
+        if (dirty || stands() != stood) return false
+        show(stored)
+        return true
     }
 
     /**
