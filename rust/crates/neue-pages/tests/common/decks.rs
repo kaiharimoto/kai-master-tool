@@ -253,11 +253,11 @@ impl Shot {
             "exam" => vec![[32, 72, 204, 100]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
-            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
-            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ if self.page == "world" => {
                 self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
             }
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
     }
