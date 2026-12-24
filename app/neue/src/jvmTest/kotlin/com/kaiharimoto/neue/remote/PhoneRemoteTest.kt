@@ -171,6 +171,35 @@ class PhoneRemoteTest {
         assertEquals(1, noticed.count { it.key == "run:c1" })
     }
 
+    /** B538: a line that ends by itself is said, and the closed remote that followed it follows nothing. */
+    @Test
+    fun aLineThatEndsByItselfIsSaidAndNoLongerFollowed(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "A phone", 1L))
+        feedNow = RemoteFeed(crews = listOf(RemoteFeed.Crew("c1", "Study the deck", listOf(RemoteFeed.Task("t1", "scout", "working")))))
+        assertNull(phone.connect())
+        suspend fun until(cond: () -> Boolean) = withTimeout(20_000) { while (!cond()) delay(50) }
+        until { phone.feed?.crews?.isNotEmpty() == true }
+        phone.closed()
+        assertTrue(phone.connected, "a run going keeps the line")
+        server.close()
+        until { !phone.connected }
+        until { phone.note != null }
+        assertTrue("ended" in phone.note.orEmpty(), phone.note)
+    }
+
+    /** One let go of by the phone ended by nobody else's doing: nothing is said of it. */
+    @Test
+    fun aLineLetGoOfIsNotSaidToHaveEnded(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "A phone", 1L))
+        repeat(10) {
+            assertNull(phone.connect())
+            phone.disconnect()
+        }
+        delay(500)
+        assertNull(phone.note)
+        assertEquals(false, phone.connected)
+    }
+
     /** A desk this phone paired with before the door (2026-12): it reads, reached on the home network only. */
     @Test
     fun aDeskPairedBeforeTheDoorReads() {

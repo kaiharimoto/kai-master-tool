@@ -497,7 +497,7 @@ pub fn chessy_crew(input: &Value) -> Value {
                 let w = numbers(w);
                 let (a, b) = (rect(&w), rect(&w[4..]));
                 let own = floats(&[a.w(), a.h(), a.cx(), a.cy()]);
-                format!("{own} {} {} {}", a.overlaps(&b), b.overlaps(&a), boxed(&a.grown(w[1])))
+                format!("{own} {} {} {}", a.overlaps(&b), b.overlaps(&a), boxed(&a.grown(w[2] + 1.0)))
             };
             asked().iter().map(one).collect()
         }

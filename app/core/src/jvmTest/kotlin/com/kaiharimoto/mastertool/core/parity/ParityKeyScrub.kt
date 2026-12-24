@@ -54,7 +54,7 @@ internal object ParityKeyScrub {
         """{"a:b":c}""", """{"a:b\\":"c"}""", """"x":"a:b":"c"""", "\"sync:x\"\n:\n\"two words of it\"",
         // What a reader of numbers quotes.
         "Failed to parse literal '$MADE' as an int", "For input string: \"$MADE\"", "for input '$MADE'", "FOR INPUT  '$MADE'", "for input'$MADE'", "parse literal ''", "parse literal '", "parse literal 'a\nb'",
-        "parse literal 'it's'", "input string: 'a\"b' c", "input string:\"a'b\"", "input string \"$MADE\"", "For \u0131nput string: \"x\"", "For input string: \"\" (radix 16)", "for input string: x",
+        "parse literal 'it's'", "input string: 'a\"b' c", "input string:\"a'b\"", "input string \"$MADE\"", "For \u0131nput string: \"x\"", "For input string: \"\" (radix 16)", "for input string: x", "for input string: \"x y", "for input 'x\ny'", "for input '\"x\"", "for input '",
         // What a parser quotes: to the trace's first frame, its line's end, or 4,000 characters on.
         "Unexpected JSON token at offset 3\nJSON input: {\"a\":\"$MADE", "JSON input: x\ny z\n\tat a.b.C(C.kt:1)\n\tat a.D(D.kt:2)", "JSON input:\n\tat a.b.C(C.kt:1)", "JSON input: x\\n\\tat a.b\\n\\tat c",
         "JSON input: x\n\tat", "JSON input: x\n at a.b", "JSON input: x\ny\n", "JSON input:", "json input: $MADE x", "JSON input: a JSON input: b\nc", "JSON input: a\n\tat b\nJSON input: c\nd",
@@ -95,7 +95,7 @@ internal object ParityKeyScrub {
     /** What a log's line cuts before it goes over it: at a space, 4,000 characters on at the most. */
     private val longs = listOf(
         "", "a\nb", "word ".repeat(900), "said https://me:$MADE${"p".repeat(5_000)}@page", "https://me:$MADE${"p".repeat(5_000)}@page", "a ".repeat(2_000), "a ".repeat(2_000) + "b", "a".repeat(3_999) + " b", "a".repeat(4_000) + " b", "a".repeat(4_000),
-        "a".repeat(4_001), "a\u00a0" + "b".repeat(4_000), "a\u2028" + "b".repeat(4_000), "a\u001c" + "b".repeat(4_000), "a\u200b" + "b".repeat(4_000), "password=$MADE\nnext ".repeat(300), "\ud83d\ude00".repeat(1_999) + "a b", "\ud83d\ude00".repeat(1_999) + "ab c",
+        "a".repeat(4_001), "a\u00a0" + "b".repeat(4_000), "a\u2028" + "b".repeat(4_000), "a\u001c" + "b".repeat(4_000), "a\u200b" + "b".repeat(4_000), "password=$MADE\nnext ".repeat(300), "\ud83d\ude00".repeat(1_999) + "a b", "\ud83d\ude00".repeat(1_999) + "ab c", "For input string: \"$MADE ${"word ".repeat(1_000)}\"",
     )
 
     /** What a shaken line has put in. */

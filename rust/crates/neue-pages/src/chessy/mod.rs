@@ -6,12 +6,29 @@
 //! - [`figure`]: one frame of her, in any mood and on her way to another.
 //! - [`mesh`]: a picture as a grid of triangles.
 //! - `ink`: her marks, filled with the cards' foil.
+//! - [`crew`]: her copies beside what Ai's tools work on.
+//! - [`petting`]: her out large in a room of her own, with a hand on her, toys and gifts.
+//! - [`takeover`]: the cinematic she breaks in with, over the live app, and Ai's question at its end.
+//! - [`stage`]: what of her stands over the whole window, and when it wants a tick.
 //! - [`LiveChessy`]: her alive, asking for its next step and no more, as [`LiveFace`](crate::ai_face::LiveFace) does.
 
+pub mod crew;
+mod drawer;
 pub mod figure;
+mod gifts;
 mod ink;
 mod mesh;
+mod pen;
+pub mod petting;
 pub mod pictures;
+mod prints;
+mod room;
+mod say;
+pub mod sounds;
+pub mod stage;
+pub mod takeover;
+mod takeover_ink;
+mod toys;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,7 +40,8 @@ use neue_core::ai::chessy::chessy_mood_blend::ChessyMoodBlend;
 use neue_core::ai::chessy::chessy_rig::{ChessyFrame, ChessyRig, MAX_STEP, Moment};
 use neue_core::ai::chessy::speech_text::SpeechText;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Modifier, Node, Painter, Rect};
+use neue_kit::layout::{Draws, Modifier, Node, Painter, Rect};
+use neue_kit::tokens::Colors;
 use skia_safe::Canvas;
 
 use crate::ai_face::REST_SETTLE_MS;
@@ -33,6 +51,11 @@ use pictures::Assets;
 
 /// The smallest she is drawn, in dp: kai wants her never too small to be read (`ChessySizes.MIN`).
 pub const MIN: f32 = 104.0;
+
+/// The pointer in her room (`drawPaw`), its middle at a point, `px` pixels a dp, squashed onto her while it is pressed.
+pub fn paw(canvas: &Canvas, at: (f32, f32), px: f32, pressed: bool, look: &Colors) {
+    ink::paw(canvas, at, px, pressed, look, 1.0);
+}
 
 /// Between two of her steps while she is lively, in milliseconds: sixty a second.
 const FRAME_MS: i64 = 17;
@@ -64,6 +87,8 @@ pub struct LiveChessy {
     worn: Expression,
     /// What she is saying, so far; none while she is silent.
     saying: Option<String>,
+    /// She talks, and nothing says in what words: her mouth goes as it will.
+    talking: bool,
     last: Option<i64>,
     /// When she was first stepped with nobody there.
     rested: Option<i64>,
@@ -84,6 +109,7 @@ impl LiveChessy {
             answers_hand,
             worn: Expression::Idle,
             saying: None,
+            talking: false,
             last: None,
             rested: None,
             stands: None,
@@ -102,6 +128,16 @@ impl LiveChessy {
         self.stands = Some([r.x as f32 + wide / 2.0, r.y as f32 + r.height as f32 * 0.45, wide]);
     }
 
+    /// The same by her middle and her width, in the window's pixels.
+    pub(super) fn stands_at(&mut self, at: [f32; 3]) {
+        self.stands = Some(at);
+    }
+
+    /// Drawn `size` dp wide from now on.
+    pub(super) fn resize(&mut self, size: f32) {
+        self.size = size;
+    }
+
     /// What she says, so far, for her mouth to follow; none once she has said it.
     pub fn says(&mut self, words: Option<&str>) {
         if self.saying.as_deref() != words {
@@ -109,9 +145,14 @@ impl LiveChessy {
         }
     }
 
+    /// She talks, or stops, with no words for her mouth to follow.
+    pub(super) fn talks(&mut self, on: bool) {
+        self.talking = on;
+    }
+
     /// Whether something of her moves that a calm step would show as a jump.
     fn lively(&self) -> bool {
-        self.rig.frame().lively || self.saying.is_some() || self.body.busy() || self.blend.busy()
+        self.rig.frame().lively || self.saying.is_some() || self.talking || self.body.busy() || self.blend.busy()
     }
 
     /// When her next step is due: at once before the first.
@@ -164,7 +205,7 @@ impl LiveChessy {
         let [body_x, body_y, ..] = self.body.body();
         let moment = Moment {
             aim,
-            talking: self.saying.is_some(),
+            talking: self.saying.is_some() || self.talking,
             blinks: mood.blinks(),
             blink_rate: mood.blink_rate,
             rest_x: mood.rest_x,
@@ -175,7 +216,8 @@ impl LiveChessy {
             body_y,
             aim_lively: self.answers_hand,
         };
-        self.rig.step(dt, &moment, Some(&mut self.words));
+        let words = if self.talking { None } else { Some(&mut self.words) };
+        self.rig.step(dt, &moment, words);
         self.drawn.replace(None);
         true
     }
@@ -184,25 +226,31 @@ impl LiveChessy {
     pub fn node(&self, kit: &Kit, all: Option<&Rc<Assets>>) -> Node {
         let side = kit.px(self.size);
         let mut own = vec![Modifier::Width(side), Modifier::Height(side), Modifier::Describes("Chessy".to_string())];
-        if let Some(all) = all.cloned() {
-            let shown = self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown())).clone();
-            let head = self.size < HEAD_BELOW_DP;
-            own.push(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
-                let saved = canvas.save();
-                canvas.translate((r.x as f32, r.y as f32));
-                let figure = Figure {
-                    frame: &shown.frame,
-                    mood: *shown.blend.to(),
-                    body: Some(&shown.body),
-                    blend: Some(&shown.blend),
-                    head,
-                    light: shown.light,
-                };
-                figure::draw(canvas, (r.width as f32, r.height as f32), &all, &figure);
-                canvas.restore_to_count(saved);
-            }))));
+        if let Some(all) = all {
+            own.push(Modifier::Draw(Painter(self.paints(all))));
         }
         Node::space().outside(own)
+    }
+
+    /// What draws her as she stands, in the box it is given: the same moment until she is stepped again.
+    pub fn paints(&self, all: &Rc<Assets>) -> Rc<Draws> {
+        let shown = self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown())).clone();
+        let head = self.size < HEAD_BELOW_DP;
+        let all = all.clone();
+        Rc::new(move |canvas: &Canvas, r: Rect| {
+            let saved = canvas.save();
+            canvas.translate((r.x as f32, r.y as f32));
+            let figure = Figure {
+                frame: &shown.frame,
+                mood: *shown.blend.to(),
+                body: Some(&shown.body),
+                blend: Some(&shown.blend),
+                head,
+                light: shown.light,
+            };
+            figure::draw(canvas, (r.width as f32, r.height as f32), &all, &figure);
+            canvas.restore_to_count(saved);
+        })
     }
 
     fn shown(&self) -> Shown {

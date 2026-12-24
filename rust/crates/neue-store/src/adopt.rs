@@ -100,8 +100,8 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// Holds the data folder `folder`, trying for `wait`, and keeps a copy of its database, settled and read, under
-/// [`KEPT`] and `from`, the version that wrote it. A copy already kept for that version stays the one: it is the data as it was
-/// before the first change.
+/// [`KEPT`] and `from`, the version that wrote it. A copy already kept for that version is never written over: where the data
+/// has changed since, as when the app before this one was used again, another is kept beside it.
 ///
 /// # Errors
 ///
@@ -120,23 +120,32 @@ pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
     if from.is_empty() || !from.chars().all(plain) || from.contains("..") {
         return Err(Stops::Io("the version that wrote the data has no plain name".to_string()));
     }
-    let place = format!("{KEPT}{from}");
-    let (whole, part) = (folder.join(&place), folder.join(format!("{place}.making")));
-    if !whole.exists() {
-        // Left by a start that was cut off: never whole, or it would have its name.
-        if part.exists() {
-            fs::remove_dir_all(&part).map_err(said)?;
+    let part = folder.join(format!("{KEPT}{from}.making"));
+    // Left by a start that was cut off: never whole, or it would have its name.
+    if part.exists() {
+        fs::remove_dir_all(&part).map_err(said)?;
+    }
+    let made = make(&database, &part).and_then(|()| read(&part.join(DATABASE))).and_then(|(version, everything)| {
+        let mut place = format!("{KEPT}{from}");
+        let mut next = 2;
+        while folder.join(&place).try_exists().map_err(said)? {
+            if read(&folder.join(&place).join(DATABASE)).is_ok_and(|kept| kept == (version, everything.clone())) {
+                fs::remove_dir_all(&part).map_err(said)?;
+                return Ok((place, version, everything));
+            }
+            place = format!("{KEPT}{from}-{next}");
+            next += 1;
         }
-        let made = make(&database, &part)
-            .and_then(|()| read(&part.join(DATABASE)).map(|_| ()))
-            .and_then(|()| fs::rename(&part, &whole).map_err(said));
-        if let Err(why) = made {
+        fs::rename(&part, folder.join(&place)).map_err(said)?;
+        Ok((place, version, everything))
+    });
+    match made {
+        Ok((place, version, everything)) => Ok(Kept { place, version, held: everything, hold }),
+        Err(why) => {
             let _ = fs::remove_dir_all(&part);
-            return Err(why);
+            Err(why)
         }
     }
-    let (version, everything) = read(&whole.join(DATABASE))?;
-    Ok(Kept { place, version, held: everything, hold })
 }
 
 /// The database `from` and what lies beside it copied into the new folder `into`.
