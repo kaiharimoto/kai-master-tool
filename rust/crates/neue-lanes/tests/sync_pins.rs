@@ -114,7 +114,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (files.any { it !in report.presentationPeers }) return \"Some files have not synced. Check pictures and sync again.\"",
             "val peers = files.map { report.presentationPeers.getValue(it) }.reduce { a, b -> a intersect b }",
             "return if (peers.isEmpty()) \"Synced ${clock(report.at)}. No other device has confirmed this copy yet.\"",
-            "else \"Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} at ${clock(report.at)}.\"",
+            "else \"Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} ${clock(report.at)}.\"",
             "if (prefs.auto) syncNow(quiet = true)",
             "if (prefs.auto && checkedVersion != h.ai.bookVersion) syncNow(quiet = true)",
             "val prefix = GuideBook.path(deckId).substringAfterLast('/').removeSuffix(\"book.json\")",
