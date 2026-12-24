@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 use neue_core::duel::lounge::lounge_wire::{self, MAX_IN};
 
+use crate::door_relay;
+
 /// `pingPeriodMillis`: how often a quiet browser is asked whether it is there.
 const PING: Duration = Duration::from_secs(20);
 /// `timeoutMillis`: how long it may say nothing at all, an answer to that included.
@@ -35,62 +37,9 @@ const CLOSE: u8 = 8;
 const ASKS: u8 = 9;
 const ANSWERS: u8 = 10;
 
-/// SHA-1 (RFC 3174), which the handshake's proof of understanding is made with and nothing secret is.
-#[allow(clippy::many_single_char_names)] // The standard's own names.
-fn sha1(bytes: &[u8]) -> [u8; 20] {
-    let mut h: [u32; 5] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476, 0xc3d2_e1f0];
-    let mut data = bytes.to_vec();
-    data.push(0x80);
-    while data.len() % 64 != 56 {
-        data.push(0);
-    }
-    data.extend((u64::try_from(bytes.len()).unwrap_or(0) * 8).to_be_bytes());
-    for block in data.chunks_exact(64) {
-        let mut w = [0_u32; 80];
-        for (word, four) in w.iter_mut().zip(block.chunks_exact(4)) {
-            *word = four.iter().fold(0, |n, b| n << 8 | u32::from(*b));
-        }
-        for i in 16..80 {
-            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e] = h;
-        for (i, word) in w.iter().enumerate() {
-            let (f, k) = match i {
-                0..20 => (b & c | !b & d, 0x5a82_7999),
-                20..40 => (b ^ c ^ d, 0x6ed9_eba1),
-                40..60 => (b & c | b & d | c & d, 0x8f1b_bcdc),
-                _ => (b ^ c ^ d, 0xca62_c1d6_u32),
-            };
-            let next = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*word);
-            (e, d, c, b, a) = (d, c, b.rotate_left(30), a, next);
-        }
-        for (sum, part) in h.iter_mut().zip([a, b, c, d, e]) {
-            *sum = sum.wrapping_add(part);
-        }
-    }
-    let mut out = [0; 20];
-    for (four, word) in out.chunks_exact_mut(4).zip(h) {
-        four.copy_from_slice(&word.to_be_bytes());
-    }
-    out
-}
-
-pub(crate) fn base64(bytes: &[u8]) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for three in bytes.chunks(3) {
-        let n = three.iter().fold(0_usize, |n, b| n << 8 | usize::from(*b)) << (8 * (3 - three.len()));
-        for i in 0..4 {
-            let letter = char::from(LETTERS[n >> (18 - 6 * i) & 63]);
-            out.push(if i <= three.len() { letter } else { '=' });
-        }
-    }
-    out
-}
-
 /// The handshake's answer to a browser's key.
 pub(crate) fn accepts(key: &str) -> String {
-    let proof = base64(&sha1(format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()));
+    let proof = door_relay::proof(key);
     format!(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {proof}\r\n\r\n"
     )
@@ -120,11 +69,16 @@ fn goodbye(code: u16, why: &str) -> Vec<u8> {
     frame(CLOSE, &body)
 }
 
-/// Told why, and let go of (1008, against the policy).
-pub(crate) fn refuse(mut to: &TcpStream, why: &str) -> io::Result<()> {
+/// `CloseReason.Codes.VIOLATED_POLICY`.
+pub(crate) const AGAINST: u16 = 1008;
+/// `CloseReason.Codes.TRY_AGAIN_LATER`.
+pub(crate) const LATER: u16 = 1013;
+
+/// Told why by a goodbye of this `code`, and let go of.
+pub(crate) fn refuse(mut to: &TcpStream, code: u16, why: &str) -> io::Result<()> {
     let until = Instant::now() + LAST_WORDS;
     to.set_write_timeout(Some(LAST_WORDS))?;
-    to.write_all(&goodbye(1008, why))?;
+    to.write_all(&goodbye(code, why))?;
     let _ = to.shutdown(Shutdown::Write);
     // What the browser had already sent is read out, or its system would throw the answer away with it.
     // It has one time for all of that: a byte now and then buys no more.
@@ -313,12 +267,10 @@ pub(crate) fn hears(
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{BURST, Pace, accepts, base64, frame, sha1};
+    use super::{BURST, Pace, accepts, frame};
 
     #[test]
     fn a_browsers_key_is_answered_as_the_standard_has_it() {
-        assert_eq!(base64(&sha1(b"abc")), "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=");
-        assert_eq!([base64(b""), base64(b"f"), base64(b"fo"), base64(b"foo")], ["", "Zg==", "Zm8=", "Zm9v"]);
         assert!(accepts("dGhlIHNhbXBsZSBub25jZQ==").contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"));
     }
 

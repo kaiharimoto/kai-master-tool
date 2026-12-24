@@ -2,7 +2,6 @@
 //! device; and a server that answers as none should. No request leaves the device, and every key is made up.
 #![allow(clippy::disallowed_types)] // The ports are this test's own.
 
-use std::net::TcpListener;
 use std::ops::ControlFlow;
 use std::sync::mpsc::Receiver;
 use std::thread;
@@ -110,11 +109,12 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
     assert_eq!(failure(&at), ("HTTP 404: no model".to_string(), false, false));
     assert_eq!(failure(&at), ("HTTP 307".to_string(), false, false));
     let (said, auth, again) = failure(&at);
-    assert!(said.starts_with("Could not reach http://127.0.0.1:") && !auth && again, "{said}");
+    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !auth && again, "{said}");
     let (said, auth, again) = failure(&at);
     assert!(said.starts_with("The app could not read 127.0.0.1's answer: ") && !auth && !again, "{said}");
     assert_eq!(failure(&at), ("bad [your key]".to_string(), false, false));
-    let gone = TcpListener::bind("127.0.0.1:0").expect("a port").local_addr().expect("its address");
+    // Not one let go of: another test may be given it meanwhile.
+    let gone = "127.0.0.1:1";
     let (said, _, again) = failure(&format!("http://{gone}/v1"));
     assert!(said.starts_with("Could not connect to 127.0.0.1") && again, "{said}");
     let (said, _, again) = failure("http://example.org/v1");
@@ -201,7 +201,7 @@ fn a_key_in_the_address_is_not_shown() {
     let half = "HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\ndata: {\"choices\":[]}\n".to_string();
     let (at, _asked) = server(vec![half]);
     let (said, _, again) = failure(&format!("{at}?key={KEY}"));
-    assert!(said.starts_with("Could not reach http://127.0.0.1:") && said.contains("[your key]") && again, "{said}");
+    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !said.contains(KEY) && again, "{said}");
 }
 
 #[test]
@@ -215,4 +215,29 @@ fn a_stop_while_an_errors_words_are_read_says_nothing() {
         by.stop();
     });
     assert_eq!(events(&mut backend(&at, &stop)), (Vec::new(), ControlFlow::Break(())));
+}
+
+/// A server that holds the line open after its last word has said all it has to say (B423).
+#[test]
+fn the_word_that_ends_it_ends_it() {
+    let held = format!("hold:HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{HELLO}");
+    let (at, _asked) = server(vec![held.clone(), held.replace("data: [DONE]", "data:[DONE] ")]);
+    for _ in 0..2 {
+        let began = Instant::now();
+        let (all, _) = events(&mut backend(&at, &Stop::new()));
+        assert!(matches!(all.last(), Some(BackendEvent::Finished { .. })), "{all:?}");
+        assert!(began.elapsed() < Duration::from_secs(5));
+    }
+}
+
+/// A call that came with no id is given one that no other day's is (B425).
+#[test]
+fn a_call_with_no_id_is_given_one_of_its_own() {
+    let calls = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}},{\"index\":1,\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", calls)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    let ids: Vec<&str> = turn.tool_uses().iter().map(|u| u.id.as_str()).collect();
+    assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");
+    assert!(ids.iter().all(|id| id.starts_with("call_") && id.len() > 12), "when the app was opened is in it: {ids:?}");
 }

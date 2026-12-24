@@ -32,8 +32,12 @@ class KeyScrubTest {
             val said = Background.words(IllegalStateException("It does not read: ${e.message}", e))
             assertFalse(made in said, said)
             assertTrue("It does not read" in said, said)
-            gone(e.stackTraceToString())
-            assertTrue("KeyScrubTest" in KeyScrub.scrub(e.stackTraceToString()), "the trace's frames are kept")
+            val trace = e.stackTraceToString()
+            gone(trace)
+            // Every frame, whatever each system calls one: Node keeps the ten nearest alone, so this test's own may not be among them.
+            val frames = trace.lines().filter { it.trimStart().startsWith("at ") }
+            assertTrue(frames.isNotEmpty(), trace)
+            assertEquals(frames, KeyScrub.scrub(trace).lines().filter { it.trimStart().startsWith("at ") }, "the trace's frames are kept")
         }
     }
 

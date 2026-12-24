@@ -24,12 +24,13 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::remote::door_throttle::{self, DoorThrottle};
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{self, LoungeSessions, PasscodeGate};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::sync::sha256::hex_text;
 
-use crate::ws;
+use crate::{door_relay, ws};
 
 /// Connections held at once: past it a stranger's is let go of for the new one, and the new one when there is no stranger's.
 pub const MOST: usize = 256;
@@ -77,6 +78,11 @@ pub trait Behind: Send + Sync + 'static {
     fn gone(&self, guest: u64);
     /// The time, in milliseconds.
     fn now(&self) -> i64;
+    /// `remote`: the port of this device the phone's remote answers on for whoever comes through this door; none while the
+    /// person has not let phones through.
+    fn remote(&self) -> Option<u16> {
+        None
+    }
 }
 
 /// A page's file as it is sent: its tag, and its gzip, made once for the bytes `of` hashes to.
@@ -129,6 +135,8 @@ struct Door {
     turn: Condvar,
     packed: Mutex<HashMap<String, Packed>>,
     pings: Mutex<HashMap<String, (i64, u32)>>,
+    /// Phones on their way to the remote.
+    phones: Mutex<DoorThrottle>,
     shut: AtomicBool,
     /// By their numbers, and so the longest there first.
     open: Mutex<BTreeMap<u64, Place>>,
@@ -177,6 +185,7 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         turn: Condvar::new(),
         packed: Mutex::default(),
         pings: Mutex::default(),
+        phones: Mutex::default(),
         shut: AtomicBool::new(false),
         open: Mutex::default(),
         next: AtomicU64::new(1),
@@ -257,6 +266,12 @@ impl Asked {
             .flat_map(|(_, v)| v.split(';'))
             .find_map(|p| plain(p).split_once('=').filter(|(n, _)| *n == name))
             .map(|(_, v)| v)
+    }
+
+    /// The key of an asking for a WebSocket.
+    fn socket(&self) -> Option<&str> {
+        let is = self.says("upgrade", "websocket") && self.header("sec-websocket-version") == Some("13");
+        self.header("sec-websocket-key").filter(|_| is)
     }
 
     fn length(&self) -> Option<usize> {
@@ -488,6 +503,9 @@ impl Door {
             if asked.method == "GET" && asked.path == "/ws" {
                 return self.socket(&asked, reads, to, number);
             }
+            if asked.method == "GET" && asked.path == door_throttle::PATH {
+                return self.phone(&asked, &reads, to, (number, &who));
+            }
             // A body is read of a passcode alone, and never one of no stated length.
             let body = asked.length().filter(|_| asked.header("transfer-encoding").is_none());
             let goes_on = body == Some(0) && !asked.says("connection", "close");
@@ -697,8 +715,7 @@ impl Door {
         to: TcpStream,
         number: u64,
     ) -> io::Result<()> {
-        let key = asked.header("sec-websocket-key").filter(|_| asked.says("upgrade", "websocket"));
-        let Some(key) = key.filter(|_| asked.header("sec-websocket-version") == Some("13")) else {
+        let Some(key) = asked.socket() else {
             return Answer::empty(400).write(&to, false);
         };
         send(&to, ws::accepts(key).as_bytes(), Instant::now() + WRITE_TIME)?;
@@ -707,7 +724,7 @@ impl Door {
         let host = asked.header("host").map(host_of);
         let same = matches!((origin, host), (Some(o), Some(h)) if !o.is_empty() && o.eq_ignore_ascii_case(h));
         if !same || !self.goes_on(&token) {
-            return ws::refuse(&to, "Enter the passcode first");
+            return ws::refuse(&to, ws::AGAINST, "Enter the passcode first");
         }
         let (door, mine) = (Arc::clone(self), token.clone());
         let says = ws::says(to, Box::new(move || door.goes_on(&mine)))?;
@@ -716,6 +733,42 @@ impl Door {
         self.behind.gone(number);
         says.close();
         Ok(())
+    }
+}
+
+impl Door {
+    /// `/remote`: a phone's bytes carried to the desk's remote on this device and back. The phone and the desk prove
+    /// themselves to each other inside, end to end, so nothing of it is read here: no passcode, no cookie, never a page's.
+    fn phone(
+        &self,
+        asked: &Asked,
+        reads: &BufReader<TcpStream>,
+        to: TcpStream,
+        (number, who): (u64, &str),
+    ) -> io::Result<()> {
+        struct Released<'a>(&'a Door, &'a str);
+        impl Drop for Released<'_> {
+            fn drop(&mut self) {
+                held(&self.0.phones).release(self.1);
+            }
+        }
+        let Some(key) = asked.socket() else { return Answer::empty(400).write(&to, false) };
+        send(&to, ws::accepts(key).as_bytes(), Instant::now() + WRITE_TIME)?;
+        let Some(port) = self.behind.remote() else { return ws::refuse(&to, ws::AGAINST, "Not open") };
+        if asked.header("origin").is_some() {
+            return ws::refuse(&to, ws::AGAINST, "Not for a page");
+        }
+        if let Some(why) = held(&self.phones).admit(who, self.behind.now()) {
+            return ws::refuse(&to, ws::LATER, why);
+        }
+        let _released = Released(self, who);
+        // One let in keeps its place: they are counted, and few.
+        if !self.takes(number, who, true) {
+            return Ok(());
+        }
+        to.set_write_timeout(None)?;
+        to.set_read_timeout(None)?;
+        door_relay::carry(to, reads.buffer().to_vec(), port)
     }
 }
 

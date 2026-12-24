@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 use neue_core::ai::course::web_surface::Fault;
 use serde_json::{Value, json};
 
-use crate::ws::{accepts, base64};
+use crate::identity::base64;
+use crate::ws::accepts;
 
 /// How long the socket has to open, and a message to go out.
 const OPENS: Duration = Duration::from_secs(10);

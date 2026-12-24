@@ -6,20 +6,27 @@
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and friends come in at
-//! the Lounge's door on this computer ([`door`]), to which Cloudflare's own program carries an address ([`tunnel`]). The person
-//! may ask whether that address of theirs is answered ([`knock`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), friends come in at the
+//! Lounge's door on this computer ([`lounge_door`]), to which Cloudflare's own program carries an address ([`tunnel`]), and
+//! the app answers whoever it let in at a door of its own ([`door`]). The person may ask whether that address of theirs is
+//! answered ([`knock`]).
 //!
 //! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
 //! browser alone, on this computer.
 
 pub mod browser;
 mod devtools;
+pub mod door;
+pub mod door_relay;
+pub mod identity;
 pub mod knock;
+mod line;
 pub mod live;
 pub mod lounge_door;
 pub mod page_scripts;
+pub mod phone_link;
 pub mod releases;
+pub mod remote_server;
 pub mod table;
 pub mod tunnel;
 pub mod ws;

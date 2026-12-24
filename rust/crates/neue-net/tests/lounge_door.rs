@@ -29,6 +29,8 @@ struct House {
     clock: AtomicI64,
     /// How often its cards changed.
     cards: AtomicU64,
+    /// Where the phone's remote answers; 0 while no phone may come.
+    remote: AtomicU64,
 }
 
 struct Doorman(Arc<House>);
@@ -70,6 +72,10 @@ impl Behind for Doorman {
     fn gone(&self, guest: u64) {
         self.0.here.lock().unwrap().retain(|(id, _)| *id != guest);
         self.0.gone.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn remote(&self) -> Option<u16> {
+        u16::try_from(self.0.remote.load(Ordering::SeqCst)).ok().filter(|port| *port > 0)
     }
 
     fn now(&self) -> i64 {
@@ -401,6 +407,57 @@ fn a_message_goes_in_and_its_answer_comes_back_whole_or_in_pieces() {
     soon("it was said to be gone", || house.gone.load(Ordering::SeqCst) == 1);
 }
 
+/// A phone at the door, with what it says beside its asking.
+fn phone(port: u16, more: &str) -> Friend {
+    let mut to = call(port);
+    let asked = format!(
+        "GET /remote HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{more}\r\n"
+    );
+    to.write_all(asked.as_bytes()).unwrap();
+    assert!(head_of(&mut to).starts_with("HTTP/1.1 101 "));
+    Friend(to)
+}
+
+#[test]
+fn a_phone_is_carried_to_the_desk_while_it_may_come_and_never_a_page() {
+    let (house, holds) = opened();
+    let port = holds.port;
+    assert_eq!(phone(port, "").closed(), 1008, "no phone may come");
+    // A made-up remote that says everything back.
+    let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    house.remote.store(u64::from(desk.local_addr().unwrap().port()), Ordering::SeqCst);
+    let came = Arc::new(AtomicUsize::new(0));
+    let counts = Arc::clone(&came);
+    thread::spawn(move || {
+        for mut one in desk.incoming().flatten() {
+            counts.fetch_add(1, Ordering::SeqCst);
+            thread::spawn(move || std::io::copy(&mut one.try_clone().unwrap(), &mut one));
+        }
+    });
+    assert_eq!(phone(port, "Origin: https://duel.example\r\n").closed(), 1008, "a page is no phone");
+    assert_eq!(came.load(Ordering::SeqCst), 0, "and nothing of it reached the desk");
+    let mut mine = phone(port, "");
+    mine.send(0x82, b"\x16\x03\x01 not read here");
+    assert_eq!(mine.hear(), Some((0x82, b"\x16\x03\x01 not read here".to_vec())));
+    // A crowd of strangers lets no phone go, and one address has two at once.
+    let crowd: Vec<TcpStream> = (0..MOST + 8).map(|_| call(port)).collect();
+    let mut second = phone(port, "");
+    assert_eq!(phone(port, "").closed(), 1013);
+    for one in [&mut mine, &mut second] {
+        one.send(0x82, b"still here");
+        assert_eq!(one.hear(), Some((0x82, b"still here".to_vec())));
+    }
+    drop(crowd);
+    drop(second);
+    soon("its place is given back", || {
+        let mut one = phone(port, &format!("{HEADER}: 198.51.100.7\r\n"));
+        one.send(0x82, b"x") && one.hear() == Some((0x82, b"x".to_vec()))
+    });
+    drop(holds);
+    assert_ne!(mine.hear().map(|(first, _)| first), Some(0x82), "the door shut ends it");
+}
+
 #[test]
 fn a_new_passcode_is_asked_of_everyone() {
     let (house, holds) = opened();
@@ -553,9 +610,14 @@ fn one_address_has_so_many_places_and_no_more() {
         thread::sleep(Duration::from_millis(5));
         to
     };
+    // One there before them all, which has asked for nothing yet.
+    let mut first = call(port);
     let mut other = waits("198.51.100.4");
     let mut strangers: Vec<TcpStream> = (0..=EACH).map(|_| waits("203.0.113.5")).collect();
     assert!(ended(&mut strangers[0]) && !ended(&mut strangers[1]) && !ended(&mut other));
+    let asks = format!("GET / HTTP/1.1\r\n{HEADER}: 203.0.113.5\r\n\r\n");
+    first.write_all(asks.as_bytes()).unwrap();
+    assert_eq!(read_one(&mut first).status, 200, "whoever asks now is not the one let go of");
     // Those let in are counted by themselves, and one too many is told to wait.
     let from = [("Cookie", mine.as_str()), (HEADER, "203.0.113.5")];
     assert_eq!(get(port, "/api/me", &from).status, 204);

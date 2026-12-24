@@ -1445,6 +1445,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
     // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
     ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
     ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R6.7a, the rest of the harness's logic.
@@ -1604,6 +1607,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "teach_back::reading, keeper_calibration::read and the exam's report take their ranges through it",
     ),
     ("ai/remote/remote_approval.rs", "plain", "signed refuses each field through it"),
+    ("ai/remote/remote_messages.rs", "feedback_words", "words says a tap through it"),
     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
     ("ai/swarm/keep/draft.rs", "of_play", "keep_gates::judge asks a run of a line, a decision and a ruling through it"),
     ("ai/swarm/keep/draft.rs", "play", "after, passing and every gate read an entry through it"),
