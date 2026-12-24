@@ -25,7 +25,6 @@ use neue_core::duel::effects::fx_facts::FxFacts;
 use neue_core::duel::effects::fx_scribe::FactsCatalog;
 use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
-use neue_core::duel::net::duel_host;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
@@ -343,6 +342,28 @@ impl Duels {
         self.load_replays();
         self.read_results_again();
         self.read_reviews_again();
+    }
+
+    /// The folder is one another computer played in meanwhile: the duel it left in play is kept as a replay before the one on this
+    /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
+    pub(crate) fn beside_anothers(&mut self) -> bool {
+        let Some(own) = &self.game else { return false };
+        let (id, played) = (own.header.id.clone(), own.entries.len());
+        match self.store.read(CURRENT, DuelCodec::decode) {
+            Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
+                let now = self.now();
+                let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
+                if self.write_replay(&format!("r{now}"), &record) {
+                    self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
+                } else {
+                    // Kept nowhere else, it is not written over.
+                    self.unread.push(CURRENT);
+                }
+            }
+            Kept::Unread if !self.unread.contains(&CURRENT) => self.leave(CURRENT, "The duel left in play"),
+            _ => {}
+        }
+        true
     }
 
     /// A table with nothing on it.
@@ -986,39 +1007,21 @@ impl Duels {
         self.strip = None;
     }
 
-    /// The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look, so
-    /// the log says it, and shutting it shuffles.
-    fn searches(&self, open: Option<(i32, PileKind)>) -> bool {
-        open == Some((self.my_seat(), PileKind::Deck)) && self.hosts() && !self.left() && self.replay.is_none()
-    }
-
     /// `openPile(seat, kind)`: a pile laid open, or shut when it was.
-    pub fn open_pile(&mut self, app: &App, seat: i32, kind: PileKind) {
+    pub fn open_pile(&mut self, seat: i32, kind: PileKind) {
         if self.strip == Some((seat, kind)) {
-            self.close_strip(app);
-            return;
-        }
-        if self.searches(self.strip) {
-            self.close_strip(app);
-        }
-        self.strip = Some((seat, kind));
-        self.strip_row = 0;
-        if self.searches(self.strip) {
-            let note = action::Note { text: duel_host::LOOKS.into(), seat: Some(seat) };
-            self.act(app, &[DuelAction::Note(note)], Some(seat));
+            self.close_strip();
+        } else {
+            self.strip = Some((seat, kind));
+            self.strip_row = 0;
         }
     }
 
     /// `closeStrip()`: a Deck looked through leaves "Shuffle Deck" standing by it for a few seconds.
-    pub fn close_strip(&mut self, app: &App) {
+    pub fn close_strip(&mut self) {
         let Some((seat, kind)) = self.strip.take() else { return };
         self.pile_shut();
-        if self.searches(Some((seat, kind))) {
-            // Whatever the table waits on, what was seen is not left lying in its order.
-            self.net.force_next = true;
-            let shuffle = action::Shuffle { seat, pile: PileKind::Deck, salt: 0 };
-            self.act(app, &[DuelAction::Shuffle(shuffle)], Some(seat));
-        } else if kind == PileKind::Deck {
+        if kind == PileKind::Deck {
             self.offer_shuffle = Some((seat, self.now() + SHUFFLE_OFFER_MS));
         }
     }
@@ -1038,6 +1041,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
+        went |= self.keep_look(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);

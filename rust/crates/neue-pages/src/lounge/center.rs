@@ -10,6 +10,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -45,12 +46,20 @@ const HERE: u64 = 0;
 const WAITING: usize = 64;
 /// How much is heard at a time, before the window is drawn again.
 const AT_ONCE: usize = 32;
+/// And for how long, whatever is asked: what is over it waits for the next frame.
+const HEARS_FOR: Duration = Duration::from_millis(8);
 /// How often the Lounge looks at the clock: for seats held too long, and for a game's end to stand.
 const TICK: Duration = Duration::from_secs(5);
 /// How long what this computer was seen to have is taken as it was.
 const LOOKS: Duration = Duration::from_secs(5);
 /// How long the first cards are waited for.
 const WRITING: Duration = Duration::from_secs(10);
+
+/// How long the app has run, by a clock that is never set.
+fn running() -> Duration {
+    static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+    BEGAN.elapsed()
+}
 
 /// What a browser is told with, a message by its text; none lets it go.
 pub type Says = Box<dyn Fn(Option<String>) + Send>;
@@ -217,6 +226,8 @@ pub struct Center {
     checking: Option<Work<Probe>>,
     /// What the last check of the address came to.
     pub check: Option<Probe>,
+    /// The clock a frame's hearing is held to.
+    pub clock: fn() -> Duration,
 }
 
 impl Held for Center {
@@ -238,6 +249,7 @@ impl Held for Center {
             hashing: None,
             checking: None,
             check: None,
+            clock: running,
         }
     }
 }
@@ -357,16 +369,35 @@ impl Center {
         Ok(())
     }
 
-    /// `setTunnelToken(token)`: whatever was pasted, the token alone is kept; nothing pasted takes it away.
+    /// `setTunnelToken(token)`: whatever was pasted, the token alone is kept; nothing pasted changes nothing.
     ///
     /// # Errors
     ///
     /// Why it could not be kept, in words.
     pub fn set_token(&mut self, pasted: &str) -> Result<(), String> {
         let Some(secrets) = &self.secrets else { return Err("There is no Lounge on this device".into()) };
-        let token = if kotlin::is_blank(pasted) { String::new() } else { tunnel_token::extract(pasted) };
-        if token.is_empty() { secrets.remove(TUNNEL) } else { secrets.put(TUNNEL, &token) }?;
-        self.has_token = !token.is_empty();
+        let token = tunnel_token::extract(pasted);
+        // Nothing pasted is nothing to keep, and no reason to lose the one there is.
+        if !token.is_empty() {
+            secrets.put(TUNNEL, &token)?;
+            self.has_token = true;
+        }
+        Ok(())
+    }
+
+    /// The tunnel's token kept no longer, on the person's own press; the Lounge's hold on a tunnel that runs with it is let go of.
+    ///
+    /// # Errors
+    ///
+    /// Why it is kept still, in words.
+    pub fn forget_token(&mut self) -> Result<(), String> {
+        let Some(secrets) = &self.secrets else { return Err("There is no Lounge on this device".into()) };
+        secrets.remove(TUNNEL)?;
+        self.has_token = false;
+        if let Some(ways) = self.ways.as_ref().filter(|_| self.open.is_some()) {
+            ways.release();
+        }
+        self.tunnel = None;
         Ok(())
     }
 
@@ -516,7 +547,8 @@ impl Center {
     /// What was told since, answered. Whether anything is another thing to look at.
     fn hear(&mut self, app: &mut App) -> bool {
         let mut heard = self.hear_the_work();
-        for k in 0..=AT_ONCE {
+        let begun = (self.clock)();
+        for k in 1..=AT_ONCE {
             let Ok((number, told)) = self.told.try_recv() else { break };
             let Some(open) = self.open.as_mut().filter(|open| open.number == number) else { continue };
             match told {
@@ -544,8 +576,9 @@ impl Center {
                     heard = true;
                 }
             }
-            if k == AT_ONCE {
+            if k == AT_ONCE || (self.clock)().saturating_sub(begun) >= HEARS_FOR {
                 app.waker.wake();
+                break;
             }
         }
         self.settle(app) || heard
@@ -626,9 +659,9 @@ fn around(app: &mut App, does: impl FnOnce(&Around<'_>)) {
             let found = rules.validate(deck, find, &builder.today).issues.into_iter();
             found.filter(|issue| issue.severity == IssueSeverity::Error).map(|issue| issue.message).collect()
         };
-        let words = rules.words();
+        let (words, mark) = (rules.words(), builder.rules_mark());
         let checked = (builder.cards.size() > 0).then_some((words.as_str(), &check as &dyn Fn(&Deck) -> Vec<String>));
-        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked });
+        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark });
     });
 }
 
@@ -667,6 +700,9 @@ fn deliver(app: &mut App, open: &mut Open) -> bool {
 
 /// What the door, the tunnel and this window asked, whatever page is on show. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     match app.held::<Center>() {
         Some(center) if center.ways.is_some() => app.with(|center: &mut Center, app| center.hear(app)),
         _ => false,
@@ -682,5 +718,8 @@ pub fn shut(app: &mut App) {
 
 /// What was just done in this window taken to the Lounge, while it is open.
 pub(crate) fn follow(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     is_open(app) && (app.with(|center: &mut Center, app| center.settle(app)) | super::desk::follow(app))
 }

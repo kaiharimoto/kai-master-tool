@@ -2,6 +2,7 @@
 //! the list in force that day from the banlists kept here. A day whose lists cannot be read is checked on its release dates
 //! with the pool's own list, and says so; never silently today's.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -32,6 +33,8 @@ pub struct Checks {
     history: Option<Rc<BanlistHistory>>,
     /// Whether Limited and Semi-Limited cards wear their number too (`limitMarks`).
     limit_marks: bool,
+    /// Counts up each time they are worked out again.
+    turn: u64,
     /// What it was worked out from; none before it was.
     from: Option<From>,
 }
@@ -83,6 +86,14 @@ impl BuilderState {
             genesys_cap: checks.genesys_cap,
             note: checks.note.clone(),
         }
+    }
+
+    /// Another number whenever a deck may check another way: whatever was worked out by [`Self::rules`] under this one stands.
+    pub(crate) fn rules_mark(&self) -> u64 {
+        let pool = (self.cards.cards().as_ptr().addr(), self.cards.size());
+        let mut hasher = DefaultHasher::new();
+        (self.checks.turn, self.format.name(), pool, &self.today).hash(&mut hasher);
+        hasher.finish()
     }
 
     /// What a card wears in its corner under them, and which of the deck's fail (`marks`).
@@ -205,7 +216,8 @@ pub(crate) fn follow(app: &mut App) -> bool {
     }
     let from = From { day: settings.legal_as_of.clone(), genesys, cap, format, pool, lists };
     let as_of = Some(from.day.clone()).filter(|day| legality::is_date(day));
-    let mut checks = Checks { as_of: as_of.clone(), limit_marks, history, from: Some(from), ..Checks::default() };
+    let turn = app.builder.checks.turn + 1;
+    let mut checks = Checks { as_of: as_of.clone(), limit_marks, history, turn, from: Some(from), ..Checks::default() };
     if genesys {
         checks.genesys_cap = Some(cap);
     } else if let Some(day) = as_of {

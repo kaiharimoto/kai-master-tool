@@ -49,7 +49,7 @@ class LoungeCenter(private val h: NeueHolders) {
                 val rules = b.rulesInForce
                 // Before the pool has arrived every card would read as unknown: nothing is checked until it has.
                 if (b.index.cards.isEmpty()) null
-                else LoungeLegality(rules.words()) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
+                else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
         )
     }

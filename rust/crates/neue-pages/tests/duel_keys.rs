@@ -410,7 +410,7 @@ fn esc_puts_one_layer_away_at_a_time() {
     t.click_at(t.at_pile(0, PileKind::Deck), Button::Primary);
     t.click_at(t.card(held), Button::Primary);
     // A press off the pile's ground put the pile away, so it is opened again under the verbs.
-    t.duels(|d, app| d.open_pile(app, 0, PileKind::Deck));
+    t.duels(|d, _| d.open_pile(0, PileKind::Deck));
     t.key("l");
     assert!(t.duel().lp_pad.is_some());
     t.window.typed("55");

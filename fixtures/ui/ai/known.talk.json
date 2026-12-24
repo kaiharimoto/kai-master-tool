@@ -1,0 +1,14 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "files": {
+  "ai/guides/<deck>.md": "# How it plays\n\n- Goals: Win by the third turn with [[Made-up Lantern]]\n- Game plan: Keep one card back\n",
+  "ai/playbooks/<deck>.json": "{\"deckId\": \"<deck>\", \"entries\": [{\"id\": \"l1\", \"kind\": \"LINE\", \"title\": \"Open on the lantern\", \"body\": \"Lantern, then the kettle.\", \"steps\": [{\"card\": \"Made-up Lantern\", \"action\": \"Play it\"}, {\"card\": \"Made-up Kettle\", \"action\": \"Then this\"}]}, {\"id\": \"d1\", \"kind\": \"DECISION\", \"title\": \"Hold the heron or play it\", \"body\": \"Hold it when the other side is empty.\"}, {\"id\": \"c1\", \"kind\": \"CARD\", \"title\": \"The compass\", \"body\": \"Finds the lantern.\"}, {\"id\": \"m1\", \"kind\": \"MATCHUP\", \"title\": \"Against slow decks\", \"body\": \"Go first.\"}]}"
+ },
+ "open": "brain:brain/<deck>"
+}

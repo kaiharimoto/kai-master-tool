@@ -240,4 +240,34 @@ class SwarmOnPathTest {
         assertEquals("${whole.id}#0", next?.first)
         assertTrue("Minute 5" in next!!.second, next.second)
     }
+
+    /** A seminar's part whose unit broke off with nothing drafted was not read, and is given again, a few times (B446). */
+    @Test
+    fun aSeminarPartWhoseUnitBrokeOffIsGivenAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "deck-again-" + UUID.randomUUID().toString().take(8)
+        val c = campaign(h, deck)
+        val scheduler = SwarmScheduler(h.swarm, h.ai)
+        val s = Seminar(id = "s-$deck", deck = deck, startedAt = 1, durationMs = 60_000L, speech = listOf(SpeechSegment(0, 50_000L, "I lead with this hand.")), transcription = Transcription(Transcription.DONE, 60_000L))
+        h.ai.files.write(SeminarPaths.path(deck, s.id), SeminarCodec.write(s))
+        val part = "${s.id}#0"
+        fun queued(unit: String) = h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, 2, CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, target = part) }
+        fun ended(unit: String, why: String) = h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, 3, CampaignKinds.UNIT_ENDED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, why = why) }
+        assertEquals(part, scheduler.nextSeminarPart(c)?.first)
+        queued("u1")
+        assertNull(scheduler.nextSeminarPart(c), "being read")
+        ended("u1", "failed: it broke off")
+        assertEquals(part, scheduler.nextSeminarPart(c)?.first, "not read, so given again")
+        queued("u2"); ended("u2", "done")
+        assertNull(scheduler.nextSeminarPart(c), "read, though it drafted nothing")
+
+        // One that breaks off every time is let go of, never paid for for ever.
+        val other = campaign(h, deck)
+        repeat(3) { i ->
+            assertEquals(part, scheduler.nextSeminarPart(other)?.first, "try ${i + 1}")
+            h.swarm.campaigns.append(other.id) { n -> CampaignEntry(n, 2, CampaignKinds.UNIT_QUEUED, unit = "o$i", unitKind = SwarmScheduler.SEMINAR_READ, target = part) }
+            h.swarm.campaigns.append(other.id) { n -> CampaignEntry(n, 3, CampaignKinds.UNIT_ENDED, unit = "o$i", unitKind = SwarmScheduler.SEMINAR_READ, why = "failed: it broke off") }
+        }
+        assertNull(scheduler.nextSeminarPart(other))
+    }
 }

@@ -14,7 +14,6 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
-    ("operator/tunnel_health.rs", "tunnel_health"),
     // R7.3d, the dice and the coin.
     ("layout/clear_of.rs", "clear_of"),
     ("duel/dice/faces.rs", "faces"),
@@ -1551,6 +1550,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "read",
         "GoldfishDoc::decode is it, and an empty file of what does not read",
     ),
+    (
+        "ai/eval/mod.rs",
+        "new",
+        "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
+    ),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -1748,14 +1753,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "install",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
-    // R6.7c, Ai's tools.
-    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
-    // R6.7b, reaching a model and the web.
-    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
-    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.8a, Ai's face, Chessy and the sounds: what a lane reaches through another function.
     ("ai/avatar/eye_shape.rs", "POINTS", "eye_shape::glyph and target give that many, which avatar-faces asks whole"),
     ("ai/chessy/chessy.rs", "GRIN", "chessy::face_of_mood answers it, which chessy-moods asks of every mood"),
@@ -2507,6 +2504,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
+    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
@@ -2545,6 +2545,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
+    (
+        "store/lib.rs",
+        "again",
+        "neue-host's tests/drive.rs takes the folder away and puts it back under the open library",
+    ),
+    ("store/lib.rs", "print", "neue-host's tests/drive.rs brings the folder back changed, which is told by it"),
+    (
+        "store/lib.rs",
+        "others",
+        "neue-host's tests/drive.rs has another thread of the app write the library, which is told by it",
+    ),
     (
         "store/lib.rs",
         "open",
@@ -3429,6 +3440,8 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
+    ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),

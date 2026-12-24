@@ -14,8 +14,8 @@ use neue_core::duel::action::{
 };
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
-    self, AiSeat, AskAi, Check, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready, RoomSet,
-    Said, Say, Side, Siding, Sit, Table,
+    self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready,
+    RoomSet, Said, Say, Side, Siding, Sit, Table,
 };
 use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -54,6 +54,9 @@ struct Lounge {
     heard: BTreeMap<u64, Vec<LoungeWire>>,
     shut: HashSet<u64>,
     legal: bool,
+    /// Another number for other rules, and how many decks were held to them.
+    mark: u64,
+    checked: Cell<usize>,
     _dir: tempfile::TempDir,
     root: DataRoot,
 }
@@ -69,16 +72,28 @@ impl Lounge {
         let root = DataRoot::open_at(&dir.path().join("data")).unwrap();
         let host = LoungeHost::new(Some(root.clone()), chance);
         let (heard, shut) = (BTreeMap::new(), HashSet::new());
-        Lounge { host, now: Cell::new(1_700_000_000_000), heard, shut, legal: false, _dir: dir, root }
+        Lounge {
+            host,
+            now: Cell::new(1_700_000_000_000),
+            heard,
+            shut,
+            legal: false,
+            mark: 0,
+            checked: Cell::new(0),
+            _dir: dir,
+            root,
+        }
     }
 
     fn with(&mut self, does: impl FnOnce(&mut LoungeHost, &Around<'_>)) {
+        let checked = &self.checked;
         let one = |deck: &Deck| -> Vec<String> {
+            checked.set(checked.get() + 1);
             deck.main.iter().filter(|id| id.0 == 13).map(|_| "Unlucky is Forbidden".to_string()).collect()
         };
         let rules: Option<Rules<'_>> = self.legal.then_some(("TCG", &one));
         self.now.set(self.now.get() + 1);
-        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, cards: None, rules });
+        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, cards: None, rules, mark: self.mark });
         for (to, wire) in self.host.told() {
             match wire {
                 Some(wire) => self.heard.entry(to).or_default().push(wire),
@@ -750,6 +765,25 @@ fn a_table_nobody_moved_at_is_kept_by_nobody() {
     assert!(l.host.kept.is_empty() && l.host.results.is_empty());
 }
 
+/// A room closed while its duel's end still stands to be taken back: nobody can any more, so it is written down.
+#[test]
+fn a_room_closed_after_its_last_move_writes_the_duel_down() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    assert!(l.host.results.is_empty());
+    let room = l.room();
+    assert_eq!(l.refusal(ASH, &LoungeWire::Close(Close { room: room.clone() })), "A duel is on in it");
+    l.with(|host, around| host.host_joins(9, " ", around));
+    l.say(9, &LoungeWire::Close(Close { room }));
+    let result = l.host.results.pop().expect("written down");
+    assert_eq!((result.kind.as_deref(), result.winner), (Some("lounge"), Some(1)));
+    assert_eq!(l.host.kept.pop().expect("its duel").1.header.id, result.id);
+    assert!(l.host.lounge.rooms.is_empty());
+}
+
 // ---- what the reviewer's planted mistakes came through
 
 #[test]
@@ -803,4 +837,115 @@ fn ending_ends_the_match_with_the_duel_and_says_which() {
         l.deals(&decks);
         assert_eq!(l.game().header.seats[0].main.iter().filter(|c| **c / 10_000_000 == 2).count(), 0);
     }
+}
+
+/// However often a list is asked for, each deck of it is read and checked once, until it or the rules are others.
+#[test]
+fn a_list_asked_for_again_checks_no_deck_again() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.joins(MIRA, "Mira");
+    let deck = |n: i32| DeckSave { id: None, name: format!("Deck {n}"), text: format!("#main\n{n}\n"), library: None };
+    for n in [13, 14, 15] {
+        l.say(MIRA, &LoungeWire::DeckSave(deck(n)));
+    }
+    let list = |l: &mut Lounge| {
+        l.took(MIRA);
+        l.checked.set(0);
+        l.say(MIRA, &LoungeWire::Decks);
+        let list = l.last(MIRA, |w| if let LoungeWire::DeckList(w) = w { Some(w.decks) } else { None });
+        (list, l.checked.get())
+    };
+    let (first, _) = list(&mut l);
+    assert_eq!(first.iter().filter(|d| d.legal).count(), 2);
+    for _ in 0..32 {
+        assert_eq!(list(&mut l), (first.clone(), 0));
+    }
+    // One changed is checked, and it alone, though it is as long as it was and written within the same moment.
+    let forbidden = first.iter().find(|d| !d.legal).unwrap().id.clone();
+    l.checked.set(0);
+    l.say(MIRA, &LoungeWire::DeckSave(DeckSave { id: Some(forbidden.clone()), ..deck(16) }));
+    assert_eq!(l.checked.get(), 1);
+    let (now, none) = list(&mut l);
+    assert!(none == 0 && now.len() == 3 && now.iter().all(|d| d.legal), "{now:?}");
+    // One deleted is off it, with no other checked.
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id: forbidden }));
+    let (now, none) = list(&mut l);
+    assert_eq!((now.len(), none), (2, 0));
+    // Other rules: every one again.
+    l.mark += 1;
+    assert_eq!(list(&mut l).1, 2);
+    l.legal = false;
+    assert!(list(&mut l).0.iter().all(|d| d.legal));
+    l.legal = true;
+    assert_eq!(list(&mut l).1, 2);
+}
+
+// ---- what the second planting came through
+
+/// Another's folder is not reached by a name that leads there, to read or to take away.
+#[test]
+fn a_decks_name_leads_to_no_folder_but_its_owners() {
+    let mut l = Lounge::new();
+    let (ash, _) = l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    let theirs = l.deck(ASH, "#main\n9\n");
+    let way = format!("../{ash}/{theirs}");
+    assert_eq!(l.refusal(MIRA, &LoungeWire::DeckGet(DeckGet { id: way.clone() })), "That deck is gone");
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id: way }));
+    l.say(ASH, &LoungeWire::DeckGet(DeckGet { id: theirs.clone() }));
+    let got = l.last(ASH, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    assert_eq!(got, theirs);
+}
+
+/// What someone sent away says after it, before their connection is shut, is nobody's.
+#[test]
+fn whoever_was_sent_away_says_nothing_more() {
+    let mut l = Lounge::new();
+    l.with(|host, around| host.host_joins(9, " ", around));
+    let (ash, _) = l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    l.say(9, &LoungeWire::Kick(Kick { who: ash }));
+    l.took(MIRA);
+    let still = LoungeWire::Say(Say { text: "still here".into() });
+    assert_eq!(l.refusal(ASH, &still), "Say hi first");
+    assert!(!l.took(MIRA).into_iter().filter_map(said).any(|s| s.text == "still here"));
+    // Nor is anything more told to them.
+    l.took(ASH);
+    l.say(MIRA, &LoungeWire::Say(Say { text: "hello".into() }));
+    assert!(l.took(ASH).is_empty());
+}
+
+/// Two decks and no fewer begin a duel, and no two are shuffled alike.
+#[test]
+fn a_duel_waits_for_both_and_is_shuffled_by_chance() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let room = l.room();
+    let mut seeds = HashSet::new();
+    for _ in 0..3 {
+        l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        assert!(
+            l.host.duel(&room).is_none() && !l.took(KIM).into_iter().filter_map(said).any(|s| s.nick == "The table")
+        );
+        l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+        seeds.insert(l.game().header.seed);
+        l.opens();
+        l.say(ASH, &LoungeWire::End);
+    }
+    assert!(seeds.len() == 3 && !seeds.contains(&0), "{seeds:?}");
+}
+
+/// One player left at the table is a player at the table: whoever watches does not end their duel.
+#[test]
+fn a_watcher_ends_no_duel_somebody_still_sits_at() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let room = l.room();
+    l.say(MIRA, &LoungeWire::Stand);
+    assert_eq!(l.host.lounge.rooms[0].seats.iter().filter(|s| s.member.is_some()).count(), 1);
+    assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
+    assert!(l.host.duel(&room).is_some());
 }

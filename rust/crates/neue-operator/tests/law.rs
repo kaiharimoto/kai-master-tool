@@ -44,6 +44,8 @@ fn shipped() -> Vec<(String, String)> {
             walk(&src, &mut files);
         }
     }
+    // Two machines give a folder's files in two orders.
+    files.sort();
     let read = |path: PathBuf| {
         let name = path.strip_prefix(crates()).expect("inside").to_string_lossy().replace('\\', "/");
         let text = fs::read_to_string(&path).expect("a source");

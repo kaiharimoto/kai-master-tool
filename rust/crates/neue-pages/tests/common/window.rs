@@ -127,10 +127,14 @@ impl Window {
         self.hands.clock += 1_000;
     }
 
-    /// Words typed a letter at a time as the window hands them over: each its key first, and the letter only where nothing took
-    /// the key.
+    /// Words typed a letter at a time, each its key first ([`Hands::typed`]).
     pub fn typed(&mut self, words: &str) {
         self.hands.typed(words);
+    }
+
+    /// Whether the field that has the keys holds a key or a password.
+    pub fn hides(&mut self) -> bool {
+        self.hands.shell.hides(&mut self.hands.app)
     }
 
     pub fn key(&mut self, key: &str) {

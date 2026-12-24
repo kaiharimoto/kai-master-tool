@@ -3,6 +3,7 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
@@ -41,13 +42,13 @@ pub(crate) fn is_unread(app: &App, path: &str) -> bool {
 ///
 /// Kotlin asks three times, forty milliseconds apart. A tool here is answered on the window's own thread, so it is asked once
 /// and Ai is told to try again: the wait is Ai's, and the window never stands still for it.
-pub(super) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
+pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
     let text = read(app, path);
     if text.is_none() && is_unread(app, path) { Err(unread(path)) } else { Ok(text) }
 }
 
 /// `UnreadableFile`, in words.
-pub(super) fn unread(path: &str) -> String {
+pub(crate) fn unread(path: &str) -> String {
     format!(
         "{path} is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment."
     )
@@ -110,6 +111,25 @@ pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String>
     written.map_err(|why| why.to_string())
 }
 
+/// `files.soul(name)`: who Ai is, of what `kept` says; written first where nothing does. And whether it is to be written.
+pub(crate) fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
+    let Some(kept) = kept else { return (persona::default(name), true) };
+    // 1.0.43 to 1.0.45 wrote the British "duelling".
+    if !kept.contains("uelling") {
+        return (kept, false);
+    }
+    (kept.replace("duelling", "dueling").replace("Duelling", "Dueling"), true)
+}
+
+/// `files.soul(name)`, as the app reads it.
+pub(crate) fn soul(app: &App, name: &str) -> String {
+    let (soul, writes) = soul_of(read(app, persona::FILE), name);
+    if writes {
+        let _ = write(app, persona::FILE, &soul);
+    }
+    soul
+}
+
 /// `files.delete(path)`; nothing where it is not there.
 pub(crate) fn delete(app: &App, path: &str) {
     if let Some(root) = &app.folder {
@@ -124,7 +144,7 @@ pub(super) fn all(app: &App, dir: &str) -> Vec<String> {
 
 /// `carryLearning(from, to)`: a deck copied takes what Ai learned of it, its guide, its reader's guide and its reports, where
 /// the copy has none of its own; what names its deck is written for the copy.
-pub fn carry_learning(app: &App, from: &str, to: &str) {
+pub(crate) fn carry_learning(app: &App, from: &str, to: &str) {
     if from == to {
         return;
     }

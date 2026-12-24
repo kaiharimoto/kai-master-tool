@@ -359,15 +359,18 @@ impl Page for Settings {
 
     fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
-            Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) if lounge::takes(app, &input) => {
                 Outcome::done()
             }
+            Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
-                let was = self.writing.take().is_some() | self.forms.let_go(app) | lab::lets_go(app);
-                let was = was | lounge::lets_go(app) | running::lets_go(app);
+                let was = self.writing.take().is_some()
+                    | self.forms.let_go(app)
+                    | lab::lets_go(app)
+                    | lounge::lets_go(app)
+                    | running::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),

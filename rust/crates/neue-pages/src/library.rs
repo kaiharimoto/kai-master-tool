@@ -380,6 +380,7 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
+    shelf::carry(app, from, to);
     crate::shootout::carry(app, from, to);
     if app.settings().ai.enabled {
         crate::tools::carry_learning(app, from, to);
@@ -448,6 +449,7 @@ fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     crate::mapper::forget(app, id);
     crate::effects::forget(app, id);
+    crate::seminars::forget_deck(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
     crate::tools::forget_deck(root, id);

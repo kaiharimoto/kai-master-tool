@@ -100,7 +100,7 @@ jobs:
 
       - name: Skia's Linux link libraries, and what sound is built with
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
@@ -165,6 +165,11 @@ jobs:
           ended=0
           case ${{ matrix.name }} in
             linux)
+              # The package alone on the oldest and the newest Ubuntu it is for, with nothing there but what it asks for.
+              for bare in 22.04 24.04; do
+                docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" "ubuntu:$bare" \
+                  tools/rewrite/ffmpeg-linux.sh "$rust" "$report" || ended=1
+              done
               # The Kotlin package asks for libraries by the names Ubuntu 24.04 gave them, so it goes on nothing older. The Rust one
               # is tried alone on this older system, and the two against each other on that one.
               { sudo apt-get install -y -q "$rust" > /dev/null && test -x /opt/neue-master-tool/bin/NeueMasterTool && ! ldd /opt/neue-master-tool/bin/NeueMasterTool | grep 'not found' &&

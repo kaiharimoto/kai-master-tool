@@ -633,7 +633,7 @@ impl Lobby {
         self.sides = Some(sides);
     }
 
-    /// The field that has the keys handed to `change`: its caret, or what is chosen of it. Whether one had.
+    /// The field being written, for the window's own keys and presses in it. Whether there is one.
     pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
     }

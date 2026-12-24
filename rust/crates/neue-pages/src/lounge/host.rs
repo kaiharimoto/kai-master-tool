@@ -35,7 +35,7 @@ use neue_core::sync::sha256::hex_text;
 use neue_profile::DataRoot;
 use serde_json::{Value, json};
 
-use crate::pages::duel::store::{Kept, Store};
+use crate::pages::duel::store::{Found, Kept, Store};
 
 /// `HOST`: the person's own id: the computer the Lounge runs on.
 pub const HOST: &str = "host";
@@ -71,6 +71,8 @@ pub struct Around<'a> {
     pub cards: Option<Cards<'a>>,
     /// The person's rules; none when nothing is checked.
     pub rules: Option<Rules<'a>>,
+    /// Another number whenever a deck may check another way than it did.
+    pub mark: u64,
 }
 
 impl Around<'_> {
@@ -92,6 +94,13 @@ struct Known {
     id: String,
     nick: String,
     token: String,
+}
+
+/// A kept deck as its member's list says it, for as long as neither its file nor the rules are others.
+struct Listed {
+    file: (u64, i64),
+    mark: (u64, bool),
+    info: Option<DeckInfo>,
 }
 
 /// A match's decks at a room: as they were registered, and as they were last sided.
@@ -121,6 +130,8 @@ pub struct LoungeHost {
     unread: bool,
     chats: HashMap<String, VecDeque<Said>>,
     decks: HashMap<String, Decks>,
+    /// What each member's list last said of their decks, by member and by deck.
+    infos: HashMap<String, HashMap<String, Listed>>,
     /// Duels written down already, by id.
     recorded: HashSet<String>,
     /// The duel at a room that has ended, and since when.
@@ -205,6 +216,7 @@ impl LoungeHost {
             unread,
             chats: HashMap::new(),
             decks: HashMap::new(),
+            infos: HashMap::new(),
             recorded: HashSet::new(),
             ended: HashMap::new(),
             away: HashMap::new(),
@@ -901,6 +913,10 @@ fn deck_file(member: &str, id: &str) -> Option<String> {
     (plain(member) && plain(id)).then(|| format!("decks/{member}/{id}.json"))
 }
 
+fn deck_id(found: &Found) -> Option<&str> {
+    found.name.strip_suffix(".json").filter(|id| plain(id))
+}
+
 fn read_kept(text: &str) -> Option<KeptDeck> {
     neue_core::kotlinx::decode(text, &neue_core::duel::net::duel_wire::JSON).ok()
 }
@@ -914,20 +930,36 @@ impl LoungeHost {
         }
     }
 
-    /// The ids of a member's decks, the last written first.
-    fn deck_ids(&self, member: &str) -> Vec<String> {
+    /// A member's decks as files, the last written first.
+    fn deck_files(&self, member: &str) -> Vec<Found> {
         let mut found = self.files.list(&format!("decks/{member}"), ".json");
         found.sort_by_key(|f| std::cmp::Reverse(f.modified));
-        found.iter().filter_map(|f| f.name.strip_suffix(".json")).filter(|id| plain(id)).map(str::to_string).collect()
+        found
+    }
+
+    fn deck_ids(&self, member: &str) -> Vec<String> {
+        self.deck_files(member).iter().filter_map(deck_id).map(str::to_string).collect()
     }
 
     fn send_decks(&mut self, session: u64, me: &str, around: &Around<'_>) {
-        let info = |id: String| -> Option<DeckInfo> {
-            let kept = self.read_deck(me, &id)?;
+        // Read and checked once, however often the list is asked for: whoever asks must not cost the window its frames.
+        let mut said = self.infos.remove(me).unwrap_or_default();
+        let info = |id: &str| -> Option<DeckInfo> {
+            let kept = self.read_deck(me, id)?;
             let deck = lounge_decks::read(&kept.text)?;
-            Some(lounge_decks::info(&id, &kept.name, &deck, &around.issues(&deck)))
+            Some(lounge_decks::info(id, &kept.name, &deck, &around.issues(&deck)))
         };
-        let decks = self.deck_ids(me).into_iter().filter_map(info).collect();
+        let mark = (around.mark, around.rules.is_some());
+        let (mut decks, mut now) = (Vec::new(), HashMap::new());
+        for found in self.deck_files(me) {
+            let Some(id) = deck_id(&found) else { continue };
+            let file = (found.length, found.modified);
+            let listed = said.remove(id).filter(|listed| (listed.file, listed.mark) == (file, mark));
+            let listed = listed.unwrap_or_else(|| Listed { file, mark, info: info(id) });
+            decks.extend(listed.info.clone());
+            now.insert(id.to_string(), listed);
+        }
+        self.infos.insert(me.to_string(), now);
         self.send(session, LoungeWire::DeckList(DeckList { decks, rules: around.words() }));
     }
 
@@ -958,6 +990,8 @@ impl LoungeHost {
                 self.files.write(&file, &words)?;
                 Ok(kept)
             });
+        // Written again within the moment its file is dated by, it may be as long as it was.
+        self.infos.get_mut(me).and_then(|said| said.remove(&id));
         match written {
             Ok(kept) => {
                 self.send_decks(session, me, around);

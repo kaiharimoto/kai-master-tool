@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::lounge::{Door, Friend};
@@ -274,6 +275,53 @@ fn closing_says_goodbye_and_keeps_the_duel() {
     assert!(door.0.lock().unwrap().house.is_none());
 }
 
+/// Words typed in the field called `name`, pressed first.
+fn typed(t: &mut Table, field: &str, words: &str) {
+    t.window.click(field);
+    t.window.hands.dispatch(Input::Query(words));
+    t.window.settled();
+}
+
+/// The tunnel's token: pasted, never copied out, and gone by its own press alone.
+fn a_token_is_kept_and_taken_away(t: &mut Table, secrets: &Secrets) {
+    typed(t, "settings:lounge:token", "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.click("settings:lounge:token:save");
+    assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
+    // Enter with nothing pasted keeps the one there is.
+    t.window.click("settings:lounge:token");
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    assert!(secrets.get(TUNNEL).is_some() && center(t).has_token);
+    // It goes by its own press, and the same line brings it back.
+    t.window.click("settings:lounge:token:remove");
+    assert!(secrets.get(TUNNEL).is_none() && !center(t).has_token && !t.window.has("settings:lounge:token:remove"));
+    typed(t, "settings:lounge:token", "eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.hands.app.asked.clear();
+    for key in ["a", "c"] {
+        t.window.hands.dispatch(Input::Key(key, true, false, false));
+    }
+    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
+    t.window.click("settings:lounge:token:save");
+    assert!(center(t).has_token);
+    // It stands there while one is kept and none is being pasted.
+    typed(t, "settings:lounge:token", "e");
+    assert!(!t.window.has("settings:lounge:token:remove"), "one is being pasted");
+    t.window.hands.dispatch(Input::Key("backspace", false, false, false));
+    t.window.settled();
+    assert!(t.window.has("settings:lounge:token:remove") && center(t).has_token);
+}
+
+#[test]
+fn its_dialog_does_not_open_it_without_a_passcode() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    let open = t.window.hands.page.presses().into_iter().find(|(press, _)| press.name == "loungedesk:open").unwrap().0;
+    assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
+}
+
 #[test]
 fn it_is_set_up_in_the_settings() {
     let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
@@ -285,11 +333,6 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Typed("passcode"));
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
-    let typed = |t: &mut Table, field: &str, words: &str| {
-        t.window.click(field);
-        t.window.hands.dispatch(Input::Query(words));
-        t.window.settled();
-    };
     // Not without a passcode; a short one is refused, and none is ever drawn.
     t.window.click("settings:lounge:open:0");
     assert!(t.window.says("Set a passcode first: it is what friends type to come in"), "{:?}", t.window.said());
@@ -299,6 +342,12 @@ fn it_is_set_up_in_the_settings() {
     typed(&mut t, "settings:lounge:passcode", "a-quiet-night");
     assert!(!t.everything().iter().any(|w| w.contains("quiet-night")), "a passcode is not shown");
     t.window.holds_a_key("settings:lounge:passcode", "a-quiet-night");
+    // Nor copied: drawn as dots, it is a password's field to the clipboard too.
+    t.window.hands.app.asked.clear();
+    for key in ["a", "c", "x"] {
+        t.window.hands.dispatch(Input::Key(key, true, false, false));
+    }
+    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
     t.window.click("settings:lounge:passcode:save");
     until(&mut t, "the passcode", |t| center(t).has_passcode);
     let hash = secrets.get(PASSCODE).unwrap();
@@ -323,11 +372,7 @@ fn it_is_set_up_in_the_settings() {
         (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),
         ("https://duel.example", 47380, "Host", true)
     );
-    let token = "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9";
-    typed(&mut t, "settings:lounge:token", token);
-    t.window.holds_a_key("settings:lounge:token", token);
-    t.window.click("settings:lounge:token:save");
-    assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
+    a_token_is_kept_and_taken_away(&mut t, &secrets);
     t.window.click("settings:lounge:address:copy");
     assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "https://duel.example"));
 
@@ -337,6 +382,10 @@ fn it_is_set_up_in_the_settings() {
     std::thread::sleep(Duration::from_millis(5_100));
     t.window.settled();
     assert!(t.window.says("Install cloudflared") || !cfg!(target_os = "linux"), "{:?}", t.window.said());
+    if cfg!(target_os = "linux") {
+        t.window.click("settings:lounge:install");
+        assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text.contains("cloudflared")));
+    }
     door.0.lock().unwrap().studio = false;
 
     // Tested before it is open, it says so; open, its own door is known.
@@ -346,13 +395,31 @@ fn it_is_set_up_in_the_settings() {
     assert_eq!(door.0.lock().unwrap().opened, [(47380, true)]);
     assert_eq!(client(&t).member().unwrap().nick, "Host");
     let line = door.0.lock().unwrap().tunnel.as_ref().unwrap().0.clone();
+    let tunnel = |t: &mut Table, said: &str| {
+        line(said);
+        tick(t);
+        center(t).tunnel.clone().unwrap_or_default()
+    };
+    assert_eq!(tunnel(&mut t, "2026 ERR no way out"), "Connecting\u{2026} (no way out)");
+    for refused in ["2026 ERR Unauthorized: Failed to get tunnel", "Invalid tunnel secret"] {
+        assert_eq!(tunnel(&mut t, "2026 ERR no way out"), "Connecting\u{2026} (no way out)");
+        assert_eq!(tunnel(&mut t, refused), "Cloudflare refused the token: paste it again");
+    }
     line("INF Registered tunnel connection connIndex=0");
     line("INF nothing for the person");
     tick(&mut t);
     assert_eq!(center(&t).tunnel.as_deref(), Some("Connected: friends can come in at https://duel.example"));
     t.window.click("settings:lounge:test");
-    until(&mut t, "the check", |t| center(t).check.is_some());
+    // While it runs it is said to, with no second one to begin; its end is drawn as it comes.
+    assert!(t.window.says("Testing") && !t.window.has("settings:lounge:test"), "{:?}", t.window.said());
+    let begun = Instant::now();
+    while center(&t).check.is_none() {
+        assert!(begun.elapsed() < Duration::from_secs(20), "the check never came");
+        std::thread::sleep(Duration::from_millis(5));
+        t.window.hands.dispatch(Input::Tick);
+    }
     assert!(t.window.says("Reached") && t.window.says("Friends can reach this Lounge at https://duel.example."));
+    assert!(tunnel(&mut t, "2026 ERR one of four went").starts_with("Connected"), "one line of four is no end");
     let ended = door.0.lock().unwrap().tunnel.as_ref().unwrap().1.clone();
     ended(1);
     tick(&mut t);
@@ -392,6 +459,32 @@ fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
     assert!(worst < Duration::from_millis(400), "a frame waited {worst:?}");
     assert_eq!(client(&t).said.last().unwrap().text, "line 599");
     assert!(client(&t).said.len() <= 200 && !ash.told().1);
+}
+
+/// What takes long to answer is answered over as many frames as it needs, however few have asked.
+#[test]
+fn a_frame_hears_for_a_moment_and_no_longer() {
+    static LOOKS: AtomicU64 = AtomicU64::new(0);
+    let (mut t, door) = opened();
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    ash.told();
+    // Every look at the clock is three thousandths of a second after the last: a frame hears three of them.
+    let clock = || Duration::from_millis(3 * LOOKS.fetch_add(1, Ordering::SeqCst));
+    t.window.hands.app.with(|center: &mut Center, _| center.clock = clock);
+    let check = lounge_wire::encode(&LoungeWire::Check(lounge_wire::Check { text: "#main".into() })).unwrap();
+    for _ in 0..32 {
+        door.house().heard(1, check.clone());
+    }
+    let mut frames = Vec::new();
+    while frames.iter().sum::<usize>() < 32 {
+        t.window.hands.dispatch(Input::Tick);
+        frames.push(ash.told().0.iter().filter(|w| matches!(w, LoungeWire::Checked(_))).count());
+        assert!(frames.len() < 100, "{frames:?}");
+        let left = frames.iter().sum::<usize>() < 32;
+        assert!(!left || t.window.hands.app.waker.take(), "what is left is heard in the next frame");
+    }
+    assert!(frames.iter().all(|n| *n <= 3) && frames.len() == 11, "{frames:?}");
 }
 
 #[test]

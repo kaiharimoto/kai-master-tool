@@ -20,8 +20,8 @@ repository = "https://github.com/kaiharimoto/kai-master-tool"
 [workspace.dependencies]
 neue-ai = { path = "crates/neue-ai" }
 neue-core = { path = "crates/neue-core" }
-neue-guest = { path = "crates/neue-guest" }
 neue-devices = { path = "crates/neue-devices" }
+neue-guest = { path = "crates/neue-guest" }
 neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }

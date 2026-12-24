@@ -34,7 +34,8 @@ class LiveFieldTest {
     private fun app(makes: String) = """
         function init() { return { told: '' }; }
         function view(s) {
-          var t = Date.now(); while (Date.now() - t < 60) {}
+          // Long calls, not many: a loop that only looks at the clock is past an app's steps on a fast machine.
+          var long = new Array(200001).join('x'), t = Date.now(); while (Date.now() - t < 60) JSON.stringify(long);
           return ui.col([ui.input({ id: 'told', label: 'Told', value: s.told, live: true })]);
         }
         function on(s, e) { s.told = $makes; return s; }

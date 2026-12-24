@@ -1227,6 +1227,13 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// A file inside the folder put in another's place in one step, the other gone: what [`DataRoot::write`] ends with, for a
+    /// file too long to be held whole, which was gathered beside it with [`DataRoot::append`].
+    pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        fs::rename(&from, &to).map_err(|error| io(&to, &error))
+    }
+
     /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
     /// is added is on the disk before this returns.
     pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
@@ -1280,6 +1287,17 @@ impl DataRoot {
             self.inside(&so_far)?;
         }
         Ok(())
+    }
+
+    /// The names at the top of the folder: an error where the folder is not there, as when its drive went.
+    pub fn list_top(&self) -> Result<Vec<String>, Refusal> {
+        let entries = fs::read_dir(&self.path).map_err(|error| io(&self.path, &error))?;
+        entries
+            .map(|entry| {
+                let entry = entry.map_err(|error| io(&self.path, &error))?;
+                Ok(entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect()
     }
 
     /// The names in a folder inside the folder, in no particular order.

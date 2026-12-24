@@ -442,13 +442,30 @@ fn found(window: &mut Window) {
     window.click("settings:result:0");
 }
 
+/// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
+/// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
     let until = Instant::now() + Duration::from_secs(10);
-    while !window.hands.app.waker.take() {
+    while says(window, "Pairing") {
         assert!(Instant::now() < until, "nobody answered");
-        std::thread::sleep(Duration::from_millis(5));
+        if window.hands.app.waker.take() {
+            window.hands.dispatch(Input::Tick);
+            window.hands.lay_out();
+        } else {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
-    window.hands.dispatch(Input::Tick);
+}
+
+/// Ticks, as whatever is told wakes the window, until it says `words`.
+fn comes(window: &mut Window, words: &str) {
+    let until = Instant::now() + Duration::from_mins(1);
+    while !says(window, words) {
+        assert!(Instant::now() < until, "never {words:?}");
+        std::thread::sleep(Duration::from_millis(5));
+        window.hands.dispatch(Input::Tick);
+        window.hands.lay_out();
+    }
 }
 
 #[test]
@@ -472,8 +489,8 @@ fn a_phone_pairs_by_a_desks_code_and_waits_off_the_windows_thread() {
     assert!(says(&window, "No code was found."));
 
     read(&mut window, "NMTR1:wrong");
-    answered(&mut window);
-    assert!(says(&window, "its proof is wrong") && there(&window, "settings:remote:scan:camera"));
+    comes(&mut window, "its proof is wrong");
+    assert!(there(&window, "settings:remote:scan:camera"));
 
     // While the desk is waited for the window goes on, and nothing else is begun.
     let waits = held(&pocket.waits);

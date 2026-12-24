@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use common::ai::{Made, called};
@@ -11,12 +12,13 @@ use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
-use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
+use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
+use neue_pages::tools::Host;
 use neue_store::secrets::{Seal, Secrets};
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
@@ -288,9 +290,9 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     let mut s = Setup::desk();
     s.to(BY_KEY, "OpenAI");
     s.on("Your API key");
-    assert!(!secret_field(&s.w.hands.app));
+    assert!(!s.w.hides());
     s.write(2, KEY);
-    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
     s.nowhere(KEY);
     assert!(s.w.mentions(&"\u{2022}".repeat(KEY.len())));
     // Shown while it is typed, on the person's own press, and still read as dots.
@@ -597,7 +599,7 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.w.click("ai:video:key");
     s.w.hands.dispatch(Input::Query(&format!(" {KEY} ")));
     s.w.settled();
-    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
     s.nowhere(KEY);
     assert!(s.w.says(&"\u{2022}".repeat(KEY.len())), "and no space about it: {:?}", s.w.said());
     // Refused, in words that say it back: they are said without it, and nothing is kept.
@@ -612,11 +614,83 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.until("Saved: videos will be watched with gemini-9.9-flash.");
     assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
     assert!(!s.w.mentions("\u{2022}") && s.w.says("Saved. Type another to change it"));
-    assert!(!secret_field(&s.w.hands.app) && s.w.mentions("Ai watches it with this key"));
+    assert!(!s.w.hides() && s.w.mentions("Ai watches it with this key"));
     s.nowhere(KEY);
     s.press("Remove the key");
     assert!(s.w.says("Removed.") && s.secrets.get("video:gemini").is_none());
     assert_eq!(s.asked(), [format!("watches {KEY}"), format!("watches {KEY}")]);
+}
+
+/// A video needed a key: its box stands under the answer, with nothing else asked.
+fn needs_a_key() -> Setup {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.press("Next");
+    s.on("Ready");
+    s.press("Start chatting");
+    common::ai::show(&mut s.w, common::ai::long(2));
+    assert!(!s.w.has("ai:video:key"));
+    s.w.hands.app.with(|host: &mut Host, _| host.talk.video_key_asked.store(true, Ordering::Release));
+    s.w.settled();
+    s
+}
+
+#[test]
+fn a_video_with_no_key_asks_for_one_under_the_answer_and_goes_once_one_works() {
+    const OTHER: &str = "another-made-up-key";
+    let mut s = needs_a_key();
+    assert!(s.w.says("Watch videos with Gemini") && s.w.mentions("3. Ask again."), "{:?}", s.w.said());
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query(&format!(" {OTHER} ")));
+    s.w.settled();
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
+    s.nowhere(OTHER);
+    s.press("Show");
+    s.nowhere(OTHER);
+    s.press("Hide");
+    s.fake.has(|m| m.models = Some(Err(format!("The Gemini key was refused: {OTHER}"))));
+    s.w.click("ai:video:key");
+    s.w.key("enter");
+    s.until("Not saved: The Gemini key was refused");
+    s.nowhere(OTHER);
+    assert!(s.secrets.get("video:gemini").is_none() && s.w.has("ai:video:key"));
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.press("Save the key");
+    s.until("Gemini key saved. Ask again, and Ai will watch the video.");
+    assert!(!s.w.has("ai:video:key") && !s.w.hides());
+    assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(OTHER));
+    s.nowhere(OTHER);
+}
+
+#[test]
+fn the_box_for_a_video_s_key_is_put_away_and_comes_back_when_one_is_needed_again() {
+    let mut s = needs_a_key();
+    s.w.click("ai:video:key");
+    s.w.typed("half");
+    s.press("Not now");
+    assert!(!s.w.has("ai:video:key") && !s.w.hides());
+    s.w.hands.app.with(|host: &mut Host, _| host.talk.video_key_asked.store(true, Ordering::Release));
+    s.w.settled();
+    s.w.click("ai:video:key");
+    assert!(!s.w.mentions("\u{2022}"), "what was typed is gone with it");
+    s.w.key("escape");
+    assert!(s.w.has("ai:video:key") && !s.w.hides(), "Esc lets go of the field alone");
+}
+
+#[test]
+fn a_key_a_soft_keyboard_writes_is_a_key_still() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.w.click("ai:setup:field:2");
+    s.w.hands.dispatch(Input::Query(KEY));
+    s.w.settled();
+    assert!(s.w.hides(), "nothing of it is learned, copied or told");
+    s.nowhere(KEY);
 }
 
 #[test]
@@ -880,11 +954,11 @@ fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_addr
     assert!(s.w.has("ai:setup:field:2"));
     // Put away while the key has the keys, they are the page's again.
     s.write(2, KEY);
-    assert!(secret_field(&s.w.hands.app));
+    assert!(s.w.hides());
     s.press("Not now");
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
-    assert!(!secret_field(&s.w.hands.app));
+    assert!(!s.w.hides());
 }
 
 #[test]
@@ -1187,4 +1261,39 @@ fn a_service_set_up_again_keeps_the_limit_and_the_advisor_its_connection_had_and
     assert_eq!(ai.connections.len(), 1);
     assert_eq!((&ai.connections[0].ceiling, ai.connections[0].advisor.as_str()), (&limit, "a-lamp"));
     assert!(!ai.always_allow, "it was not asked for");
+}
+
+#[test]
+fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after() {
+    let mut s = Setup::desk();
+    s.w.hands.app.update_settings(|set| {
+        let at = |id: &str| Some(format!("https://{id}.example.com/v1"));
+        set.ai.connections = vec![
+            saved("one", "compatible", "One", "lantern-1", at("one").as_deref()),
+            saved("two", "compatible", "Two", "kettle-1", at("two").as_deref()),
+        ];
+        set.ai.active = Some("one".into());
+    });
+    s.fake.has(|m| m.models = Some(Ok(vec!["lantern-1".into(), "lantern-2".into()])));
+    hands::open_settings(&mut s.w.hands.app);
+    s.until("2 offered");
+    s.w.click("ai:quick:model");
+    assert!(s.w.menu().iter().any(|row| row == "lantern-2"), "{:?}", s.w.menu());
+    s.w.key("escape");
+    // The other's own list is slow to come, and then does not.
+    s.fake.has(|m| (m.models, m.holds) = (Some(Err("nobody there".into())), true));
+    s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
+    s.w.settled();
+    s.is_asked();
+    for _ in 0..2 {
+        assert!(!s.w.mentions("2 offered") && !s.w.mentions("lantern-2"), "{:?}", s.w.said());
+        if s.w.has("ai:quick:model") {
+            s.w.click("ai:quick:model");
+            assert!(!s.w.menu().iter().any(|row| row.starts_with("lantern")), "{:?}", s.w.menu());
+            s.w.key("escape");
+        }
+        s.after_all();
+    }
+    let asked = s.asked();
+    assert!(asked.last().is_some_and(|last| last.ends_with("https://two.example.com/v1")), "{asked:?}");
 }

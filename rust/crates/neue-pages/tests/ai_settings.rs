@@ -14,7 +14,7 @@ use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use neue_pages::ai::AiState;
 use neue_pages::ai::hands;
-use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
+use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::shell::PageId;
@@ -509,7 +509,7 @@ fn switched_off_ai_leaves_no_key_in_its_setup() {
     w.settled();
     assert!(ai(&w).setup_has_key() && w.mentions("\u{2022}"), "{:?}", w.said());
     press(&mut w, "settings:ai:on:off");
-    assert!(!ai(&w).setup_has_key() && !secret_field(&w.hands.app));
+    assert!(!ai(&w).setup_has_key() && !w.hides());
     press(&mut w, "settings:ai:on:on");
     assert!(!w.mentions("\u{2022}"), "{:?}", w.said());
 }

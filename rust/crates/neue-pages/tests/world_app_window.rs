@@ -673,11 +673,12 @@ fn an_app_s_lines_are_worked_as_every_field_is_and_one_that_is_live_tells_its_ap
 }
 
 /// `words` typed in a live field a letter every 40 ms, the app taking 60 to draw: what the field says once all is heard, and
-/// what the app was told last. `makes` is what the app has there of what it is told.
+/// what the app was told last. It takes them in long calls, since a loop that only looks at the clock is past an app's steps on a
+/// fast machine. `makes` is what the app has there of what it is told.
 fn typed_quickly(words: &str, makes: &str) -> (String, String) {
     let mut w = window(&format!(
-        "function init() {{ return {{ heard: [], told: '' }}; }} function view(s) {{ var t = Date.now(); \
-         while (Date.now() - t < 60) {{}} return ui.col([ui.input({{ id: 'told', label: 'Told', value: {makes}, live: true }})]); }}"
+        "function init() {{ return {{ heard: [], told: '' }}; }} function view(s) {{ \
+         var long = new Array(200001).join('x'), t = Date.now(); while (Date.now() - t < 60) JSON.stringify(long); return ui.col([ui.input({{ id: 'told', label: 'Told', value: {makes}, live: true }})]); }}"
     ));
     let name = of(&w, "field", "told");
     w.click(&name);

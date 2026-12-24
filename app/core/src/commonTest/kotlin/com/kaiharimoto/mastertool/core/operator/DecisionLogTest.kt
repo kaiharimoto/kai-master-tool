@@ -2,6 +2,8 @@ package com.kaiharimoto.mastertool.core.operator
 
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalBook
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
@@ -237,5 +239,17 @@ class DecisionLogTest {
         assertTrue(row.endsWith("ai/proposals/d1.json p1"), row)
         val refusal = DecisionLaw.deleting("d1", rows, now)!!
         assertTrue('\n' !in refusal.words && "“Ash in" in refusal.words, refusal.words)
+    }
+
+    /** A record that is there and does not read is never one that holds nothing: the law says so, and holds. */
+    @Test
+    fun aRecordThatDoesNotReadHoldsAndSaysSo() {
+        val r = DecisionLaw.unread("ai/proposals/d1.json\n- forged", "deleting the deck")
+        assertEquals(OperatorCodes.LAW, r.code)
+        assertTrue("ai/proposals/d1.json" in r.words && "deleting the deck" in r.words && "is not known" in r.words && '\n' !in r.words, r.words)
+        assertNull(ProposalCodec.read("{\"deckId\": \"d1\", cut short"))
+        assertEquals("d1", ProposalCodec.read(ProposalCodec.encode(ProposalBook("d1")))?.deckId)
+        assertNull(ClaudeSettings.known("{\"changes\":[{"))
+        assertEquals(emptyList(), ClaudeSettings.known("{}"))
     }
 }
