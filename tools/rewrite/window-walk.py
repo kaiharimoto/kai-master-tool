@@ -454,7 +454,7 @@ def immersive(w):
 
 
 def zen(w):
-    """Zen by Z, a card moved in it, and out by a key."""
+    """Zen by Z, and out by a key."""
     w.move(1200, 850)
     w.key("z")
     w.shown("Leave zen", seconds=20)

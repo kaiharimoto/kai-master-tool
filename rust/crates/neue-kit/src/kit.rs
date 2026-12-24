@@ -579,7 +579,7 @@ impl Kit {
         self.set_typing(&mut own, value, None, caret);
         let own = own.outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
         let mut inside = Vec::new();
-        if !placeholder.is_empty() && !(caret.is_some() && self.making.is_some()) {
+        if !placeholder.is_empty() && (caret.is_none() || self.making.is_none()) {
             inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
         }
         inside.push(own);
@@ -610,7 +610,7 @@ impl Kit {
     ) -> Node {
         let height = self.px(line);
         let mut inside = Vec::new();
-        if value.is_empty() && !placeholder.is_empty() && !(typed && self.making.is_some()) {
+        if value.is_empty() && !placeholder.is_empty() && (!typed || self.making.is_none()) {
             inside.push(self.nu_text(placeholder, role, self.colors.quiet, Some(1), TextAlign::Left));
         }
         // The text field: as wide as the line, its words at its start, and the line at least a field high. It is read as

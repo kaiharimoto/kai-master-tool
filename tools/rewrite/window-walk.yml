@@ -1,0 +1,66 @@
+# Not on yet: it stands here to be read, and is on once it is moved to .github/workflows/rust-window-walk.yml.
+name: Rust window walk
+
+# The Rust app's real program walked through its real window (tools/rewrite/window-walk.py and .ps1). It only checks: no release,
+# no tag, no commit, no secret. Its folder holds made-up cards alone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-window-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: What the walk needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool xclip x11-xkb-utils imagemagick dbus-x11 \
+            at-spi2-core gir1.2-atspi-2.0 gir1.2-gtk-3.0 python3-gi libglib2.0-bin libxkbcommon-x11-0 \
+            xdg-desktop-portal xdg-desktop-portal-gtk ibus ibus-hangul
+      - name: Build
+        working-directory: rust
+        run: cargo build --locked -p neue-app -p neue-host --bin neue-preview --example seeded
+      - name: Walk
+        run: /usr/bin/python3 tools/rewrite/window-walk.py --out "$RUNNER_TEMP/walk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walk-linux
+          path: |
+            ${{ runner.temp }}/walk/*.png
+            ${{ runner.temp }}/walk/*.txt
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Where Windows keeps libclang
+        shell: bash
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: rust
+        shell: bash
+        run: cargo build --locked -p neue-app -p neue-host --bin neue-preview --example seeded
+      - name: Walk
+        shell: powershell
+        run: >
+          & tools/rewrite/window-walk.ps1 -Program rust/target/debug/neue-preview.exe
+          -Seeder rust/target/debug/examples/seeded.exe -Out "$env:RUNNER_TEMP/walk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walk-windows
+          path: |
+            ${{ runner.temp }}/walk/*.png
+            ${{ runner.temp }}/walk/*.txt

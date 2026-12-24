@@ -25,3 +25,19 @@ cd app && NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest
 
 It takes about ten minutes. After it, each new lane's floor in `rust/crates/neue-lanes/src/lib.rs` is set to the number of
 cases the manifest gives.
+
+## The real program through its real window
+
+`window-walk.py` holds the built preview in a window of its own on Linux (Xvfb, openbox), presses real buttons and keys at it and reads
+it as a screen reader does: first start, a deck by mouse and by keys, dragged, undone, saved, exported through the system's dialog, a
+`.ydk` let fall on it, the clipboard, a Russian keyboard, a dead key, the focus lost in a drag, the whole screen, zen, a duel, Settings,
+other sizes, closed and opened again, and Korean by an input method. A failing step leaves a picture and what the window showed.
+
+```
+cd rust && cargo build -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+/usr/bin/python3 tools/rewrite/window-walk.py --out /tmp/walk [--only by-keys,zen]
+```
+
+`window-walk.ps1` is part of the same on Windows. `window-walk.yml` runs both on CI once it is moved to `.github/workflows/`.
+**Not there:** a Mac and a second monitor; and the scale changed while the window is open, which was tried through the desktop's
+settings (`xsettingsd`) and never reached the window under Xvfb. The Windows walk has not been run yet: there was no Windows here.

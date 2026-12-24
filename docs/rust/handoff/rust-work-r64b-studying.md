@@ -271,3 +271,10 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   neither shell gives fails there. Read from it: a series with the brain and without said nowhere how far it was (Test scores
   says it now), and one trainer was given twice. No other way in is given by tests alone and wanted by the app.
 - **Kotlin's own**: nothing calls `BrainPairsRunner.stop()`, so a series the person stops says that it "ended", there and here.
+- **The real window walked** (`tools/rewrite/window-walk.py`, its README says how): nineteen steps on Linux. It found B780 to
+  B783, all mended: an input method (`neue-host/src/compose.rs`, drawn by `Kit::making`), a field's words and caret for a screen
+  reader (`neue-host/src/reader.rs`), a field with no name, and zen's corner left behind for a reader.
+- **Not run by anybody yet**: `window-walk.ps1` (no Windows here) and `window-walk.yml`, which waits in `tools/rewrite/` for the
+  lead. No Mac walk.
+- **Android's composing region today**: `GameTextInput` hands the whole text, half-made words in it, and the field takes all of it as
+  Kotlin's does, so a search runs on half a word there. Only the builder's search and the companion underline it.
