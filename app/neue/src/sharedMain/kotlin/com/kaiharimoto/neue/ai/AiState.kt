@@ -9,6 +9,8 @@ import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 
@@ -67,6 +69,7 @@ import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -681,6 +684,9 @@ class AiState(internal val h: NeueHolders) {
             emptyList()
         }
         val style = listOfNotNull(guideWritingStyle(current.mode, deckId))
+        if (guide.isNotEmpty()) gave(current.id, KnowledgeReach.of("guide:$deckId"))
+        if (style.isNotEmpty()) gave(current.id, KnowledgeReach.of("deck:$deckId"))
+        if (scope != null && scopeChanged) gave(current.id, KnowledgeReach.of(scope.resource))
         val context = PromptBuilder.context(revoiced + renamed + host.situation(duel = secret) + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
         // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
@@ -1022,9 +1028,28 @@ class AiState(internal val h: NeueHolders) {
         // Marked at once, so a spawn that follows sees it; its record's mark is written off the frame thread.
         if (crews.here) {
             crews.reviews.markHere(s.id)
+            gave(s.id, KnowledgeReach.BEGINNING)
             scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
         }
         return s
+    }
+
+    /**
+     * What of Ai's knowledge was put in front of a conversation and is not yet weighed for writes that wait there: its answer
+     * begins with that ([weighGiven]), before it can write anything itself.
+     */
+    private val given = ArrayList<Pair<String, KnowledgeReach>>()
+
+    internal fun gave(conversation: String, reach: KnowledgeReach) {
+        if (crews.here) synchronized(given) { given += conversation to reach }
+    }
+
+    /** What [conversation] was given and rests on a write that waits taints its root ([CrewReviews.launder]). */
+    internal suspend fun weighGiven(conversation: String) {
+        val now = synchronized(given) { given.filter { it.first == conversation } }
+        if (now.isEmpty()) return
+        withContext(Dispatchers.IO) { now.map { it.second }.distinct().forEach { crews.reviews.launder(conversation, CrewEntry.ROOT, it) } }
+        synchronized(given) { given.removeAll(now) }
     }
 
     /** The instructions a conversation starts with, frozen for its length. */

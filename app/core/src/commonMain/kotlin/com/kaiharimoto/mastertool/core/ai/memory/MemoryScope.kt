@@ -15,6 +15,9 @@ import com.kaiharimoto.mastertool.core.web.WebLibrary
 data class MemoryScope(val kind: MemoryKind, val id: String, val name: String) {
     val path: String get() = AiMemory.path(kind, id)
 
+    /** Its file as a crew's write is kept under (`ReviewTargets`). */
+    val resource: String get() = (if (kind == MemoryKind.WEB) "web:" else "notes:") + id
+
     companion object {
         fun of(
             page: String,
