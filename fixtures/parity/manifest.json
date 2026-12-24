@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"3a6c30903bb1ea5035ceaee27243890a7e9cc398","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"00be10f30cbaae04761d728730c98b656e52163b","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -248,7 +248,7 @@
 "operator-decisions":{"file":"operator-decisions.json","kotlin":"com.kaiharimoto.mastertool.core.operator: DecisionLog, DecisionLaw, ClaudeSettings","cases":1571,"sha256":"7b180c2a8b81e788de7d104f347586a1e9d347ba1ba04907426bb9224b14caea"},
 "operator-digest":{"file":"operator-digest.json","kotlin":"com.kaiharimoto.mastertool.core.operator: OperatorDigest, CheckIns, RunsBrief","cases":218,"sha256":"64d1f621b9e9d9e6fde12737b322162c410301d7374958831c74074b39e01d5b"},
 "operator-door":{"file":"operator-door.json","kotlin":"com.kaiharimoto.mastertool.core.operator: OperatorDoor, TokenLockout, OperatorProbe, TunnelHealth","cases":779,"sha256":"4687c968bf1947b482335edf77415c6ea384ac6c99001e5bb3b65a8720d8feab"},
-"operator-files":{"file":"operator-files.json","kotlin":"com.kaiharimoto.mastertool.core.operator.OperatorFiles, OperatorPaging; files.DataTree, PathScrub","cases":686,"sha256":"f3d22b510990fc24cb478348877934986d515faf45f2d8e5fe00fbe62b1b8e52"},
+"operator-files":{"file":"operator-files.json","kotlin":"com.kaiharimoto.mastertool.core.operator.OperatorFiles, OperatorPaging; files.DataTree, PathScrub","cases":706,"sha256":"8836c1bbb0fc5b6ede523fe87cc1c87222e5f17988df15ab3c93102d1edd2d08"},
 "operator-inbox":{"file":"operator-inbox.json","kotlin":"com.kaiharimoto.mastertool.core.operator: OperatorInbox, InboxMessage, OperatorReader","cases":94,"sha256":"3ad1eeb1f53705419d827ed3d0f59fe02ada043ec2fcf13d1fed447804d7e2ed"},
 "operator-keep":{"file":"operator-keep.json","kotlin":"com.kaiharimoto.mastertool.core.operator.OperatorKeep; ai.operator.OperatorEvidence","cases":401,"sha256":"bf8d94c64493505e80e9d1bcc9c9b029058de65c196d40ff2c95282a8b4b6f00"},
 "operator-lock":{"file":"operator-lock.json","kotlin":"com.kaiharimoto.mastertool.core.operator: OperatorLock, OperatorDeliveries, OperatorBecause, OperatorCodes, over the inbox and the governor","cases":288,"sha256":"aa37ccb37de37cc2694e4ea367334bc0e940b46b1ab20abe881dc4cddc515fc8"},
