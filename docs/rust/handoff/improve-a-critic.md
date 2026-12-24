@@ -406,4 +406,9 @@ update's 120 seconds, the Mac's flushes on the window's thread, and a real error
 **r62-book `8460350d0` and `fdf5b642e`**: yes, once `undo` in `adopt.rs` waits for what it copies before it names it, one line. No other round.
 The script fails now when disks are lost (planted: 644). `rust-power-cut.yml` has not run; its Mac job says what a save costs there.
 
-Expected: nothing.
+**hunt/duel `45f672551`** (the Field Zone and a card the library does not know): yes, by reading.
+**hunt/ai `25e96e2be`** (B461, Rust): yes. Should: a test that a unit gets nothing with the switch off.
+**hunt/pages `38eccd29d` and `0aafe6e81`** (B347): not yet. A short word heard is looked for with `lastIndexOf` and found inside what was typed
+since, which is overwritten: "I play I, In short" with "I draw" heard becomes "I play I, I drawn short".
+
+Expected: hunt/duel's Reveal line, r62-book's line in `undo`, B347 again, then B456, B457, B756 and B348.
