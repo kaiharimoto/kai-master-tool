@@ -2,12 +2,15 @@
 //! claimed, and what is written down of what they read and wrote. The crews run in R6.7d; until one is given, a conversation
 //! has none.
 
+use std::sync::Arc;
 use std::task::Poll;
 
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::App;
@@ -42,8 +45,41 @@ pub type Before = Vec<(String, Option<String>)>;
 /// An answer that may take the person's time: asked again each time the window is woken, until it is ready.
 pub type Waits<T> = Box<dyn FnMut(&mut App) -> Poll<T>>;
 
+/// A Heavy Swarm unit at work here (`SwarmUnit`): what it writes of a playbook is its draft's and never the store's, and it reads
+/// what is kept with its own drafts on top.
+pub trait Drafting: Send + Sync {
+    /// The one deck it studies.
+    fn deck(&self) -> &str;
+    /// `overlay(stored)`: the kept playbook with its own changes.
+    fn overlay(&self, stored: &Playbook) -> Playbook;
+    /// `drafted(stored, after, changed, evidence)`: what it wrote, and what its numbers rest on.
+    ///
+    /// # Errors
+    ///
+    /// It has ended, or its draft could not be written.
+    fn drafted(
+        &self,
+        stored: &Playbook,
+        after: &Playbook,
+        changed: &[String],
+        evidence: &[Source],
+    ) -> Result<(), String>;
+    /// `ran(p, …)`: a run of its entry `p`: whether it passed and what it found, in a word and in words, and its check.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::drafted`]'s.
+    fn ran(&self, p: &Play, found: (bool, &str, &str), check: Option<Check>, at: i64) -> Result<(), String>;
+    /// `saw(ids, stored)`: the kept entries it was shown.
+    fn saw(&self, ids: &[String], stored: &Playbook);
+}
+
 /// The crews, as the policy reads and writes them.
 pub trait Crews {
+    /// `swarm.unitOf(crew)`: the Heavy Swarm unit at work in a crew's conversation, while its switch is on.
+    fn unit(&self, _app: &App, _crew: &str) -> Option<Arc<dyn Drafting>> {
+        None
+    }
     /// `profileOf`: what `conversation`'s crew may do, when the person started one.
     fn profile_of(&self, conversation: &str) -> Option<RunProfile>;
     /// What of the crews' is at work now, in the words a lab run is refused with (`Labs.busyNow`).

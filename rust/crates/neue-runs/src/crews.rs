@@ -20,6 +20,7 @@ use neue_ai::remote::desk;
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::sleep::Sleep;
 use neue_ai::swarm::Swarms;
+use neue_ai::swarm::unit::Unit;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
@@ -366,6 +367,11 @@ impl Runs {
     /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
     pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
         self.standing.decides(row, to, why)
+    }
+
+    /// The Heavy Swarm unit at work in a crew's conversation, once campaigns were started here.
+    pub(crate) fn unit_of(&self, conversation: &str) -> Option<Arc<Unit>> {
+        self.swarms.get()?.unit_of(conversation)
     }
 
     /// What a paired phone reaches of what runs.
