@@ -25,15 +25,29 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   `c128d6912`, `7a283b76f` and `686e7075c`, which go together, and `836f583c3`, `f5b5e01bc` and `114c9a20b` after them.
   The log's Rust half is with the Android, storage and performance hunter; until it is ported, `crash_pins.rs` says less than it
   seems to.
-- **For the patch after, on reviewer B's line at `8071b537c`**, a commit each, in the lead's numbers B635 to B640:
-  `176213211`, `0a235341d`, `5c1a06c03`, `40dfcd129`, `0444da60f` and `98abd71dc`, then `f6a59a5ec`, `ac4b35798` and `a6bb89e9a` and two commits of tests to `8d4cd6a14`. Each has a test that fails without it.
-  The first and the fourth carry their Rust half; the other four's is with R6.7c's builder, whose branch has those tools.
-- **For that patch, waiting for a reviewer**: `68a4d43ee` and `3499b5ded`. Their messages say "not compiled yet"; both were built
-  and tested on 24 December with `tools/rewrite/neue-tests.sh`, which needs no Android SDK, and each one's test fails without
-  it. `255b103b1` and `e858d328a` too, to the log's.
-- **For that patch too**: `9ffc7484a`, one commit on reviewer B's line at `7432a75f7`: which addresses Ai may read, judged as
-  each is opened, and where a redirect leads. It is the last of `4b7de4a8d`, `b6a686fc1`, `0591b1623` and `7ad66f31c`, which are
-  not to be taken by themselves. Pair B's builder tried `56e527f29`, the same code but for a comment and a test.
+- **The patch after 1.3.2 is this branch**, on the lead's `82a30f51f`. The lead asked for a branch of its own; this session may
+  push to this one alone. Only what a reviewer passed was taken, in this order, each picked, so its hash here is another:
+
+  | What | Commits | Who passed it |
+  |---|---|---|
+  | The address guard | `9ffc7484a` | Pair B's builder, trying the same code at `56e527f29` |
+  | B635 to B640 | `176213211` to `8d4cd6a14` | Reviewer C |
+  | B664, the remote's log | `3499b5ded` | Reviewer C |
+  | The log's scrubbing | `255b103b1`, `e858d328a` | Reviewer B |
+  | B624 | `9548383fc`, `089f7a8c9`, `5d9e491d1` | Critic A |
+  | B209, B210 | `61015de00` | On the lead's list |
+  | B643 | `c94041bb6`, `d99f557dd` | Reviewer B |
+  | B525 to B527 | `e660a8ef4`, `48777d7d2`, `5c5cb2e5d` | Critic A |
+  | B621, B536 | `4a916a78d`, `4a1f42808`, `1e659fce2` | Critic A |
+  | B81, B528 to B533, B535 | `76ae3da59`, `cffa1a1c7`, `4b03458a0`, `4767850be`, `22237b55c`, `cca6c4c32`, `3d7115195`, `f605df4e4` | Critic A |
+  | B521, B318 | `52f57b6f7`, `c4a161be5` | Reviewer B |
+  | B665 | `5bbd0f53e`, `173a977bd` | Reviewer B, by reading |
+  | hunt/ai's seven, with B422 to B425, B631, B632 and B645 | `c39844013`, `8743abd9f`, `bce1470d0`, `881d5130a`, `bc23615be`, `116cec60b`, `f3bcb937c`, `894218336`, `9f4ff9ec5`, `5790bf521`, `4003b803a`, `c66d1c014` | Critic A; the Rust halves reviewer B |
+
+- **On it and waiting**: `68a4d43ee` with `3282cbdd4`, for reviewer C's second reading. To be taken out if refused.
+- **Not on it**: hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
+  passed them. B523 (`2b7d128fd`), which nobody has passed for this patch.
+- B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
 - **Next.** Planted keys on Windows, a Mac and Android, once Rust keeps keys. The Kotlin libraries against their advisories.
   The app's manifest claims every file another app opens, not decks alone: try which filters still open a `.ydk` from the usual
   places on the nine Androids; the Rust preview's manifest has the same lines.
