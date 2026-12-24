@@ -612,17 +612,23 @@ jobs:
           ~/emsdk/emsdk install 4.0.23
           ~/emsdk/emsdk activate 4.0.23
 
+      # For the app whose door the friends come through, and for the page as a Linux desk builds it.
+      - name: FreeType and fontconfig for Skia, and what sound is built with
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+
+      # Of the app, the page holds what a friend comes to and no more: the linker is asked, and names the road anything else
+      # came in by. It stands before the page's build, whose size alone says that something is in it and not what.
+      - name: What the page holds
+        working-directory: rust
+        run: cargo xtask guest
+
       # It fails over the page's limit of 5,000,000 bytes as sent.
       - name: Build the page
         run: |
           source ~/emsdk/emsdk_env.sh
           tools/lounge/page.sh
-
-      # The app whose door the friends come through.
-      - name: FreeType and fontconfig for Skia, and what sound is built with
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
 
       - uses: actions/setup-node@v4
         with:

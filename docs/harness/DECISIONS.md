@@ -972,7 +972,7 @@ decisions are at the top of each section, each with its date (UTC).
 - **A card shown full screen with another artwork chosen is drawn in both apps** (B880): on a desk its page was empty.
 - **CI's Linux draws with the families the reference pictures were made with, and no others.** The runner's own fonts gave one sign another family, and
   a picture test failed there and nowhere else. No test was loosened.
-- **`cargo xtask guest` stands in CI's Linux job.** It asks the linker what the Lounge's page holds, since names in a law cannot promise it.
+- **`cargo xtask guest` stands in the Lounge's own job in CI**, before the page is built. It asks the linker what the Lounge's page holds, since names in a law cannot promise it.
 - **A test that makes a web of decks waits until the stored ones are read** (`PlaybookSeriesTest`): it lost them two times in three on this machine.
 - **The preview is published as 0.4.0 from the first base that is green on every system**, for kai's check of a copy of their data.
 - **The switch passes on every system** (51663019711 on b44d8b3ed: Linux, Windows, both Macs and Android's emulator).
