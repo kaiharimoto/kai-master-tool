@@ -14,6 +14,7 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::face;
 use super::hearing;
 use super::in_world;
 use super::joined;
@@ -42,6 +43,8 @@ use crate::shell::{App, Drawn, Field};
 pub const OWN: &str = "ai:";
 /// The badge in the window's bar, which opens the panel and puts it away.
 pub const BADGE: &str = "ai:badge";
+/// The same at the head of the duel's log.
+pub const LOG: &str = "ai:badge:log";
 /// How far one press of the panel's edge may take it is the settings' own to hold (`AiPrefs.sanitised`).
 pub const EDGE: &str = panel::EDGE;
 
@@ -259,6 +262,15 @@ pub fn look_into(app: &mut App) {
     open_brain(app, MemoryKind::User.file());
 }
 
+/// A right-click on the badge, or a finger held on it: its brain, or it put away again.
+pub(crate) fn menu(app: &mut App, name: &str) -> bool {
+    let badge = [BADGE, LOG].contains(&name);
+    if badge {
+        look_into(app);
+    }
+    badge
+}
+
 /// How `deck` plays, as Ai was taught it, or the deck on the builder.
 pub fn open_notes(app: &mut App, deck: Option<&str>) {
     match Living::deck(app, deck) {
@@ -438,7 +450,19 @@ pub fn hear(app: &mut App) -> bool {
     let ladder = super::ladder::hear(app);
     let series = super::playbook_series::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || exams || ladder || series || campaigns || lab || run || spoken || courses || pictures || crews || video || world
+    listed
+        || exams
+        || ladder
+        || series
+        || campaigns
+        || lab
+        || run
+        || spoken
+        || courses
+        || pictures
+        || crews
+        || video
+        || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -722,7 +746,9 @@ fn fold(app: &mut App, at: &str) {
 
 fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
     match name {
-        BADGE => toggle(app),
+        BADGE | LOG => toggle(app),
+        // Its hands look on for themselves (`face::hand`).
+        face::FACE => {}
         panel::BOX => write_in(app, Writing::Box),
         talk::OWN => write_in(app, Writing::Own),
         directory::FIND => write_in(app, Writing::Find),

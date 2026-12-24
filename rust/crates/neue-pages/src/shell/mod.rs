@@ -38,7 +38,7 @@ use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Pla
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-pub use ambient::Ambient;
+pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, BookLock, Held, Tapped, Work};
@@ -53,6 +53,7 @@ pub use palette::{Command, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
+use crate::ai::face;
 use crate::ai::panel;
 use crate::ai::seminar::bar as seminar;
 use crate::builder::Form;
@@ -456,6 +457,14 @@ impl Shell {
 
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        face::hand(app, drawn, &input, time);
+        let mut outcome = self.answer(app, drawn, input, time);
+        outcome.redraw |= crate::start::follow(app);
+        outcome.with(face::follow(app, drawn, self.hands.pointer(), time));
+        outcome
+    }
+
+    fn answer(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         app.time = time;
         self.hands.now = time;
@@ -608,7 +617,7 @@ impl Shell {
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
-        let panel = crate::ai::hands::settle(app);
+        let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
     }
 
@@ -678,6 +687,7 @@ impl Shell {
             stage::wakes(app, time),
             zen,
             operator::next(app),
+            face::wakes(app, time),
             app.top_dialog().and_then(Dialog::wakes),
         ]
         .into_iter()

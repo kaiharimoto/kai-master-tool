@@ -62,7 +62,7 @@ impl Dialog for Voice {
             format!(
                 "Speak to {} and your words are written out here, on this computer \u{2014} nothing you say is sent anywhere until \
                  you send the words. That needs a speech model, downloaded once ({size} MB).",
-                app.settings().ai.name
+                app.assistant()
             )
         })
     }
@@ -75,7 +75,7 @@ impl Dialog for Voice {
         let then = if self.for_duel {
             "Fast is quickest for short commands.".to_string()
         } else {
-            format!("You can change it any time in {}'s quick settings.", app.settings().ai.name)
+            format!("You can change it any time in {}'s quick settings.", app.assistant())
         };
         let from = format!("It comes from whisper.cpp's own repository and is checked before it is used. {then}");
         Some(form(kit, vec![choice(kit, app), kit.words(&from, false, true)]))

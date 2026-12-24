@@ -14,6 +14,7 @@ pub mod demo;
 mod directory;
 pub mod eval_pictures;
 pub mod exams;
+pub mod face;
 mod feedback;
 pub mod hands;
 pub mod hearing;

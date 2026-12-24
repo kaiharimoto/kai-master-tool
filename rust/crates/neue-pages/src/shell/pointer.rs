@@ -911,6 +911,9 @@ impl Shell {
             choosing::menu(app, drawn, at);
             return Outcome::done();
         }
+        if hands::menu(app, name) {
+            return Outcome::done();
+        }
         match app.with_dialog(|dialog, app| (After::Stays, dialog.opens_menu(app, drawn, name, at))) {
             Some(()) => Outcome::done(),
             None => self.shown_mut().menu(app, drawn, name, at),

@@ -194,7 +194,7 @@ impl Seminars {
             let name = if kotlin::is_blank(&s.deck_name) { "its deck" } else { &s.deck_name };
             Some(format!("Open \u{201c}{name}\u{201d} in the builder first"))
         } else if app.settings().ai.connection().is_none() {
-            Some(format!("Set up {} first", app.settings().ai.name))
+            Some(format!("Set up {} first", app.assistant()))
         } else {
             s.speech.is_empty().then(|| "Write it out first: there is nothing said in it yet".to_string())
         }
@@ -238,7 +238,7 @@ impl Dialog for Seminars {
             None => format!(
                 "What you did and said, recorded for {} to learn from. The text travels with your decks; the sound stays on \
                  this computer.",
-                app.settings().ai.name
+                app.assistant()
             ),
         })
     }
@@ -261,7 +261,7 @@ impl Dialog for Seminars {
         } else if !self.read && self.reading.is_some() {
             parts.push(kit.words("Reading them\u{2026}", false, true));
         } else if self.entries.is_empty() {
-            let name = &app.settings().ai.name;
+            let name = app.assistant();
             let none = format!("None yet. Record one from here, the palette, or {name}'s panel.");
             parts.push(kit.words(&none, false, false));
         }
@@ -286,7 +286,7 @@ impl Dialog for Seminars {
             let why = Self::why(app, s);
             let style = ActionStyle { disabled: why.is_some(), ..primary };
             let press = Press::new(TEACH).unless(why.is_some(), why.as_deref());
-            out.push(kit.action(&format!("Teach {} from it", ai.name), style).pressing(press));
+            out.push(kit.action(&format!("Teach {} from it", app.assistant()), style).pressing(press));
         }
         out
     }
