@@ -30,8 +30,8 @@ use super::lazy::Lazy;
 use super::state::AiState;
 use crate::ai::hands;
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote};
-use crate::shell::{After, App, Dialog, Waker};
+use crate::parts::{self, Writing, Wrote};
+use crate::shell::{After, App, Dialog, Field, Waker};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -116,6 +116,8 @@ pub(super) struct Memory {
     page: usize,
     /// What is typed, while it is not what was read.
     typed: Option<String>,
+    /// Whether leaving words that could not be saved was stopped once already (`warned`).
+    warned: bool,
     writing: Option<Writing>,
     cards: Names,
     list: Lazy,
@@ -141,6 +143,7 @@ impl Memory {
             editing: false,
             page: 0,
             typed: None,
+            warned: false,
             writing: None,
             cards: Names::default(),
             list: Lazy::default(),
@@ -163,6 +166,7 @@ impl Memory {
     fn look(&mut self, app: &App) {
         self.groups = app.folder.as_ref().map(|root| self.grouped(app, root)).unwrap_or_default();
         (self.typed, self.writing, self.file, self.unread, self.brain) = (None, None, None, None, None);
+        self.warned = false;
         self.down.set(0);
         self.work = None;
         let Some(root) = app.folder.clone() else { return };
@@ -285,6 +289,16 @@ impl Memory {
         true
     }
 
+    /// Whether what is typed may be left (`leaves`): once it is saved, or once it has been said that it cannot be. Words that
+    /// could not be saved stop it the first time, and the same way pressed again lets them go.
+    fn leaves(&mut self, app: &mut App) -> bool {
+        if self.save(app) || std::mem::replace(&mut self.warned, true) {
+            self.typed = None;
+            return true;
+        }
+        false
+    }
+
     /// The keys put in the words, the caret at their end.
     fn write(&mut self) {
         if self.file.is_some() && self.editing {
@@ -298,7 +312,7 @@ impl Memory {
         match writing.takes(input) {
             Wrote::Nothing => return false,
             Wrote::Moved | Wrote::Done => {}
-            Wrote::Changed => self.typed = Some(writing.field.text().to_string()),
+            Wrote::Changed => (self.typed, self.warned) = (Some(writing.field.text().to_string()), false),
         }
         self.follow.set(true);
         true
@@ -525,7 +539,7 @@ impl Dialog for Memory {
             let path = self.groups.iter().flat_map(|(_, files)| files).nth(at).cloned();
             // Moving to another keeps what was typed: nothing is lost to a press.
             if let Some(path) = path.filter(|path| *path != self.path)
-                && self.save(app)
+                && self.leaves(app)
             {
                 self.turn(app, &path);
             }
@@ -544,11 +558,11 @@ impl Dialog for Memory {
                 self.write();
             }
             TEXT => self.write(),
-            BEFORE if self.save(app) => self.page = self.page.saturating_sub(1),
-            AFTER if self.save(app) => self.page += 1,
+            BEFORE if self.leaves(app) => self.page = self.page.saturating_sub(1),
+            AFTER if self.leaves(app) => self.page += 1,
             SAVE => _ = self.save(app),
-            CLOSE if self.save(app) => return After::Closes,
-            DOCUMENT if self.save(app) => {
+            CLOSE if self.leaves(app) => return After::Closes,
+            DOCUMENT if self.leaves(app) => {
                 match self.path.strip_prefix("guides/").and_then(|name| name.strip_suffix(".md")) {
                     Some(deck) => hands::open_notes(app, Some(deck)),
                     None => hands::open_profile(app),
@@ -560,6 +574,10 @@ impl Dialog for Memory {
         After::Stays
     }
 
+    fn back(&mut self, app: &mut App) -> bool {
+        !self.leaves(app)
+    }
+
     fn put_away(&mut self, app: &mut App) {
         self.save(app);
     }
@@ -567,6 +585,11 @@ impl Dialog for Memory {
     fn saves(&mut self, app: &mut App) -> Option<After> {
         self.save(app);
         Some(After::Stays)
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.follow.set(true);
+        parts::edits(&mut self.writing, change)
     }
 
     fn typed(&mut self, _: &mut App, words: &str) -> bool {

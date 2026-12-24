@@ -34,7 +34,7 @@ use neue_pages::shell::App;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use super::connects;
+use super::machine;
 
 /// What this version cannot do yet, said in front of each message and never in the instructions: those are written once and
 /// kept, and would go on saying it after it had stopped being true. One begun in the Kotlin app names tools that are not here.
@@ -42,12 +42,12 @@ const MISSING: &str = "In this version of the app you have no tools, whatever yo
                        see or change the person's decks, cards, webs or settings, search, look anything up, or keep anything in \
                        your memory. Answer from what is said here, and say so when something would need a tool.";
 
-/// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its connections' keys in `secrets`.
+/// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others.
 pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) {
     let clock = Arc::new(Here { ahead: app.zone });
     let talker = Talker::new(Talks::new(root.clone()), Traces::new(root.clone(), clock));
     app.with(|ai: &mut AiState, _| {
-        ai.reaches(Arc::new(connects::Here), Some(secrets.clone()));
+        ai.reaches(Arc::new(machine::Here), Some(secrets.clone()));
         ai.runs_on(Box::new(Desktop { root, talker, secrets, talk: None }));
     });
 }

@@ -34,7 +34,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::ai::{hands, usage};
+use crate::ai::usage;
 use crate::cursor;
 use crate::desk::{Button, Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
@@ -76,8 +76,6 @@ pub struct Settings {
     writing: Option<Writing>,
     /// What is written in the topic's own fields.
     forms: Forms,
-    /// The name typed for Ai, until it is given it or put back.
-    naming: Option<String>,
     /// The result the keys are on (`focusResultAt`), and whether it is to be brought into view.
     at: Option<usize>,
     /// What is to be brought into view once it is laid out: the setting asked for, or the result the keys are on.
@@ -94,7 +92,6 @@ impl Default for Settings {
             picking: false,
             writing: None,
             forms: Forms::default(),
-            naming: None,
             at: None,
             bring: None,
         }
@@ -187,7 +184,6 @@ impl Settings {
         }
         (self.topic, self.family) = (topic, topic.family());
         rows::turned(app);
-        usage::forget(app);
     }
 
     /// The setting `found` opened over the search (`selectResult`), brought into view.
@@ -238,7 +234,7 @@ impl Settings {
         let searching = self.writing.as_ref().is_some_and(|writing| writing.name == FIND);
         let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
         if find {
-            if !searching {
+            if !typing {
                 self.write(app);
             }
             return Outcome::done();
@@ -281,9 +277,6 @@ impl Settings {
         let Some(writing) = &mut self.writing else {
             return self.forms.takes(app, input, &lines(app, self.topic, &self.forms));
         };
-        if writing.name == rows::assistant::NAME {
-            return self.names(app, input);
-        }
         match writing.takes(input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
@@ -298,30 +291,6 @@ impl Settings {
             },
         }
         Outcome::done()
-    }
-}
-
-impl Settings {
-    /// What is typed in Ai's name, no longer than one may be; Enter gives it.
-    fn names(&mut self, app: &mut App, input: &Input<'_>) -> Outcome {
-        let Some(writing) = &mut self.writing else { return Outcome::default() };
-        match writing.takes(input) {
-            Wrote::Nothing => return Outcome::default(),
-            Wrote::Moved => {}
-            Wrote::Changed => {
-                writing.kept(writing.field.text().chars().take(rows::assistant::LONGEST).collect());
-                self.naming = Some(writing.field.text().to_string());
-            }
-            Wrote::Done => self.name(app),
-        }
-        Outcome::done()
-    }
-
-    /// Ai called what was typed, unless that is nothing.
-    fn name(&mut self, app: &mut App) {
-        let Some(name) = self.naming.as_deref().filter(|name| !kotlin::is_blank(name)) else { return };
-        hands::rename(app, name);
-        (self.naming, self.writing) = (None, None);
     }
 }
 
@@ -373,11 +342,6 @@ impl Page for Settings {
                     self.write(app);
                 }
                 BACK => self.back(app),
-                rows::assistant::NAME => {
-                    let said = self.naming.as_ref().unwrap_or(&app.settings().ai.name);
-                    self.writing = Some(Writing::new(name, said, false));
-                }
-                rows::assistant::RENAME => self.name(app),
                 name => return rows::chose(app, &mut self.forms, drawn, name),
             }
         }
@@ -404,12 +368,12 @@ impl Page for Settings {
         if wide {
             self.picking = false;
         }
-        let answered = sync::settle(app, &mut self.forms);
         // What the runs used is read once it is on show, and only then.
         let used = !self.searching() && self.topic(app) == SettingsTopic::Runs && usage::settle(app);
-        let Some(name) = self.bring.take() else { return answered || used };
+        let answered = sync::settle(app, &mut self.forms) | used;
+        let Some(name) = self.bring.take() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
-        bring(app, drawn, list, &name) || answered || used
+        bring(app, drawn, list, &name) | answered
     }
 
     fn typing(&self) -> Option<&str> {
@@ -522,6 +486,7 @@ fn lines(app: &App, topic: SettingsTopic, forms: &Forms) -> Vec<&'static Line> {
     match topic {
         SettingsTopic::Sync => sync::lines(app, forms),
         SettingsTopic::Site => site::lines(),
+        SettingsTopic::Teaching => vec![&rows::assistant::NAME],
         _ => Vec::new(),
     }
 }
@@ -689,7 +654,8 @@ impl Sheet<'_> {
         let topic = page.topic(self.app);
         let inset = self.px(at.inset);
         let start = if at.wide { inset } else { 0 };
-        let listed = rows::listed(kit, self.app, topic, width - start, (page, page.opened.and_then(|found| found.row)));
+        let listed =
+            rows::listed(kit, self.app, &page.forms, topic, width - start, page.opened.and_then(|found| found.row));
         let mut said = vec![
             kit.label(topic.family().title(), false),
             kit.nu_text(topic.title(), Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading)),

@@ -9,10 +9,10 @@
 // Windows gives a program built for its console a black window of its own beside the app's.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod connects;
 mod crashes;
 mod icon;
 mod keys;
+mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
@@ -1020,6 +1020,8 @@ mod tests {
         let of = |text: &str| {
             text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default().matches("Secrets::new(").count()
         };
+        // A file of tests makes stores of its own, on folders of its own.
+        let files = files.filter(|path| !path.to_string_lossy().ends_with("_tests.rs"));
         let made: usize = files.filter_map(|path| std::fs::read_to_string(path).ok()).map(|text| of(&text)).sum();
         assert_eq!(made, 1);
     }

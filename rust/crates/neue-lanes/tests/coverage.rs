@@ -1496,17 +1496,6 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
-    // R7.8d, the keys: Kotlin's is an object over a file, in `:neue`, which no lane reaches.
-    (
-        "store/secrets.rs",
-        "new",
-        "neue-store/tests/secrets.rs asks it of a file as Kotlin writes it, and of ones that do not read",
-    ),
-    (
-        "store/secrets.rs",
-        "begin_anew",
-        "neue-store/tests/secrets.rs asks it of a file as Kotlin writes it, and of ones that do not read",
-    ),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
     ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
     ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
@@ -3553,8 +3542,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
-        ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "ai/setup.rs"),
+        ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
     ]

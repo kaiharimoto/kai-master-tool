@@ -149,6 +149,42 @@ fn nothing_typed_is_lost_to_another_file_to_reading_or_to_esc() {
     assert_eq!(get(&w, "MEMORY.md"), "- Three\n");
 }
 
+/// A way out of the brain, by what a person would call it.
+type Way = (&'static str, fn(&mut Window));
+
+#[test]
+fn words_that_cannot_be_saved_stop_whoever_leaves_them_once() {
+    let ways: [Way; 3] = [
+        ("Close", |w| press(w, "ai:memory:close")),
+        ("Esc", |w| {
+            w.key("escape");
+            w.settled();
+        }),
+        ("another file", |w| {
+            let other = file(w, "Voice");
+            press(w, &other);
+        }),
+    ];
+    for (way, leave) in ways {
+        let mut w = open(DESK, &[("USER.md", YOU), ("SOUL.md", "- a\n")], "USER.md");
+        edit(&mut w, "- Mine\n");
+        // Something wrote over it meanwhile what is no text, and nothing is put in its place.
+        root(&w).write("ai/USER.md", &[0xff, 0xfe, 0x00]).expect("written");
+        leave(&mut w);
+        assert!(w.says("- Mine") || w.mentions("- Mine"), "{way}: they are still there: {:?}", w.said());
+        assert!(w.mentions("was not saved"), "{way}: {:?}", w.said());
+        // More of it typed, it is stopped again.
+        press(&mut w, "ai:memory:text");
+        w.hands.dispatch(Input::Query("- Mine, still\n"));
+        w.settled();
+        leave(&mut w);
+        assert!(w.mentions("- Mine, still"), "{way}: {:?}", w.said());
+        leave(&mut w);
+        assert!(!w.mentions("- Mine, still"), "{way}: and the second time they are let go: {:?}", w.said());
+        assert_eq!(root(&w).read("ai/USER.md").expect("there"), [0xff, 0xfe, 0x00], "{way}");
+    }
+}
+
 #[test]
 fn a_file_that_does_not_read_is_said_and_never_written_over() {
     let (mut w, _) = window(DESK);

@@ -129,6 +129,11 @@ impl Line {
     }
 }
 
+/// The key's field with nothing in it: what is typed there is never copied out.
+fn no_key() -> Field {
+    Field::default().hidden()
+}
+
 /// A key that is in no field: one that was typed and works, or one saved before. No `Debug`: nothing of it is ever printed.
 #[derive(Clone)]
 struct Key {
@@ -247,7 +252,7 @@ impl Wizard {
     fn hold(&mut self) {
         if !self.key.text().is_empty() {
             self.held = Some(Key { value: self.key.text().to_string(), from: None });
-            self.key = Field::default();
+            self.key = no_key();
         }
         self.shown = false;
     }
@@ -255,7 +260,7 @@ impl Wizard {
     /// The setup is put away: no key stays in it, and it is asked for again if it is needed.
     fn forget_key(&mut self) {
         let had = self.held.take().is_some() || !self.key.text().is_empty();
-        self.key = Field::default();
+        self.key = no_key();
         self.shown = false;
         let asks = |p: &&Provider| setup_steps::of(Some(p)).contains(&SetupStep::Key);
         if had && self.provider.as_ref().is_some_and(asks) {
@@ -531,7 +536,7 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
         Line::Program | Line::Label => text.clone(),
     };
     if kept != text {
-        *w.field_mut(line) = Field::new(kept);
+        w.field_mut(line).cut_to(kept);
     }
     match line {
         Line::Key => w.held = None,
@@ -592,7 +597,13 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
 fn press(app: &mut App, name: &str) {
     let number = |lead: &str| name.strip_prefix(lead).and_then(|at| at.parse::<usize>().ok());
     if let Some(line) = number(FIELD).and_then(|at| Line::ALL.get(at)) {
-        app.with(|ai: &mut AiState, _| ai.writing = Some(Writing::Setup(*line)));
+        app.with(|ai: &mut AiState, _| {
+            if *line == Line::Key {
+                // However it came to be empty, what is typed in it is never copied out.
+                ai.wizard.key = std::mem::take(&mut ai.wizard.key).hidden();
+            }
+            ai.writing = Some(Writing::Setup(*line));
+        });
         return;
     }
     let was = app.held::<AiState>().map(|ai| (ai.wizard.at(), ai.wizard.saved));
@@ -632,7 +643,11 @@ fn press(app: &mut App, name: &str) {
                 ai.wizard.held = Some(Key { value, from: None });
             }
         }),
-        SHOW => app.with(|ai: &mut AiState, _| ai.wizard.shown = !ai.wizard.shown),
+        SHOW => app.with(|ai: &mut AiState, _| {
+            let w = &mut ai.wizard;
+            w.shown = !w.shown;
+            w.key.show(w.shown);
+        }),
         ANEW => app.with(|ai: &mut AiState, _| begin_anew(ai)),
         START => {
             connect(app);
@@ -731,7 +746,7 @@ fn fill_mine(ai: &mut AiState, app: &App, at: usize) {
     w.message = None;
     if let Some(value) = kept {
         let from = if kotlin::is_blank(&c.label) { "it".to_string() } else { c.label };
-        w.key = Field::default();
+        w.key = no_key();
         w.held = Some(Key { value, from: Some(from) });
     }
 }

@@ -110,7 +110,7 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 # After R7.8c: R7.8d taken in, and what Ai's panel lacked
 
-- **`rust-work/r710a-sync` (R7.8d, at `776410b75`) is merged here**, so it meets the base with nothing left to settle. One store of
+- **`rust-work/r710a-sync` (R7.8d, at `82d47d4f3`) is merged here**, so it meets the base with nothing left to settle. One store of
   keys (theirs), one way to find a program (the base's `neue_ai::programs`), one way to ask a provider (`neue-ai`'s `asking`), used
   by the desk and by Android. A program's path with a shell's characters in it opens no terminal.
 - **Pictures shown to Ai** (`ai/pictures.rs`; `tests/ai_pictures.rs`): attached, pasted, dropped and, on Android, photographed;

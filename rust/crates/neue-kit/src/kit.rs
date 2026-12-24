@@ -499,11 +499,11 @@ impl Kit {
         field
     }
 
-    /// A field that holds a secret (`Field(secret = true)`): a dot for each character, or the characters themselves while they
-    /// are `shown`. Whatever reads the page has the dots either way.
+    /// A field that holds a secret (`Field(secret = true)`): a dot for each letter as Compose counts them, or the letters
+    /// themselves while they are `shown`. Whatever reads the page has the dots either way.
     pub fn secret_typed(&self, value: &str, shown: bool, placeholder: &str, caret: Option<Caret>) -> Node {
         const DOT: &str = "\u{2022}";
-        let dots = |of: &str| DOT.repeat(of.chars().count());
+        let dots = |of: &str| DOT.repeat(of.encode_utf16().count());
         let own = if shown { value.to_string() } else { dots(value) };
         let place = |at: usize| if shown { at } else { dots(&value[..at]).len() };
         let caret = caret.map(|Caret { at, from }| Caret { at: place(at), from: place(from) });

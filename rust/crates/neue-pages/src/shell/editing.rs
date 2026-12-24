@@ -83,10 +83,10 @@ impl Shell {
         self.edits(app, &mut |field| match (before, times) {
             (Some(from), _) => {
                 field.put(from, false);
-                field.put(byte, true);
+                field.put_drawn(byte, true);
             }
-            (None, 1) => field.put(byte, false),
-            (None, 2) => field.mark_word(byte),
+            (None, 1) => field.put_drawn(byte, false),
+            (None, 2) => field.mark_drawn(byte),
             (None, _) => field.mark(),
         });
         self.pressing = Some(Pressing { name: name.to_string(), times, at, time, held: true });
@@ -114,7 +114,7 @@ impl Shell {
         if let Some(byte) = byte {
             self.edits(app, &mut |field| {
                 let was = field.caret();
-                field.put(byte, true);
+                field.put_drawn(byte, true);
                 moved = field.caret() != was;
             });
         }

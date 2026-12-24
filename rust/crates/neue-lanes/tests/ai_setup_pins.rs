@@ -300,10 +300,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "var page by remember(path) { mutableStateOf(0) }",
             "var text by remember(path, stamp.intValue, loaded, page) { mutableStateOf(loaded?.editText(page).orEmpty()) }",
             "var saved by remember(path, stamp.intValue, loaded, page) { mutableStateOf(true) }",
-            "ai.saveByHand(path, f.raw, f.withPage(page, text))",
+            "ai.orSay { ai.saveByHand(path, f.raw, f.withPage(page, text)) } ?: return false",
+            "var warned by remember(path, text) { mutableStateOf(false) }",
+            "fun leaves(): Boolean = save() || warned.also { warned = true }",
+            "if (leaves()) ai.memoryOpen = next",
+            "if (leaves()) ai.memoryOpen = null",
             "description = \"The markdown ${ai.name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what you save is what it reads next.\",",
             "val id = path.removePrefix(\"guides/\").removeSuffix(\".md\")",
             "ai.openGuideNotes(id, deckName(ai, id))",
+            "Action(\"Close\", { if (leaves()) ai.memoryOpen = null })",
             "Action(if (saved) \"Saved\" else \"Save\", { save() }, primary = true, enabled = !saved, reason = \"Nothing changed\")",
             "val narrow = LocalPhone.current || maxWidth < 600.dp",
             "val listMax = if (narrow) minOf(maxHeight * .3f, 180.dp) else 520.dp",
@@ -324,8 +329,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {",
             "val (from, to) = loaded.pageRange(page)",
             "Label(\"Entries ${from + 1}–$to of ${loaded.entryCount}\", Modifier.weight(1f))",
-            "Action(\"Previous\", { save(); page-- }, enabled = page > 0, reason = \"This is the first page\")",
-            "Action(\"Next\", { save(); page++ }, enabled = page < loaded.pages - 1, reason = \"This is the last page\")",
+            "Action(\"Previous\", { if (leaves()) page-- }, enabled = page > 0, reason = \"This is the first page\")",
+            "Action(\"Next\", { if (leaves()) page++ }, enabled = page < loaded.pages - 1, reason = \"This is the last page\")",
             "val source = remember { MutableInteractionSource() }",
             "val focused by source.collectIsFocusedAsState()",
             "val style = NuType.text(LocalNuFonts.current).copy(color = c.ink)",
@@ -958,5 +963,5 @@ fn the_kotlin_lines_ai_s_setup_and_dialogs_are_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 860, "pinned lines were lost: {held}");
+    assert!(held >= 865, "pinned lines were lost: {held}");
 }

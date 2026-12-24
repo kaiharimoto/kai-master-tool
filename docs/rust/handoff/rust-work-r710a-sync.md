@@ -25,15 +25,21 @@
 - **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
 - **Mistakes planted**: 216 over the slice's files. What got through has tests now, but for six that change only how strong a word is drawn, or nothing
   a person meets: `setup.rs` 313 and 327, `setup/draw.rs` 596, `memory.rs` 364, `trust.rs` 211, and `video_key.rs` 80.
-- **Merged**: `rust-work/r713` at `07c30ead2`, with its seminars, harness lab and the desk a phone sees.
+- **Merged**: `review/a` at `4e4fda8ee`, which has `rust-work/r713` and the lead's base in it.
+- **After reviewer A's first reading**: a name given in the middle of a conversation goes to Ai with the next message, once. Both key fields are the shared
+  one drawn as dots: Ctrl C and Ctrl X give nothing out, whether the letters are shown or not, and a press among the dots is at that letter (Sync's
+  password had the same fault, and is mended with them). Ai's name in Settings is one of that page's own fields now.
+- **From the lead's newer Kotlin**: words in the brain that cannot be saved stop whoever leaves them once, and the second time they are let go.
+- **One store of keys for the whole desktop app**: the setup, sync and the site had two on one file.
 - **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
   cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
   app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
 - **For R7.8c (Fine Tuning).** `hands::deliver_report` keeps a session's report, `living::scores_row` draws its scores, and `memory::save_by_hand` is where the
   person's own edit has to reach a run's "before" as well, once there is a review to undo.
-- **Android.** Nothing of this was built for Android here. Its store needs `Keys.java` from `rust-work/r64b-studying` behind `Seal`. `Seal::lost` must be true only
-  when the Keystore holds no key and the file is there: `Keys.open` says `null` for a locked device too. The soft keyboard must be told to learn nothing while
-  `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
+- **Android.** Nothing of this was built for Android here. Its store of keys is there now (`ways::Keystore`, for sync), and three things are left before the setup may
+  use it. The app has to hand it over with an Android `setup::Ways` (`AiState::reaches`). `Keystore` has to say `lost`, true only when the system holds no key
+  and the file is there, never for a locked device, and to begin `anew`; without them the setup cannot offer to start the keys again. And the soft
+  keyboard has to be told to learn nothing while `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
 - **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
 - **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep, whose work is R6.7d's; and talk mode, which waits for `neue-sound`.
 

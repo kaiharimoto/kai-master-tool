@@ -25,9 +25,8 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, Settings, lab, operator, remote, seminar, site, swarm, sync};
+use super::{ROW, lab, operator, remote, seminar, site, swarm, sync};
 use crate::desk::Outcome;
-use crate::parts::Writing;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, diagnostics, offline, start, updates};
@@ -219,30 +218,18 @@ pub(super) struct Sheet<'a> {
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
     labels: Vec<String>,
-    /// What is being written on the page, and the name typed for Ai and not given it yet.
-    writing: Option<&'a Writing>,
-    naming: Option<&'a str>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
 pub(super) fn listed(
     kit: &Kit,
     app: &App,
+    forms: &Forms,
     topic: SettingsTopic,
     width: i32,
-    (page, asked): (&Settings, Option<&str>),
+    asked: Option<&str>,
 ) -> Listed {
-    let mut sheet = Sheet {
-        kit,
-        app,
-        forms: &page.forms,
-        width,
-        setup: false,
-        rows: Vec::new(),
-        labels: Vec::new(),
-        writing: page.writing.as_ref(),
-        naming: page.naming.as_deref(),
-    };
+    let mut sheet = Sheet { kit, app, forms, width, setup: false, rows: Vec::new(), labels: Vec::new() };
     match topic {
         SettingsTopic::Display => sheet.display(),
         SettingsTopic::CardTreatment => sheet.cards(),
@@ -270,17 +257,7 @@ pub(super) fn listed(
 
 /// Device sync's settings in the setup, `width` pixels wide.
 pub(super) fn sync_step(kit: &Kit, app: &App, forms: &Forms, width: i32) -> Node {
-    let mut sheet = Sheet {
-        kit,
-        app,
-        forms,
-        width,
-        setup: true,
-        rows: Vec::new(),
-        labels: Vec::new(),
-        writing: None,
-        naming: None,
-    };
+    let mut sheet = Sheet { kit, app, forms, width, setup: true, rows: Vec::new(), labels: Vec::new() };
     sheet.sync();
     Node::column(kit.px(12.0), Bias::START, sheet.rows).with(Modifier::FillMaxWidth)
 }
@@ -320,9 +297,9 @@ impl Sheet<'_> {
         let (kit, grid) = (self.kit, tokens().grid);
         if self.setup {
             let label = kit.nu_text(label, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
-            let whole_row = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
+            let row = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
             let pad = self.px(8.0);
-            self.rows.push(whole_row.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
+            self.rows.push(row.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
             return;
         }
         let mut said = vec![kit.words(label, false, false), kit.words(help, false, true)];
@@ -719,7 +696,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         }
         return Outcome::done();
     }
-    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) || assistant::chose(app, drawn, name) {
+    if assistant::chose(app, forms, drawn, name) || operator::chose(app, drawn, name) || remote::chose(app, drawn, name)
+    {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
@@ -807,6 +785,7 @@ pub(super) fn opened(app: &mut App) {
 
 /// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
 pub(super) fn turned(app: &mut App) {
+    crate::ai::usage::forget(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }

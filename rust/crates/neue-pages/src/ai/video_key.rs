@@ -96,7 +96,10 @@ impl VideoKey {
 
     /// The keys put in the field, on what is typed in it already.
     pub fn write(&self) -> Writing {
-        Writing::new(FIELD, &self.typed, false)
+        let mut writing = Writing::new(FIELD, &self.typed, false);
+        writing.field = writing.field.hidden();
+        writing.field.show(self.shown);
+        writing
     }
 
     /// What the field says now, with no space about it.
