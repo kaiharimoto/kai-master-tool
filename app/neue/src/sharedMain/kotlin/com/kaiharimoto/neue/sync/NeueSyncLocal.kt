@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncStore
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
@@ -271,6 +272,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         if (!root.isDirectory) return emptyList()
         return root.walkTopDown()
             .onEnter { it == root || !it.name.startsWith(".") }
+            // A folder that cannot be looked into is not an empty one: its files would read as deleted here.
+            .onFail { f, _ -> throw SyncException("A folder on this device could not be read: ${f.name}. Sync again.") }
             .filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .filter { known(prefix + it) && keep(it) }

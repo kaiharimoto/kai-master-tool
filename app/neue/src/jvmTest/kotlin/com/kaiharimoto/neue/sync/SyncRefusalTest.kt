@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
@@ -33,7 +34,9 @@ import kotlin.test.assertTrue
 
 /** The app's own side of a sync against a made-up newer device (B198, B199): what this build cannot place or read is left alone. */
 class SyncRefusalTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** One at a time, as the window's thread is: a deck's load is done with the builder before anything else is asked of it. */
+    private val window = Dispatchers.Default.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + window)
 
     private class Store : SyncStore {
         override val label = "Test"
@@ -73,20 +76,17 @@ class SyncRefusalTest {
         return h
     }
 
-    /** Three rounds in each order: [path] stays on the newer device as it was. */
-    private suspend fun stays(path: String, here: Here, newer: Newer) {
-        val was = assertNotNull(newer.text(path))
-        repeat(3) {
-            here.sync(); newer.sync()
-            assertEquals(was, newer.text(path), path)
-        }
-        repeat(3) {
-            newer.sync(); here.sync()
-            assertEquals(was, newer.text(path), path)
-        }
+    /** Three rounds in each order: every one of [paths] stays on the newer device as it was. */
+    private suspend fun stay(here: Here, newer: Newer, vararg paths: String) {
+        val was = paths.associateWith { assertNotNull(newer.text(it)) }
+        fun same() = was.forEach { (path, text) -> assertEquals(text, newer.text(path), path) }
+        repeat(3) { here.sync(); newer.sync(); same() }
+        repeat(3) { newer.sync(); here.sync(); same() }
         newer.sync()
-        assertEquals(was, newer.text(path), path)
+        same()
     }
+
+    private suspend fun stays(path: String, here: Here, newer: Newer) = stay(here, newer, path)
 
     @Test
     fun aPathThisBuildHasNoPlaceForIsNotDeletedOnTheNewerDevice() = runBlocking {
@@ -113,7 +113,7 @@ class SyncRefusalTest {
         newer.sync()
         stays("decks/fox.json", here, newer)
         assertNull(here.h.deps.deckRepository.byId("fox"))
-        newer.items["decks/fox.json"] = SyncedDeck("Fox", listOf(14558127), emptyList(), emptyList()).bytes() to now++
+        newer.items["decks/fox.json"] = SyncedDeck("Fox", listOf(900000001), emptyList(), emptyList()).bytes() to now++
         newer.sync()
         here.sync()
         assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
@@ -155,8 +155,7 @@ class SyncRefusalTest {
         newer.put(NeueSyncLocal.PREP, """{"active":{"new":1}}""")
         newer.put(SyncedPrefs.PATH, """{"theme":{"new":1}}""")
         newer.sync()
-        stays(NeueSyncLocal.PREP, here, newer)
-        stays(SyncedPrefs.PATH, here, newer)
+        stay(here, newer, NeueSyncLocal.PREP, SyncedPrefs.PATH)
         assertEquals(mine, here.h.prep.doc)
         assertEquals(NeueTheme.INK, here.h.neue.prefs.theme)
         newer.put(NeueSyncLocal.PREP, PrepCodec.encode(PrepDoc(active = "theirs")))
@@ -171,23 +170,44 @@ class SyncRefusalTest {
         val here = Here(holders(), store)
         val newer = Newer(store)
         val h = here.h
-        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(14558127))))
+        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(900000001))))
         here.sync()
         newer.sync()
         h.builder.load("fox")
         withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
-        h.builder.rename("Fox, edited")
+        withContext(window) { h.builder.rename("Fox, edited") }
         assertTrue(h.builder.dirty)
-        newer.items["decks/fox.json"] = SyncedDeck("Theirs", listOf(27204311), emptyList(), emptyList()).bytes() to now++
+        newer.items["decks/fox.json"] = SyncedDeck("Theirs", listOf(900000002), emptyList(), emptyList()).bytes() to now++
         newer.sync()
         stays("decks/fox.json", here, newer)
         assertEquals(1, h.deps.deckRepository.all().size, "no copy a sync")
-        h.builder.save(quiet = true)
+        withContext(window) { h.builder.save(quiet = true) }
         withTimeout(10_000) { while (h.builder.dirty) delay(10) }
         here.sync()
         newer.sync()
         val names = h.deps.deckRepository.all().map { it.entry.name }
         assertTrue(names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
         assertFalse(newer.state.items.values.any { it.deleted })
+    }
+
+    /** A deck the two devices never agreed on, open here with edits: the losing side's copy is made once, not at every sync. */
+    @Test
+    fun anOpenDeckMetForTheFirstTimeIsCopiedOnce() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        h.deps.deckRepository.save("fox", "Fox", Deck())
+        h.builder.load("fox")
+        withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
+        withContext(window) { h.builder.rename("Fox, edited") }
+        newer.items["decks/fox.json"] = SyncedDeck("Theirs", emptyList(), emptyList(), emptyList()).bytes() to now++
+        newer.sync()
+        stays("decks/fox.json", here, newer)
+        assertEquals(1, h.deps.deckRepository.all().size)
+        withContext(window) { h.builder.save(quiet = true) }
+        withTimeout(10_000) { while (h.builder.dirty) delay(10) }
+        repeat(3) { here.sync(); newer.sync() }
+        assertEquals(2, h.deps.deckRepository.all().size, "${h.deps.deckRepository.all().map { it.entry.name }}")
     }
 }

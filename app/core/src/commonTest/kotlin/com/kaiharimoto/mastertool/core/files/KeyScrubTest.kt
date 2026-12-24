@@ -68,6 +68,23 @@ class KeyScrubTest {
     }
 
     @Test
+    fun aHeaderAFlagAndAnAnswerAreLeftOut() {
+        val p = KeyScrub.PLACE
+        for ((text, left) in listOf(
+            "Authorization: Token $made" to "Authorization: $p", "Proxy-Authorization: Bearer $made" to "Proxy-Authorization: $p",
+            "Authorization: Digest username=\"some\", response=\"$made\"\nnext" to "Authorization: $p\nnext",
+            """{"Authorization":"Token $made","n":1}""" to """{"Authorization":"$p","n":1}""",
+            "Cookie: session=$made; b=2\nnext" to "Cookie: $p\nnext", "set-cookie: s=$made; Path=/" to "set-cookie: $p", """{"cookie":"s=$made"}""" to """{"cookie":"$p"}""",
+            "tunnel run --token $made --url x" to "tunnel run --token $p --url x", """["--token","$made","x"]""" to """["--token","$p","x"]""",
+            "--api-key '$made'" to "--api-key '$p'", "GET /?state=$made&code=4/$made&x=1" to "GET /?state=$p&code=$p&x=1",
+            "Incorrect API key provided: abcd****wxyz." to "Incorrect API key provided: $p",
+        )) {
+            assertEquals(left, KeyScrub.scrub(text))
+            assertEquals(left, KeyScrub.scrub(left))
+        }
+    }
+
+    @Test
     fun aVeryLongLineIsGoneOver() {
         val long = "a\\\\b\\n ".repeat(40_000)
         for (text in listOf("{\"password\":\"$long", "{\\\"token\\\":\\\"$long", "password=$long", "https://$long", "JSON input: $long", long))
@@ -88,7 +105,8 @@ class KeyScrubTest {
             "started \u00b7 Linux 6.1 \u00b7 memory 200 MB of 4096 MB",
             "failed in the background \u00b7 the art library \u00b7 IOException: no space left \u00b7 at a.b.C.d(C.kt:12)",
             """{"id":"r1","provider":"anthropic","model":"m1","rounds":[{"input":10,"output":1,"tokens":4}],"usage":{"input":1200}}""",
-            "study: step 3 of 9, https://page.example/a/b?x=1", "https://page.example/@name/course", "http://localhost:8443/@name/a@b", "token: 4, tokens: 1200", "crew c1: ended, budget spent, 12 of 12 tasks",
+            "study: step 3 of 9, https://page.example/a/b?x=1", "https://page.example/@name/course", "http://localhost:8443/@name/a@b", "token: 4, tokens: 1200",
+            "a code of 12 cards", "a session of an hour", "cookies: 3 kept", "ended with code: 137", "--url http://localhost:8080 --no-token", "the token was not kept", "crew c1: ended, budget spent, 12 of 12 tasks",
         )) assertEquals(line, KeyScrub.scrub(line))
     }
 }

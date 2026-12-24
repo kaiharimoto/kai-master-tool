@@ -30,6 +30,7 @@ class DeckRepository(
     private val database: MasterToolDatabase,
     private val clock: () -> Long,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val unread: Unread = Unread.NOWHERE,
 ) {
     private val patience = Patience()
 
@@ -96,8 +97,10 @@ class DeckRepository(
         byId(id)?.let { YdkCodec.write(it.toDocument()) }
 
     private fun toStored(row: DeckEntity): StoredDeck {
-        val extended = row.extendedJson
-            ?.let { raw -> runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() }
+        val extended = row.extendedJson?.let { raw ->
+            // A deck whose groups and siding do not read is shown without them, and they are kept (B643).
+            runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull().also { if (it == null && raw.isNotBlank()) unread.keep("deck-${row.id}", raw) }
+        }
 
         return StoredDeck(
             entry = DeckEntry(
