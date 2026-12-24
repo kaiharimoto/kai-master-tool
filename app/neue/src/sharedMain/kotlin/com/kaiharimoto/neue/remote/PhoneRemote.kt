@@ -86,23 +86,28 @@ class PhoneRemote(
     }
 
     /** The line was kept open by a remote closed while the desk had something going: the notifications' line. */
-    private var following = false
+    @Volatile private var following = false
+
+    /** Held while the line is taken or let go of, and while the phone is asked to stay awake: the line's thread and the page's both do. */
+    private val turn = Any()
+    private val awake = Any()
 
     /** Holds the phone awake while a closed remote follows a run; lets the line go once nothing goes. */
     private fun follow() {
-        if (!following) return
-        val going = connected && RemoteNotices.going(feed)
+        if (following && !stay()) letGo(null, followed = true)
+    }
+
+    /** Decided and asked for one at a time, so what is asked last is what is so, whichever thread came first. Whether it is held. */
+    private fun stay(): Boolean = synchronized(awake) {
+        val going = following && connected && RemoteNotices.going(feed)
         Platform.keepAwake(KEEP, going, "Following your desk", "A run is going on your computer: you are told when it asks or finishes.")
-        if (!going) {
-            following = false
-            disconnect()
-        }
+        going
     }
 
     /** The remote is open again: it is watched there, so nothing is notified and the service lets go. */
     fun watched() {
-        following = false
-        Platform.keepAwake(KEEP, false, "", "")
+        synchronized(turn) { following = false }
+        stay()
     }
 
     /** The remote closed: the line stays, followed, only while the desk has something going. */
@@ -145,9 +150,11 @@ class PhoneRemote(
         // Not on the home network: through kai's door, when the desk allows it — the same pins, the same rules.
         val got = if (home.isSuccess || d.door.isBlank()) home else runCatching { PhoneLink.openThroughDoor(d.door, keys.tls(d.fingerprint)) { f -> heard(f) } }
         got.onSuccess { l ->
-            link = l
-            connected = true
-            note = null
+            synchronized(turn) {
+                link = l
+                connected = true
+                note = null
+            }
             l.whenOver { ended(l) }
         }
             .exceptionOrNull()?.let { unreachable(home.exceptionOrNull() ?: it).also { w -> note = w } }
@@ -155,19 +162,25 @@ class PhoneRemote(
 
     /** [l] ended by itself: nothing is followed on it any more, and the service that said so lets go (B538). */
     private fun ended(l: PhoneLink) {
-        if (link !== l) return
-        disconnect()
-        note = ENDED
+        letGo(l)
     }
 
-    fun disconnect() {
-        // Let go of first: a line closed here did not end by itself.
-        val l = link
-        link = null
+    fun disconnect() = letGo(null)
+
+    /** The line let go of; [ended] is one that ended by itself, and never takes a newer one with it; [followed], only while nobody watches. */
+    private fun letGo(ended: PhoneLink?, followed: Boolean = false) {
+        val l = synchronized(turn) {
+            if (ended != null && link !== ended || followed && !following) return
+            // Let go of before it is closed: a line closed here did not end by itself.
+            link.also {
+                link = null
+                connected = false
+                following = false
+                if (ended != null) note = ENDED
+            }
+        }
         l?.close()
-        connected = false
-        following = false
-        Platform.keepAwake(KEEP, false, "", "")
+        stay()
     }
 
     /**

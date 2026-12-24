@@ -25,9 +25,12 @@
 - **When a Kotlin page is mended**, run `cargo test -p neue-lanes` too: its lists of pinned lines (`tests/*_pins.rs`) fail until they are put right.
 - **Joined**: the lead took this branch whole at `8de056f3e`. What is after it is for the next batch.
 - **No Android SDK or NDK here** until kai has answered for their licence: `:neue`'s tests run with `tools/rewrite/neue-tests.sh`, Android's builds in CI.
-- **Next**: `cargo xtask mutants --lane key-scrub` (93 wrong ports) if it is not said here that it passed; then read R7.14 (memory, rest, health) and
-  R6.7f's Android half (`neue-android/src/remote*.rs`) once the batch is pushed; then a siding plan's own menus and the dialogs that need a kept
-  deck on Decks, with the largest letters.
+- **After the join**: B536 to B540, Kotlin and Rust in commits of their own; the lead's branch is merged in here on 24 December. B537 is Android's alone and
+  has not been compiled here: CI must build and walk it. B538 in Rust is r67b-apps' (`Ends` in `phone_remote.rs`).
+- **rust-work/r67b-apps** (R6.7f's Android half) read: yes at `4d1926dff`. One of its tests flakes (two tests writing one list), told to its session.
+- **The first-run gestures hint over the card viewer** is Kotlin's too: `Toasts` stand over `CardViewer` in `NeueApp.kt`. Left as it is.
+- **Next**: read R7.14 (memory, rest, health) from the platform's side; then a siding plan's own menus and the dialogs that need a kept deck on Decks,
+  with the largest letters; and whether *Siding as* and the coverage's plans are reached on a phone at letters twice as big.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool
