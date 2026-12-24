@@ -102,7 +102,7 @@ object DiagnosticLog {
 
     /** What [what] is doing now, in the minute's line; null when it is done. */
     fun note(what: String, line: String?) {
-        if (line.isNullOrBlank()) doing.remove(what) else doing[what] = KeyScrub.scrub(line).replace('\n', ' ').take(200)
+        if (line.isNullOrBlank()) doing.remove(what) else doing[what] = KeyScrub.line(line, 200)
     }
 
     /** What is going on, as the minute's line would say it. */
@@ -112,7 +112,7 @@ object DiagnosticLog {
     fun lastLines(n: Int): List<String> = runCatching { file.readLines().takeLast(n) }.getOrDefault(emptyList())
 
     /** One thing that happened, now. */
-    fun event(text: String) = write(KeyScrub.scrub(text).replace('\n', ' ').take(600))
+    fun event(text: String) = write(KeyScrub.line(text, 600))
 
     @Synchronized
     private fun write(line: String, at: LocalDateTime = LocalDateTime.now()) {
