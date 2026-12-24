@@ -1,0 +1,39 @@
+diff --git a/rust/crates/neue-profile/src/lib.rs b/rust/crates/neue-profile/src/lib.rs
+index 03a2fe79d..c7aca34a4 100644
+--- a/rust/crates/neue-profile/src/lib.rs
++++ b/rust/crates/neue-profile/src/lib.rs
+@@ -1306,7 +1306,10 @@ fn identified_or_above(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+     let mut current = Some(path.clone());
+     while let Some(folder) = current {
+         if identity(Path::new(&folder.text())).is_some() {
+-            return identified(&folder, roots);
++            return match identified(&folder, roots) {
++                Err(Refusal::ProductionRoot { relation: Relation::Holds, .. }) if folder != *path => Ok(()),
++                other => other,
++            };
+         }
+         current = folder.parent();
+     }
+diff --git a/rust/crates/neue-profile/src/tests.rs b/rust/crates/neue-profile/src/tests.rs
+index 080e79284..74eff14a5 100644
+--- a/rust/crates/neue-profile/src/tests.rs
++++ b/rust/crates/neue-profile/src/tests.rs
+@@ -690,6 +690,18 @@ fn a_path_inside_is_a_plain_name_by_windows_rules() {
+     }
+ }
+ 
++/// Attack: the first start on a computer that has the Kotlin app: its folder is there, and the preview's, beside it, is not yet.
++#[cfg(unix)]
++#[test]
++fn attack_it_opens_beside_the_kotlin_apps_folder() {
++    let (_keep, base) = scratch();
++    let mac = cfg!(target_os = "macos");
++    let kept = base.join("home").join(if mac { "Library/Application Support" } else { ".local/share" });
++    fs::create_dir_all(kept.join(if mac { "NeueMasterTool" } else { "neue-master-tool" })).expect("made");
++    let beside = kept.join(if mac { "NeueRsPreview" } else { "neue-rs-preview" });
++    DataRoot::open_in(&here(&base, &beside)).expect("opened beside it");
++}
++
+ #[cfg(unix)]
+ mod links {
+     use super::*;

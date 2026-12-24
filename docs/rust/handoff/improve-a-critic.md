@@ -261,3 +261,7 @@ security session's.
 - **06:32 UTC.** `rust-work/r67c` at `2b416fb1e`: not yet. Its `tools/` is as at `69bacb48d`; its builder had not read the messages,
   has told the lead so and is mending. With the next hash: the six points, and `tests/common/hands.rs`, where it loosened a check on scroll positions.
 - **06:36 UTC.** `4b52b582e` on `hunt/ai` (the site in Rust, B426 and B678): yes, sent to its builder. The site's 12 tests and the law's 4 pass at `9f22116aa`.
+- **06:37 UTC. Installs: no, and the fault is the app's.** Run 51520575117: Windows green, macos-x64 failed, macos-arm64 got no runner. On a Mac
+  or Linux computer whose Kotlin data folder is there and whose preview folder is not yet, the Rust app refuses its own folder and keeps
+  nothing: `identified_or_above` (`neue-profile/src/lib.rs`) asks the folder above, which holds Kotlin's. On the lead's branch since `e54149a8f`.
+  `tools/improve/attack-first-start.patch` has the failing test and a mend tried here (49 of 49 pass).
