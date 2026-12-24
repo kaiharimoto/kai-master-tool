@@ -1435,9 +1435,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "reader/exports",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDocs.kt",
         &[
-            "fun hasMarks(h: NeueHolders, deckId: String, book: GuideBook): Boolean = notesOf(h, deckId).onFile(GuideBook.forExport(book))",
-            "bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forFile(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))",
-            "return bookHtml(h, shared, list.main, notesOf(h, deckId).forFile(marks), list.extra, list.side, fit = list.fit)",
+            "fun hasMarks(h: NeueHolders, deckId: String, book: GuideBook): Boolean = notesOf(h, deckId).onExport(GuideBook.forExport(book))",
+            "bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forExport(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))",
+            "return bookHtml(h, shared, list.main, notesOf(h, deckId).forExport(marks), list.extra, list.side, fit = list.fit)",
             "fun keyCards(h: NeueHolders, doc: GuideDoc, limit: Int = 8): List<ReportPdf.KeyCard> =",
             "doc.cardMentions().mapNotNull { name -> h.builder.index.byName(name)?.let { ReportPdf.KeyCard(it.id, it.name) } }",
             ".distinctBy { it.id }.take(limit)",

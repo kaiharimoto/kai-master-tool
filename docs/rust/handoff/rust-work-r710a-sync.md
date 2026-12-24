@@ -148,8 +148,9 @@ as Kotlin's does; that is a fault of both, left as it is.
 
 ## B169: a guide's file without the person's marks (24 December)
 
-- **In both apps**: `BookNotes.onFile` says whether a file would have any, `forFile(asked)` what it carries. The switch is `ExportMarks` in
-  Guide tools, off each time it opens. Ticks and graded hands go with it, but alone do not bring it out.
+- **In both apps**: `BookNotes.onExport` says whether a file would have any, `forExport(asked)` what it carries. The switch is `ExportMarks` in
+  Guide tools, off each time it opens. Ticks and graded hands go on no
+  file.
 - **The only way out is Guide tools.** The Library, Decks and Export's menu save no guide. The JSON holds no mark and no writing style, so it
   is as it was; it does hold planned chapters, which the PDF and the HTML leave out.
 - **Open guide** still shows the marks: it is the person's own look, in their own browser.

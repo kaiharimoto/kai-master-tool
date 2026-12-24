@@ -144,11 +144,11 @@ object AiDocs {
     }
 
     /** Whether a file of [book] has any of the person's highlights or notes to ask about. */
-    fun hasMarks(h: NeueHolders, deckId: String, book: GuideBook): Boolean = notesOf(h, deckId).onFile(GuideBook.forExport(book))
+    fun hasMarks(h: NeueHolders, deckId: String, book: GuideBook): Boolean = notesOf(h, deckId).onExport(GuideBook.forExport(book))
 
     /** The guide as its PDF is saved: the person's highlights and notes are in it only where they asked for them ([marks]). */
     internal suspend fun bookFile(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean): ByteArray =
-        bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forFile(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
+        bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forExport(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
 
     suspend fun deliverBook(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId), marks: Boolean = false) {
         val bytes = runCatching { bookFile(h, deckId, book, deck, marks) }.getOrElse {
@@ -246,7 +246,7 @@ object AiDocs {
     internal suspend fun bookPage(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean): String {
         val shared = SwarmBook.shared(book)
         val list = guideHtmlDeck(h, deckId, shared, deck)
-        return bookHtml(h, shared, list.main, notesOf(h, deckId).forFile(marks), list.extra, list.side, fit = list.fit)
+        return bookHtml(h, shared, list.main, notesOf(h, deckId).forExport(marks), list.extra, list.side, fit = list.fit)
     }
 
     suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId), marks: Boolean = false) {

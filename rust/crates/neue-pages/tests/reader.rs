@@ -942,6 +942,40 @@ fn marks_leave_with_a_page_and_a_print_alone_where_asked_for_and_a_suggestion_wi
     assert!(again, "the switch was still on");
 }
 
+/// A chapter that never leaves the app has nothing to ask about, whatever the person wrote on it.
+#[test]
+fn a_mark_on_a_chapter_that_stays_home_is_not_asked_about() {
+    let mut reading = Reading::desk();
+    let deck = reading.deck.clone();
+    let marks = r#"{"version":1,"marks":[{"block":"start/why","note":"Zanzibar","highlight":true,"at":5}]}"#;
+    shelf::write(&reading.hands.app, &book_notes::path(&deck), marks).expect("written");
+    reading.rewrite(|book| {
+        for chapter in &mut book.chapters {
+            if chapter.sections.iter().any(|s| s.blocks.0.iter().any(|b| b.id() == "start/why")) {
+                chapter.id = "swarm-progress".into();
+            }
+        }
+    });
+    reading.click(page::TOOLS);
+    assert!(reading.has("tools:keep:PDF") && !reading.has("tools:marks"));
+}
+
+/// Open guide is the person's own look at it, their marks on it, with nothing asked.
+#[test]
+fn open_guide_shows_the_persons_marks() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| {
+        book.home.enabled = true;
+        book.home.artwork = "none".into();
+    });
+    let deck = reading.deck.clone();
+    let marks = r#"{"version":1,"marks":[{"block":"start/why","note":"Zanzibar","at":5}]}"#;
+    shelf::write(&reading.hands.app, &book_notes::path(&deck), marks).expect("written");
+    exports::open(&mut reading.hands.app, &deck, None, false).expect("a page of its own");
+    let Some(Ask::OpenGuide { html, .. }) = reading.made() else { panic!("no page") };
+    assert!(html.contains("Zanzibar"));
+}
+
 /// Kotlin's print is told of the Extra and Side Decks of the deck on the builder alone.
 #[test]
 fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
