@@ -7,14 +7,17 @@
 //! time the state is written; where the two are not one, the place is met afresh: this device takes what is there and deletes
 //! nothing.
 
+use neue_core::kotlinx::Map;
 use neue_core::sync::own_place;
-use neue_core::sync::sync::{self, SyncState};
+use neue_core::sync::sync::{self, SyncState, Version};
 use neue_profile::DataRoot;
 use neue_store::{Database, prefs};
 
 const STATE: &str = "sync/state.json";
 const PLACE: &str = "sync/place.txt";
 const MARKED: &str = "sync/library.txt";
+/// What came in a sync that has not ended, a line each: what [`write`] has not written yet.
+const TAKEN: &str = "sync/taken.jsonl";
 /// The mark's row in the library, which the Kotlin app has no name for and passes over.
 pub(crate) const ROW: &str = "neue.sync.library";
 
@@ -63,6 +66,41 @@ pub(crate) fn read(root: &DataRoot, place: &str, mark: &str) -> SyncState {
         Some(state) if holds(root, place, mark) => state,
         Some(state) => SyncState::new(&state.device),
         None => SyncState::new(&format!("{}{}", own_place::DEVICE, &crate::library::new_id()[..12])),
+    }
+}
+
+/// What came whole in syncs that ended early, laid over `state`: agreed all the same (`docs/rust/BUGS.md`, B551). Taken for
+/// changes made here, each would be kept beside what the other device made of it since. Whether more of it may be written down:
+/// not before something was agreed with this place by this library, for until then it is met afresh.
+pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: &str) -> bool {
+    if !holds(root, place, mark) || on_disk(root).is_none_or(|kept| kept.device != state.device) {
+        return false;
+    }
+    let lines = text(root, TAKEN).unwrap_or_default();
+    // A line cut off in the middle is passed over, and so are those of an agreement since replaced.
+    let ours =
+        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
+    for (path, version) in ours.flat_map(|taken| taken.items.0) {
+        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
+            Some(known) => known.1 = version,
+            None => state.items.0.push((path, version)),
+        }
+    }
+    true
+}
+
+/// `path` came as `version`, for the library marked `mark`. One that cannot be written down is only as it was before.
+pub(crate) fn took(root: &DataRoot, mark: &str, path: &str, version: &Version) {
+    let items = Map(vec![(path.to_string(), version.clone())]);
+    if let Ok(line) = sync::encode(&SyncState { items, ..SyncState::new(mark) }) {
+        let _ = root.append(TAKEN, format!("\n{line}\n").as_bytes());
+    }
+}
+
+/// The sync ended, and what it agreed is written down whole.
+pub(crate) fn settled(root: &DataRoot) {
+    if root.size(TAKEN).is_ok() {
+        let _ = root.remove_file(TAKEN);
     }
 }
 
