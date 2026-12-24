@@ -855,3 +855,13 @@ decisions are at the top of each section, each with its date (UTC).
   stands before it on `usability/practice` waits on its branch until the rewrite is complete.
 - **A record the 30-day law judges by that is there and does not read refuses the change**, in both apps, as the inbox's lock holds
   in that case. A crew's write that is not found is refused at Keep.
+- **The rules the last Kotlin release needs go into the next one** (24 December): no offer of 2.0.0 to a device that cannot run it, and
+  what such a person reads. The two weeks R8 asks for then run while the rest is finished. The note that a new build is coming stays
+  for the last one.
+- **A package of Ai's code whose example does not run is refused** (B717), in both apps, before that slice joins.
+- **`duel_opponent` never refuses the person's own deck** (B449): refusing would tell Ai which deck is on the table. It answers the
+  same of every deck, and the search does not read the list.
+- **What Kotlin's sync has agreed is taken over at the first start.** Left behind, every desk would come back as a new device and decks
+  deleted on it since would return.
+- **Every Rust build is held to what the newest Kotlin releases store** (`cargo xtask stored --against`), in `rust.yml` and in the
+  release's own workflow.
