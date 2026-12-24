@@ -108,7 +108,8 @@ fn ais_code_never_reaches_the_operator() {
     // The operator's own crate, and the window that begins it, are the only ones that name it.
     let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
     // But for the crews and their writes, and how the system starts the app, which the app hands it.
-    let hands = ["desk_crews", "launch", "main", "remote", "versions"].map(|name| format!("neue-app/src/{name}.rs"));
+    let hands = ["launch", "main", "remote", "versions"].map(|name| format!("neue-app/src/{name}.rs"));
+    let hands = [&hands[..], &["neue-runs/src/desk_crews.rs".to_string()]].concat();
     assert_eq!(named, hands);
     let all = shipped();
     for file in named {
@@ -130,17 +131,31 @@ fn ais_code_never_reaches_the_operator() {
         let Ok(cargo) = fs::read_to_string(entry.path().join("Cargo.toml")) else { continue };
         let name = entry.file_name().to_string_lossy().into_owned();
         let takes = cargo.lines().any(|l| l.starts_with("neue-operator"));
-        assert_eq!(takes, name == "neue-app", "{name}");
+        assert_eq!(takes, name == "neue-app" || name == "neue-runs", "{name}");
     }
+    // The crews' part is in the crate both windows take, and in no phone's build.
+    let read = |file: &str| fs::read_to_string(crates().join("neue-runs").join(file)).expect("read");
+    let of = "[target.'cfg(not(target_os = \"android\"))'.dependencies]\n";
+    let desks = read("Cargo.toml")
+        .split_once(of)
+        .expect("the desks' own")
+        .1
+        .split("\n[")
+        .next()
+        .expect("its lines")
+        .to_string();
+    assert!(desks.contains("neue-operator"), "{desks}");
+    assert!(read("src/lib.rs").contains("#[cfg(not(target_os = \"android\"))]\npub mod desk_crews;"));
 }
 
 /// The crews are worked by `desk_crew` alone, and never by a tool of Ai's: what it begins says that Claude began it.
 #[test]
 fn only_desk_crew_works_the_crews() {
-    let own = ["neue-operator/src/desk.rs", "neue-operator/src/center.rs", "neue-app/src/"];
+    let own =
+        ["neue-operator/src/desk.rs", "neue-operator/src/center.rs", "neue-app/src/", "neue-runs/src/desk_crews.rs"];
     assert_eq!(holding(&own, &["CrewRuns"]), ["neue-operator/src/operate/crew.rs"]);
     let app = holding(&["neue-operator/"], &["CrewRuns"]);
-    assert_eq!(app, ["neue-app/src/desk_crews.rs", "neue-app/src/main.rs", "neue-app/src/operator.rs"]);
+    assert_eq!(app, ["neue-app/src/main.rs", "neue-app/src/operator.rs", "neue-runs/src/desk_crews.rs"]);
     let all = shipped();
     let crew = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/crew.rs").expect("it").1;
     assert_eq!(crew.matches(".start(").count(), 1);
