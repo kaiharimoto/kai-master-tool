@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.platform.Heard
 import com.kaiharimoto.neue.platform.Mic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -118,5 +120,73 @@ class TalkModeTest {
             h.ai.askVoiceModel(forDuel = true)
             assertFalse(h.ai.voiceForTalk)
         }
+    }
+
+    private suspend fun until(what: String, so: () -> Boolean) = try {
+        withTimeout(10_000) { while (!withContext(Dispatchers.Main) { so() }) delay(5) }
+    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+        error("never: $what")
+    }
+
+    /** An answer read before the one let go of has written out what it heard: its end is not the end of the one that listens now. */
+    @Test
+    fun theOneLetGoOfDoesNotShutTheNext() = talks { h ->
+        val opened = mutableListOf<CompletableDeferred<Unit>>()
+        val ended = CompletableDeferred<Unit>()
+        withContext(Dispatchers.Main) {
+            h.ai.ear = { _, _ ->
+                flow {
+                    val first = opened.isEmpty()
+                    opened += CompletableDeferred()
+                    emit(Heard.Level(0.3f))
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        // Whisper writes a window out, and hears of nothing until it has.
+                        if (first) withContext(NonCancellable) { ended.await() }
+                    }
+                }
+            }
+            h.ai.speaks = { true }
+            h.ai.says = { _, _ -> }
+            h.ai.talkMode = true
+            h.ai.listen(send = true)
+        }
+        until("listened to") { h.ai.voiceLevel > 0f }
+        val old = h.ai.voiceJob!!
+        withContext(Dispatchers.Main) { h.ai.answerAloud() }
+        until("listened to again") { opened.size == 2 && h.ai.voiceLevel > 0f }
+        ended.complete(Unit)
+        withTimeout(5_000) { old.join() }
+        withContext(Dispatchers.Main) {
+            assertTrue(h.ai.hearing && h.ai.voiceLevel > 0f && h.ai.talkMode)
+            // And its own end is.
+            h.ai.shutVoice()
+        }
+        until("shut") { !h.ai.hearing && Mic.owner == null }
+    }
+
+    /** Stop, pressed while a typed message is answered: what was half heard is not sent after it. */
+    @Test
+    fun aStoppedAnswerSendsNothingHalfHeard() = talks { h ->
+        val shut = CompletableDeferred<Unit>()
+        withContext(Dispatchers.Main) {
+            h.ai.ear = { _, _ ->
+                flow {
+                    emit(Heard.Level(0.3f))
+                    try { awaitCancellation() } finally { shut.complete(Unit) }
+                }
+            }
+            h.ai.talkMode = true
+            h.ai.listen(send = true)
+        }
+        until("listened to") { h.ai.voiceLevel > 0f }
+        withContext(Dispatchers.Main) {
+            h.ai.stopping = true
+            h.ai.finish(h.ai.finishedToken + 1, "s-talk")
+            assertFalse(h.ai.talkMode || h.ai.hearing)
+            assertNull(h.ai.voiceJob, "let go of, not asked to write it out")
+        }
+        withTimeout(5_000) { shut.await() }
     }
 }

@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.platform.Mic
 import com.kaiharimoto.neue.platform.Voice
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -42,7 +43,7 @@ fun AiState.listen(send: Boolean) {
         talkMode = false
         return
     }
-    if (!voice.canListen) {
+    if (ear == null && !voice.canListen) {
         h.neue.note = com.kaiharimoto.neue.Note("No microphone could be found")
         if (talkMode) talkMode = false
         return
@@ -53,7 +54,7 @@ fun AiState.listen(send: Boolean) {
         if (talkMode) talkMode = false
         return
     }
-    if (voice.needsModel(voiceModel)) {
+    if (ear == null && voice.needsModel(voiceModel)) {
         askForListening()
         return
     }
@@ -62,8 +63,9 @@ fun AiState.listen(send: Boolean) {
     hearing = true
     // One microphone (1.0.87): the duel's push-to-talk, if it listens, is stopped first; holding M later takes it back.
     voiceJob = Mic.listen(scope, "ai", onLost = { micTaken() }) {
+        val own = currentCoroutineContext()[Job]
         try {
-            voice.listen(voiceModel, hints()).collect { heard ->
+            (ear?.invoke(voiceModel, hints()) ?: voice.listen(voiceModel, hints())).collect { heard ->
                 when (heard) {
                     is com.kaiharimoto.neue.platform.Heard.Level -> voiceLevel = heard.rms
                     is com.kaiharimoto.neue.platform.Heard.Partial -> {
@@ -91,9 +93,12 @@ fun AiState.listen(send: Boolean) {
                 }
             }
         } finally {
-            hearing = false
-            transcribing = false
-            voiceLevel = 0f
+            // One let go of may still be writing out what it heard when the next has begun: the microphone is that one's now.
+            if (voiceJob === own) {
+                hearing = false
+                transcribing = false
+                voiceLevel = 0f
+            }
         }
     }
 }

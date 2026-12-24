@@ -15,6 +15,9 @@ import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import kotlinx.coroutines.flow.Flow
+import com.kaiharimoto.neue.platform.Heard
 import com.kaiharimoto.neue.platform.Voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -516,6 +519,9 @@ class AiState(internal val h: NeueHolders) {
     /** What reads an answer aloud, and whether there is a voice to: a test hands its own. */
     internal var says: suspend (String, Float) -> Unit = { words, rate -> Voice.speak(words, rate) }
     internal var speaks: () -> Boolean = { Voice.canSpeak }
+
+    /** A test's own ear, in place of this computer's; null: [Voice], asked first whether it can listen and has its model. */
+    internal var ear: ((VoiceModel, String) -> Flow<Heard>)? = null
 
     /**
      * The model asked for by the duel's push-to-talk (1.0.87): the same dialog, in the duel's words, and once it is
