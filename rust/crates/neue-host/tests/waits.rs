@@ -17,6 +17,7 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::eval::eval_sets;
+use neue_core::ai::evidence::ledger;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::duel::action::DuelAction;
@@ -33,12 +34,12 @@ use neue_core::duel::matches::series::series_compare::SeriesOpponent;
 use neue_core::duel::search::ladder::bench;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::present::record::take::Take;
 use neue_core::search::card_index::CardIndex;
 use neue_core::site::site_publish;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, WebLibrary};
 use neue_core::sync::http::{Answer as Back, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
@@ -64,18 +65,19 @@ use neue_pages::mapper::training::Training;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
-use neue_pages::playbook_series::PlaybookSeries;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::render::Progress;
 use neue_pages::present::takes::{self, Rendering, Takes};
-use neue_pages::shell::{App, PageId};
+use neue_pages::shell::{App, Held, PageId};
 use neue_pages::shootout::{Exam, Shootouts, View};
 use neue_pages::site::{self, Reach};
 use neue_pages::sync::{self, Drive, Ways};
+use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, updates};
 use neue_profile::DataRoot;
-use neue_store::decks;
+use neue_store::decks::{self, StoredDeck};
+use neue_store::prefs;
 use neue_store::secrets::Secrets;
 use neue_takes::camera::{Camera, Woken};
 use neue_takes::capture::Capture;
@@ -262,6 +264,63 @@ fn answers(desk: &mut Desk) {
     desk.press("ai:box");
     desk.host.dispatch(Input::Typed("Look."));
     desk.press("ai:send");
+}
+
+/// Test scores open, as tall as all of it, once `name` can be pressed; then it is.
+fn presses_in_scores(desk: &mut Desk, name: &str) {
+    for _ in 0..4_000 {
+        desk.host.dispatch(Input::Tick);
+        desk.host.lay_out().expect("a page");
+        if desk.host.laid().is_some_and(|laid| laid.placed.press_at(name).is_some()) {
+            return desk.press(name);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("no {name}");
+}
+
+/// Test scores opened, and the thread called `name` held at its first word.
+fn holds_in_scores(desk: &mut Desk, name: &'static str) {
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some(name) {
+            gate.wait();
+        }
+    });
+    desk.host.set_window(1600, 6000, 1.0);
+    hands::open_scores(desk.app());
+}
+
+fn plays_the_ladder(desk: &mut Desk) {
+    holds_in_scores(desk, "the ladder's games");
+    presses_in_scores(desk, "ai:ladder:play");
+}
+
+/// The builder's deck in a web with another, and one line of its playbook checked: the series planned, and begun.
+fn plays_the_series(desk: &mut Desk) {
+    let builder = &desk.app().builder;
+    let (mine, cards) = (builder.deck_id.clone().expect("a deck"), builder.deck.clone());
+    let name = builder.cards.by_id(cards.main[0]).expect("a card").name.clone();
+    let print = ledger::fingerprint(&cards, Some(&|c| builder.cards.by_id(c)));
+    let (id, called, notes) = ("deck-theirs".to_string(), "Theirs".to_string(), String::new());
+    let entry = DeckEntry { id, name: called, deck: cards, created_at: 1, updated_at: 1, notes };
+    let library = desk.app().library.as_ref().expect("a library");
+    decks::put(library, &StoredDeck { entry, extended: None }).expect("kept");
+    let web = format!(
+        r#"{{"webs":[{{"id":"w","name":"Lake","entries":[{{"deckId":"{mine}","mine":true}},{{"deckId":"deck-theirs"}}]}}]}}"#
+    );
+    let web: WebLibrary = kotlinx::decode(&web, &SESSION_JSON).expect("a web");
+    prefs::save_webs(library, &web).expect("kept");
+    desk.app().with(|webs: &mut Webs, app| *webs = Webs::make(app));
+    let line = format!(
+        r#"{{"id":"p","kind":"LINE","title":"One","needs":["{name}"],"steps":[{{"card":"{name}","action":"Normal Summon"}}],"check":{{"tool":"playbook_check","at":1,"deck":"{print}"}}}}"#
+    );
+    desk.root.create_dir("ai/playbooks").expect("a folder");
+    let book = format!(r#"{{"deckId":"{mine}","entries":[{line}]}}"#);
+    desk.root.write(&format!("ai/playbooks/{mine}.json"), book.as_bytes()).expect("kept");
+    holds_in_scores(desk, "the playbook's series");
+    presses_in_scores(desk, "ai:series:prepare");
+    presses_in_scores(desk, "ai:series:start");
 }
 
 /// The ladder's first deck open, a card of it written, and whatever thread is called `thread` waiting at its first word.
@@ -491,6 +550,10 @@ impl Examines for Sits {
     }
 
     fn stop(&mut self) {}
+
+    fn tries(&mut self, _: exams::Trying) -> Result<Box<dyn exams::Trial>, String> {
+        Err(NEVER.into())
+    }
 }
 
 fn asks_the_questions(desk: &mut Desk) {
@@ -654,7 +717,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 29] = [
+const BEGUN: [(&str, Begins); 30] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -694,12 +757,14 @@ const BEGUN: [(&str, Begins); 29] = [
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
     ("simulated matches", plays_versions),
-    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
+    ("the playbook's series", plays_the_series),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
     }),
+    // Held at its first word: the first game takes a while.
+    ("the ladder", plays_the_ladder),
     ("the Lounge is open", opens_the_lounge),
     ("a take recording or rendering", records),
     ("a take recording or rendering", renders),
@@ -753,12 +818,11 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 6] = [
+const NOT_HERE: [(&str, Not); 5] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
     ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
     ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
 ];
 

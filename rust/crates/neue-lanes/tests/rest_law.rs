@@ -142,7 +142,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
-    ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
+    (
+        "neue-pages/src/lounge/center.rs",
+        2,
+        "for the first cards, and for each tick of the rooms' clock while the Lounge is open",
+    ),
     (
         "neue-pages/src/pages/duel/matches.rs",
         2,
@@ -313,7 +317,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "what an agent, a helper or the person was waited for has come, or ended",
     ),
     ("wake(", "neue-runs/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
-    ("wake(", "neue-runs/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
+    (
+        "wake(",
+        "neue-runs/src/scores.rs",
+        2,
+        "a question of Test scores was graded, or the last; a crew's trial is over",
+    ),
     ("wake(", "neue-runs/src/talk.rs", 2, "the run said something, or an answer was looked at"),
     ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
 ];

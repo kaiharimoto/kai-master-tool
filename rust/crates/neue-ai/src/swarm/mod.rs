@@ -42,7 +42,7 @@ use crate::crews::running::{App, Crews};
 use crate::remote::{Files, kept};
 use crate::sleep::Sleep;
 use campaigns::Campaigns;
-pub use measures::Series;
+pub use measures::{Series, Told as SeriesTold, Verdict as SeriesVerdict};
 use unit::Unit;
 
 /// `PREFIX`: the start of every unit's crew conversation: what the host knows a swarm's writes by.

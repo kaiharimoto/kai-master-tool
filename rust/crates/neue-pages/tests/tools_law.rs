@@ -31,8 +31,6 @@ const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
     "watch_video",
-    "duel_ladder",
-    "value_propose",
     "agent_spawn",
     "agent_wait",
     "agent_send",

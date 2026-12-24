@@ -23,6 +23,7 @@ pub(crate) mod files;
 mod guide;
 pub mod held;
 pub mod helpers;
+mod ladder;
 pub(crate) mod learn;
 mod mapper;
 mod matches;

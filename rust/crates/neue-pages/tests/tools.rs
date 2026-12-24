@@ -733,6 +733,12 @@ fn the_duel() {
     held("duel");
 }
 
+/// The app's own search on its ladder, and the weights proposed for it.
+#[test]
+fn the_searchs_ladder() {
+    held("ladder");
+}
+
 /// What Ai learned of a deck: its playbook read, written and checked, its courses as a reference, and the replays kept.
 #[test]
 fn what_ai_learned() {

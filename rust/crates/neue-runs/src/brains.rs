@@ -14,11 +14,13 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::parts::WebDeck;
+use neue_core::duel::matches::series::player_series::Verdict;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_host::awake::KeepAwake;
 use neue_net::live::Stop;
 use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
+use neue_pages::ai::playbook_series;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
 use neue_pages::reader::shelf;
@@ -105,6 +107,47 @@ impl sleep::Home for Brains {
     }
 }
 
+/// The playbook's series as Heavy Swarm's gates ask for it ([`playbook_series`]): what it is made from is the window's to give,
+/// so each is asked from another thread than its own.
+struct Paired(Wishes);
+
+impl swarm::Series for Paired {
+    fn plan(&self, deck: &str) -> Option<Vec<i64>> {
+        let deck = deck.to_string();
+        // Taken there, and planned here: it reads the written effects.
+        self.0.does(move |app| playbook_series::to_plan(app, &deck))??.seeds()
+    }
+
+    fn print(&self, deck: &str) -> Option<String> {
+        let deck = deck.to_string();
+        self.0.does(move |app| playbook_series::print_of(app, &deck))?
+    }
+
+    fn running(&self) -> bool {
+        // A window that has closed plays nothing more, and nothing is to be begun on it.
+        self.0.does(|app| playbook_series::plays(app)).unwrap_or(true)
+    }
+
+    fn start(&self, deck: &str, seeds: &[i64], told: swarm::SeriesTold) -> Option<String> {
+        let (deck, seeds) = (deck.to_string(), seeds.to_vec());
+        let hears = Box::new(move |over: Option<(Verdict, String)>| {
+            let of = |(v, print): (Verdict, String)| swarm::SeriesVerdict {
+                pass: v.pass,
+                p: Some(v.p),
+                words: v.words,
+                print,
+            };
+            told(over.map(of));
+        });
+        let begun = self.0.does(move |app| playbook_series::declared(app, &deck, seeds, hears));
+        begun.unwrap_or_else(|| Some("the window has closed".to_string()))
+    }
+
+    fn stop_declared(&self) {
+        self.0.make(Wish::Does(Box::new(playbook_series::stop_declared)));
+    }
+}
+
 impl swarm::Home for Brains {
     fn check(&self, deck: &str, lines: &[String]) -> Checked {
         Checked { refused: brain_work::check(&self.wishes, deck, lines) }
@@ -151,9 +194,8 @@ impl swarm::Home for Brains {
         Local::of(at, (self.zone)(at))
     }
 
-    /// The paired series come with the ladder.
     fn series(&self) -> Option<Arc<dyn swarm::Series>> {
-        None
+        Some(Arc::new(Paired(self.wishes.clone())))
     }
 
     fn hold_awake(&self) -> Option<String> {

@@ -5,10 +5,11 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_ai::exams::{Exam, Sitting, TOOLS, Told};
+use neue_ai::exams::{Exam, Sitting, Told};
+use neue_ai::scores::EVAL_TOOLS as TOOLS;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
-use neue_core::ai::chat::{Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
+use neue_core::ai::chat::{Image, Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
 use neue_core::ai::check::fact_check;
 use neue_core::ai::eval::decklist_pictures::DecklistPicture;
 use neue_core::ai::eval::puzzle_table;
@@ -40,8 +41,9 @@ struct Room {
 
 /// A picture as small as one can be: what is drawn is `eval_pictures`' own to hold.
 #[expect(clippy::unnecessary_wraps, reason = "what draws the app's own may fail")]
-fn drawn(of: &DecklistPicture) -> Result<(Vec<u8>, (i32, i32)), String> {
-    Ok((of.title.as_bytes().to_vec(), (3, 2)))
+fn drawn(of: &DecklistPicture) -> Result<Image, String> {
+    let (file, data) = (format!("test-scores/{}.png", of.title), Some("AAAA".into()));
+    Ok(Image { file, mime: "image/png".into(), width: 3, height: 2, data })
 }
 
 impl Room {
@@ -79,7 +81,7 @@ impl Room {
             }))),
             traces: self.traces.clone(),
             cards: Arc::new(CardIndex::build(Vec::new())),
-            draws: drawn,
+            draws: Arc::new(drawn),
             stop,
             wake: Arc::new(move || *woken.lock().expect("woken") += 1),
         }
@@ -455,7 +457,7 @@ fn a_picture_that_cannot_be_drawn_is_no_question_and_a_run_let_go_of_stops() {
     let mut own = set(eval_sets::DECKLIST_PICTURES);
     own.items.truncate(1);
     let mut sitting = room.sitting(own, 1, vec![answer("I see nothing.")]);
-    sitting.draws = |_| Err("There is no font to draw it with.".into());
+    sitting.draws = Arc::new(|_| Err("There is no font to draw it with.".into()));
     let run = over(&mut Exam::begin(sitting).expect("begun")).expect("a run");
     assert_eq!((run.items[0].first_pass, run.items[0].read.as_str()), (false, "There is no font to draw it with."));
     assert!(room.asked.lock().expect("asked").is_empty(), "nobody is asked without it");
