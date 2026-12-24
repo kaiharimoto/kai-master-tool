@@ -8,8 +8,8 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::model::card::Card;
@@ -96,6 +96,8 @@ pub(super) struct Order {
     /// The look the faces are drawn in.
     pub colours: Colors,
     pub size: (i32, i32),
+    /// Held while a video is made.
+    pub one: Arc<Mutex<()>>,
     /// What it wants of the window, and how many of the pictures wanted have come so far, told as each does.
     pub props: Receiver<Given>,
 }
@@ -228,16 +230,29 @@ impl Stage {
     }
 }
 
-/// The video of `order` drawn and written, and all that comes of it told.
+/// The whole video at `half` given the take's name; one a player has open keeps its own, and this is called "(2)" then.
+fn named(order: &Order, half: &std::path::Path, container: &str) -> Result<String, String> {
+    let mut why = String::new();
+    for n in 1..=9 {
+        let numbered = if n == 1 { String::new() } else { format!(" ({n})") };
+        let whole = take_paths::file_name(&order.take.name, container);
+        let bare = whole.strip_suffix(&format!(".{container}")).unwrap_or(&whole);
+        let name = format!("{bare}{numbered}.{container}");
+        let place = order.store.place(&order.take.presentation_id, &order.take.id, &name)?;
+        match std::fs::rename(half, place) {
+            Ok(()) => return Ok(name),
+            Err(refused) => why = refused.to_string(),
+        }
+    }
+    Err(why)
+}
+
+/// The video of `order` drawn and written, and all that comes of it told. One begun before ends first: both write one half.
 pub(super) fn draws(order: &Order, asked: &Asked, tell: &Tell<Told>) {
+    let _alone = order.one.lock().unwrap_or_else(PoisonError::into_inner);
     let to = order.store.place(&order.take.presentation_id, &order.take.id, HALF);
     let done = to.clone().and_then(|to| made(order, asked, tell).map(|codec| (to, codec)));
-    let done = done.and_then(|(half, codec)| {
-        let name = take_paths::file_name(&order.take.name, encoder_pick::container(codec));
-        let whole = order.store.place(&order.take.presentation_id, &order.take.id, &name)?;
-        std::fs::rename(half, whole).map_err(|why| why.to_string())?;
-        Ok((name, codec))
-    });
+    let done = done.and_then(|(half, codec)| Ok((named(order, &half, encoder_pick::container(codec))?, codec)));
     match done {
         Ok((name, codec)) => tell.say(Told::Done(name, codec)),
         Err(why) => {

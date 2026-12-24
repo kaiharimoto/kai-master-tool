@@ -431,7 +431,6 @@ impl Ticks {
         // The camera's next picture, in its zone.
         let picture = std::mem::replace(&mut self.picture, takes::picture(app));
         let filmed = picture != self.picture;
-        let recorded = takes::recording(app);
         let Some(playing) = playing(app) else { return false };
         // What moved at the last look is drawn once more, as it came to rest.
         let moves = playing.moving(last) || playing.moving(now);
@@ -444,9 +443,9 @@ impl Ticks {
         }
         if beside(app).is_some() {
             app.beside_changed |= moves || filmed;
-            return clocks.0 || clocks.1 || filmed || recorded;
+            return clocks.0 || clocks.1 || filmed;
         }
-        moves || filmed || recorded || notes && clocks.0
+        moves || filmed || notes && clocks.0
     }
 }
 

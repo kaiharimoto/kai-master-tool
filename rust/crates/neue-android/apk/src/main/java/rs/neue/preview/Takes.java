@@ -158,7 +158,7 @@ final class Takes {
                 + " \u203a Permissions";
         return Manifest.permission.CAMERA.equals(what)
                 ? "The camera was not allowed." + where + " to record yourself."
-                : "The microphone was not allowed: takes record without sound." + where + ".";
+                : "The microphone was not allowed." + where + ".";
     }
 
     // ---- the devices ---------------------------------------------------------------------------------------------------

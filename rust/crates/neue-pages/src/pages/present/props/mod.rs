@@ -35,7 +35,6 @@ const TAB: &str = "present:tab:";
 const TABS: &str = "scroll:across:present:tabs";
 const PANEL: &str = "scroll:present:props";
 
-/// What the camera is for, said while it cannot be recorded here.
 /// What the camera's zone is for, where a take can be recorded and where none can (`CAMERA_NOTE`).
 fn camera_note(app: &App) -> &'static str {
     if app.held::<Takes>().is_some_and(Takes::can) {

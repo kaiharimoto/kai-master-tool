@@ -90,12 +90,22 @@ pub struct Recording {
     begins: Option<Work<Result<Begun, String>>>,
     /// When, on its own clock, it was last written down.
     saved: i64,
+    /// Why it has no sound, until that is said.
+    silent: Option<String>,
+    /// What of it was last drawn.
+    drawn: Drawn,
 }
+
+/// What the bar says of a take that changes by itself: the seconds left of the count-in, the seconds it has, and why its sound and
+/// its camera stopped.
+type Drawn = (Option<i32>, i64, Option<String>, Option<String>);
 
 /// A take's folder made.
 struct Begun {
     name: String,
     microphone: Option<Microphone>,
+    /// Why there is none, where one was wanted.
+    silent: Option<String>,
 }
 
 /// What a take's folder holds.
@@ -293,6 +303,8 @@ pub struct Takes {
     pub asked_for: Option<String>,
     /// The devices being chosen, while they are.
     pub devices: Option<Devices>,
+    /// Held by the one video that is being made.
+    one: Arc<Mutex<()>>,
     /// Whether the app is out of sight, where it opens nothing.
     away: bool,
 }
@@ -319,6 +331,7 @@ impl Held for Takes {
             made: 0,
             asked_for: None,
             devices: None,
+            one: Arc::default(),
             away: false,
         }
     }
@@ -536,7 +549,8 @@ impl Takes {
         let files = app.with(|present: &mut Presentations, _| present.files().clone());
         let ((look, high), (props, given)) = (app.look(), channel());
         let colours = *tokens().colors(look, high);
-        let order = Order { take: take.clone(), store, studio, files, colours, size, props: given };
+        let order =
+            Order { take: take.clone(), store, studio, files, colours, size, one: Arc::clone(&self.one), props: given };
         let drawn =
             Work::begin("a take's render", app.waker.clone(), move |asked, tell| render::draws(&order, asked, tell));
         match drawn {
@@ -763,7 +777,10 @@ fn follow_devices(takes: &mut Takes, app: &App) -> bool {
         own.opening = None;
         changed = true;
         match came {
-            Came::Found(Ok(ear)) => own.ear = Some(ear),
+            Came::Found(Ok(ear)) => {
+                ear.metered();
+                own.ear = Some(ear);
+            }
             Came::Found(Err(why)) | Came::Died(why) => own.ear_problem = Some(why),
             Came::Over => {}
         }
@@ -849,6 +866,8 @@ fn begin(app: &mut App) {
             microphone: None,
             begins,
             saved: 0,
+            silent: None,
+            drawn: Drawn::default(),
         });
         if let Some(why) = why {
             takes.recording = None;
@@ -870,19 +889,24 @@ fn begun(
 ) -> Result<Begun, String> {
     store.begin(p, id)?;
     let names: Vec<String> = store.of(&p.id).into_iter().map(|take| take.name).collect();
-    let mut microphone = None;
+    let (mut microphone, mut silent) = (None, None);
     if !prefs.muted {
         let waker = waker.clone();
-        microphone = capture.microphone(prefs.microphone.as_deref(), Arc::new(move || waker.wake()), wanted).ok();
+        match capture.microphone(prefs.microphone.as_deref(), Arc::new(move || waker.wake()), wanted) {
+            Ok(opening) => microphone = Some(opening),
+            Err(why) => silent = Some(why),
+        }
         let since = Instant::now();
         let opens = |one: &Microphone| !one.open() && one.error().is_none();
         while microphone.as_ref().is_some_and(opens) && since.elapsed().as_millis() < OPENS_MS && wanted() {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         // A take without it records the slides and the camera.
-        microphone = microphone.filter(Microphone::open);
+        if let Some(shut) = microphone.take_if(|one| !one.open()) {
+            silent = Some(shut.error().unwrap_or_else(|| "it has not opened".into()));
+        }
     }
-    Ok(Begun { name: take_paths::next_name(&names), microphone })
+    Ok(Begun { name: take_paths::next_name(&names), microphone, silent })
 }
 
 /// M, and a right-click on the light: a chapter here, called what the slide on screen is (`mark`).
@@ -982,12 +1006,6 @@ pub fn show_ended(app: &mut App, presentation: &str) {
 pub fn picture(app: &App) -> u64 {
     let camera = app.held::<Takes>().and_then(|takes| takes.camera.as_ref());
     camera.and_then(|camera| camera.picture()).map_or(0, |picture| picture.number)
-}
-
-/// Whether a take is under way that is not paused: its time moves on.
-pub fn recording(app: &App) -> bool {
-    let own = app.held::<Takes>().and_then(|takes| takes.recording.as_ref());
-    own.is_some_and(|own| own.phase != Phase::Paused)
 }
 
 /// `liveCamera`: the camera's newest picture for its zone on the slides of `p`, and whether it is mirrored.
@@ -1143,7 +1161,7 @@ impl Takes {
             own.begins = None;
             match came {
                 Came::Found(Ok(begun)) => {
-                    (own.name, own.microphone) = (begun.name, begun.microphone);
+                    (own.name, own.microphone, own.silent) = (begun.name, begun.microphone, begun.silent);
                     own.phase = Phase::Counting(Some(app.time + i64::from(own.count_in) * 1_000));
                 }
                 Came::Found(Err(why)) | Came::Died(why) => {
@@ -1172,6 +1190,9 @@ impl Takes {
                     let why = self.camera_problem.as_deref().unwrap_or("it has not opened yet");
                     notes.push(Note::new(format!("Recording without the camera: {why}")));
                 }
+                if let Some(why) = own.silent.take() {
+                    notes.push(Note::new(format!("Recording without sound: {why}")));
+                }
                 self.save(app, now);
                 return true;
             }
@@ -1185,7 +1206,11 @@ impl Takes {
                 }
             }
         }
-        changed
+        // The window is drawn for a second gone by, not for every piece of the sound.
+        let Some(own) = &mut self.recording else { return changed };
+        let filmed = self.camera.as_ref().filter(|_| own.pictures).and_then(|camera| camera.error());
+        let drawn = (own.count(app.time), own.at(now) / 1_000, own.sound_stopped(), filmed);
+        changed | (std::mem::replace(&mut own.drawn, drawn.clone()) != drawn)
     }
 
     /// The take so far written down, and the room there is asked for.

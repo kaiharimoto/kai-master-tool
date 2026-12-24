@@ -26,6 +26,8 @@ pub struct MadeUp {
     pub microphones: Arc<AtomicUsize>,
     /// Why the camera would not open.
     pub refuses: Mutex<Option<String>>,
+    /// Why the microphone would not open.
+    pub deaf: Mutex<Option<String>>,
     /// Which was asked for.
     pub asked: Mutex<Vec<Option<String>>>,
     /// The same of the microphones.
@@ -82,11 +84,16 @@ impl Capture for MadeUp {
 
     fn microphone(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         self.heard.lock().expect("free").push(name.map(str::to_string));
-        let (held, mut open) = (Held::new(&self.microphones), false);
+        if let Some(why) = self.deaf.lock().expect("free").clone() {
+            return Err(why);
+        }
+        let (held, mut open, mut loud) = (Held::new(&self.microphones), false, 0);
         let ear = move || {
             let _ = &held;
             std::thread::sleep(Duration::from_millis(5));
-            if std::mem::replace(&mut open, true) { Heard::Samples(vec![900; 40]) } else { Heard::Open(8_000) }
+            // Never quite as loud as before, as a voice is.
+            loud = 1 - loud;
+            if std::mem::replace(&mut open, true) { Heard::Samples(vec![900 - loud; 40]) } else { Heard::Open(8_000) }
         };
         Microphone::new(Box::new(ear), woken).map_err(|why| why.to_string())
     }

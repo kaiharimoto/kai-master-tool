@@ -15,6 +15,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
+use neue_pages::present::service::Made;
 use neue_pages::shell::PageId;
 
 const CHECK: &str = "present:tool:9";
@@ -591,4 +592,30 @@ fn a_cards_count_is_explained_and_the_next_one_asked_of() {
     assert!(opened(&window).slides.iter().all(|slide| !slide.notes.contains("Too late")));
     foot(&mut window, "Done");
     assert!(!window.hands.app.dialog_open());
+}
+
+/// What a job made of a talk is not laid over what was done to it meanwhile.
+#[test]
+fn a_talk_edited_while_a_job_works_keeps_its_edit() {
+    let called = |window: &Window| opened(window).name.clone();
+    for edits in [false, true] {
+        let mut window = profiled(true);
+        let from = opened(&window);
+        let next = Presentation { name: "The job's".into(), ..(*from).clone() };
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        window.hands.app.with(|present: &mut Presentations, _| {
+            present.job("A made-up job", move || {
+                let _ = wait.recv();
+                Ok(Made::Changed(from, Box::new(next), "Job", None))
+            });
+            if edits {
+                let mine = Presentation { name: "Mine".into(), ..(**present.open().expect("open")).clone() };
+                present.commit(mine, "Title", None);
+            }
+        });
+        go.send(()).expect("it waits");
+        waited(&mut window);
+        assert_eq!(called(&window), if edits { "Mine" } else { "The job's" });
+        assert_eq!(window.mentions("The presentation changed meanwhile, so nothing was done to it. Try again."), edits);
+    }
 }

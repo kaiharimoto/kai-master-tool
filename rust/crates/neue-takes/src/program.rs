@@ -27,6 +27,8 @@ const LISTS: Duration = Duration::from_secs(10);
 pub(crate) const LOOKS: Duration = Duration::from_millis(50);
 /// How much of what it says is kept.
 const LINES: usize = 200;
+/// How much of why it ended is said, in letters.
+const LONGEST: usize = 200;
 
 /// The program, where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,7 +220,7 @@ impl Running {
         said.iter().cloned().collect::<Vec<_>>().join("\n")
     }
 
-    /// Why it ended: the first thing it said, without who in it said so.
+    /// Why it ended: the first thing it said, without who in it said so, and no longer than a note is read.
     pub(crate) fn why(&mut self) -> String {
         // Its pictures are over, so it is ending: it is not left to linger.
         let _ = self.ended(Duration::from_secs(1), &|| true);
@@ -227,7 +229,7 @@ impl Running {
         let first = words.lines().find(|line| !kotlin::is_blank(line));
         let bare =
             first.map(|line| line.strip_prefix('[').and_then(|rest| rest.split_once("] ")).map_or(line, |(_, it)| it));
-        bare.map_or_else(|| "it ended".to_string(), str::to_string)
+        bare.map_or_else(|| "it ended".to_string(), |line| line.chars().take(LONGEST).collect())
     }
 
     /// Its pictures as they come, two kept waiting at the most.

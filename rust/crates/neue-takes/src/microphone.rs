@@ -159,6 +159,8 @@ struct File {
 
 struct Shared {
     running: AtomicBool,
+    /// Whether somebody looks at how loud it is.
+    metered: AtomicBool,
     /// Its samples a second; 0 until it is open.
     rate: AtomicU32,
     /// How loud it is, as an `f32`'s bits.
@@ -178,10 +180,12 @@ pub struct Microphone {
 }
 
 impl Microphone {
-    /// The one `ear` hears by. `woken` is told as the level changes, and when something is said.
+    /// The one `ear` hears by. `woken` is told when it is open and when something is said; and, once it is [`Self::metered`], as
+    /// the level changes.
     pub fn new(ear: Ear, woken: Woken) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             running: AtomicBool::new(true),
+            metered: AtomicBool::new(false),
             rate: AtomicU32::new(0),
             level: AtomicU32::new(0),
             error: Mutex::default(),
@@ -197,6 +201,11 @@ impl Microphone {
     #[must_use]
     pub fn open(&self) -> bool {
         self.shared.rate.load(Ordering::Acquire) > 0
+    }
+
+    /// How loud it is is shown from now on. While a take records nobody sees it, and a window is not woken for every piece.
+    pub fn metered(&self) {
+        self.shared.metered.store(true, Ordering::Relaxed);
     }
 
     /// How loud it is now, 0 to 1.
@@ -270,9 +279,10 @@ impl Shared {
             match ear() {
                 Heard::Open(rate) => self.rate.store(rate, Ordering::Release),
                 Heard::Samples(samples) => {
-                    self.keep(&samples);
+                    let broke = !self.keep(&samples);
                     let level = loud(&samples).to_bits();
-                    if self.level.swap(level, Ordering::Relaxed) == level {
+                    let other = self.level.swap(level, Ordering::Relaxed) != level;
+                    if !broke && !(other && self.metered.load(Ordering::Relaxed)) {
                         continue;
                     }
                 }
@@ -288,15 +298,17 @@ impl Shared {
         }
     }
 
-    /// Into the take's file. A write that fails ends the take's sound as it stands, and it is said; the meter goes on.
-    fn keep(&self, samples: &[i16]) {
+    /// Into the take's file. A write that fails ends the take's sound as it stands, and it is said; the meter goes on. Whether all is well.
+    fn keep(&self, samples: &[i16]) -> bool {
         let mut file = held(&self.file);
-        let Some(own) = file.as_mut() else { return };
-        let Some(at) = (own.moment)() else { return };
+        let Some(own) = file.as_mut() else { return true };
+        let Some(at) = (own.moment)() else { return true };
         let sound = own.step.push(samples, at);
         if let Err(why) = own.writer.write(&sound) {
             *file = None;
             *held(&self.error) = Some(broken(&why));
+            return false;
         }
+        true
     }
 }

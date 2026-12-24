@@ -191,3 +191,28 @@ fn silence_comes_at_the_clocks_pace() {
     let due = began.elapsed().as_millis() as usize * 48;
     assert!(heard <= due + 48 && heard + 48 * 30 > due, "{heard} for {due}");
 }
+
+#[test]
+fn nobody_is_woken_for_how_loud_it_is_until_somebody_looks() {
+    let woken = Arc::new(AtomicI64::new(0));
+    let count = Arc::clone(&woken);
+    let mut loud = 0;
+    let ear: Ear = Box::new(move || {
+        loud += 1;
+        std::thread::sleep(Duration::from_millis(1));
+        if loud == 1 { Heard::Open(8_000) } else { Heard::Samples(vec![loud % 9_000; 8]) }
+    });
+    let told = move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    };
+    let microphone = Microphone::new(ear, Arc::new(told)).expect("begun");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(microphone.level() > 0.0);
+    assert_eq!(woken.load(Ordering::SeqCst), 1, "that it is open");
+    microphone.metered();
+    let since = Instant::now();
+    while woken.load(Ordering::SeqCst) < 5 {
+        assert!(since.elapsed() < Duration::from_secs(20), "never woken");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}

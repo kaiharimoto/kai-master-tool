@@ -13,7 +13,7 @@ use neue_core::present::record::{take_paths, wav};
 use neue_profile::DataRoot;
 
 /// What a take's video is called until it is whole.
-pub const HALF: &str = "rendering.mp4";
+pub const HALF: &str = "rendering.part";
 
 /// The takes of a data folder. Every clone is the same store.
 #[derive(Debug, Clone)]

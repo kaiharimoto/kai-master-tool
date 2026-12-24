@@ -24,7 +24,7 @@ use neue_pages::present::service::Source;
 use neue_pages::present::takes::{self, Takes};
 use neue_takes::frames::{Reader, Track};
 use neue_takes::program::Program;
-use neue_takes::store::Store;
+use neue_takes::store::{HALF, Store};
 use neue_takes::video::{Cutting, Film, Shape, Studio, Video};
 use skia_safe::{AlphaType, ColorType, ImageInfo};
 
@@ -35,6 +35,8 @@ struct Bench {
     shape: Mutex<Option<(Shape, bool)>>,
     /// It takes its pictures only while this is not set, and as long as it is wanted.
     stalls: AtomicBool,
+    /// It goes on stalling when it is not wanted any more.
+    lingers: AtomicBool,
     /// It refuses the picture of this number, counted from one.
     refuses: AtomicUsize,
     /// It cannot finish.
@@ -71,7 +73,7 @@ impl Studio for Hired {
 impl Video for Reel {
     fn picture(&mut self, pixels: &Arc<Vec<u8>>, wanted: &dyn Fn() -> bool) -> Result<(), String> {
         while self.0.stalls.load(Ordering::SeqCst) {
-            if !wanted() {
+            if !wanted() && !self.0.lingers.load(Ordering::SeqCst) {
                 return Err("It is no longer wanted.".into());
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -248,7 +250,7 @@ fn a_video_stopped_leaves_nothing_and_the_window_goes_on_meanwhile() {
     t.press("Render");
     t.until("begun", |t| own.shape.lock().expect("free").is_some() && t.says("Drawing") | t.says("Getting the camera"));
     assert!(t.says("Rendering Take 1") && t.says(" \u{b7} rendering") && t.says("The first frame\u{2026}"));
-    assert_eq!(videos(&t, &take), ["rendering.mp4"], "it has no name of a video yet");
+    assert!(videos(&t, &take).is_empty() && t.place(&take, HALF).exists(), "it has no name of a video yet");
     // Another is not begun, and the page is worked meanwhile.
     t.window.hands.app.with(|takes: &mut Takes, app| takes.render(app, &take.id, (320, 180)));
     t.window.settled();
@@ -347,12 +349,68 @@ fn a_video_goes_on_while_a_phone_is_put_away() {
 fn a_half_made_video_is_swept_away_at_the_next_start() {
     let mut t = table(false);
     let take = t.taken(2_000, &[]);
-    for name in ["rendering.mp4", "Take 1.mp4"] {
+    for name in [HALF, "Take 1.mp4"] {
         std::fs::write(t.place(&take, name), "x").expect("written");
     }
     let devices = Arc::clone(&t.devices);
     takes::recorded_with(&mut t.window.hands.app, devices);
     t.until("looked", |t| !t.takes().busy());
+    assert!(videos(&t, &take) == ["Take 1.mp4"] && !t.place(&take, HALF).exists());
+}
+
+/// Whatever a take is called, its video has never the name of one half made.
+#[test]
+fn a_take_called_rendering_keeps_its_video() {
+    let mut t = table(false);
+    bench(&t);
+    let take = t.taken(2_000, &[]);
+    t.window.hands.app.with(|takes: &mut Takes, app| takes.rename(app, &take.id, "rendering"));
+    t.press("Render");
+    rendered(&mut t);
+    assert_eq!(videos(&t, &take), ["rendering.mp4"]);
+    let devices = Arc::clone(&t.devices);
+    takes::recorded_with(&mut t.window.hands.app, devices);
+    t.until("looked", |t| !t.takes().busy());
+    assert_eq!(videos(&t, &take), ["rendering.mp4"], "nor at the next start");
+}
+
+/// A video a player has open cannot be written over on Windows. A folder in its place stands for it here.
+#[test]
+fn a_video_that_cannot_take_its_name_is_kept_by_another() {
+    let mut t = table(false);
+    bench(&t);
+    let take = t.taken(2_000, &[]);
+    std::fs::create_dir_all(t.place(&take, "Take 1.mp4").join("held")).expect("made");
+    t.press("Render");
+    rendered(&mut t);
+    assert_eq!(videos(&t, &take), ["Take 1 (2).mp4", "Take 1.mp4"]);
+    assert_eq!(t.store().of(&take.presentation_id)[0].rendered.as_deref(), Some("Take 1 (2).mp4"));
+}
+
+/// One stopped may take a moment to end: the next waits for it, or its half would be swept away as the first one's.
+#[test]
+fn a_render_begun_as_another_stops_waits_for_it() {
+    let mut t = table(false);
+    let own = bench(&t);
+    let take = t.taken(2_000, &[]);
+    own.stalls.store(true, Ordering::SeqCst);
+    own.lingers.store(true, Ordering::SeqCst);
+    t.press("Render");
+    t.until("begun", |_| own.shape.lock().expect("free").is_some());
+    *own.shape.lock().expect("free") = None;
+    let id = take.id.clone();
+    t.window.hands.app.with(|takes: &mut Takes, app| {
+        takes.cancel_render(app);
+        takes.render(app, &id, (1_920, 1_080));
+    });
+    for _ in 0..40 {
+        t.window.settled();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(own.shape.lock().expect("free").is_none(), "the second has not begun its file");
+    own.stalls.store(false, Ordering::SeqCst);
+    own.lingers.store(false, Ordering::SeqCst);
+    rendered(&mut t);
     assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
 }
 

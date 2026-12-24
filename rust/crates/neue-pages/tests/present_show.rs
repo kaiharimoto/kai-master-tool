@@ -644,3 +644,18 @@ fn the_whole_deck_comes_out_over_the_slide_and_a_card_of_it_goes_to_its_slide() 
     window.key("right");
     assert_eq!((playing(&window).overview, at(&window).0), (false, to), "a move only puts it back");
 }
+
+#[test]
+fn going_back_a_slide_is_as_it_was_left_with_its_builds_done() {
+    let mut window = shown();
+    window.key("right");
+    window.key("right");
+    assert_eq!(at(&window).0, 1);
+    window.hands.wait(3_000);
+    window.key("left");
+    let playing = playing(&window);
+    let built = playing.slide().expect("a slide").elements.iter().find(|e| e.id == "b").expect("the built one").clone();
+    let now = window.hands.app.time;
+    assert_eq!((at(&window).0, playing.backward), (0, true));
+    assert_eq!(playing.state(&built, now), playing.state(&built, now + 60_000), "it does not come in again");
+}

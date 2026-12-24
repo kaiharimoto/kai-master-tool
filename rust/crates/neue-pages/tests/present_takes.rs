@@ -429,3 +429,33 @@ fn the_devices_being_chosen_are_opened_again_when_a_phone_is_seen_again() {
     neue_pages::present::takes::in_sight(&mut t.window.hands.app);
     t.until("both again", |t| t.held() == (1, 1));
 }
+
+#[test]
+fn a_take_draws_the_window_for_its_seconds_and_not_for_its_sound() {
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(1_000);
+    // A second goes by in many looks, as the sound would have the window look.
+    let mut drawn = 0;
+    for _ in 0..100 {
+        t.now.fetch_add(10, Ordering::SeqCst);
+        t.window.hands.clock += 10;
+        std::thread::sleep(std::time::Duration::from_millis(6));
+        drawn += usize::from(t.window.hands.dispatch(Input::Tick).redraw);
+    }
+    assert!((1..=2).contains(&drawn), "drawn {drawn} times in a second");
+    assert!(t.says("0:02"), "{:?}", t.window.said());
+}
+
+#[test]
+fn a_microphone_that_does_not_open_is_said_and_the_take_goes_on() {
+    let mut t = table(false);
+    *t.devices.deaf.lock().expect("free") = Some("Made-up ear would not open: busy".into());
+    t.window.key("f5");
+    t.record();
+    assert!(t.says("Recording without sound: Made-up ear would not open: busy"), "{:?}", t.window.said());
+    t.pass(1_500);
+    t.window.key("escape");
+    assert_eq!(t.kept()[0].audio, None);
+}
