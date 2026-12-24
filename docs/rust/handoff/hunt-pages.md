@@ -93,3 +93,7 @@
   nothing new. All 174 test files of `neue-pages` ran once: `present_asked`'s kept list was old, and is written again; `study` failed on the
   base of that hour and passes on the next. `hunt/duel`'s Lounge seat, drop words and Extra Deck are read, and its Kotlin compiled and tested here.
 - **Left open, in both apps**: B325, B328, B335 to B338 (of B337 the "L" only) and B341. Not heard or seen on a real device: B340's sound.
+- **The second hunt**, on what is newest: a course's study, over the study test's own made-up course: 510 random runs of 40 steps, pausing, stopping, Ai
+  off and on, its deck deleted. B343 is mended, B342 waits for the lead's word. Test scores' ladder, series and lab, and Runs in Settings: 240 runs of
+  50 steps, nothing found (a phone's Settings was not reached by them). The operator's section is read, not run.
+- **Waits**: speaking to Ai and a seminar's microphone, for the lead's next base; `hunt/duel`'s next hash, to compile and read.
