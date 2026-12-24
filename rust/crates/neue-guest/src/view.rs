@@ -44,6 +44,9 @@ pub struct View {
     wants: Vec<Value>,
     /// What the field that has the keys said when the browser was last told, if one did.
     field: Option<String>,
+    /// Whether the field was tapped, which asks for the keyboard again: a phone opens it for a tap alone, and puts it away on
+    /// its own while the field still has the keys.
+    tapped: bool,
     /// Whether that was the passcode.
     hides: bool,
     now: i64,
@@ -95,6 +98,7 @@ impl View {
             fetching: BTreeSet::new(),
             wants: Vec::new(),
             field: None,
+            tapped: false,
             hides: false,
             now: 0,
         };
@@ -160,6 +164,10 @@ impl View {
                     _ => FingerPhase::Cancelled,
                 };
                 let (id, time) = (whole(v, "id") as i32, self.now);
+                if phase == FingerPhase::Up {
+                    let pressed = self.laid.as_ref().and_then(|(placed, _)| placed.pressed(at.0, at.1));
+                    self.tapped = pressed.is_some_and(|(press, _)| press.text);
+                }
                 self.does(Input::Finger(Finger { id, phase, x: at.0, y: at.1, time }));
             }
             "key" => self.key(v),
@@ -283,7 +291,8 @@ impl View {
         }
         let field = self.shell.field(&self.app);
         let hides = guest::hides(&self.app);
-        if field != self.field.as_deref() || hides != self.hides {
+        let tapped = std::mem::take(&mut self.tapped) && field.is_some();
+        if field != self.field.as_deref() || hides != self.hides || tapped {
             self.field = field.map(str::to_string);
             self.hides = hides;
             self.wants.push(json!({ "do": "field", "says": self.field, "hides": hides }));

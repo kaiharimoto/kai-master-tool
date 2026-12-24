@@ -13,7 +13,10 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
-use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, RoomSet, Said, Side, Sit};
+use neue_core::duel::lounge::lounge_wire::{
+    self, Create, Enter, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
+};
+use neue_core::duel::lounge::rooms;
 use neue_core::duel::net::duel_wire::Wire;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -320,6 +323,10 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     b.hands.dispatch(Input::Key("1", true, false, false));
     assert!(!b.hands.app.dialog_open() && b.screen() == Screen::Table);
     assert!(b.says("8000"), "the table itself is drawn");
+    // Held to speak in the app, which this page is not.
+    b.hands.dispatch(Input::Key("m", false, false, false));
+    b.hands.lay_out();
+    assert!(b.says("is not on the Lounge's page") && !b.says("The app you have"), "{:?}", b.said());
     // Pressing anything else is a no to the question.
     b.click("guest:concede");
     b.click("guest:screen:0");
@@ -399,6 +406,39 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.click("guest:again");
     b.runs(&mut t);
     assert_eq!(b.duels().my_seat(), 1);
+}
+
+/// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.
+#[test]
+fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let told = |b: &Browser| b.says("away longer than a seat is kept");
+    // Back in time: at the seat, and nothing is said.
+    b.cut(true);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !told(&b), "{:?}", b.said());
+    // The host goes by the wall's clock, so what it says once the three minutes are over is said for it here.
+    b.cut(false);
+    let me = b.client().me.clone().unwrap();
+    let mut lounge = b.client().lounge.clone();
+    let room = lounge.members.iter().find(|m| m.id == me).unwrap().room.clone();
+    lounge.rooms[0].seats[1] = rooms::Seat::default();
+    let heard = |b: &mut Browser, wire: LoungeWire| b.told(Answer::Heard(lounge_wire::encode(&wire).unwrap()));
+    let token = b.kept[TOKEN].clone();
+    heard(&mut b, LoungeWire::Welcome(Welcome { you: me, token, proto: lounge_wire::PROTO }));
+    heard(&mut b, LoungeWire::State(State { lounge }));
+    let watching = Seated { room, seat: None, public_only: false };
+    heard(&mut b, LoungeWire::Seated(watching.clone()));
+    assert!(told(&b) && b.says("sit down again in the Lobby"), "{:?}", b.said());
+    // Said once, and never to who only looked on.
+    b.hands.wait(13_000);
+    b.hands.lay_out();
+    assert!(!told(&b), "{:?}", b.said());
+    b.cut(false);
+    heard(&mut b, LoungeWire::Seated(watching));
+    assert!(!told(&b), "{:?}", b.said());
 }
 
 #[test]

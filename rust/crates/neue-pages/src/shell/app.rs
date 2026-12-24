@@ -538,7 +538,8 @@ impl App {
 
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
     pub fn missing(&mut self, what: &str) {
-        self.note(not_here(what));
+        // A friend in a browser has no other app to go to.
+        self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to

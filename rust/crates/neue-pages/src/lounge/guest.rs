@@ -28,7 +28,7 @@ use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
 use crate::pages::duel::room::{SIGHTS, chose_who_hears, who_hears};
 use crate::parts::{self, Writing, Wrote, written};
-use crate::shell::{App, Drawn, Field, Held, Page, PageId, Room, Shell};
+use crate::shell::{App, Drawn, Field, Held, Note, Page, PageId, Room, Shell};
 
 /// What is kept in the browser: who this friend is, their name, whose hands they watch, and the duel's own settings.
 pub const TOKEN: &str = "lounge.token";
@@ -43,6 +43,8 @@ pub const PREFS: &str = "lounge.duelPrefs";
 const TRIES_FOR: i64 = 3 * 60_000;
 /// `RECONNECT_STEPS_MS`: its pauses.
 const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
+/// Said to whoever comes back later than that.
+const SEAT_GONE: &str = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby.";
 /// The page's own row, in dp, and a phone's second.
 const ROW: f32 = 48.0;
 const SECOND: f32 = 40.0;
@@ -158,6 +160,8 @@ pub struct Guest {
     problem: Option<String>,
     /// The socket is open.
     open: bool,
+    /// They sat at a table as the connection went, until they are told where they are now.
+    sat: bool,
     /// A dropped connection is being tried again: how often it was, and how long that has taken.
     tries: Option<(usize, i64)>,
     lobby: Lobby,
@@ -181,6 +185,7 @@ impl Held for Guest {
             nick: String::new(),
             code: String::new(),
             problem: None,
+            sat: false,
             open: false,
             tries: None,
             lobby: Lobby::default(),
@@ -364,6 +369,10 @@ impl Guest {
                 self.asks_a_name();
                 return;
             }
+            // Kotlin's page says nothing of it, and shows the duel as a watcher sees it.
+            LoungeWire::Seated(w) if std::mem::take(&mut self.sat) && w.seat.is_none() => {
+                app.notes.say(Note::new(SEAT_GONE).lasting(12_000));
+            }
             _ => {}
         }
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
@@ -373,6 +382,7 @@ impl Guest {
     fn closed(&mut self, app: &mut App) {
         self.open = false;
         self.decks.lost();
+        self.sat |= app.held::<Client>().and_then(|c| c.seated.as_ref()).is_some_and(|seated| seated.seat.is_some());
         if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
             return;
         }
