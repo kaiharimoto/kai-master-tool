@@ -119,7 +119,7 @@ ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | form
   neue/ai/crew/Crews.kt : session.json
   neue/operator/OperatorDecisions.kt : ai/crews/*/wrote.json wrote.json
   neue/operator/OperatorHost.kt : session.json
-ai/crewhistory/*.json | Crews that ended, for the other devices | format | neue-core/src/ai/crew/crew_history.rs :: "crewhistory"
+ai/crewhistory/*/*.json | Crews that ended, for the other devices | format | neue-core/src/ai/crew/crew_history.rs :: "crewhistory"
   core/ai/crew/CrewHistory.kt : */*.json
 ai/schedules.json | Work set to start by itself | format | neue-core/src/ai/crew/schedules.rs :: schedules.json
   core/ai/crew/Schedules.kt : schedules.json
