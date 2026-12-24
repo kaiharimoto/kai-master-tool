@@ -482,6 +482,8 @@ These need odd input, or are only words.
 | B712 | A friend who joins a table for two again with the code, while still seated at it, is turned away once with "The table closed. Join again with the same code"; the second press works. A friend whose network ended without a goodbye may be kept out until the host notices, which nobody has tried. | `duel/DuelNetTable.kt`; `neue-pages/src/pages/duel/net.rs` (`guest_arrived`) | Open in both |
 | B713 | On a phone, *Read it* at the duel table shows a card's words without letting them scroll, so a long text has no end, and a finger on it slides the verbs behind. | `neue-pages/src/pages/duel/`; Kotlin's was not looked at | Mended in Rust on `usability/practice`, with the redesigns |
 | B714 | Prep says "8-0 or better makes Top 8" of eight rounds, though nothing is better than 8-0. | `core/prep/Policy.kt` (`cutRecord`) | Open in both; mended on Prep's pages in Rust on `usability/practice`, with the redesigns |
+| B715 | A change Ai proposes is put on the builder, and then its deck's book of proposals cannot be written (a full disk, a drive that went). Its card still offers *Apply*, and a second press adds the cards twice. Found by reading and tried in Rust; Kotlin does the same. | `neue/ai/AiProposals.kt`; `neue-pages/src/tools/edits.rs`, `ai/proposed.rs` | Open in both |
+| B716 | A data folder on a drive that was at another computer meanwhile comes back while a duel is on the table: the duel here is written over the one there. Decks, settings and events are met (B550). | `neue-host/src/lib.rs`; Kotlin was not looked at | Open; with the platform hunter |
 
 ## In tests, CI and tools
 

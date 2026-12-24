@@ -849,3 +849,9 @@ decisions are at the top of each section, each with its date (UTC).
   reads it says so to the reviewer who had it next.
 - **B447, B448 and B449 go into the Kotlin release after 1.3.4**, once critic A has read them: Ai's late answer on a new duel, its first
   turn in one, and the open deck its cues name.
+- **A drive that comes back changed by another computer stands as it is** (B550): the deck on the builder is kept beside it, and
+  settings and events changed here meanwhile are let go of, and said. Writing over the other computer's work was the fault.
+- **The redesigns' commits are not read with R7.8f.** Reviewer B reads its own commit, and the lead takes that one by itself; what
+  stands before it on `usability/practice` waits on its branch until the rewrite is complete.
+- **A record the 30-day law judges by that is there and does not read refuses the change**, in both apps, as the inbox's lock holds
+  in that case. A crew's write that is not found is refused at Keep.
