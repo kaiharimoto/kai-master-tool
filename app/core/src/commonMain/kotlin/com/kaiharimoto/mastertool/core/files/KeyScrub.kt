@@ -11,7 +11,8 @@ object KeyScrub {
 
     /** Text from a file or an answer, to the trace's first frame, or its line's end where none follows. */
     private val QUOTED = Regex("""JSON input:(?:[\s\S]{0,4000}?(?=\n\tat |\\n\\tat )|[^\n]*)""")
-    private val LITERAL = Regex("""((?:for input|parse literal|input string:) ?)('[^'\n]*'|"[^"\n]*")""", RegexOption.IGNORE_CASE)
+    /** What a reader was given, to its closing quote, or to its line's end where a cut took that. */
+    private val LITERAL = Regex("""((?:for input|parse literal|input string:) ?)('[^'\n]*'?|"[^"\n]*"?)""", RegexOption.IGNORE_CASE)
 
     /** The shapes services give their keys. No group is repeated in one, since the JVM goes a step deeper each time. */
     private val SHAPES = Regex(

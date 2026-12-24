@@ -111,6 +111,8 @@ class KeyScrubTest {
         gone(KeyScrub.line("password=$made\nnext ".repeat(10_000), 600))
         assertEquals("said ", KeyScrub.line("said https://me:$made${"p".repeat(5_000)}@page.example", 600))
         assertEquals(KeyScrub.PLACE, KeyScrub.line("https://me:$made${"p".repeat(5_000)}@page.example", 600))
+        // Nor is one shown for want of the quote that a cut took.
+        for (quote in listOf("'", "\"")) gone(KeyScrub.line("For input string: $quote$made ${"word ".repeat(2_000)}$quote", 600))
         assertEquals("a b", KeyScrub.line("a\nb", 9))
     }
 
