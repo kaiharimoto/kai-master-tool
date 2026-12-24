@@ -22,7 +22,7 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
-use crate::line::{Carries as _, Ends};
+use crate::ends::{Carries as _, Ends};
 
 /// `DuelLink.MAX`: the longest a message may be.
 pub const MAX: usize = 8 * 1024 * 1024;

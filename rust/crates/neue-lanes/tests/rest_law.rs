@@ -95,6 +95,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
+    ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
     (
         "neue-net/src/browser/mod.rs",
         2,

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::duel::lounge::lounge_wire::{self, MAX_IN};
 
-use crate::{door_relay, line};
+use crate::{door_relay, ends};
 
 /// `pingPeriodMillis`: how often a quiet browser is asked whether it is there.
 const PING: Duration = Duration::from_secs(20);
@@ -229,7 +229,7 @@ impl<F: Fn() -> bool> Read for Listens<F> {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
         // What came already is at hand; Windows wakes no read of a socket that another thread shut, so what waits looks for itself.
         let until = Some(Instant::now() + SILENCE);
-        if self.from.buffer().is_empty() && !line::waits(self.from.get_ref(), until, &self.over)? {
+        if self.from.buffer().is_empty() && !ends::waits(self.from.get_ref(), until, &self.over)? {
             return Ok(0);
         }
         self.from.read(into)

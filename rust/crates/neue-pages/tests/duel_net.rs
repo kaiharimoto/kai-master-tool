@@ -2,6 +2,10 @@
 //! machine. The host holds the duel; the guest is sent what its own seat sees and asks for its moves.
 
 mod common;
+/// What ends the socket's reading.
+#[path = "../../neue-net/src/ends.rs"]
+#[allow(dead_code)]
+mod ends;
 /// The socket itself, as the app hands it to the pages: the pages may not reach it otherwise (`cargo xtask deps`).
 #[path = "../../neue-net/src/table.rs"]
 #[allow(dead_code)]

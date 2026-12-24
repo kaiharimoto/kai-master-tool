@@ -22,8 +22,9 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection};
 use rustls_platform_verifier::BuilderVerifierExt;
 
+use crate::ends::{Carries, Ends};
 use crate::identity;
-use crate::line::{Carries, Ends, Until, shake};
+use crate::line::{Until, shake};
 
 /// The most of the door's answer that is read before its frames begin.
 const HEAD: usize = 16 * 1024;

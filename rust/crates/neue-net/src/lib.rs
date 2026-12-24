@@ -18,6 +18,7 @@
 pub mod browser;
 pub mod door;
 pub mod door_relay;
+mod ends;
 pub mod handles;
 pub mod identity;
 pub mod knock;
