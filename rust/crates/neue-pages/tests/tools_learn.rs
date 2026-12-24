@@ -410,6 +410,7 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: Vec::new(),
+            unit: None,
         };
         Caller { agent: Some(agent), ..Caller::default() }
     };
@@ -484,6 +485,7 @@ fn an_agent(said: &'static str) -> impl FnOnce() -> Caller + Send + 'static {
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: vec![ChatTurn::user(said, None, 1, Vec::new())],
+            unit: None,
         };
         Caller { agent: Some(agent), ..Caller::default() }
     }

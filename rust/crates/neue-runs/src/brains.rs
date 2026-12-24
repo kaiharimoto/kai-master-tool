@@ -6,10 +6,12 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use neue_ai::sleep::batches::{self, Batches};
 use neue_ai::sleep::{self, Learning, Sleep};
 use neue_ai::swarm::review::Said;
+use neue_ai::swarm::unit::RanCheck;
 use neue_ai::swarm::{self, Checked, Local, Swarms};
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::sleep::sleep::SleepRecord;
-use neue_core::ai::playbook::playbook::{Play, Playbook};
+use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
@@ -25,6 +27,7 @@ use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
 use neue_pages::reader::shelf;
 use neue_pages::shell::BookLock;
+use neue_pages::tools::crews::Unit;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -375,5 +378,37 @@ impl Campaigns for Standing {
 
     fn login_start(&self, on: bool) -> Option<String> {
         self.swarms().set_login_start(on)
+    }
+}
+
+/// A unit of a campaign's, as the learning tools answer it.
+#[derive(Debug)]
+pub struct AtWork(pub Arc<swarm::unit::Unit>);
+
+impl Unit for AtWork {
+    fn deck(&self) -> &str {
+        &self.0.deck
+    }
+
+    fn overlay(&self, stored: &Playbook) -> Playbook {
+        self.0.overlay(stored)
+    }
+
+    fn saw(&self, ids: &[String], stored: &Playbook) {
+        self.0.saw(ids, stored);
+    }
+
+    fn drafted(
+        &self,
+        stored: &Playbook,
+        after: &Playbook,
+        changed: &[String],
+        evidence: &[Source],
+    ) -> Result<(), String> {
+        self.0.drafted(stored, after, changed, evidence)
+    }
+
+    fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String> {
+        self.0.ran(play, RanCheck { ok: check.is_some(), verdict, words, check, at })
     }
 }

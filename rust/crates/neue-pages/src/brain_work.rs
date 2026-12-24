@@ -114,7 +114,7 @@ pub fn measure(window: &Wishes, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
 #[must_use]
 pub fn check(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
     let (of, asked) = (deck.to_string(), ids.to_vec());
-    let lines = match window.does(move |app| learn::lines(app, &of, asked)) {
+    let lines = match window.does(move |app| learn::lines(app, &of, asked, None)) {
         Some(Ok(Ok(lines))) => lines,
         Some(Ok(Err(why)) | Err(why)) => return Some(why),
         None => return Some(CLOSED.to_string()),
@@ -124,7 +124,7 @@ pub fn check(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
     let kit = effects::kit(lines.root.as_ref(), &pool);
     let ran = learn::follow(lines, (&kit, &pool), &Asked::default());
     let of = deck.to_string();
-    match window.does(move |app| learn::proved(app, &of, &print, &ran)) {
+    match window.does(move |app| learn::proved(app, &of, &print, &ran, None)) {
         // What a deck that moved is told ends on it: nothing was written.
         Some(Ok(said)) if said.is_error || said.content.ends_with(learn::DECK_MOVED) => Some(said.content),
         Some(Ok(_)) => None,
