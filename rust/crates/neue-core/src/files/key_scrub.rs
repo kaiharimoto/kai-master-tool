@@ -339,8 +339,8 @@ fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
 }
 
 /// The first name and password in an address, or in several run together, that stand before a host: to the last `@`, since the
-/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path, and one after it may have a login (`login`). The run
-/// goes to the first space, quote or bracket, and is read once.
+/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path, and one
+/// after it may have a login. The run goes to the first space, quote or bracket, and is read once.
 fn login(t: Text<'_>, at: usize) -> Option<Match> {
     let first = word(t, at, "://")?;
     let ends = least(t, first, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>'))?;
