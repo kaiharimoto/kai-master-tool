@@ -20,6 +20,7 @@ use neue_kit::reader::{Is, What};
 
 use super::{Sheet, Switch, at, set, shows};
 use crate::ai::hands;
+use crate::ai::usage::Usage;
 use crate::menus::Ask;
 use crate::parts;
 use crate::shell::{App, Drawn, Menu, Row};
@@ -373,6 +374,12 @@ impl Sheet<'_> {
         let name = self.app.settings().ai.name.clone();
         for label in catalog::rows(SettingsTopic::Runs) {
             if !shows(self.app, SettingsTopic::Runs, label) {
+                continue;
+            }
+            if label == "Usage" {
+                let used = self.app.held::<Usage>().map(Usage::lines).unwrap_or_default();
+                let used = used.iter().map(|line| self.kit.words(line, false, false)).collect();
+                self.row(label, &about(label, &name), None, Node::column(0, Bias::START, used));
                 continue;
             }
             if label != "Test scores" {

@@ -231,6 +231,8 @@ impl Shot {
             "exam" => vec![[32, 72, 204, 100]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
+            // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
+            "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.resting_dice(),
             _ => Vec::new(),
@@ -412,6 +414,9 @@ impl Shot {
         self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
+        if self.name.starts_with("scores") {
+            scored(&mut framed);
+        }
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
         if self.arg("zen").is_some() {
@@ -862,4 +867,17 @@ pub fn settle(framed: &mut Framed) {
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
         framed.shell.settle(&mut framed.app, &drawn);
     }
+}
+
+/// Test scores, once its sets and what is measured beside them have been read on their own thread.
+fn scored(framed: &mut Framed) {
+    for _ in 0..4_000 {
+        let said = super::ours(&framed.lay_out());
+        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        framed.dispatch(Input::Tick);
+    }
+    panic!("the questions were never read");
 }

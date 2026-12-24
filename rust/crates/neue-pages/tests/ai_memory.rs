@@ -61,8 +61,15 @@ fn press(w: &mut Window, name: &str) {
 fn file(w: &Window, name: &str) -> String {
     let presses = w.hands.page.presses();
     let rows = presses.iter().filter(|(press, _)| press.name.starts_with("ai:memory:file:"));
-    let found = rows.map(|(press, _)| press).find(|press| press.label.as_deref() == Some(name));
-    found.unwrap_or_else(|| panic!("no file called {name}: {:?}", w.said())).name.clone()
+    // It is called what its words say.
+    let said = w.hands.page.readings();
+    let says = |at: [f32; 4]| {
+        let within = |r: &[f32; 4]| at[0] <= r[0] && at[1] <= r[1] && r[2] <= at[2] && r[3] <= at[3];
+        said.iter().any(|r| r.value == name && within(&r.exact))
+    };
+    let mut rows = rows.filter(|(_, at)| says(*at));
+    let found = rows.next().map(|(press, _)| press.name.clone());
+    found.unwrap_or_else(|| panic!("no file called {name}: {:?}", w.said()))
 }
 
 fn edit(w: &mut Window, words: &str) {

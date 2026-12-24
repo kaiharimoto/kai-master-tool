@@ -232,6 +232,11 @@ impl Trust {
         trust
     }
 
+    /// The sets at the places `at` opened out.
+    pub fn open_out(&mut self, at: &[usize]) {
+        self.open = at.to_vec();
+    }
+
     /// Another connection's scores.
     fn turn(&mut self, app: &App, connection: Option<String>) {
         let text = connection.as_ref().zip(app.folder.as_ref());
@@ -282,7 +287,7 @@ impl Trust {
         });
         let mut head = vec![numbered(kit, n + 1), titled(kit, &set.title)];
         head.push(last.map_or_else(|| kit.words("Not run", false, true), |run| kit.title(&headline(set, run), false)));
-        let (beside, under) = if phone { (Vec::new(), [verdict, run]) } else { (vec![verdict, run], [None, None]) };
+        let (beside, below) = if phone { (Vec::new(), [verdict, run]) } else { (vec![verdict, run], [None, None]) };
         head.extend(beside.into_iter().flatten());
         let mut parts = vec![Node::row(kit.px(12.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         if set.checker {
@@ -290,17 +295,17 @@ impl Trust {
             let about = format!(
                 "The pass that checks {name}'s answers after it replies (Settings \u{203a} Ai \u{203a} Fact-check)."
             );
-            parts.push(inset(kit, kit.words(&about, false, true)));
+            parts.push(under(kit, kit.words(&about, false, true)));
         }
         if set.regression {
             let about = "A regression set: the app's own tools answer it, so it should hold near every answer. A fall is the \
                          harness, not the model.";
-            parts.push(inset(kit, kit.words(about, false, true)));
+            parts.push(under(kit, kit.words(about, false, true)));
         }
         let fell = last.and_then(|run| trust_words::regressed(set, before, run));
-        parts.extend(fell.map(|words| inset(kit, kit.words(&words, false, false))));
-        parts.extend(last.filter(|_| phone).map(|run| inset(kit, kit.label(&ran_when(app, run), true))));
-        let [verdict, run] = under;
+        parts.extend(fell.map(|words| under(kit, kit.words(&words, false, false))));
+        parts.extend(last.filter(|_| phone).map(|run| under(kit, kit.label(&ran_when(app, run), true))));
+        let [verdict, run] = below;
         let mut foot: Vec<Node> = verdict.into_iter().collect();
         foot.push(if phone {
             Node::space().weighted(1.0, true)
@@ -495,6 +500,12 @@ fn titled(kit: &Kit, words: &str) -> Node {
     title.is(Is::a(What::Heading)).weighted(1.0, true)
 }
 
+/// `node` under a set's title, as wide as it is.
+fn under(kit: &Kit, node: Node) -> Node {
+    node.outside(vec![Modifier::Padding(kit.px(IN), 0, 0, 0)])
+}
+
+/// The same in all the room there is.
 fn inset(kit: &Kit, node: Node) -> Node {
     node.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(IN), 0, 0, 0)])
 }

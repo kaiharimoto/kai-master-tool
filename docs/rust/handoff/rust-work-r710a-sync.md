@@ -10,8 +10,16 @@
   are written by those rows alone, and `tests/ai_settings.rs` reads the source for it.
 - **Its brain is here** (`ai/memory.rs`): every file read and edited, what it knows of a deck with how it is known, and Forget everything.
 - **Its documents are here** (`ai/living.rs`): a deck's teaching notes, the profile, and the PDFs of the notes and of a session's report.
-- **Kotlin's pictures**: 12 of the setup (`fixtures/ui/setup/`) and 5 of the settings, all matched. They were drawn with no Android SDK, by the lead's
-  `page_shots.py`. None yet of the brain or the documents.
+- **Test scores are here** (`ai/trust.rs`): each set's last score and what it means, what a run would spend, what it missed, and what is measured with
+  no connection. Asking the questions waits for the app's tools (R6.7c). The ladder, the playbook's series and the crew's trial say they are not here.
+- **Usage is here** (`ai/usage.rs`), read from the runs kept.
+- **"Read the deck guide" and the lesson's Read open the reader**, which was here already; both had said it was not.
+- **Kotlin's pictures**, all matched: 12 of the setup (`fixtures/ui/setup/`), 5 of the settings, and 11 of the brain, the notes, the profile, forgetting
+  and Test scores (`fixtures/ui/ai/`). They were drawn with no Android SDK, by the lead's `page_shots.py`. Comparing them found the brain's document
+  8 dp too high, its rows' words too narrow and a key card a pixel short; all three are mended.
+- **Held to Kotlin**: 860 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
+  (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
+- **Merged**: `rust-work/r713` at `1a3e33223`.
 - **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
   cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
   app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
@@ -21,7 +29,7 @@
   when the Keystore holds no key and the file is there: `Keys.open` says `null` for a locked device too. The soft keyboard must be told to learn nothing while
   `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
 - **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
-- **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Usage; Sleep; talk mode; the key for
+- **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep; talk mode; the key for
   videos; and mistakes planted over the slice.
 
 ## R7.11 (zen, the foil, screen readers, the last of the builder)

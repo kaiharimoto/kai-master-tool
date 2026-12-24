@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.Confirm
+import com.kaiharimoto.neue.ai.LivingDoc
 import com.kaiharimoto.neue.ai.Question
 import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.ai.crew.CrewProposal
@@ -30,7 +31,7 @@ import java.io.File
  * the builder's deck, which `--save=true` gives it), `study` (what a study has done while it was watched: `calls`, each its
  * `name`, `input`, `content`, `summary` and `isError`, and `thinking`), and `open`: what is open over it, `context`, `quick`, `history`,
  * `about`, `teach:<mode>`, `demo:<scene>`,
- * `watch`, `replays` or `crew`; and `ai`, more of Ai's settings as they are stored, over the connection's.
+ * `watch`, `replays`, `crew`, `brain:<file>`, `notes`, `profile`, `forget`, `voice` or `trust:<sets>`; and `ai`, more of Ai's settings as they are stored, over the connection's.
  */
 internal object StudioTalk {
     fun show(h: NeueHolders, file: File) {
@@ -98,6 +99,17 @@ internal object StudioTalk {
             "campaign" -> h.swarm.startDeck = deck
             "journal" -> h.swarm.journalOpen = true
             "teach" -> ai.askTune(of)
+            // What Ai keeps, from the files above: its brain on one of them, a deck's notes, the profile, and Test scores with
+            // the sets named after it opened out (`trust:hand-odds,puzzles`).
+            "brain" -> ai.memoryOpen = of.replace("<deck>", deck)
+            "notes" -> ai.docOpen = LivingDoc.Guide(deck, h.builder.deckName)
+            "profile" -> ai.docOpen = LivingDoc.Profile
+            "forget" -> ai.forgetAsked = true
+            "voice" -> ai.voiceAsk = true
+            "trust" -> {
+                ai.trustExpanded = of.split(',').filter(String::isNotEmpty).toSet()
+                ai.trustOpen = true
+            }
             "demo" -> {
                 ai.demoStill = of.toInt()
                 ai.demoOpen = true

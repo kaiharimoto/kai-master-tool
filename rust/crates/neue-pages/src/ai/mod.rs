@@ -28,6 +28,7 @@ pub mod swarm;
 mod talk;
 mod trust;
 pub mod tune;
+pub(crate) mod usage;
 mod voice;
 
 pub use state::{AiState, Standing};

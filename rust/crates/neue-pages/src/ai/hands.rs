@@ -26,6 +26,7 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::voice::Voice;
+use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
 
 /// What everything of the panel's to press begins with.
@@ -192,6 +193,12 @@ pub fn open_brain(app: &mut App, path: &str) {
     app.open_dialog(brain);
 }
 
+/// The guide of the deck this conversation is about, read as it is written.
+fn read_guide(app: &mut App) {
+    let deck = app.held::<AiState>().and_then(|ai| ai.session()).and_then(|s| s.deck_id.clone());
+    page::open(app, deck.as_deref());
+}
+
 /// Its brain, on what it knows of the person.
 pub fn look_into(app: &mut App) {
     open_brain(app, MemoryKind::User.file());
@@ -207,7 +214,13 @@ pub fn open_notes(app: &mut App, deck: Option<&str>) {
 
 /// Test scores: how a connection does on questions with known answers.
 pub fn open_scores(app: &mut App) {
-    let trust = Trust::new(app);
+    open_scores_on(app, &[]);
+}
+
+/// The same with the sets at the places `out` opened out (`trustExpanded`).
+pub fn open_scores_on(app: &mut App, out: &[usize]) {
+    let mut trust = Trust::new(app);
+    trust.open_out(out);
     app.open_dialog(trust);
 }
 
@@ -572,6 +585,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
         panel::CONTEXT => open_context(app),
+        panel::READ => read_guide(app),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
         talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
@@ -626,7 +640,6 @@ fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
         panel::SEMINAR => "Recording a seminar",
         panel::FINISH => "Fine Tuning",
-        panel::READ => "Reading a guide as it is written",
         panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
@@ -667,6 +680,7 @@ fn choose_row(app: &mut App, at: usize) {
             "Teach this deck" => tune::ask(app, None),
             "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
+            "Read the deck guide" => page::open(app, None),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },
         _ => {}

@@ -289,8 +289,6 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
     }
     let partly = [
-        // Its Heavy Swarm is here.
-        (SettingsTopic::Memory, 6),
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),
@@ -300,7 +298,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Permissions, 0),
         (SettingsTopic::Teaching, 6),
         (SettingsTopic::Memory, 1),
-        (SettingsTopic::Runs, 10),
+        (SettingsTopic::Runs, 9),
     ];
     for (topic, many) in partly {
         turn(&mut window, topic);

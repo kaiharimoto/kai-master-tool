@@ -14,6 +14,7 @@ use neue_pages::ai::run::Problem;
 use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::reader::page::CLOSE;
 use neue_pages::shell::PageId;
 
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1600), 1.0);
@@ -757,7 +758,6 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     }
     show(&mut w, moded(MODE_WRITE));
     missing(&mut w, "ai:finish", "Fine Tuning");
-    missing(&mut w, "ai:read", "Reading a guide as it is written");
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();
@@ -766,9 +766,24 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     assert!(w.says("Your connections"));
     w.click("ai:setup:close");
     w.click("ai:more");
-    looked(&mut w, |w| rows(w).iter().any(|row| row == "Read the deck guide"));
-    let at = rows(&w).iter().position(|row| row == "Read the deck guide").expect("it");
-    missing(&mut w, &format!("ai:directory:row:{at}"), "\u{201c}Read the deck guide\u{201d}");
+    looked(&mut w, |w| rows(w).iter().any(|row| row == "Read past seminars"));
+    let at = rows(&w).iter().position(|row| row == "Read past seminars").expect("it");
+    missing(&mut w, &format!("ai:directory:row:{at}"), "\u{201c}Read past seminars\u{201d}");
+}
+
+#[test]
+fn a_guide_is_read_as_it_is_written_and_it_is_the_one_the_conversation_is_about() {
+    let (mut w, _) = open(TALL);
+    let mut s = moded(MODE_WRITE);
+    s.deck_id = Some("another".into());
+    show(&mut w, s);
+    w.click("ai:read");
+    assert!(w.has(CLOSE), "the reader, though the deck on the builder is not saved: {:?}", w.said());
+    w.key("escape");
+    show(&mut w, moded(MODE_WRITE));
+    w.hands.app.builder.deck_id = None;
+    w.click("ai:read");
+    assert!(!w.has(CLOSE) && w.says("Save the deck first to open its guide"));
 }
 
 #[test]

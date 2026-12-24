@@ -403,3 +403,52 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
         }
     }
 }
+
+#[test]
+fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
+    let (mut w, _) = on(SettingsTopic::Connections);
+    let mut paper = claude("one", "paper-lamp-2");
+    paper.label = "Paper Lamp".into();
+    let plan = AiConnection { provider: "claude-code".into(), label: String::new(), ..connection("two") };
+    set(&mut w, |ai| ai.connections = vec![paper, plan]);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a clock").as_millis();
+    let run = |provider: &str, model: &str, ago: u128| {
+        let started = now - ago * 3_600_000;
+        format!(
+            r#"{{"id":"r","provider":"{provider}","model":"{model}","started":{started},"rounds":[{{}},{{}}],
+            "usage":{{"input":1000,"output":200}},"costUsd":1.25}}"#
+        )
+        .replace('\n', " ")
+    };
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/traces").expect("a folder");
+    let day = |name: &str, runs: &[String]| {
+        root.write(&format!("ai/traces/{name}.jsonl"), runs.join("\n").as_bytes()).expect("written");
+    };
+    day("2026-01-01", &[run("anthropic", "paper-lamp-2", 30), "{broken".into()]);
+    let used = |w: &mut Window, words: &str| {
+        turn(w, SettingsTopic::Connections);
+        turn(w, SettingsTopic::Runs);
+        for _ in 0..400 {
+            w.settled();
+            if w.mentions(words) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never {words}: {:?}", w.said());
+    };
+    used(&mut w, "Paper Lamp: \u{2248} $1.25 this week");
+    assert!(w.says("Today: Nothing in the last 24 hours.") && w.mentions("1 run, 2 rounds"), "{:?}", w.said());
+    assert!(w.mentions("(a plan): No reading from the plan yet") && w.mentions("an estimate, not the plan's meter"));
+    assert!(w.mentions("Spend is never refunded"));
+    day("2026-01-02", &[run("anthropic", "paper-lamp-2", 1), run("anthropic", "another", 1)]);
+    used(&mut w, "Paper Lamp: \u{2248} $2.50 this week");
+    assert!(
+        w.mentions("Today: \u{2248} $1.25 in the last 24 hours"),
+        "another model's is not this one's: {:?}",
+        w.said()
+    );
+    set(&mut w, |ai| ai.connections.clear());
+    used(&mut w, "No connection is set up.");
+}

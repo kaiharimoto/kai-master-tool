@@ -136,11 +136,11 @@ fn what_needs_no_connection_is_there_without_one() {
     w.hands.app.update_settings(|s| s.ai.connections.clear());
     w.hands.app.builder.deck_id = None;
     let kept = r#"{"id":"p1","about":"duel","model":"paper-lamp-2","chance":0.7,"happened":true}"#;
-    put(&w, "predictions.json", &format!("[{kept}]"));
+    put(&w, "predictions.json", &format!(r#"{{"predictions":[{kept}]}}"#));
     hands::open_scores(&mut w.hands.app);
     for _ in 0..4_000 {
         w.settled();
-        if !w.mentions("Reading the") {
+        if !w.mentions("Reading the") && w.says("paper-lamp-2") {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));

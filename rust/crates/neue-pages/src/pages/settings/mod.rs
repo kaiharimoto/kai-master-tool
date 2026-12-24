@@ -20,7 +20,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::ai::hands;
+use crate::ai::{hands, usage};
 use crate::cursor;
 use crate::desk::{Button, Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
@@ -168,11 +168,13 @@ impl Settings {
             app.scrolls.remove(DETAIL);
         }
         (self.topic, self.family) = (topic, topic.family());
+        usage::forget(app);
     }
 
     /// The setting `found` opened over the search (`selectResult`), brought into view.
     fn open(&mut self, app: &mut App, found: SettingsMatch) {
         app.scrolls.remove(DETAIL);
+        usage::forget(app);
         (self.topic, self.family) = (found.topic, found.topic.family());
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
@@ -358,9 +360,11 @@ impl Page for Settings {
         if wide {
             self.picking = false;
         }
-        let Some(name) = self.bring.take() else { return false };
+        // What the runs used is read once it is on show, and only then.
+        let used = !self.searching() && self.topic(app) == SettingsTopic::Runs && usage::settle(app);
+        let Some(name) = self.bring.take() else { return used };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
-        bring(app, drawn, list, &name)
+        bring(app, drawn, list, &name) || used
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -384,6 +388,7 @@ impl Page for Settings {
             app.scrolls.remove(list);
         }
         rows::opened(app);
+        usage::forget(app);
     }
 }
 

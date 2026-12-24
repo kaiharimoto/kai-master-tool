@@ -314,7 +314,7 @@ impl Memory {
             rows.push(kit.label(group, true).outside(vec![Modifier::Padding(0, over, 0, 0)]));
             for file in files {
                 let (name, on) = (self.called(app, file), *file == self.path);
-                let press = Press::labelled(format!("{FILE}{at}"), &name);
+                let press = Press::new(format!("{FILE}{at}"));
                 let press = if on { press } else { press.caption("Open") };
                 let words = kit.nu_text(
                     &name,
@@ -323,11 +323,15 @@ impl Memory {
                     Some(1),
                     skia_safe::textlayout::TextAlign::Left,
                 );
-                rows.push(Node::row(0, Bias::CENTER, vec![words]).is(Is::a(What::Choice).on(on)).outside(vec![
-                    Modifier::FillMaxWidth,
-                    Modifier::HeightIn(kit.px(line), INFINITY),
-                    Modifier::Press(press),
-                ]));
+                rows.push(
+                    Node::row(0, Bias::CENTER, vec![words.weighted(1.0, true)]).is(Is::a(What::Choice).on(on)).outside(
+                        vec![
+                            Modifier::FillMaxWidth,
+                            Modifier::HeightIn(kit.px(line), INFINITY),
+                            Modifier::Press(press),
+                        ],
+                    ),
+                );
                 at += 1;
             }
         }
@@ -416,8 +420,12 @@ impl Memory {
             corner: &|card| app.builder.listed(card),
             phone: app.builder.form.phone(),
         };
-        let row = |at: usize| sheet.blocks(&file.blocks[at..=at], size.0);
-        self.list.draw((kit, READING), size, (file.blocks.len(), kit.px(8.0)), row)
+        let (edge, last) = (kit.px(8.0), file.blocks.len() - 1);
+        let row = |at: usize| {
+            let (over, under) = (if at == 0 { edge } else { 0 }, if at == last { edge } else { 0 });
+            sheet.blocks(&file.blocks[at..=at], size.0).outside(vec![Modifier::Padding(0, over, 0, under)])
+        };
+        self.list.draw((kit, READING), size, (file.blocks.len(), edge), row)
     }
 
     /// The file open, in `width` × `height` pixels.

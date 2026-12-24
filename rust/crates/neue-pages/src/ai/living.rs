@@ -310,7 +310,7 @@ impl Living {
 
     fn cards(kit: &Kit, app: &App, cards: &[KeyCard]) -> Node {
         let wide = kit.px(KEY_WIDE);
-        let tall = (KEY_WIDE * kit.density / CARD_RATIO).round() as i32;
+        let tall = (wide as f32 / CARD_RATIO).round() as i32;
         let one = |(id, name): &KeyCard| {
             let card = app.builder.cards.by_id(CardId(*id))?;
             let shown = Shown { corner: app.builder.listed(card), ..Shown::default() };

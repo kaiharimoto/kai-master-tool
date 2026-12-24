@@ -9,6 +9,7 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
     MODE_WRITE, Part, Role, SESSION_JSON, ToolResult, ToolUse,
 };
+use neue_core::ai::eval::eval_sets;
 use neue_core::ai::providers::setup_steps::SetupStep;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -102,7 +103,14 @@ pub fn talk(shot: &Shot, app: &mut App) {
     let Some(file) = shot.arg("ai-step") else { return };
     let name = file.rsplit('/').next().expect("a name");
     let text = std::fs::read_to_string(super::folder().join("../ai").join(name)).expect("the talk");
-    put(&serde_json::from_str(&text).expect("json"), app);
+    let talk: Value = serde_json::from_str(&text).expect("json");
+    // A brain's file says the deck's id, which the studio makes anew each time: the one its picture has.
+    if word(&talk, "open").is_some_and(|open| open.starts_with("brain:")) {
+        let said = super::semantics_at(&super::folder().join(format!("../ai/{}.semantics.jsonl", shot.name)));
+        let id = said.iter().find_map(|r| Some(r.1.strip_prefix("guides/")?.split_once(".md")?.0.to_string()));
+        app.builder.deck_id = id.or(app.builder.deck_id.take());
+    }
+    put(&talk, app);
 }
 
 /// The setup on a step (`--ai-step=KEY:anthropic`): the first, or in the panel of one who has a connection.
@@ -238,6 +246,11 @@ fn opens(talk: &Value, app: &mut App) {
                 let deck = app.builder.deck_id.clone().unwrap_or_default();
                 hands::open_brain(app, &of.replace("<deck>", &deck));
                 read_away();
+            }
+            "trust" => {
+                let sets = eval_sets::all();
+                let at = |id: &str| sets.iter().position(|set| set.id == id).expect("a set");
+                hands::open_scores_on(app, &of.split(',').map(at).collect::<Vec<_>>());
             }
             _ => demo::show(app, Some(of.parse().expect("a scene"))),
         }
