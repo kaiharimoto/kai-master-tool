@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.mastertool.core.world.desk.DeskSize
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.world.apps.WorldApps
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -38,7 +39,8 @@ internal class AiWorldApps(private val h: NeueHolders) {
         val first = text.substring(0, page.from).count { it == '\n' } + 1
         val numbered = page.text.removeSuffix("\n").lines().mapIndexed { n, l -> "${(first + n).toString().padStart(5)}  $l" }.joinToString("\n")
         if (from == 0) {
-            world.showFile(WorldPaths.safe(path) ?: path)
+            // Never over what the person is writing (B324).
+            if (!world.edited) world.showFile(WorldPaths.safe(path) ?: path)
             world.desk.arriveNow(BuiltInApp.EDITOR.ref, AiDoes.Read(BuiltInApp.EDITOR.ref, path.substringAfterLast('/')))
         }
         val footer = page.footer(path)
@@ -70,7 +72,7 @@ internal class AiWorldApps(private val h: NeueHolders) {
         }
         val path = WorldPaths.safe(word) ?: return fail("“$word” is not an address (world://…), a file of the world, or an app's name.")
         if (world.read(path) == null) return fail("There is no $path. world_state lists the files.")
-        world.saveEditor()
+        if (!world.keepEditor()) return fail(Worlds.NOT_KEPT)
         world.showFile(path)
         world.arrive(BuiltInApp.EDITOR.ref, AiDoes.Read(BuiltInApp.EDITOR.ref, path))
         return ok("Opened $path in the Editor.", "Opened $path")
@@ -178,7 +180,8 @@ internal class AiWorldApps(private val h: NeueHolders) {
 
     /** Ai's code typed into the Editor as the person watches, before it is checked (§8.7). */
     private suspend fun typeIn(slug: String, code: String) {
-        world.saveEditor()
+        // The person is writing in the Editor: it stays theirs, and the app changes all the same.
+        if (world.edited) return
         world.arrive(BuiltInApp.EDITOR.ref, AiDoes.Write(WorldApps.codePath(slug)))
         world.typeOut(WorldApps.codePath(slug), code)
         world.edited = false

@@ -188,6 +188,7 @@ fun NeueEffects(h: NeueHolders) {
                 neue.flush()
                 h.prep.flush()
                 h.flushDuel()
+                h.flushWorld()
                 h.flushPresent()
                 h.flushSeminar()
             }
