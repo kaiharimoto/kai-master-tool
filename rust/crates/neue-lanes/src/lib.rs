@@ -229,6 +229,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
     LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
     LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
+    LaneRunner { name: "ai-strength", at_least: 5, answer: |i| effects::packed(ai_reach::ai_strength(i)) },
     LaneRunner { name: "anthropic-request", at_least: 114, answer: anthropic::request },
     LaneRunner { name: "anthropic-stream", at_least: 935, answer: anthropic::stream },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },

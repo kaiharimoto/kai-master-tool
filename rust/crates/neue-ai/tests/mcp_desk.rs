@@ -107,6 +107,8 @@ fn the_mcp_server_answers_over_http_and_only_with_the_token() {
     assert!(status(&none) == 202 && !none.contains("Content-Type"));
     assert!(server.reaches().url.starts_with("http://127.0.0.1:") && token.len() == 48);
     assert!(!format!("{server:?}").contains(&token));
+    // Not on every address of the machine, which the one it says would answer on too.
+    assert!(server.at().ip().is_loopback() && server.at().to_string() == here, "{}", server.at());
     let begun = ask(&server, "", r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
     assert!(begun.contains(r#""version":"9.9.9""#) && begun.contains("for this piece of work only."));
     assert!(!begun.contains("Mcp-Session-Id"));
@@ -203,7 +205,8 @@ fn a_server_ends_with_its_run() {
     };
     eventually("it waits", || runs.load(Ordering::SeqCst) == 1);
     let stopped = Instant::now();
-    drop(server);
+    // Stopped, though it is still held.
+    server.stop();
     let (said, let_go) = waits.join().expect("let go of");
     assert!(said.is_empty() && let_go.duration_since(stopped) < Duration::from_secs(1));
     go.send(()).expect("go on");
@@ -241,6 +244,14 @@ fn a_session_hears_that_its_tools_changed() {
     many.store(2, Ordering::SeqCst);
     let told = ask(&server, &session, PING);
     assert!(told.contains("Content-Type: text/event-stream\r\n") && told.contains("tools/list_changed"));
+    // Once it has listed them it knows, until it is let go of and what was kept of it goes.
+    let events = |said: &str| said.contains("text/event-stream");
+    let _ = ask(&server, &session, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+    assert!(!events(&ask(&server, &session, PING)));
+    let (here, token) = (at(&server), &server.reaches().token);
+    let gone = format!("DELETE /mcp HTTP/1.1\r\nHost: {here}\r\nAuthorization: Bearer {token}\r\n{session}\r\n");
+    assert_eq!(status(&raw(&here, &gone)), 200);
+    assert!(events(&ask(&server, &session, PING)));
 }
 
 fn request() -> TurnRequest {

@@ -32,7 +32,8 @@ pub struct Bounds {
     pub body: usize,
     /// How long all of it may take to arrive, and an answer to be taken.
     pub within: Duration,
-    /// The most connections at once: one more is told to come back.
+    /// The most connections at once. One more takes the place of whoever has been there longest without being let in, and
+    /// when everybody was, it is told to come back.
     pub at_once: usize,
 }
 
@@ -57,13 +58,15 @@ pub struct Head {
     pub method: String,
     /// Where on the server, without what follows a `?`.
     pub path: String,
+    /// What follows the `?`, as it is written, when there is one: something only the two ends know may be in it.
+    pub query: Option<String>,
     /// Its headers, in their order.
     pub headers: Vec<(String, String)>,
     /// What whoever asked proved to be, where the connection asked it of them ([`Secured::peer`]).
     pub peer: Option<Vec<u8>>,
 }
 
-/// Without its headers' values: a token may be one.
+/// Without its headers' values or its query: a token may be one.
 impl std::fmt::Debug for Head {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let names: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
@@ -117,8 +120,22 @@ pub trait Serves: Send + Sync + 'static {
 }
 
 /// Both ways of a connection.
-pub trait Speaks: Read + Write + Send {}
-impl<T: Read + Write + Send> Speaks for T {}
+pub trait Speaks: Read + Write + Send {
+    /// How long the next read or write may take: set on the very socket they go over. One set on a copy of it holds on Linux
+    /// and the Mac and is not heard of on Windows.
+    ///
+    /// # Errors
+    ///
+    /// The socket would not take it.
+    fn within(&self, left: Duration) -> io::Result<()>;
+}
+
+impl Speaks for TcpStream {
+    fn within(&self, left: Duration) -> io::Result<()> {
+        self.set_read_timeout(Some(left))?;
+        self.set_write_timeout(Some(left))
+    }
+}
 
 /// A connection as it is spoken over.
 pub struct Secured {
@@ -129,7 +146,7 @@ pub struct Secured {
 }
 
 /// What a connection is given before a word is read: nothing here, TLS for a door on the network. The time a request has is
-/// already running, on the socket itself.
+/// already set on the socket.
 pub trait Secures: Send + Sync + 'static {
     /// The connection to speak over.
     ///
@@ -160,7 +177,17 @@ pub struct Door {
 struct Held {
     shut: bool,
     next: u64,
-    within: Vec<(u64, TcpStream)>,
+    /// The longest there first.
+    within: Vec<Within>,
+}
+
+/// A connection there now.
+#[derive(Debug)]
+struct Within {
+    its: u64,
+    socket: TcpStream,
+    /// It was judged, and may stay for as long as its answer takes.
+    let_in: bool,
 }
 
 fn held(lock: &Mutex<Held>) -> MutexGuard<'_, Held> {
@@ -201,6 +228,12 @@ fn begin<S: Secures, T: Serves>(socket: TcpStream, bounds: Bounds, all: &Arc<Mut
     let Ok(copy) = socket.try_clone() else { return };
     let its = {
         let mut held = held(all);
+        // Somebody who says nothing, or was not yet let in, never keeps out whoever comes after.
+        if held.within.len() >= bounds.at_once
+            && let Some(at) = held.within.iter().position(|w| !w.let_in)
+        {
+            let _ = held.within.remove(at).socket.shutdown(Shutdown::Both);
+        }
         // Asked again: it may have been shut since this one came.
         if held.shut || held.within.len() >= bounds.at_once {
             drop(held);
@@ -211,45 +244,52 @@ fn begin<S: Secures, T: Serves>(socket: TcpStream, bounds: Bounds, all: &Arc<Mut
         }
         held.next += 1;
         let its = held.next;
-        held.within.push((its, copy));
+        held.within.push(Within { its, socket: copy, let_in: false });
         its
     };
     let its = Its(its, Arc::clone(all));
     let both = Arc::clone(both);
     // A thread that cannot be had lets go of the connection with what it was given.
     let _ = named("a request to the app", move || {
-        let _its = its;
-        one(socket, bounds, &both.0, &both.1);
+        one(socket, bounds, &both.0, &both.1, &its);
     });
 }
 
 /// A connection among those held, until it is done with.
 struct Its(u64, Arc<Mutex<Held>>);
 
-impl Drop for Its {
-    fn drop(&mut self) {
-        held(&self.1).within.retain(|(n, _)| *n != self.0);
+impl Its {
+    fn let_in(&self) {
+        if let Some(its) = held(&self.1).within.iter_mut().find(|w| w.its == self.0) {
+            its.let_in = true;
+        }
     }
 }
 
-fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl Serves) {
+impl Drop for Its {
+    fn drop(&mut self) {
+        held(&self.1).within.retain(|w| w.its != self.0);
+    }
+}
+
+fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl Serves, its: &Its) {
     let _ = socket.set_nodelay(true);
-    let Ok(timed) = socket.try_clone() else { return };
-    let mut clock = Clock { timed, until: Instant::now() + bounds.within };
-    if clock.wind().is_err() {
+    let mut clock = Clock { until: Instant::now() + bounds.within };
+    let Ok(ends) = socket.try_clone() else { return };
+    if clock.wind(&socket).is_err() {
         return;
     }
     let Ok(Secured { mut speaks, peer }) = secures.secure(socket) else { return };
-    let (answer, whole) = match asked(&mut *speaks, &mut clock, bounds, peer, serves) {
+    let (answer, whole) = match asked(&mut *speaks, &mut clock, (bounds, its), peer, serves) {
         Ok(answered) => answered,
         Err(Wrong::Said(status)) => (Answer::only(status), false),
         Err(Wrong::Gone) => return,
     };
     clock.until = Instant::now() + bounds.within;
-    if clock.wind().is_err() || speaks.write_all(&written(&answer)).and_then(|()| speaks.flush()).is_err() {
+    if clock.wind(&*speaks).is_err() || speaks.write_all(&written(&answer)).and_then(|()| speaks.flush()).is_err() {
         return;
     }
-    let _ = clock.timed.shutdown(Shutdown::Write);
+    let _ = ends.shutdown(Shutdown::Write);
     if whole {
         return;
     }
@@ -265,25 +305,23 @@ fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl 
     }
 }
 
-/// The time a connection has, kept on its socket whatever is spoken over it.
+/// The time a connection has.
 struct Clock {
-    timed: TcpStream,
     until: Instant,
 }
 
 impl Clock {
-    fn wind(&self) -> io::Result<()> {
+    fn wind(&self, speaks: &dyn Speaks) -> io::Result<()> {
         let left = self.until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        self.timed.set_read_timeout(Some(left))?;
-        self.timed.set_write_timeout(Some(left))
+        speaks.within(left)
     }
 
     fn read(&self, from: &mut dyn Speaks, chunk: &mut [u8]) -> io::Result<usize> {
         loop {
-            self.wind()?;
+            self.wind(from)?;
             match from.read(chunk) {
                 Err(why) if why.kind() == io::ErrorKind::Interrupted => {}
                 n => return n,
@@ -314,7 +352,7 @@ impl From<io::Error> for Wrong {
 fn asked(
     speaks: &mut dyn Speaks,
     clock: &mut Clock,
-    bounds: Bounds,
+    (bounds, its): (Bounds, &Its),
     peer: Option<Vec<u8>>,
     serves: &impl Serves,
 ) -> Result<(Answer, bool), Wrong> {
@@ -338,6 +376,7 @@ fn asked(
     if let Some(refused) = sure(|| serves.judge(&head))? {
         return Ok((refused, false));
     }
+    its.let_in();
     if let Length::Known(n) = length
         && n > bounds.body
     {
@@ -372,9 +411,11 @@ fn parsed(came: &[u8]) -> Result<Option<(Head, u8, usize)>, Wrong> {
         Err(_) => return Err(Wrong::Said(400)),
     };
     let path = request.path.unwrap_or_default();
+    let (path, query) = path.split_once('?').map_or((path, None), |(before, after)| (before, Some(after)));
     let head = Head {
         method: request.method.unwrap_or_default().to_string(),
-        path: path.split_once('?').map_or(path, |(before, _)| before).to_string(),
+        path: path.to_string(),
+        query: query.map(ToString::to_string),
         headers: request
             .headers
             .iter()
@@ -544,8 +585,8 @@ impl Door {
             }
             std::mem::take(&mut held.within)
         };
-        for (_, socket) in within {
-            let _ = socket.shutdown(Shutdown::Both);
+        for w in within {
+            let _ = w.socket.shutdown(Shutdown::Both);
         }
         // It waits for somebody and hears nothing else: one last knock from here, and it goes.
         let mut at = self.at;

@@ -84,6 +84,17 @@ fn step(does: &str, with: &str, beside: &Path, me: &Path, at: usize) {
         }
         // How often it was started: a letter each time.
         "count" => note(beside, with, &(fs::read_to_string(beside.join(with)).unwrap_or_default() + "x")),
+        // Who may read each file where it is, and the folder itself.
+        #[cfg(unix)]
+        "modes" => {
+            use std::os::unix::fs::PermissionsExt;
+            let here = env::current_dir().expect("somewhere");
+            let files = fs::read_dir(&here).expect("read").flatten().map(|f| f.path());
+            let modes = std::iter::once(here.clone())
+                .chain(files)
+                .map(|at| format!("{:o}", fs::metadata(at).expect("there").permissions().mode() & 0o777));
+            note(beside, with, &modes.collect::<Vec<_>>().join(" "));
+        }
         "pid" => note(beside, with, &process::id().to_string()),
         "child" => {
             drop(Command::new(me).arg("--child").spawn().expect("a child"));

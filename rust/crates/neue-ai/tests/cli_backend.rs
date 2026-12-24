@@ -14,7 +14,7 @@ use common::{StandIn, alive, eventually};
 use neue_ai::cli_backend::{CliApp, CliBackend, Reaches};
 use neue_ai::private_folders;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text};
+use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
 use neue_core::ai::queued::Queued;
 use neue_net::live::Stop;
 
@@ -87,7 +87,7 @@ fn after(args: &[String], flag: &str) -> Option<String> {
 
 fn failed(events: &[BackendEvent]) -> (&str, bool) {
     match events.last() {
-        Some(BackendEvent::Failed { message, auth, .. }) => (message, *auth),
+        Some(BackendEvent::Failed { message, auth, retryable: false }) => (message, *auth),
         other => panic!("{other:?}"),
     }
 }
@@ -131,6 +131,51 @@ fn a_program_that_ends_with_no_result_ends_the_run_though_its_input_was_open() {
     let events = one.fed(&request("Read the field"), Some(&mut Vec::new));
     assert_eq!(failed(&events), ("Invalid API key · Please run /login", true));
     assert_eq!(events[0], BackendEvent::Session("s1".into()));
+}
+
+/// Nor once its answer is there, though it is slow to go: what comes then is the next message.
+#[test]
+fn a_queue_is_left_alone_once_the_answer_is_there() {
+    let mut asked = 0;
+    let mut inbox = || {
+        asked += 1;
+        Vec::new()
+    };
+    let mut one = One::claude(&["line first", INIT, DONE, "sleep 1500"]);
+    let _ = one.fed(&request("x"), Some(&mut inbox));
+    assert!(asked <= 2, "{asked}");
+}
+
+/// Its message is the last thing the person said, whatever came after it, and its folder is its owner's alone.
+#[test]
+fn the_message_is_the_persons_last_and_the_folder_its_owners() {
+    let mut asks = request("Side it");
+    let result = Part::ToolResult(ToolResult::new("t", "made_up", "a result"));
+    asks.history.push(ChatTurn::new(Role::Assistant, vec![text("Looking.")], 0));
+    asks.history.push(ChatTurn::new(Role::User, vec![result], 0));
+    let mut one = One::claude(&["all heard", DONE]);
+    assert_eq!(finished(&one.turn(&asks)).0, "Noted.");
+    assert_eq!(one.app.read("heard"), "Side it");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(one.app.at("cli-run")).expect("made").permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+    // Where it cannot be made, that is said and nothing is started.
+    let mut one = One::claude(&["pid pid"]);
+    fs::write(one.app.at("cli-run"), "a file").expect("written");
+    let events = one.turn(&asks);
+    assert!(!failed(&events).0.is_empty() && !failed(&events).1 && !one.app.at("pid").exists());
+}
+
+/// While it runs, its folder and both files, the token's among them, are their owner's alone.
+#[cfg(unix)]
+#[test]
+fn nobody_else_may_read_what_a_turn_leaves_in_its_folder() {
+    let mut one = One::claude(&["modes modes", DONE]);
+    let _ = one.turn(&request("x"));
+    assert_eq!(one.app.read("modes"), "700 600 600");
 }
 
 /// What the person queued is not taken by one that never begins: a conversation it has lost, a sign-in that is gone. Kotlin
@@ -283,6 +328,27 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
     for file in ["ai/images/s/a.png", "ai/images/s/b.png", "outside.png"] {
         fs::write(one.app.at(file), "made up").expect("written");
     }
+    fs::write(one.app.at("ai/MEMORY.md"), "made up").expect("written");
+    fs::write(one.app.at("ai/images-of.png"), "made up").expect("written");
+    #[cfg(unix)]
+    for (to, link) in [("outside.png", "linked.png"), ("ai/MEMORY.md", "kept.png"), ("ai", "s/up")] {
+        std::os::unix::fs::symlink(one.app.at(to), one.app.at("ai/images").join(link)).expect("linked");
+    }
+    let not = [
+        "MEMORY.md",
+        "images",
+        "images/s",
+        "images-of.png",
+        "./images/s/a.png",
+        "images/../MEMORY.md",
+        "images/s/../s/a.png",
+        "images/linked.png",
+        "images/kept.png",
+        "images/s/up/MEMORY.md",
+        "/images/s/a.png",
+        "",
+    ];
+    asks.history[0].parts.extend(not.map(picture));
     // A name that is a whole path stands under Ai's folder or nowhere.
     let away = one.app.at("outside.png").display().to_string();
     asks.history[0].parts.push(picture(&away));

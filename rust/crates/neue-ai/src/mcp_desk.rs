@@ -44,7 +44,13 @@ impl McpHandle {
         &self.reaches
     }
 
-    /// `stop()`.
+    /// Where it listens: on this device alone.
+    #[must_use]
+    pub fn at(&self) -> SocketAddr {
+        self.door.at()
+    }
+
+    /// `stop()`. A tool that still waits for the person is not told: whoever hands in the runners ends what they wait for.
     pub fn stop(&self) {
         self.over.store(true, Ordering::SeqCst);
         self.door.shut();

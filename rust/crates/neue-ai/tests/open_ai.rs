@@ -216,3 +216,28 @@ fn a_stop_while_an_errors_words_are_read_says_nothing() {
     });
     assert_eq!(events(&mut backend(&at, &stop)), (Vec::new(), ControlFlow::Break(())));
 }
+
+/// A server that holds the line open after its last word has said all it has to say (B423).
+#[test]
+fn the_word_that_ends_it_ends_it() {
+    let held = format!("hold:HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{HELLO}");
+    let (at, _asked) = server(vec![held.clone(), held.replace("data: [DONE]", "data:[DONE] ")]);
+    for _ in 0..2 {
+        let began = Instant::now();
+        let (all, _) = events(&mut backend(&at, &Stop::new()));
+        assert!(matches!(all.last(), Some(BackendEvent::Finished { .. })), "{all:?}");
+        assert!(began.elapsed() < Duration::from_secs(5));
+    }
+}
+
+/// A call that came with no id is given one that no other day's is (B425).
+#[test]
+fn a_call_with_no_id_is_given_one_of_its_own() {
+    let calls = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}},{\"index\":1,\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", calls)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    let ids: Vec<&str> = turn.tool_uses().iter().map(|u| u.id.as_str()).collect();
+    assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");
+    assert!(ids.iter().all(|id| id.starts_with("call_") && id.len() > 12), "when the app was opened is in it: {ids:?}");
+}

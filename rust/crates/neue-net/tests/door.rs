@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves};
+use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves, Speaks};
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -96,7 +96,14 @@ fn a_request_is_heard_whole_and_answered_once() {
         (asked.header("HOST"), asked.header("content-LENGTH"), asked.header("no")),
         (Some("x"), Some("5"), None)
     );
+    assert_eq!(asked.query.as_deref(), Some("c=d"));
     assert!(!format!("{asked:?}").contains("made-up"), "a header's value is not said");
+    assert!(!format!("{asked:?}").contains("c=d"), "nor is a query");
+    for (at, path, query) in [("/a", "/a", None), ("/a?", "/a", Some("")), ("/a?b%20?c", "/a", Some("b%20?c"))] {
+        let _ = ask(&one.door, format!("GET {at} HTTP/1.1\r\n{KEY}\r\n").as_bytes());
+        let (asked, _) = one.asked.recv_timeout(SOON).expect("asked");
+        assert_eq!((asked.path.as_str(), asked.query.as_deref()), (path, query));
+    }
 
     // A letter at a time is the same.
     let mut socket = connect(&one.door);
@@ -104,6 +111,14 @@ fn a_request_is_heard_whole_and_answered_once() {
         socket.write_all(&[letter]).expect("written");
     }
     assert!(rest(&mut socket).ends_with("\r\n\r\nabc0123456789"));
+
+    // In pieces that end in the middle of it, with more behind it than there should be; and the first of two headers.
+    let mut socket = connect(&one.door);
+    for piece in [&format!("POST / HTTP/1.1\r\n{KEY}X-Key: other\r\nContent-Length: 5\r\n\r\nab"), "cd", "e and more"] {
+        socket.write_all(piece.as_bytes()).expect("written");
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    assert!(rest(&mut socket).ends_with("\r\n\r\nabcde"));
 
     // Nothing with it, and one of the older kind.
     assert!(
@@ -161,6 +176,8 @@ fn what_is_no_request_is_refused() {
         ("Transfer-Encoding: chunked\r\n", "x\r\n", "400"),
         ("Transfer-Encoding: chunked\r\n", "\r\n\r\n", "400"),
         ("Transfer-Encoding: chunked\r\n", "-1\r\n\r\n", "400"),
+        ("Transfer-Encoding: chunked\r\n", &format!("1;{}\r\na\r\n0\r\n\r\n", "x".repeat(2000)), "400"),
+        ("Transfer-Encoding: chunked\r\n", &format!("0\r\n{}\r\n", "A: b\r\n".repeat(70)), "431"),
         ("Transfer-Encoding: chunked\r\n", "2\r\nabc\r\n0\r\n\r\n", "400"),
         ("Transfer-Encoding: chunked\r\n", "ffffffffffffffffffff\r\n", "413"),
         ("Transfer-Encoding: chunked\r\n", "3\r\nabc\r\n0\r\n\r\n", "200"),
@@ -234,6 +251,7 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
     std::thread::sleep(Duration::from_millis(900));
     let quick = format!("GET / HTTP/1.1\r\n{KEY}\r\n");
     assert_eq!(status(&ask(&one.door, quick.as_bytes())), "200");
+    one.asked.recv_timeout(SOON).expect("heard");
     // The place of one just answered is free as soon as it is let go of, which may be a moment after its answer.
     let until = Instant::now() + Duration::from_millis(400);
     let third = loop {
@@ -258,6 +276,28 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
     while status(&ask(&one.door, quick.as_bytes())) != "200" {
         assert!(Instant::now() < until);
     }
+}
+
+/// Callers who say nothing, or are not known, never keep out one who is.
+#[test]
+fn a_silent_caller_gives_its_place_to_whoever_comes() {
+    // Long enough that no silence ends by itself here.
+    let one = open(Bounds { within: SOON, ..small() });
+    let waits = format!("GET /waits HTTP/1.1\r\n{KEY}\r\n");
+    let mut known = connect(&one.door);
+    known.write_all(waits.as_bytes()).expect("asked");
+    one.asked.recv_timeout(SOON).expect("heard");
+    let mut silent: Vec<TcpStream> = (0..2).map(|_| connect(&one.door)).collect();
+    silent[1].write_all(b"POST / HTTP/1.1\r\nX-Key: ma").expect("begun");
+    std::thread::sleep(Duration::from_millis(100));
+    let began = Instant::now();
+    for _ in 0..4 {
+        assert_eq!(status(&ask(&one.door, format!("GET / HTTP/1.1\r\n{KEY}\r\n").as_bytes())), "200");
+    }
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert!(rest(&mut silent[0]).is_empty(), "the one there longest is let go of");
+    one.go.send(()).expect("go on");
+    assert_eq!(status(&rest(&mut known)), "200", "one that was let in stays");
 }
 
 #[test]
@@ -304,6 +344,12 @@ impl Write for Turn {
     }
 }
 
+impl Speaks for Turn {
+    fn within(&self, left: Duration) -> io::Result<()> {
+        self.0.within(left)
+    }
+}
+
 impl Secures for Turned {
     fn secure(&self, socket: TcpStream) -> io::Result<Secured> {
         if self.0.fetch_add(1, Ordering::SeqCst) == 1 {
@@ -329,4 +375,10 @@ fn a_connection_is_spoken_over_as_it_is_secured() {
     assert_eq!(status(&ask()), "200");
     assert_eq!(asked.recv_timeout(SOON).expect("asked").0.peer.as_deref(), Some(&b"who"[..]));
     assert!(ask().is_empty(), "one that is not who it should be hears nothing");
+    // Its time runs through what it is spoken over.
+    let began = Instant::now();
+    let mut said = Vec::new();
+    let _ = Turn(connect(&door)).read_to_end(&mut said);
+    assert_eq!(status(&String::from_utf8(said).expect("words")), "408");
+    assert!(began.elapsed() < Duration::from_secs(5));
 }
