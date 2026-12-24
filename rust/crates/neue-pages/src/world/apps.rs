@@ -208,6 +208,16 @@ impl Apps {
         self.hosts.iter_mut().find(|h| h.slug == slug)
     }
 
+    /// Whether an app of Ai's is being tried.
+    pub fn is_trying(&self) -> bool {
+        self.trying.is_some()
+    }
+
+    /// Whether a press of Ai's is waited on.
+    pub fn is_pressing(&self) -> bool {
+        self.pressing.is_some()
+    }
+
     /// `takeUnheard()`: what threw since Ai last asked, said once.
     pub fn take_unheard(&mut self) -> Vec<String> {
         std::mem::take(&mut self.unheard)
