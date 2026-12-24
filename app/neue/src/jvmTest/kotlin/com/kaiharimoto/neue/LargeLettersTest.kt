@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,12 +15,19 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.kit.MenuRow
+import com.kaiharimoto.neue.shell.PHONE_TABS
+import com.kaiharimoto.neue.shell.TabBar
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-/** What a phone's fixed places say with the system's largest letters: a page's name is whole, whatever else gives way (B532). */
+/** What a phone's fixed places say with the system's largest letters: a page's name is whole, whatever else gives way (B532, B533). */
 @OptIn(ExperimentalTestApi::class)
 class LargeLettersTest {
 
@@ -50,5 +58,23 @@ class LargeLettersTest {
             assertEquals(false, words["Search"], "x$letters: $words")
             assertEquals(false, words["/"], "x$letters: a hint with room is shown whole: $words")
         }
+    }
+
+    @Test
+    fun thePhonesTabsSayTheirPagesWhole() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val neue = TestHolders.make(scope).neue
+        for (letters in listOf(1f, 1.3f, 2f)) for (wide in listOf(360, 411)) runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, letters)) {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.width(wide.dp)) { TabBar(neue) } }
+                }
+            }
+            val nodes = onAllNodes(drawn, useUnmergedTree = true)
+            val cut = nodes.words().filterValues { it }.keys
+            assertTrue(cut.isEmpty(), "x$letters at $wide dp: $cut")
+            assertTrue(nodes.fetchSemanticsNodes().all { it.boundsInRoot.bottom <= PHONE_TABS.value && it.size.height > 0 }, "x$letters at $wide dp: under the bar")
+        }
+        scope.cancel()
     }
 }
