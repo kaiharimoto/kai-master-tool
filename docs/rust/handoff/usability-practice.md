@@ -35,13 +35,9 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
 - **The walk** on e8afdcca (run 51438204458): the phone passed all 163 checks, 8b among them. The tablet failed 8b alone: its keyboard
   is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
-- **R7.8d under review** (Ai's setup, settings, memory, papers, Test scores), in reviewer A's place. Read at 776410b75 of
-  `rust-work/r710a-sync`: **not yet**. Its suites pass; of 30 planted mistakes 19 were caught. Nine faults are with its session, the
-  worst: no field of Ai's panel takes a Space or the Builder's letters on the Builder, and Forget everything brings the
-  conversation back. The next look is at the hash merged with `rust-work/r713`: read the mends, `docs/usability/patches/r78d-proofs.diff`
-  (four tests, failing until mended; the one on another address ends in a panic that prints what was asked, so read it),
-  `r78d-mistakes.py plant` (needs one build, then `ZZ=n`), `r78d-phone-sweep.rs`, and the first connection by hand with paste.
-  Held already: keys never told or written over, a phone's nine dialogs with their feet on screen.
+- **R7.8d reviewed: yes at 3112d5497** (`rust-work/r713`, with `dd5d304fe` and `209245f20`). Its record is in `docs/rust/R7.md`; what
+  it was tried with is `docs/usability/patches/r78d-*`, and the words a newcomer stumbles on are in `docs/usability/first-connection.md`,
+  for both apps at once after the rewrite.
 - **R7.6c reviewed: yes at 74b61816f** (`rust-work/r76b`; the branch goes on past it with other work). Its record is in `docs/rust/R7.md`.
 - **R7.11's screen reader holds at 431080b57**, on the page's own words and with no real reader run; the lead is told.
 - **R7.11's screen reader** read by ear for the lead (f4137606a): `docs/usability/by-ear.md`, twelve findings with its builder, the walk in
