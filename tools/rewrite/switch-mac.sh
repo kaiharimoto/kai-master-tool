@@ -51,7 +51,18 @@ run manual.sh "$rust"
 check "$new" rust "The Rust app over it, by the Install button's own script"
 sleep 10
 pgrep -f "$app/Contents/MacOS/" > /dev/null || fail "the Rust app was not left open"
-say "The Rust app is open"
+for _ in $(seq 60); do [ -f "$rust_data/neue-rs-store.db" ] && break; sleep 1; done
+if [ ! -f "$rust_data/neue-rs-store.db" ]; then
+  echo "What the app was doing, and what it says when it is run by hand:"
+  sample "$(pgrep -f "$app/Contents/MacOS/" | head -1)" 2 2> /dev/null | head -80 || true
+  ls -la "$HOME/Library/Application Support" "$rust_data" 2>&1 || true
+  close
+  for program in "$app"/Contents/MacOS/*; do "$program" & done
+  sleep 20
+  close
+  fail "the Rust app is open and has kept no library in a minute"
+fi
+say "The Rust app is open, and has a library of its own"
 close
 
 run manual.sh "$kotlin"

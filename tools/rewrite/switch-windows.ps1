@@ -8,7 +8,8 @@ $Kotlin = Resolve-Path $Kotlin; $Rust = Resolve-Path $Rust
 $folder = "$env:LOCALAPPDATA\NeueMasterTool"
 $exe = "$folder\NeueMasterTool.exe"
 $data = "$env:APPDATA\NeueMasterTool"
-$rustData = "$env:APPDATA\NeueRsPreview"
+# The Rust preview's own, by neue-profile's `plan`.
+$rustData = "$env:LOCALAPPDATA\NeueRsPreview"
 $work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\switch"
 
 function Say($words) { Write-Host $words; Add-Content $Report "- $words" }
@@ -107,7 +108,16 @@ Run-Script 'manual.cmd' $Rust $Kotlin $new $old
 Check $new $false 'The Rust app over it, by the Install button''s own script'
 Start-Sleep 10
 if (-not (Get-Process NeueMasterTool -ErrorAction SilentlyContinue)) { Fail 'the Rust app was not left open' }
-Say 'The Rust app is open'
+for ($i = 0; $i -lt 60 -and -not (Test-Path "$rustData\neue-rs-store.db"); $i++) { Start-Sleep 1 }
+if (-not (Test-Path "$rustData\neue-rs-store.db")) {
+  Close-Neue
+  Write-Host 'What the app says when it is run by hand:'
+  $by = Start-Process $exe -PassThru -RedirectStandardError "$work\said.txt" -RedirectStandardOutput "$work\out.txt"
+  Start-Sleep 20; Stop-Process -Force -Id $by.Id -ErrorAction SilentlyContinue
+  Get-Content "$work\said.txt", "$work\out.txt" | ForEach-Object { Write-Host "  $_" }
+  Fail 'the Rust app is open and has kept no library in a minute'
+}
+Say 'The Rust app is open, and has a library of its own'
 Close-Neue
 
 # The way back, by hand: the old installer over the new app.
