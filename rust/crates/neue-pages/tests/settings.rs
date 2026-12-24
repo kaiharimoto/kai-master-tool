@@ -295,7 +295,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
-        (SettingsTopic::Teaching, 2),
+        (SettingsTopic::Teaching, 0),
         (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
