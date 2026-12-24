@@ -120,7 +120,9 @@ fn memory_is_blamed_only_when_there_is_none_left() {
 fn a_script_goes_deep_and_not_through_the_floor() {
     let code = "var most = 0; function f(n) { most = n; f(n + 1); } try { f(1); } catch (e) {} most";
     let most: u32 = bound(code, Limits::default()).value.expect("how deep").parse().expect("a number");
-    assert!(most > 10_000, "{most}");
+    // As deep as the engine may be let go where Windows' compiler makes it (`STACK`).
+    let least = if cfg!(target_env = "msvc") { 3_000 } else { 10_000 };
+    assert!(most > least, "{most}");
 }
 
 #[test]
