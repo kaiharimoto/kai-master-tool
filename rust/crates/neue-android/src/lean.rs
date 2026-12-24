@@ -43,6 +43,11 @@ impl Lean {
         self.show(next)
     }
 
+    /// The tilt shown, -1 to 1 each way: what the light on the cards goes by.
+    pub fn shown(&self) -> Option<(f32, f32)> {
+        self.shown.map(|tilt| (tilt.x, tilt.y))
+    }
+
     fn show(&mut self, next: Tilt) -> Option<LeanPose> {
         tilt::moved(self.shown, next).then(|| {
             self.shown = Some(next);

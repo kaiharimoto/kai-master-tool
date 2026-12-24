@@ -105,7 +105,7 @@ impl Sheet<'_> {
             "Four steps, in order. {} learns from your answers and is measured against them; you stay the judge.",
             self.name
         );
-        let mut page = vec![self.row(8.0, vec![kit.label("Teach", false), ai]), self.words(&about)];
+        let mut page = vec![self.row(8.0, vec![kit.section("Teach"), ai]), self.words(&about)];
         page.push(match &s.teach.progress {
             None => kit.working(&format!("Reading what {} has learned", self.name), None),
             Some(progress) => {
@@ -158,7 +158,7 @@ impl Sheet<'_> {
     /// `AskCard`, a note of the person's own: the hand it is on stands in it, since the next is already on the page.
     pub fn note_card(&self) -> Option<Node> {
         let note: &NoteOn = self.s.teach.note.as_ref()?;
-        let mut page = vec![self.kit.label("A note on the hand you just answered", false)];
+        let mut page = vec![self.kit.section("A note on the hand you just answered")];
         page.extend(note.shown.as_ref().map(|t| self.asked_hand(t)));
         let blank = kotlin::is_blank(&note.draft);
         let row = vec![

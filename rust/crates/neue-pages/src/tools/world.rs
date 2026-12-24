@@ -204,7 +204,7 @@ fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
         let note = if kotlin::is_blank(&b.note) { String::new() } else { format!(" \u{2014} {}", b.note) };
         let _ = writeln!(out, "- {} | {} | {}{note}", b.id, b.kind, b.title);
     }
-    // The activity is the open world's, so another is told without any.
+    // The activity is the open world's: another is told without it, as it is without its files.
     let runs: Vec<_> = w.activity.iter().filter(|e| here && e.kind == EventKind::Run).collect();
     if !runs.is_empty() {
         out += "Last runs:\n";

@@ -6,7 +6,6 @@ use common::table::Table;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
 use neue_store::decks::{self, StoredDeck};
 
 fn app() -> Table {
@@ -188,12 +187,12 @@ fn the_places_and_the_code() {
     t.window.key("enter");
     assert_eq!(t.note(), "", "Enter in a name joins nothing");
     t.click("duel:setup:code");
-    t.window.hands.dispatch(Input::Typed("k7q"));
+    t.window.hands.typed("k7q");
     t.still();
     assert!(t.window.says("k7q"), "{:?}", t.window.said());
     t.window.key("enter");
     assert_eq!(t.note(), "That is not a table's code");
-    t.window.hands.dispatch(Input::Typed("2"));
+    t.window.hands.typed("2");
     t.still();
     assert!(t.window.says("k7q2"), "and the keys stay in it");
     let code = neue_core::duel::net::pair_code::encode(&neue_core::duel::net::pair_code::Table {
@@ -204,7 +203,7 @@ fn the_places_and_the_code() {
     for _ in 0..4 {
         t.window.key("backspace");
     }
-    t.window.hands.dispatch(Input::Typed(&code.expect("a code")));
+    t.window.hands.typed(&code.expect("a code"));
     t.still();
     assert_eq!(t.window.why_not("duel:setup:join"), None);
     t.window.key("enter");

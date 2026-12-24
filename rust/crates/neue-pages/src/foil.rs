@@ -1,6 +1,8 @@
 //! A card's face alone, as `NeueCard` draws it for the companion: its picture, the holographic foil round its border and
 //! its art frame (`Holo.kt`), and the lean of the hand that holds it (`NeueCard`'s `graphicsLayer`, `companionPose`). The
-//! foil is part of the card, so it has colour where chrome has none: Neue UI's law names this file for it.
+//! foil is part of the card, so it has colour where chrome has none: Neue UI's law names this file for it. Every other card
+//! that shines is stamped here too ([`stamp`]): the holographic foil and the card's printed name in it (`Foil.kt`,
+//! `NameMasks.kt`), or the classic band of two hues (`PrismaticFoil.kt`).
 //!
 //! The shader is Kotlin's own (`holo.sksl`, held to `Holo.kt`'s text by `neue-lanes/tests/companion_pins.rs`), run by Skia
 //! at every Android version; Kotlin's needs Android 13 and draws its two-hue band below it.
@@ -8,11 +10,18 @@
 use std::rc::Rc;
 
 use neue_core::layout::art_frame::{self, ArtFrame};
+use neue_core::layout::name_ink;
 use neue_core::model::card::Card;
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Painter, Rect};
-use skia_safe::{BlendMode, Canvas, Data, M44, Paint, PathBuilder, PathFillType, RuntimeEffect, V3};
+use skia_safe::canvas::{SaveLayerRec, SrcRectConstraint};
+use skia_safe::image::CachingHint;
+use skia_safe::{
+    AlphaType, BlendMode, Canvas, Color, ColorType, CubicResampler, Data, Image, ImageInfo, M44, Paint, PaintStyle,
+    PathBuilder, PathFillType, Point, RuntimeEffect, SamplingOptions, TileMode, V3, color_filters, gradient_shader,
+    images,
+};
 
 use crate::faces::{self, Faces, Slot};
 
@@ -41,7 +50,7 @@ fn uniforms(
     (w, h): (f32, f32),
     feel: (f32, f32),
     frame: Option<&ArtFrame>,
-    whole: bool,
+    sheet: bool,
 ) -> Data {
     let art = frame.map_or([0.0; 4], |f| [f.left * w, f.top * h, f.right * w, f.bottom * h]);
     let mut bytes = vec![0u8; effect.uniform_size()];
@@ -59,8 +68,9 @@ fn uniforms(
             "uLink" => &[if frame.is_some_and(|f| f.interrupted) { 1.0 } else { 0.0 }],
             "uCorner" => &[art_frame::LINK_CORNER * w],
             "uEdge" => &[art_frame::LINK_EDGE_HALF * w],
-            // `uSheet`: the foil everywhere, for a shape it is kept inside; on a card, its border and its frame alone.
-            _ => &[if whole { 1.0 } else { 0.0 }],
+            // The border and the frame alone, or the stamp everywhere for a shape cut out of it.
+            "uSheet" => &[if sheet { 1.0 } else { 0.0 }],
+            _ => &[],
         };
         for (i, value) in values.iter().enumerate() {
             let at = uniform.offset() + i * 4;
@@ -76,20 +86,24 @@ fn hairline(w: f32) -> f32 {
     (w * 0.0012).max(1.0)
 }
 
+/// The foil's paint for a card `size` pixels under a light at `feel`; none where the shader does not run.
+fn shaded(size: (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>, sheet: bool) -> Option<Paint> {
+    HOLO.with(|effect| {
+        let effect = effect.as_ref()?;
+        let shader = effect.make_shader(uniforms(effect, size, feel, frame, sheet), &[], None)?;
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_shader(shader);
+        Some(paint)
+    })
+}
+
 /// `drawHolo`: the foil over a card `w` × `h` pixels drawn from the canvas' corner, its border and its art frame alone shaded.
 pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>) {
     if w < 8.0 {
         return;
     }
-    let paint = HOLO.with(|effect| {
-        let effect = effect.as_ref()?;
-        let shader = effect.make_shader(uniforms(effect, (w, h), feel, frame, false), &[], None)?;
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
-        paint.set_shader(shader);
-        Some(paint)
-    });
-    let Some(paint) = paint else { return };
+    let Some(paint) = shaded((w, h), feel, frame, false) else { return };
     let (band, line) = ((w * BAND).max(1.0), hairline(w));
     // Card, print, frame and picture, one inside the other: every second one is shaded.
     let mut region = PathBuilder::new_with_fill_type(PathFillType::EvenOdd);
@@ -108,6 +122,220 @@ pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame:
     canvas.draw_path(&region.detach(), &paint);
 }
 
+/// `NeuePreferences.foil`: how a card's face shines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Style {
+    /// Silver with a diffraction grating; the rainbow follows the pointer.
+    Holo,
+    /// The original band of two hues.
+    Classic,
+    /// No foil.
+    #[default]
+    Off,
+}
+
+/// `NeuePreferences.foilNames`: how a card's name is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Names {
+    /// Stamped in the foil.
+    #[default]
+    Foil,
+    /// The same over an outline in ink.
+    Outlined,
+    /// As it is printed.
+    Printed,
+}
+
+/// How the cards that shine do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Shine {
+    /// Their foil.
+    pub style: Style,
+    /// Their names.
+    pub names: Names,
+}
+
+impl Shine {
+    /// As the settings say, a word nobody knows read as `drawFoil` and `drawFoilName` read it.
+    pub fn of(foil: &str, names: &str) -> Self {
+        let style = match foil {
+            "holo" => Style::Holo,
+            "off" => Style::Off,
+            _ => Style::Classic,
+        };
+        let names = match names {
+            "outline" => Names::Outlined,
+            "printed" => Names::Printed,
+            _ => Names::Foil,
+        };
+        Shine { style, names }
+    }
+
+    /// Whether a name is stamped: with the holographic foil alone.
+    pub(crate) fn stamps(self) -> bool {
+        self.style == Style::Holo && self.names != Names::Printed && available()
+    }
+}
+
+/// A card's printed name as two masks the size of its bar, each an alpha alone: the letters, and the letters grown by a hair.
+pub(crate) struct Mask {
+    letters: Image,
+    outline: Image,
+}
+
+impl Mask {
+    /// `NameMasks.find`: the letters of a card's whole render; none where there are none to find.
+    pub(crate) fn read(picture: &Image, frame_type: &str) -> Option<Mask> {
+        if frame_type.eq_ignore_ascii_case("skill") {
+            return None;
+        }
+        let (width, height) = (picture.width() as f32, picture.height() as f32);
+        let (x, y) = (rounded(name_ink::LEFT * width), rounded(name_ink::TOP * height));
+        let (w, h) = (rounded(name_ink::RIGHT * width) - x, rounded(name_ink::BOTTOM * height) - y);
+        if w < 8 || h < 3 {
+            return None;
+        }
+        let size = (usize::try_from(w).ok()?, usize::try_from(h).ok()?);
+        let info = ImageInfo::new((w, h), ColorType::BGRA8888, AlphaType::Premul, None);
+        let mut bytes = vec![0u8; size.0 * size.1 * 4];
+        if !picture.read_pixels(&info, &mut bytes, size.0 * 4, (x, y), CachingHint::Allow) {
+            return None;
+        }
+        let pixels: Vec<u32> = bytes.chunks_exact(4).map(|p| u32::from_be_bytes([255, p[2], p[1], p[0]])).collect();
+        let mask = name_ink::mask(&pixels, size.0, size.1, name_ink::light_text(frame_type))?;
+        if mask.iter().all(|m| *m == 0.0) {
+            return None;
+        }
+        // The outline: about two pixels of an 813-wide render, and never less than one.
+        let by = usize::try_from(rounded(width / 400.0).max(1)).ok()?;
+        let bare: Vec<f32> = mask.iter().map(|m| 1.0 - m).collect();
+        let grown: Vec<f32> = name_ink::erode(&bare, size.0, size.1, by).iter().map(|m| 1.0 - m).collect();
+        Some(Mask { letters: alpha(&mask, (w, h))?, outline: alpha(&grown, (w, h))? })
+    }
+
+    /// The bytes it holds.
+    pub(crate) fn bytes(&self) -> usize {
+        [&self.letters, &self.outline].map(|i| i.image_info().compute_min_byte_size()).iter().sum()
+    }
+}
+
+/// `Float.roundToInt()`.
+fn rounded(x: f32) -> i32 {
+    (x + 0.5).floor() as i32
+}
+
+/// `alphaBitmap`: a mask as an alpha alone, a byte a pixel.
+fn alpha(mask: &[f32], (w, h): (i32, i32)) -> Option<Image> {
+    let bytes: Vec<u8> = mask.iter().map(|m| rounded(m * 255.0).clamp(0, 255) as u8).collect();
+    let info = ImageInfo::new((w, h), ColorType::Alpha8, AlphaType::Premul, None);
+    images::raster_from_data(&info, Data::new_copy(&bytes), usize::try_from(w).ok()?)
+}
+
+/// `drawFoil` and `drawFoilName`: a card `size` pixels, its picture already drawn from the canvas' corner, foiled as `shine`
+/// says under `light`, and its `name` stamped. No light is a card at rest.
+pub(crate) fn stamp(
+    canvas: &Canvas,
+    size: (f32, f32),
+    light: Option<(f32, f32)>,
+    frame: Option<&ArtFrame>,
+    (shine, name): (Shine, Option<&Mask>),
+) {
+    match shine.style {
+        Style::Off => {}
+        // Where the shader does not run, the classic band stands in.
+        Style::Holo if available() => holo(canvas, size, light.unwrap_or_default(), frame),
+        _ => classic(canvas, size, light),
+    }
+    if let Some(name) = name.filter(|_| shine.stamps()) {
+        named(canvas, size, light.unwrap_or_default(), name, shine.names == Names::Outlined);
+    }
+}
+
+/// `drawFoilName`: the foil drawn as a sheet over the name's bar and kept only where there is a letter.
+fn named(canvas: &Canvas, (w, h): (f32, f32), light: (f32, f32), mask: &Mask, outlined: bool) {
+    let bar = skia_safe::Rect::new(name_ink::LEFT * w, name_ink::TOP * h, name_ink::RIGHT * w, name_ink::BOTTOM * h);
+    let at = (rounded(bar.left), rounded(bar.top));
+    let span = (rounded(bar.width()).max(1), rounded(bar.height()).max(1));
+    let to = skia_safe::Rect::from_xywh(at.0 as f32, at.1 as f32, span.0 as f32, span.1 as f32);
+    let letters = |image: &Image, paint: &Paint| {
+        let from = skia_safe::Rect::from_iwh(image.width(), image.height());
+        let fine = SamplingOptions::from(CubicResampler::mitchell());
+        canvas.draw_image_rect_with_sampling_options(image, Some((&from, SrcRectConstraint::Strict)), to, fine, paint);
+    };
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    if outlined {
+        paint.set_color_filter(color_filters::blend(INK, BlendMode::SrcIn));
+        letters(&mask.outline, &paint);
+        paint.set_color_filter(None);
+    }
+    let Some(foil) = shaded((w, h), light, None, true) else { return };
+    canvas.save_layer(&SaveLayerRec::default().bounds(&bar).paint(&Paint::default()));
+    canvas.draw_rect(bar, &foil);
+    paint.set_blend_mode(BlendMode::DstIn);
+    letters(&mask.letters, &paint);
+    canvas.restore();
+}
+
+/// The ink a name's outline is drawn in: black, 0.92 of it.
+const INK: Color = Color::from_argb(235, 0, 0, 0);
+
+/// The classic foil's two hues.
+const PINK: Color = Color::from_rgb(0xff, 0x69, 0xb4);
+const CYAN: Color = Color::from_rgb(0x00, 0xff, 0xff);
+
+/// `drawPrismaticInset`: a ring of white, pink, cyan and white inside the card's edge, its angle following the light, and
+/// under a pointer a shimmer of the two hues over the art.
+fn classic(canvas: &Canvas, (w, h): (f32, f32), light: Option<(f32, f32)>) {
+    if w.min(h) <= 2.0 {
+        return;
+    }
+    let ring = (w * BAND).max(1.0);
+    let (x, y) = light.unwrap_or_default();
+    // CSS's angles: 0 up, and round with the clock.
+    let turned = (135.0 + x * 25.0 - y * 15.0) * (std::f32::consts::PI / 180.0);
+    let (dx, dy) = (turned.sin(), -turned.cos());
+    let span = (w * dx).abs() + (h * dy).abs();
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    let ends = (
+        Point::new(cx - dx * span / 2.0, cy - dy * span / 2.0),
+        Point::new(cx + dx * span / 2.0, cy + dy * span / 2.0),
+    );
+    let hues = [Color::WHITE, PINK, CYAN, Color::WHITE];
+    let flags = gradient_shader::Flags::INTERPOLATE_COLORS_IN_PREMUL;
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_style(PaintStyle::Stroke);
+    paint.set_stroke_width(ring);
+    paint.set_shader(gradient_shader::linear(
+        ends,
+        &hues[..],
+        &[0.0, 0.28, 0.65, 1.0][..],
+        TileMode::Clamp,
+        flags,
+        None,
+    ));
+    let edge = ring / 2.0;
+    canvas.draw_rect(skia_safe::Rect::from_xywh(edge, edge, (w - ring).max(0.0), (h - ring).max(0.0)), &paint);
+    let Some((x, y)) = light else { return };
+    let faint = |hue: Color, strength: f32| hue.with_a(rounded(strength * 255.0) as u8);
+    let hues = [faint(PINK, 0.09), faint(CYAN, 0.09), faint(CYAN, 0.06), Color::TRANSPARENT];
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_blend_mode(BlendMode::ColorDodge);
+    paint.set_shader(gradient_shader::radial(
+        Point::new(w * (0.5 + x * 0.5), h * (0.5 + y * 0.5)),
+        w.max(h) * 0.75,
+        &hues[..],
+        &[0.0, 0.4, 0.7, 1.0][..],
+        TileMode::Clamp,
+        flags,
+        None,
+    ));
+    let inside = ((w - ring * 2.0).max(0.0), (h - ring * 2.0).max(0.0));
+    canvas.draw_rect(skia_safe::Rect::from_xywh(ring, ring, inside.0, inside.1), &paint);
+}
+
 /// `drawHoloSheet`: the foil over the whole of a sheet `w` × `h` pixels at the canvas' corner, laid on what is there by
 /// `blend`. Nothing where its shader does not compile.
 pub(crate) fn sheet(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), blend: BlendMode) {
@@ -122,21 +350,36 @@ pub(crate) fn sheet(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), blend
 }
 
 /// The layer a leaning card is drawn in (`graphicsLayer`): turned about its middle by `pose`, its nearest edge up, seen
-/// from [`EYE_WIDTHS`] of its width away.
+/// from [`EYE_WIDTHS`] of its width away; lifted, which draws it larger, and drifted, in its own widths.
 pub fn lean(pose: &LeanPose, (w, h): (f32, f32)) -> M44 {
     let (across, down) = (w / 2.0, h / 2.0);
+    let lifted = 1.0 + pose.lift;
     let mut eye = M44::new_identity();
     // `w' = 1 - z / distance`: what is nearer the eye is drawn larger.
     eye.set_rc(3, 2, -1.0 / (w * EYE_WIDTHS).max(1.0));
     // Skia's y runs down the page and its z toward the eye, so a positive turn about x takes the bottom edge toward the
-    // eye and one about y the left edge; the pose is written the other way round, the top and the right edge up.
-    let x = M44::rotate(V3::new(1.0, 0.0, 0.0), -pose.rotation_x.to_radians());
-    let y = M44::rotate(V3::new(0.0, 1.0, 0.0), -pose.rotation_y.to_radians());
-    let mut out = M44::translate(across, down, 0.0);
-    for step in [&eye, &x, &y, &M44::translate(-across, -down, 0.0)] {
+    // eye, as Compose's does, which is handed the pose's as it is; and one about y the left edge, where Compose is handed
+    // the pose's the other way round.
+    let about_x = M44::rotate(V3::new(1.0, 0.0, 0.0), pose.rotation_x.to_radians());
+    let about_y = M44::rotate(V3::new(0.0, 1.0, 0.0), -pose.rotation_y.to_radians());
+    let about_z = M44::rotate(V3::new(0.0, 0.0, 1.0), pose.spin.to_radians());
+    let mut out = M44::translate(across + pose.dx * w, down + pose.dy * w, 0.0);
+    for step in
+        [&eye, &about_x, &about_y, &about_z, &M44::scale(lifted, lifted, 1.0), &M44::translate(-across, -down, 0.0)]
+    {
         out = M44::concat(&out, step);
     }
     out
+}
+
+/// [`lean`] for a card standing at `bounds` on the page: none for one at rest.
+pub(crate) fn leaning(pose: &LeanPose, bounds: Rect) -> Option<M44> {
+    if *pose == LeanPose::REST {
+        return None;
+    }
+    let (x, y) = (bounds.x as f32, bounds.y as f32);
+    let there = M44::concat(&M44::translate(x, y, 0.0), &lean(pose, (bounds.width as f32, bounds.height as f32)));
+    Some(M44::concat(&there, &M44::translate(-x, -y, 0.0)))
 }
 
 /// `card`'s face alone, `width` × `height` pixels: with no `pose` its picture as the gallery draws it; with one, foiled and
@@ -211,9 +454,12 @@ mod tests {
             let V4 { x, y, w, .. } = v;
             (x / w, y / w)
         };
-        let up = lean(&LeanPose { rotation_x: 8.0, ..LeanPose::REST }, size);
+        let up = lean(&LeanPose { rotation_x: -8.0, ..LeanPose::REST }, size);
         let across = |y: f32| point(&up, 100.0, y).0 - point(&up, 0.0, y).0;
-        assert!(across(0.0) > 101.0 && across(140.0) < 99.0, "a positive turn about x brings the top edge near");
+        assert!(
+            across(0.0) > 101.0 && across(140.0) < 99.0,
+            "a negative turn about x brings the top edge near, whatever `LeanPose` says of it"
+        );
         let right = lean(&LeanPose { rotation_y: 8.0, ..LeanPose::REST }, size);
         let down = |x: f32| point(&right, x, 140.0).1 - point(&right, x, 0.0).1;
         assert!(down(100.0) > 141.0 && down(0.0) < 139.0, "a positive turn about y brings the right edge near");

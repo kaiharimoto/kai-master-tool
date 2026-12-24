@@ -917,7 +917,11 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
             };
             let code = found.as_ref().map(|(code, _)| *code).filter(|code| *code != 0);
             let card = found.map(|(_, name)| name).or_else(|| q.map(String::from));
-            let r = d.keep_ruling(code, card, text).map_err(Why::Fail)?;
+            // Rulings that could not be read are never written over (B430), and one refused by the disk is not kept (B438).
+            let r = match d.keep_ruling(code, card, text) {
+                Ok(r) => r,
+                Err(why) => return fail(why),
+            };
             let about = r.card.map(|c| format!("{c}: ")).unwrap_or_default();
             Ok(Answer::ok(format!("Kept house ruling {}: {about}{}", r.id, r.text), "Kept a house ruling"))
         }
@@ -927,8 +931,7 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
                 return fail(d.rulings_held().map_or_else(|| format!("No house ruling {id}."), String::from));
             }
             if !d.forget_ruling(id) {
-                let why = d.unsaid.pop();
-                return fail(why.unwrap_or_else(|| "It could not be taken out just now.".into()));
+                return fail(d.last_unsaid().unwrap_or("The ruling could not be forgotten."));
             }
             Ok(Answer::ok(format!("Forgot house ruling {id}."), "Forgot a house ruling"))
         }

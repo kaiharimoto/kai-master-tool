@@ -112,7 +112,7 @@ fn art(kit: &Kit, app: &App, card: &Card) -> Node {
 
 /// `ViewerEffects`: the card's effect as code, or the way to have it written, while Ai is on; half a line of paper over it.
 fn effects(kit: &Kit, app: &App, card: &Card) -> Option<Node> {
-    let written = app.builder.written.as_ref()?;
+    let written = app.builder.effect.as_ref()?;
     let paper = Node::space().with(Modifier::Height(kit.px(tokens().grid.unit as f32 * 3.0)));
     let said = vec![paper, kit.label("Effect as code", false), written.node(kit, &app.builder.cards, card)];
     Some(Node::column(kit.px(12.0), Bias::START, said))
@@ -134,6 +134,9 @@ fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
         inspector::tags(kit, OWN, card, inner),
         Node::space(),
         inspector::copies(kit, &app.builder, OWN, card),
+        Node::space(),
+        kit.section("Do"),
+        does(kit, &entries(app, card)),
     ];
     said.extend(effects(kit, app, card));
     said.extend([Node::space(), kit.label("Do", false), does(kit, &entries(app, card))]);
@@ -180,7 +183,7 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
         picture,
         set(fit.size),
         Node::space(),
-        kit.label("Do", false),
+        kit.section("Do"),
         does(kit, &entries(app, card)),
         Node::space(),
         art(kit, app, card),

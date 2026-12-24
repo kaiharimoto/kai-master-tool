@@ -28,14 +28,14 @@ pub(super) fn beside(app: &mut App) -> bool {
         let (per, price) = pricing(app, e.shelf());
         Written { shelf: e.shelf().clone(), cost: cost_words(&estimate(1, per, price)) }
     });
-    let was = app.builder.written.as_ref();
+    let was = app.builder.effect.as_ref();
     let same = match (&now, was) {
         (Some(now), Some(was)) => Arc::ptr_eq(&now.shelf, &was.shelf) && now.cost == was.cost,
         (None, None) => true,
         _ => false,
     };
     if !same {
-        app.builder.written = now;
+        app.builder.effect = now;
     }
     !same
 }

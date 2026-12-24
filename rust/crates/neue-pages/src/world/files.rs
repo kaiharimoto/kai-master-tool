@@ -9,6 +9,9 @@ use neue_core::world::world_codec;
 use neue_core::world::world_limits::MAX_FILE;
 use neue_profile::DataRoot;
 
+/// What tells one writing of a file from another.
+pub type Stamp = (u64, Option<std::time::SystemTime>);
+
 /// The worlds' folder.
 const FOLDER: &str = "world";
 /// What was in a file this version read only a part of, before it was written over.
@@ -144,6 +147,12 @@ impl WorldFiles {
     /// The bytes of the file at `at`; none when there is no file.
     pub fn size(&self, at: &str) -> Option<u64> {
         self.path(at)?.metadata().ok().filter(std::fs::Metadata::is_file).map(|m| m.len())
+    }
+
+    /// How long the file at `at` is and when it was last written: another when it is another.
+    pub fn stamp(&self, at: &str) -> Option<Stamp> {
+        let file = self.path(at)?.metadata().ok().filter(std::fs::Metadata::is_file)?;
+        Some((file.len(), file.modified().ok()))
     }
 
     /// `text` in the file at `at`, its folder made.

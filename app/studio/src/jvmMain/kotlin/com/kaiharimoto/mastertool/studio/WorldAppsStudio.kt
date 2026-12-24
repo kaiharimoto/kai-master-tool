@@ -25,7 +25,7 @@ import java.io.File
  * What runs inside the World's windows, photographed one app at a time (agent C, `docs/world/DESKTOP.md` §12.4), on the
  * `--world=demo` world: `--world-app=browser|thoughts|instruments|library|hand-odds|combo-lines|matchups` opens that app's
  * window on the desktop, maximised (`--world-app-window=normal` keeps its comfort size); `--world-page=b5` is the Browser's selected page
- * (`home` for the new-tab page); `--world-library=search:<words>` searches the Library; `--world-app-fail=true` makes the
+ * (`home` for the new-tab page, `run` for the last run's, `files/notes.md` and the like as they are); `--world-library=search:<words>` searches the Library; `--world-app-fail=true` makes the
  * app's next press throw, to show the error line; `--world-tabs=peek|overview` shows a tab's picture under the strip, or
  * every tab as pictures.
  */
@@ -34,6 +34,9 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
     val world = h.world
     val w = world.open ?: return
     val now = System.currentTimeMillis()
+    // `--world-names=made-up`: no real card's, deck's or person's name in the picture, for the Rust rewrite's fixtures.
+    val madeUp = map["world-names"] == "made-up"
+    val foes = if (madeUp) listOf("Pond", "Marsh", "Kiln") else listOf("Snake-Eye", "Tenpai", "Yubel")
     // Thoughts: the demo's conversation as a World conversation, its actions linked to what they made.
     h.ai.preview(
         AiSession(
@@ -73,17 +76,29 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
     listOf(
         AppManifest("hand-odds", "Hand odds", "calculator", "odds", "HO", "The odds of seeing a card in the opening hand", DeskSize(520.0, 620.0)) to HAND_ODDS,
         AppManifest("combo-lines", "Combo lines", "explorer", "line", "CL", "The deck's saved combos, a step at a time", DeskSize(640.0, 640.0)) to COMBO_LINES,
-        AppManifest("matchups", "Matchup tracker", "tracker", "versus", "MT", "Games against the field, with how sure each rate is", DeskSize(720.0, 640.0)) to MATCHUP_TRACKER,
+        AppManifest("matchups", "Matchup tracker", "tracker", "versus", "MT", "Games against the field, with how sure each rate is", DeskSize(720.0, 640.0)) to
+            if (madeUp) madeUpTracker(h, foes) else MATCHUP_TRACKER,
     ).forEach { (m, code) -> if (store.manifest(m.slug) == null) store.make(m, code, now) }
+    // `--world-app-code=<file>`: that file as the app `--world-app` names, for a screen no seeded app has.
+    map["world-app-code"]?.let { store.make(AppManifest(which, "Every widget", "other", "gear", "EW", "One of each", DeskSize(720.0, 640.0)), File(it).readText(), now) }
     world.reload()
     // An instrument's run under its form (the person's, so its pages open), then a few Browser tabs, one per kind of page.
     world.tool("openings", JsonObject(mapOf("trials" to JsonPrimitive(5_000))), WorldEvent.YOU)
     listOf("b1", "b2", "b5", "b6", "b7", "b14").forEach { world.browser.open(WorldAddress.Board(it).format(), select = false) }
     val page = map["world-page"] ?: "b2"
-    world.browser.open(if (page == "home") WorldAddress.HOME else WorldAddress.Board(page).format())
+    world.browser.open(
+        when {
+            page == "home" -> WorldAddress.HOME
+            page == "run" -> WorldAddress.Run(world.activity.last { it.kind == WorldEvent.Kind.RUN }.t).format()
+            '/' in page -> page
+            else -> WorldAddress.Board(page).format()
+        },
+    )
     // The Library: what Ai knows about the builder's deck and itself.
-    seedLibrary(h, now)
+    seedLibrary(h, if (madeUp) MADE_UP_DAY else now, madeUp, map["world-library-files"])
     val app = BuiltInApp.of(which)?.ref ?: AppRef.Made(which)
+    // `--world-study=<name>`: the instrument its form is on.
+    map["world-study"]?.let { world.apps.instrumentsPick = it }
     // Its window, opened by the person and given the work area (`--world-app-window=normal` leaves it at its comfort size).
     world.desk.open(app)
     clock.run(10)
@@ -119,7 +134,7 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
             "combo-lines" -> if (deck != null) send("deck", UiEvent.CHANGE, deck)
             "matchups" -> listOf("won", "won", "lost", "won", "lost", "won", "lost", "won").forEachIndexed { i, r ->
                 send("result", UiEvent.CHANGE, r)
-                send("opp", UiEvent.CHANGE, listOf("Snake-Eye", "Tenpai", "Yubel")[i % 3])
+                send("opp", UiEvent.CHANGE, foes[i % 3])
                 send("log", UiEvent.PRESS, true)
                 // A person logs a game at a time: the queue holds eight.
                 repeat(100) { if (!host.idle) { delay(20); clock.run(1) } }
@@ -131,7 +146,10 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
     }
     map["world-library"]?.let { spec ->
         val lib = world.library
-        if (spec.startsWith("search:")) lib.search(spec.removePrefix("search:")) else lib.catalog.shelf(lib.shelf, lib.deck).firstOrNull()?.let { lib.open(it) }
+        // `search:<words>`, or `kind:<LibraryKind>`: the first document of that kind on the shelf; `shelves`, none.
+        if (spec != "shelves") if (spec.startsWith("search:")) lib.search(spec.removePrefix("search:")) else if (spec.startsWith("kind:")) {
+            lib.shelved().first { it.kind.name == spec.removePrefix("kind:") }.let { lib.open(it) }
+        } else lib.catalog.shelf(lib.shelf, lib.deck).firstOrNull()?.let { lib.open(it) }
     }
     clock.run(90)
     if (which == "library" && map["world-library"] == null) {
@@ -142,11 +160,16 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
 }
 
 /** Ai's memory as the Library reads it: a guide for the builder's deck, its notes, a report, evidence, and Ai's own notes. */
-private fun seedLibrary(h: NeueHolders, now: Long) {
+private fun seedLibrary(h: NeueHolders, now: Long, madeUp: Boolean, files: String?) {
     val ai = File(Platform.dataDir, "ai")
     val deck = h.builder.deckId ?: "studio"
     val safe = com.kaiharimoto.mastertool.core.ai.memory.AiMemory.safeId(deck)
-    fun put(path: String, text: String) = File(ai, path).also { it.parentFile.mkdirs() }.writeText(text)
+    fun own(text: String) = if (!madeUp) text else MADE_UP.fold(text) { t, (from, to) -> t.replace(from, to) }
+    fun put(path: String, text: String) = File(ai, path).also { it.parentFile.mkdirs() }.let {
+        it.writeText(own(text))
+        // The same day in every picture made for the Rust rewrite.
+        if (madeUp) it.setLastModified(now)
+    }
     val name = h.builder.deckName
     put("guides/$safe.md", buildString {
         append("# How ${name} plays\n\nThe deck wins by ending turn one on two interruptions, and by keeping one card that starts the engine through a hand trap.\n\n")
@@ -168,6 +191,24 @@ private fun seedLibrary(h: NeueHolders, now: Long) {
         File(File(Platform.dataDir, "duel"), com.kaiharimoto.mastertool.core.duel.ai.ComboCodec.path(deck)).also { it.parentFile.mkdirs() }.writeText(com.kaiharimoto.mastertool.core.duel.ai.ComboCodec.encode(book))
     }
     put("reports/$safe.json", ReportLog.write(listOf(SessionReport(deck, name, now - 86_400_000, "fine-tuning", "deep", "Taught the main line and its backups.", listOf("The hub card carries every line"), listOf("Going second wants a board breaker"), emptyList(), 72, 58, 40, "Knows the lines; has not played the mirror yet.", startedAt = now - 86_400_000 - 1_800_000))))
+    // The two kinds of document with a drawing of their own that the studio's Library has none of, in `--world-library-files=`.
+    listOf("evidence" to "evidence/$safe.json", "book" to "guides/$safe.book.json").forEach { (file, path) ->
+        put(path, File(files ?: return, "$file.json").readText())
+    }
+}
+
+/** 1 December 2026, noon: when everything in the made-up Library was written. */
+private const val MADE_UP_DAY = 1_796_126_400_000L
+
+/** What the seeded Library names, and what a picture for the Rust rewrite says instead. */
+private val MADE_UP = listOf("Ash Blossom" to "Reed Warden", "Nibiru" to "the Kiln Star", "Maliss" to "Marsh", "kai" to "the player")
+
+/** The matchup tracker against made-up decks, their cards the builder's own. */
+private fun madeUpTracker(h: NeueHolders, foes: List<String>): String {
+    val names = h.builder.deck.main.mapNotNull { h.builder.index.byId(it)?.name }.distinct()
+    val covers = foes.mapIndexed { i, foe -> "'$foe': '${names[i % names.size].replace("'", "\\'")}'" }.joinToString()
+    return MATCHUP_TRACKER.replace(Regex("covers: \\{[^}]*\\}"), Regex.escapeReplacement("covers: { $covers }"))
+        .replace("Snake-Eye", foes[0]).replace("Tenpai", foes[1]).replace("Yubel", foes[2])
 }
 
 private val HAND_ODDS = """

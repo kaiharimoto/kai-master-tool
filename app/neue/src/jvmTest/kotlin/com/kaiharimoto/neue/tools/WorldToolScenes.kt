@@ -39,9 +39,11 @@ object WorldToolScenes {
     }
     private val worlds = kept(one, "README.md" to "# Odds\n\nWhat it is for.\n", "lab/count.js" to "print(1 + 1)\nprint('done')\n", "lab/twice.txt" to "again and again\nonce\naaa", "long.txt" to (1..900).joinToString("\n") { "Line $it: hold the Nix until the search." }, "empty.txt" to "") +
         kept(two, "README.md" to "# Another\n") + ("world/w-one/log.jsonl" to runs.joinToString("") { WorldCodec.line(it) + "\n" }) + ("world/w-torn/world.json" to "{")
+    /** An app that starts: one that did not would be said in the world's log wherever its window runs it. */
+    private fun whole(slug: String) = "// $slug\nfunction init() { return {}; }\nfunction view(s) { return ui.text('$slug'); }\nfunction on(s, e) { return s; }\n"
     private val apps = mapOf(
-        "world/w-one/${AppPaths.manifest("notes")}" to AppCodec.encode(AppManifest("notes", "Notes", description = "Keeps notes", version = 3, created = BEGAN, updated = BEGAN)), "world/w-one/${AppPaths.code("notes")}" to "// notes\n",
-        "world/w-one/${AppPaths.manifest("bare")}" to AppCodec.encode(AppManifest("bare", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-one/${AppPaths.code("bare")}" to "// bare\n",
+        "world/w-one/${AppPaths.manifest("notes")}" to AppCodec.encode(AppManifest("notes", "Notes", description = "Keeps notes", version = 3, created = BEGAN, updated = BEGAN)), "world/w-one/${AppPaths.code("notes")}" to whole("notes"),
+        "world/w-one/${AppPaths.manifest("bare")}" to AppCodec.encode(AppManifest("bare", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-one/${AppPaths.code("bare")}" to whole("bare"),
     )
     /** [open] is a World of the scene's own: a desktop left by the scene before is written a while after it. */
     private fun on(name: String, open: String? = "w-one", files: Map<String, String> = worlds, follow: Boolean = true, python: Boolean = false, page: Page = Page.BUILDER, calls: List<Call>) =
@@ -93,8 +95,8 @@ object WorldToolScenes {
     // What each engine says of a script it cannot read is its own: only what a script throws itself is asked.
     private val edges = on("a world at its edges", "w-edge", python = true, page = Page.DECKS, files = kept(edge, "README.md" to "# Edges\n", "lab/count.js" to "print(1)\n", "browser" to "a file by an app's name") + mapOf(
         "world/w-edge/log.jsonl" to runsLong.joinToString("") { WorldCodec.line(it) + "\n" }, "world/w-edge/desk.json" to DeskCodec.encode(tabs),
-        "world/w-edge/${AppPaths.manifest("blank")}" to AppCodec.encode(AppManifest("blank", "Blank", description = "  ", created = BEGAN, updated = BEGAN)), "world/w-edge/${AppPaths.code("blank")}" to "// blank\n",
-        "world/w-edge/${AppPaths.manifest("next")}" to AppCodec.encode(AppManifest("next", "Next", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-edge/${AppPaths.code("next")}" to "// next\n",
+        "world/w-edge/${AppPaths.manifest("blank")}" to AppCodec.encode(AppManifest("blank", "Blank", description = "  ", created = BEGAN, updated = BEGAN)), "world/w-edge/${AppPaths.code("blank")}" to whole("blank"),
+        "world/w-edge/${AppPaths.manifest("next")}" to AppCodec.encode(AppManifest("next", "Next", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-edge/${AppPaths.code("next")}" to whole("next"),
     ), calls = listOf(
         call("world_state"), call("world_open", "address" to "  library "), call("world_open", "address" to "Thoughts"), call("world_open", "address" to " lab/count.js "), call("world_open", "address" to "world://apps/blank"), call("world_open", "address" to "world://boards/b-blank"), call("world_state"),
         call("world_write", "path" to "lab/count.js", "edits" to listOf(input("find" to long, "replace" to ""))), call("world_write", "path" to "lab/count.js", "edits" to listOf(input("find" to "print", "replace" to "print"), input("find" to "gone", "replace" to ""))),

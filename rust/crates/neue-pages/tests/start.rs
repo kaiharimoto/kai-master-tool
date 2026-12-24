@@ -270,9 +270,8 @@ fn a_look_and_a_foil_are_chosen_there_and_then() {
     window.is_set(&[("tm", "Ink"), ("tq", "Paper")]);
     window.click("start:foil:2");
     assert_eq!(window.hands.app.settings().foil, "off");
-    assert_eq!(window.why_not("start:foil:1").as_deref(), Some("Not in this version yet"));
     window.click("start:foil:1");
-    assert_eq!(window.hands.app.settings().foil, "off", "one that cannot be drawn cannot be chosen");
+    assert_eq!(window.hands.app.settings().foil, "classic");
     window.click("start:theme:0");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Paper);
     assert!(window.says("1 of 11"), "a choice stays on its step");
