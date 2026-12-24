@@ -11,9 +11,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   copy for somebody who went back to the Kotlin app and comes forward again. 37 mistakes planted, 13 not
   noticed. Eight have a test now, the door before the Kotlin app's own folder first of all. The other five are guarded twice,
   fail on the safe side, or change nothing I could find a way to show.
-- **R7.10b** (`release-prep/installs` to `d8b4be504`): read, not merged, no test run by me. Six findings are with its builder,
-  the first two of which can lose work: settings not saved here but agreed, and an edit written over from the shelf. No test
-  is deleted there; its base is older than R7.3e.
+- **R7.10b** (`release-prep/installs` to `8f74f7993`): read, its six findings mended, merged. Mended here: a link in a synced
+  folder was told as deleted. The record is in [R7](../R7.md). The Kotlin mends of B643 come with it, `c94041bb` and `d99f557d`
+  on top of it: reviewer B read the second, and I passed the first wrongly. CI has still to run `:neue` and compile `Places.java`.
+- **No Android SDK here**: its licence waits for kai, so my gates say that Android's clippy did not run.
 - **The Android key**: `07a8340e7` on `release-prep/security` agreed to, for `release-yml.patch` and `sign-rotated.sh` alone.
 - **R7.6b** (`rust-work/r76b` to `be42bf4d`, and its builder's mends picked out of `869c36c55`, `c50ddbb9a` and `76e206b52`,
   which hold half of R7.6c as well): merged onto `1804a222c`. The record is in [R7](../R7.md). The whole gate passed at
