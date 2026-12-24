@@ -4,11 +4,13 @@ folder of its own with made-up cards. `operator-walk.sh` builds both apps and ca
     operator-walk.py --rust <the program> [--kotlin <a file with its class path>] [--keep <folder>] [--show]
 
 Each app is started twice before it is asked anything: once to make its library, and again with the operator on, as after a
-restart. Then every call of the walk is made, a second start is tried on the same folder, the app is told to close and started once
-more, and the operator turns itself off. What must hold is checked in each app by itself. Where both ran, their answers are laid
+restart. Then every tool is asked, the door is knocked on through a pretend tunnel, and a second start is tried on the same folder.
+Closed and started again, the app has a model: Claude takes a turn with Ai, waits for its answer to be read, and starts a crew. It
+restarts itself at Claude's word, and the operator turns itself off. What must hold is checked in each app by itself. Where both ran, their answers are laid
 side by side: the lines known to differ are named in KNOWN with why, and any other line that differs is a failure.
 
-It opens no way out of this machine: the apps are given a proxy that is not there.
+It opens no way out of this machine: GitHub, the model and the tunnel are made up (`walk_pretends.py`), and the one proxy the apps are
+given leads nowhere else.
 """
 
 import argparse
@@ -29,11 +31,19 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import walk_pretends as pretends
+
 HERE = Path(__file__).resolve().parent.parent.parent
 SCENE = HERE / "fixtures/ui/builder"
 DECK = "made-up-deck"
 FIRST = "Made-up Lantern"
 WAIT = 120
+HOST = "desk.example.com"
+TUNNEL = "tunnel-of-nobody-4f1c"
+KEY = "sk-of-nobody-9a2b"
+# The release each is told of, newer than the one that runs.
+NEWER = {"Kotlin": "9.9.10", "Rust": "0.9.1"}
+PING = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
 
 # What the walk asks, in order: a name for it, the tool, what it is given, and whether it must be refused.
 ASKS = [
@@ -70,6 +80,19 @@ ASKS = [
     ("where keys are sent", "desk_set_prefs", {"patch": {"ai": {"connections": []}}}, True),
     ("a crew with nothing to run on", "desk_crew", {"op": "start", "brief": "Count them", "preset": "look-only"}, True),
     ("a crew that is not there", "desk_crew", {"op": "stop", "conversation": "nobody"}, True),
+    ("one to open", "desk_crew", {"op": "open", "conversation": "nobody"}, False),
+    ("one to go on with", "desk_crew", {"op": "resume", "conversation": "nobody", "task": "t1"}, True),
+    ("a question to answer", "desk_crew", {"op": "answer", "row": "nobody", "yes": True}, True),
+    ("a write to keep", "desk_crew", {"op": "keep", "conversation": "nobody", "n": 1}, True),
+    ("a write to undo", "desk_crew", {"op": "undo", "conversation": "nobody", "n": 1}, True),
+    ("a draft to hold", "desk_crew", {"op": "hold", "campaign": "nobody", "n": 1}, True),
+    ("the lab", "desk_lab", {"op": "status"}, False),
+    ("the lab's variants", "desk_lab", {"op": "variants"}, False),
+    ("a trial there is none of", "desk_lab", {"op": "results", "trial": "nobody"}, True),
+    ("the guides", "desk_guide", {}, False),
+    ("a guide there is none of", "desk_guide", {"deck": "nobody"}, False),
+    ("a newer version", "desk_update", {}, False),
+    ("it put in place", "desk_update", {"confirm": True}, True),
     ("a turn with nobody there", "desk_ai_say", {"words": "Hello"}, True),
     ("a note", "desk_note", {"text": "A made-up word", "request_id": "walk-1"}, False),
     ("the window with it", "desk_tree", {}, False),
@@ -89,9 +112,15 @@ KNOWN = {
     "settings": (r'"window"|"(x|y|width|height|maximised)": |^    },$|"seen": ', "where the window stood, kept as it is moved"),
     "a crew with nothing to run on": (r"^Not started: ", "Rust says which of the two it is"),
 }
+KNOWN |= dict.fromkeys(
+    ("a newer version", "it put in place"), (r"^This run cannot install", "each says in its own words that it is no installed build")
+)
+KNOWN["a write to keep"] = (r"^This crew has no write", "Rust says that its record may not read")
+KNOWN["a restart"] = (r"^Restarting: ", "Kotlin names the program that opens")
 KNOWN["the settings again"] = KNOWN["settings"]
 KNOWN["where that led"] = KNOWN["status"]
-KNOWN["what it did"] = (r'"why":"(No tree|Not started): ', "how often the phone's window was asked for, and the crew's words above")
+KNOWN["status with a model"] = KNOWN["status"]
+KNOWN["what it did"] = (r'"tool":"desk_(tree|update)"|"why":"(Not started|This crew has no write 1)\b', "how often a window was asked for, and the crew's words above")
 # What Kotlin's window offers and Rust's did not as the walk went by: the card read is the one under a pointer nobody moves.
 READ = {"Normal", "One more copy", "Spell", "Trap", "Cards like this"}
 
@@ -114,23 +143,24 @@ class App:
         self.data = home / "share" / folder
         self.library = self.data / library
         self.port, self.token, self.session = free(), None, None
-        self.process = None
+        self.process, self.pid, self.out, self.extra = None, None, None, {}
+        self.tunnels = pretends.cloudflared(home / "bin")
 
     def start(self):
         said = open(self.home / "said.txt", "ab")
-        dead = "http://127.0.0.1:9"
+        out = f"http://127.0.0.1:{self.out.port}"
         env = {k: v for k, v in os.environ.items() if not re.search("proxy|token|JAVA_TOOL", k, re.I)}
         env |= {"XDG_DATA_HOME": str(self.home / "share"), "HOME": str(self.home), "SKIKO_RENDER_API": "SOFTWARE"}
-        env |= {name: dead for name in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")}
-        env["NO_PROXY"] = "127.0.0.1"
+        env |= {name: out for name in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")}
+        env |= {"NO_PROXY": "127.0.0.1", "SSL_CERT_FILE": str(self.out.trust), "PATH": f"{self.home / 'bin'}:{os.environ['PATH']}"}
         return subprocess.Popen(self.command, env=env, cwd=self.home, stdout=said, stderr=said)
 
     def opened(self, what, has):
         until = time.monotonic() + WAIT
         while not (found := has()):
-            if self.process.poll() is not None or time.monotonic() > until:
+            if not pretends.alive(self.pid) or time.monotonic() > until:
                 said = (self.home / "said.txt").read_text(errors="replace")[-3000:]
-                fail(f"{self.name}: never {what} (it is {self.process.poll()})\n{said}\n{self.log()[-3000:]}")
+                fail(f"{self.name}: never {what} (it {"runs" if pretends.alive(self.pid) else "has ended"})\n{said}\n{self.log()[-3000:]}")
             time.sleep(0.2)
         return found
 
@@ -140,19 +170,52 @@ class App:
 
     def closes(self):
         """The system asks it to stop, as at a logout: it keeps what is owed and says that it closed."""
-        self.process.send_signal(signal.SIGTERM)
-        try:
-            self.process.wait(60)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            fail(f"{self.name}: it did not close in a minute")
+        began = self.ran()
+        os.kill(self.pid, signal.SIGTERM)
+        self.ends(began)
+
+    def ends(self, began):
+        """Gone, and the tunnels it `began` with it."""
+        until = time.monotonic() + 60
+        while pretends.alive(self.pid):
+            if time.monotonic() > until:
+                fail(f"{self.name}: it did not close in a minute")
+            time.sleep(0.1)
+        # Let go of by whoever began it, or it would still be there to a script that waits for it to go.
+        if self.pid == self.process.pid:
+            self.process.wait(30)
+        time.sleep(0.5)
+        left = [pid for pid in began if pretends.alive(pid)]
+        # Held against the app that is being written.
+        if left and self.name == "Rust":
+            fail(f"{self.name}: it closed and left its tunnel running: {left}")
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+
+    def own(self):
+        """The processes that are this app in this home, but for the shell that starts one."""
+        found = []
+        for of in Path("/proc").glob("[0-9]*"):
+            try:
+                mine = f"XDG_DATA_HOME={self.home / 'share'}".encode() in (of / "environ").read_bytes().split(b"\0")
+                program = (of / "exe").resolve().name
+            except OSError:
+                continue
+            if mine and program in (Path(self.command[0]).name, "java") and pretends.alive(int(of.name)):
+                found.append(int(of.name))
+        return found
+
+    def ran(self):
+        """The tunnels it began, the last one last."""
+        return [int(line.split()[0]) for line in self.tunnels.read_text().splitlines()] if self.tunnels.is_file() else []
 
     def lays(self):
         """The cards, a deck and the operator's switch, as its page would have left them."""
         library = sqlite3.connect(self.library)
         row = library.execute("SELECT prefValue FROM preferenceEntity WHERE prefKey = 'neue.ui'").fetchone()
         settings = json.loads(row[0]) if row else {}
-        settings.setdefault("operator", {}).update(on=True, port=self.port)
+        settings.setdefault("operator", {}).update(on=True, port=self.port, door=True, hostname=HOST)
+        settings.setdefault("ai", {}).update(self.extra)
         settings.setdefault("start", {}).update(
             done=["look", "play", "decks", "sync", "ai", "art", "voice", "world", "record", "lounge"], seen="9.9.9"
         )
@@ -172,12 +235,19 @@ class App:
                 (DECK, main, extra, side),
             )
         library.close()
+        keys = self.data / "secrets/credentials.json"
+        keys.parent.mkdir(exist_ok=True)
+        kept = json.loads(keys.read_text()) if keys.is_file() else {}
+        keys.write_text(json.dumps(kept | {"lounge:tunnel": TUNNEL, "ai:c": KEY}))
+        keys.chmod(0o600)
 
-    def comes_up(self):
-        """Started, and its operator open by itself."""
+    def comes_up(self, begin=True, before=None):
+        """Started, or as it starts itself, and its operator open by itself."""
         alive = self.data / "operator/alive.json"
-        before = alive.read_text() if alive.is_file() else ""
-        self.process = self.start()
+        before = before or (alive.read_text() if alive.is_file() else "")
+        if begin:
+            self.process = self.start()
+            self.pid = self.process.pid
 
         def stamp():
             text = alive.read_text() if alive.is_file() else ""
@@ -187,7 +257,7 @@ class App:
         self.token = json.loads((self.data / "secrets/credentials.json").read_text())["operator:token"]
         self.session = None
 
-    def knocks(self, body, token=None, method="POST", origin=None):
+    def knocks(self, body, token=None, method="POST", origin=None, through=None):
         """One request: its status, its headers and its answer."""
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         headers["Authorization"] = f"Bearer {token or self.token}"
@@ -196,6 +266,9 @@ class App:
             headers["Mcp-Session-Id"] = self.session
         if origin:
             headers["Origin"] = origin
+        if through:
+            # As cloudflared hands on what Cloudflare was asked, with where it came from.
+            headers |= {"CF-Connecting-IP": through, "Host": HOST}
         data = json.dumps(body).encode() if body is not None else None
         ask = urllib.request.Request(f"http://127.0.0.1:{self.port}/mcp", data, headers, method=method)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -251,7 +324,9 @@ def said(result):
 def walked(app):
     """The whole walk in one app: each answer by its name."""
     app.process = app.start()
-    app.opened("made a library", lambda: ready(app.library))
+    app.pid = app.process.pid
+    # Told by its log: a look into the library as it is made would hold it shut to the app.
+    app.opened("drew its window", lambda: "first frame drawn" in app.log() and app.library.is_file())
     time.sleep(3)
     app.closes()
     app.lays()
@@ -264,11 +339,14 @@ def walked(app):
     answers["(what it says of itself)"] = json.dumps(begun, indent=1, ensure_ascii=False)
     tools = app.rpc("tools/list")["tools"]
     answers["(its tools)"] = "\n".join(json.dumps(t, sort_keys=True, ensure_ascii=False) for t in tools)
+    if left := {t["name"] for t in tools} - set(ASKED.values()) - {"desk_restart"}:
+        fail(f"{app.name}: nothing is asked of {', '.join(sorted(left))}")
     for name, tool, given, refused in ASKS:
         began = time.monotonic()
         result = app.rpc("tools/call", {"name": tool, "arguments": given})
-        # The phone's window opens as any window does, a moment after it was asked for.
-        while name == "the phone's tree" and result.get("isError") and time.monotonic() - began < 5:
+        # A window opens, and a note is drawn, a moment after it was asked for.
+        waits = {"the phone's tree": "frame", "the window with it": "Claude: A made-up word"}.get(name, "")
+        while waits not in said(result) and time.monotonic() - began < 5:
             time.sleep(0.1)
             result = app.rpc("tools/call", {"name": tool, "arguments": given})
         took = time.monotonic() - began
@@ -291,10 +369,9 @@ def walked(app):
     if len(calls) < len(ASKS) or [c for c in calls if c["tool"] == "desk_note"][0]["input"] != "text: A made-up word":
         fail(f"{app.name}: its calls are not written down: {calls[-3:]}")
     for path in [p for p in app.data.rglob("*") if p.is_file() and "secrets" not in p.parts]:
-        if app.token.encode() in path.read_bytes():
-            fail(f"{app.name}: the token is in {path.relative_to(app.data)}")
-    if any(app.token in answer for answer in answers.values()):
-        fail(f"{app.name}: the token is in an answer")
+        for key in (app.token, TUNNEL, KEY):
+            if key.encode() in path.read_bytes():
+                fail(f"{app.name}: a key is in {path.relative_to(app.data)}")
 
     # A page of the web's is refused by its origin, and a wrong token shut out, while the right one goes on.
     if (code := app.knocks({"jsonrpc": "2.0", "id": 1, "method": "ping"}, origin="https://example.com")[0]) != 403:
@@ -305,6 +382,8 @@ def walked(app):
         fail(f"{app.name}: a wrong token came in: {codes}")
     app.rpc("ping")
 
+    knocked_through(app, answers)
+
     # A second start on the same folder leaves, and the first goes on.
     second = app.start()
     try:
@@ -312,46 +391,117 @@ def walked(app):
     except subprocess.TimeoutExpired:
         second.kill()
         fail(f"{app.name}: a second start stayed open")
-    if code != 0 or app.process.poll() is not None:
-        fail(f"{app.name}: a second start ended {code}, the first is {app.process.poll()}")
+    if code != 0 or not pretends.alive(app.pid):
+        fail(f"{app.name}: a second start ended {code}")
     app.rpc("ping")
 
     # Closed, it is shut; opened, it is back by itself, with the setting and the first answer to a request it had before.
     app.closes()
     if not app.shut() or "closed" not in app.log().splitlines()[-1]:
         fail(f"{app.name}: it closed without a word: {app.log().splitlines()[-3:]}")
+    app.extra = {"factCheck": False, "active": "c", "connections": [
+        {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
+    app.lays()
     app.comes_up()
     again = said(app.rpc("tools/call", {"name": "desk_note", "arguments": {"text": "A made-up word", "request_id": "walk-1"}}))
     if again != answers["the same note again"]:
         fail(f"{app.name}: the same request after a restart: {again}")
+    talked(app, answers)
+    restarted(app, answers)
     # And it turns itself off, its answer first; the app stays open.
     result = app.rpc("tools/call", {"name": "desk_set_prefs", "arguments": {"patch": {"operator": {"on": False}}}})
     answers["itself, off"] = said(result)
     app.opened("shut its door", app.shut)
-    if app.process.poll() is not None:
+    if not pretends.alive(app.pid):
         fail(f"{app.name}: it closed with its door")
     app.closes()
+    if any(key in answer for answer in answers.values() for key in (app.token, TUNNEL, KEY)):
+        fail(f"{app.name}: a key is in an answer")
     print(f"{app.name}: walked, {len(answers)} answers")
     return answers
 
 
-def ready(library):
-    if not library.is_file():
-        return False
-    try:
-        with sqlite3.connect(f"file:{library}?mode=ro", uri=True) as open_library:
-            return bool(open_library.execute("SELECT count(*) FROM preferenceEntity").fetchone())
-    except sqlite3.Error:
-        return False
+def asks(app, answers, name, tool, given, refused=False):
+    result = app.rpc("tools/call", {"name": tool, "arguments": given})
+    answers[name] = said(result)
+    if bool(result.get("isError")) != refused:
+        fail(f"{app.name}: {name} was {'answered' if refused else 'refused'}: {answers[name][:1500]}")
+    return answers[name]
+
+
+def knocked_through(app, answers):
+    """The door through the tunnel: who comes in by it, and the tunnel begun again when it ends."""
+    claude, other = "160.79.104.7", "203.0.113.9"
+    codes = {
+        "Claude's own servers": app.knocks(PING, through=claude)[0],
+        "them, with a wrong token": app.knocks(PING, through=claude, token="wrong")[0],
+        "anybody else, with the right one": app.knocks(PING, through=other)[0],
+        "a page's look": app.knocks(None, through=claude, method="GET")[0],
+    }
+    answers["(through the tunnel)"] = "\n".join(f"{who}: {code}" for who, code in codes.items())
+    if codes["Claude's own servers"] != 200 or [*codes.values()][1:3] != [401, 403]:
+        fail(f"{app.name}: through the tunnel: {codes}")
+    began = app.ran()
+    # Its token is handed over where no other program reads it.
+    if len(began) != 1 or [line.split()[1:] for line in app.tunnels.read_text().splitlines()] != [["tunnel", "--no-autoupdate", "run", str(len(TUNNEL))]]:
+        fail(f"{app.name}: its tunnel was begun as {app.tunnels.read_text()}")
+    if "the tunnel runs for" not in answers["status"]:
+        fail(f"{app.name}: its status does not say that the tunnel runs")
+    os.kill(began[0], signal.SIGKILL)
+    app.opened("began its tunnel again", lambda: len(app.ran()) == 2)
+
+
+def talked(app, answers):
+    """A turn of Claude's with Ai, what waits until its answer is read, and a crew."""
+    inbox = app.data / "operator/channel.json"
+    asks(app, answers, "a turn with Ai", "desk_ai_say", {"words": "Count the lanterns.", "new": True})
+    app.opened("sent Ai's answer", lambda: inbox.is_file() and '"ai_reply"' in inbox.read_text())
+    ink = {"patch": {"theme": "PAPER"}}
+    held = asks(app, answers, "a change before its answer is read", "desk_set_prefs", ink, True)
+    if pretends.SAID not in held:
+        fail(f"{app.name}: the refusal does not hand the answer over: {held}")
+    asks(app, answers, "the same after", "desk_set_prefs", ink)
+    asks(app, answers, "the answer", "desk_inbox", {})
+    asks(app, answers, "a crew", "desk_crew", {"op": "start", "brief": "Count them again.", "preset": "look-only"})
+    told = app.data / "operator/inbox.jsonl"
+    app.opened("said that its crew ended", lambda: told.is_file() and '"crew_ended"' in told.read_text() and inbox.read_text().count('"ai_reply"') == 2)
+    asks(app, answers, "what came of it", "desk_runs", {})
+    # The crew's end and its root's answer are told by two threads, either first.
+    told = asks(app, answers, "and is told", "desk_inbox", {})
+    # Told second, it is wrongly said that messages were let go: the inbox asks its own list alone.
+    lines = [re.sub(r"^#\d+ ", "", line) for line in told.splitlines() if "were let go before" not in line]
+    answers["and is told"] = "\n".join(sorted(lines))
+    asks(app, answers, "status with a model", "desk_status", {})
+    heard = [turn["content"] for ask in app.model.asked for turn in ask["messages"] if turn["role"] == "user"]
+    if not any("Claude (working for the person from outside the app)" in json.dumps(words) for words in heard):
+        fail(f"{app.name}: Ai was not told who spoke")
+
+
+def restarted(app, answers):
+    """The app started again at Claude's word: another process, and all of it back by itself."""
+    before, began = (app.data / "operator/alive.json").read_text(), app.ran()
+    asks(app, answers, "a restart", "desk_restart", {})
+    app.ends(began)
+    alive = app.data / "operator/alive.json"
+    until = time.monotonic() + WAIT
+    while not (found := [pid for pid in app.own() if alive.read_text() != before]):
+        if time.monotonic() > until:
+            fail(f"{app.name}: it did not come back\n{app.log()[-3000:]}")
+        time.sleep(0.2)
+    app.pid = found[0]
+    app.comes_up(begin=False, before=before)
+    app.rpc("ping")
 
 
 def plain(app, text):
     """An answer without what is only this run's: the hour, the port, the folder, how long and how much."""
     for own in (str(app.data), str(app.home)):
         text = text.replace(own, "<home>")
-    text = text.replace(app.version, "<version>").replace(str(app.port), "<port>")
+    text = text.replace(NEWER[app.name], "<newer>").replace(app.version, "<version>")
+    text = re.sub(rf"\b{app.port}\b", "<port>", text)
     text = re.sub(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?(\.\d+)?Z?", "<when>", text)
     text = re.sub(r"\b1[78]\d{11}\b", "<when>", text)
+    text = re.sub(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[0-9a-f]{16,}\b", "<id>", text)
     text = re.sub(r',?"ms":\d+|Refused: ', "", text)
     text = re.sub(r"\b\d\d:\d\d(:\d\d)?\b", "<hour>", text)
     return re.sub(r"\b\d+([.,]\d+)?( ?)(ms|MB|KB|GB|B|bytes|s|min)\b", r"<n>\2\3", text)
@@ -368,8 +518,9 @@ def beside(kotlin, rust, k, r, show):
     other = []
     for name in k:
         if ASKED.get(name) == "desk_tree":
-            gone = {one for one in offers(k[name]) - READ if f'"{one}' not in r[name] and one not in offers(r[name])}
-            found = [f"Kotlin offers {one}, Rust does not" for one in sorted(gone)]
+            one, two = plain(kotlin, k[name]), plain(rust, r[name])
+            gone = {word for word in offers(one) - READ if f'"{word}' not in two and word not in offers(two)}
+            found = [f"Kotlin offers {word}, Rust does not" for word in sorted(gone)]
             why = f"{len(offers(k[name]))} things to press in Kotlin's"
         else:
             known, why = KNOWN.get(name, (r"(?!)", ""))
@@ -397,23 +548,29 @@ def main():
     folder = of.keep or Path(tempfile.mkdtemp())
     folder.mkdir(parents=True, exist_ok=True)
     apps = []
+    github = pretends.GitHub(folder / "github", {"neue-v" + NEWER["Kotlin"]: NEWER["Kotlin"], "neue-rs-v" + NEWER["Rust"]: NEWER["Rust"]})
     if of.kotlin:
-        dead = [f"-D{way}.proxy{part}" for way in ("http", "https") for part in ("Host=127.0.0.1", "Port=9")]
-        java = ["java", "-Dneue.version=9.9.9", "-Dfile.encoding=UTF-8", *dead, "-cp", of.kotlin.read_text(), "com.kaiharimoto.neue.MainKt"]
+        out = [f"-D{way}.proxy{part}" for way in ("http", "https") for part in ("Host=127.0.0.1", f"Port={github.port}")]
+        out += [f"-Djavax.net.ssl.trustStore={github.java}", "-Djavax.net.ssl.trustStorePassword=made-up"]
+        java = ["java", "-Dneue.version=9.9.9", "-Dfile.encoding=UTF-8", *out, "com.kaiharimoto.neue.MainKt"]
+        shutil.rmtree(folder / "kotlin", ignore_errors=True)
+        # In the environment: a program cannot read back a command line as long as this, and the app starts itself by its own.
+        os.environ["CLASSPATH"] = of.kotlin.read_text()
         apps.append(App("Kotlin", "9.9.9", java, "neue-master-tool", "kai_master_tool.db", folder / "kotlin"))
     if of.rust:
+        shutil.rmtree(folder / "rust", ignore_errors=True)
         apps.append(App("Rust", "0.0.0", [str(of.rust.resolve())], "neue-rs-preview", "neue-rs-store.db", folder / "rust"))
     came = []
     try:
         for app in apps:
-            shutil.rmtree(app.home, ignore_errors=True)
-            app.home.mkdir(parents=True)
+            app.out, app.model = github, pretends.Model()
             came.append(walked(app))
             (app.home / "answers.json").write_text(json.dumps(came[-1], indent=1, ensure_ascii=False))
     finally:
         for app in apps:
-            if app.process and app.process.poll() is None:
-                app.process.kill()
+            for pid in [*app.own(), *app.ran()]:
+                if pretends.alive(pid):
+                    os.kill(pid, signal.SIGKILL)
     other = beside(*apps, *came, of.show) if len(came) == 2 else []
     if not of.keep:
         shutil.rmtree(folder, ignore_errors=True)
