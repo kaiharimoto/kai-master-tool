@@ -20,7 +20,7 @@
 - **Kotlin's pictures**, all matched: 12 of the setup (`fixtures/ui/setup/`), 5 of the settings, and 11 of the brain, the notes, the profile, forgetting
   and Test scores (`fixtures/ui/ai/`). They were drawn with no Android SDK, by the lead's `page_shots.py`. Comparing them found the brain's document
   8 dp too high, its rows' words too narrow and a key card a pixel short; all three are mended.
-- **Held to Kotlin**: 860 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
+- **Held to Kotlin**: 959 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
   (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
 - **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
 - **Mistakes planted**: 216 over the slice's files. What got through has tests now, but for six that change only how strong a word is drawn, or nothing

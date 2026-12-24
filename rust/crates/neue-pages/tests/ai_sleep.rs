@@ -234,7 +234,7 @@ fn a_deep_sleep_whose_batch_has_ended_is_finished_as_the_brain_opens() {
     let (mut w, made) = open(DESK);
     press(&mut w, "ai:memory:close");
     made.at(|kept| {
-        (kept.newest, kept.ended) = (Some(SleepRecord::new(4, "d1", 1)), Some(SleepRecord::new(5, "d1", 2)))
+        (kept.newest, kept.ended) = (Some(SleepRecord::new(4, "d1", 1)), Some(SleepRecord::new(5, "d1", 2)));
     });
     hands::open_brain(&mut w.hands.app, "brain/d1");
     until(&mut w, "Review sleep 5");
