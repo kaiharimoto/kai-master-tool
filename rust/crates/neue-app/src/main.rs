@@ -772,3 +772,38 @@ fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
         let _ = proxy.send_event(AppEvent::Pool(event));
     });
 }
+
+#[cfg(test)]
+mod tests {
+    /// This file's own words but for this. What it does wants a window, so what the host's tests stand on is held here by its
+    /// lines.
+    fn own() -> &'static str {
+        include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
+    }
+
+    #[test]
+    fn the_window_tells_the_host_what_it_hears() {
+        for line in [
+            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
+            "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
+            "self.again |= self.host.guard(guard, &memory);",
+            "self.again |= self.host.start_again(guard, &memory::read());",
+            "operator.follow(&mut self.host);",
+        ] {
+            assert_eq!(own().matches(line).count(), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn closing_keeps_what_is_owed_and_shuts_the_door() {
+        let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
+        let closing = closing.split("\n    }\n").next().expect("its end");
+        assert!(closing.starts_with("        self.host.keep_settings();"), "{closing}");
+        assert!(closing.contains("operator.close();"));
+        assert!(
+            own().contains("            app.closing();\n        }\n        crashes::closed();"),
+            "whichever way it ends"
+        );
+    }
+}

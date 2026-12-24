@@ -10,9 +10,11 @@ use neue_core::model::deck::DeckSection;
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
 use neue_host::log::Log;
+use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::backups;
+use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
@@ -260,4 +262,84 @@ fn the_window_is_drawn_again_only_for_what_it_says() {
     assert!(!desk.host.take_redraw(), "nothing to say, nothing to draw");
     assert!(!desk.minute(9_000));
     assert!(desk.host.take_redraw(), "the note is drawn");
+}
+
+/// A changed deck Auto save is to write, and whether its library still takes one.
+fn owed(desk: &mut Desk, takes: bool) {
+    desk.host.app.builder.prefs.auto_save = true;
+    let first = desk.host.app.builder.deck.section(DeckSection::Main)[0];
+    desk.host.app.builder.deck.main.push(first);
+    desk.host.app.builder.dirty = true;
+    if !takes {
+        let place = desk.root.file_path("neue-rs-store.db").expect("a place");
+        let library = rusqlite::Connection::open(place).expect("open");
+        library.execute_batch("DROP TABLE deckEntity").expect("a library that takes no deck");
+    }
+}
+
+/// Kotlin takes the deck for saved with Auto save on, whose write may have failed, and starts again without it.
+#[test]
+fn a_deck_auto_save_could_not_write_is_never_lost_to_a_restart() {
+    let mut desk = desk();
+    owed(&mut desk, false);
+    desk.host.save();
+    assert!(desk.host.app.builder.dirty, "it could not be written");
+    desk.left_for(11);
+    assert!(!desk.minute(9_000), "nobody is there, and it stays open");
+    assert!(desk.log().contains("not restarted: unsaved changes to the deck"), "{}", desk.log());
+    assert!(desk.minute(60_000), "past the ceiling it ends");
+    assert_eq!(desk.root.files("recovered").expect("the folder").len(), 1, "and the deck is copied first");
+}
+
+#[test]
+fn a_deck_auto_save_still_owes_is_saved_before_the_app_starts_again() {
+    let mut desk = desk();
+    owed(&mut desk, true);
+    desk.left_for(11);
+    assert!(desk.minute(9_000));
+    assert!(!desk.host.app.builder.dirty);
+    assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0]);
+}
+
+#[test]
+fn minutes_that_waited_together_end_it_once() {
+    let mut desk = desk();
+    desk.left_for(11);
+    assert!(desk.minute(9_000) && desk.minute(9_000) && desk.minute(9_000));
+    let restarts = desk.journal().iter().filter(|e| e.headline.starts_with("Restarted at")).count();
+    assert_eq!(restarts, 1, "two of them are all that six hours may have");
+}
+
+/// A system whose dialogs stand until the test says how they ended.
+struct Stands;
+
+impl System for Stands {
+    fn open(&mut self, _: Opens) {}
+    fn save(&mut self, _: Saves, _: &str, _: Vec<u8>) {}
+    fn copy(&mut self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn paste(&mut self) -> Result<Option<Pasted>, String> {
+        Ok(None)
+    }
+    fn browse(&mut self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn reveal(&mut self, _: &DataRoot) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn whoever_is_choosing_a_file_is_there() {
+    let mut desk = desk();
+    desk.host.set_system(Box::new(Stands));
+    desk.host.app.asked.push(Ask::ImportFile);
+    desk.host.answer_asks();
+    desk.left_for(11);
+    assert!(!desk.minute(9_000), "the dialog stands");
+    desk.host.answered(Answer::Closed);
+    assert!(!desk.minute(9_000), "and closing it is something done");
+    desk.left_for(11);
+    assert!(desk.minute(9_000));
 }
