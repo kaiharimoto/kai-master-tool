@@ -17,8 +17,8 @@
 - **Settings, Decks, Format and Siding on a finger's screens**: every control measured, scrolled to, on phones of 360 and 411 dp, one lying
   down, and a tablet both ways up, with ordinary letters and Android's largest (twice as big). Settings' every topic and Decks hold;
   Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
-  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
-  plan's own menus, and dialogs that need a kept deck on Decks.
+  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). A siding plan's own menus and
+  the dialogs that need a kept deck on Decks were opened later (below).
 - **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B533 and B81. Kotlin alone: B523, B621. Rust alone: B534.
 - **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `e858d328a`, Kotlin's form after the release,
   and agrees with it on 984 cases of shaken lines. The release has the form before it (`114c9a20b`), ported in `af85ed9d0`.
@@ -34,8 +34,10 @@
 - **B540 and the phone's locks** passed by the security session; its three small things after that are mended in Kotlin, with tests for a line cut off
   half way and for a line let go of as it opens. `DeskFollow.java` at `8a3d4ac63` compiles against Android 36 on its own; the preview's whole APK does
   not build here (its certificate library's repository is refused, and there is no Android target for Rust), so lint is CI's.
-- **Next**: the whole Kotlin suite; then a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest
-  letters; and whether *Siding as* and the coverage's plans are reached on a phone at letters twice as big.
+- **Checked with the largest letters**: *Siding as*, *Choose for the field…* and the coverage's plans are reached whole on a phone either way up; no
+  dialog on Decks with kept decks cuts anything but a long deck's own name. Nothing to mend.
+- **The whole Kotlin suite** (785 tests) passes at `e2b844df7`.
+- **Next**: nothing is in hand. Open here: B515. Not begun: R6.7f's keys on Android (`remote_keys.rs`) read once more on the joined branch.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool
