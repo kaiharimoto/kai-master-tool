@@ -333,7 +333,9 @@ pub struct BuilderState {
     pub(crate) like: Option<StrategyRatios>,
     /// Shootout's results of the deck, while its page last read them, and whom they are against.
     pub(crate) judged: Option<crate::shootout::Judged>,
-    /// The card pool, which a search on a thread of its own reads too.
+    /// The library of written effects, for the card read beside the deck, while Ai is on.
+    pub(crate) coded: Option<crate::effects::card::Written>,
+    /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
     /// How many pools were read after the first.
     pub loads: u64,
@@ -537,6 +539,7 @@ impl BuilderState {
             artworks: HashMap::new(),
             like: None,
             judged: None,
+            coded: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
             deck,

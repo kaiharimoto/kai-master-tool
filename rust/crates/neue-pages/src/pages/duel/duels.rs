@@ -25,6 +25,7 @@ use neue_core::duel::effects::fx_facts::FxFacts;
 use neue_core::duel::effects::fx_scribe::FactsCatalog;
 use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
+use neue_core::duel::net::duel_host;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
@@ -50,6 +51,7 @@ use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
+use super::room;
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -92,6 +94,8 @@ impl DuelCatalog for Pool<'_> {
 type Pooled = (usize, u64);
 
 /// How long a ping stands, and how far back one is looked for.
+/// `Provenance.VIA_OPERATOR`: said of a move of the person's seat that Claude made at their desk, for them.
+const VIA_OPERATOR: &str = "operator";
 const PING_MS: i64 = 3_000;
 const PINGS: usize = 12;
 
@@ -582,6 +586,7 @@ impl Duels {
                 Some(Acting::Hand | Acting::Peek) | None => None,
             },
             peek: matches!(acting, Some(Acting::Peek)),
+            via: app.at_desk.then(|| VIA_OPERATOR.to_string()),
             ..Provenance::default()
         }
     }
@@ -981,21 +986,39 @@ impl Duels {
         self.strip = None;
     }
 
+    /// The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look, so
+    /// the log says it, and shutting it shuffles.
+    fn searches(&self, open: Option<(i32, PileKind)>) -> bool {
+        open == Some((self.my_seat(), PileKind::Deck)) && self.hosts() && !self.left() && self.replay.is_none()
+    }
+
     /// `openPile(seat, kind)`: a pile laid open, or shut when it was.
-    pub fn open_pile(&mut self, seat: i32, kind: PileKind) {
+    pub fn open_pile(&mut self, app: &App, seat: i32, kind: PileKind) {
         if self.strip == Some((seat, kind)) {
-            self.close_strip();
-        } else {
-            self.strip = Some((seat, kind));
-            self.strip_row = 0;
+            self.close_strip(app);
+            return;
+        }
+        if self.searches(self.strip) {
+            self.close_strip(app);
+        }
+        self.strip = Some((seat, kind));
+        self.strip_row = 0;
+        if self.searches(self.strip) {
+            let note = action::Note { text: duel_host::LOOKS.into(), seat: Some(seat) };
+            self.act(app, &[DuelAction::Note(note)], Some(seat));
         }
     }
 
     /// `closeStrip()`: a Deck looked through leaves "Shuffle Deck" standing by it for a few seconds.
-    pub fn close_strip(&mut self) {
+    pub fn close_strip(&mut self, app: &App) {
         let Some((seat, kind)) = self.strip.take() else { return };
         self.pile_shut();
-        if kind == PileKind::Deck {
+        if self.searches(Some((seat, kind))) {
+            // Whatever the table waits on, what was seen is not left lying in its order.
+            self.net.force_next = true;
+            let shuffle = action::Shuffle { seat, pile: PileKind::Deck, salt: 0 };
+            self.act(app, &[DuelAction::Shuffle(shuffle)], Some(seat));
+        } else if kind == PileKind::Deck {
             self.offer_shuffle = Some((seat, self.now() + SHUFFLE_OFFER_MS));
         }
     }
@@ -1223,7 +1246,9 @@ impl Duels {
 
     /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
     pub fn viewers(&self, app: &App) -> Vec<i32> {
-        if self.spectating() && !self.net.guest() {
+        if self.watching() {
+            room::SIGHTS[self.watch_sight()].1.to_vec()
+        } else if self.spectating() && !self.net.guest() {
             // Whoever watches a match sees both hands; neither session is ever handed that view.
             vec![0, 1]
         } else if self.between_two() {

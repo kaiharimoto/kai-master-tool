@@ -1,0 +1,466 @@
+//! The library of written effects as a search reads it (`effects/Effects.kt`'s `readAll`, `readOne` and `trust`,
+//! `goldfishKit`): `<data>/effects/`, each card's compiled script, what a person accepted of its warnings, and the marks of the
+//! cards played by hand. It is read whole, on a thread. What a person accepts of a card's warnings is written beside it, and
+//! nothing else is: a file that is there and does not read is said, and never written over.
+//!
+//! Compiling a script is Ai World's, which is not here yet (R7.6): a card whose source has changed since it was compiled is
+//! read as one that does not compile, so nothing plays by an effect it no longer has.
+
+pub(crate) mod card;
+pub(crate) mod coverage;
+pub mod goldfish;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use neue_core::ai::evidence::ledger;
+use neue_core::ai::providers::prices::{self, Price};
+use neue_core::backup::paths::{compiled_of, review_of, source_of};
+use neue_core::deck::deck_dependents::Combo;
+use neue_core::duel::ai::combos::{self, ComboBook};
+use neue_core::duel::effects::fx_asks::{self, FxAsked, FxOffer, Offered, PerCard};
+use neue_core::duel::effects::fx_check;
+use neue_core::duel::effects::fx_codec::{FxCodec, FxRead};
+use neue_core::duel::effects::fx_library::{self, ASKED, FOLDER, FxEntry, FxReview, FxStatus, PLAYED};
+use neue_core::duel::effects::fx_trust::{FxPlayed, FxTrust};
+use neue_core::duel::effects::fx_words;
+use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
+use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
+use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
+use neue_profile::DataRoot;
+
+use crate::library::now;
+use crate::pages::duel::store::{Kept, Store};
+use crate::shell::{App, Held};
+use crate::work::{Came, Work};
+use goldfish::GoldfishRuns;
+
+const NOT_COMPILED: &str = "Its source has changed since it was compiled, which this version does not do yet.";
+
+fn text(root: &DataRoot, name: &str) -> Option<String> {
+    String::from_utf8(root.read(&format!("{FOLDER}/{name}")).ok()?).ok()
+}
+
+/// The cards the files of the folder are for, in order, and those past the most it holds.
+fn listed(names: &[String]) -> (Vec<i32>, Vec<i32>) {
+    let mut cards = Vec::new();
+    for name in names {
+        let card = source_of(name).or_else(|| compiled_of(name)).or_else(|| review_of(name));
+        cards.extend(card.filter(|card| !cards.contains(card)));
+    }
+    fx_library::capped(&cards)
+}
+
+/// The cards the files of the folder are for, as many as a library holds.
+pub fn kept(names: &[String]) -> Vec<i32> {
+    listed(names).0
+}
+
+/// `readOne`: a card as the library holds it, checked against the pool.
+pub fn entry(
+    root: &DataRoot,
+    names: &[String],
+    card: i32,
+    pool: &CardIndex,
+    canonical: &dyn Fn(i32) -> i32,
+) -> FxEntry {
+    let there = |name: String| if names.contains(&name) { text(root, &name) } else { None };
+    let mut entry = FxEntry::new(card);
+    entry.source_hash = there(fx_library::js(card)).map(|source| FxCodec::short(&source));
+    let compiled = fx_library::json(card);
+    entry.compiled = names.contains(&compiled).then(|| match text(root, &compiled) {
+        Some(text) => FxCodec::read(&text),
+        None => FxRead::Bad("Unreadable".to_string()),
+    });
+    if fx_library::needs_compile(entry.source_hash.as_deref(), entry.compiled.as_ref()) {
+        entry.compile_error = Some(NOT_COMPILED.to_string());
+    }
+    entry.review = there(fx_library::review(card)).and_then(|text| FxReview::decode(Some(&text)));
+    let find = |code: i32| pool.by_id(CardId(code));
+    entry.report = entry.script().map(|script| {
+        let name = |code: i32| find(code).map(|c| c.name.clone());
+        fx_check::full(script, find(card), canonical, Some(card), Some(FxCodec::encode(script).len()), &name)
+    });
+    entry
+}
+
+/// The library as it was read: its cards in order, the marks of those played by hand, and those past the most it holds.
+#[derive(Debug, Clone, Default)]
+pub struct Shelf {
+    entries: Vec<(i32, FxEntry)>,
+    played: FxPlayed,
+    /// What the person asked to have written, and what it took (`asked.json`).
+    pub asked: FxAsked,
+    /// Files that are there and do not read, by name: they stand as they are.
+    pub unread: Vec<String>,
+    /// Cards past `FxPaths.MOST_SCRIPTS`: kept on disk, never read.
+    pub over: Vec<i32>,
+}
+
+impl Shelf {
+    /// `readAll`: every card of the library in `root`, checked against `pool`.
+    pub fn read(root: Option<&DataRoot>, pool: &CardIndex) -> Self {
+        let Some(root) = root else { return Shelf::default() };
+        let canonical = |code: i32| pool.by_id(CardId(code)).map_or(code, |c| c.id.0);
+        let names = root.list(FOLDER).unwrap_or_default();
+        let (kept, over) = listed(&names);
+        let entries: Vec<(i32, FxEntry)> =
+            kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect();
+        let there = |name: &str| names.iter().any(|n| n == name);
+        let (asked, played) = (text(root, ASKED), text(root, PLAYED));
+        let lost = |name: &str, reads: bool| (there(name) && !reads).then(|| name.to_string());
+        let reads =
+            |text: Option<&String>| text.is_some_and(|t| kotlinx::decode::<FxAsked>(t, &fx_library::JSON).is_ok());
+        let mut unread: Vec<String> = lost(ASKED, reads(asked.as_ref())).into_iter().collect();
+        let reads =
+            |text: Option<&String>| text.is_some_and(|t| kotlinx::decode::<FxPlayed>(t, &fx_library::JSON).is_ok());
+        unread.extend(lost(PLAYED, reads(played.as_ref())));
+        unread.extend(entries.iter().filter_map(|(c, e)| lost(&fx_library::review(*c), e.review.is_some())));
+        let (asked, played) = (FxAsked::decode(asked.as_deref()), FxPlayed::decode(played.as_deref()));
+        Shelf { entries, played, asked, unread, over }
+    }
+
+    /// `entry(code)`: what it holds of a card, by any of its printings.
+    pub fn entry(&self, pool: &CardIndex, code: i32) -> Option<&FxEntry> {
+        let card = pool.by_id(CardId(code)).map_or(code, |c| c.id.0);
+        self.entries.iter().find(|(c, _)| *c == card).map(|(_, e)| e)
+    }
+
+    /// `status(code)`.
+    pub fn status(&self, pool: &CardIndex, code: i32) -> FxStatus {
+        let without = || fx_library::status_without(pool.by_id(CardId(code)));
+        self.entry(pool, code).map_or_else(without, FxEntry::status)
+    }
+
+    /// `words(code)`: its script in words, a line an effect.
+    pub fn words(&self, pool: &CardIndex, code: i32) -> Vec<fx_words::Line> {
+        let name = |c: i32| pool.by_id(CardId(c)).map(|c| c.name.clone());
+        self.entry(pool, code).and_then(FxEntry::script).map(|s| fx_words::of(s, &name)).unwrap_or_default()
+    }
+
+    /// The entries, by the card each is kept under.
+    pub fn entries(&self) -> &[(i32, FxEntry)] {
+        &self.entries
+    }
+}
+
+/// What a kit is made from, on whichever thread it is to be read (`goldfishKit()`): the library and the pool, both shared.
+#[derive(Clone)]
+pub struct Recipe {
+    shelf: Arc<Shelf>,
+    pool: Arc<CardIndex>,
+}
+
+impl Recipe {
+    /// Of a library and a pool.
+    pub fn of(shelf: Arc<Shelf>, pool: Arc<CardIndex>) -> Self {
+        Recipe { shelf, pool }
+    }
+
+    /// The kit. A card of the pool is read when it is first asked for.
+    pub fn kit(&self) -> GoldfishKit {
+        GoldfishKit::shared(self.trust(), &self.pool)
+    }
+
+    /// What of the library is played by itself (`FxTrust`).
+    pub fn trust(&self) -> FxTrust {
+        let index = self.pool.clone();
+        let canonical = move |code: i32| index.by_id(CardId(code)).map_or(code, |c| c.id.0);
+        FxTrust::new(self.shelf.entries.clone(), self.shelf.played.clone(), Rc::new(canonical))
+    }
+}
+
+/// `goldfishKit()` for one search, the library read here.
+pub fn kit(root: Option<&DataRoot>, pool: &Arc<CardIndex>) -> GoldfishKit {
+    Recipe::of(Arc::new(Shelf::read(root, pool)), pool.clone()).kit()
+}
+
+/// [`Recipe::trust`] of the library read here.
+pub fn trust(root: Option<&DataRoot>, pool: &Arc<CardIndex>) -> FxTrust {
+    Recipe::of(Arc::new(Shelf::read(root, pool)), pool.clone()).trust()
+}
+
+/// The Effects app's tabs (`EffectsTab`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    /// The library, and what of the open deck to write.
+    #[default]
+    Library,
+    /// The goldfish on the open deck.
+    Goldfish,
+}
+
+/// What the Effects app is set to: its tab, and what of the open deck is to be written.
+#[derive(Debug, Default)]
+pub struct Pane {
+    /// The tab.
+    pub tab: Tab,
+    /// Which choice of cards, by its place.
+    pub(crate) chosen: usize,
+    /// The cards left out of it.
+    pub(crate) left: Vec<i32>,
+    /// The open deck's combos.
+    pub(crate) combos: Vec<Combo>,
+    /// Its combos' file is there and does not read.
+    pub(crate) combos_unread: bool,
+    /// Whether a deck's were read, and the deck they are of.
+    of: (bool, Option<String>),
+    /// The warnings being accepted, by their card and their key, with why as it is typed.
+    pub(crate) whys: Vec<((i32, String), String)>,
+}
+
+/// The library of effects as the pages have it (`Effects`), read on a thread of its own when a page first asks for it, and
+/// again when the pool is another.
+#[derive(Default)]
+pub struct Effects {
+    shelf: Arc<Shelf>,
+    /// The library has been read.
+    pub loaded: bool,
+    /// Moves on with every reading.
+    pub revision: u32,
+    /// What the Effects app is set to.
+    pub pane: Pane,
+    /// The coverage unfolded on the page (`CoverageStrip`'s `shown`), folded again as the deck or the library changes.
+    pub(crate) unfolded: Option<DeckCoverage>,
+    /// Why the library could not be read.
+    pub problem: Option<String>,
+    reading: Option<Work<Shelf>>,
+    /// The pool it was checked against, by where its cards are.
+    against: usize,
+    kit: RefCell<Option<(u32, usize, Rc<GoldfishKit>)>>,
+}
+
+fn place(pool: &CardIndex) -> usize {
+    pool.cards().as_ptr().addr()
+}
+
+impl Held for Effects {
+    fn make(app: &App) -> Self {
+        let mut made = Effects::default();
+        made.load(app);
+        made
+    }
+}
+
+impl Effects {
+    /// `load()`: the library read again. What was read before stands until it is.
+    pub fn load(&mut self, app: &App) {
+        let (root, pool) = (app.folder.clone(), app.builder.cards.clone());
+        self.against = place(&pool);
+        let begun = Work::begin("the library of effects", app.waker.clone(), move |_, tell| {
+            tell.say(Shelf::read(root.as_ref(), &pool));
+        });
+        match begun {
+            Ok(work) => self.reading = Some(work),
+            Err(why) => self.problem = Some(why),
+        }
+    }
+
+    /// The library made this, for a scene and a test.
+    pub fn give(&mut self, read: Shelf) {
+        self.reading = None;
+        self.stand(read);
+    }
+
+    /// Its cards.
+    pub fn shelf(&self) -> &Arc<Shelf> {
+        &self.shelf
+    }
+
+    /// What a thread makes its kit from.
+    pub fn recipe(&self, app: &App) -> Recipe {
+        Recipe::of(self.shelf.clone(), app.builder.cards.clone())
+    }
+
+    /// `goldfishKit()`: the window's own, made once for a library and a pool.
+    pub fn kit(&self, app: &App) -> Rc<GoldfishKit> {
+        let of = (self.revision, place(&app.builder.cards));
+        if let Some((revision, pool, kit)) = &*self.kit.borrow()
+            && (*revision, *pool) == of
+        {
+            return kit.clone();
+        }
+        let kit = Rc::new(self.recipe(app).kit());
+        *self.kit.borrow_mut() = Some((of.0, of.1, kit.clone()));
+        kit
+    }
+
+    /// `status(code)`.
+    pub fn status(&self, app: &App, code: i32) -> FxStatus {
+        self.shelf.status(&app.builder.cards, code)
+    }
+
+    /// `accept(card, key, why)`: the person takes a warning as it is, and says why. Whether it stands.
+    pub fn accept(&mut self, app: &mut App, card: i32, key: &str, why: &str) -> bool {
+        let old = self.shelf.entry(&app.builder.cards, card).and_then(|e| e.review.clone());
+        let old = old.unwrap_or_else(|| FxReview::new(canonical(app, card)));
+        old.accept(key, why, fx_library::PERSON, now()).is_some_and(|next| self.save_review(app, next))
+    }
+
+    /// `withdraw(card, key)`: the person takes an acceptance back.
+    pub fn withdraw(&mut self, app: &mut App, card: i32, key: &str) -> bool {
+        let next = self.shelf.entry(&app.builder.cards, card).and_then(|e| Some(e.review.as_ref()?.withdraw(key)));
+        next.is_some_and(|next| self.save_review(app, next))
+    }
+
+    /// A card's review written, then taken as it now is. One that is there and does not read is not written over.
+    fn save_review(&mut self, app: &mut App, review: FxReview) -> bool {
+        let (card, name) = (review.card, fx_library::review(review.card));
+        if self.shelf.unread.contains(&name) {
+            app.note(format!("{name} could not be read, so it is left as it is and nothing was changed."));
+            return false;
+        }
+        if let Some(root) = &app.folder {
+            let kept = root
+                .create_dir(FOLDER)
+                .and_then(|()| root.write(&format!("{FOLDER}/{name}"), review.encode().as_bytes()));
+            if let Err(why) = kept {
+                app.note(format!("It could not be kept: {why}"));
+                return false;
+            }
+        }
+        let library = Arc::make_mut(&mut self.shelf);
+        match library.entries.iter_mut().find(|(c, _)| *c == card) {
+            Some((_, entry)) => entry.review = Some(review),
+            None => library.entries.push((card, FxEntry { review: Some(review), ..FxEntry::new(card) })),
+        }
+        self.revision += 1;
+        // A reading under way may have read the review as it was.
+        if self.reading.is_some() {
+            self.load(app);
+        }
+        true
+    }
+
+    /// `offerFor(cards, what, deck)`: what having `cards` written would take on the person's connection.
+    pub fn offer(&self, app: &App, cards: &[i32], what: &str, deck: Option<&str>) -> FxOffer {
+        let (per, price) = pricing(app, &self.shelf);
+        let about = Offered { id: "", what, deck };
+        FxOffer::of(about, cards, |c| canonical(app, c), |c| self.status(app, c), per, price)
+    }
+
+    /// Why a warning is right as it is, as far as it is typed; none while it is not being accepted.
+    pub(crate) fn why(&self, card: i32, key: &str) -> Option<&str> {
+        self.pane.whys.iter().find(|((c, k), _)| *c == card && k == key).map(|(_, why)| why.as_str())
+    }
+
+    /// The open deck's combos read when it is another. Whether it was.
+    pub(crate) fn read_deck(&mut self, app: &App) -> bool {
+        let id = &app.builder.deck_id;
+        if self.pane.of.0 && self.pane.of.1 == *id {
+            return false;
+        }
+        let store = Store::under(app.folder.clone(), "duel");
+        let kept = id.as_ref().map_or(Kept::None, |id| store.read(&combos::path(id), ComboBook::read));
+        self.pane.combos_unread = kept.unread();
+        let book = if let Kept::Read(book) = kept { book } else { ComboBook::default() };
+        let of = |c: combos::Combo| Combo { name: c.name, needs: c.needs, steps: c.steps };
+        self.pane.combos = book.combos.into_iter().map(of).collect();
+        (self.pane.chosen, self.pane.left) = (0, Vec::new());
+        self.pane.of = (true, id.clone());
+        true
+    }
+
+    fn take(&mut self, app: &App) -> bool {
+        let mut changed = false;
+        while let Some(came) = self.reading.as_ref().and_then(Work::next) {
+            match came {
+                Came::Found(read) => {
+                    self.stand(read);
+                    changed = true;
+                }
+                Came::Died(why) => {
+                    self.problem = Some(why);
+                    changed = true;
+                }
+                Came::Over => self.reading = None,
+            }
+        }
+        // A pool brought up to date: every card is checked against it.
+        if self.reading.is_none() && self.against != place(&app.builder.cards) {
+            self.load(app);
+        }
+        changed
+    }
+
+    fn stand(&mut self, read: Shelf) {
+        self.shelf = Arc::new(read);
+        self.loaded = true;
+        self.problem = None;
+        self.revision += 1;
+    }
+}
+
+/// What a card takes to write on the person's connection, by what it took before, and that connection's price.
+fn pricing(app: &App, shelf: &Shelf) -> (PerCard, Option<&'static Price>) {
+    let connection = app.settings().ai.connection();
+    let model = connection.map(|c| format!("{}/{}", c.provider, c.model));
+    let price = connection.and_then(|c| prices::of_connection(&c.provider, c.base_url.as_deref(), &c.model));
+    (fx_asks::per_card(&shelf.asked, model.as_deref()), price)
+}
+
+/// The library read, as it is from the app's start: the card a page reads beside it says what is written of it.
+pub fn start(app: &mut App) {
+    app.with(|_: &mut Effects, _| ());
+}
+
+/// A deck deleted: its goldfish file goes with it (`forgetDeck`).
+pub(crate) fn forget(app: &mut App, id: &str) {
+    if let Err(why) = app.with(|runs: &mut GoldfishRuns, _| runs.forget(id)) {
+        app.note(format!("The deck's goldfish file stayed: {why}"));
+    }
+}
+
+/// A printing's card.
+pub(crate) fn canonical(app: &App, code: i32) -> i32 {
+    app.builder.cards.by_id(CardId(code)).map_or(code, |c| c.id.0)
+}
+
+/// `goldfishDeck()`: the builder's deck as a goldfish and the Mapper deal it.
+pub fn goldfish_deck(app: &App) -> GoldfishDeck {
+    let b = &app.builder;
+    let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+    GoldfishDeck {
+        id: b.deck_id.clone(),
+        fingerprint: ledger::fingerprint(&b.deck, Some(&|id| b.cards.by_id(id))),
+        name: b.name.clone(),
+        also: vec![ledger::fingerprint_v1(&b.deck)],
+        ..GoldfishDeck::new(codes(&b.deck.main), codes(&b.deck.extra))
+    }
+}
+
+/// What the library's thread found taken in, when a page has asked for it. Whether anything drawn changed.
+pub(crate) fn follow(app: &mut App) -> bool {
+    let took = app.held::<Effects>().is_some() && app.with(|e: &mut Effects, app| e.take(app));
+    let ran = app.held::<GoldfishRuns>().is_some() && app.with(|runs: &mut GoldfishRuns, app| runs.take(app));
+    card::beside(app) || took || ran
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::duel::effects::fx_ref;
+
+    use super::*;
+
+    /// A kit over the shared pool answers as one that has cards of its own does.
+    #[test]
+    fn a_shared_pool_reads_as_one_of_its_own() {
+        let mut cards = fx_ref::cards();
+        cards[0].alternate_ids.push(CardId(900_000_999));
+        let pool = Arc::new(CardIndex::build(cards.clone()));
+        let own = GoldfishKit::of(&fx_ref::all_scripts(), &cards);
+        let shared = GoldfishKit::shared((*own.trust).clone(), &pool);
+        let printings = cards.iter().map(|c| c.id.0).chain([900_000_999, 900_999_998]);
+        for code in printings {
+            assert_eq!(shared.canonical(code), own.canonical(code), "{code}");
+            assert_eq!(shared.facts.canonical(code), own.facts.canonical(code), "{code}");
+            assert_eq!(shared.facts.get(code), own.facts.get(code), "{code}");
+            assert_eq!((shared.name(code), shared.known(code)), (own.name(code), own.known(code)), "{code}");
+            assert_eq!(shared.hash(code), own.hash(code), "{code}");
+        }
+    }
+}

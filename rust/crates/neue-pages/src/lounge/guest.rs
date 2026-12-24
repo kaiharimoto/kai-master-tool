@@ -1,0 +1,774 @@
+//! The Lounge's page as a friend's browser shows it (`GuestApp.kt`, `GuestHost.kt`): the passcode once, a nickname once, then
+//! the lobby, the friend's decks ([`super::guest_decks`]) and the table, which is the app's own, held on the host's computer and
+//! sent here as this member may see it.
+//!
+//! Nothing here touches the browser. What it wants of it waits as [`Asks`] ([`asks`]), and what came of each is told with
+//! [`answered`]; so the whole page runs under a test, against the real host. A dropped connection is tried again by itself
+//! for as long as a seat is held for its player.
+
+use neue_core::duel::lounge::lounge_wire::{self, Hi, LoungeWire};
+use neue_core::input::back_chain::{BackFlags, Unwind};
+use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::kotlin;
+use neue_core::kotlinx;
+use neue_core::stored::generated::DuelPrefs;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::press::Press;
+use serde_json::json;
+
+use super::cards;
+use super::client::Client;
+use super::guest_decks::Decks;
+use super::lobby::{Lobby, Went};
+use crate::builder::BuilderState;
+use crate::desk::{Input, Outcome};
+use crate::faces::Faces;
+use crate::pages::duel::Duel;
+use crate::pages::duel::duels::{Drawer, Duels};
+use crate::pages::duel::room::SIGHTS;
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{App, Drawn, Field, Held, Page, PageId, Room, Shell};
+
+/// What is kept in the browser: who this friend is, their name, whose hands they watch, and the duel's own settings.
+pub const TOKEN: &str = "lounge.token";
+/// The nickname.
+pub const NICK: &str = "lounge.nick";
+/// Whose hands a watcher looks at.
+pub const SIGHT: &str = "lounge.sight";
+/// The duel's settings.
+pub const PREFS: &str = "lounge.duelPrefs";
+
+/// `RECONNECT_FOR_MS`: how long a dropped page keeps trying, which is how long a seat is held.
+const TRIES_FOR: i64 = 3 * 60_000;
+/// `RECONNECT_STEPS_MS`: its pauses.
+const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
+/// The page's own row, in dp, and a phone's second.
+const ROW: f32 = 48.0;
+const SECOND: f32 = 40.0;
+/// How wide the passcode and the name stand.
+const NARROW: f32 = 360.0;
+/// The longest passcode and name.
+const CODE_MOST: usize = 128;
+const NICK_MOST: usize = 20;
+
+const CODE: &str = "guest:code";
+const COME_IN: &str = "guest:enter";
+const NAME: &str = "guest:nick";
+const JOIN: &str = "guest:join";
+const AGAIN: &str = "guest:again";
+const SCREEN: &str = "guest:screen:";
+const SEES: &str = "guest:sight:";
+const CONCEDE: &str = "guest:concede";
+const LOG: &str = "guest:log";
+
+/// What the page wants of the browser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asks {
+    /// Whether this browser is let in already (`/api/me`): answered with [`Answer::Me`].
+    Me,
+    /// The passcode given, as the body of `/api/enter`: answered with [`Answer::Entered`].
+    Enter(String),
+    /// The cards (`/cards.json`): answered with [`Answer::Cards`].
+    Cards,
+    /// The socket opened, in place of any there is.
+    Open,
+    /// A message on it.
+    Send(String),
+    /// It is let go of.
+    Shut,
+    /// Kept in this browser under a name, or forgotten.
+    Keep(&'static str, Option<String>),
+    /// A deck's file chosen: answered with [`Answer::File`].
+    Choose,
+    /// Text saved as a file.
+    Save {
+        /// Its name.
+        name: String,
+        /// What it says.
+        text: String,
+    },
+    /// Told [`Answer::Time`] after so many milliseconds.
+    Wait(i64),
+    /// Whether the duel's keys are the page's and not the browser's, and leaving asks first.
+    HoldKeys(bool),
+}
+
+/// What came of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// The status of who this is.
+    Me(u16),
+    /// The status of a passcode given, and what the door said.
+    Entered(u16, String),
+    /// The cards, or none that came.
+    Cards(Option<Vec<u8>>),
+    /// The socket is open.
+    Opened,
+    /// It said something.
+    Heard(String),
+    /// It closed.
+    Closed,
+    /// A file was chosen: its name and its text.
+    File(String, String),
+    /// The time asked for went by.
+    Time,
+}
+
+/// How far in (`Stage`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stage {
+    Checking,
+    Passcode,
+    Name,
+    Loading(&'static str),
+    In,
+    Away(String),
+}
+
+/// Where in the Lounge (`Screen`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    /// The rooms.
+    Lobby,
+    /// The friend's decks.
+    Decks,
+    /// The room's table.
+    Table,
+}
+
+/// The page's state, beside the friend's own side of the Lounge ([`Client`]).
+#[allow(clippy::struct_excessive_bools)] // Facts of the page, each read alone.
+pub struct Guest {
+    stage: Stage,
+    /// Where they are.
+    pub screen: Screen,
+    asks: Vec<Asks>,
+    token: Option<String>,
+    /// The name last tried or kept.
+    nick: String,
+    code: String,
+    problem: Option<String>,
+    /// The socket is open.
+    open: bool,
+    /// A dropped connection is being tried again: how often it was, and how long that has taken.
+    tries: Option<(usize, i64)>,
+    lobby: Lobby,
+    pub(super) decks: Decks,
+    writing: Option<Writing>,
+    /// Whether a duel was on at the room when this was last looked at.
+    playing: bool,
+    sight: usize,
+    prefs: Option<DuelPrefs>,
+    held: bool,
+    conceding: bool,
+}
+
+impl Held for Guest {
+    fn make(_: &App) -> Self {
+        Guest {
+            stage: Stage::Checking,
+            screen: Screen::Lobby,
+            asks: vec![Asks::Me],
+            token: None,
+            nick: String::new(),
+            code: String::new(),
+            problem: None,
+            open: false,
+            tries: None,
+            lobby: Lobby::default(),
+            decks: Decks::default(),
+            writing: None,
+            playing: false,
+            sight: 0,
+            prefs: None,
+            held: false,
+            conceding: false,
+        }
+    }
+}
+
+/// The page opened: an app with nothing of its own but what this browser kept, by its names above, and `today` as `yyyy-MM-dd`.
+pub fn page(kept: impl Fn(&str) -> Option<String>, today: &str) -> (App, Shell) {
+    let none = neue_core::deck::deck_groups_codec::StoredGroups::default();
+    let builder = BuilderState::new(Vec::new(), neue_core::model::deck::Deck::default(), "", none, today);
+    let mut app = App::new(builder, Faces::new());
+    app.guest = true;
+    let prefs = kept(PREFS).and_then(|text| kotlinx::decode::<DuelPrefs>(&text, &duel_json()).ok());
+    if let Some(prefs) = prefs {
+        app.update_settings(|s| s.duel = prefs);
+    }
+    let sight = kept(SIGHT).and_then(|kept| SIGHTS.iter().position(|(words, _)| *words == kept));
+    let duel = app.settings().duel.clone();
+    app.with(|guest: &mut Guest, _| {
+        guest.token = kept(TOKEN).filter(|token| !token.is_empty());
+        guest.nick = kept(NICK).unwrap_or_default();
+        guest.sight = sight.unwrap_or(0);
+        guest.prefs = Some(duel);
+    });
+    let mut shell = Shell::of(vec![Box::new(GuestPage::default())], PageId::Duel);
+    shell.go(&mut app, PageId::Duel, Some(""));
+    (app, shell)
+}
+
+fn duel_json() -> kotlinx::Config {
+    neue_core::duel::net::duel_wire::JSON
+}
+
+/// What the page wants of the browser since this was last asked.
+pub fn asks(app: &mut App) -> Vec<Asks> {
+    app.with(|guest: &mut Guest, _| std::mem::take(&mut guest.asks))
+}
+
+/// What came of something it wanted. The page is drawn again after it.
+pub fn answered(app: &mut App, answer: Answer) {
+    app.with(|guest: &mut Guest, app| guest.answered(app, answer));
+    follow(app);
+}
+
+impl Guest {
+    /// The socket opened, as `nick`, or again as whoever this browser is.
+    fn connect(&mut self) {
+        self.open = false;
+        self.asks.push(Asks::Open);
+    }
+
+    fn joins(&mut self) {
+        if !kotlin::is_blank(&self.nick) {
+            self.stage = Stage::Loading("Joining the Lounge");
+            self.connect();
+        }
+    }
+
+    fn answered(&mut self, app: &mut App, answer: Answer) {
+        match answer {
+            Answer::Me(204) => self.wants_cards(app),
+            Answer::Me(_) => {
+                self.stage = Stage::Passcode;
+                self.writing = Some(Writing::new(CODE, "", false));
+            }
+            Answer::Entered(204, _) => {
+                (self.code, self.problem) = (String::new(), None);
+                self.wants_cards(app);
+            }
+            Answer::Entered(0, _) => self.no_passcode("kai's computer did not answer".into()),
+            Answer::Entered(_, words) if kotlin::is_blank(&words) => {
+                self.no_passcode("That is not the passcode".into());
+            }
+            Answer::Entered(_, words) => self.no_passcode(words),
+            Answer::Cards(text) => {
+                if let Some(cards) = text.as_deref().and_then(cards::read) {
+                    app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+                }
+                // Whoever has been here before comes back under their token, with no name to type.
+                if self.token.is_some() {
+                    self.stage = Stage::Loading("Joining the Lounge");
+                    self.connect();
+                } else {
+                    self.asks_a_name();
+                }
+            }
+            Answer::Opened => {
+                self.open = true;
+                let hi = Hi { nick: self.nick.clone(), token: self.token.clone(), proto: lounge_wire::PROTO };
+                self.send(&LoungeWire::Hi(hi));
+            }
+            Answer::Heard(text) => {
+                if let Some(wire) = lounge_wire::decode(&text) {
+                    self.heard(app, wire);
+                }
+            }
+            Answer::Closed => self.closed(app),
+            Answer::File(name, text) => {
+                let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
+                app.with(|client: &mut Client, _| Decks::brought(client, name, text));
+            }
+            Answer::Time => {
+                if self.tries.is_some() {
+                    self.connect();
+                }
+            }
+        }
+    }
+
+    /// The cards, unless they are here.
+    fn wants_cards(&mut self, app: &App) {
+        self.writing = None;
+        self.stage = Stage::Loading("Fetching the cards");
+        if app.builder.cards.size() == 0 {
+            self.asks.push(Asks::Cards);
+        } else {
+            self.asks_a_name();
+        }
+    }
+
+    fn no_passcode(&mut self, why: String) {
+        self.stage = Stage::Passcode;
+        self.problem = Some(why);
+        self.writing = Some(Writing::new(CODE, &self.code, false));
+    }
+
+    fn asks_a_name(&mut self) {
+        self.stage = Stage::Name;
+        self.writing = Some(Writing::new(NAME, &self.nick, false));
+    }
+
+    fn send(&mut self, wire: &LoungeWire) {
+        if self.open
+            && let Ok(text) = lounge_wire::encode(wire)
+        {
+            self.asks.push(Asks::Send(text));
+        }
+    }
+
+    fn heard(&mut self, app: &mut App, wire: LoungeWire) {
+        match &wire {
+            LoungeWire::Welcome(w) => {
+                self.token = Some(w.token.clone());
+                self.asks.push(Asks::Keep(TOKEN, self.token.clone()));
+                if !kotlin::is_blank(&self.nick) {
+                    self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
+                }
+                (self.stage, self.tries, self.problem, self.writing) = (Stage::In, None, None, None);
+                app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
+            }
+            LoungeWire::Rejected(w) => {
+                self.tries = None;
+                self.stage = Stage::Away(w.reason.clone());
+                self.asks.push(Asks::Shut);
+                self.open = false;
+                app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
+            }
+            // A name refused, taken or none: asked for again.
+            LoungeWire::Refused(w) if self.stage != Stage::In => {
+                self.problem = Some(w.reason.clone());
+                // A token nobody knows any more is no way back.
+                self.token = None;
+                self.asks.push(Asks::Keep(TOKEN, None));
+                self.asks_a_name();
+                return;
+            }
+            _ => {}
+        }
+        app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
+    }
+
+    /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
+    fn closed(&mut self, app: &mut App) {
+        self.open = false;
+        if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
+            return;
+        }
+        let (tries, waited) = self.tries.unwrap_or((0, 0));
+        if self.stage == Stage::In && waited < TRIES_FOR {
+            let pause = PAUSES[tries.min(PAUSES.len() - 1)];
+            self.tries = Some((tries + 1, waited + pause));
+            self.asks.push(Asks::Wait(pause));
+        } else {
+            self.tries = None;
+            self.stage = Stage::Away("The connection to kai's computer closed".into());
+            app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
+        }
+    }
+
+    /// Into the table when a duel is on at the room, and back to the lobby when it is not.
+    fn turns(&mut self, app: &App) {
+        let playing = app.held::<Client>().and_then(Client::room).is_some_and(|room| room.playing);
+        if playing != self.playing {
+            self.playing = playing;
+            self.screen = match (playing, self.screen) {
+                (true, Screen::Lobby) => Screen::Table,
+                (false, Screen::Table) => Screen::Lobby,
+                (_, screen) => screen,
+            };
+        }
+        let holds = self.stage == Stage::In && self.screen == Screen::Table;
+        if std::mem::replace(&mut self.held, holds) != holds {
+            self.asks.push(Asks::HoldKeys(holds));
+        }
+        if !holds {
+            self.conceding = false;
+        }
+    }
+}
+
+/// What was just done carried on: the table's moves sent, the settings kept, and the screen turned to what is on.
+pub(crate) fn follow(app: &mut App) -> bool {
+    if !app.guest {
+        return false;
+    }
+    app.with(|guest: &mut Guest, app| {
+        let asked = app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.asks(app, duels)));
+        for wire in &asked {
+            guest.send(wire);
+        }
+        app.with(|duels: &mut Duels, _| {
+            if duels.watching() && duels.watch_sight() != guest.sight {
+                duels.watches(guest.sight);
+            }
+        });
+        if guest.prefs.as_ref() != Some(&app.settings().duel) {
+            guest.prefs = Some(app.settings().duel.clone());
+            let text = kotlinx::encode(&app.settings().duel, &duel_json());
+            guest.asks.extend(text.ok().map(|text| Asks::Keep(PREFS, Some(text))));
+        }
+        let was = (guest.screen, guest.playing);
+        guest.turns(app);
+        app.with(|client: &mut Client, _| guest.decks.follows(client, &mut guest.asks));
+        !asked.is_empty() || was != (guest.screen, guest.playing)
+    })
+}
+
+/// The one page there is, over the duel's own.
+#[derive(Default)]
+struct GuestPage {
+    duel: Duel,
+}
+
+fn act(kit: &Kit, name: impl Into<String>, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+    let style = ActionStyle { disabled: off.is_some(), ..style };
+    kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
+}
+
+fn middle(held: Node) -> Node {
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![held]).with(Modifier::FillMaxSize)
+}
+
+fn choice(kit: &Kit, prefix: &str, words: &[&str], chosen: usize) -> Node {
+    let one = |(i, word): (usize, &&str)| {
+        kit.chosen_word(word, i == chosen, i == chosen).pressing(Press::new(format!("{prefix}{i}")))
+    };
+    Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
+}
+
+/// Whether what is written now is the passcode, which no keyboard is to learn.
+pub fn hides(app: &App) -> bool {
+    app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::Passcode && guest.writing.is_some())
+}
+
+impl Guest {
+    /// The passcode, or the name: a title, what it is, a field, and what went wrong.
+    fn asking(&self, kit: &Kit) -> Node {
+        let code = self.stage == Stage::Passcode;
+        let (title, words) = if code {
+            ("The Lounge", "kai's duel tables. Type the passcode kai gave you.")
+        } else {
+            ("Your name here", "What the others see at the table. Letters, digits and spaces, up to twenty.")
+        };
+        let (name, kept, empty) = if code { (CODE, &self.code, "Passcode") } else { (NAME, &self.nick, "Nickname") };
+        let (said, caret) = written(self.writing.as_ref(), name, kept);
+        let field = if code {
+            let caret = caret.map(|caret| caret.over(|at| 3 * said.get(..at).unwrap_or_default().chars().count()));
+            kit.field_typed(&"\u{2022}".repeat(said.chars().count()), None, empty, caret, None)
+        } else {
+            kit.field_typed(said, None, empty, caret, None)
+        };
+        let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name);
+        let mut parts = vec![kit.title(title, false), kit.words(words, false, true), field];
+        parts.extend(self.problem.as_deref().map(|why| kit.words(why, true, false)));
+        let none = kotlin::is_blank(kept);
+        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+        let (does, words, why) =
+            if code { (COME_IN, "Come in", "Type the passcode first") } else { (JOIN, "Join", "Type a name first") };
+        parts.push(act(kit, does, words, primary, none.then_some(why)).outside(vec![kit.flush_start()]));
+        let (width, pad) = (kit.px(NARROW), kit.px(24.0));
+        middle(Node::column(kit.px(16.0), Bias::START, parts).outside(vec![
+            Modifier::WidthIn(0, width),
+            Modifier::FillMaxWidth,
+            Modifier::Padding(pad, pad, pad, pad),
+        ]))
+    }
+
+    /// What stands in the row at the table: the room, whose hands a watcher sees, and Concede.
+    fn at_the_table(&self, kit: &Kit, app: &App, phone: bool) -> Vec<Node> {
+        let mut parts = Vec::new();
+        let Some(duels) = app.held::<Duels>().filter(|_| self.screen == Screen::Table) else { return parts };
+        let client = app.held::<Client>();
+        if !phone {
+            parts.extend(client.and_then(Client::room).map(|room| kit.words(&room.name, false, true)));
+        }
+        let whole = client.and_then(|c| c.seated.as_ref()).is_some_and(|seated| !seated.public_only);
+        if duels.watching() && whole {
+            parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
+        }
+        if crate::pages::duel::can_concede(duels) {
+            let (words, style) = if self.conceding {
+                ("Concede the duel?", ActionStyle { primary: true, ..ActionStyle::default() })
+            } else {
+                ("Concede", ActionStyle { opens: true, ..ActionStyle::default() })
+            };
+            parts.push(act(kit, CONCEDE, words, style, None));
+        }
+        if phone {
+            let on = duels.drawer == Some(Drawer::Log);
+            parts.push(act(kit, LOG, "Log", ActionStyle { toggled: Some(on), ..ActionStyle::default() }, None));
+        }
+        parts
+    }
+
+    /// The page's own row, and a phone's second at the table: how tall they stand, in dp, and they.
+    fn rows(&self, kit: &Kit, app: &App) -> (f32, Vec<Node>) {
+        let phone = app.builder.form.phone();
+        let client = app.held::<Client>();
+        let pad = kit.px(16.0);
+        let row = |tall: f32, parts: Vec<Node>| {
+            Node::row(kit.px(12.0), Bias::CENTER, parts).outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Height(kit.px(tall)),
+                Modifier::Padding(pad, 0, pad, 0),
+            ])
+        };
+        let mut parts = Vec::new();
+        parts.extend((!phone).then(|| kit.label("The Lounge", false)));
+        let nick = client.and_then(Client::member).map(|m| m.nick.clone()).unwrap_or_default();
+        parts.push(kit.words(&nick, false, true));
+        parts.push(Node::space().weighted(1.0, true));
+        let table = self.at_the_table(kit, app, phone);
+        let second = phone && !table.is_empty();
+        let mut below = Vec::new();
+        if second {
+            below = table;
+        } else {
+            parts.extend(table);
+        }
+        let screens = if self.playing { &["Lobby", "Decks", "Table"][..] } else { &["Lobby", "Decks"] };
+        let on = match self.screen {
+            Screen::Lobby => 0,
+            Screen::Decks => 1,
+            Screen::Table => 2,
+        };
+        parts.push(choice(kit, SCREEN, screens, on));
+        let mut rows = vec![row(ROW, parts)];
+        if second {
+            rows.push(row(SECOND, below));
+        }
+        (if second { ROW + SECOND } else { ROW }, rows)
+    }
+
+    /// An input to the passcode's or the name's field. Whether it was its.
+    fn takes(&mut self, input: &Input<'_>) -> bool {
+        let Some(writing) = &mut self.writing else { return false };
+        let code = writing.name == CODE;
+        let (kept, most) = if code { (&mut self.code, CODE_MOST) } else { (&mut self.nick, NICK_MOST) };
+        match writing.takes(input) {
+            Wrote::Nothing => return false,
+            Wrote::Moved => {}
+            Wrote::Changed => {
+                *kept = writing.field.text().chars().take(most).collect();
+                writing.kept(kept.clone());
+            }
+            Wrote::Done => self.goes_in(),
+        }
+        true
+    }
+
+    /// The passcode given, or the name.
+    fn goes_in(&mut self) {
+        match self.stage {
+            Stage::Passcode if !kotlin::is_blank(&self.code) => {
+                self.asks.push(Asks::Enter(json!({ "passcode": self.code }).to_string()));
+            }
+            Stage::Name => {
+                self.problem = None;
+                self.joins();
+            }
+            _ => {}
+        }
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> bool {
+        let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
+        if name != CONCEDE {
+            self.conceding = false;
+        }
+        match name {
+            CODE => self.writing = Some(Writing::new(CODE, &self.code, false)),
+            NAME => self.writing = Some(Writing::new(NAME, &self.nick, false)),
+            COME_IN | JOIN => self.goes_in(),
+            AGAIN => {
+                self.stage = Stage::Loading("Joining the Lounge");
+                self.connect();
+            }
+            LOG => app.with(|duels: &mut Duels, _| {
+                duels.drawer = if duels.drawer == Some(Drawer::Log) { None } else { Some(Drawer::Log) };
+            }),
+            CONCEDE => {
+                let sure = self.conceding;
+                self.conceding = !sure;
+                if sure {
+                    app.with(|duels: &mut Duels, app| duels.run_line(app, "concede"));
+                }
+            }
+            _ => {
+                if let Some(screen) = at(SCREEN) {
+                    self.screen = [Screen::Lobby, Screen::Decks, Screen::Table][screen.min(2)];
+                } else if let Some(sight) = at(SEES).filter(|at| *at < SIGHTS.len()) {
+                    self.sight = sight;
+                    self.asks.push(Asks::Keep(SIGHT, Some(SIGHTS[sight].0.to_string())));
+                } else {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+/// `held` scrolled down the page, called `name`, with a margin round it.
+pub(super) fn scrolled(kit: &Kit, app: &App, name: &str, held: Node) -> Node {
+    let pad = kit.px(24.0);
+    held.outside(vec![
+        Modifier::Named(name.into()),
+        Modifier::FillMaxSize,
+        Modifier::VerticalScrolled(0, app.scrolled(name)),
+        Modifier::Padding(pad, pad, pad, pad),
+    ])
+}
+
+impl GuestPage {
+    fn at_table(app: &App) -> bool {
+        app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::In && guest.screen == Screen::Table)
+    }
+
+    /// Something done with the page's own hands, with the friend's side of the Lounge beside it.
+    fn with<R>(app: &mut App, does: impl FnOnce(&mut Guest, &mut App, &mut Client) -> R) -> R {
+        app.with(|guest: &mut Guest, app| app.with(|client: &mut Client, app| does(guest, app, client)))
+    }
+}
+
+impl Page for GuestPage {
+    fn id(&self) -> PageId {
+        PageId::Duel
+    }
+
+    fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
+        let (Some(guest), none) = (app.held::<Guest>(), Client::default()) else { return Node::space() };
+        let client = app.held::<Client>().unwrap_or(&none);
+        let held = match &guest.stage {
+            Stage::Checking => Node::space(),
+            Stage::Loading(what) => middle(kit.working(what, None)),
+            Stage::Passcode | Stage::Name => guest.asking(kit),
+            Stage::Away(why) => {
+                let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+                let parts = vec![kit.words(why, false, false), act(kit, AGAIN, "Join again", primary, None)];
+                middle(Node::column(kit.px(12.0), Bias::CENTER, parts))
+            }
+            Stage::In => {
+                let (tall, mut rows) = guest.rows(kit, app);
+                let used = kit.px(tall);
+                let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
+                let shown = match guest.screen {
+                    Screen::Lobby => scrolled(kit, app, "scroll:lobby", guest.lobby.body(kit, app, client, true)),
+                    Screen::Decks => guest.decks.body(kit, app, client, left),
+                    Screen::Table => {
+                        self.duel.area(kit, app, left, || middle(kit.working("Waiting for the table", None)))
+                    }
+                };
+                rows.push(shown.weighted(1.0, true));
+                Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
+            }
+        };
+        if guest.tries.is_none() {
+            return held;
+        }
+        // Over the page, on paper of its own: nothing of it is lost meanwhile.
+        let words = "Reconnecting to kai's computer\u{2026} your seat is kept for you.";
+        let (x, y) = (kit.px(16.0), kit.px(8.0));
+        let banner = kit.words(words, true, false).outside(vec![
+            Modifier::HeightIn(0, INFINITY),
+            crate::pages::duel::over(kit),
+            Modifier::Padding(x, y, x, y),
+        ]);
+        let banner = banner.outside(vec![Modifier::Padding(0, kit.px(56.0), 0, 0)]);
+        Node::stack((Bias::CENTER, Bias::START), vec![held, banner]).with(Modifier::FillMaxSize)
+    }
+
+    fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
+        if Self::at_table(app) { self.duel.over(kit, app, window) } else { Vec::new() }
+    }
+
+    fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        let known = Self::with(app, |guest, app, client| {
+            if guest.chose(app, name) || guest.decks.chose(app, client, name, &mut guest.asks) {
+                return true;
+            }
+            match guest.lobby.chose(app, client, name) {
+                Went::Elsewhere => return false,
+                Went::Done => {}
+                Went::Table => guest.screen = Screen::Table,
+                Went::Decks => guest.screen = Screen::Decks,
+            }
+            true
+        });
+        if known { Outcome::done() } else { self.duel.chose(app, drawn, name) }
+    }
+
+    fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        let moved = Self::with(app, |guest, app, _| guest.decks.moves(app, name));
+        if moved { Outcome::done() } else { self.duel.menu(app, drawn, name, at) }
+    }
+
+    fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        let took = Self::with(app, |guest, app, client| {
+            guest.takes(&input) || guest.decks.takes(app, client, &input) || guest.lobby.takes(client, &input)
+        });
+        if took {
+            return Outcome::done();
+        }
+        let checks = Self::with(app, |guest, _, client| guest.decks.ticks(client, time));
+        if Self::at_table(app) {
+            return self.duel.input(app, drawn, input, time);
+        }
+        Outcome { redraw: checks, ..Outcome::default() }
+    }
+
+    fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        Self::at_table(app) && self.duel.settle(app, drawn)
+    }
+
+    fn wakes(&self, app: &App) -> Option<i64> {
+        let table = Self::at_table(app).then(|| self.duel.wakes(app)).flatten();
+        table.into_iter().chain(app.held::<Guest>().and_then(|guest| guest.decks.due())).min()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        Self::with(app, |guest, _, _| {
+            parts::edits(&mut guest.writing, change) || guest.decks.edits(change) || guest.lobby.edits(change)
+        }) || Self::at_table(app) && self.duel.edits(app, change)
+    }
+
+    fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        let guest = app.held::<Guest>()?;
+        let own = guest.writing.as_ref().map(|w| w.field.text());
+        let table = || Self::at_table(app).then(|| self.duel.field(app)).flatten();
+        own.or_else(|| guest.decks.field_says()).or_else(|| guest.lobby.field_says()).or_else(table)
+    }
+
+    fn scope(&self, app: &App, context: &mut DeskContext) {
+        if Self::at_table(app) {
+            self.duel.scope(app, context);
+        }
+    }
+
+    fn unwinds(&self, app: &App, flags: &mut BackFlags) {
+        if Self::at_table(app) {
+            self.duel.unwinds(app, flags);
+        }
+    }
+
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
+        self.duel.unwind(app, what);
+    }
+
+    fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if Self::at_table(app) { self.duel.run(app, drawn, action) } else { Outcome::taken() }
+    }
+
+    fn open(&mut self, app: &mut App, _: Option<&str>) {
+        self.duel.open(app, None);
+    }
+
+    fn close(&mut self, app: &mut App) {
+        self.duel.close(app);
+    }
+}

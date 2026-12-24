@@ -503,7 +503,7 @@ impl Duels {
             return;
         }
         if self.strip.is_some() {
-            return self.close_strip();
+            return self.close_strip(app);
         }
         if c.another {
             self.answer_another(None);
@@ -573,13 +573,13 @@ impl Duels {
     }
 
     /// `tablePile(seat, kind)`: a pile pressed on the table: laid open when it holds a candidate.
-    pub fn choose_pile(&mut self, seat: i32, kind: PileKind) -> bool {
+    pub fn choose_pile(&mut self, app: &App, seat: i32, kind: PileKind) -> bool {
         let Some((q, s)) = self.choosing().and_then(Choosing::cards).zip(self.state()) else { return false };
         let in_it = |u: &i32| matches!(s.place_of(*u), Some(Place::Pile(p)) if p.seat == seat && p.kind == kind);
         if matches!(kind, PileKind::Deck | PileKind::Hand) || !q.among.iter().any(in_it) {
             return false;
         }
-        self.open_pile(seat, kind);
+        self.open_pile(app, seat, kind);
         true
     }
 

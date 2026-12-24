@@ -167,7 +167,7 @@ duel/replays/*.json | Replays | opened | neue-pages/src/pages/duel/replays.rs ::
   neue/duel/DuelReplays.kt : */*.json
 duel/records/*.json | Duels finished, and who won | opened | neue-pages/src/pages/duel/records.rs :: duel_results::decode
   neue/prep/Ledgers.kt : @"duel/" + DuelResultCodec.FOLDER
-duel/combos/*.json | Combos recorded for a deck | format | neue-core/src/duel/ai/combos.rs :: combos
+duel/combos/*.json | Combos recorded for a deck | opened | neue-pages/src/pages/duel/combos.rs :: ComboBook::read
   neue/effects/EffectsAsk.kt : @"duel"
   neue/ai/AiTuning.kt : @it
   neue/versions/VersionsWiring.kt : @"duel/" + ComboCodec.path(from @"duel/" + ComboCodec.path(to
@@ -177,30 +177,30 @@ duel/series/*.json | Two versions of a deck played against each other | format |
   neue/duel/Series.kt : *.json @"duel"
 duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/pages/duel/reviews.rs :: search_version::decode
   core/duel/search/SearchVersion.kt : value-*.json
-duel/ladder.json | The app's own players, rated | none
+duel/ladder.json | The app's own players, rated | format | neue-core/src/duel/search/ladder/ladder.rs :: pub fn decode
   core/duel/search/ladder/Ladder.kt : ladder.json
-duel/puzzles/*.json | Positions saved as puzzles | none
+duel/puzzles/*.json | Positions saved as puzzles | opened | neue-pages/src/mapper/puzzles.rs :: map_puzzle::decode
   core/duel/mapper/puzzle/MapPuzzle.kt : */*.json
   neue/mapper/MapperPuzzles.kt : *.json @"duel"
 duel/net/seat-*.txt | The seat held at somebody's table | opened | neue-pages/src/pages/duel/net.rs :: token_path
   neue/duel/DuelNetTable.kt : net/seat-*.txt
 
-effects/*.js, asked.json, played.json | Card effects written, asked for and marked | opened | neue-pages/src/effects.rs :: root.read
+effects/*.js, asked.json, played.json | Card effects written, asked for and marked | opened | neue-pages/src/effects/mod.rs :: root.read
   core/duel/effects/FxLibrary.kt : *.js *.json *.review.json asked.json played.json
   neue/NeueHolders.kt : @FxPaths.FOLDER
   neue/effects/Effects.kt : @FxPaths.FOLDER
   neue/backup/BackupCenter.kt : @FxPaths.FOLDER
   neue/sync/NeueSyncLocal.kt : @FxPaths.FOLDER
   neue/versions/VersionsWiring.kt : @FxPaths.FOLDER
-effects/goldfish/*.json | A deck's opening hands tried, and what came of them | format | neue-core/src/duel/effects/goldfish/goldfish_result.rs :: .json
+effects/goldfish/*.json | A deck's opening hands tried, and what came of them | opened | neue-pages/src/effects/goldfish.rs :: GoldfishDoc::read
   core/duel/effects/goldfish/GoldfishResult.kt : */*.json
 fxcache/ | Tests of those effects | rebuilt
   neue/effects/Effects.kt : @FxPaths.CACHE
-effects/mapper/*/presets.json | The boards a person asked for, and how they weigh them | format | neue-core/src/duel/mapper/mapper_files.rs :: pub fn decode_presets
+effects/mapper/*/presets.json | The boards a person asked for, and how they weigh them | opened | neue-pages/src/mapper/mod.rs :: decode_presets
   core/duel/mapper/MapperFiles.kt : */presets.json
-effects/mapper/*/*.json | Boards the Mapper found, its runs and its stress suites | none
+effects/mapper/*/*.json | Boards the Mapper found, its runs and its stress suites | opened | neue-pages/src/mapper/mod.rs :: board_library::decode
   core/duel/mapper/MapperFiles.kt : *-2nd.json *.json */suite.json
-effects/mapper/*/train/ | The Mapper's training on this computer | format | neue-core/src/duel/mapper/train/train_loop.rs :: loop.json
+effects/mapper/*/train/ | The Mapper's training on this computer | opened | neue-pages/src/mapper/training.rs :: train_loop::decode_state
   core/duel/mapper/train/TrainLoop.kt : */heads.json */net-*.onnx */records-*.jsonl */vocab.json checkpoint.pt gate.json ladder.json loop.json
   neue/mapper/MapperTraining.kt : @FxPaths.FOLDER
   neue/ai/AiTrain.kt : @"${FxPaths.FOLDER}/${MapperPaths.deck(id)}/${MapperPaths.TRAIN}"

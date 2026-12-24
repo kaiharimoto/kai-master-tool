@@ -124,7 +124,7 @@ pub(super) fn all(app: &App, dir: &str) -> Vec<String> {
 
 /// `carryLearning(from, to)`: a deck copied takes what Ai learned of it, its guide, its reader's guide and its reports, where
 /// the copy has none of its own; what names its deck is written for the copy.
-pub(crate) fn carry_learning(app: &App, from: &str, to: &str) {
+pub fn carry_learning(app: &App, from: &str, to: &str) {
     if from == to {
         return;
     }

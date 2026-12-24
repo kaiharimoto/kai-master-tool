@@ -1,0 +1,441 @@
+//! A friend's decks (`DecksPage.kt`), kept on the host's computer so they follow them to any browser: brought as a file or a
+//! `ydke://` code, built or changed here with the search the builder uses, and saved back.
+//!
+//! Kotlin's editor has the builder's filters beside its search; they are not here, since the builder's own are not yet (R7.13).
+
+use neue_core::duel::lounge::lounge_decks;
+use neue_core::duel::lounge::lounge_wire::{Check, DeckDelete, DeckGet, DeckSave, LoungeWire};
+use neue_core::kotlin;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::search::card_filter::CardFilter;
+use neue_core::search::search_query::SearchScope;
+use neue_core::ydk::ydk_codec;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+
+use super::client::Client;
+use super::guest::Asks;
+use super::lobby::legal_mark;
+use crate::desk::Input;
+use crate::faces::{self, Shown, Slot};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{App, Field, Room};
+
+const UPLOAD: &str = "decks:upload";
+const NEW: &str = "decks:new";
+const PASTE: &str = "decks:code";
+const ADD: &str = "decks:add";
+const EDIT: &str = "decks:edit:";
+const FILE: &str = "decks:file:";
+const DELETE: &str = "decks:delete:";
+const NAME: &str = "decks:name";
+const SAVE: &str = "decks:save";
+const CANCEL: &str = "decks:cancel";
+const CARD: &str = "decks:card:";
+const FIND: &str = "decks:find";
+const TAKE: &str = "decks:take:";
+const TO: &str = "decks:to:";
+
+/// A card of the deck, and one found, in dp.
+const HELD: (f32, f32) = (54.0, 79.0);
+const FOUND: (f32, f32) = (66.0, 96.0);
+/// How many are found, and how long a deck stands still before it is checked.
+const MOST: usize = 120;
+const CHECKS_AFTER: i64 = 400;
+/// A window narrower than this has the search under the deck, in dp.
+const BESIDE: f32 = 760.0;
+const PILES: [&str; 3] = ["Main deck", "Extra deck", "Side deck"];
+
+/// A deck being built (`Editing`): its id when it is one already kept, its name and its three piles.
+struct Editing {
+    id: Option<String>,
+    name: String,
+    piles: [Vec<CardId>; 3],
+    query: String,
+    found: Vec<Card>,
+    to_side: bool,
+    stands: Stands,
+}
+
+impl Editing {
+    fn of(id: Option<String>, name: String, deck: Deck) -> Self {
+        let piles = [deck.main, deck.extra, deck.side];
+        Editing { id, name, piles, query: String::new(), found: Vec::new(), to_side: false, stands: Stands::Changed }
+    }
+
+    fn text(&self) -> Option<String> {
+        let [main, extra, side] = self.piles.clone();
+        ydk_codec::write(&Deck { main, extra, side }, None, None).ok()
+    }
+
+    fn copies(&self, id: CardId) -> usize {
+        self.piles.iter().flatten().filter(|c| **c == id).count()
+    }
+}
+
+/// Whether what stands on the page was checked by the host's rules.
+#[derive(Clone, Copy)]
+enum Stands {
+    Checked,
+    /// It changed since the page's clock was last told.
+    Changed,
+    /// It has stood still since then, on that clock.
+    Still(i64),
+}
+
+/// What a deck asked for whole is for, once it comes.
+enum Wanted {
+    Edit(String),
+    File(String),
+}
+
+/// The friend's decks as they use them.
+#[derive(Default)]
+pub(super) struct Decks {
+    editing: Option<Editing>,
+    wanted: Option<Wanted>,
+    code: String,
+    writing: Option<Writing>,
+}
+
+fn is_extra(app: &App, id: CardId) -> bool {
+    app.builder.cards.by_id(id).is_some_and(Card::is_extra_deck)
+}
+
+fn act(kit: &Kit, name: impl Into<String>, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+    let style = ActionStyle { disabled: off.is_some(), ..style };
+    kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
+}
+
+fn plain() -> ActionStyle {
+    ActionStyle::default()
+}
+
+fn primary() -> ActionStyle {
+    ActionStyle { primary: true, ..ActionStyle::default() }
+}
+
+impl Decks {
+    /// A deck's text brought in, to be kept.
+    pub(super) fn brought(client: &mut Client, name: String, text: String) {
+        client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library: None }));
+    }
+
+    /// A deck that was asked for has come: opened to be changed, or saved as a file. One just saved opens nothing.
+    pub(super) fn follows(&mut self, client: &mut Client, asks: &mut Vec<Asks>) {
+        let Some(deck) = client.open_deck.take() else { return };
+        match self.wanted.take() {
+            Some(Wanted::Edit(id)) if id == deck.id => {
+                self.editing = lounge_decks::read(&deck.text).map(|read| Editing::of(Some(id), deck.name, read));
+            }
+            Some(Wanted::File(id)) if id == deck.id => {
+                asks.push(Asks::Save { name: format!("{}.ydk", deck.name), text: deck.text });
+            }
+            other => self.wanted = other,
+        }
+    }
+
+    pub(super) fn body(&self, kit: &Kit, app: &App, client: &Client, room: Room) -> Node {
+        match &self.editing {
+            Some(e) => self.editor(kit, app, client, e, room),
+            None => super::guest::scrolled(kit, app, "scroll:decks", self.list(kit, app, client)),
+        }
+    }
+
+    fn list(&self, kit: &Kit, app: &App, client: &Client) -> Node {
+        let mut words = "Kept on kai's computer: they are here from any browser you join from.".to_string();
+        if !client.rules.is_empty() {
+            words += &format!(" Legal marks a deck legal in {}, kai's rules.", client.rules);
+        }
+        let (upload, new) = (ActionStyle { opens: true, ..primary() }, plain());
+        let presses = vec![act(kit, UPLOAD, "Upload .ydk", upload, None), act(kit, NEW, "New deck", new, None)];
+        let gap = kit.px(8.0);
+        let is_code = self.code.starts_with("ydke://");
+        let paste = vec![
+            self.field(kit, PASTE, &self.code, "Paste a ydke:// code", 420.0),
+            act(kit, ADD, "Add", plain(), (!is_code).then_some("Paste a code that starts ydke://")),
+        ];
+        let mut rows = vec![
+            kit.title("Your decks", false),
+            kit.words(&words, false, true),
+            Node::row(gap, Bias::CENTER, presses).outside(vec![kit.flush_start()]),
+            Node::row(gap, Bias::CENTER, paste).with(Modifier::FillMaxWidth),
+        ];
+        if client.decks.is_empty() {
+            rows.push(kit.words("No decks yet.", false, true));
+        }
+        for (i, d) in client.decks.iter().enumerate() {
+            let mut said = vec![kit.words(&d.name, true, false)];
+            said.extend(d.issues.first().map(|issue| kit.words(issue, false, true)));
+            let mut end: Vec<Node> = legal_mark(kit, d, &client.rules).into_iter().collect();
+            end.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
+            end.push(act(kit, format!("{EDIT}{i}"), "Edit", plain(), None));
+            end.push(act(kit, format!("{FILE}{i}"), "Save as file", plain(), None));
+            end.push(act(kit, format!("{DELETE}{i}"), "Delete", plain(), None));
+            let said = Node::column(0, Bias::START, said);
+            if app.builder.form.phone() {
+                // What a deck can have done to it goes under its name, over as many lines as it needs.
+                let gap = kit.px(4.0);
+                let end = Node::flow(kit.px(12.0), Along::Start, 0, end);
+                rows.push(Node::column(gap, Bias::START, vec![said, end]).with(Modifier::FillMaxWidth));
+                continue;
+            }
+            let line: Vec<Node> = std::iter::once(said.weighted(1.0, true)).chain(end).collect();
+            rows.push(Node::row(kit.px(12.0), Bias::CENTER, line).with(Modifier::FillMaxWidth));
+        }
+        Node::column(kit.px(16.0), Bias::START, rows).with(Modifier::FillMaxWidth)
+    }
+
+    fn field(&self, kit: &Kit, name: &str, kept: &str, empty: &str, most: f32) -> Node {
+        let (said, caret) = written(self.writing.as_ref(), name, kept);
+        kit.dense_typed(said, empty, caret)
+            .pressing(Press::field(name))
+            .outside(vec![Modifier::WidthIn(0, kit.px(most)), Modifier::FillMaxWidth])
+            .named(name)
+            .weighted(1.0, false)
+    }
+
+    /// `DeckEditor`: the deck beside the search, or over it where there is no room for both.
+    fn editor(&self, kit: &Kit, app: &App, client: &Client, e: &Editing, room: Room) -> Node {
+        let gap = kit.px(12.0);
+        let head = vec![
+            self.field(kit, NAME, &e.name, "", 360.0),
+            act(kit, SAVE, "Save", primary(), e.piles[0].is_empty().then_some("An empty Main Deck")),
+            act(kit, CANCEL, "Cancel", plain(), None),
+        ];
+        let mut deck = vec![Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+        if let Some(checked) = client.checked.as_ref().filter(|_| !client.rules.is_empty()) {
+            deck.push(standing(kit, &client.rules, &checked.issues));
+        }
+        let words = "Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.";
+        deck.push(kit.words(words, false, true));
+        for (i, title) in PILES.iter().enumerate() {
+            deck.push(pile(kit, app, i, title, &e.piles[i]));
+        }
+        let find = vec![
+            kit.label("Find cards", false),
+            self.field(kit, FIND, &e.query, "A name, or text: words it says", 520.0),
+            to_where(kit, e.to_side),
+            Self::found(kit, app, e),
+        ];
+        let deck = Node::column(gap, Bias::START, deck).with(Modifier::FillMaxWidth);
+        let find = Node::column(kit.px(10.0), Bias::START, find).with(Modifier::FillMaxWidth);
+        let wide = room.width as f32 / kit.density;
+        if wide < BESIDE {
+            let all = Node::column(kit.px(24.0), Bias::START, vec![find, deck]).with(Modifier::FillMaxWidth);
+            return super::guest::scrolled(kit, app, "scroll:editor", all);
+        }
+        let side = kit.px((wide * 0.4).clamp(320.0, 520.0));
+        let deck = super::guest::scrolled(kit, app, "scroll:editor", deck);
+        let find = super::guest::scrolled(kit, app, "scroll:found", find).outside(vec![Modifier::Width(side)]);
+        Node::row(0, Bias::START, vec![deck.weighted(1.0, true), find]).with(Modifier::FillMaxSize)
+    }
+
+    fn found(kit: &Kit, app: &App, e: &Editing) -> Node {
+        let card = |(i, card): (usize, &Card)| {
+            let full = e.copies(card.id) >= 3;
+            let shown = Shown { dimmed: full, ..Shown::default() };
+            let (w, h) = (kit.px(FOUND.0), kit.px(FOUND.1));
+            let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
+            faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)
+        };
+        let gap = kit.px(6.0);
+        Node::flow(gap, Along::Start, gap, e.found.iter().enumerate().map(card).collect())
+    }
+
+    /// Something of it was pressed; whether it was its.
+    pub(super) fn chose(&mut self, app: &App, client: &mut Client, name: &str, asks: &mut Vec<Asks>) -> bool {
+        if !name.starts_with("decks:") {
+            return false;
+        }
+        self.writing = None;
+        let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
+        let deck = |i: Option<usize>| i.and_then(|i| client.decks.get(i)).map(|d| d.id.clone());
+        match name {
+            UPLOAD => asks.push(Asks::Choose),
+            NEW => self.editing = Some(Editing::of(None, "New deck".into(), Deck::default())),
+            PASTE => self.writing = Some(Writing::new(PASTE, &self.code, false)),
+            ADD => self.adds(client),
+            SAVE => self.saves(client),
+            CANCEL => self.editing = None,
+            NAME | FIND => {
+                let kept = self.editing.as_ref().map(|e| if name == NAME { &e.name } else { &e.query });
+                self.writing = kept.map(|kept| Writing::new(name, kept, false));
+            }
+            _ => {
+                if let Some(id) = deck(at(EDIT)) {
+                    client.ask(LoungeWire::DeckGet(DeckGet { id: id.clone() }));
+                    self.wanted = Some(Wanted::Edit(id));
+                } else if let Some(id) = deck(at(FILE)) {
+                    client.ask(LoungeWire::DeckGet(DeckGet { id: id.clone() }));
+                    self.wanted = Some(Wanted::File(id));
+                } else if let Some(id) = deck(at(DELETE)) {
+                    client.ask(LoungeWire::DeckDelete(DeckDelete { id }));
+                } else if let Some(e) = &mut self.editing {
+                    if let Some(side) = at(TO) {
+                        e.to_side = side == 1;
+                    } else if let Some(card) = at(TAKE).and_then(|i| e.found.get(i)).map(|card| card.id) {
+                        if e.copies(card) < 3 {
+                            let to = if e.to_side { 2 } else { usize::from(is_extra(app, card)) };
+                            e.piles[to].push(card);
+                            e.stands = Stands::Changed;
+                        }
+                    } else if let Some((pile, at)) = placed(name) {
+                        let pile = e.piles.get_mut(pile).filter(|pile| at < pile.len());
+                        if let Some(pile) = pile {
+                            pile.remove(at);
+                            e.stands = Stands::Changed;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// A right-click on a card of the deck: over to the Side Deck, or back from it. Whether it was one.
+    pub(super) fn moves(&mut self, app: &App, name: &str) -> bool {
+        let (Some(e), Some((pile, at))) = (&mut self.editing, placed(name)) else { return false };
+        if e.piles.get(pile).is_none_or(|cards| at >= cards.len()) {
+            return false;
+        }
+        let card = e.piles[pile].remove(at);
+        let to = if pile < 2 { 2 } else { usize::from(is_extra(app, card)) };
+        e.piles[to].push(card);
+        e.stands = Stands::Changed;
+        true
+    }
+
+    fn adds(&mut self, client: &mut Client) {
+        if self.code.starts_with("ydke://") {
+            let code = std::mem::take(&mut self.code);
+            Self::brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
+        }
+    }
+
+    fn saves(&mut self, client: &mut Client) {
+        let Some(e) = self.editing.take_if(|e| !e.piles[0].is_empty()) else { return };
+        if let Some(text) = e.text() {
+            client.ask(LoungeWire::DeckSave(DeckSave { id: e.id, name: e.name, text, library: None }));
+        }
+    }
+
+    /// The field that has the keys handed to `change`: its caret, or what is chosen of it. Whether one had.
+    pub(super) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
+    /// Whether a field of it has the keys, and what it says.
+    pub(super) fn field_says(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.field.text())
+    }
+
+    /// An input, while a field of it has the keys. Whether it was the field's.
+    pub(super) fn takes(&mut self, app: &App, client: &mut Client, input: &Input<'_>) -> bool {
+        let Some(mut writing) = self.writing.take() else { return false };
+        let wrote = writing.takes(input);
+        let said = writing.field.text().to_string();
+        match wrote {
+            Wrote::Done if writing.name == PASTE => self.adds(client),
+            Wrote::Done => {}
+            _ => self.writing = Some(writing),
+        }
+        let name = self.writing.as_ref().map(|w| w.name.clone()).unwrap_or_default();
+        if wrote == Wrote::Changed {
+            match (name.as_str(), &mut self.editing) {
+                (PASTE, _) => self.code = said,
+                (NAME, Some(e)) => e.name = said.chars().take(60).collect(),
+                (FIND, Some(e)) => {
+                    // A letter alone finds half the cards there are.
+                    e.found = if kotlin::length(&said) < 2 {
+                        Vec::new()
+                    } else {
+                        app.builder
+                            .cards
+                            .search(&said, &CardFilter::NONE, SearchScope::Names, MOST, || false)
+                            .cards
+                            .into_iter()
+                            .cloned()
+                            .collect()
+                    };
+                    e.query = said;
+                }
+                _ => {}
+            }
+        }
+        wrote != Wrote::Nothing
+    }
+
+    /// A deck that changed and then stood still is checked by the host's rules. Whether it was sent.
+    pub(super) fn ticks(&mut self, client: &mut Client, time: i64) -> bool {
+        let Some(e) = &mut self.editing else { return false };
+        match e.stands {
+            Stands::Changed => e.stands = Stands::Still(time),
+            Stands::Still(since) if time - since >= CHECKS_AFTER => {
+                e.stands = Stands::Checked;
+                if let Some(text) = e.text() {
+                    client.ask(LoungeWire::Check(Check { text }));
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+
+    /// When the next check is due, on the page's clock.
+    pub(super) fn due(&self) -> Option<i64> {
+        match self.editing.as_ref()?.stands {
+            Stands::Checked => None,
+            Stands::Changed => Some(i64::MIN),
+            Stands::Still(since) => Some(since + CHECKS_AFTER),
+        }
+    }
+}
+
+/// The pile and the place in it a card's name says.
+fn placed(name: &str) -> Option<(usize, usize)> {
+    let (pile, at) = name.strip_prefix(CARD)?.split_once(':')?;
+    Some((pile.parse().ok()?, at.parse().ok()?))
+}
+
+fn standing(kit: &Kit, rules: &str, issues: &[String]) -> Node {
+    if issues.is_empty() {
+        return kit.words(&format!("Legal in {rules}"), false, true);
+    }
+    let mut said = vec![kit.words(&format!("Not legal in {rules}:"), true, false)];
+    said.extend(issues.iter().take(6).map(|issue| kit.words(&format!("\u{b7} {issue}"), false, false)));
+    if issues.len() > 6 {
+        said.push(kit.words(&format!("and {} more", issues.len() - 6), false, true));
+    }
+    Node::column(kit.px(2.0), Bias::START, said)
+}
+
+fn to_where(kit: &Kit, side: bool) -> Node {
+    let word = |(i, words): (usize, &str)| {
+        let on = usize::from(side) == i;
+        kit.chosen_word(words, on, on).pressing(Press::new(format!("{TO}{i}")))
+    };
+    let ways = ["Main / Extra", "Side"].into_iter().enumerate().map(word);
+    let parts = std::iter::once(kit.label("Adds to", true)).chain(ways);
+    Node::row(kit.px(8.0), Bias::CENTER, parts.collect())
+}
+
+fn pile(kit: &Kit, app: &App, pile: usize, title: &str, cards: &[CardId]) -> Node {
+    let card = |(at, id): (usize, &CardId)| {
+        let face = match app.builder.cards.by_id(*id) {
+            Some(card) => parts::small(kit, app, Slot::Side(id.0), card, HELD),
+            // A card this browser cannot draw keeps its place and its passcode.
+            None => Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&format!("#{}", id.0), true)]),
+        };
+        let press = Press::new(format!("{CARD}{pile}:{at}")).caption("Take out").with_menu();
+        let size = [Modifier::Width(kit.px(HELD.0)), Modifier::Height(kit.px(HELD.1))];
+        face.outside(size.into_iter().chain([Modifier::Press(press)]).collect())
+    };
+    let head = vec![kit.label(title, false), kit.label(&cards.len().to_string(), true)];
+    let gap = kit.px(4.0);
+    let cards = Node::flow(gap, Along::Start, gap, cards.iter().enumerate().map(card).collect());
+    Node::column(kit.px(8.0), Bias::START, vec![Node::row(kit.px(8.0), Bias::CENTER, head), cards])
+}

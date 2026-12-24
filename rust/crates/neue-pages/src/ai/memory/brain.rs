@@ -52,7 +52,8 @@ fn items(root: &DataRoot, deck: &str, prints: &[String], cards: Vec<Card>) -> Re
     let guide = guide.map(|text| ai_memory::parse(&text).entries).unwrap_or_default();
     let proofs = ledger::read(on_disk(root, &ledger::path(deck))?.as_deref());
     let checks = brain_checks::read(on_disk(root, &brain_checks::path(deck))?.as_deref());
-    let (kit, pool) = effects::kit(Some(root), cards);
+    let pool = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let kit = effects::kit(Some(root), &pool);
     let asked = root.read(ASKED).ok().and_then(|bytes| String::from_utf8(bytes).ok());
     let asked = FxAsked::decode(asked.as_deref());
     let ai_scripts = |cards: &[i32]| {

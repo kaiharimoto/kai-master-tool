@@ -17,6 +17,7 @@ mod crews;
 mod icon;
 mod keys;
 mod learning;
+mod lounge;
 mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -52,13 +53,15 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_operator::desk::CrewWrites;
 use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::shell::{PageId, Pointer};
-use neue_pages::{backups, offline, start, updates};
+use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
@@ -475,11 +478,30 @@ impl App {
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    ///
+    /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     fn closing(&mut self) {
+        // First: a room's duel kept as it shuts is owed like the rest.
+        neue_pages::lounge::center::shut(&mut self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
             operator.close();
+        }
+        training::close(&self.host.app);
+    }
+
+    /// How far the wheel, or a touchpad, turned.
+    fn notches(&self, delta: MouseScrollDelta) -> f32 {
+        match delta {
+            // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across (the Mac's
+            // Shift and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
+            MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
+            // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
+            MouseScrollDelta::PixelDelta(at) => {
+                let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
+                (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
+            }
         }
     }
 
@@ -505,7 +527,13 @@ impl App {
                 self.host.invalidate();
                 self.ask_frame();
             }
-            WindowEvent::Focused(focused) => self.host.set_focused(focused),
+            WindowEvent::Focused(focused) => {
+                // A button let go of over another window is never told to this one.
+                if !focused {
+                    self.dispatch(Input::Lost);
+                }
+                self.host.set_focused(focused);
+            }
             WindowEvent::Occluded(hidden) => {
                 self.covered = hidden;
                 self.follow_hidden();
@@ -527,16 +555,7 @@ impl App {
                 self.dispatch(Input::Left);
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let notches = match delta {
-                    // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across
-                    // (the Mac's Shift and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
-                    MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
-                    // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
-                    MouseScrollDelta::PixelDelta(at) => {
-                        let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
-                        (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
-                    }
-                };
+                let notches = self.notches(delta);
                 let (system, lines) = WHEEL;
                 let shift = self.modifiers.shift_key();
                 self.dispatch(Input::Wheel(Wheel { notches, shift, system, lines }));
@@ -548,7 +567,13 @@ impl App {
                     MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
-                let Some((x, y)) = self.pointer() else { return };
+                let Some((x, y)) = self.pointer() else {
+                    // Let go of outside the window, with no move after it left: what the button held is put back.
+                    if state == ElementState::Released {
+                        self.dispatch(Input::Lost);
+                    }
+                    return;
+                };
                 let shift = self.modifiers.shift_key();
                 self.dispatch(match state {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),
@@ -742,13 +767,14 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
-    let runs = if own {
+    let reached = if own {
         keep_match(&mut host, proxy);
         reaching_out(&mut host.app, proxy, secrets.as_ref())
     } else {
         None
     };
-    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    let (runs, writes) = reached.unzip();
+    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets, writes));
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();
@@ -798,12 +824,12 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
-/// scene asks nothing.
+/// scene asks nothing. The crews, and their writes for whoever else decides them.
 fn reaching_out(
     app: &mut neue_pages::shell::App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
-) -> Option<Arc<crews::Runs>> {
+) -> Option<(Arc<crews::Runs>, Arc<dyn CrewWrites>)> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -813,18 +839,24 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some(root) = app.folder.clone() {
         seats::sit(app, root);
     }
-    // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
-    // listens to nothing until they open it.
+    // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
+    // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
+    // that on.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root, secrets.clone());
-        neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
-        runs
+        let runs = talk::answers(app, root.clone(), secrets.clone());
+        let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
+        neue_pages::remote::desk_by(app, phones.clone());
+        let lounge = lounge::Desk::new(root, secrets.clone(), phones.clone());
+        neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
+        (runs, phones as Arc<dyn CrewWrites>)
     });
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
@@ -843,6 +875,7 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
+    effects::start(app);
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
@@ -1167,7 +1200,7 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
@@ -1210,8 +1243,9 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
-        assert!(closing.contains("operator.close();"));
+        let (first, rest) = closing.split_once("self.host.closing();").expect("what is owed is kept");
+        assert!(first.contains("center::shut(&mut self.host.app);") && first.lines().count() == 3, "{closing}");
+        assert!(rest.contains("operator.close();"), "{closing}");
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"

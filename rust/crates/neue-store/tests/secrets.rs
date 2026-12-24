@@ -134,3 +134,26 @@ fn a_store_is_begun_anew_only_when_it_can_never_be_read() {
     assert!(!gone.lost(), "there is nothing left to lose");
     assert_eq!(plain.get("b").as_deref(), Some("two"), "another store's file is not touched");
 }
+
+/// A folder that lets a file be read by its name and will not be listed holds its keys all the same.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_listed_loses_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, root) = root();
+    let secrets = Secrets::new(root.clone(), None);
+    secrets.put("a", "one").expect("kept");
+    let folder = root.file_path("secrets/credentials.json").expect("its place");
+    let folder = folder.parent().expect("its folder").to_path_buf();
+    let allow = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).expect("set");
+    for mode in [0o300, 0o000] {
+        allow(mode);
+        // The administrator, whom nothing is refused, reads it either way; anybody else is told, or keeps both.
+        let kept = Secrets::new(root.clone(), None).put("b", "two");
+        allow(0o700);
+        let after = Secrets::new(root.clone(), None);
+        assert_eq!(after.get("a").as_deref(), Some("one"), "{mode:o}");
+        assert_eq!(after.get("b").is_some(), kept.is_ok(), "{mode:o}");
+        after.remove("b").expect("gone");
+    }
+}

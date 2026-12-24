@@ -7,6 +7,8 @@
 //!
 //! Parity lane: `mapper-run`.
 
+use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx_class;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -72,62 +74,66 @@ impl MapperSetup {
     }
 }
 
-/// `RunPart`: one distinct hand of a run, mapped once.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunPart {
-    /// `cards`: the engine part, sorted canonical passcodes.
-    pub cards: Vec<i32>,
-    /// `fodder`.
-    pub fodder: Vec<i32>,
-    /// `hands`: how many of the run's hands it stands for.
-    pub hands: i32,
-    /// `ends`: the kinds of board it reaches, indexes into the run's traits.
-    pub ends: Vec<usize>,
-    /// `complete`.
-    pub complete: bool,
-    /// `moves`.
-    pub moves: i32,
+kotlinx_class! {
+    /// `RunPart`: one distinct hand of a run, mapped once.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct RunPart {
+        /// `cards`: the engine part, sorted canonical passcodes.
+        "cards" => pub cards: Vec<i32>,
+        /// `fodder`.
+        "fodder" => pub fodder: Vec<i32> = Vec::new(),
+        /// `hands`: how many of the run's hands it stands for.
+        "hands" => pub hands: i32 = 1,
+        /// `ends`: the kinds of board it reaches, indexes into the run's traits.
+        "ends" => pub ends: Vec<i32> = Vec::new(),
+        /// `complete`.
+        "complete" => pub complete: bool = true,
+        /// `moves`.
+        "moves" => pub moves: i32 = 0,
+    }
 }
 
-/// `MapperRun`: a run's counts, which boards each dealt hand reaches.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MapperRun {
-    /// `version`.
-    pub version: i32,
-    /// `deckId`.
-    pub deck_id: String,
-    /// `deck`.
-    pub deck: String,
-    /// `library`.
-    pub library: String,
-    /// `first`.
-    pub first: bool,
-    /// `hands`.
-    pub hands: i32,
-    /// `seed`.
-    pub seed: i64,
-    /// `budget`.
-    pub budget: i32,
-    /// `keys`.
-    pub keys: i32,
-    /// `traits`: every kind of board a hand reached, without stress results, in a fixed order.
-    pub traits: Vec<BoardTraits>,
-    /// `added`: the boards the run added to the library, sorted.
-    pub added: Vec<String>,
-    /// `parts`.
-    pub parts: Vec<RunPart>,
-    /// `dealt`: hand k's part, −1 for a hand left out because the run stopped.
-    pub dealt: Vec<i32>,
-    /// `moves`.
-    pub moves: i64,
-    /// `ms`: reported only.
-    pub ms: i64,
-    /// `at`.
-    pub at: i64,
-    /// `stopped`.
-    pub stopped: bool,
-    /// `deal`.
-    pub deal: i32,
+kotlinx_class! {
+    /// `MapperRun`: a run's counts, which boards each dealt hand reaches.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct MapperRun {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `deckId`.
+        "deckId" => pub deck_id: String = String::new(),
+        /// `deck`.
+        "deck" => pub deck: String = String::new(),
+        /// `library`.
+        "library" => pub library: String = String::new(),
+        /// `first`.
+        "first" => pub first: bool = true,
+        /// `hands`.
+        "hands" => pub hands: i32 = 0,
+        /// `seed`.
+        "seed" => pub seed: i64 = 1,
+        /// `budget`.
+        "budget" => pub budget: i32 = 0,
+        /// `keys`.
+        "keys" always => pub keys: i32 = board_read::VERSION,
+        /// `traits`: every kind of board a hand reached, without stress results, in a fixed order.
+        "traits" => pub traits: Vec<BoardTraits> = Vec::new(),
+        /// `added`: the boards the run added to the library, sorted.
+        "added" => pub added: Vec<String> = Vec::new(),
+        /// `parts`.
+        "parts" => pub parts: Vec<RunPart> = Vec::new(),
+        /// `dealt`: hand k's part, −1 for a hand left out because the run stopped.
+        "dealt" => pub dealt: Vec<i32> = Vec::new(),
+        /// `moves`.
+        "moves" => pub moves: i64 = 0,
+        /// `ms`: reported only.
+        "ms" => pub ms: i64 = 0,
+        /// `at`.
+        "at" => pub at: i64 = 0,
+        /// `stopped`.
+        "stopped" => pub stopped: bool = false,
+        /// `deal`.
+        "deal" => pub deal: i32 = 1,
+    }
 }
 
 impl Default for MapperRun {
@@ -155,7 +161,24 @@ impl Default for MapperRun {
     }
 }
 
+const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+
+/// `MapperRun.decode(text)`: none for a file that does not read.
+#[must_use]
+pub fn decode_run(text: &str) -> Option<MapperRun> {
+    kotlinx::decode(text, &JSON).ok()
+}
+
 impl MapperRun {
+    /// `encode()`.
+    ///
+    /// # Errors
+    ///
+    /// None in practice: it holds whole numbers and words.
+    pub fn encode(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
     /// `stale(deck, library)`: the run describes another deck, other scripts or another key version.
     #[must_use]
     pub fn stale(&self, deck: &str, library: &str) -> bool {
@@ -178,7 +201,11 @@ impl MapperRun {
         let ok: Vec<bool> = self.traits.iter().map(passes).collect();
         let mut sum: i32 = 0;
         for p in &self.parts {
-            sum = sum.wrapping_add(if p.ends.iter().any(|e| ok[*e]) { p.hands } else { 0 });
+            sum = sum.wrapping_add(if p.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok[e])) {
+                p.hands
+            } else {
+                0
+            });
         }
         sum
     }
@@ -343,8 +370,25 @@ pub fn run(
     stop: &Rc<dyn Fn() -> bool>,
     now: i64,
 ) -> Result<(MapperRun, BoardLibrary), String> {
+    run_telling(setup, kit, library, stop, now, &mut |_, _| {})
+}
+
+/// [`run`], told after each deal mapped: how many are, of how many.
+///
+/// # Errors
+///
+/// As [`run_here`].
+pub fn run_telling(
+    setup: &MapperSetup,
+    kit: &GoldfishKit,
+    library: &BoardLibrary,
+    stop: &Rc<dyn Fn() -> bool>,
+    now: i64,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<(MapperRun, BoardLibrary), String> {
     let plan = Plan::new(setup, kit);
-    let dones = map_work::here(&plan.maps, &plan.deals, stop, &mut |_| {});
+    let total = plan.deals.len();
+    let dones = map_work::here(&plan.maps, &plan.deals, stop, &mut |n| progress(n, total));
     fold(setup, kit, &plan, &dones, library, now)
 }
 
@@ -393,9 +437,9 @@ fn fold(
             added.extend(taken.iter().filter(|e| !standing.knows(&e.key)).map(|e| e.key.clone()));
             standing.took(&lib, &taken);
         }
-        let mut ends: Vec<usize> = Vec::new();
+        let mut ends: Vec<i32> = Vec::new();
         for e in &d.ends {
-            let x = places[&e.traits.untested()];
+            let x = i32::try_from(places[&e.traits.untested()]).expect("a few kinds of board");
             if !ends.contains(&x) {
                 ends.push(x);
             }

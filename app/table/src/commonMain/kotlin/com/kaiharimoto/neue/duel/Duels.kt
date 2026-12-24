@@ -820,11 +820,19 @@ class Duels(val store: DuelStore) {
         strip = null
     }
 
+    /**
+     * The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look,
+     * so the log says it, and shutting it shuffles.
+     */
+    private fun searches(open: Pair<Int, PileKind>?): Boolean =
+        open == network.mySeat to PileKind.DECK && network.role == NetRole.HOST && !network.left && replayer.replay == null
+
     fun openPile(seat: Int, kind: PileKind) {
-        if (strip == seat to kind) closeStrip() else {
-            strip = seat to kind
-            stripRow = 0
-        }
+        if (strip == seat to kind) { closeStrip(); return }
+        if (searches(strip)) closeStrip()
+        strip = seat to kind
+        stripRow = 0
+        if (searches(strip)) act(DuelAction.Note(DuelHost.LOOKS, seat), seat)
     }
 
     /**
@@ -837,7 +845,11 @@ class Duels(val store: DuelStore) {
         strip = null
         // A card focused in the pile: the focus goes back to the pile, shut (1.0.87).
         focusPart.pileShut()
-        if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
+        if (searches(open)) {
+            // Whatever the table waits on, what was seen is not left lying in its order.
+            network.forceNext = true
+            act(DuelAction.Shuffle(open.first, PileKind.DECK), open.first)
+        } else if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
     }
 
     private var saveJob: Job? = null

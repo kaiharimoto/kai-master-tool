@@ -1,0 +1,665 @@
+//! The Lounge's page as a friend's browser shows it, against the host's own window: let in, named, a deck made, a room gone
+//! into, its duel played from the page's table, and back by itself after the connection went.
+
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, channel};
+
+use common::hands::Hands;
+use common::lounge::{Door, Friend};
+use common::table::Table;
+use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
+use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, RoomSet, Sit};
+use neue_core::duel::net::duel_wire::Wire;
+use neue_kit::fonts::Fonts;
+use neue_kit::kit::Kit;
+use neue_kit::tokens::{Look, tokens};
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::lounge::center::{self, PASSCODE};
+use neue_pages::lounge::client::Client;
+use neue_pages::lounge::guest::{self, Answer, Asks, Guest, NICK, Screen, TOKEN};
+use neue_pages::pages::duel::duels::Duels;
+use neue_store::secrets::Secrets;
+
+/// A browser: its window, what it keeps, and its socket. The door between is this test's: the passcode is "made-up".
+struct Browser {
+    hands: Hands,
+    door: Door,
+    kept: HashMap<&'static str, String>,
+    let_in: bool,
+    /// The number of its socket, and what comes on it.
+    socket: Option<(u64, Receiver<Option<String>>)>,
+    /// Everything asked of it that this test may want to know.
+    asked: Vec<Asks>,
+    waits: Vec<i64>,
+    /// Whether a socket can be opened at all.
+    reaches: bool,
+}
+
+impl Browser {
+    fn open(door: &Door, form: Form, size: (i32, i32), density: f32, kept: HashMap<&'static str, String>) -> Self {
+        let (mut app, shell) = guest::page(|key| kept.get(key).cloned(), "2026-12-15");
+        app.builder.form = form;
+        let kit = Kit::new(Fonts::new().unwrap(), *tokens().colors(Look::Light, false), density);
+        let page = shell.lay_out(&kit, &app, size.0, size.1);
+        let hands = Hands { app, shell, kit, size, page, clock: 1_000 }.laid();
+        let let_in = kept.contains_key(TOKEN);
+        let door = door.clone();
+        let (asked, waits) = (Vec::new(), Vec::new());
+        Browser { hands, door, kept, let_in, socket: None, asked, waits, reaches: true }
+    }
+
+    fn told(&mut self, answer: Answer) {
+        guest::answered(&mut self.hands.app, answer);
+        self.hands.lay_out();
+    }
+
+    /// What it asked done, and what came to it told, until there is neither.
+    fn runs(&mut self, t: &mut Table) {
+        for _ in 0..12 {
+            let asks = guest::asks(&mut self.hands.app);
+            for ask in asks {
+                self.does(ask);
+            }
+            for _ in 0..2 {
+                t.window.hands.dispatch(Input::Tick);
+            }
+            let come: Vec<_> = self.socket.iter().flat_map(|(_, heard)| heard.try_iter()).collect();
+            for text in come {
+                match text {
+                    Some(text) => self.told(Answer::Heard(text)),
+                    None => self.cut(false),
+                }
+            }
+        }
+        self.hands.dispatch(Input::Tick);
+        self.hands.lay_out();
+        t.window.settled();
+    }
+
+    fn does(&mut self, ask: Asks) {
+        match ask.clone() {
+            Asks::Me => self.told(Answer::Me(if self.let_in { 204 } else { 401 })),
+            Asks::Enter(body) => {
+                self.let_in = body == r#"{"passcode":"made-up"}"#;
+                let (status, words) = if self.let_in { (204, "") } else { (401, "That is not the passcode") };
+                self.told(Answer::Entered(status, words.into()));
+            }
+            Asks::Cards => self.told(Answer::Cards(Some(self.door.house().cards().1.to_vec()))),
+            Asks::Open if self.reaches => {
+                // No two browsers' connections are one.
+                static SOCKETS: AtomicU64 = AtomicU64::new(100);
+                let id = SOCKETS.fetch_add(1, Ordering::SeqCst);
+                let (tells, heard) = channel();
+                self.door.house().opened(id, Box::new(move |text| drop(tells.send(text))));
+                self.socket = Some((id, heard));
+                self.told(Answer::Opened);
+            }
+            Asks::Open => self.told(Answer::Closed),
+            Asks::Send(text) => {
+                if let Some((id, _)) = &self.socket {
+                    self.door.house().heard(*id, text);
+                }
+            }
+            Asks::Shut => self.socket = None,
+            Asks::Keep(name, Some(kept)) => drop(self.kept.insert(name, kept)),
+            Asks::Keep(name, None) => drop(self.kept.remove(name)),
+            Asks::Wait(ms) => self.waits.push(ms),
+            Asks::Choose | Asks::Save { .. } | Asks::HoldKeys(_) => {}
+        }
+        self.asked.push(ask);
+    }
+
+    /// The connection goes; `known`, the host hears it too.
+    fn cut(&mut self, known: bool) {
+        if let Some((id, _)) = self.socket.take()
+            && known
+        {
+            self.door.house().gone(id);
+        }
+        self.told(Answer::Closed);
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.hands.page.press_at(name).is_some()
+    }
+
+    fn press(&mut self, name: &str, button: Button) {
+        let r = self.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}: {:?}", self.said()));
+        let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        self.hands.dispatch(Input::Moved(at.0, at.1));
+        self.hands.dispatch(Input::Pressed(at.0, at.1, button, false));
+        self.hands.clock += 40;
+        self.hands.dispatch(Input::Released(at.0, at.1, button));
+        self.hands.clock += 1_000;
+    }
+
+    fn click(&mut self, name: &str) {
+        self.press(name, Button::Primary);
+    }
+
+    fn types(&mut self, words: &str) {
+        self.hands.dispatch(Input::Typed(words));
+    }
+
+    fn enters(&mut self) {
+        self.hands.dispatch(Input::Key("enter", false, false, false));
+    }
+
+    fn said(&self) -> Vec<String> {
+        self.hands.page.readings().into_iter().map(|r| r.value).collect()
+    }
+
+    fn says(&self, words: &str) -> bool {
+        self.said().iter().any(|said| said.contains(words))
+    }
+
+    fn screen(&self) -> Screen {
+        self.hands.app.held::<Guest>().unwrap().screen
+    }
+
+    fn client(&self) -> &Client {
+        self.hands.app.held::<Client>().unwrap()
+    }
+
+    fn duels(&self) -> &Duels {
+        self.hands.app.held::<Duels>().unwrap()
+    }
+}
+
+/// kai's window with the Lounge open.
+fn opened() -> (Table, Door) {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let door = Door::default();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    t.click("loungedesk:open");
+    (t, door)
+}
+
+const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1280, 800), 1.0);
+
+/// A friend come in as `Mira` through the passcode and a name.
+fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32), f32)) -> Browser {
+    let mut b = Browser::open(door, form, size, density, HashMap::new());
+    b.runs(t);
+    assert!(b.says("Type the passcode kai gave you"), "{:?}", b.said());
+    b.types("not it");
+    assert!(!b.says("not it"), "the passcode is not written out");
+    b.enters();
+    b.runs(t);
+    assert!(b.says("That is not the passcode"));
+    for _ in 0..6 {
+        b.hands.dispatch(Input::Key("backspace", false, false, false));
+    }
+    b.types("made-up");
+    b.click("guest:enter");
+    b.runs(t);
+    assert!(b.says("Your name here"), "{:?}", b.said());
+    b.types("Mira");
+    b.enters();
+    b.runs(t);
+    assert_eq!(b.screen(), Screen::Lobby, "{:?}", b.said());
+    assert!(b.says("Mira") && b.client().member().is_some(), "{:?}", b.said());
+    b
+}
+
+fn monsters(b: &Browser) -> Vec<i32> {
+    b.hands.app.builder.cards.cards().iter().filter(|c| c.type_name == "Effect Monster").map(|c| c.id.0).collect()
+}
+
+/// Fourteen cards three times over, as a deck's text: forty and more, and legal.
+fn deck(b: &Browser) -> String {
+    let some = monsters(b);
+    let main: Vec<String> = (0..40).map(|i| some[i % some.len()].to_string()).collect();
+    format!("#main\n{}\n#extra\n!side\n", main.join("\n"))
+}
+
+/// The two of them at one room's table, Ash through the wire alone and ready; their duel is on.
+fn dealt(shape: (Form, (i32, i32), f32)) -> (Table, Door, Browser, Friend) {
+    let (mut t, door, mut b, ash) = seated(shape, 1);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table, "a duel that begins is gone to: {:?}", b.said());
+    (t, door, b, ash)
+}
+
+/// The same before the friend is ready, in a match of `games`.
+fn seated(shape: (Form, (i32, i32), f32), games: i32) -> (Table, Door, Browser, Friend) {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, shape);
+    let ash = Friend::at(&door, 1, "Ash");
+    b.runs(&mut t);
+    ash.says(&LoungeWire::Create(Create { name: "Locals".into() }));
+    b.runs(&mut t);
+    let room = b.client().lounge.rooms[0].id.clone();
+    ash.says(&LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+    let set = RoomSet { room, ai: None, public_only: None, best_of: Some(games), legal_only: None, ai_strength: None };
+    ash.says(&LoungeWire::RoomSet(set));
+    ash.says(&LoungeWire::Sit(Sit { seat: 0 }));
+    ash.deck(&monsters(&b).into_iter().cycle().take(40).collect::<Vec<_>>());
+    b.runs(&mut t);
+    let kept = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
+    let theirs = ash.told().0.into_iter().find_map(kept).unwrap();
+    ash.says(&LoungeWire::Ready(Ready { deck: theirs }));
+    let text = deck(&b);
+    b.told(Answer::File("Mine.ydk".into(), text));
+    b.click("lounge:go:0");
+    b.runs(&mut t);
+    b.click("lounge:sit:1");
+    b.runs(&mut t);
+    assert!(b.says("Mine"), "{:?}", b.said());
+    (t, door, b, ash)
+}
+
+fn intent(friend: &Friend, action: DuelAction) {
+    let wire = Wire::Intent(neue_core::duel::net::duel_wire::Intent::new(1, vec![action], false));
+    friend.says(&LoungeWire::Table(lounge_wire::Table { wire }));
+}
+
+fn mine(b: &mut Browser, action: DuelAction) {
+    b.hands.app.with(|duels: &mut Duels, app| duels.do_one(app, action));
+    b.hands.dispatch(Input::Tick);
+}
+
+fn roll(t: &mut Table, b: &mut Browser, ash: &Friend) {
+    for _ in 0..50 {
+        let opening = b.duels().state().unwrap().opening.clone().expect("a roll");
+        if opening.first.is_some() {
+            return;
+        }
+        if let Some(seat) = opening.winner {
+            let first = DuelAction::GoFirst(GoFirst { seat, first: seat == 1 });
+            if seat == 1 { mine(b, first) } else { intent(ash, first) }
+        } else {
+            intent(ash, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
+            mine(b, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
+        }
+        b.runs(t);
+    }
+    panic!("nobody won the roll");
+}
+
+#[test]
+fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    assert!(b.duels().in_room() && b.duels().my_seat() == 1);
+    assert!(b.asked.contains(&Asks::HoldKeys(true)), "the duel's keys are the page's");
+    roll(&mut t, &mut b, &ash);
+    let hand = |b: &Browser, seat: usize| b.duels().state().unwrap().seats[seat].hand.len();
+    assert_eq!((hand(&b, 0), hand(&b, 1)), (5, 5));
+    // A key of the duel's, and none of the app's: `d` draws, Ctrl K opens no palette.
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    assert_eq!(hand(&b, 1), 6, "{:?}", b.said());
+    b.hands.dispatch(Input::Key("k", true, false, false));
+    b.hands.dispatch(Input::Key("1", true, false, false));
+    assert!(!b.hands.app.dialog_open() && b.screen() == Screen::Table);
+    assert!(b.says("8000"), "the table itself is drawn");
+    // Pressing anything else is a no to the question.
+    b.click("guest:concede");
+    b.click("guest:screen:0");
+    b.click("guest:screen:2");
+    assert!(!b.says("Concede the duel?"), "{:?}", b.said());
+    // Conceding is asked about first; the duel over, the page is back in the lobby.
+    b.click("guest:concede");
+    assert!(b.says("Concede the duel?"));
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    b.click("guest:concede");
+    b.runs(&mut t);
+    assert!(!b.has("guest:concede"), "{:?}", b.said());
+    ash.says(&LoungeWire::End);
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Lobby, "the room's table is put away");
+}
+
+#[test]
+fn a_dropped_page_comes_back_to_its_seat_by_itself() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.cut(true);
+    assert!(b.says("your seat is kept for you"), "{:?}", b.said());
+    b.reaches = false;
+    for _ in 0..3 {
+        b.runs(&mut t);
+        b.told(Answer::Time);
+    }
+    b.runs(&mut t);
+    assert_eq!(b.waits, [1_000, 2_000, 4_000, 8_000]);
+    b.reaches = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(!b.says("your seat is kept"), "{:?}", b.said());
+    assert!(b.duels().in_room() && b.duels().my_seat() == 1 && b.screen() == Screen::Table);
+    // Its moves count again.
+    let was = b.duels().state().unwrap().seats[1].hand.len();
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), was + 1);
+    // Out of reach for longer than a seat is held, it stops, and says so.
+    b.reaches = false;
+    b.cut(true);
+    for _ in 0..40 {
+        b.runs(&mut t);
+        if b.says("Join again") {
+            break;
+        }
+        b.told(Answer::Time);
+    }
+    assert!(b.says("The connection to kai's computer closed"), "{:?}", b.said());
+    assert!(b.waits[4..].iter().sum::<i64>() >= 180_000);
+    b.reaches = true;
+    b.click("guest:again");
+    b.runs(&mut t);
+    assert_eq!(b.duels().my_seat(), 1);
+}
+
+#[test]
+fn a_browser_that_was_here_before_needs_no_name() {
+    let (mut t, door) = opened();
+    let b = come_in(&mut t, &door, DESK);
+    let kept = b.kept.clone();
+    assert_eq!(kept[NICK], "Mira");
+    drop(b);
+    let mut again = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    again.runs(&mut t);
+    assert_eq!(again.client().member().unwrap().nick, "Mira");
+    // A token nobody knows any more, and no name beside it: a name is asked for, and the token let go of.
+    let kept = HashMap::from([(TOKEN, "f".repeat(32))]);
+    let mut stranger = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    stranger.runs(&mut t);
+    assert!(stranger.says("Your name here") && !stranger.kept.contains_key(TOKEN), "{:?}", stranger.said());
+    stranger.types("Lee");
+    stranger.click("guest:join");
+    stranger.runs(&mut t);
+    assert_eq!(stranger.client().member().unwrap().nick, "Lee");
+}
+
+#[test]
+fn a_deck_is_built_checked_and_kept() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    assert!(b.says("No decks yet."), "{:?}", b.said());
+    b.click("decks:new");
+    assert!(b.says("Main deck"), "{:?}", b.said());
+    let name = b.hands.app.builder.cards.by_id(neue_core::model::card::CardId(monsters(&b)[0])).unwrap().name.clone();
+    b.click("decks:find");
+    b.types(&name);
+    for _ in 0..4 {
+        b.click("decks:take:0");
+    }
+    assert!(b.has("decks:card:0:2") && !b.has("decks:card:0:3"), "three copies and no more");
+    b.press("decks:card:0:0", Button::Secondary);
+    assert!(b.has("decks:card:2:0") && !b.has("decks:card:0:2"), "a right-click puts one to the side");
+    b.click("decks:card:2:0");
+    assert!(!b.has("decks:card:2:0"));
+    b.click("decks:to:1");
+    b.click("decks:take:0");
+    assert!(b.has("decks:card:2:0") && !b.has("decks:card:0:2"), "added where it says");
+    b.click("decks:card:2:0");
+    // It is checked once it stands still, by the host's rules.
+    let sent = |b: &Browser| b.asked.iter().filter(|a| matches!(a, Asks::Send(s) if s.contains("check"))).count();
+    b.runs(&mut t);
+    let before = sent(&b);
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before + 1);
+    assert!(b.says("Not legal in"), "{:?}", b.said());
+    b.click("decks:save");
+    b.runs(&mut t);
+    assert!(b.says("New deck") && b.says("2 \u{b7} 0 \u{b7} 0"), "{:?}", b.said());
+    // Opened again it is the same deck; saved as a file it is a deck's file; deleted it is gone.
+    b.click("decks:edit:0");
+    b.runs(&mut t);
+    assert!(b.has("decks:card:0:1") && !b.has("decks:card:0:2"), "{:?}", b.said());
+    b.click("decks:cancel");
+    b.click("decks:file:0");
+    b.runs(&mut t);
+    let file = b.asked.iter().find_map(|a| if let Asks::Save { name, text } = a { Some((name, text)) } else { None });
+    let (named, text) = file.expect("a file");
+    assert!(named == "New deck.ydk" && text.contains("#main"), "{named} {text}");
+    // A code pasted is a deck of its own; the wrong words are not.
+    b.click("decks:code");
+    b.types("nonsense");
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!(b.client().decks.len(), 1);
+    b.click("decks:delete:0");
+    b.runs(&mut t);
+    assert!(b.says("No decks yet."), "{:?}", b.said());
+}
+
+#[test]
+fn a_watcher_chooses_whose_hands_and_it_is_kept() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    // What the players ask each other is nothing to a watcher.
+    roll(&mut t, &mut b, &ash);
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.hands.dispatch(Input::Key("z", true, false, false));
+    b.runs(&mut t);
+    assert_eq!(ash.update().take_back_from, Some(1), "it was asked");
+    w.runs(&mut t);
+    assert!(!w.says("asks to take back"), "{:?}", w.said());
+    assert!(w.duels().watching() && w.screen() == Screen::Table, "{:?}", w.said());
+    assert!(w.has("guest:sight:0") && !w.has("guest:concede"), "{:?}", w.said());
+    w.click("guest:sight:2");
+    w.runs(&mut t);
+    assert_eq!(w.duels().watch_sight(), 2);
+    assert!(w.kept.contains_key(guest::SIGHT));
+}
+
+fn come_in_as(t: &mut Table, door: &Door, nick: &str) -> Browser {
+    let mut b = Browser::open(door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    b.let_in = true;
+    b.told(Answer::Me(204));
+    b.runs(t);
+    b.types(nick);
+    b.enters();
+    b.runs(t);
+    b
+}
+
+#[test]
+fn a_phone_has_the_table_and_its_log() {
+    let shape = (Form::Phone { tall: true }, (1080, 2400), 2.625);
+    let (mut t, _door, mut b, ash) = dealt(shape);
+    roll(&mut t, &mut b, &ash);
+    assert!(b.has("guest:log") && b.has("guest:concede") && b.has("guest:screen:0"), "{:?}", b.said());
+    assert!(!b.has("duel:net:leave"), "the page has a way out of its own");
+    // What the other player asks has a row of its own, and is answered there.
+    let drawn = |b: &Browser| b.duels().state().unwrap().seats[0].hand.len();
+    let was = drawn(&b);
+    intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
+    b.runs(&mut t);
+    assert!(drawn(&b) == was + 1 && b.says("Ash asks to take back their last move"), "{:?}", b.said());
+    b.click("duel:net:allow");
+    b.runs(&mut t);
+    assert_eq!(drawn(&b), was);
+    b.click("guest:concede");
+    b.click("guest:log");
+    assert!(b.duels().drawer.is_some() && !b.says("Concede the duel?"));
+    b.click("guest:screen:0");
+    assert_eq!(b.screen(), Screen::Lobby);
+    b.click("guest:screen:2");
+    assert!(b.duels().shown().is_some());
+}
+
+#[test]
+fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.app.update_settings(|s| s.duel.windows = "full".into());
+    for _ in 0..3 {
+        b.hands.dispatch(Input::Tick);
+        b.runs(&mut t);
+    }
+    let told =
+        b.asked.iter().filter(|a| matches!(a, Asks::Send(text) if text.contains("indows") && text.contains("full")));
+    assert_eq!(told.count(), 1, "the room is told once");
+    // This browser keeps it, and is asked to once.
+    let keeps = b.asked.iter().filter(|a| matches!(a, Asks::Keep(guest::PREFS, Some(_)))).count();
+    assert!(keeps == 1 && b.kept[guest::PREFS].contains("full"), "{keeps}");
+    let again = Browser::open(&door, DESK.0, DESK.1, DESK.2, b.kept.clone());
+    assert_eq!(again.hands.app.settings().duel.windows, "full");
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    let drawn = b.duels().state().unwrap().seats[1].hand.len();
+    b.hands.dispatch(Input::Key("z", true, false, false));
+    b.runs(&mut t);
+    assert!(!b.says("asks to take back"), "the one who asked is not asked: {:?}", b.said());
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), drawn - 1);
+}
+
+#[test]
+fn a_match_is_sided_from_the_lobby_and_the_next_game_begins() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 3);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    roll(&mut t, &mut b, &ash);
+    b.click("guest:concede");
+    b.click("guest:concede");
+    b.runs(&mut t);
+    // The host's own clock lets the end stand a while.
+    let begun = std::time::Instant::now();
+    while !b.says("Side for game 2") {
+        assert!(begun.elapsed().as_secs() < 40, "{:?}", b.said());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.screen(), Screen::Lobby);
+    assert!(b.says("You lost the last game: you choose"), "{:?}", b.said());
+    b.click("lounge:side:done");
+    b.runs(&mut t);
+    assert!(
+        !b.says("Side for game 2") && b.says("Ready for game 2"),
+        "sided, there is nothing left to side: {:?}",
+        b.said()
+    );
+}
+
+#[test]
+fn what_stands_in_a_room_is_what_its_reader_may_do() {
+    let (mut t, door, mut b, ash) = seated(DESK, 1);
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    // Only the host sends anyone away.
+    for page in [&b, &w] {
+        assert!(!page.says("Send away"), "{:?}", page.said());
+    }
+    assert!(b.has("lounge:stand") && !b.says("Ask to swap seats") && !w.has("lounge:stand"));
+    // Which of the decks is chosen, and which cannot be.
+    b.told(Answer::File("Empty.ydk".into(), "#main\n#extra\n!side\n13\n".into()));
+    b.runs(&mut t);
+    assert!(b.says("Use") && !b.said().iter().any(|s| s == "Ready"), "{:?}", b.said());
+    let at = |b: &Browser, empty: bool| b.client().decks.iter().position(|d| (d.main == 0) == empty).unwrap();
+    b.click(&format!("lounge:ready:{}", at(&b, true)));
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Lobby, "an empty deck is not taken");
+    b.click(&format!("lounge:ready:{}", at(&b, false)));
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    b.click("guest:screen:0");
+    b.runs(&mut t);
+    assert!(b.says("To the table") && !b.says("Watch the duel"), "{:?}", b.said());
+    w.runs(&mut t);
+    w.click("guest:screen:0");
+    w.runs(&mut t);
+    assert!(w.says("Watch the duel") && !w.says("To the table") && !w.says("End the duel"), "{:?}", w.said());
+    assert!(!b.has("lounge:stand"), "nobody stands up in a duel");
+    // The seats are swapped by asking and by the other's answer.
+    b.click("lounge:swap");
+    b.runs(&mut t);
+    assert!(b.says("Asked Ash to swap seats"), "{:?}", b.said());
+    assert!(!w.says("to swap seats"), "a watcher is not asked");
+    ash.says(&LoungeWire::Swap(lounge_wire::Swap { yes: Some(false) }));
+    b.runs(&mut t);
+    assert!(!b.says("Asked Ash") && b.duels().my_seat() == 1, "{:?}", b.said());
+    for (answer, seat) in [("lounge:swap:no", 1), ("lounge:swap:yes", 0)] {
+        ash.says(&LoungeWire::Swap(lounge_wire::Swap { yes: None }));
+        b.runs(&mut t);
+        assert!(b.says("Ash ask to swap seats"), "{:?}", b.said());
+        b.click(answer);
+        b.runs(&mut t);
+        assert!(!b.says("Ash ask to swap") && b.duels().my_seat() == seat, "{answer}: {:?}", b.said());
+    }
+    b.click("lounge:end");
+    b.runs(&mut t);
+    assert!(b.has("lounge:stand") && !b.says("To the table"), "{:?}", b.said());
+}
+
+#[test]
+fn a_deck_that_is_still_being_changed_is_not_checked() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    b.click("decks:new");
+    b.runs(&mut t);
+    let name = b.hands.app.builder.cards.by_id(neue_core::model::card::CardId(monsters(&b)[0])).unwrap().name.clone();
+    b.click("decks:find");
+    b.types(&name);
+    b.runs(&mut t);
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    let sent = |b: &Browser| b.asked.iter().filter(|a| matches!(a, Asks::Send(s) if s.contains("check"))).count();
+    let before = sent(&b);
+    b.click("decks:take:0");
+    // The hand rests for a second after a click: this is the moment of it.
+    b.hands.clock -= 1_000;
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before, "it has only just changed");
+    assert!(b.hands.shell.wakes(&b.hands.app, b.hands.clock).is_some(), "and is to be looked at again");
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before + 1);
+    b.hands.wait(5_000);
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before + 1, "once, while it stands");
+}
+
+#[test]
+fn a_page_the_host_let_go_of_leaves_the_table_and_says_why() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
+    b.runs(&mut t);
+    assert!(b.says("asks to take back"), "{:?}", b.said());
+    drop(door);
+    t.click("loungedesk:close");
+    b.runs(&mut t);
+    assert!(b.says("kai closed the Lounge") && !b.says("asks to take back"), "{:?}", b.said());
+    assert!(!b.duels().in_room() && b.waits.is_empty(), "and comes back by itself no more");
+}
+
+#[test]
+fn an_empty_token_kept_is_none() {
+    let (mut t, door) = opened();
+    let kept = HashMap::from([(TOKEN, String::new()), (NICK, "Lee".to_string())]);
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    b.runs(&mut t);
+    assert!(b.says("Your name here") && b.client().member().is_none(), "{:?}", b.said());
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Lee"));
+    assert!(!b.kept[TOKEN].is_empty());
+}

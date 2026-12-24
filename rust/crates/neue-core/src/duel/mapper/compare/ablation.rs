@@ -146,8 +146,23 @@ pub fn engine(
     cache: &mut MapCache,
     set: &Settings,
 ) -> Vec<Row> {
+    engine_telling(deck, copies, ask, kit, cache, set, &mut |_, _, _| {})
+}
+
+/// [`engine`], told each card's row as it is done: which of how many it is.
+#[must_use]
+pub fn engine_telling(
+    deck: &GoldfishDeck,
+    copies: Copies,
+    ask: &CompareAsk,
+    kit: &GoldfishKit,
+    cache: &mut MapCache,
+    set: &Settings,
+    done: &mut dyn FnMut(&Row, usize, usize),
+) -> Vec<Row> {
     let mut out: Vec<Row> = Vec::new();
-    for c in starter_table::engine(&deck.main, kit) {
+    let cards = starter_table::engine(&deck.main, kit);
+    for (i, c) in cards.iter().copied().enumerate() {
         if (set.stop)() {
             break;
         }
@@ -155,6 +170,7 @@ pub fn engine(
         if row.comparison.stopped {
             break;
         }
+        done(&row, i + 1, cards.len());
         out.push(row);
     }
     out

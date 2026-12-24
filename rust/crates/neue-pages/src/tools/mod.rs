@@ -22,6 +22,7 @@ mod files;
 mod guide;
 pub mod held;
 pub(crate) mod learn;
+mod mapper;
 pub(crate) mod measure;
 mod memory;
 mod meta;
@@ -42,8 +43,9 @@ mod webs;
 mod world;
 mod wrote;
 
-pub use edits::apply_proposal;
-pub(crate) use files::{carry_learning, delete, forget_deck};
+pub use edits::{apply_proposal, steps_refused};
+pub use files::carry_learning;
+pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;
 
 use std::collections::VecDeque;
@@ -504,6 +506,7 @@ impl Held for Host {
             Box::new(brains::Brains),
             Box::new(courses::Courses),
             Box::new(world::WorldTools),
+            Box::new(mapper::MapperTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
@@ -769,6 +772,14 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
         app.mend();
         Step::Replied(Reply::Threw(words))
     })
+}
+
+/// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
+pub(crate) fn asked(app: &App) -> bool {
+    let waits = |host: &Host| {
+        !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    };
+    app.held::<Host>().is_some_and(waits)
 }
 
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.

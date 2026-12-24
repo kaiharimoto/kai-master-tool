@@ -249,10 +249,8 @@ fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Result<Appli
 fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), String> {
     let string = |key: &str| tool_spec::string(op, key);
     let Some((kind, word)) = string("op").zip(string("card")) else {
-        {
-            out.problems.push("An op needs op and card.".into());
-            return Ok(());
-        };
+        out.problems.push("An op needs op and card.".into());
+        return Ok(());
     };
     let (card, written) = match card_words::resolve(word, &state.cards) {
         Resolved::Unknown { text, suggestions } => {
@@ -318,10 +316,8 @@ fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), Str
         }
         "move" => {
             let Some(to) = string("to_section").map(|to| section_of(Some(to), card)) else {
-                {
-                    out.problems.push(format!("A move of {name} needs to_section."));
-                    return Ok(());
-                };
+                out.problems.push(format!("A move of {name} needs to_section."));
+                return Ok(());
             };
             let held = |s: &DeckSection| *s != to && out.deck.section(*s).contains(&card.id);
             let from = string("section").map(|from| section_of(Some(from), card));
@@ -739,9 +735,8 @@ fn set_groups(app: &mut App, specs: &[&Object], replace: bool, show: bool) -> An
 // ---- the deck's own steps, in and out ------------------------------------------------------------------------------
 
 /// `OperatorDeckLaw.steps`: why so many undos or redos are the person's to make, read a step at a time on the same deck.
-pub(super) fn steps_refused(desk: &Desk<'_>, redo: bool, steps: usize) -> Option<String> {
-    let law = desk.law()?;
-    let state = &desk.app.builder;
+pub fn steps_refused(app: &App, law: &dyn super::Law, redo: bool, steps: usize) -> Option<String> {
+    let state = &app.builder;
     let entries = if redo { &state.history.redo } else { &state.history.undo };
     let (mut id, mut cards) = (state.deck_id.clone(), state.deck.clone());
     for entry in entries.iter().rev().take(steps) {
@@ -749,7 +744,7 @@ pub(super) fn steps_refused(desk: &Desk<'_>, redo: bool, steps: usize) -> Option
         // A step onto another deck changes no deck's cards.
         if id.is_some()
             && next == id
-            && let Some(why) = law.change(desk.app, id.as_deref(), (&cards, &entry.deck))
+            && let Some(why) = law.change(app, id.as_deref(), (&cards, &entry.deck))
         {
             return Some(why);
         }
@@ -758,9 +753,14 @@ pub(super) fn steps_refused(desk: &Desk<'_>, redo: bool, steps: usize) -> Option
     None
 }
 
+/// The same, for whoever asks through a tool: none for anybody but Claude at the desk.
+pub(super) fn held_back(desk: &Desk<'_>, redo: bool, steps: usize) -> Option<String> {
+    steps_refused(desk.app, &*desk.law()?, redo, steps)
+}
+
 fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool) -> Answer {
     let steps = steps.clamp(1, 50);
-    if let Some(why) = steps_refused(desk, redo, usize::try_from(steps).unwrap_or(1)) {
+    if let Some(why) = held_back(desk, redo, usize::try_from(steps).unwrap_or(1)) {
         return Answer::fail(why);
     }
     let state = &mut desk.app.builder;

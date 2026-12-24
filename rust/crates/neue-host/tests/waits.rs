@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
@@ -13,12 +14,23 @@ use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::effects::fx_codec::FxCodec;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
+use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
+use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::mapper::train::trainer::Found;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
+use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::search::ladder::bench;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::present::record::take::Take;
+use neue_core::search::card_index::CardIndex;
 use neue_core::site::site_publish;
 use neue_core::stored::generated::AiConnection;
 use neue_core::sync::http::{Answer as Back, Http, Request, Unreached};
@@ -35,6 +47,13 @@ use neue_pages::ai::crews;
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
+use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::effects::{Effects, goldfish_deck};
+use neue_pages::lounge;
+use neue_pages::lounge::center::{Center, Ended, House, Line, Opened, PASSCODE};
+use neue_pages::mapper::Mappers;
+use neue_pages::mapper::series::{Field, Series};
+use neue_pages::mapper::training::Training;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
@@ -87,6 +106,16 @@ impl Desk {
         let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
         self.host.dispatch(Input::Released(x, y, Button::Primary));
+    }
+
+    /// The window ticks, as a thread that found something wakes it, until `done`.
+    fn until(&mut self, done: impl Fn(&App) -> bool) {
+        let begun = Instant::now();
+        while !done(&self.host.app) {
+            assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
+            std::thread::sleep(Duration::from_millis(5));
+            self.host.dispatch(Input::Tick);
+        }
     }
 
     /// Something a thread waits at for as long as the desk stands.
@@ -300,6 +329,57 @@ fn updates_itself(desk: &mut Desk) {
     desk.press("update:install");
 }
 
+/// The scout the ladder's cards have, which its effect is written for.
+const SCOUT: i32 = 900_000_001;
+
+/// The ladder's first deck of made-up cards in the builder, with the effect of one of them written.
+fn engine(desk: &mut Desk) -> GoldfishDeck {
+    desk.root.create_dir("effects").expect("a folder");
+    let script = fx_ref::all_scripts().into_iter().find(|s| s.card == SCOUT).expect("the scout's");
+    desk.root.write(&format!("effects/{SCOUT}.json"), FxCodec::encode(&script).as_bytes()).expect("written");
+    let scouts = &bench::decks()[0];
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let b = &mut desk.app().builder;
+    b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
+    b.deck = Deck { main: ids(&scouts.main), extra: ids(&scouts.extra), ..Deck::default() };
+    b.deck_id = Some("example-scouts".into());
+    desk.app().with(|_: &mut Effects, _| ());
+    desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
+    goldfish_deck(desk.app())
+}
+
+/// A door nobody comes to.
+struct Shut;
+
+impl lounge::center::Ways for Shut {
+    fn open(&self, _: Arc<House>, _: u16, _: bool) -> Result<Opened, String> {
+        Ok(Opened { holds: Box::new(()), id: "this-door".into() })
+    }
+    fn tunnel(&self, _: Line, _: Ended) -> Result<(), String> {
+        Ok(())
+    }
+    fn release(&self) {}
+    fn installed(&self) -> bool {
+        true
+    }
+    fn lan(&self) -> Option<String> {
+        None
+    }
+    fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
+        |_| Err("nobody".into())
+    }
+    fn chance(&self) -> fn() -> u64 {
+        || 7
+    }
+}
+
+fn opens_the_door(desk: &mut Desk) {
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    secrets.put(PASSCODE, "a-made-up-hash").expect("kept");
+    lounge::center::opened_by(desk.app(), Box::new(Shut), secrets);
+    desk.app().with(|c: &mut Center, app| c.open(app));
+}
+
 /// A crew's tasks and Heavy Swarm's units at work, as whoever runs them says.
 struct Busy(usize, usize);
 
@@ -451,13 +531,30 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 19] = [
+const BEGUN: [(&str, Begins); 24] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
     // The study and its exam are not here yet, and the panel shows these two already.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
+    ("a Gameplay Mapper run", |desk| {
+        let deck = engine(desk);
+        desk.app().with(|m: &mut Mappers, app| m.open(app, deck.id.as_deref()));
+        desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
+        desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &deck, true), "{:?}", m.said));
+    }),
+    ("the Mapper's training", |desk| {
+        let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
+        desk.app().with(|t: &mut Training, app| t.demo(app, python, true));
+    }),
+    ("a goldfish run", |desk| {
+        let deck = engine(desk);
+        let scout = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(SCOUT));
+        let board = scout.board("t1", "example-scouts", "person", 5, &|_| "Example Scout".into());
+        let setup = GoldfishSetup::new(deck, board);
+        desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup)));
+    }),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -474,11 +571,23 @@ const BEGUN: [(&str, Begins); 19] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
+    ("simulated matches", |desk| {
+        let deck = |id: &str| SeriesDeck {
+            id: id.into(),
+            name: id.into(),
+            deck: desk.host.app.builder.deck.clone(),
+            ..SeriesDeck::default()
+        };
+        let versions = [deck("one"), deck("other")];
+        let field = Field { web: None, opponents: Vec::new(), coverage: Vec::new() };
+        desk.app().with(|s: &mut Series, app| assert!(s.start(app, versions, "One card", &field, 1).is_some()));
+    }),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
     }),
+    ("the Lounge is open", opens_the_door),
     ("a take recording or rendering", records),
     ("a take recording or rendering", renders),
     ("a backup", |desk| backups::back_up(desk.app())),
@@ -531,16 +640,13 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 16] = [
+const NOT_HERE: [(&str, Not); 11] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
     ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
     ("Ai's test scores", Not::Said("ai/trust.rs", r#"app.missing("Asking a model the questions")"#)),
     ("a trial of the lab", Not::Named("Labs.kt")),
-    ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
-    ("the Mapper's training", Not::Named("MapperTraining.kt")),
-    ("a goldfish run", Not::Named("GoldfishRuns.kt")),
     (
         "Ai's exam on Shootout's hands",
         Not::Said("shootout/teach.rs", "judge_problem(app).unwrap_or_else(|| not_here(&what))"),
@@ -549,10 +655,8 @@ const NOT_HERE: [(&str, Not); 16] = [
         "Ai judging Shootout's hands again",
         Not::Said("ai/ablation.rs", r#"app.missing("Judging your Shootout hands again")"#),
     ),
-    ("simulated matches", Not::Named("Series.kt")),
     ("the playbook's series", Not::Named("PlaybookSeries.kt")),
     ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
-    ("the Lounge is open", Not::Named("LoungeCenter.kt")),
     ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
 ];
 

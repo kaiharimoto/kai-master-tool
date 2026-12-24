@@ -1,26 +1,34 @@
 //! `core/duel/mapper/stress/StressSuite.kt`: the sets of interruptions a deck is tested against, in the order the person
-//! put them. Its file is the Mapper's store (R7), and the sets proposed from the field read Ai's meta (R6).
+//! put them, and the sets proposed from what the field plays. Its file is the Mapper's store.
 //!
 //! Parity lane: `mapper-stress`.
+
+use crate::ai::meta::field_profile::FieldProfile;
+use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx_class;
+use crate::layout::double_to_int;
+use crate::model::card::CardId;
 
 /// `StressSet.PERSON`.
 pub const PERSON: &str = "person";
 /// `StressSet.AI`.
 pub const AI: &str = "ai";
 
-/// `StressSet`: one set of interruptions held by the other seat, its cards sorted.
-#[derive(Debug, Clone, PartialEq)]
-pub struct StressSet {
-    /// `cards`.
-    pub cards: Vec<i32>,
-    /// `by`.
-    pub by: String,
-    /// `why`.
-    pub why: String,
-    /// `share`: how much of the field plays it.
-    pub share: Option<f64>,
-    /// `at`.
-    pub at: i64,
+kotlinx_class! {
+    /// `StressSet`: one set of interruptions held by the other seat, its cards sorted.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct StressSet {
+        /// `cards`.
+        "cards" => pub cards: Vec<i32>,
+        /// `by`.
+        "by" => pub by: String = PERSON.to_string(),
+        /// `why`.
+        "why" => pub why: String = String::new(),
+        /// `share`: how much of the field plays it.
+        "share" => pub share: Option<f64> = None,
+        /// `at`.
+        "at" => pub at: i64 = 0,
+    }
 }
 
 impl StressSet {
@@ -37,14 +45,41 @@ impl StressSet {
     }
 }
 
-/// `StressSuite`: a deck's suite.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct StressSuite {
-    /// `sets`.
-    pub sets: Vec<StressSet>,
+kotlinx_class! {
+    /// `StressSuite`: a deck's suite.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct StressSuite {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `sets`.
+        "sets" => pub sets: Vec<StressSet> = Vec::new(),
+    }
+}
+
+impl Default for StressSuite {
+    fn default() -> Self {
+        Self { version: 1, sets: Vec::new() }
+    }
+}
+
+const JSON: Config = Config { ignore_unknown_keys: true, pretty_print: true, ..Config::DEFAULT };
+
+/// `StressSuite.decode(text)`: none for a file that does not read.
+#[must_use]
+pub fn decode(text: &str) -> Option<StressSuite> {
+    kotlinx::decode(text, &JSON).ok()
 }
 
 impl StressSuite {
+    /// `encode()`.
+    ///
+    /// # Errors
+    ///
+    /// A share that is no finite number.
+    pub fn encode(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
     /// `byKey(key)`.
     #[must_use]
     pub fn by_key(&self, key: &str) -> Option<&StressSet> {
@@ -65,14 +100,35 @@ impl StressSuite {
             v.push(s);
             v
         };
-        Self { sets }
+        Self { sets, ..self.clone() }
     }
 
     /// `remove(key)`.
     #[must_use]
     pub fn remove(&self, key: &str) -> Self {
-        Self { sets: self.sets.iter().filter(|s| s.key() != key).cloned().collect() }
+        Self { sets: self.sets.iter().filter(|s| s.key() != key).cloned().collect(), ..self.clone() }
     }
+}
+
+/// `fromField(profile, cards, top, at)`: the field's most played answers one by one, then its two most played together; a
+/// card that is not `known` is passed over.
+#[must_use]
+pub fn from_field(profile: &FieldProfile, known: &dyn Fn(CardId) -> bool, top: usize, at: i64) -> Vec<StressSet> {
+    let common: Vec<_> = profile.interaction().into_iter().filter(|c| known(c.card)).take(top).collect();
+    let mut sets: Vec<StressSet> = Vec::new();
+    for c in &common {
+        // `toInt()`: what is before the point.
+        let percent = double_to_int(c.share * 100.0);
+        let why = format!("played by {percent} % of the field");
+        sets.push(StressSet { why, share: Some(c.share), at, ..StressSet::new(vec![c.card.0]) });
+    }
+    if let [a, b, ..] = common[..] {
+        let mut cards = vec![a.card.0, b.card.0];
+        cards.sort_unstable();
+        let why = "the field's two most played answers together".to_string();
+        sets.push(StressSet { why, share: Some(a.share * b.share), at, ..StressSet::new(cards) });
+    }
+    sets
 }
 
 /// `keyOf(cards)`: the passcodes sorted, joined by "+".

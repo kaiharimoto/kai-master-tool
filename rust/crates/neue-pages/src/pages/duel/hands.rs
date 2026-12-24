@@ -266,7 +266,7 @@ impl Hands {
             && hit != Hit::Pile(seat, kind)
             && !scene.on_ground(x, y)
         {
-            duels.close_strip();
+            duels.close_strip(app);
         }
         if let Some(seat) = duels.lp_pad {
             let score = scene.layout.score_of(seat).is_some_and(|s| s.contains(x, y));
@@ -531,7 +531,7 @@ impl Hands {
                 // first tap opened is put away.
                 Hit::Pile(seat, kind) if down.who != Who::Mouse => {
                     if duels.strip == Some((*seat, *kind)) {
-                        duels.close_strip();
+                        duels.close_strip(app);
                     }
                     right_click(app, duels, scene, hit, x);
                 }
@@ -542,7 +542,7 @@ impl Hands {
         match hit {
             Hit::Card(f) => click_card(app, duels, scene, f, down.held),
             Hit::Pile(seat, kind) if down.held.alt => look_at_pile(app, duels, *seat, *kind),
-            Hit::Pile(seat, kind) => duels.open_pile(*seat, *kind),
+            Hit::Pile(seat, kind) => duels.open_pile(app, *seat, *kind),
             Hit::Chain => {
                 if !scene.state.chain.is_empty() {
                     duels.resolve_chain(app, false);
@@ -601,7 +601,7 @@ fn answers(app: &App, duels: &mut Duels, scene: &Scene, down: &Down, secondary: 
         Hit::Card(f) if secondary => duels.inspected = Some(f.uid),
         Hit::Card(f) => duels.choose_card(f.uid),
         Hit::Pile(seat, kind) => {
-            if !duels.choose_pile(*seat, *kind) {
+            if !duels.choose_pile(app, *seat, *kind) {
                 duels.inspected = None;
             }
         }
@@ -633,7 +633,7 @@ fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
         Hit::Pile(seat, PileKind::Deck) => {
             duels.act(app, &[DuelAction::Draw(action::Draw { seat: *seat, n: 1 })], Some(*seat));
         }
-        Hit::Pile(seat, kind) => duels.open_pile(*seat, *kind),
+        Hit::Pile(seat, kind) => duels.open_pile(app, *seat, *kind),
         Hit::Chain => {
             if !scene.state.chain.is_empty() {
                 duels.do_one(app, DuelAction::ChainClear);
@@ -698,7 +698,7 @@ fn put_down(app: &App, duels: &mut Duels, scene: &Scene, c: &Carry, held: Holdin
     }
     // Carried out of an open pile and let go: the pile has done its work.
     if c.left {
-        duels.close_strip();
+        duels.close_strip(app);
     }
 }
 

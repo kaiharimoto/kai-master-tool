@@ -27,6 +27,7 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/drafting.rs", "a group's colours, for a moment after the pointer left them"),
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
+    ("neue-pages/src/lounge/guest.rs", "the table's, and a guest's own deck a moment after its last edit"),
     ("neue-pages/src/pages/builder.rs", "the desk's"),
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
@@ -89,16 +90,30 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
+    (
+        "neue-net/src/browser.rs",
+        3,
+        "for the course's own browser to open, to move on or to end, each until its time is up",
+    ),
+    ("neue-net/src/devtools.rs", 1, "for that browser's answer, until its time is up or it is stopped"),
     ("neue-net/src/door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/live.rs", 1, "between a request that failed and its next try, until it is stopped"),
+    ("neue-net/src/lounge_door.rs", 1, "a moment, only when the system would not let a connection in"),
     ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),
     ("neue-net/src/remote_server.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/sign_in.rs", 1, "for the browser to come back, until it does, is let go of or five minutes are up"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
+    ("neue-net/src/tunnel.rs", 1, "twenty times a second while the tunnel runs, for its program to end"),
+    (
+        "neue-net/src/ws.rs",
+        2,
+        "to ask a guest's browser whether it is there, and once for its last words, until it is gone",
+    ),
     (
         "neue-operator/src/center.rs",
-        2,
-        "once before a port or the tunnel is tried again, and once an hour for a missed check-in",
+        3,
+        "once before a port or the tunnel is tried again, once an hour for a missed check-in, and a second for the answer \
+         of the call that turned it off to get out",
     ),
     (
         "neue-operator/src/inbox.rs",
@@ -106,11 +121,16 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a message, at most as long as whoever reads it said, or until the server stops",
     ),
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
-    ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
+    (
+        "neue-operator/src/window.rs",
+        3,
+        "for the window's answer, a minute and a half at most, or as long as a look is worth",
+    ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
+    ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
     (
         "neue-pages/src/pages/duel/matches.rs",
         2,
@@ -188,7 +208,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
-    ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),
+    (
+        "wake(",
+        "neue-operator/src/window.rs",
+        2,
+        "the window is asked something, and did something it is to keep and draw",
+    ),
     ("wake(", "neue-pages/src/ai/course/replays.rs", 1, "a replay is on the table, and the page is to turn to it"),
     ("wake(", "neue-pages/src/ai/crews/mod.rs", 1, "something of the crews that is shown is another"),
     (
@@ -207,6 +232,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
     ("wake(", "neue-pages/src/ground.rs", 1, "Material's clock, as somebody came back"),
+    ("wake(", "neue-pages/src/lounge/center.rs", 2, "a guest said something, or the Lounge's clock"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
     (
         "wake(",
@@ -271,8 +297,19 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    let of_tests: Vec<PathBuf> = files
+        .iter()
+        .flat_map(|path| {
+            let text = fs::read_to_string(path).expect("a source");
+            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            names.map(|(name, _)| path.with_extension("").join(format!("{name}.rs"))).collect::<Vec<_>>()
+        })
+        .collect();
     files
         .into_iter()
+        .filter(|path| !of_tests.contains(path))
         // Tests that stand in a file of their own.
         .filter(|path| !path.ends_with("tests.rs"))
         .map(|path| {

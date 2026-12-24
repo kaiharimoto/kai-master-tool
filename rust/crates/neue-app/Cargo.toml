@@ -20,6 +20,7 @@ neue-host = { workspace = true }
 neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-net = { workspace = true }
+neue-prior = { workspace = true }
 # The microphone, Whisper and the speaker, which the pages ask for by the seam alone.
 neue-devices = { workspace = true }
 neue-sound = { workspace = true }

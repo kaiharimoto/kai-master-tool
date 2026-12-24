@@ -3,8 +3,8 @@
 //! known; with the coverage guard that refuses a comparison the scripts would bias, and the cache of maps.
 //!
 //! **One thread.** Kotlin's `run` takes workers and, with one, maps on the caller's thread in order (`MapWork.here`,
-//! `MapWork.each`); that path is the port's. The kinds of board each version reached are a Kotlin `HashSet` read as a
-//! set; here they are kept in the order first met, and a reader that lists them sorts them.
+//! `MapWork.each`); that path is the port's. The kinds of board each version reached are a Kotlin `HashSet`, and are given
+//! in its order: what lists the first few of them lists the same.
 //!
 //! Parity lane: `mapper-compare`.
 
@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::duel::effects::goldfish::deck::{GoldfishDeck, GoldfishReduce};
 use crate::duel::effects::goldfish::hands;
 use crate::duel::effects::goldfish::kit::{BLANK, GoldfishKit};
+use crate::kotlin::java_hash_map::JavaHashMap;
 
 use super::super::board_query::BoardPreset;
 use super::super::board_read::BoardTraits;
@@ -371,9 +372,9 @@ pub struct Comparison {
     pub rechecked: i32,
     /// `guard`.
     pub guard: Option<Check>,
-    /// `kindsA`, in the order first met.
+    /// `kindsA`, in Kotlin's set's order.
     pub kinds_a: Vec<BoardTraits>,
-    /// `kindsB`, in the order first met.
+    /// `kindsB`, in Kotlin's set's order.
     pub kinds_b: Vec<BoardTraits>,
     /// `held`.
     pub held: i32,
@@ -538,6 +539,15 @@ struct Side<'k> {
     moves: i64,
     kinds: Vec<BoardTraits>,
     stressed: i32,
+}
+
+/// What a `HashSet` they were added to one after another would go through them in.
+fn in_a_set(kinds: &[BoardTraits]) -> Vec<BoardTraits> {
+    let mut set: JavaHashMap<&BoardTraits, ()> = JavaHashMap::new();
+    for kind in kinds {
+        set.put(kind, ());
+    }
+    set.iter().map(|(kind, ())| (*kind).clone()).collect()
 }
 
 impl<'k> Side<'k> {
@@ -826,8 +836,31 @@ impl<'k> Side<'k> {
 /// `VersionCompare.run(setup, kit, cache, workers = 1, stop)`: the two versions compared on one thread, the maps kept
 /// in `cache`; refused, an empty comparison carrying the guard's check, when the guard says it would be biased.
 #[must_use]
-#[allow(clippy::too_many_lines)] // Kotlin's one function, kept whole so the two read side by side.
 pub fn run(setup: &CompareSetup, kit: &GoldfishKit, cache: &mut MapCache, stop: &Rc<dyn Fn() -> bool>) -> Comparison {
+    run_telling(setup, kit, cache, stop, &mut |_| {})
+}
+
+/// `CompareProgress`: how far a comparison has got.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Progress {
+    /// `hands`: paired so far.
+    pub hands: i32,
+    /// `most`: at most this many.
+    pub most: i32,
+    /// `paired`: the counts so far.
+    pub paired: Paired,
+}
+
+/// [`run`], told after each batch.
+#[must_use]
+#[allow(clippy::too_many_lines)] // Kotlin's one function, kept whole so the two read side by side.
+pub fn run_telling(
+    setup: &CompareSetup,
+    kit: &GoldfishKit,
+    cache: &mut MapCache,
+    stop: &Rc<dyn Fn() -> bool>,
+    progress: &mut dyn FnMut(Progress),
+) -> Comparison {
     let guard = check(&setup.a, &setup.b, kit);
     if !guard.ok() {
         return Comparison {
@@ -912,6 +945,7 @@ pub fn run(setup: &CompareSetup, kit: &GoldfishKit, cache: &mut MapCache, stop: 
             }
         }
         start += n;
+        progress(Progress { hands: start, most, paired });
         if setup.sequential && paired.settled(paired::CLOSE, paired::FIRST_LOOK) {
             break;
         }
@@ -929,8 +963,8 @@ pub fn run(setup: &CompareSetup, kit: &GoldfishKit, cache: &mut MapCache, stop: 
         ms: 0,
         rechecked,
         guard: Some(guard),
-        kinds_a: side_a.kinds,
-        kinds_b: side_b.kinds,
+        kinds_a: in_a_set(&side_a.kinds),
+        kinds_b: in_a_set(&side_b.kinds),
         held,
         stressed_a: side_a.stressed,
         stressed_b: side_b.stressed,
@@ -946,7 +980,7 @@ pub fn answers(run: &MapperRun, ask: &CompareAsk) -> Vec<Option<HandAnswer>> {
         .map(|p| {
             let p = usize::try_from(*p).ok()?;
             let part = &run.parts[p];
-            Some(if part.ends.iter().any(|e| ok[*e]) {
+            Some(if part.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok[e])) {
                 HandAnswer::Yes
             } else if !part.complete {
                 HandAnswer::Undecided

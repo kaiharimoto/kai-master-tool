@@ -17,12 +17,17 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
 
+use neue_core::json::Object;
 use neue_core::kotlin;
+use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_core::operator::operator_codes;
 use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
 use neue_core::operator::operator_door;
 use neue_core::operator::operator_inbox::{self, InboxMessage, READERS};
-use neue_core::operator::operator_lock::{self, OperatorDeliveries};
+use neue_core::operator::operator_lock::{
+    self, HANDOVER_CHARS, OperatorBecause, OperatorDeliveries, Reach, Reads, Refusal,
+};
 use neue_core::operator::operator_log::{self, FILE, FOLDER, LIMIT, OperatorAlive, OperatorCall, OperatorRefusal};
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::stored::generated::OperatorPrefs;
@@ -30,10 +35,13 @@ use neue_pages::operator::{AtDesk, View};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use crate::desk::Desk;
-use crate::inbox::Inbox;
+use crate::decisions;
+use crate::desk::{CrewWrites, Desk};
+use crate::files::Files;
+use crate::inbox::{Inbox, to_change};
 use crate::keys::Keys;
 use crate::life::{Around, Handle, Life, Wait};
+use crate::operate::Kept;
 use crate::server;
 use crate::sight::Shot;
 use crate::window::Window;
@@ -52,6 +60,9 @@ pub const KEEP: usize = 50;
 pub const SHIPPING_PORT: i32 = 47_617;
 /// This preview's in its place.
 pub const PREVIEW_PORT: i32 = 47_619;
+
+/// How long an answer has to get out before the server that gave it closes.
+const ANSWERED: Duration = Duration::from_secs(1);
 
 /// `OperatorPrefs()`: every switch as it is until the person changes it.
 #[must_use]
@@ -100,6 +111,8 @@ pub struct Outside {
     pub says: Arc<dyn Fn(&str) + Send + Sync>,
     /// The window, asked.
     pub window: Window,
+    /// The crews' writes; none on an app that keeps none.
+    pub crews: Option<Arc<dyn CrewWrites>>,
     /// Told when [`Center::view`] is another.
     pub changed: Box<dyn Fn() + Send + Sync>,
 }
@@ -125,6 +138,12 @@ pub struct Center {
     told: AtomicBool,
     /// Which watch over the check-ins is the current one, and whether it runs.
     watch: Mutex<(u64, bool)>,
+    /// What was read of the inbox since the last call that acted.
+    because: Mutex<OperatorBecause>,
+    /// Between two calls that act.
+    pub(crate) operating: Kept,
+    /// Claude is turning it off from inside a call, whose answer is to get out first.
+    answering: AtomicBool,
 }
 
 impl std::fmt::Debug for Center {
@@ -133,12 +152,19 @@ impl std::fmt::Debug for Center {
     }
 }
 
-fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn path(name: &str) -> String {
     format!("{FOLDER}/{name}")
+}
+
+/// That what the person decided cannot be read, so that nothing which may take it back is done.
+pub(crate) fn unknown(why: &str) -> String {
+    let words =
+        format!("What was decided within thirty days is not known: {why}. It is left as it is until it reads again.");
+    operator_codes::say(operator_codes::LAW, &words)
 }
 
 /// What [`Life`] stands on in the app.
@@ -207,10 +233,13 @@ impl Center {
             launched: AtomicI64::new(0),
             told: AtomicBool::new(false),
             watch: Mutex::default(),
+            because: Mutex::default(),
+            operating: Kept::default(),
+            answering: AtomicBool::new(false),
         })
     }
 
-    fn says(&self, words: &str) {
+    pub(crate) fn says(&self, words: &str) {
         (self.outside.says)(words);
     }
 
@@ -245,6 +274,10 @@ impl Center {
         // The tunnel is not in this version, so its door is shut whatever the settings say.
         let prefs = &OperatorPrefs { port: port_here(prefs.port), door: false, ..prefs.clone() };
         *held(&self.prefs) = prefs.clone();
+        if !prefs.on && self.answering.swap(false, Ordering::SeqCst) {
+            // Nobody more comes in from here on, and the server closes once the call that turned it off is answered.
+            return self.apply_soon();
+        }
         if prefs.on {
             // This launch is said to be alive before the keys are read or the port opened, and the server's own stamp beside
             // it when it has: an update that starts is never put back for a server that is slow to open.
@@ -267,6 +300,31 @@ impl Center {
             self.tell_launch();
         }
         self.watch_check_ins(prefs.on);
+    }
+
+    /// `applySoon()`: made to match a second from now what the switches then are.
+    fn apply_soon(&self) {
+        let center = self.me.clone();
+        let applies = move || {
+            thread::sleep(ANSWERED);
+            if let Some(center) = center.upgrade() {
+                let prefs = held(&center.prefs).clone();
+                center.apply(&prefs);
+            }
+        };
+        if thread::Builder::new().name("Claude at your desk closes".to_string()).spawn(applies).is_err() {
+            self.close();
+        }
+    }
+
+    /// The switch is being turned off from inside a call.
+    pub(crate) fn close_soon(&self) {
+        self.answering.store(true, Ordering::SeqCst);
+    }
+
+    /// It was not.
+    pub(crate) fn close_when_told(&self) {
+        self.answering.store(false, Ordering::SeqCst);
     }
 
     /// The app is closing: the server with it.
@@ -325,7 +383,7 @@ impl Center {
         self.write_whole(ALIVE, &alive.encode());
     }
 
-    fn write_whole(&self, name: &str, text: &str) -> bool {
+    pub(crate) fn write_whole(&self, name: &str, text: &str) -> bool {
         let root = &self.outside.root;
         let wrote = root.create_dir(FOLDER).and_then(|()| root.write(&path(name), text.as_bytes()));
         if let Err(why) = &wrote {
@@ -334,12 +392,28 @@ impl Center {
         wrote.is_ok()
     }
 
-    fn read_file(&self, name: &str) -> Option<String> {
+    pub(crate) fn read_file(&self, name: &str) -> Option<String> {
         self.outside.root.read(&path(name)).ok().map(|bytes| kotlin::decode_to_string(&bytes))
     }
 
+    /// [`to_change`], of a file of the operator's.
+    fn to_change(&self, name: &str) -> Result<Option<String>, String> {
+        to_change(&self.outside.root, name)
+    }
+
+    /// The same of the check-ins' marks, said where they are to be left.
+    fn marks_to_change(&self) -> Option<Marks> {
+        match self.to_change(operator_digest::FILE) {
+            Ok(text) => Some(Marks::read(text.as_deref())),
+            Err(why) => {
+                self.says(&format!("Claude at your desk: {why}"));
+                None
+            }
+        }
+    }
+
     /// `text` added to the end of a file of the operator's, which is put aside as `before`, or let go, once it is large.
-    fn append(&self, name: &str, text: &str, before: Option<&str>) {
+    pub(crate) fn append(&self, name: &str, text: &str, before: Option<&str>) {
         let _writing = held(&self.writing);
         let root = &self.outside.root;
         if root.create_dir(FOLDER).is_err() {
@@ -364,6 +438,96 @@ impl Center {
                 view.calls = newest;
             }
         });
+    }
+
+    // ---- what acts -----------------------------------------------------------------------------------------------------
+
+    pub(crate) fn at(&self) -> i64 {
+        (self.outside.now)()
+    }
+
+    pub(crate) fn keys(&self) -> Vec<String> {
+        Desk::secrets(self)
+    }
+
+    pub(crate) fn window(&self) -> &Window {
+        &self.outside.window
+    }
+
+    pub(crate) fn shared(&self) -> Option<Arc<Self>> {
+        self.me.upgrade()
+    }
+
+    pub(crate) fn crews(&self) -> Option<Arc<dyn CrewWrites>> {
+        self.outside.crews.clone()
+    }
+
+    pub(crate) fn files(&self) -> Result<Files, String> {
+        Files::new(&self.outside.root, Keys::new(&self.keys()))
+    }
+
+    /// Ai's messages that a reader has read, by id and time.
+    fn reads(&self) -> Reads {
+        // Whatever was kept of an earlier launch is read by the first who asks.
+        self.delivered(&[]);
+        held(&self.deliveries).as_ref().map(|d| d.all().clone()).unwrap_or_default()
+    }
+
+    /// `lockHandingOver(reach)`: why a call waits under the target lock, with what it waits on handed over and kept as read;
+    /// none when nothing holds it. The call is not made either way.
+    pub(crate) fn lock_handing_over(&self, reach: Reach) -> Option<Refusal> {
+        if let Some(why) = self.letters().unread() {
+            // Ai may have said something nobody has read: not known is held.
+            let words = format!(
+                "Whether a message of Ai's waits for you is not known: {why}. What acts waits until the inbox reads again; \
+                 what only reads goes on."
+            );
+            return Some(Refusal { code: operator_codes::LOCK, words });
+        }
+        let messages = self.letters().from_ai(self.at());
+        let before = self.reads();
+        let held = operator_lock::refusal(reach, &messages, &before, self.at())?;
+        let unread = operator_lock::unread(&messages, &before);
+        let given = operator_lock::hand_over(&unread, HANDOVER_CHARS);
+        if given.is_empty() {
+            return Some(held);
+        }
+        self.delivered(given);
+        let after = operator_lock::refusal(reach, &self.letters().from_ai(self.at()), &self.reads(), self.at());
+        Some(operator_lock::handed_over(after.as_ref(), given, unread.len() - given.len()))
+    }
+
+    /// `keepNeedsRead(targets)`.
+    pub(crate) fn keep_needs_read(&self, targets: &[String]) -> Option<Refusal> {
+        let messages = self.letters().from_ai(self.at());
+        operator_lock::keep_needs_read(targets, &messages, &self.reads(), &self.calls_kept())
+    }
+
+    /// `calls()`: every call in the operator's log.
+    pub(crate) fn calls_kept(&self) -> Vec<OperatorCall> {
+        operator_log::read(&self.read_file(FILE).unwrap_or_default())
+    }
+
+    /// `settingDecisions()`: what Claude set of the settings, as the 30-day law reads it; or, in words, that it is not known.
+    /// Kotlin takes a store that does not read for one that holds nothing.
+    pub(crate) fn setting_decisions(&self) -> Result<Vec<Decision>, String> {
+        self.files().and_then(|files| decisions::settings_deciding(&files)).map_err(|why| unknown(&why))
+    }
+
+    /// `keepSettings(changes)`.
+    pub(crate) fn keep_settings(&self, changes: &[SettingChange]) {
+        if changes.is_empty() {
+            return;
+        }
+        let _writing = held(&self.writing);
+        let kept = match self.to_change(decision_log::FILE) {
+            Ok(text) => decision_log::read_changes(text.as_deref()),
+            Err(why) => {
+                return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));
+            }
+        };
+        let text = decision_log::write_changes(&kept, changes, self.at());
+        self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text));
     }
 
     // ---- check-ins ---------------------------------------------------------------------------------------------------
@@ -416,7 +580,7 @@ impl Center {
                 shown.push((key, words));
             }
         }
-        if kept != marks {
+        if kept != marks && self.marks_to_change().is_some() {
             self.write_whole(operator_digest::FILE, &kept.write());
         }
         self.change(|view| {
@@ -427,8 +591,9 @@ impl Center {
 
     /// The person dismissed a missed check-in.
     pub fn dismiss(&self, key: &str) {
-        let marks = Marks::read(self.read_file(operator_digest::FILE).as_deref());
-        self.write_whole(operator_digest::FILE, &marks.dismiss(key).write());
+        if let Some(marks) = self.marks_to_change() {
+            self.write_whole(operator_digest::FILE, &marks.dismiss(key).write());
+        }
         self.change(|view| view.missed.retain(|(k, _)| k != key));
     }
 
@@ -446,7 +611,7 @@ impl Center {
     fn letters(&self) -> &Inbox {
         self.inbox.get_or_init(|| {
             let says = Arc::clone(&self.outside.says);
-            Inbox::new(&self.outside.root, (self.outside.now)(), Box::new(move |words| says(words)))
+            Inbox::new(&self.outside.root, self.outside.now, Box::new(move |words| says(words)))
         })
     }
 
@@ -541,12 +706,12 @@ impl Desk for Center {
         self.outside.window.prefs()
     }
 
-    fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String> {
-        self.outside.window.shot(crop)
+    fn shot(&self, phone: bool, crop: Option<ShotBox>) -> Result<Shot, String> {
+        self.outside.window.shot(phone, crop)
     }
 
-    fn tree(&self) -> Result<SightNode, String> {
-        self.outside.window.tree()
+    fn tree(&self, phone: bool) -> Result<SightNode, String> {
+        self.outside.window.tree(phone)
     }
 
     fn secrets(&self) -> Vec<String> {
@@ -560,7 +725,20 @@ impl Desk for Center {
         keys.clone()
     }
 
-    fn called(&self, call: OperatorCall) {
+    fn operate(&self, name: &str, input: &Object) -> Option<Result<String, String>> {
+        Some(self.operates(name, input))
+    }
+
+    fn closing(&self) {
+        self.operating.let_go();
+    }
+
+    fn called(&self, mut call: OperatorCall) {
+        // A call that acted carries what had been read since the one before it; one refused, or that only reads, takes nothing.
+        let acted = Reach::ENTRIES.iter().any(|r| operator_lock::acts(*r) && kotlin::lowercase(r.name()) == call.reach);
+        if call.ok && acted {
+            call.because = held(&self.because).take();
+        }
         self.append(FILE, &format!("{}\n", operator_log::line(&call)), Some(BEFORE));
         let who = format!("{} {} {}", call.door, call.address, call.client);
         let first = {
@@ -599,6 +777,10 @@ impl Desk for Center {
         let now = (self.outside.now)();
         let mut deliveries = held(&self.deliveries);
         // Read inside this lock: a list read before it could miss a message read meanwhile, and let its read go.
+        if self.letters().unread().is_some() {
+            // What was read is kept beside messages that are there and not known: none of it is let go of.
+            return;
+        }
         let kept = self.letters().from_ai(now);
         let known = deliveries.get_or_insert_with(|| {
             let text = self.read_file(operator_lock::DELIVERED);
@@ -611,6 +793,7 @@ impl Desk for Center {
             });
             OperatorDeliveries::new(read)
         });
+        held(&self.because).read(&messages.iter().map(|m| m.id).collect::<Vec<_>>());
         let of_ai: Vec<InboxMessage> = messages.iter().filter(|m| m.is_ai()).cloned().collect();
         let read = known.read(&of_ai, now);
         if known.retain(&kept) || read {

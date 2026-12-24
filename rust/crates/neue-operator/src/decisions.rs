@@ -47,8 +47,24 @@ pub fn read(files: &Files, kinds: &[&str]) -> Vec<Decision> {
 /// `settings(data)`: the store kept as each was applied, and before it the operator's log, for what the store does not hold.
 #[must_use]
 pub fn settings(files: &Files) -> Vec<Decision> {
-    let at = format!("{}/{}", operator_log::FOLDER, decision_log::FILE);
-    let kept = decision_log::settings(&decision_log::read_changes(files.text(&at).as_deref()), &at);
+    settings_of(files, files.text(&kept_at()).as_deref())
+}
+
+/// The same for whoever is about to reverse one of them.
+///
+/// # Errors
+///
+/// The store is there and does not read, so what it holds is not known.
+pub fn settings_deciding(files: &Files) -> Result<Vec<Decision>, String> {
+    files.deciding(&kept_at()).map(|text| settings_of(files, text.as_deref()))
+}
+
+fn kept_at() -> String {
+    format!("{}/{}", operator_log::FOLDER, decision_log::FILE)
+}
+
+fn settings_of(files: &Files, kept: Option<&str>) -> Vec<Decision> {
+    let kept = decision_log::settings(&decision_log::read_changes(kept), &kept_at());
     let first = kept.iter().map(|d| d.at).min().unwrap_or(i64::MAX);
     let mut out = Vec::new();
     for name in [crate::center::BEFORE, operator_log::FILE] {

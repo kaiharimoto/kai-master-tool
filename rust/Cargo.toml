@@ -20,6 +20,7 @@ repository = "https://github.com/kaiharimoto/kai-master-tool"
 [workspace.dependencies]
 neue-ai = { path = "crates/neue-ai" }
 neue-core = { path = "crates/neue-core" }
+neue-guest = { path = "crates/neue-guest" }
 neue-devices = { path = "crates/neue-devices" }
 neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
@@ -28,6 +29,7 @@ neue-net = { path = "crates/neue-net" }
 neue-operator = { path = "crates/neue-operator" }
 neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
+neue-prior = { path = "crates/neue-prior" }
 neue-profile = { path = "crates/neue-profile" }
 neue-script = { path = "crates/neue-script" }
 neue-sound = { path = "crates/neue-sound" }
@@ -92,6 +94,14 @@ codegen-units = 1
 # Arithmetic that overflows panics here as it does in the debug build the lanes were run in, never wraps: a port
 # held to Kotlin in one profile answers the same in the other. CI runs the parity lanes in this profile too.
 overflow-checks = true
+
+# The Lounge's page (tools/lounge/page.sh): small before fast, for every friend fetches it.
+[profile.page]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+panic = "abort"
+strip = true
 
 # The specimen's comparison reads every pixel of every picture for each of its controls, which unoptimised takes
 # most of a minute in every test run and every `cargo xtask specimen`. Optimised, with the overflow checks and

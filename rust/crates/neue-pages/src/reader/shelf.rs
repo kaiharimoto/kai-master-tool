@@ -4,14 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use neue_core::ai::deck_learning;
-use neue_core::ai::exam::author_exam;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::report::book::book_notes::{self, BookNotes, Kept};
 use neue_core::ai::report::book::guide_book;
-use neue_core::ai::report::{reader_guide, session_report};
-use neue_core::ai::seminar::seminar;
+use neue_core::ai::report::reader_guide;
 use neue_core::json::Element;
 use neue_core::kotlin;
 
@@ -148,45 +144,4 @@ pub fn save_marks(app: &App, deck: &str, base: &BookNotes, next: &BookNotes) -> 
     out.marks = marks;
     let out = book_notes::write(&out).map_err(|_| "Your note could not be saved. Try again.")?;
     write(app, &path, &out)
-}
-
-/// `forgetDeckLearning`: everything Ai learned of a deck that is deleted goes with it, its guide and the person's marks on
-/// it among them (`DeckLearning`, the one list).
-pub fn forget(app: &App, deck: &str) {
-    let Some(root) = &app.folder else { return };
-    let sittings = root.list(&placed(author_exam::DIR)).unwrap_or_default();
-    let mut files: Vec<String> = deck_learning::paths(deck, &sittings).iter().map(|path| placed(path)).collect();
-    files.extend(deck_learning::outside(deck));
-    for folder in deck_learning::folders(deck).iter().map(|dir| placed(dir)).chain([seminar::audio_dir(deck)]) {
-        files.extend(root.files(&folder).unwrap_or_default());
-    }
-    for file in files {
-        // One that is not there, or will not go, keeps none of the others.
-        let _ = root.remove_file(&file);
-    }
-}
-
-/// `carryLearning`: a copy of a deck takes what was learned of it, and never in the place of something it has.
-pub fn carry(app: &App, from: &str, to: &str) {
-    if from == to {
-        return;
-    }
-    for (source, copy) in deck_learning::carried(from, to) {
-        let Some(text) = read(app, &source).filter(|_| read(app, &copy).is_none()) else { continue };
-        // What names its deck is made to name the copy.
-        let text = if source == session_report::path(from) {
-            let mut all = session_report::read(Some(&text));
-            for report in &mut all {
-                report.deck_id = to.to_string();
-            }
-            session_report::write(&all).unwrap_or(text)
-        } else if source == playbook::path(from) {
-            let own = playbook::read(Some(&text), to);
-            own.and_then(|b| playbook::write(&Playbook { deck_id: to.to_string(), ..b }).ok()).unwrap_or(text)
-        } else {
-            text
-        };
-        // Each is a copy of a file that is still there: one that will not be written is only not carried.
-        let _ = write(app, &copy, &text);
-    }
 }

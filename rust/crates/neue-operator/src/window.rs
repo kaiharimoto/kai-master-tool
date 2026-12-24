@@ -2,6 +2,7 @@
 //! window's own thread answers between two events ([`Window::answer`]), and never while a frame is being drawn. One nobody
 //! answers in time is let go of, and is not answered late.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -24,13 +25,30 @@ use crate::sight::{self, Shot};
 const LIVE: Duration = Duration::from_secs(3);
 const PICTURE: Duration = Duration::from_secs(4);
 const TREE: Duration = Duration::from_secs(5);
+/// `MAIN_MS`: how long what changes something waits for the window to begin it, and how long more for it to end once it has.
+const DOES: Duration = Duration::from_secs(20);
+const ENDS: Duration = Duration::from_mins(1);
+
+/// What is done on the window's own thread.
+type Does = Box<dyn FnOnce(&mut Host) + Send>;
 
 enum Question {
     Live(SyncSender<String>),
     Prefs(SyncSender<String>),
-    Shot(Option<ShotBox>, SyncSender<Result<Shot, String>>),
-    Tree(SyncSender<Result<SightNode, String>>),
+    Shot(bool, Option<ShotBox>, SyncSender<Result<Shot, String>>),
+    Tree(bool, SyncSender<Result<SightNode, String>>),
     Decks(SyncSender<Vec<MeasuredDeck>>),
+    /// Taken by the window as it begins, or by whoever asked as they stop waiting: never by both.
+    Does(Arc<AtomicBool>, Does),
+}
+
+/// Why nothing came back of what the window was to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Late {
+    /// It was never begun, and will not be.
+    Unbegun,
+    /// It was begun, and had not ended a minute later.
+    Unended,
 }
 
 /// The window as the server asks it. Its waker is its own: the app's is taken only while its pages are on show, and a question is
@@ -69,9 +87,7 @@ impl Window {
 
     fn ask<T>(&self, within: Duration, question: impl FnOnce(SyncSender<T>) -> Question) -> Result<T, String> {
         let (tell, told): (SyncSender<T>, Receiver<T>) = sync_channel(1);
-        let until = Instant::now() + within;
-        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push((until, question(tell)));
-        self.waker.wake();
+        self.put(within, question(tell));
         let late = |_| format!("The window did not answer in {} s (its thread is busy or hung)", within.as_secs());
         told.recv_timeout(within).map_err(late)
     }
@@ -94,13 +110,13 @@ impl Window {
         self.ask(LIVE, Question::Prefs)
     }
 
-    /// `WindowGrab.shot`.
+    /// `WindowGrab.shot`, and `PhoneGrab.shot` of the phone's preview.
     ///
     /// # Errors
     ///
     /// As [`Window::live`], or there is no picture to give.
-    pub fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String> {
-        self.ask(PICTURE, |tell| Question::Shot(crop, tell))?
+    pub fn shot(&self, phone: bool, crop: Option<ShotBox>) -> Result<Shot, String> {
+        self.ask(PICTURE, |tell| Question::Shot(phone, crop, tell))?
     }
 
     /// `WindowSight.tree`.
@@ -108,8 +124,8 @@ impl Window {
     /// # Errors
     ///
     /// As [`Window::live`], or there is no window.
-    pub fn tree(&self) -> Result<SightNode, String> {
-        self.ask(TREE, Question::Tree)?
+    pub fn tree(&self, phone: bool) -> Result<SightNode, String> {
+        self.ask(TREE, |tell| Question::Tree(phone, tell))?
     }
 
     /// `measureDecks()`.
@@ -119,6 +135,42 @@ impl Window {
     /// As [`Window::live`].
     pub fn decks(&self) -> Result<Vec<MeasuredDeck>, String> {
         self.ask(TREE, Question::Decks)
+    }
+
+    /// `onMain`: `does` done on the window's own thread, between two events.
+    ///
+    /// # Errors
+    ///
+    /// The window did not begin it in time, and then it is never done; or it has not ended, and nobody knows what came of it.
+    pub fn does<T: Send + 'static>(&self, does: impl FnOnce(&mut Host) -> T + Send + 'static) -> Result<T, Late> {
+        self.does_within((DOES, ENDS), does)
+    }
+
+    /// The same, waited for as long as `begins`, and `ends` more once it has begun.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::does`].
+    pub fn does_within<T: Send + 'static>(
+        &self,
+        (begins, ends): (Duration, Duration),
+        does: impl FnOnce(&mut Host) -> T + Send + 'static,
+    ) -> Result<T, Late> {
+        let (tell, told) = sync_channel(1);
+        let taken = Arc::new(AtomicBool::new(false));
+        let done: Does = Box::new(move |host| drop(tell.send(does(host))));
+        self.put(begins, Question::Does(Arc::clone(&taken), done));
+        match told.recv_timeout(begins) {
+            Ok(came) => Ok(came),
+            Err(_) if !taken.swap(true, Ordering::SeqCst) => Err(Late::Unbegun),
+            Err(_) => told.recv_timeout(ends).map_err(|_| Late::Unended),
+        }
+    }
+
+    fn put(&self, within: Duration, question: Question) {
+        let until = Instant::now() + within;
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push((until, question));
+        self.waker.wake();
     }
 
     /// Whatever was asked, answered from `host` on the window's own thread. Whether anything was.
@@ -135,9 +187,16 @@ impl Window {
             match question {
                 Question::Live(tell) => drop(tell.send(live(host, &about()))),
                 Question::Prefs(tell) => drop(tell.send(prefs(&host.app))),
-                Question::Shot(crop, tell) => drop(tell.send(shot(host, crop))),
-                Question::Tree(tell) => drop(tell.send(tree(host))),
+                Question::Shot(phone, crop, tell) => drop(tell.send(of(host, phone, |host| shot(host, crop)))),
+                Question::Tree(phone, tell) => drop(tell.send(of(host, phone, tree))),
                 Question::Decks(tell) => drop(tell.send(decks(&mut host.app))),
+                Question::Does(taken, does) => {
+                    if !taken.swap(true, Ordering::SeqCst) {
+                        does(host);
+                        // What it left to be kept, drawn or followed is looked at by the window's next turn.
+                        host.app.waker.wake();
+                    }
+                }
             }
         }
         any
@@ -148,9 +207,21 @@ fn open(host: &mut Host) -> Result<(u32, u32), String> {
     host.lay_out().map(|laid| laid.size).ok_or_else(|| "No window is open".to_string())
 }
 
+/// `does` asked of the window, or of the phone's preview beside it.
+fn of<T>(host: &mut Host, phone: bool, does: impl FnOnce(&mut Host) -> Result<T, String>) -> Result<T, String> {
+    if phone { host.in_preview(does).unwrap_or_else(|| Err("No window is open".to_string())) } else { does(host) }
+}
+
 /// The window drawn again as it is now, whether or not anybody can see it.
 fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
     let size = open(host)?;
+    if host.laid().is_some_and(|laid| laid.placed.bares_a_secret()) {
+        // No store knows it yet, so nothing else could withhold it.
+        return Err(
+            "A key is being typed with Show on, so no picture is taken of it. Ask again once it is hidden or kept."
+                .into(),
+        );
+    }
     sight::shot(size, crop, |canvas| host.paint(canvas))
 }
 
@@ -199,7 +270,7 @@ fn live(host: &Host, about: &About) -> String {
         let (label, model) = (or(&c.label, "(no label)"), or(&c.model, "the provider's default"));
         out.push_str(&format!("- {}: {} \u{b7} {label} \u{b7} model {model}{panel}\n", c.id, c.provider));
     }
-    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not in this version yet\n");
+    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not told here yet (desk_runs reads the crews' own files)\n");
     out
 }
 

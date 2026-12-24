@@ -14,6 +14,7 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    ("operator/tunnel_health.rs", "tunnel_health"),
     // R7.3d, the dice and the coin.
     ("layout/clear_of.rs", "clear_of"),
     ("duel/dice/faces.rs", "faces"),
@@ -758,6 +759,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/board_library.rs", "board_library"),
     ("duel/mapper/board_library.rs", "BoardLibrary"),
     ("duel/mapper/board_library.rs", "BoardEntry"),
+    ("duel/search/ladder/ladder.rs", "ladder"),
     ("duel/mapper/board_query.rs", "board_query"),
     ("duel/mapper/board_query.rs", "pareto"),
     ("duel/mapper/board_query.rs", "BoardPreset"),
@@ -781,6 +783,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/map_line.rs", "map_line"),
     ("duel/mapper/map_line.rs", "MapLine"),
     ("duel/mapper/map_line.rs", "MapStep"),
+    ("duel/mapper/map_replay.rs", "map_replay"),
+    ("duel/mapper/map_replay.rs", "Replay"),
     ("duel/mapper/map_work.rs", "map_work"),
     ("duel/mapper/map_work.rs", "MapPlan"),
     ("duel/mapper/mapper.rs", "mapper"),
@@ -789,6 +793,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/mapper_lines.rs", "mapper_lines"),
     ("duel/mapper/mapper_report.rs", "mapper_report"),
     ("duel/mapper/mapper_view.rs", "mapper_view"),
+    ("duel/mapper/mapper_view.rs", "Order"),
     ("duel/mapper/mapper_words.rs", "mapper_words"),
     ("duel/mapper/puzzle/board_goal.rs", "board_goal"),
     ("duel/mapper/puzzle/board_goal.rs", "BoardGoal"),
@@ -1534,6 +1539,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
+    ),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -1698,6 +1715,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "store/guide_art.rs",
+        "export_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
         "poster",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
@@ -1721,6 +1748,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "install",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.8a, Ai's face, Chessy and the sounds: what a lane reaches through another function.
     ("ai/avatar/eye_shape.rs", "POINTS", "eye_shape::glyph and target give that many, which avatar-faces asks whole"),
     ("ai/chessy/chessy.rs", "GRIN", "chessy::face_of_mood answers it, which chessy-moods asks of every mood"),
@@ -2828,6 +2863,23 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "untested",
         "BoardLibrary::rebased, mapper::run and version_compare::run read a board without its stress results through it",
     ),
+    (
+        "duel/effects/fx_facts.rs",
+        "over",
+        "FxFacts::of_cards is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    (
+        "duel/effects/goldfish/kit.rs",
+        "shared",
+        "GoldfishKit::over is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    ("duel/mapper/board_library.rs", "revalidated_telling", "BoardLibrary::revalidated is it, never stopped"),
+    ("duel/mapper/compare/ablation.rs", "engine_telling", "ablation::engine is it, telling nobody"),
+    ("duel/mapper/compare/ratio_search.rs", "run_telling", "ratio_search::run is it, telling nobody"),
+    ("duel/mapper/compare/version_compare.rs", "run_telling", "version_compare::run is it, telling nobody"),
+    ("duel/mapper/mapper.rs", "run_telling", "mapper::run is it, telling nobody"),
+    ("duel/mapper/starter_table.rs", "run_telling", "starter_table::run is it, telling nobody"),
+    ("duel/mapper/stress/stress_run.rs", "run_telling", "stress_run::run is it, telling nobody"),
     ("duel/mapper/compare/paired.rs", "newcombe", "Paired::interval is it"),
     ("duel/mapper/compare/paired.rs", "mcnemar", "Paired::p_value is it"),
     ("duel/mapper/compare/ratio_search.rs", "change", "ratio_search::run makes every swap's variant through it"),
@@ -3567,6 +3619,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
+        ("neue-pages/src", "sync/art.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

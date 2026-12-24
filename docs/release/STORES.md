@@ -10,9 +10,9 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 17 |
-| The format is ported, and nothing in the app opens the file yet | 40 |
-| The Rust app opens these | 25 |
+| The Rust app cannot read these yet | 14 |
+| The format is ported, and nothing in the app opens the file yet | 37 |
+| The Rust app opens these | 31 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -27,9 +27,6 @@ another thing's own id.
 | `ai/credentials.*, ai/run/ (before 1.0.99)` | The keys' and the command-line apps' old places |
 | `browser/` | The course study's browser, with its logins |
 | `duel/lines.txt` | Lines typed lately at the table |
-| `duel/ladder.json` | The app's own players, rated |
-| `duel/puzzles/*.json` | Positions saved as puzzles |
-| `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites |
 | `guide-art/*.zip` | A guide's own covers |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
 | `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
@@ -71,11 +68,8 @@ another thing's own id.
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-core/src/ai/swarm/swarm_paths.rs` |
 | `ai/run/` | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | `neue-core/src/ai/crew/schedules.rs` |
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
-| `duel/combos/*.json` | Combos recorded for a deck | `neue-core/src/duel/ai/combos.rs` |
 | `duel/series/*.json` | Two versions of a deck played against each other | `neue-core/src/duel/matches/series/series_compare.rs` |
-| `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | `neue-core/src/duel/effects/goldfish/goldfish_result.rs` |
-| `effects/mapper/*/presets.json` | The boards a person asked for, and how they weigh them | `neue-core/src/duel/mapper/mapper_files.rs` |
-| `effects/mapper/*/train/` | The Mapper's training on this computer | `neue-core/src/duel/mapper/train/train_loop.rs` |
+| `duel/ladder.json` | The app's own players, rated | `neue-core/src/duel/search/ladder/ladder.rs` |
 | `present/*.json, media/` | Presentations and their pictures | `neue-core/src/present/present_codec.rs` |
 | `present/*/takes/` | Recordings: the camera, the sound and what happened | `neue-core/src/present/record/take.rs` |
 | `world/*/` | Ai's worlds: files, desk, boards, apps and log | `neue-core/src/world/world_codec.rs` |
@@ -95,10 +89,16 @@ another thing's own id.
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
 | `duel/records/*.json` | Duels finished, and who won | `neue-pages/src/pages/duel/records.rs` |
+| `duel/combos/*.json` | Combos recorded for a deck | `neue-pages/src/pages/duel/combos.rs` |
 | `duel/coach/*.json` | Replays reviewed | `neue-pages/src/pages/duel/reviews.rs` |
 | `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/pages/duel/reviews.rs` |
+| `duel/puzzles/*.json` | Positions saved as puzzles | `neue-pages/src/mapper/puzzles.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | `neue-pages/src/pages/duel/net.rs` |
-| `effects/*.js, asked.json, played.json` | Card effects written, asked for and marked | `neue-pages/src/effects.rs` |
+| `effects/*.js, asked.json, played.json` | Card effects written, asked for and marked | `neue-pages/src/effects/mod.rs` |
+| `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | `neue-pages/src/effects/goldfish.rs` |
+| `effects/mapper/*/presets.json` | The boards a person asked for, and how they weigh them | `neue-pages/src/mapper/mod.rs` |
+| `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites | `neue-pages/src/mapper/mod.rs` |
+| `effects/mapper/*/train/` | The Mapper's training on this computer | `neue-pages/src/mapper/training.rs` |
 | `shootout/*/` | Hands judged, rubrics, readings and card against card | `neue-pages/src/shootout/mod.rs` |
 | `deckversions/*/*.json` | A deck's earlier versions | `neue-pages/src/library.rs` |
 | `custom-art/` | The person's own card pictures | `neue-pages/src/own_art.rs` |

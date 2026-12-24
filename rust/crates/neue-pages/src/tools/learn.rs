@@ -4,6 +4,8 @@
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
+use std::sync::Arc;
+
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
 use neue_core::ai::course::replay_library::{self, Entry};
@@ -21,7 +23,7 @@ use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
@@ -444,7 +446,7 @@ pub(crate) type Followed = Vec<(String, Option<Ran>)>;
 
 /// What lines are followed with, on a thread of its own.
 pub(crate) struct Lines {
-    pub cards: Vec<Card>,
+    pub pool: Arc<CardIndex>,
     pub root: Option<DataRoot>,
     pub deck: GoldfishDeck,
     pub plays: Vec<(String, Option<Play>)>,
@@ -471,7 +473,7 @@ pub(crate) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
     Ok(Ok(Lines {
-        cards: app.builder.cards.cards().to_vec(),
+        pool: app.builder.cards.clone(),
         root: app.folder.clone(),
         deck: goldfish(app, deck, &d),
         plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
@@ -510,14 +512,15 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     if asked.len() > most {
         return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
     }
-    let mut lines = match lines(app, deck, asked) {
+    let lines = match lines(app, deck, asked) {
         Ok(Ok(lines)) => lines,
         Ok(Err(why)) => return no(why),
         Err(why) => return Reply::Threw(why),
     };
     let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
     let run = move |stop: &Stop| {
-        let (kit, pool) = effects::kit(lines.root.as_ref(), std::mem::take(&mut lines.cards));
+        let pool = lines.pool.clone();
+        let kit = effects::kit(lines.root.as_ref(), &pool);
         follow(lines, (&kit, &pool), stop)
     };
     away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran).into())

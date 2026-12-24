@@ -609,9 +609,9 @@ fn a_copy_that_has_a_guide_of_its_own_keeps_it() {
     let desk = Desk::new();
     let own = r#"{"title":"Own","chapters":[]}"#;
     shelf::write(&desk.app, &guide_book::path("copy"), own).expect("written");
-    shelf::carry(&desk.app, "deck", "copy");
+    neue_pages::tools::carry_learning(&desk.app, "deck", "copy");
     assert_eq!(shelf::read(&desk.app, &guide_book::path("copy")).as_deref(), Some(own));
-    shelf::carry(&desk.app, "deck", "another");
+    neue_pages::tools::carry_learning(&desk.app, "deck", "another");
     assert_eq!(shelf::read(&desk.app, &guide_book::path("another")).as_deref(), Some(RAW));
 }
 

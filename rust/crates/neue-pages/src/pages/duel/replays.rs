@@ -211,7 +211,7 @@ pub(super) fn stamp(app: &App, at: i64) -> String {
 }
 
 /// The same with its year, as the library's rows say it.
-pub(super) fn dated(app: &App, at: i64) -> String {
+pub(crate) fn dated(app: &App, at: i64) -> String {
     saved_at(at, (app.zone)(at)).replacen(" \u{b7} ", ", ", 1)
 }
 
@@ -235,6 +235,17 @@ impl Duels {
         let kept = self.write_replay(&format!("r{now}"), &record);
         self.load_replays();
         kept
+    }
+
+    /// `keepReplay(name, g)`: a duel kept that was never this table's.
+    pub(crate) fn keep_replay(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut id = now;
+        while self.library.replays.iter().any(|r| r.id == format!("r{id}")) {
+            id += 1;
+        }
+        self.write_replay(&format!("r{id}"), &game.record(name, None, None, now));
+        self.load_replays();
     }
 
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.

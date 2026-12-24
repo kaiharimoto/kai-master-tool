@@ -11,9 +11,14 @@ const PLACES: &str = "places.rs";
 /// Where a sign-in comes back to: the one other file that listens.
 const SIGN_IN: &str = "sign_in.rs";
 
-/// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
 /// Two people's table on their own network, whose sockets are the standard library's.
 const TABLE: &str = "table.rs";
+/// The Lounge's door and a browser's socket at it: they listen, and call nobody.
+const LOUNGE: [&str; 2] = ["lounge_door.rs", "ws.rs"];
+/// The person's own address, asked whether their door answers there.
+const KNOCK: &str = "knock.rs";
+/// The study's own browser, run by the app and spoken to on this computer.
+const BROWSER: [&str; 2] = ["browser.rs", "devtools.rs"];
 
 /// Requests whose answer comes a line at a time: a model where the person said it is, and the pages Ai asks for.
 const LIVE: &str = "live.rs";
@@ -28,7 +33,8 @@ const REMOTE: [&str; 3] = ["remote_server.rs", "phone_link.rs", "line.rs"];
 const RELAY: &str = "door_relay.rs";
 
 fn source() -> String {
-    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, DOOR, RELAY].contains(&name) && !REMOTE.contains(&name))
+    let own = |name: &str| LOUNGE.contains(&name) || BROWSER.contains(&name) || REMOTE.contains(&name);
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY].contains(&name) && !own(name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -131,6 +137,71 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
         2,
         "to the table a code names, and its own door as it shuts"
     );
+}
+
+#[test]
+fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
+    let door = read(|name| LOUNGE.contains(&name));
+    for word in ["ureq", "http://", "https://", "agent()", "answered(", "ToSocketAddrs", "lookup_host", "UdpSocket"] {
+        let mut code = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
+        assert!(code.all(|l| !l.contains(word)), "{word}: the door asks nothing of anyone");
+    }
+    assert_eq!(door.matches("TcpListener::bind").count(), 1, "it listens in one place");
+    assert!(
+        door.contains("if lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST }"),
+        "and to this computer alone"
+    );
+    assert_eq!(door.matches("TcpStream::connect").count(), 1, "its own door as it shuts");
+    assert!(door.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port))"));
+}
+
+#[test]
+fn the_persons_own_address_is_asked_one_thing_and_followed_nowhere() {
+    let knock = read(|name| name == KNOCK);
+    assert_eq!((knock.matches(".call()").count(), knock.matches(".get(").count()), (1, 1), "one question");
+    for word in [".post(", ".put(", ".send(", "redirects", "header(", "Agent::new", "TcpStream", "ureq::get"] {
+        assert!(!knock.contains(word), "{word}: a check asks and says nothing else");
+    }
+    let asked = knock.split("pub fn knock").nth(1).expect("the check");
+    let judged = asked.find("if !is_a_check(url)").expect("its address is judged");
+    assert!(judged < asked.find(".call()").expect("the question"), "before it is asked");
+}
+
+#[test]
+fn the_studys_browser_is_spoken_to_on_this_computer_and_asks_the_site_for_itself() {
+    let browser = read(|name| BROWSER.contains(&name));
+    for word in [
+        "ureq",
+        "http://",
+        "https://",
+        "agent()",
+        "answered(",
+        "ToSocketAddrs",
+        "lookup_host",
+        "UdpSocket",
+        "TcpListener",
+    ] {
+        let mut code = browser.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
+        assert!(code.all(|l| !l.contains(word)), "{word}: the app itself asks no site for anything");
+    }
+    assert_eq!(browser.matches("TcpStream::connect").count(), 1, "one socket");
+    assert!(browser.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), OPENS)"));
+    // Nothing is typed, sent as a form or saved through it: no command that could is ever written.
+    for word in [
+        "Input.dispatchKeyEvent",
+        "Input.insertText",
+        "Input.imeSetComposition",
+        "DOM.setFileInputFiles",
+        "Storage.",
+        "Network.getCookies",
+        "Network.getAllCookies",
+        "Fetch.",
+        "Browser.grantPermissions",
+        "Page.setDownloadBehavior",
+    ] {
+        assert!(!browser.contains(word), "{word}");
+    }
+    assert_eq!(browser.matches("Command::new").count(), 1, "one program, in one place");
 }
 
 /// A model and a page are asked by one function, after where they are is judged; nothing is followed, nobody stands between,

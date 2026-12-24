@@ -767,8 +767,13 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
             let slide = tool_spec::element(input, "slide").map(neue_core::json::to_text).unwrap_or_default();
             format!("Looking at slide {}", slide.trim_matches('"'))
         }
-        // A tool's name is small ASCII letters.
-        name => format!("{}{}", kotlin::uppercase(&name[..1]), name[1..].replace('_', " ")),
+        // A sentence's first letter, as Kotlin makes it (`replaceFirstChar(Char::titlecase)`).
+        name => {
+            let said = name.replace('_', " ");
+            let mut letters = said.chars();
+            let first = letters.next().map(|c| kotlin::uppercase(c.encode_utf8(&mut [0; 4]))).unwrap_or_default();
+            first + letters.as_str()
+        }
     }
 }
 

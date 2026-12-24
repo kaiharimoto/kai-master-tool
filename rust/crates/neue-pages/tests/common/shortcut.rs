@@ -71,7 +71,7 @@ pub fn stand_at(app: &mut App, d: &mut Duels, shot: &str) {
         "target" => {
             d.use_shortcut(app, uid::HERALD, Some("sweep"));
             take(d, &[uid::SENTRY]);
-            d.open_pile(1, PileKind::Gy);
+            d.open_pile(app, 1, PileKind::Gy);
         }
         "order" => {
             d.use_shortcut(app, uid::TOLL, None);

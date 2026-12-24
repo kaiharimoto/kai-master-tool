@@ -32,7 +32,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -73,6 +73,17 @@ pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
 }
 
+/// A press from its going down to its coming up, on the clock the inputs are on.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Tapped {
+    /// When it went down.
+    pub down: i64,
+    /// When it came up.
+    pub up: i64,
+    /// Where it went down, in pixels.
+    pub at: (f32, f32),
+}
+
 /// The app as every page sees it. Drawing reads it; a page's hands change it.
 #[allow(clippy::struct_excessive_bools)] // What the window can do and is doing, each read alone.
 pub struct App {
@@ -95,6 +106,9 @@ pub struct App {
     pub holding: Holding,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
+    /// Whether this is the Lounge's page in a friend's browser ([`crate::lounge::guest`]): one page, its bar its own, and no
+    /// keys but the duel's.
+    pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
@@ -125,6 +139,8 @@ pub struct App {
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
     pub asked: Vec<Ask>,
+    /// The last press that chose something: when it went down and came up, and where.
+    pub tapped: Tapped,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
@@ -134,6 +150,8 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// Whether what is done now is done by Claude at the desk, for the person (`OperatorActing`): a move of the duel's says so.
+    pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
     /// The frame meter, while it is shown.
@@ -255,6 +273,7 @@ impl App {
             shares: false,
             dropping: false,
             holding: Holding::default(),
+            guest: false,
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
@@ -270,9 +289,11 @@ impl App {
             ime: 0,
             scrolls: HashMap::new(),
             asked: Vec::new(),
+            tapped: Tapped::default(),
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            at_desk: false,
             start_again: false,
             meter: None,
             memory: None,
@@ -440,6 +461,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
     pub fn page(&self) -> PageId {
         self.going.as_ref().map_or(self.on, |(page, _)| *page)
@@ -455,11 +481,6 @@ impl App {
         self.out = HashSet::new();
     }
 
-    /// The page it is about to turn to.
-    pub fn going(&self) -> Option<PageId> {
-        self.going.as_ref().map(|(page, _)| *page)
-    }
-
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);
@@ -472,13 +493,14 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
+        let written = effects::follow(self);
         let presented =
             present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
         let taken = shot::follow(self);
-        let listed = lists::follow(self);
         remote::follow(self);
+        let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || presented || taken || found
+        field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).

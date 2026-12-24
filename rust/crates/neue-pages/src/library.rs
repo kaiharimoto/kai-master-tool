@@ -380,7 +380,6 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
-    shelf::carry(app, from, to);
     crate::shootout::carry(app, from, to);
     if app.settings().ai.enabled {
         crate::tools::carry_learning(app, from, to);
@@ -443,11 +442,12 @@ pub(crate) fn gone(app: &mut App, id: &str) {
     }
 }
 
-/// Everything kept for a deck deleted with it: its Shootout's hands, its versions, and all that Ai learned of it, from the one
-/// list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's site.
+/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, the Mapper's boards, the goldfish's, what Ai
+/// learned about it by the one list (`DeckLearning`), its guide with it, and that guide on the person's site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
-    shelf::forget(app, id);
+    crate::mapper::forget(app, id);
+    crate::effects::forget(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
     crate::tools::forget_deck(root, id);

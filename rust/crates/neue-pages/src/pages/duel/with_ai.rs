@@ -108,7 +108,7 @@ impl Duels {
     }
 
     /// Every watch, those of a turn gone by among them.
-    pub(crate) fn watches(&self) -> usize {
+    pub(crate) fn all_watches(&self) -> usize {
         self.ai.watches.len()
     }
 

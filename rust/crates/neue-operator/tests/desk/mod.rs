@@ -194,10 +194,10 @@ impl Desk for FakeDesk {
         Ok(r#"{"theme":"PAPER","operator":{"on":true},"ai":{"connections":[{"id":"conn-1","provider":"made-up"}]}}"#
             .to_string())
     }
-    fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String> {
+    fn shot(&self, _phone: bool, crop: Option<ShotBox>) -> Result<Shot, String> {
         (self.draws.lock().expect("the window"))(crop)
     }
-    fn tree(&self) -> Result<SightNode, String> {
+    fn tree(&self, _phone: bool) -> Result<SightNode, String> {
         self.tree.lock().expect("the tree").clone()
     }
     fn secrets(&self) -> Vec<String> {

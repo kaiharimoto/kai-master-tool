@@ -136,10 +136,10 @@ impl Duels {
                 if let (Some(seat), Some(pile)) = (ui.seat, ui.pile)
                     && self.strip != Some((seat, pile))
                 {
-                    self.open_pile(seat, pile);
+                    self.open_pile(app, seat, pile);
                 }
             }
-            UiKind::Close => self.close_strip(),
+            UiKind::Close => self.close_strip(app),
             UiKind::Read => self.inspected = ui.uid,
             UiKind::Cue => {
                 // No Ai at the table: "pass" and "no response" with a chain open pass priority across it.

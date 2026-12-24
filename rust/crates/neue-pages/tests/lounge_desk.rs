@@ -1,0 +1,488 @@
+//! The Lounge as the person has it in their own window: opened, closed and set up by pressing, friends let in through a door
+//! that is only this test's, and a room's duel played on the duel page as one of its players and as a watcher.
+
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::lounge::{Door, Friend};
+use common::table::{Table, onto, zone};
+use common::window::Window;
+use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
+use neue_core::duel::lounge::lounge_auth;
+use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, Say, Sit, Table as TableWire};
+use neue_core::duel::net::duel_wire::{Intent, Wire};
+use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::lounge::center::{self, Center, PASSCODE, TUNNEL};
+use neue_pages::lounge::client::Client;
+use neue_pages::menus::Ask;
+use neue_pages::shell::PageId;
+use neue_store::secrets::Secrets;
+
+/// The duel page, with a way to a door and a passcode kept.
+fn page() -> (Table, Door) {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let door = Door::default();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    secrets.put(TUNNEL, "a-token").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
+    t.window.hands.app.update_settings(|s| s.duel.opening_roll = false);
+    (t, door)
+}
+
+fn center(t: &Table) -> &Center {
+    t.window.hands.app.held::<Center>().unwrap()
+}
+
+fn client(t: &Table) -> &Client {
+    t.window.hands.app.held::<Client>().unwrap()
+}
+
+/// What the door told is heard.
+fn tick(t: &mut Table) {
+    for _ in 0..3 {
+        t.window.hands.dispatch(Input::Tick);
+    }
+    t.window.settled();
+    t.still();
+}
+
+fn until(t: &mut Table, what: &str, done: impl Fn(&Table) -> bool) {
+    let begun = Instant::now();
+    while !done(t) {
+        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        std::thread::sleep(Duration::from_millis(5));
+        tick(t);
+    }
+}
+
+/// The dialog open, and the Lounge with it.
+fn opened() -> (Table, Door) {
+    let (mut t, door) = page();
+    t.window.keep("mine", "Mine", &(0..40).collect::<Vec<usize>>(), None);
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    assert!(t.window.says("The Lounge") && !t.window.says("Shuffle and draw"), "{:?}", t.window.said());
+    t.click("loungedesk:open");
+    assert!(center(&t).is_open() && t.window.says("Close the Lounge"), "{:?}", t.window.said());
+    (t, door)
+}
+
+fn monsters(t: &Table) -> Vec<i32> {
+    let cards = t.window.hands.app.builder.cards.cards();
+    let some: Vec<i32> = cards.iter().filter(|c| c.type_name == "Effect Monster").map(|c| c.id.0).collect();
+    (0..40).map(|i| some[i % some.len()]).collect()
+}
+
+/// kai at the first seat of a room and a friend at the second, their duel on; and a watcher.
+fn dealt() -> (Table, Door, Friend, Friend) {
+    let (mut t, door) = opened();
+    let (mira, kim) = (Friend::at(&door, 1, "Mira"), Friend::at(&door, 2, "Kim"));
+    tick(&mut t);
+    assert!(t.window.says("Mira") && t.window.says("3 here"), "{:?}", t.window.said());
+    t.click("lounge:name");
+    t.window.hands.dispatch(Input::Typed("Locals"));
+    t.still();
+    t.click("lounge:make");
+    let room = client(&t).room().expect("in the room made").id.clone();
+    for friend in [&mira, &kim] {
+        friend.says(&LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+    }
+    mira.says(&LoungeWire::Sit(Sit { seat: 1 }));
+    mira.deck(&monsters(&t));
+    tick(&mut t);
+    let deck = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
+    let deck = mira.told().0.into_iter().find_map(deck).expect("her deck was kept");
+    t.click("lounge:sit:0");
+    // The builder's deck is brought from the library by the dialog's own words.
+    t.click("loungedesk:bring");
+    assert_eq!(client(&t).decks.len(), 1, "{:?}", client(&t).problem);
+    t.click("lounge:ready:0");
+    mira.says(&LoungeWire::Ready(Ready { deck }));
+    tick(&mut t);
+    (t, door, mira, kim)
+}
+
+fn roll(t: &mut Table, mira: &Friend) {
+    let act = |friend: &Friend, action| {
+        friend.says(&LoungeWire::Table(TableWire { wire: Wire::Intent(Intent::new(1, vec![action], false)) }));
+    };
+    for _ in 0..50 {
+        let opening = t.state().opening.clone().expect("a roll");
+        if opening.first.is_some() {
+            return;
+        }
+        let Some(seat) = opening.winner else {
+            t.duels(|d, app| {
+                d.do_one(app, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
+            });
+            act(mira, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
+            tick(t);
+            continue;
+        };
+        let first = DuelAction::GoFirst(neue_core::duel::action::GoFirst { seat, first: seat == 0 });
+        if seat == 0 {
+            t.duels(|d, app| d.do_one(app, first));
+        } else {
+            act(mira, first);
+        }
+        tick(t);
+    }
+    panic!("nobody won the roll");
+}
+
+#[test]
+fn a_room_is_made_sat_at_and_dueled_in_from_the_window() {
+    let (mut t, _door, mira, kim) = dealt();
+    assert!(!t.window.hands.app.dialog_open(), "the lobby gives way to the table");
+    assert!(t.duel().in_room() && !t.duel().watching() && t.duel().my_seat() == 0);
+    assert!(t.window.says("Online \u{b7} Locals"), "{:?}", t.window.said());
+    roll(&mut t, &mira);
+    mira.told();
+    kim.told();
+    // A card of kai's hand put on the field by hand: the friend sees it stand there, and nothing else of the hand.
+    let uid = t.hand(0)[0];
+    t.carry(t.card(uid), t.at_zone(0, ZoneKind::Monster, 2));
+    tick(&mut t);
+    assert!(t.zone(0, ZoneKind::Monster, 2).is_some() && t.hand(0).len() == 4, "{:?}", t.note());
+    let hers = mira.update().view;
+    assert!(hers.seats[0].monsters[2].is_some() && hers.seats[0].hand.iter().all(|c| c.code.is_none()));
+    assert!(hers.seats[1].hand.iter().all(|c| c.code.is_some()));
+    let theirs = kim.update().view;
+    assert!(theirs.seats[0].hand.iter().chain(&theirs.seats[1].hand).all(|c| c.code.is_some()));
+    // What is refused is said in the page's own note.
+    let was = t.hand(1).len();
+    t.duels(|d, app| d.act(app, &[DuelAction::Draw(Draw { seat: 1, n: 1 })], Some(1)));
+    tick(&mut t);
+    assert_eq!(t.hand(1).len(), was, "a seat draws for itself alone");
+    // A watcher's words stand among the moves.
+    kim.says(&LoungeWire::Say(Say { text: "nice opening".into() }));
+    tick(&mut t);
+    assert!(t.window.says("Kim: nice opening"), "{:?}", t.window.said());
+    // Leaving is going back to the lobby; the seat is given up, and what was on the page before is back.
+    t.duels(|d, _| d.leave_table());
+    tick(&mut t);
+    assert!(!t.duel().in_room() && t.duel().shown().is_none());
+}
+
+#[test]
+fn a_room_is_watched_with_the_eyes_that_are_chosen() {
+    let (mut t, door) = opened();
+    let (ash, mira) = (Friend::at(&door, 1, "Ash"), Friend::at(&door, 2, "Mira"));
+    tick(&mut t);
+    ash.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
+    tick(&mut t);
+    let room = client(&t).lounge.rooms[0].id.clone();
+    mira.says(&LoungeWire::Enter(Enter { room: Some(room) }));
+    for (seat, friend) in [(0, &ash), (1, &mira)] {
+        friend.says(&LoungeWire::Sit(Sit { seat }));
+        friend.deck(&monsters(&t));
+    }
+    tick(&mut t);
+    for friend in [&ash, &mira] {
+        let deck = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
+        let deck = friend.told().0.into_iter().find_map(deck).unwrap();
+        friend.says(&LoungeWire::Ready(Ready { deck }));
+    }
+    tick(&mut t);
+    assert!(t.window.says("Dueling") && t.window.says("Ash  v  Mira"), "{:?}", t.window.said());
+    t.click("lounge:go:0");
+    assert!(t.duel().watching(), "the page draws the room's table");
+    // Both throw, whoever wins goes first; the watcher asks for a move and is told why not.
+    for (seat, friend) in [(0, &ash), (1, &mira)] {
+        let roll = DuelAction::OpeningRoll(OpeningRoll { seat, values: vec![], toss: None });
+        friend.says(&LoungeWire::Table(TableWire { wire: Wire::Intent(Intent::new(1, vec![roll], false)) }));
+    }
+    tick(&mut t);
+    t.duels(|d, app| d.act(app, &[DuelAction::Draw(Draw { seat: 0, n: 1 })], Some(0)));
+    assert!(t.note().contains("You are watching"), "{}", t.note());
+    let menu = |t: &mut Table, words: &str| {
+        t.click("duel:bar:table");
+        t.choose(words);
+    };
+    let eyes = |t: &Table| t.duel().viewers(&t.window.hands.app);
+    assert_eq!(eyes(&t), [0, 1]);
+    menu(&mut t, "Seat 2's");
+    assert_eq!(eyes(&t), [1]);
+    menu(&mut t, "Neither");
+    assert!(eyes(&t).is_empty());
+    // What is typed in the log's box goes to the room.
+    t.click("duel:say");
+    t.window.hands.dispatch(Input::Typed("good luck"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    tick(&mut t);
+    assert!(ash.told().0.iter().any(|w| matches!(w, LoungeWire::Said(s) if s.text == "good luck" && s.nick == "kai")));
+    // Their duel ended by kai, it is among kai's replays and results.
+    ash.says(&LoungeWire::Table(TableWire {
+        wire: Wire::Intent(Intent::new(
+            2,
+            vec![DuelAction::Concede(neue_core::duel::action::Concede { seat: 0 })],
+            false,
+        )),
+    }));
+    tick(&mut t);
+    t.duels(|d, app| d.run_line(app, ""));
+    ash.says(&LoungeWire::End);
+    tick(&mut t);
+    let kept = t.duel().library.replays.iter().any(|r| r.name == "Lounge \u{b7} Theirs \u{b7} Ash v Mira");
+    assert!(kept, "{:?}", t.duel().library.replays);
+}
+
+#[test]
+fn a_table_of_ones_own_is_ones_own_again_when_the_room_is_left() {
+    let (mut t, _door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    let card = t.hand(0)[0];
+    assert!(t.name(card).len() > 1, "one's own hand is read");
+    t.duels(|d, _| d.leave_table());
+    tick(&mut t);
+    t.duels(|d, app| {
+        let header = common::table::header(&Window::bare(Form::Desk, (1920, 1080), 1.0));
+        d.start(app, &header);
+    });
+    assert_eq!(t.hand(0).len(), 5);
+    let to = zone(0, ZoneKind::Monster, 1);
+    let uid = t.held(0, true, 0);
+    t.put(uid, to);
+    t.put(uid, onto(0, PileKind::Gy));
+    assert!(t.pile(0, PileKind::Gy).contains(&uid), "a table of one's own is one's own again");
+}
+
+#[test]
+fn closing_says_goodbye_and_keeps_the_duel() {
+    let (mut t, door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    mira.told();
+    t.click("duel:bar:table");
+    t.choose("The Lounge\u{2026}");
+    t.click("loungedesk:close");
+    let (told, gone) = mira.told();
+    assert!(gone && matches!(told.last(), Some(LoungeWire::Rejected(r)) if r.reason == "kai closed the Lounge"));
+    assert!(!center(&t).is_open() && !t.duel().in_room());
+    assert_eq!(door.0.lock().unwrap().releases, 1, "the tunnel is let go of");
+    assert_eq!(t.duel().library.replays.len(), 1);
+    // What a friend still says is nobody's to hear.
+    mira.says(&LoungeWire::Decks);
+    tick(&mut t);
+    assert!(mira.told().0.is_empty());
+    // And the door that was told to shut is shut.
+    assert!(door.0.lock().unwrap().house.is_none());
+}
+
+#[test]
+fn it_is_set_up_in_the_settings() {
+    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
+    let door = Door::default();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets.clone());
+    t.window.go(PageId::Settings);
+    t.window.click("settings:find");
+    t.window.hands.dispatch(Input::Typed("passcode"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    let typed = |t: &mut Table, field: &str, words: &str| {
+        t.window.click(field);
+        t.window.hands.dispatch(Input::Query(words));
+        t.window.settled();
+    };
+    // Not without a passcode; a short one is refused, and none is ever drawn.
+    t.window.click("settings:lounge:open:0");
+    assert!(t.window.says("Set a passcode first: it is what friends type to come in"), "{:?}", t.window.said());
+    typed(&mut t, "settings:lounge:passcode", "short");
+    t.window.click("settings:lounge:passcode:save");
+    assert!(t.window.says("At least 8 characters: it stands between the internet and this computer"));
+    typed(&mut t, "settings:lounge:passcode", "a-quiet-night");
+    assert!(!t.everything().iter().any(|w| w.contains("quiet-night")), "a passcode is not shown");
+    t.window.click("settings:lounge:passcode:save");
+    until(&mut t, "the passcode", |t| center(t).has_passcode);
+    let hash = secrets.get(PASSCODE).unwrap();
+    assert!(lounge_auth::verify("a-quiet-night", &hash) && !hash.contains("quiet"));
+
+    typed(&mut t, "settings:lounge:address", " https://duel.example ");
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    typed(&mut t, "settings:lounge:port", "80x");
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    typed(&mut t, "settings:lounge:nick", "Host");
+    t.window.click("settings:lounge:lan:0");
+    // What is typed goes where the caret was put.
+    typed(&mut t, "settings:lounge:nick", "Hst");
+    for key in ["left", "left"] {
+        t.window.hands.dispatch(Input::Key(key, false, false, false));
+    }
+    t.window.hands.dispatch(Input::Typed("o"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    let kept = t.window.hands.app.settings().lounge.clone();
+    assert_eq!(
+        (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),
+        ("https://duel.example", 47380, "Host", true)
+    );
+    typed(&mut t, "settings:lounge:token", "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.click("settings:lounge:token:save");
+    assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
+    t.window.click("settings:lounge:address:copy");
+    assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "https://duel.example"));
+
+    // How cloudflared is added is said only where it is missing.
+    assert!(!t.window.says("Install cloudflared"));
+    door.0.lock().unwrap().studio = true;
+    std::thread::sleep(Duration::from_millis(5_100));
+    t.window.settled();
+    assert!(t.window.says("Install cloudflared") || !cfg!(target_os = "linux"), "{:?}", t.window.said());
+    door.0.lock().unwrap().studio = false;
+
+    // Tested before it is open, it says so; open, its own door is known.
+    t.window.click("settings:lounge:test");
+    assert!(center(&t).check.as_ref().unwrap().words.starts_with("Open the Lounge first"));
+    t.window.click("settings:lounge:open:0");
+    assert_eq!(door.0.lock().unwrap().opened, [(47380, true)]);
+    assert_eq!(client(&t).member().unwrap().nick, "Host");
+    let line = door.0.lock().unwrap().tunnel.as_ref().unwrap().0.clone();
+    line("INF Registered tunnel connection connIndex=0");
+    line("INF nothing for the person");
+    tick(&mut t);
+    assert_eq!(center(&t).tunnel.as_deref(), Some("Connected: friends can come in at https://duel.example"));
+    t.window.click("settings:lounge:test");
+    until(&mut t, "the check", |t| center(t).check.is_some());
+    assert!(t.window.says("Reached") && t.window.says("Friends can reach this Lounge at https://duel.example."));
+    let ended = door.0.lock().unwrap().tunnel.as_ref().unwrap().1.clone();
+    ended(1);
+    tick(&mut t);
+    assert!(center(&t).tunnel.as_deref().unwrap().starts_with("The tunnel stopped (1)"));
+    t.window.click("settings:lounge:again");
+    assert_eq!(door.0.lock().unwrap().wants, 2);
+    t.window.click("settings:lounge:open:1");
+    assert!(!center(&t).is_open());
+    // A port in use is said.
+    typed(&mut t, "settings:lounge:port", "1024");
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.click("settings:lounge:open:0");
+    let why = "The door could not open on port 1024: it is in use. Choose another port.";
+    assert!(!center(&t).is_open() && t.window.says(why), "{:?}", t.window.said());
+}
+
+#[test]
+fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
+    let (mut t, door) = opened();
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    let house = door.house();
+    // A friend's words come faster than the window looks: the door waits, and nothing is lost or piles up.
+    let says = std::thread::spawn(move || {
+        for n in 0..600 {
+            house.heard(1, lounge_wire::encode(&LoungeWire::Say(Say { text: format!("line {n}") })).unwrap());
+        }
+    });
+    let mut worst = Duration::ZERO;
+    while !says.is_finished() {
+        let begun = Instant::now();
+        t.window.hands.dispatch(Input::Tick);
+        worst = worst.max(begun.elapsed());
+    }
+    says.join().unwrap();
+    tick(&mut t);
+    assert!(worst < Duration::from_millis(400), "a frame waited {worst:?}");
+    assert_eq!(client(&t).said.last().unwrap().text, "line 599");
+    assert!(client(&t).said.len() <= 200 && !ash.told().1);
+}
+
+#[test]
+fn the_computer_is_looked_over_now_and_then_and_not_at_every_layout() {
+    let (mut t, door) = opened();
+    let before = door.0.lock().unwrap().looks;
+    for _ in 0..20 {
+        assert!(center(&t).installed() && center(&t).lan().as_deref() == Some("192.168.0.7"));
+    }
+    tick(&mut t);
+    assert!(door.0.lock().unwrap().looks <= before + 2);
+}
+
+#[test]
+fn the_door_hands_out_the_cards_the_app_has_now_and_the_window_knows_its_decks() {
+    let (mut t, door) = opened();
+    let was = door.house().cards();
+    let fewer = t.window.hands.app.builder.cards.cards()[..3].to_vec();
+    let ids: Vec<i32> = fewer.iter().map(|card| card.id.0).collect();
+    let dropped = t.window.hands.app.builder.cards.cards()[5].id.0;
+    assert!(door.house().knows(dropped));
+    t.window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(fewer));
+    tick(&mut t);
+    // They are written on a thread of their own.
+    let until = Instant::now() + Duration::from_secs(10);
+    while door.house().cards().0 == was.0 {
+        assert!(Instant::now() < until, "the door never had the new cards");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let now = door.house().cards();
+    tick(&mut t);
+    assert_eq!(door.house().cards().0, now.0, "and once, while they are the same");
+    assert!(now.0 != was.0 && now.1.len() < was.1.len());
+    assert!(door.house().knows(ids[0]) && !door.house().knows(dropped));
+    // A deck brought once is there when the Lounge is opened again.
+    t.click("loungedesk:bring");
+    assert_eq!(client(&t).decks.len(), 1);
+    t.click("loungedesk:close");
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    t.click("loungedesk:open");
+    tick(&mut t);
+    assert_eq!(client(&t).decks.len(), 1, "{:?}", t.window.said());
+}
+
+#[test]
+fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let door = Door::default();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    t.click("loungedesk:open");
+    assert_eq!(center(&t).tunnel.as_deref(), Some("No tunnel token yet: friends can only come in on this network"));
+    assert_eq!(door.0.lock().unwrap().wants, 0);
+}
+
+#[test]
+fn the_host_sends_a_friend_away_and_never_themselves() {
+    let (mut t, door) = opened();
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    let kai = client(&t).lounge.members.iter().position(|m| m.host).unwrap();
+    let names: Vec<String> = (0..2).map(|i| format!("lounge:kick:{i}")).collect();
+    assert!(t.window.hands.page.press_at(&names[kai]).is_none());
+    t.click(&names[1 - kai]);
+    tick(&mut t);
+    assert!(ash.told().1 && client(&t).lounge.members.len() == 1);
+    // Opened again, what was wrong the last time is not said any more.
+    t.click("loungedesk:close");
+    if t.window.hands.page.press_at("loungedesk:open").is_none() {
+        t.click("duel:bar:new");
+        t.click("duel:setup:where:3");
+    }
+    t.click("loungedesk:open");
+    assert!(client(&t).rejected.is_none() && client(&t).member().is_some());
+}
+
+#[test]
+fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
+    let (mut t, _door) = page();
+    let forty = (0..40).collect::<Vec<usize>>();
+    for (id, name, at) in [("a", "Middle", 5), ("b", "Newest", 9), ("c", "Oldest", 2)] {
+        t.window.keep(id, name, &forty, None);
+        let library = t.window.hands.app.library.as_ref().unwrap();
+        let mut deck = neue_store::decks::all(library).unwrap().into_iter().find(|d| d.entry.id == id).unwrap();
+        deck.entry.updated_at = at;
+        neue_store::decks::put(library, &deck).unwrap();
+    }
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    t.click("loungedesk:open");
+    t.click("loungedesk:bring");
+    assert_eq!(client(&t).decks[0].name, "Newest");
+}

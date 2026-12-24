@@ -1068,6 +1068,20 @@ impl Placed {
         out
     }
 
+    /// Whether a password on it is drawn as it is and not as dots, which whoever takes a picture of the page asks first.
+    #[must_use]
+    pub fn bares_a_secret(&self) -> bool {
+        fn draws(p: &Placed, dots: &str) -> bool {
+            p.text.as_ref().is_some_and(|text| !text.is_empty() && text != dots)
+                || p.children.iter().any(|p| draws(p, dots))
+        }
+        let secret = |(property, value): &(Property, String)| {
+            *property == Property::EditableText && !value.is_empty() && value.chars().all(|c| c == '\u{2022}')
+        };
+        let own = self.reads.iter().find(|read| secret(read));
+        own.is_some_and(|(_, dots)| draws(self, dots)) || self.children.iter().any(Placed::bares_a_secret)
+    }
+
     /// Read as the words inside it, over the whole of it.
     fn read_over(&mut self) {
         fn words(p: &Placed) -> Option<&String> {

@@ -471,7 +471,8 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
-    let (kit, pool) = effects::kit(root.as_ref(), cards);
+    let pool = Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let kit = effects::kit(root.as_ref(), &pool);
     let clock = Arc::new(Clock {
         asked: asked.clone(),
         from: Instant::now(),

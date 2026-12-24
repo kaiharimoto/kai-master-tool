@@ -66,6 +66,7 @@ impl Place {
             zone: |_| 0,
             says: Arc::new(move |words| says.lock().expect("the log").push(words.to_string())),
             window: self.window.clone(),
+            crews: None,
             changed: Box::new(|| {}),
         })
     }

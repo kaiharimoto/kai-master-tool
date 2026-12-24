@@ -7,7 +7,25 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-use neue_core::sync::cloud_sign_in::PORT;
+use neue_core::sync::cloud_sign_in::{CloudClient, PORT};
+
+/// `CloudKeys`: this app's registration with Google, its id and its secret, which a release's build puts in from its
+/// environment (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`) and which is never in the repository. None in any
+/// other build, where Google Drive cannot be signed in to. Every installed copy carries both, and Google says of a desktop
+/// app's secret that it is none.
+#[must_use]
+pub fn registration() -> Option<(String, String)> {
+    registered(option_env!("GOOGLE_OAUTH_CLIENT_ID"), option_env!("GOOGLE_OAUTH_CLIENT_SECRET"))
+}
+
+/// What the build was given, without what is no part of either (a line's end, a quote).
+fn registered(id: Option<&str>, secret: Option<&str>) -> Option<(String, String)> {
+    let clean = |raw: Option<&str>| -> String {
+        raw.unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).collect()
+    };
+    let (id, secret) = (clean(id), clean(secret));
+    CloudClient { id: &id, secret: &secret }.ready().then_some((id, secret))
+}
 
 /// How long the browser has to come back.
 pub const TIME: Duration = Duration::from_mins(5);
@@ -96,4 +114,18 @@ pub fn random(length: usize) -> Result<String, String> {
     }
     out.truncate(length);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_with_no_registration_has_none() {
+        assert_eq!(registered(None, None), None);
+        assert_eq!(registered(Some("\n"), Some("a-secret")), None);
+        let both = Some(("made-up.apps.example".to_string(), "a_secret".to_string()));
+        assert_eq!(registered(Some(" made-up.apps.example\n"), Some("\"a_secret\"")), both);
+        assert_eq!(registered(Some("made-up"), None), Some(("made-up".into(), String::new())));
+    }
 }

@@ -41,6 +41,7 @@ impl Seat {
             zone: |_| 0,
             says: Arc::new(|_| {}),
             window: Window::default(),
+            crews: None,
             changed: Box::new(move || shown.wake()),
         });
         operator::stands(&mut host.app, Arc::clone(&center) as Arc<dyn AtDesk>);

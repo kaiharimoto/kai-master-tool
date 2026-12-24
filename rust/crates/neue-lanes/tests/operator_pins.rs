@@ -34,6 +34,7 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorKeys.kt",
         &[
             "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
+            "private const val BLOCK = 256 * 1024",
             "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, Withheld.KEY) }",
             "append(Withheld.keys(whole.substring(at, till), secrets))",
         ],
@@ -42,6 +43,10 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt",
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
+            "SightTree.lines(clean(root, desk.secrets()), ",
+            "CrewLog.read(scrub(f.readText()))",
+            "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
+            "private const val TAIL_START = 16 * 1024",
             "[refused: keys or logins]",
             "[a link, not followed]",
             "[leads elsewhere, not opened]",
@@ -102,6 +107,11 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt",
         &[
             "if (prefs.on && launchAt == 0L) {",
+            "if (given.isEmpty()) return held",
+            "because.read(messages.map { it.id })",
+            "val line = if (call.tool in OperatorTools.operateNames && call.ok && acts) call.copy(because = synchronized(deliveries) { because.take() }) else call",
+            "delay(1_000)",
+            "writeWhole(f, ClaudeSettings.write(kept, changes, System.currentTimeMillis()))",
             "if (prefs.on && loadToken() == null) {",
             "ByteArray(32).also(SecureRandom()::nextBytes)",
             r#"const val TOKEN = "operator:token""#,
@@ -165,6 +175,60 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     ("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt", &["OperatorBadge(h)"]),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorOperate.kt",
+        &[
+            "synchronized(requests) { requests.before(rid, name) }?.let { return Operated(it.text, it.error) }",
+            "if (lines.size > OperatorRequests.MAX || lines != was) requestsFile.writeText(",
+            "(its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer.",
+            "private suspend fun once(name: String, input: JsonObject, who: String): Operated = locked(name, input) ?: when (name) {",
+            "h.operator.lockHandingOver(reach)?.let { return Operated(it.said, true) }",
+            r#"if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targetsOf(op, input))?.let { return Operated(it.said, true) }"#,
+            "val ids = listOfNotNull(ai.connection?.id) + ai.routes.roles.values.map { it.connection } + ai.routeConnections.values",
+            r#"PhoneViewport(ToolArgs.int(input, "width_dp") ?: 390, ToolArgs.int(input, "height_dp") ?: 780)"#,
+            "if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }",
+            "if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)",
+            r#"if (target.neue.companionOpen && action != DeskAction.DISMISS) return@onMain Operated("Dismiss Duel Companion first.", true)"#,
+            "val came = withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }",
+            "evidence.kept(scope, use.copy(input = asked), said)",
+            "if (r.content.length <= OperatorPaging.SIZE) return Operated(r.content, r.isError)",
+            "DecisionLaw.settings(patch, current, mine, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }",
+            r#"OperatorPatch.unkept(patch, back)?.let { return@onMain Operated("Not applied: $it.", true) }"#,
+            r#"OperatorReach.widening(h.neue.prefs.ai, decoded.ai)?.let { return@onMain Operated("Not applied: $it", true) }"#,
+            "o.copy(on = if (off) false else o.on, keepRunning = keep ?: o.keepRunning)",
+            "if (off) h.operator.applySoon() else h.operator.apply()",
+            "if (write != null && (write.tainted || unknown.isNotEmpty())) {",
+            r#"OperatorKeep.readFirst(setOf("crew:$conversation"), write.at, h.operator.calls())"#,
+            r#"if ("read, not verified" in why) ": read, not verified — no check stands behind it." else ".""#,
+            "return setOf(Ledger.fingerprint(d, index::byId), Ledger.fingerprintV1(d))",
+            r#"h.neue.note = Note("Claude: $text", lastsMs = 15_000)"#,
+            "const val NOTE_CAP = 600",
+            "const val MAIN_MS = 20_000L",
+            "const val PAGES_MAX = 20",
+            "const val PAGES_KEPT_MS = 10 * 60_000L",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/OperatorDeckLaw.kt",
+        &[
+            "if (deck == null || before == after) return null",
+            "if (id != null && nextId == id) change(h, id, deck, next)?.let { return it }",
+            "DecisionLaw.deleting(deck, decisions(h, deck), System.currentTimeMillis())?.said",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewReviews.kt",
+        &[
+            r#"private val DESK = "@desk""#,
+            r#"private val UNKNOWN = "@unknown""#,
+            "if (!begun) add(Unwatched.NOT_BEGUN_HERE)",
+            r#"/outside.json""#,
+        ],
+    ),
+    (
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/Provenance.kt",
+        &[r#"const val VIA_OPERATOR = "operator""#],
+    ),
 ];
 
 /// Kotlin's tests of what is here, by their names, each transcribed under its own in `neue-operator/tests/`.
@@ -206,6 +270,20 @@ const TESTS: &[(&str, &[&str])] = &[
             "aServerThatCannotOpenNeverSaysItIsAlive",
         ],
     ),
+    (
+        "OperatorOperateTest",
+        &[
+            "settingsArePatchedWholeOrNotAtAll",
+            "phoneTargetsShareTheDeckButNeverSilentlyNavigateTheDesktop",
+            "aNoteAndAnActionRunAsKaisDo",
+            "aisToolsRunAsThePersonAndCodexIsRefused",
+            "theOperatorsReachIsTheOneCallNeverALoopInsideIt",
+            "whatClaudesHandDidIsSaidSo",
+            "turningItselfOffFromACallGetsItsWholeAnswerOut",
+        ],
+    ),
+    ("OperatorDecisionsTest", &["theLogReadsEveryStoreAndTheLawRefusesAReversalOfKais"]),
+    ("OperatorLooksTest", &["everyLookChangesNothingStored"]),
     ("OperatorTokenTest", &["anUnreadableKeysFileIsNeverWrittenOver", "aTokenIsMadeOnlyOverAStoreReadWhole"]),
     (
         "OperatorSightTest",
@@ -226,6 +304,16 @@ const TESTS: &[(&str, &[&str])] = &[
             "noAnswerCarriesAPlantedSecret",
             "aPartOfAKeptValueIsWithheldToo",
             "theMeasuresReadOnlyWhatTheAppsCodeWrote",
+        ],
+    ),
+    (
+        "OperatorKeptTest",
+        &[
+            "aKeyOverAPagesEdgeIsInNeitherPage",
+            "aFirstAnswerIsKeptWithNoKeyInIt",
+            "whatProvesANumberHoldsNoKey",
+            "aWriteThatIsNotThereIsNotSaidToBeKept",
+            "aCallTheWindowDidNotTakeUpIsNeverMadeAndOneItBeganIsNotSaidToBeUndone",
         ],
     ),
     (
@@ -264,7 +352,7 @@ fn the_kotlin_lines_the_operator_is_read_from_are_still_there() {
         }
     }
     assert!(gone.is_empty(), "change the port to match the new Kotlin, then pin the new line:\n{}", gone.join("\n"));
-    assert!(held >= 91, "pinned lines were lost: {held}");
+    assert!(held >= 135, "pinned lines were lost: {held}");
 }
 
 /// `theTokenIsAsked` as Rust's test is called.

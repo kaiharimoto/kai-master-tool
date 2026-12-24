@@ -32,7 +32,7 @@ use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
-use neue_pages::{backups, start, updates};
+use neue_pages::{backups, effects, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
@@ -296,7 +296,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.
         let keys = Box::new(remote_keys::PhoneKeys);
-        let follows = Follows { follow: remote_keys::follow, notice: remote_keys::notice };
+        let follows = Follows { follow: |desk| ways::AWAKE.hold("desk", desk), notice: remote_keys::notice };
         crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, follows);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
@@ -312,6 +312,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     named(host);
     updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
     backups::opened(&mut host.app);
+    effects::start(&mut host.app);
     start::offer(&mut host.app, false);
     updates::check(&mut host.app, false);
 }

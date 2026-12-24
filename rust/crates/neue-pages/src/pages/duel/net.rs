@@ -24,6 +24,7 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::kotlin;
 
 use super::duels::Duels;
+use super::room::{ROOMS_OWN, Room};
 use super::setup;
 use super::store::Kept;
 use crate::shell::App;
@@ -151,6 +152,8 @@ pub struct Net {
     sat: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
     waits_since: Option<i64>,
+    /// The Lounge's room it is, when it is one: what is said to the host goes to the Lounge.
+    pub(super) room: Option<Box<Room>>,
 }
 
 impl Default for Net {
@@ -190,6 +193,7 @@ impl Default for Net {
             dealing: false,
             sat: false,
             waits_since: None,
+            room: None,
         }
     }
 }
@@ -205,7 +209,10 @@ impl Net {
         self.peer.as_deref().unwrap_or("The other player")
     }
 
-    fn say(&self, wire: &Wire) {
+    fn say(&mut self, wire: &Wire) {
+        if let Some(room) = &mut self.room {
+            return room.asks(wire.clone());
+        }
         if let Some((_, says)) = &self.link
             && let Ok(text) = duel_wire::encode(wire)
         {
@@ -369,14 +376,21 @@ impl Duels {
         self.problem = Some(words);
     }
 
+    /// Whether it is the host's side.
+    pub(super) fn hosts(&self) -> bool {
+        self.net.role == Some(Role::Host)
+    }
+
     /// `mySeat`: this player's seat at it: the host sits at 0, the guest at 1.
     pub fn my_seat(&self) -> i32 {
-        i32::from(self.net.guest())
+        self.net.room.as_ref().map_or(i32::from(self.net.guest()), |room| room.seat().unwrap_or(0))
     }
 
     /// `waitingFor`: whose answer the table waits on.
     pub fn waiting_for(&self) -> Option<i32> {
         match self.net.role? {
+            // Nothing waits on a watcher.
+            Role::Guest if self.watching() => None,
             Role::Guest => self.net.remote_waiting,
             Role::Host if self.left() => None,
             Role::Host => self.game.as_ref()?.state.window.as_ref().map(|w| w.responder),
@@ -385,7 +399,7 @@ impl Duels {
 
     /// `dragActor()`: the seat a drag acts as, where it is another than the card's: a guest's.
     pub fn drag_actor(&self) -> Option<i32> {
-        self.net.guest().then(|| self.my_seat())
+        (self.net.guest() && !self.watching()).then(|| self.my_seat())
     }
 
     /// The duel two devices are playing: the guest's mirror of it, else the one in play.
@@ -407,6 +421,10 @@ impl Duels {
 
     /// `host(mine)`: a table opened on the local network, its code to share.
     pub(super) fn host(&mut self, app: &App, mine: SeatSetup) {
+        if self.in_room() {
+            self.problem = Some(ROOMS_OWN.into());
+            return;
+        }
         self.leave_table();
         self.net.role = Some(Role::Host);
         self.net.peer = None;
@@ -640,6 +658,10 @@ impl Duels {
 
     /// `join(code, mine)`: the table a code names, looked for off the window's thread.
     pub(super) fn join(&mut self, app: &App, code: &str, mine: SeatSetup) {
+        if self.in_room() {
+            self.problem = Some(ROOMS_OWN.into());
+            return;
+        }
         let Some(table) = pair_code::decode(code) else {
             self.problem = Some("That is not a table's code".into());
             return;
@@ -734,7 +756,7 @@ impl Duels {
     }
 
     /// The table as the host sent it.
-    fn shown_by_the_host(&mut self, w: Update) {
+    pub(super) fn shown_by_the_host(&mut self, w: Update) {
         let header = DuelHeader { id: REMOTE.into(), ..DuelHeader::default() };
         match duel_mirror::game(&w.view, &header) {
             Ok(game) => self.net.remote = Some(game),
@@ -753,7 +775,11 @@ impl Duels {
 
     /// `ask(actions)`: a guest's moves, asked of the host.
     pub(super) fn ask_the_host(&mut self, actions: &[DuelAction]) -> bool {
-        if self.net.link.is_none() {
+        if self.watching() {
+            self.problem = Some("You are watching: sit down to play".into());
+            return false;
+        }
+        if self.net.link.is_none() && !self.in_room() {
             self.problem = Some("Not connected to the table".into());
             return false;
         }
@@ -771,6 +797,9 @@ impl Duels {
             self.problem = Some(net_replay::LEFT.into());
             return;
         }
+        if self.watching() {
+            return;
+        }
         match self.net.role {
             Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false })),
             Some(Role::Host) => {
@@ -779,7 +808,8 @@ impl Duels {
             }
             None => return,
         }
-        let them = self.net.peer.as_deref().unwrap_or("the other player");
+        let peer = self.net.peer.as_deref().filter(|_| !self.in_room());
+        let them = peer.unwrap_or("the other player");
         self.problem = Some(format!("Asked {them} to let you take it back"));
     }
 
@@ -806,6 +836,9 @@ impl Duels {
 
     /// `leave()`: the networked table left; the duel stays on this device, as this seat saw it ([`Self::read_back`]).
     pub fn leave_table(&mut self) {
+        if let Some(room) = &mut self.net.room {
+            return room.leaves();
+        }
         self.net.hang_up(Some(&Wire::Bye));
         self.net.table = None;
         self.net.joining = None;

@@ -1800,6 +1800,7 @@ internal object ParityEffects {
                 (1L..2L).forEach { k -> add(movesCase(laid, 100L * (i + 1) + k, 22, cancelOneIn = if (k == 2L) 25 else 0)) }
             }
             (901L..902L).forEach { seed -> add(movesCase(both, seed, 10, cancelOneIn = 0)) }
+            addAll(ParityStir.made("fx-moves", 4) { i, r -> listOf(movesCase(strewn(r, "strewn $i"), 5_000L + i, 40, cancelOneIn = if (i % 8 == 0) 20 else 0)) })
         },
     )
 
@@ -1814,6 +1815,22 @@ internal object ParityEffects {
             FxRef.Side(field = listOf(slot(FxRef.MANDATE, 0)), deck = theirDeck),
             turn = 2, active = 0, phase = DuelPhase.MAIN1, seed = 51L,
         )
+    }
+
+    /** A table with the reference's cards strewn over it by a stir: any of them in any place that takes it, either seat's turn. */
+    internal fun strewn(r: SplitMix, name: String): Laid {
+        fun <X> pick(list: List<X>): X = list[r.below(list.size)]
+        val extra = FxRef.cards.filter { c -> listOf("Link", "Fusion", "Synchro", "XYZ").any { it in c.type } }.map { it.id.value }
+        val monsters = FxRef.cards.filter { "Monster" in it.type }.map { it.id.value } - extra.toSet()
+        val others = FxRef.cards.map { it.id.value } - extra.toSet() - monsters.toSet()
+        val main = monsters + others
+        fun some(from: List<Int>, most: Int) = List(r.below(most + 1)) { pick(from) }
+        fun side() = FxRef.Side(
+            hand = some(main, 6), gy = some(main + extra, 6), banished = some(main, 2), deck = some(main, 9), extra = some(extra, 6),
+            field = (0..4).filter { r.below(5) < 2 }.map { slot(if (r.below(4) == 0) pick(extra) else pick(monsters), it, pick(listOf(CardPosition.FACE_UP_ATK, CardPosition.FACE_UP_ATK, CardPosition.FACE_UP_DEF, CardPosition.FACE_DOWN_DEF))) } +
+                (0..4).filter { r.below(5) < 2 }.map { if (r.below(3) == 0) slot(pick(others), it, kind = ZoneKind.SPELL) else set(pick(others), it) },
+        )
+        return laid(name, side(), side(), turn = 2 + r.below(3), active = r.below(2), phase = pick(listOf(DuelPhase.MAIN1, DuelPhase.MAIN1, DuelPhase.BATTLE, DuelPhase.MAIN2, DuelPhase.STANDBY)), seed = r.next())
     }
 
     /**

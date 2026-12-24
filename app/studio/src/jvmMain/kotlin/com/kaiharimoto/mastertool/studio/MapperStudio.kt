@@ -91,8 +91,10 @@ internal suspend fun studioMapper(h: NeueHolders, map: Map<String, String>, cloc
     }
     // The stress tests' answers (`--mapper-tab=stress`): our own scripts for two of the pool's hand traps, for the picture.
     val stressing = map["mapper-tab"] == "stress"
-    val ash = if (stressing) index.search("Ash Blossom & Joyous Spring", limit = 1).cards.firstOrNull() else null
-    val veiler = if (stressing) index.search("Effect Veiler", limit = 1).cards.firstOrNull() else null
+    // A pool of made-up cards has neither: two of its monsters the deck does not play stand in for them.
+    val spare = if (stressing) index.cards.filter { c -> plainMonster(c) && cards.none { it.id == c.id } } else emptyList()
+    val ash = if (stressing) index.search("Ash Blossom & Joyous Spring", limit = 1).cards.firstOrNull() ?: spare.getOrNull(0) else null
+    val veiler = if (stressing) index.search("Effect Veiler", limit = 1).cards.firstOrNull() ?: spare.getOrNull(1) else null
     write(ash) { id ->
         "fx.card($id, {\n  effects: [\n    fx.quick('e1', { label: 'Answer', from: 'hand', opt: fx.opt.byName(), respond: fx.respond({ seat: 'them', includes: ['search'] }),\n" +
             "      cost: [ fx.discard({ ref: 'self' }) ], does: [ fx.negate({ what: 'effect' }) ] }),\n  ],\n})\n"
@@ -153,17 +155,21 @@ internal suspend fun studioMapper(h: NeueHolders, map: Map<String, String>, cloc
     // G2.1: a comparison by simulated matches, made up for the picture (the series themselves are SeriesPlayTest's), shown in
     // "Compare with…" set to simulated matches.
     if (map["mapper-series"] == "result") {
+        // Made-up names beside a pool of made-up cards.
+        val real = index.search("Ash Blossom & Joyous Spring", limit = 1).cards.isNotEmpty()
+        fun named(name: String, other: String) = if (real) name else other
+        val (one, two, three) = Triple(named("Snake-Eye Fire King", "Example Embers"), named("Yubel", "Example Mirrors"), named("Tenpai Dragon", "Example Storms"))
         fun match(seed: Long, opener: Int, winner: Int?) = SeriesMatch(seed, opener, listOf(SeriesGame(opener, winner, "lp", 6), SeriesGame(1 - opener, winner, "lp", 7)), winner)
         fun matches(wins: List<Int?>) = wins.mapIndexed { i, w -> match(i / 2L, i % 2, w) }
         val run = SeriesRun(
-            "studio-series", h.builder.deckId.orEmpty(), "Cut 1 Ash Blossom, add 1 Infinite Impermanence", h.builder.deckName, "${h.builder.deckName} with Impermanence",
+            "studio-series", h.builder.deckId.orEmpty(), named("Cut 1 Ash Blossom, add 1 Infinite Impermanence", "Cut 1 Example Lantern, add 1 Example Veil"), h.builder.deckName, "${h.builder.deckName} with ${named("Impermanence", "Example Veil")}",
             "", "", 8, "search-v0", "Fast",
             listOf(
-                OpponentRun("o1", "Snake-Eye Fire King", 45.0, matches(listOf(0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1)), matches(listOf(0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1))),
-                OpponentRun("o2", "Yubel", 35.0, matches(listOf(0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0)), matches(listOf(0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0))),
-                OpponentRun("o3", "Tenpai Dragon", 20.0, matches(listOf(1, 1, 0, 1, 1, 0, 1, 1)), matches(listOf(1, 1, 0, 1, 0, 0, 1, 1))),
+                OpponentRun("o1", one, 45.0, matches(listOf(0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1)), matches(listOf(0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1))),
+                OpponentRun("o2", two, 35.0, matches(listOf(0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0)), matches(listOf(0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0))),
+                OpponentRun("o3", three, 20.0, matches(listOf(1, 1, 0, 1, 1, 0, 1, 1)), matches(listOf(1, 1, 0, 1, 0, 0, 1, 1))),
             ),
-            listOf(SeriesCoverage("d", h.builder.deckName, 31, 40), SeriesCoverage("o1", "Snake-Eye Fire King", 12, 40), SeriesCoverage("o2", "Yubel", 22, 40), SeriesCoverage("o3", "Tenpai Dragon", 9, 40)),
+            listOf(SeriesCoverage("d", h.builder.deckName, 31, 40), SeriesCoverage("o1", one, 12, 40), SeriesCoverage("o2", two, 22, 40), SeriesCoverage("o3", three, 9, 40)),
             1L, false,
         )
         h.series.put(run)
