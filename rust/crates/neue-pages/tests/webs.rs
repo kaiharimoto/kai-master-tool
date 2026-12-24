@@ -600,6 +600,45 @@ fn an_upright_tablet_shows_a_web_s_decks_with_the_largest_letters() {
 }
 
 #[test]
+fn a_finger_and_a_wheel_over_any_list_of_format_move_the_whole_page_on_a_phone() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        for (view, row) in [("format:view:0", "tile:"), ("format:view:1", "costs:"), ("format:view:2", "side:")] {
+            let mut window = Window::over(Form::Phone { tall }, size, 3.0, PageId::Builder);
+            window.go(PageId::Format);
+            brought(&mut window, view, 3.0).expect("the tabs");
+            window.click(view);
+            window.settled();
+            // The first that has one: a deck of one's own costs itself nothing.
+            let rows = window.ids().into_iter().map(|id| format!("format:{row}{id}"));
+            let row = rows.into_iter().find(|name| brought(&mut window, name, 3.0).is_some()).expect("a row");
+            let at = window.at(&row);
+            let others = |window: &Window| {
+                let mut all = window.hands.app.scrolls.clone();
+                (all.remove("scroll:format").unwrap_or(0.0), all)
+            };
+            let before = others(&window);
+            window.hands.drag(at, (at.0, at.1 - 300.0), 12);
+            window.hands.wait(1_000);
+            let dragged = others(&window);
+            assert!(dragged.0 > before.0 + 100.0, "{size:?} {row}: a finger moved it {} to {}", before.0, dragged.0);
+            brought(&mut window, &row, 3.0).expect("the row again");
+            let before = others(&window);
+            window.point(window.at(&row));
+            window.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel {
+                notches: 1.0,
+                shift: false,
+                system: neue_pages::desk::WheelSystem::Linux,
+                lines: 3.0,
+            }));
+            window.hands.wait(1_000);
+            let wheeled = others(&window);
+            assert!(wheeled.0 > before.0, "{size:?} {row}: the wheel moved it {} to {}", before.0, wheeled.0);
+            assert_eq!(wheeled.1, before.1, "{size:?} {row}: a list of its own moved");
+        }
+    }
+}
+
+#[test]
 fn a_still_page_asks_for_nothing() {
     let mut window = format();
     window.hands.wait(20_000);
