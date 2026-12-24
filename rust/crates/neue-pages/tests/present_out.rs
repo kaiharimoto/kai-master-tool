@@ -565,7 +565,7 @@ fn a_cards_count_is_explained_and_the_next_one_asked_of() {
     says(&window, "Why do I want it in my opener? What happens if I draw two?");
     let empty = |window: &Window| {
         let p = opened(window);
-        neue_core::present::profile_reasons::choices(&p).iter().filter(|choice| choice.empty()).count()
+        neue_core::present::profile_reasons::choices(&p).iter().filter(|choice| choice.unanswered()).count()
     };
     let before = empty(&window);
     seen(&window, "reason");

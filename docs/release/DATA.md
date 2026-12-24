@@ -1,0 +1,48 @@
+# Moving a person's data from the Kotlin app
+
+What the Rust app does with a data folder the Kotlin one wrote, and what holds it. The switch itself is
+[R8](../rust/R8.md). Made-up data only: nobody's own data is needed for any of this.
+
+| Question | Answer | Held by |
+| --- | --- | --- |
+| What does the Kotlin app keep? | [Every store](STORES.md), found by reading its source | `cargo xtask stores --check` |
+| Can two apps write one folder at once? | No. The lock is Java's own kind, so each sees the other's | `neue-profile/tests/lock.rs`, with a real Java |
+| Is a file that cannot be read ever written over? | Not the database's rows, nor the pages' files that are ported | `neue-store`'s `prefs`; each page's own store |
+| Does a full disk leave a half-written file? | No. A file is written beside its place and moved in | `neue-store/tests/homes.rs`, with a small limit on a file's size |
+
+## The first start
+
+`neue_store::adopt::keep` is the first start's first half: it holds the folder, copies the database with whatever lies
+beside it, settles the copy, looks at every page of it, reads everything in it, and only then gives the copy its name,
+`backups/before-<version>/`. The original is not touched. **It refuses the Kotlin app's own folder until the switch.**
+
+| The folder | What happens |
+| --- | --- |
+| Whole, from any schema since the first (1 to 4) | Kept byte for byte, and read |
+| The app was ended in a write | The write is undone, or finished, on the copy. Android leaves this often |
+| Cut short, scribbled over, emptied or filled with nothing | Refused. "Your decks could not be read, so nothing was changed" |
+| Written by a newer version | Refused, and says which way out there is |
+| The old app is still open | Refused, and says so |
+| No room on the disk | Refused, and says how much is needed. Nothing half made is left |
+
+An emptied database is worth its own row. SQLite opens one without a complaint, as a new one with no decks, so without the
+check a person whose file was lost to a power cut would simply find no decks.
+
+## The files beside the database
+
+`neue_store::files` reads 66 kinds of file with the core's own readers, writes each again and compares. The copy check
+kai runs (`--copy-check`) now does this for the whole folder. It prints kinds, counts and the names of keys. It never
+prints a file's name or a value.
+
+The made-up homes of `neue-store/tests/homes.rs` hold 83 documents of 27 kinds, taken from Kotlin's own `OldDataTest`
+as the tests run. A shape added there is in the homes at once. Each is also cut in half, emptied, filled with nothing and
+scribbled on, and none is then taken for a file that was read.
+
+## Still open
+
+- **The files the core cannot read yet**, the first table of [the list](STORES.md). Four belong to slices already marked
+  done: the ladder's book, saved puzzles, and the Mapper's boards and stress suites have their logic ported and not their
+  file's reader. R7.5 needs them.
+- **Keys** (`secrets/`). The Rust app has to read Kotlin's file, or everybody signs in again after the switch.
+- **The second half of the first start**: a backup in the app's own format, the note a person sees, and the way back
+  offered in Settings. It needs the switch's decisions first.

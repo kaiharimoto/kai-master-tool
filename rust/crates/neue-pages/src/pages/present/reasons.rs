@@ -69,7 +69,7 @@ impl Reason {
     /// The next card to be asked of.
     fn next(&self, app: &App) -> Option<Reason> {
         let p = app.held::<Presentations>()?.open()?;
-        let after = |choice: &&Choice<'_>| choice.index > self.index && (!self.unanswered || choice.empty());
+        let after = |choice: &&Choice<'_>| choice.index > self.index && (!self.unanswered || choice.unanswered());
         profile_reasons::choices(p).iter().find(after).map(|choice| Reason::of(choice, self.unanswered))
     }
 

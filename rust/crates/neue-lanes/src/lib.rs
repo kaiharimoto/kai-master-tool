@@ -21,8 +21,12 @@ use serde_json::Value;
 
 mod ai;
 mod ai_outside;
+mod ai_reach;
 mod ai_servers;
 mod ai_tools;
+mod anthropic;
+mod builder_pieces;
+mod chessy;
 mod coach;
 mod course;
 mod crash;
@@ -32,6 +36,7 @@ mod cursor;
 mod deck;
 mod duel;
 mod duel_ai;
+mod duel_dice;
 mod duel_match;
 mod duel_net;
 mod duel_search;
@@ -46,6 +51,7 @@ mod effects;
 mod effects_library;
 mod eval;
 mod exam;
+mod face;
 mod field;
 mod field_words;
 mod frame;
@@ -80,7 +86,10 @@ mod library;
 mod lounge;
 mod mapper;
 pub mod mutants;
+mod operator;
+mod operator_desk;
 mod pdf;
+mod petting;
 mod phone;
 mod pool;
 mod prep;
@@ -101,6 +110,7 @@ mod shootout_bench;
 mod shootout_teach;
 mod siding;
 mod site;
+mod sounds;
 mod store;
 mod stored;
 mod swarm;
@@ -171,6 +181,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-lists", at_least: 6, answer: builder_pieces::card_lists },
+    LaneRunner { name: "desk-lean", at_least: 16, answer: builder_pieces::desk_lean },
+    LaneRunner { name: "group-cards", at_least: 15, answer: builder_pieces::group_cards },
+    LaneRunner { name: "group-sets", at_least: 47, answer: builder_pieces::group_sets },
+    LaneRunner { name: "group-stats", at_least: 24, answer: builder_pieces::group_stats },
+    LaneRunner { name: "hand-goals", at_least: 13, answer: builder_pieces::hand_goals },
+    LaneRunner { name: "text-first", at_least: 4, answer: builder_pieces::text_first },
     LaneRunner { name: "card-art", at_least: 7, answer: library::card_art },
     LaneRunner { name: "card-filter", at_least: 146, answer: search::card_filter },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
@@ -178,6 +195,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "clear-of", at_least: 3, answer: |i| effects::packed(duel_dice::clear_of(i)) },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
     LaneRunner { name: "course-guard", at_least: 1270, answer: course::course_guard },
     LaneRunner { name: "course-kept", at_least: 322, answer: course::course_kept },
@@ -207,22 +225,28 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-host", at_least: 53, answer: |i| effects::packed(duel_net::duel_host(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
     LaneRunner { name: "hsb", at_least: 37, answer: frame::hsb },
-    LaneRunner { name: "web-guard", at_least: 16, answer: |i| effects::packed(ai_outside::web_guard(i)) },
+    LaneRunner { name: "web-guard", at_least: 18, answer: |i| effects::packed(ai_outside::web_guard(i)) },
     LaneRunner { name: "ai-spend", at_least: 28, answer: |i| effects::packed(ai_outside::ai_spend(i)) },
-    LaneRunner { name: "ai-pictures", at_least: 9, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
-    LaneRunner { name: "ai-video", at_least: 8, answer: |i| effects::packed(ai_outside::ai_video(i)) },
+    LaneRunner { name: "ai-pictures", at_least: 13, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
+    LaneRunner { name: "ai-video", at_least: 9, answer: |i| effects::packed(ai_outside::ai_video(i)) },
     LaneRunner { name: "ai-advisor", at_least: 69, answer: |i| effects::packed(ai_outside::ai_advisor(i)) },
     LaneRunner { name: "ai-writes", at_least: 24, answer: |i| effects::packed(ai_outside::ai_writes(i)) },
-    LaneRunner { name: "field-words", at_least: 86, answer: |i| effects::packed(field_words::field_words(i)) },
-    LaneRunner { name: "ai-library", at_least: 101, answer: |i| effects::packed(ai_servers::ai_library(i)) },
-    LaneRunner { name: "ai-mcp", at_least: 23, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
-    LaneRunner { name: "ai-cli", at_least: 521, answer: |i| effects::packed(ai_servers::ai_cli(i)) },
+    LaneRunner { name: "field-words", at_least: 94, answer: |i| effects::packed(field_words::field_words(i)) },
+    LaneRunner { name: "ai-library", at_least: 102, answer: |i| effects::packed(ai_servers::ai_library(i)) },
+    LaneRunner { name: "ai-mcp", at_least: 24, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
+    LaneRunner { name: "ai-cli", at_least: 590, answer: |i| effects::packed(ai_servers::ai_cli(i)) },
     LaneRunner { name: "ai-eval", at_least: 116, answer: |i| effects::packed(eval::ai_eval(i)) },
     LaneRunner { name: "ai-eval-sets", at_least: 12, answer: |i| effects::packed(eval::ai_eval_sets(i)) },
     LaneRunner { name: "ai-trust", at_least: 807, answer: |i| effects::packed(eval::ai_trust(i)) },
     LaneRunner { name: "ai-trials", at_least: 67, answer: |i| effects::packed(eval::ai_trials(i)) },
-    LaneRunner { name: "ai-puzzles", at_least: 428, answer: |i| effects::packed(eval::ai_puzzles(i)) },
-    LaneRunner { name: "ai-optimize", at_least: 43, answer: |i| effects::packed(eval::ai_optimize(i)) },
+    LaneRunner { name: "ai-puzzles", at_least: 548, answer: |i| effects::packed(eval::ai_puzzles(i)) },
+    LaneRunner { name: "ai-optimize", at_least: 49, answer: |i| effects::packed(eval::ai_optimize(i)) },
+    LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
+    LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
+    LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
+    LaneRunner { name: "ai-strength", at_least: 5, answer: |i| effects::packed(ai_reach::ai_strength(i)) },
+    LaneRunner { name: "anthropic-request", at_least: 114, answer: anthropic::request },
+    LaneRunner { name: "anthropic-stream", at_least: 935, answer: anthropic::stream },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },
@@ -234,6 +258,24 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-path", at_least: 48, answer: |i| effects::packed(world_avatar::world_path(i)) },
     LaneRunner { name: "world-status", at_least: 13, answer: |i| effects::packed(world_avatar::world_status(i)) },
     LaneRunner { name: "world-icons", at_least: 3, answer: |i| effects::packed(world_avatar::world_icons(i)) },
+    LaneRunner { name: "traced-art", at_least: 2, answer: face::traced_art },
+    LaneRunner { name: "avatar-faces", at_least: 27, answer: face::avatar_faces },
+    LaneRunner { name: "avatar-rig", at_least: 33, answer: face::avatar_rig },
+    LaneRunner { name: "avatar-mood", at_least: 42, answer: face::avatar_mood },
+    LaneRunner { name: "chessy-rig", at_least: 38, answer: chessy::chessy_rig },
+    LaneRunner { name: "chessy-speech", at_least: 22, answer: chessy::chessy_speech },
+    LaneRunner { name: "chessy-pack", at_least: 23, answer: chessy::chessy_pack },
+    LaneRunner { name: "chessy-warp", at_least: 15, answer: chessy::chessy_warp },
+    LaneRunner { name: "chessy-moods", at_least: 42, answer: chessy::chessy_moods },
+    LaneRunner { name: "chessy-words", at_least: 5, answer: chessy::chessy_words },
+    LaneRunner { name: "chessy-crew", at_least: 5, answer: chessy::chessy_crew },
+    LaneRunner { name: "chessy-amie", at_least: 54, answer: petting::chessy_amie },
+    LaneRunner { name: "chessy-toys", at_least: 21, answer: petting::chessy_toys },
+    LaneRunner { name: "chessy-room", at_least: 45, answer: petting::chessy_room },
+    LaneRunner { name: "chessy-gifts", at_least: 27, answer: petting::chessy_gifts },
+    LaneRunner { name: "chessy-takeover", at_least: 10, answer: sounds::chessy_takeover },
+    LaneRunner { name: "sounds", at_least: 71, answer: sounds::sounds },
+    LaneRunner { name: "soundtrack", at_least: 4, answer: sounds::soundtrack },
     LaneRunner { name: "world-kept", at_least: 45, answer: |i| effects::packed(world_pages::world_kept(i)) },
     LaneRunner { name: "world-boards", at_least: 107, answer: |i| effects::packed(world_pages::world_boards(i)) },
     LaneRunner { name: "world-layout", at_least: 20, answer: |i| effects::packed(world_pages::world_layout(i)) },
@@ -262,6 +304,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "lounge-wire", at_least: 125, answer: |i| effects::packed(lounge::lounge_wire(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
+    LaneRunner { name: "duel-dice", at_least: 5, answer: |i| effects::packed(duel_dice::duel_dice(i)) },
+    LaneRunner { name: "duel-dice-stage", at_least: 3, answer: |i| effects::packed(duel_dice::duel_dice_stage(i)) },
+    LaneRunner { name: "duel-die-faces", at_least: 4, answer: |i| effects::packed(duel_dice::duel_die_faces(i)) },
     LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },
     LaneRunner { name: "duel-past", at_least: 4, answer: |i| effects::packed(duel_table::duel_past(i)) },
     LaneRunner { name: "duel-focus", at_least: 9, answer: |i| effects::packed(duel_table::duel_focus(i)) },
@@ -282,6 +327,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
     LaneRunner { name: "duel-speech", at_least: 14, answer: |i| effects::packed(duel_talk::duel_speech(i)) },
     LaneRunner { name: "duel-spotlight", at_least: 33, answer: |i| effects::packed(duel_talk::duel_spotlight(i)) },
+    LaneRunner { name: "duel-toss", at_least: 4, answer: |i| effects::packed(duel_dice::duel_toss(i)) },
     LaneRunner { name: "duel-typed", at_least: 8, answer: |i| effects::packed(duel_talk::duel_typed(i)) },
     LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
@@ -327,6 +373,21 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "match-series", at_least: 67, answer: |i| effects::packed(duel_series::match_series(i)) },
     LaneRunner { name: "match-table", at_least: 46, answer: |i| effects::packed(duel_match::match_table(i)) },
     LaneRunner { name: "opponent-guess", at_least: 6, answer: siding::opponent_guess },
+    LaneRunner { name: "operator-channel", at_least: 397, answer: operator::operator_channel },
+    LaneRunner { name: "operator-decisions", at_least: 1555, answer: operator::operator_decisions },
+    LaneRunner { name: "operator-digest", at_least: 218, answer: operator::operator_digest },
+    LaneRunner { name: "operator-door", at_least: 779, answer: operator_desk::operator_door },
+    LaneRunner { name: "operator-files", at_least: 686, answer: operator_desk::operator_files },
+    LaneRunner { name: "operator-inbox", at_least: 70, answer: operator::operator_inbox },
+    LaneRunner { name: "operator-keep", at_least: 401, answer: operator::operator_keep },
+    LaneRunner { name: "operator-lock", at_least: 288, answer: operator::operator_lock },
+    LaneRunner { name: "operator-log", at_least: 65, answer: operator::operator_log },
+    LaneRunner { name: "operator-measures", at_least: 32, answer: operator::operator_measures },
+    LaneRunner { name: "operator-reach", at_least: 1127, answer: operator_desk::operator_reach },
+    LaneRunner { name: "operator-scripts", at_least: 623, answer: operator_desk::operator_scripts },
+    LaneRunner { name: "operator-sight", at_least: 218, answer: operator_desk::operator_sight },
+    LaneRunner { name: "operator-tools", at_least: 27, answer: operator_desk::operator_tools },
+    LaneRunner { name: "operator-updates", at_least: 578, answer: operator_desk::operator_updates },
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },

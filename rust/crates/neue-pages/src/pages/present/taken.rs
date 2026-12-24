@@ -56,7 +56,7 @@ pub(super) fn open(app: &mut App) {
 /// Whether anything was.
 pub(crate) fn follow(app: &mut App) -> bool {
     let Some(of) = app.held::<Takes>().and_then(|takes| takes.asked_for.clone()) else { return false };
-    if super::show::playing(app).is_some() || app.goes() {
+    if super::show::playing(app).is_some() || app.going().is_some() {
         return false;
     }
     let done = |app: &mut App| app.with(|takes: &mut Takes, _| takes.asked_for = None);

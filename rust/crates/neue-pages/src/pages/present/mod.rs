@@ -41,11 +41,11 @@ use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::menus::Ask;
 use crate::own_art;
-use crate::parts::{Writing, Wrote};
+use crate::parts::{self, Writing, Wrote};
 use crate::present::holder::Presentations;
 use crate::present::service::Made;
 use crate::present::{actions, archive, service};
-use crate::shell::{App, Beside, Drawn, Held, Page, PageId, Pointer, Room};
+use crate::shell::{App, Beside, Drawn, Field, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
 pub(crate) use taken::follow as show_takes;
 
@@ -335,6 +335,18 @@ impl Page for Present {
         }
         app.held::<Presentations>()?.writing.as_ref()?;
         self.editor.writes()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        !self.fills(app) && parts::edits(&mut self.writing, change)
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {

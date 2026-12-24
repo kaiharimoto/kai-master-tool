@@ -10,8 +10,8 @@ use neue_kit::press::Press;
 
 use super::form::{Form, Sheet};
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn};
+use crate::parts::{self, Writing, Wrote};
+use crate::shell::{After, App, Dialog, Drawn, Field};
 
 const FOOT: &str = "present:foot:";
 
@@ -254,6 +254,10 @@ impl<S: Asks> Dialog for Asked<S> {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

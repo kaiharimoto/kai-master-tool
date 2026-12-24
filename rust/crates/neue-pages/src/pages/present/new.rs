@@ -26,7 +26,7 @@ use crate::present::holder::Presentations;
 use crate::present::paint::looks;
 use crate::present::service::{self, Profile, Source};
 use crate::present::stand;
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 
 const DECK: &str = "presentnew:deck";
 const NAME: &str = "presentnew:name";
@@ -560,6 +560,10 @@ impl Dialog for New {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

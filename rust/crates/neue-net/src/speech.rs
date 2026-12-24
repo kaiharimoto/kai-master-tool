@@ -2,14 +2,13 @@
 //! can write speech out with, and nothing else there. The site answers with where the file is kept, on hosts of its own, which is
 //! asked for once more by hand: every other request still follows nothing.
 
-use std::io::Read;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use neue_core::ai::voice::voice_model::VoiceModel;
 use ureq::Agent;
 
-use crate::{CHUNK, NetError, Reply, asked};
+use crate::NetError;
 
 /// Where the files are kept: the site itself, and hosts under this name.
 const KEPT: [&str; 2] = ["huggingface.co", ".hf.co"];
@@ -61,21 +60,14 @@ pub fn model(url: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), NetE
     let mut listed: fn(&str) -> bool = models;
     let mut at = url.to_string();
     for _ in 0..HOPS {
-        let response = match asked(agent(), listed, &at)? {
-            Reply::Whole(response) => response,
-            Reply::Moved(_, to) => {
-                at = hop(&at, &to);
-                listed = kept;
-                continue;
-            }
-        };
-        let mut reader = response.into_body().into_with_config().limit(ceiling(url)).reader();
-        let mut chunk = vec![0; CHUNK];
-        loop {
-            let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(e.to_string()))?;
-            if n == 0 || !piece(&chunk[..n]) {
-                return Ok(());
-            }
+        if !listed(&at) {
+            return Err(NetError::Refused(at));
+        }
+        let taken = &mut |_: u64, bytes: &[u8]| if piece(bytes) { Ok(()) } else { Err(String::new()) };
+        match crate::asked_by(agent(), ceiling(url), &at, None, taken) {
+            Ok(_) | Err(NetError::Stopped(_)) => return Ok(()),
+            Err(NetError::Moved(to)) => (at, listed) = (hop(&at, &to), kept),
+            Err(why) => return Err(why),
         }
     }
     Err(NetError::Failed("the address led only to others".to_string()))

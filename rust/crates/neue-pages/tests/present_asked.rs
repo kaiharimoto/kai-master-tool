@@ -460,7 +460,7 @@ fn begun() -> (Window, Arc<Presentation>) {
             card.level = Some(4);
         }
     }
-    window.hands.app.builder.cards = CardIndex::build(cards);
+    window.hands.app.builder.cards = CardIndex::build(cards).into();
     library::save_builder(&mut window.hands.app).expect("the deck is saved");
     let id = window.hands.app.builder.deck_id.clone().expect("a deck");
     let chapter = |id: &str, title: &str, says: &str| Chapter { summary: says.into(), ..Chapter::new(id, title) };

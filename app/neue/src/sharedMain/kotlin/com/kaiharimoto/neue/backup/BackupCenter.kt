@@ -127,6 +127,7 @@ class BackupCenter(private val h: NeueHolders) {
     /** A backup file the person picks, restored. */
     fun restoreFromFile() {
         scope.launch {
+            if (atATable()) return@launch
             val picked = withContext(Dispatchers.Main) { Platform.pick("Choose a backup to restore", setOf(Backups.EXTENSION, "zip")) } ?: return@launch
             restore(picked.bytes)
         }
@@ -137,11 +138,22 @@ class BackupCenter(private val h: NeueHolders) {
     }
 
     /**
+     * Whether a duel is open to another device, which a backup would take off the table while the other plays on (2026-12,
+     * B318). The person is told to leave it first.
+     */
+    private fun atATable(): Boolean {
+        if (!h.duelStarted || h.duel.network.role == null) return false
+        h.neue.note = Note(LEAVE_FIRST)
+        return true
+    }
+
+    /**
      * Puts a backup's work back: every deck in it as it was there, its settings, webs, prep, Ai's notes
      * and pictures. Nothing made since is deleted — a deck made after the backup stays — and a backup of
      * how things are now is made first, so a restore can itself be undone.
      */
     private suspend fun restore(bytes: ByteArray) = lock.withLock {
+        if (atATable()) return@withLock
         working = "Restoring"
         try {
             val entries = unzip(bytes)
@@ -358,6 +370,7 @@ class BackupCenter(private val h: NeueHolders) {
     private fun safe(name: String) = InboundPath.safe(name) != null
 
     companion object {
+        private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
         /** A manifest is a few lines. */
         private const val MANIFEST_MOST = 1024 * 1024
         private const val NEUE = "prefs/neue.ui.json"

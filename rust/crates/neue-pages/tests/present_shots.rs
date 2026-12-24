@@ -1,6 +1,6 @@
 //! The Present page, its editor, its show and the presenter's view against the studio's (`fixtures/ui/present/`): each shot's
 //! whole window and every word of it, within the bounds the frame's are held to. The slides themselves are held closer by
-//! `tests/slides.rs`. Linux only: the references are Linux's text.
+//! `tests/present_slides.rs`. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
 mod common;

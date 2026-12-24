@@ -2,7 +2,7 @@
 //! they came in. Each line is `#<sequence> +<ms since start> <words>`.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::platform;
@@ -41,6 +41,8 @@ pub const SCREEN: &str = "NeueScreen";
 pub const NET: &str = "NeueNet";
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+/// Whether the walk is watching: a debug build, as Java says once the activity is made.
+static WATCHED: AtomicBool = AtomicBool::new(false);
 static BEGAN: OnceLock<Instant> = OnceLock::new();
 
 /// Starts the clock and says every panic under [`PANIC`], and keeps it as a crash ([`crate::crashes::panicked`]), before
@@ -56,6 +58,24 @@ pub fn start() {
             default(info);
         }));
     });
+}
+
+/// Whether this is a debug build, whose log the walk reads.
+pub fn watched(debuggable: bool) {
+    WATCHED.store(debuggable, Ordering::SeqCst);
+}
+
+/// One line under `tag` for the walk alone: what a person typed, their match, where their cards stand. A release build says
+/// none of it, for the device's log goes into every bug report.
+pub fn say_walk(tag: &str, words: impl FnOnce() -> String) {
+    if is_watched() {
+        say(tag, &words());
+    }
+}
+
+/// Whether [`say_walk`] says anything.
+pub fn is_watched() -> bool {
+    WATCHED.load(Ordering::SeqCst)
 }
 
 /// One line under `tag`.

@@ -260,6 +260,9 @@ fn read_from_afar(kit: &Kit, said: &str, size: f32, quiet: bool) -> Node {
         max_lines: None,
         composing: None,
         caret: None,
+        chosen: None,
+        struck: false,
+        first: 0,
         field: false,
     })
 }

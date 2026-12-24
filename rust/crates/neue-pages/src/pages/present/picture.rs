@@ -184,7 +184,7 @@ impl Dialog for Frame {
         After::Stays
     }
 
-    fn gripped(&mut self, _: &mut App, grip: Grip, density: f32) -> bool {
+    fn gripped(&mut self, _: &mut App, _: &str, grip: Grip, density: f32) -> bool {
         let (w, h) = self.size.get();
         if w <= 0.0 || h <= 0.0 {
             return false;

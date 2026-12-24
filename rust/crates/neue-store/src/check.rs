@@ -2,11 +2,11 @@
 //!
 //! The copy's database is read without a byte of it written ([`crate::read_copy`]), written whole into a scratch store
 //! of the preview's own and read back, and the two compared as data; and every backup in the copy's `backups/` is
-//! restored into a scratch store of its own. The report holds counts and the names of keys and fields, never a value:
-//! a deck's name, a card, a setting's value or a file's words never appear in it. Nothing is opened but the database
-//! and the backups, so a key (`secrets/`, Ai's `credentials.*`, the course browser's profile) is never read. What the
-//! check does not read as data is counted by folder ([`Report::unread`]), so a run is never taken to cover the guides,
-//! playbooks, ledgers, replays or records before a stage reads them.
+//! restored into a scratch store of its own. Every other file whose format the core has is read by it and written again,
+//! and what came back held against what was there ([`files`]). The report holds counts, kinds of file and the names of keys
+//! and fields, never a value or a file's own name: a deck's name, a card, a setting's value or a file's words never appear in
+//! it. A key (`secrets/`, Ai's `credentials.*`, the course browser's profile) is never opened. What the check does not read
+//! as data is counted by folder ([`Report::unread`]), so a run is never taken to cover what it did not read.
 
 use std::path::Path;
 
@@ -17,7 +17,7 @@ use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
 use crate::decks::StoredDeck;
-use crate::{OpenError, backup, cards, decks, prefs};
+use crate::{OpenError, backup, cards, decks, files, prefs};
 
 /// The Kotlin app's database inside its data folder (`DatabaseFactory.DATABASE_NAME`).
 pub const DATABASE: &str = "kai_master_tool.db";
@@ -294,42 +294,19 @@ fn write_back(connection: &mut Connection, before: &Snapshot) -> Result<Vec<Stri
 /// Folders the check does not even list: the keys, the command-line apps' own folder, the course browser's profile.
 const NOT_LISTED: &[&str] = &["secrets", "cli-run", "browser"];
 
-/// How many files lie under `dir`, links not followed.
-fn files_under(dir: &Path) -> usize {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    entries
-        .flatten()
-        .map(|entry| match std::fs::symlink_metadata(entry.path()) {
-            Ok(meta) if meta.is_dir() => files_under(&entry.path()),
-            Ok(meta) if meta.is_file() => 1,
-            _ => 0,
-        })
-        .sum()
-}
-
-/// What of the copy the check does not read as data: every top folder but the backups, with its count of files, and
-/// the loose files beside the database. Names of folders and counts only.
-fn unread(folder: &Path) -> Vec<String> {
+/// What of the copy the check does not read as data: every top folder but the backups, with its count of files of no kind
+/// the core reads, and the loose files beside the database. Names of folders and counts only.
+fn unread(folder: &Path, read: &files::Tallies) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
-    let mut folders = Vec::new();
+    let mut folders: Vec<String> = read.unknown.iter().map(|(name, files)| format!("{name}: {files} files")).collect();
     let mut loose = 0usize;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Ok(meta) = std::fs::symlink_metadata(entry.path()) else { continue };
-        if meta.is_dir() {
-            if name == "backups" {
-                continue;
-            }
-            let line = if NOT_LISTED.contains(&name.as_str()) {
-                format!("{name}: not listed")
-            } else {
-                format!("{name}: {} files", files_under(&entry.path()))
-            };
-            folders.push(line);
+        if meta.is_dir() && NOT_LISTED.contains(&name.as_str()) {
+            folders.push(format!("{name}: not listed"));
         } else if meta.is_file() && !name.starts_with(DATABASE) {
             loose += 1;
         }
@@ -392,12 +369,12 @@ pub fn verdict(folder: &Path) -> Result<Vec<String>, Vec<String>> {
         ));
         return Err(said);
     }
-    said.push("copy-check: nothing lost of the database and the backups".to_string());
+    said.push("copy-check: nothing lost of the database, the backups and the files read as data".to_string());
     if !report.unread.is_empty() {
-        said.push(format!(
-            "copy-check: {} folders above are carried as files and not yet read as data, so this run says nothing of them",
-            report.unread.len()
-        ));
+        said.push(
+            "copy-check: the files counted above are carried as they are and not read as data, so this run says nothing of them"
+                .to_string(),
+        );
     }
     Ok(said)
 }
@@ -466,8 +443,21 @@ pub fn check_copy(folder: &Path) -> Result<Report, CheckError> {
             Err(why) => report.lost.push(format!("backup {name}: did not restore ({why:?})")),
         }
     }
-    report.unread = unread(folder);
+    let read = files::read_all(folder, &[NOT_LISTED, &["backups"]].concat());
+    said_of_files(&read, &mut report);
+    report.unread = unread(folder, &read);
     Ok(report)
+}
+
+/// What reading the folder's files as data came to, by kind: how many, what does not read, and which keys moved.
+fn said_of_files(read: &files::Tallies, report: &mut Report) {
+    for (kind, tally) in &read.kinds {
+        report.lines.push(format!("{kind}: {} read as data", tally.files - tally.unread));
+        if tally.unread > 0 {
+            report.lost.push(format!("{kind}: {} of {} do not read", tally.unread, tally.files));
+        }
+        report.moved.extend(tally.moved.iter().map(|(key, files)| format!("{kind}: {key} (in {files})")));
+    }
 }
 
 #[cfg(test)]
@@ -580,8 +570,9 @@ mod tests {
             std::fs::write(path, words).expect("written");
         }
         assert_eq!(
-            unread(copy),
-            ["ai: 2 files", "duel: 1 files", "secrets: not listed", "beside the database: 1 files"]
+            unread(copy, &files::read_all(copy, NOT_LISTED)),
+            ["ai: 1 files", "backups: 1 files", "secrets: not listed", "beside the database: 1 files"],
+            "a guide in words is not read as data; the playbook and the replay are, and do not read"
         );
     }
 

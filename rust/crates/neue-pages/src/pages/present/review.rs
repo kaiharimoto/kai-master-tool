@@ -411,7 +411,7 @@ impl Review {
 
     fn check(&self, kept: &Kept<Self>, app: &App, p: &Presentation, found: Option<&Found>, form: &mut Form) {
         self.recording(kept, app, p, found, form);
-        let blanks = profile_reasons::choices(p).iter().filter(|choice| choice.empty()).count();
+        let blanks = profile_reasons::choices(p).iter().filter(|choice| choice.unanswered()).count();
         if blanks > 0 {
             let label =
                 if blanks == 1 { "Explain one card choice".into() } else { format!("Explain {blanks} card choices") };
@@ -444,7 +444,7 @@ impl Review {
 
     /// `ReasonList`: every card's slide with what is said of its count.
     fn reasons(&self, kept: &Kept<Self>, choices: &[Reasoned<'_>], form: &mut Form) {
-        let blanks = choices.iter().filter(|choice| choice.empty()).count();
+        let blanks = choices.iter().filter(|choice| choice.unanswered()).count();
         let mut which = |label: String, only: bool| -> Word {
             form.word(&label, kept.does(move |review: &mut Self| review.unanswered = only)).on(self.unanswered == only)
         };
@@ -458,12 +458,12 @@ impl Review {
             lines.push(say("Every card slide has text or notes."));
         }
         let mut pile = "";
-        for choice in choices.iter().filter(|choice| !self.unanswered || choice.empty()) {
+        for choice in choices.iter().filter(|choice| !self.unanswered || choice.unanswered()) {
             if pile != choice.zone {
                 pile = choice.zone;
                 lines.push(medium(profile_plan::zone_name(pile)));
             }
-            let status = if choice.empty() {
+            let status = if choice.unanswered() {
                 "Add reason"
             } else if kotlin::is_blank(&choice.answer()) {
                 "Notes only"

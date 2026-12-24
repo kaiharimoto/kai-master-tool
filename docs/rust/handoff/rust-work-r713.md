@@ -1,0 +1,36 @@
+# R7.13: the builder's search pop-out, card lists, sets of groups and the deck that leans
+
+Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces are in; what is left is the reviewer's.
+
+- **Where it is**: `neue-pages/src/` `sets` (sets of groups), `slides` (groups in numbers), `lists` and `filters` (the pool's
+  lists and facets), `finder` (searches off the frame's thread), `studio` (the pop-out), `viewer` and `card_menu` (a card
+  read large), `questions`, `lean` (the deck under the pointer), `phone_preview` (the second window's side of the page).
+  `neue-host` holds the two windows over one state. `neue-core`: `deck/group_sets`, `deck/group_stats`,
+  `settings/card_lists`, `layout/text_first`, `motion/desk_lean`, and what `hand/hand_goal` lacked.
+- **Held by**: seven lanes (`group-sets`, `group-stats`, `group-cards`, `hand-goals`, `card-lists`, `text-first`,
+  `desk-lean`); `neue-lanes/tests/builder_pins.rs`; 33 studio pictures in `fixtures/ui/building/`; `neue-pages/tests/`
+  `sets`, `slides`, `lists`, `studio`, `viewer`, `lean`, `card_menus`, `builder_words`, and `deck_ways`, which holds
+  `BuilderDragTest`, `CarryCancelTest`, `DeckAspectTest`, `HoverFrameTest` and `PoolSearchTargetTest`; `neue-host`'s
+  `preview`. `BuilderChatGroupsTest` needs Ai's panel in both its tests: nothing of it is here.
+- **Decided**:
+  - Kotlin can rename a list only in code nothing calls (`NeueState.renameList`), so the page offers no rename.
+  - "One more copy, on the same hands" (the Mapper), "Full screen" (R7.11) and a group drawn up or edited say they are not
+    here yet.
+  - The lean is still where the Material look has its motion off, which is the brief's word; Kotlin has no such switch.
+  - A tablet's pool head is drawn at a finger's lines, as `PoolSearchTargetTest` asks. The rest of a tablet's builder is
+    still drawn at a mouse's (`pages/builder.rs`, `plain`): no slice has it.
+  - The preview takes the whole monitor as its room, since `winit` says nothing of a taskbar.
+- **Kotlin's own faults, followed**: beside the last copy of a card that a question names, the question's row vanishes
+  (`GoalCount.steps` throws for the cut); a question written now says nothing of the first edit after it; `LeanPose`'s
+  comment has the tilt's sign the wrong way round; a list's tip offers a rename that nothing does.
+- **Every press answers** (B305, B306): `tests/every_press.rs` presses every target of the builder on a desk, a tablet and
+  a phone. A pane put away comes back by its word on the deck's row. Open: a pane the width has no room for comes out over
+  the deck in Kotlin (`BuilderPage.kt`, `PaneLayer`); here its word says it is not here yet. A phone's Groups and Details
+  tabs are R7.11's.
+- **Small mistakes planted**: over the slice's `neue-core` files, 353 of 386 caught by the lanes, and the 33 left change no
+  answer that can be reached. Over 25 files of `neue-pages`, a random 600 of 2,938: 424 caught. Of the 176 left, 24 are
+  words `builder_words` holds and 6 are the second window's, which `neue-host`'s `preview` holds; the rest were read one by
+  one: spacing, a second reading of one thing, or equal in effect, and those that changed an answer or a press have a
+  test since. The other 2,338 were tried once before those tests, and what they showed is in them.
+- **Found by it**: a click on the pool's search did not give it the keys; a carried card stayed in the air when its page was
+  turned; a tablet's pool head was a mouse's; keys reached the deck under a card opened large.

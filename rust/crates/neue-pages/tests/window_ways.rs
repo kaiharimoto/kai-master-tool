@@ -319,3 +319,16 @@ fn the_page_on_show_offers_its_own_commands_before_the_rest_and_another_page_s_s
         assert_eq!(said.iter().any(|w| w == "on Shootout"), !first, "on {page:?}");
     }
 }
+
+#[test]
+fn the_groups_say_how_they_stand_when_that_is_what_was_asked() {
+    let mut h = desk();
+    let said = |h: &Hands| h.app.notes.said().map(|n| n.words().to_string());
+    let mut told = Vec::new();
+    for _ in 0..3 {
+        h.dispatch(Input::Key("k", false, true, false));
+        told.push(said(&h).unwrap_or_default());
+    }
+    told.sort_unstable();
+    assert_eq!(told, ["Groups as is", "Groups fitted", "Groups separate"]);
+}

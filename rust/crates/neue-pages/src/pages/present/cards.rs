@@ -18,7 +18,7 @@ use crate::parts::{self, Writing, Wrote};
 use crate::present::actions;
 use crate::present::holder::Presentations;
 use crate::present::stand::Place;
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 
 const FIND: &str = "present:cards:find";
 const PICK: &str = "present:cards:pick:";
@@ -236,6 +236,10 @@ impl Dialog for Picker {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

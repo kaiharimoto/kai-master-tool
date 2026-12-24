@@ -1,15 +1,21 @@
 //! The preview's one way out holds to what it says (`docs/rust/R3.md`, "The card pool"): every request goes through
-//! `asked`, behind a list of what may be asked, and asks nothing but GET. Read from the crate's own source, so a second way out
+//! `answered`, behind its host list, and asks nothing but GET. Read from the crate's own source, so a second way out
 //! written later fails here.
 
 use std::fs;
 use std::path::Path;
 
-/// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
+/// Two people's table on their own network, whose sockets are the standard library's.
 const TABLE: &str = "table.rs";
 
+/// Requests whose answer comes a line at a time: a model where the person said it is, and the pages Ai asks for.
+const LIVE: &str = "live.rs";
+
+/// The app's own server, which answers and asks nobody.
+const DOOR: &str = "door.rs";
+
 fn source() -> String {
-    read(|name| name != TABLE)
+    read(|name| ![TABLE, LIVE, DOOR].contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -32,19 +38,33 @@ fn every_request_is_one_get_made_after_the_host_list() {
     for verb in [".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".connect(", ".trace(", ".send("] {
         assert!(!src.contains(verb), "{verb} is not a request the preview makes");
     }
-    let asked = src.split("\nfn asked(").nth(1).expect("asked, which no other crate can call");
-    let body = &asked[..asked.find("\n}\n").expect("its end")];
-    let checked = body.find("if !listed(url)").expect("the list asked first");
-    let called = body.find(".call()").expect("the one request is made here");
-    assert!(checked < called, "the list is asked before the request is made");
-    assert!(body.contains("is_success()"), "an error's page is never read as an answer");
-    // The lists there are: the hosts, and for a speech model its own four addresses, then where those lead.
-    let calls: Vec<&str> = src.split("asked(agent(), ").skip(1).filter_map(|call| call.split(',').next()).collect();
-    let mut lists = calls.clone();
-    lists.sort_unstable();
-    assert_eq!(lists, ["allowed", "listed"]);
-    assert_eq!(src.matches(" asked(").count(), calls.len() + 1, "and nobody asks another way");
-    assert_eq!(src.matches("listed = ").count() + src.matches("bool = models;").count(), 2, "models, then kept");
+    let body_of = |name: &str| {
+        let from = src.split(name).nth(1).unwrap_or_else(|| panic!("{name}"));
+        from[..from.find("\n}\n").expect("its end")].to_string()
+    };
+    let request = body_of("\nfn asked_by(");
+    assert!(
+        request.contains(".call()") && request.contains("is_success()"),
+        "an error's page is never read as an answer"
+    );
+
+    // What asks, and what each looks at before it does.
+    let answered = body_of("pub fn answered");
+    assert!(answered.find("if !allowed(url)").expect("the host list") < answered.find("asked(").expect("the request"));
+    let installer = body_of("pub fn installer");
+    let order = ["if !a_file(url)", "asked(url", "if !kept_at(&sent_on)", "asked(&sent_on"];
+    let at = order.map(|step| installer.find(step).unwrap_or_else(|| panic!("{step}")));
+    assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
+    let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
+    assert_eq!(made, 4, "the request itself, and the three places that make it");
+    // A speech model alone is asked by an agent of its own: its four addresses, then where those lead.
+    let model = body_of("pub fn model");
+    assert!(
+        model.find("if !listed(&at)").expect("the list")
+            < model.find("crate::asked_by(agent(), ").expect("the request")
+    );
+    assert!(model.contains("bool = models;") && model.contains("(at, listed) = (hop(&at, &to), kept)"));
+    assert_eq!(src.matches("asked_by(").count(), 3, "the request, all but a model's, and a model's");
 }
 
 #[test]
@@ -67,5 +87,40 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
         table.matches("TcpStream::connect").count(),
         2,
         "to the table a code names, and its own door as it shuts"
+    );
+}
+
+/// A model and a page are asked by one function, after where they are is judged; nothing is followed, nobody stands between,
+/// and what goes wrong is never said with what was sent.
+#[test]
+fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
+    let live = read(|name| name == LIVE);
+    let code = live.split("#[cfg(test)]").next().expect("the code");
+    assert_eq!(code.matches("agent.run(").count(), 2, "one request, with words to send or without");
+    let asked = &code[code.find("\nfn asked(").expect("asked")..];
+    assert!(asked.find("refused(ask)").expect("judged") < asked.find("agent.run(").expect("made"));
+    for word in ["ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "to_socket_addrs"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    for kept in
+        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), DefaultConnector::default(), judge)"]
+    {
+        assert_eq!(code.matches(kept).count(), 1, "{kept}");
+    }
+}
+
+/// The app's own server listens in one place, reaches nothing but itself as it shuts, and writes nothing down.
+#[test]
+fn a_door_answers_and_asks_nobody() {
+    let door = read(|name| name == DOOR);
+    let code: String = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//")).collect();
+    for word in ["ureq", "UdpSocket", "ToSocketAddrs", "println", "eprintln", "set_ttl", "http://"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    assert_eq!(code.matches("TcpListener::bind").count(), 1, "it listens in one place, while it is held");
+    assert_eq!(code.matches("TcpStream::connect").count(), 1, "to its own door, as it shuts");
+    let judged = code.find("serves.judge(").expect("judged");
+    assert!(
+        judged < code.find("from.just(n)").expect("read") && judged < code.find("serves.answer(").expect("answered")
     );
 }

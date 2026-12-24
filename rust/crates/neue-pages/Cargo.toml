@@ -15,6 +15,8 @@ neue-kit = { workspace = true }
 neue-store = { workspace = true }
 # The preview's own folder, where a deck's versions are kept ([`shell::App::folder`]): every path in it is checked.
 neue-profile = { workspace = true }
+# A world's scripts and its apps run there (R7.6b).
+neue-script = { workspace = true }
 # What is heard and sounded, by its seam: the devices are the app's to bring.
 neue-sound = { workspace = true }
 # What a take is recorded with, by its seam.
@@ -22,12 +24,14 @@ neue-takes = { workspace = true }
 serde_json = { workspace = true }
 # The toolkit (docs/rust/R0.md): the card faces' pictures are decoded and drawn by Skia, as the kit's words are.
 skia-safe = { workspace = true }
+image-webp = "0.2"
 # A talk's travel copy and its pictures are zips, which the library's own backups are too.
 zip = { workspace = true }
 
 [dev-dependencies]
 # A library and a data folder of a test's own.
 tempfile = { workspace = true }
+sha2 = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
 # The page's pixels are judged by the specimen's comparison in the crate's own tests.
 neue-specimen = { workspace = true }

@@ -8,15 +8,19 @@ pub mod compare;
 pub mod decks;
 pub mod demo;
 pub mod duel;
+pub mod ear;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod nobody;
 pub mod present;
 pub mod shootout;
+pub mod shortcut;
 pub mod sweep;
 pub mod table;
 pub mod takes;
 pub mod window;
+pub mod worlds;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -134,7 +138,12 @@ fn semantics(path: &str) -> BTreeSet<Read> {
 
 /// A semantics tree the studio wrote, read as [`reference`] reads one.
 pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
-    let mut out = BTreeSet::new();
+    semantics_in_order(file).into_iter().collect()
+}
+
+/// The same in the tree's own order.
+pub fn semantics_in_order(file: &std::path::Path) -> Vec<Read> {
+    let mut out = Vec::new();
     for line in fs::read_to_string(file).expect("the semantics").lines() {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");
         let bounds: Vec<f64> =
@@ -146,7 +155,7 @@ pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
                 Property::EditableText => value.to_string(),
                 _ => value.strip_prefix('[').and_then(|v| v.strip_suffix(']')).expect("a list").to_string(),
             };
-            out.insert((property.name().to_string(), value, bounds));
+            out.push((property.name().to_string(), value, bounds));
         }
     }
     out

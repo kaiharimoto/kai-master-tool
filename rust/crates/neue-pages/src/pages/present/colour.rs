@@ -11,7 +11,7 @@ use super::form::Dye;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::present::paint::{looks, shapes};
-use crate::shell::{After, App, Dialog, GRIP, Grip, Stands};
+use crate::shell::{After, App, Dialog, Field, GRIP, Grip, Stands};
 
 const NONE: &str = "colour:none";
 const TOKEN: &str = "colour:token:";
@@ -177,7 +177,7 @@ impl Dialog for Colours {
         After::Stays
     }
 
-    fn gripped(&mut self, app: &mut App, grip: Grip, density: f32) -> bool {
+    fn gripped(&mut self, app: &mut App, _: &str, grip: Grip, density: f32) -> bool {
         match grip {
             Grip::Down(_, at) => {
                 self.writing = None;
@@ -201,6 +201,10 @@ impl Dialog for Colours {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {
