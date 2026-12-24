@@ -43,7 +43,7 @@ pub(crate) fn blocked(app: &App, offer: &FxOffer) -> Option<String> {
     } else if offer.to_write().is_empty() {
         Some("Every card here is already written".to_string())
     } else {
-        slides::answering(app).then(|| answering(&ai.name))
+        slides::answering(app).then(|| answering(app.assistant()))
     }
 }
 

@@ -371,5 +371,9 @@ fn a_whole_original_waits_for_a_network_that_costs_nothing() {
     w.host.app.unmetered = || true;
     w.host.invalidate();
     w.host.lay_out();
+    assert!(!wanted.borrow().contains(&whole), "the system is asked each half minute, not each frame");
+    w.host.app.time += 30_000;
+    w.host.invalidate();
+    w.host.lay_out();
     assert!(wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
 }

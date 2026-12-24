@@ -33,6 +33,7 @@ use crate::builder::{
 };
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
+use crate::feel::Event;
 use crate::fingers::{self, Finger, FingerPhase, Fingers};
 use crate::lean::Motion;
 use crate::shell::Field;
@@ -865,13 +866,14 @@ fn fire(state: &mut BuilderState, viewing: &mut Option<CardId>, press: &Press, g
 
 /// `action` done to `card` at `target` (`CardActions.onPool` / `onDeck`): what the mouse's table and the finger's both
 /// answer with.
+/// What it did is told, for a finger to feel it ([`crate::feel`]); a mouse feels nothing.
 pub(crate) fn act(
     state: &mut BuilderState,
     viewing: &mut Option<CardId>,
     target: Target,
     card: &Card,
     action: MouseAction,
-) {
+) -> Option<Event> {
     match target {
         Target::Pool(row) => on_pool(state, viewing, action, card, row),
         Target::Deck(section, at) => on_deck(state, viewing, action, card, section, at),
@@ -885,25 +887,29 @@ fn add(state: &mut BuilderState, card: &Card, side: bool) -> bool {
 }
 
 /// `CardActions.onPool`, with the pool's own `poolCursor` on a click.
-fn on_pool(state: &mut BuilderState, viewing: &mut Option<CardId>, action: MouseAction, card: &Card, row: usize) {
+fn on_pool(
+    state: &mut BuilderState,
+    viewing: &mut Option<CardId>,
+    action: MouseAction,
+    card: &Card,
+    row: usize,
+) -> Option<Event> {
     if action == MouseAction::Select {
         state.pool_cursor = row;
     }
     // The pool's Side switch trades its two adds.
     match desk_mouse::for_pool(action, state.prefs.pool_to_side) {
         MouseAction::Select => state.selection = Some(Selection::InPool(card.id, row)),
-        MouseAction::Add => {
-            add(state, card, false);
-        }
-        MouseAction::AddToSide => {
-            add(state, card, true);
-        }
+        MouseAction::Add => return add(state, card, false).then_some(Event::Added),
+        MouseAction::AddToSide => return add(state, card, true).then_some(Event::Added),
         MouseAction::View => {
             state.selection = Some(Selection::InPool(card.id, row));
             *viewing = Some(card.id);
+            return Some(Event::HoldOpened);
         }
         MouseAction::AddCopy | MouseAction::Remove | MouseAction::Inspect | MouseAction::PickUp => {}
     }
+    None
 }
 
 /// `CardActions.onDeck`.
@@ -914,7 +920,7 @@ fn on_deck(
     card: &Card,
     section: DeckSection,
     at: usize,
-) {
+) -> Option<Event> {
     match action {
         // While a group is drawn up the deck is chosen from, not edited: a click is a vote.
         MouseAction::Select if state.draft.is_some() => state.vote(card.id),
@@ -932,20 +938,23 @@ fn on_deck(
             }
         }
         MouseAction::Remove => {
-            state.remove_at(card, section, at as i32);
+            let gone = state.remove_at(card, section, at as i32);
             if let Some(Selection::InDeck(_, s, i)) = state.selection
                 && s == section
                 && i >= at
             {
                 state.selection = None;
             }
+            return gone.then_some(Event::Removed);
         }
         MouseAction::View => {
             state.selection = Some(Selection::InDeck(card.id, section, at));
             *viewing = Some(card.id);
+            return Some(Event::HoldOpened);
         }
         MouseAction::Add | MouseAction::AddToSide | MouseAction::Inspect | MouseAction::PickUp => {}
     }
+    None
 }
 
 /// `moveSelection`: the arrows walk the selected deck card's section (by a decklist's rows), on into the next section

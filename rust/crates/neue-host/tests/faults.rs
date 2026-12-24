@@ -9,6 +9,7 @@ use std::time::Duration;
 use neue_core::model::card::CardId;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_pages::ai::face::hold_still;
 use neue_pages::desk::Outcome;
 use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
@@ -29,6 +30,7 @@ fn open(root: &DataRoot) -> (Host, Rc<RefCell<Vec<String>>>) {
     let heard = Rc::clone(&said);
     let say = Box::new(move |words: &str| heard.borrow_mut().push(words.to_string()));
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, say);
+    hold_still(&mut host.app, true);
     host.set_window(1600, 900, 1.0);
     (host, said)
 }
@@ -379,6 +381,9 @@ fn a_library_that_is_busy_or_newer_is_left_where_it_is() {
     let newer = neue_store::open(&root).expect("opened");
     newer.pragma_update(None, "user_version", 99).expect("a later app's");
     drop(newer);
+    // The app itself does not open so, and says this: the preview opens, and keeps nothing.
+    let why = builder::own(Ok(&root)).unkept.expect("why nothing is kept");
+    assert!(why.contains("database cannot be used"), "{why}");
     let (mut host, _said) = open(&root);
     assert!(host.app.library.is_none() && says(&mut host, "Nothing you do here will be kept"));
     assert!(!files(&root).iter().any(|name| name.contains(".damaged-")));

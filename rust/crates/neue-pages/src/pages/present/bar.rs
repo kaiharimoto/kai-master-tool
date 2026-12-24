@@ -79,7 +79,7 @@ impl Tool {
             Tool::Module => "Module",
             Tool::Check => "Check",
             Tool::Style => "Style",
-            Tool::Build => return format!("Build with {}", app.settings().ai.name),
+            Tool::Build => return format!("Build with {}", app.assistant()),
         }
         .to_string()
     }
@@ -108,7 +108,7 @@ impl Tool {
             Tool::Check => "Review the outline, guide sources, artwork, camera and sync",
             Tool::Style => "The look of every slide",
             Tool::Build => {
-                let ai = &app.settings().ai.name;
+                let ai = app.assistant();
                 return Some(format!("{ai} fills these slides in from the deck, and checks each one"));
             }
             Tool::Text | Tool::Shape | Tool::Picture | Tool::Card => return None,

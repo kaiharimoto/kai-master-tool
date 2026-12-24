@@ -196,7 +196,7 @@ pub(super) fn hear(app: &mut App) -> bool {
         (any, no_picture)
     });
     if no_picture {
-        app.note(format!("That is not a picture {} can read", app.settings().ai.name));
+        app.note(format!("That is not a picture {} can read", app.assistant()));
     }
     any
 }

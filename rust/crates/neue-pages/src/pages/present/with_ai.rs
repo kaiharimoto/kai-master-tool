@@ -131,14 +131,14 @@ impl Build {
 
 impl Dialog for Build {
     fn title(&self, app: &App) -> String {
-        format!("Build with {}", app.settings().ai.name)
+        format!("Build with {}", app.assistant())
     }
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
             "{} can use the saved deck and guide. Check the reasons, ratios and rulings before recording. Every edit can be \
              undone.",
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 
@@ -307,7 +307,7 @@ impl Dialog for Restyle {
         Some(format!(
             "{} changes how the slides look \u{2014} the theme, colors, faces and backgrounds \u{2014} and never the words, cards \
              or notes. Undo restyle puts it all back.",
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 
@@ -329,7 +329,7 @@ impl Dialog for Restyle {
         let there = if reading {
             "Reading the picture\u{2026}".to_string()
         } else if pictures > 0 {
-            format!("{pictures} attached: {} takes its colors from it", app.settings().ai.name)
+            format!("{pictures} attached: {} takes its colors from it", app.assistant())
         } else {
             "None".to_string()
         };

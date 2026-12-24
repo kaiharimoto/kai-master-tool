@@ -26,7 +26,7 @@ impl Of<'_> {
         let mut holds = vec![swatches];
         let ai = &self.app.settings().ai;
         if ai.enabled {
-            let restyle = form.word(&format!("Restyle with {}", ai.name), with_ai::restyle).opens();
+            let restyle = form.word(&format!("Restyle with {}", self.app.assistant()), with_ai::restyle).opens();
             holds.push(Hold::Flow(vec![restyle]));
         }
         form.part("Theme", Some("Neue uses Instrument Sans"), holds);

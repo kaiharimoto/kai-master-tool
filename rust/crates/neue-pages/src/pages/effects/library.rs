@@ -54,8 +54,7 @@ impl Sheet<'_> {
             );
         }
         let entry = |i: usize| &e.shelf().entries()[rows[i].2];
-        let of =
-            hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone, &self.app.settings().ai.name));
+        let of = hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone, self.app.assistant()));
         let of = hash((of, self.app.settings().ai.enabled));
         let list = List { name: "effects:rows", of, width, gap: self.px(12.0) };
         // One whose reason is being typed is measured each time.
@@ -97,7 +96,8 @@ impl Sheet<'_> {
         }
         let ai = &app.settings().ai;
         if ai.enabled {
-            let mut row = vec![self.act(&format!("Ask {} about it", ai.name), PLAIN, format!("{ABOUT}{card}"))];
+            let mut row =
+                vec![self.act(&format!("Ask {} about it", self.app.assistant()), PLAIN, format!("{ABOUT}{card}"))];
             if matches!(status, FxStatus::Broken | FxStatus::Warned) {
                 row.push(self.repair(card));
             }

@@ -38,7 +38,7 @@ use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Newer, Releases};
+use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases};
 use neue_operator::operate::{self, Operated};
 use neue_operator::sight::Shot;
 use neue_operator::tools::{Tools, Who};
@@ -133,6 +133,12 @@ impl CrewRuns for Crew {
     fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String {
         self.did(format!("{campaign} {n} {} {why}", to.word()));
         "Decided.".to_string()
+    }
+    fn measured(&self, _: &str) -> Measured {
+        Measured { spent: Some((0, 0)), ..Measured::default() }
+    }
+    fn begun_here(&self, conversation: &str) {
+        self.did(format!("begun {conversation}"));
     }
 }
 
@@ -797,6 +803,26 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     }
 }
 
+/// The lab's door opens on the lab's own words, its reads and its stop held by nothing.
+#[test]
+fn the_labs_door_is_open_to_a_look_and_held_by_the_lock_for_the_rest() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    assert!(h.ok(names::LAB, r#"{"op":"status"}"#).contains("kai has not allowed trials"));
+    assert!(h.no(names::LAB, r#"{"op":"pick","trial":"paper"}"#).starts_with("No op pick"));
+    let variant = r#"{"op":"write_variant","text":"{\"id\":\"short\",\"why\":\"A shorter brief.\"}"}"#;
+    h.ai_says(1, "It is done, and here is why.");
+    assert_eq!(h.ok(names::LAB, r#"{"op":"trials"}"#), "No trials yet.");
+    assert_eq!(h.ok(names::LAB, r#"{"op":"stop"}"#), "Nothing of the lab is running.");
+    let before = stored(&h);
+    let why = h.no(names::LAB, variant);
+    assert!(why.starts_with("[refused_lock]") && before == stored(&h), "{why}");
+    // It was read with the refusal, and the next goes through to the lab, which has nothing to run a trial with here
+    // (`ai_lab.rs` in neue-pages has what it does where it has).
+    assert_eq!(h.no(names::LAB, variant), "Not kept: No trial can be run here yet.");
+    assert!(!h.host.app.settings().lab.allowed);
+}
+
 /// A call of each tool that acts, and one that only looks or narrows.
 const ACTS: [(&str, &str); 5] = [
     (names::ACTION, r#"{"action":"TOGGLE_KEYS"}"#),
@@ -1367,7 +1393,7 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
 }
 
 #[test]
-fn an_inbox_that_is_there_and_does_not_read_holds_what_acts_and_is_left_as_it_is() {
+fn what_acts_waits_until_it_reads() {
     for name in ["operator/channel.json", "operator/inbox.jsonl"] {
         let mut h = Seat::new();
         h.ai_says(7, "It is done, and here is why.");

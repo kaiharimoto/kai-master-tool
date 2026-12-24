@@ -9,7 +9,7 @@ mod canvas;
 mod cards;
 mod colour;
 mod console;
-mod devices;
+pub(crate) mod devices;
 mod editor;
 mod export;
 mod form;
@@ -23,6 +23,7 @@ mod props;
 mod reasons;
 mod recording;
 mod review;
+mod scrub;
 mod show;
 mod sorter;
 mod taken;
@@ -338,9 +339,9 @@ impl Page for Present {
                     app.go(PageId::Present, None);
                 }
             };
-            let words = format!("Build these slides with {}", ai.name);
+            let words = format!("Build these slides with {}", app.assistant());
             rows.push(Command::new("Present", words, there(Asks::Build)));
-            let words = format!("Restyle these slides with {}", ai.name);
+            let words = format!("Restyle these slides with {}", app.assistant());
             rows.push(Command::new("Present", words, there(Asks::Restyle)));
         }
         rows

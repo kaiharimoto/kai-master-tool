@@ -31,7 +31,7 @@ pub(super) fn beside(app: &mut App) -> bool {
     let e = app.held::<Effects>().filter(|e| e.loaded && app.settings().ai.enabled);
     let now = e.map(|e| {
         let (per, price) = pricing(app, e.shelf());
-        let ai = (app.settings().ai.name.clone(), slides::answering(app));
+        let ai = (app.assistant().to_string(), slides::answering(app));
         let writing = if ai.1 { e.writing().to_vec() } else { Vec::new() };
         Written { shelf: e.shelf().clone(), cost: cost_words(&estimate(1, per, price)), ai, writing }
     });

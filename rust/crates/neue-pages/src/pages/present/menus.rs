@@ -304,7 +304,7 @@ pub(super) fn styles(app: &App, present: &Presentations, p: &Presentation, at: (
     }
     let ai = &app.settings().ai;
     if ai.enabled {
-        let words = format!("Restyle with {}\u{2026}", ai.name);
+        let words = format!("Restyle with {}\u{2026}", app.assistant());
         let row = Row::new("restyle", words, with_ai::restyle);
         rows.push(row.hint("describe a look").apart(!before));
     }

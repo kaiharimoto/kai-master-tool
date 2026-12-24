@@ -4,7 +4,6 @@
 
 use neue_core::ai::chat::{self, AiSession, MODE_DUEL, MODE_REFACTOR, MODE_WRITE};
 use neue_core::ai::chessy::chessy_voice;
-use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::memory_scope::MemoryScope;
@@ -17,8 +16,8 @@ use neue_core::stored::generated::AiConnection;
 
 use super::learn::courses;
 use super::{files, learn, memory, policy};
+use crate::ai::recheck;
 use crate::builder::{Form, Selection};
-use crate::effects;
 use crate::library::now;
 use crate::pages::duel::at_table;
 use crate::pages::duel::duels::Duels;
@@ -218,35 +217,9 @@ fn on_the_page(app: &mut App, page: PageId) -> Option<String> {
 
 // ---- the deck's guide ----------------------------------------------------------------------------------------------
 
-/// `guideEntries(deck)`: each entry with a number wears what its proof says now; one worked out on another deck than the
-/// builder's is marked so, and kept so. Not here yet: `recheckGuide`, which works those out again; until it is, they stay marked
-/// stale and are never read as checked.
-pub(crate) fn entries(app: &App, deck: &str) -> Vec<String> {
-    let doc = files::read(app, &ai_memory::path(MemoryKind::Guide, Some(deck))).map(|text| ai_memory::parse(&text));
-    let Some(doc) = doc.filter(|doc| !doc.entries.is_empty()) else { return Vec::new() };
-    let mut proofs = ledger::read(files::read(app, &ledger::path(deck)).as_deref());
-    let b = &app.builder;
-    if b.deck_id.as_deref() == Some(deck) && !proofs.is_empty() {
-        let library = proofs.iter().any(|p| p.proofs.iter().any(|x| !x.library.is_empty())).then(|| {
-            let codes: Vec<i32> = b.deck.main.iter().chain(&b.deck.extra).map(|c| c.0).collect();
-            effects::trust(app.folder.as_ref(), &b.cards).library(&codes)
-        });
-        let print = super::decks::print(&b.cards, &b.deck);
-        let marked = ledger::stale_against(&proofs, &print, library.as_deref(), &[ledger::fingerprint_v1(&b.deck)]);
-        if marked != proofs
-            && let Ok(text) = ledger::write(&marked)
-        {
-            // One that cannot be written is marked again the next time.
-            let _ = files::write(app, &ledger::path(deck), &text);
-        }
-        proofs = marked;
-    }
-    ledger::annotate(&doc.entries, &proofs)
-}
-
 /// `guideBlock(deck, name, query)`: how the deck plays, within its room; none where there is no guide.
-fn guide(app: &App, (deck, name): (&str, &str), query: &str, on: Option<&AiConnection>) -> Option<String> {
-    let entries = Some(entries(app, deck)).filter(|entries| !entries.is_empty())?;
+fn guide(app: &mut App, (deck, name): (&str, &str), query: &str, on: Option<&AiConnection>) -> Option<String> {
+    let entries = Some(recheck::read(app, deck)).filter(|entries| !entries.is_empty())?;
     let focus = Focus { query: query.to_string(), names: vec![name.to_string()] };
     let room = memory_budget::chars(MemoryKind::Guide, window(on));
     let shown = memory_budget::pick(&entries, room, &focus, MemoryKind::Guide, "guide").lines();

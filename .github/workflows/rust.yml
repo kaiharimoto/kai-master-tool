@@ -202,6 +202,8 @@ jobs:
       # alone would take the crate and the module out of a backtrace's names, which a crash's fingerprint is read from.
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
+      # A machine without Java fails the tests that need it, where a developer's own may leave them out.
+      NEUE_NEEDS_JAVA: 1
     steps:
       - uses: actions/checkout@v4
 
@@ -244,6 +246,12 @@ jobs:
           test -f "/c/Program Files/LLVM/bin/libclang.dll"
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
+      # For the two tests that ask Java itself: the APK's crash report, and Kotlin's lock on a folder.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       # Nothing built is cached between runs: a build is a few minutes, and the repository's cache room is what
       # build-app's Gradle caches live in.
       - name: Download what Kotlin answered
@@ -252,7 +260,9 @@ jobs:
           name: kotlin-reference
           path: ${{ runner.temp }}/reference
 
+      # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
       - name: Format
+        if: matrix.name == 'linux'
         run: cargo fmt --all --check
 
       - name: Lint

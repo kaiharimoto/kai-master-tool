@@ -42,28 +42,7 @@ const LEGACY_DESK: &str = "desk";
 /// `CampaignEntry(n, at, kind)`: a line with nothing else said.
 #[must_use]
 pub fn entry(n: i32, at: i64, kind: &str) -> CampaignEntry {
-    CampaignEntry {
-        n,
-        at,
-        kind: kind.to_string(),
-        unit: String::new(),
-        unit_kind: String::new(),
-        part: String::new(),
-        target: String::new(),
-        connection: String::new(),
-        provider: String::new(),
-        model: String::new(),
-        why: String::new(),
-        dollars: None,
-        plan: false,
-        drafts: Vec::new(),
-        cycle: 0,
-        crew: String::new(),
-        task: String::new(),
-        draft: String::new(),
-        hours: None,
-        gain: None,
-    }
+    campaign_log::entry(n, at, kind, "")
 }
 
 /// A campaign's parts and their ratings, as its cycle last read them.

@@ -47,7 +47,7 @@ use crate::desk_crews::AtDesk;
 use crate::talk;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
-const KEY: &str = "sk-planted-7f3a91c2";
+pub const KEY: &str = "sk-planted-7f3a91c2";
 
 /// What a model says: words, or calls of tools in one round, each with its input.
 pub enum Says {
@@ -118,7 +118,7 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
 /// The window, with nothing shown: what it is told is done on its ticks.
 pub struct Room {
     pub host: Host,
-    runs: Arc<Runs>,
+    pub runs: Arc<Runs>,
     pub root: DataRoot,
     _folder: Scratch,
 }
@@ -129,7 +129,7 @@ impl Room {
     }
 
     /// On a phone: its screen, and the system it is kept alive by.
-    fn on(
+    pub fn on(
         phone: Option<crate::HoldsAwake>,
         mind: impl Fn(&str) -> Says + Send + Sync + 'static,
     ) -> (Self, Arc<Mutex<Vec<String>>>) {

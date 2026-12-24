@@ -449,7 +449,8 @@ impl ChapterPass {
         let Some(pass) = self.drafted.clone().filter(|_| !self.stale() && !included.is_empty()) else {
             return After::Stays;
         };
-        let saved = pass.apply(app, &included);
+        let why = "Your desktop is updating this guide. Pause that campaign before applying edits.";
+        let saved = editing::free(app, &self.deck, why).and_then(|()| pass.apply(app, &included));
         shelf::changed(app);
         match saved {
             Ok(()) => {

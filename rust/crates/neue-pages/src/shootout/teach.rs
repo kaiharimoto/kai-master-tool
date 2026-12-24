@@ -299,7 +299,7 @@ impl Shootouts {
 
     /// The four steps read afresh from the hands kept (`readProgress`).
     pub(super) fn read_progress(&mut self, app: &App) {
-        let name = app.settings().ai.name.clone();
+        let name = app.assistant().to_string();
         self.ask(Box::new(move |t| {
             let read = teach_steps::of(t.bench, t.kept(), &name);
             super::then(move |s, _| s.teach.progress = Some(read))
