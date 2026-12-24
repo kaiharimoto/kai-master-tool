@@ -351,7 +351,7 @@ impl Clock {
         }
     }
 
-    /// The table left as it is for as long as the person wants to see it.
+    /// So long and no longer: Stop ends it, and so does the end of the cue's time.
     fn waits(&self, pace: Duration) {
         let until = Instant::now() + pace;
         while self.cut().is_none() {
@@ -381,6 +381,10 @@ impl ModelBackend for Timed {
         inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
+        // Its time may have run out while it waited to ask again: nothing is asked then.
+        if self.clock.cut().is_some() {
+            return ControlFlow::Break(());
+        }
         let (mut backend, ender) = self.model.open();
         self.clock.ender(Some(ender));
         let over = backend.turn(request, inbox, emit);
@@ -455,6 +459,8 @@ fn seated(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
             }
             let over = clock.clone();
             player.cut = Box::new(move || over.cut());
+            let still = clock.clone();
+            player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
             (Player::Told(Box::new(Seated { player, clock: clock.clone(), traces })), learned)
         }
     }

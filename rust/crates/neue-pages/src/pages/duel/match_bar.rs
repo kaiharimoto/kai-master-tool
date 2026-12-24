@@ -163,11 +163,18 @@ pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::tokens;
+    use super::super::matches::Matches;
+    use super::{seats, tokens};
 
     #[test]
     fn a_count_of_tokens_is_said_short() {
-        let said = [999, 18_400, 900_000, 1_000_000, 1_500_000].map(tokens);
-        assert_eq!(said, ["999", "18k", "900k", "1M", "1.5M"]);
+        let said = [999, 1_000, 18_400, 900_000, 1_000_000, 1_500_000].map(tokens);
+        assert_eq!(said, ["999", "1k", "18k", "900k", "1M", "1.5M"]);
+    }
+
+    #[test]
+    fn a_seat_with_no_name_is_said_by_its_number() {
+        assert_eq!(seats(&Matches::default(), 0), "\u{2193} Seat 1 \u{b7} \u{2191} Seat 2");
+        assert_eq!(seats(&Matches::default(), 1), "\u{2193} Seat 2 \u{b7} \u{2191} Seat 1");
     }
 }

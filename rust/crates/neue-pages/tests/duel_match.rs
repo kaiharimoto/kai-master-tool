@@ -10,12 +10,13 @@ use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::bench::{self, until};
 use common::table::Table;
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
+use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::queued::Queued;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::matches::ai_match;
@@ -24,15 +25,17 @@ use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{AI_VS_AI, LP as BY_LP};
 use neue_core::duel::record::duel_scores;
+use neue_core::duel::state::ZoneKind;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::builder::Form;
-use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::duels::{Duels, Placed};
 use neue_pages::pages::duel::matches::{
-    self, Connect, Connections, Ender, Learned, MatchChoice, Model, ON_THE_TABLE, Traces, player_name, search,
+    self, Connect, Connections, Ender, Learned, MatchChoice, Model, ON_THE_TABLE, Studied, Traces, player_name, search,
 };
+use neue_pages::pages::duel::net::Role as Side;
 use neue_pages::shell::{App, PageId};
 
 const ALPHA: &str = "Alpha Knight";
@@ -74,7 +77,12 @@ enum Plays {
     Silent,
     /// It plays what no player may.
     Cheats,
+    /// Its provider asks for room, each time it is asked.
+    Stumbles,
 }
+
+/// When a model that stumbles was asked.
+type AskedAt = Arc<Mutex<Vec<Instant>>>;
 
 /// What a seat's model was sent.
 type Sent = Arc<Mutex<Vec<TurnRequest>>>;
@@ -83,6 +91,7 @@ struct Scripted {
     plays: Plays,
     mine: Vec<String>,
     sent: Sent,
+    asked: AskedAt,
     stopped: Arc<AtomicBool>,
     calls: usize,
 }
@@ -119,6 +128,14 @@ impl ModelBackend for Scripted {
                 }
                 return ControlFlow::Break(());
             }
+            Plays::Stumbles => {
+                self.asked.lock().expect("whole").push(Instant::now());
+                return emit(BackendEvent::Failed {
+                    message: "Too many requests".into(),
+                    auth: false,
+                    retryable: true,
+                });
+            }
             Plays::Script | Plays::Cheats => {}
         }
         let last = request.history.last().expect("a turn");
@@ -146,6 +163,7 @@ impl ModelBackend for Scripted {
         };
         let calls = [
             ("duel_state", Object::default()),
+            ("playbook_search", naming("cards", &[])),
             ("card_info", naming("cards", &["oh1", "om1"])),
             ("duel_act", naming("ops", &ops)),
         ];
@@ -165,6 +183,7 @@ struct Opens {
     plays: Plays,
     mine: Vec<String>,
     sent: Sent,
+    asked: AskedAt,
 }
 
 impl Model for Opens {
@@ -176,7 +195,8 @@ impl Model for Opens {
         let stopped = Arc::new(AtomicBool::new(false));
         let ends = stopped.clone();
         let calls = self.sent.lock().expect("whole").len() * 10;
-        let backend = Scripted { plays: self.plays, mine: self.mine.clone(), sent: self.sent.clone(), stopped, calls };
+        let (mine, sent, asked) = (self.mine.clone(), self.sent.clone(), self.asked.clone());
+        let backend = Scripted { plays: self.plays, mine, sent, asked, stopped, calls };
         (Box::new(backend), Arc::new(move || ends.store(true, Ordering::Relaxed)))
     }
 }
@@ -204,6 +224,7 @@ impl Traces for Writes {
 struct Made {
     plays: [Plays; 2],
     sent: [Sent; 2],
+    asked: AskedAt,
     kept: Arc<Mutex<Vec<AiSession>>>,
     runs: Runs,
 }
@@ -216,7 +237,7 @@ impl Connect for Made {
             _ => return Err("it is not there".into()),
         };
         let mine = names(if at == 0 { ALPHA } else { BETA });
-        Ok(Box::new(Opens { plays: self.plays[at], mine, sent: self.sent[at].clone() }))
+        Ok(Box::new(Opens { plays: self.plays[at], mine, sent: self.sent[at].clone(), asked: self.asked.clone() }))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -229,7 +250,15 @@ impl Connect for Made {
     }
 
     fn learned(&self, _: &App, deck: &str, name: &str) -> Learned {
-        Learned { guide: format!("- GUIDE-{}: for {name}.", deck.to_uppercase()), ..Learned::default() }
+        let its = deck.to_uppercase();
+        let play = Play::new("principle-1", Kind::Principle, &format!("BOOK-{its}"));
+        let playbook = Playbook { entries: vec![play], ..Playbook::new(deck) };
+        let studied: Studied = Box::new({
+            let its = its.clone();
+            move |tool, _| Some(format!("STUDY-{its} by {tool}"))
+        });
+        let guide = format!("- GUIDE-{its}: for {name}.");
+        Learned { guide, playbook: Some(playbook), studied: Some(studied) }
     }
 }
 
@@ -266,6 +295,7 @@ fn choice(rules: MatchRules) -> MatchChoice {
 struct Played {
     t: Table,
     sent: [Sent; 2],
+    asked: AskedAt,
     kept: Arc<Mutex<Vec<AiSession>>>,
     runs: Runs,
 }
@@ -274,11 +304,12 @@ struct Played {
 fn within_reach(form: Form, size: (i32, i32), plays: [Plays; 2]) -> Played {
     let mut t = Table::bare(form, size, 1.0);
     t.window.hands.app.builder.renew_pool(CardIndex::build(cards()));
-    let made = Made { plays, sent: Default::default(), kept: Arc::default(), runs: Arc::default() };
-    let (sent, kept, runs) = (made.sent.clone(), made.kept.clone(), made.runs.clone());
+    let (kept, runs, asked) = (Arc::default(), Runs::default(), AskedAt::default());
+    let made = Made { plays, sent: Default::default(), asked, kept, runs };
+    let (sent, asked, kept, runs) = (made.sent.clone(), made.asked.clone(), made.kept.clone(), made.runs.clone());
     t.window.hands.app.update_settings(|s| s.ai.enabled = true);
     t.window.hands.app.with(|c: &mut Connections, _| c.0 = Some(Rc::new(made)));
-    Played { t, sent, kept, runs }
+    Played { t, sent, asked, kept, runs }
 }
 
 fn begun(plays: [Plays; 2], rules: MatchRules) -> Played {
@@ -322,7 +353,7 @@ fn files(t: &Table, folder: &str) -> Vec<String> {
 
 #[test]
 fn two_sessions_play_a_short_match_to_the_end_each_seeing_only_its_own_seat() {
-    let Played { mut t, sent, kept, runs } = begun([Plays::Script; 2], rules());
+    let Played { mut t, sent, kept, runs, .. } = begun([Plays::Script; 2], rules());
     assert!(t.duel().spectating(), "the match is on the table");
     let draw = DuelAction::Draw(action::Draw { seat: 0, n: 1 });
     assert!(!t.duels(|d, app| d.act(app, &[draw], Some(0))), "the person never plays into it");
@@ -364,6 +395,15 @@ fn two_sessions_play_a_short_match_to_the_end_each_seeing_only_its_own_seat() {
     assert!(names(ALPHA).iter().all(|n| !to_b.contains(n)), "seat 1 was told a card of seat 0's");
     assert!(to_a.contains("GUIDE-ALPHA") && !to_a.contains("GUIDE-BETA"));
     assert!(to_b.contains("GUIDE-BETA") && !to_b.contains("GUIDE-ALPHA"));
+    // What each studied, its playbook in its cues and its tools' answers: its own deck's, and never the other's.
+    for (words, its, others) in [(to_a, "ALPHA", "BETA"), (to_b, "BETA", "ALPHA")] {
+        for kind in ["BOOK", "STUDY"] {
+            assert!(words.contains(&format!("{kind}-{its}")), "{kind}-{its} never reached its own seat");
+            assert!(!words.contains(&format!("{kind}-{others}")), "{kind}-{others} reached the other's seat");
+        }
+    }
+    assert!(to_a.contains("You play Seat 0 (") && !to_a.contains("You play Seat 1 ("), "each is told its own seat");
+    assert!(to_b.contains("You play Seat 1 (") && !to_b.contains("You play Seat 0 ("), "each is told its own seat");
     assert!(names(ALPHA).iter().any(|n| to_a.contains(n)) && names(BETA).iter().any(|n| to_b.contains(n)));
     assert!(to_a.contains("I hold a card") || to_b.contains("I hold a card"), "the other's words arrive redacted");
     let own: BTreeSet<_> = ai_match::tools().into_iter().map(str::to_string).collect();
@@ -563,6 +603,14 @@ fn what_cannot_play_a_seat_says_why() {
     let mut plan = good.clone();
     plan.connections[1] = connection("c1", "claude-code", "", "");
     assert!(says(app, &plan)[0].contains("cannot be held to one seat"), "{:?}", says(app, &plan));
+    plan.connections[1] = connection("c1", "codex", "", "");
+    assert!(says(app, &plan)[0].contains("cannot be held to one seat"), "{:?}", says(app, &plan));
+    for side in [Side::Host, Side::Guest] {
+        app.with(|d: &mut Duels, _| d.net.role = Some(side));
+        assert_eq!(says(app, &good), ["This is a networked table: Ai vs Ai is never played on one."]);
+        assert!(matches::start(app, &good).is_some() && !app.held::<Duels>().expect("the page").spectating());
+    }
+    app.with(|d: &mut Duels, _| d.net.role = None);
     let mut empty = good.clone();
     empty.seats[0].main.clear();
     assert_eq!(says(app, &empty), ["alpha has no Main Deck to draw from."]);
@@ -623,4 +671,116 @@ fn a_phone_reads_the_match_in_words_that_wrap() {
     p.t.window.tap("duel:match:stop");
     over(&mut p.t);
     assert!(p.t.window.has("duel:match:back"));
+}
+
+#[test]
+fn a_model_whose_provider_asks_for_room_is_given_it() {
+    let Played { mut t, asked, .. } = begun([Plays::Stumbles; 2], rules());
+    until(&mut t, "its second try", |_| asked.lock().expect("whole").len() >= 2);
+    {
+        let at = asked.lock().expect("whole");
+        let gap = at[1] - at[0];
+        assert!(gap >= Duration::from_secs(1), "asked again after {gap:?}");
+    }
+    // The next wait is of four seconds: Stop does not sit it out, and nothing more is asked.
+    let since = Instant::now();
+    t.click("duel:match:stop");
+    over(&mut t);
+    assert!(since.elapsed() < Duration::from_secs(3), "stopped after {:?}", since.elapsed());
+    assert_eq!(asked.lock().expect("whole").len(), 2);
+    assert!(t.duel().matches.ended.as_deref().expect("said").starts_with("Stopped by the person"));
+}
+
+#[test]
+fn a_wait_to_ask_again_ends_with_its_cue() {
+    let quick = MatchRules { cue_millis: 200, ..rules() };
+    let Played { mut t, asked, .. } = begun([Plays::Stumbles; 2], quick);
+    over(&mut t);
+    assert!(notes(&t).iter().any(|n| n.contains("no answer in 0 s")), "{:?}", notes(&t));
+    let at = asked.lock().expect("whole");
+    let cues = notes(&t).iter().filter(|n| n.contains("failed this cue")).count();
+    assert_eq!(at.len(), cues, "each cue asked once: its second try was past its time");
+}
+
+#[test]
+fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
+    let (mut t, choice) = searches(7, MatchRules { pace_ms: 60_000, ..rules() });
+    let draw = |seat| DuelAction::Draw(action::Draw { seat, n: 1 });
+    let hand = t.hand(0)[0];
+    assert!(t.duels(|d, app| d.act(app, &[draw(0)], Some(0)) && d.act(app, &[draw(0)], Some(0))));
+    t.put(hand, common::table::zone(0, ZoneKind::Monster, 0));
+    // A move taken back, so that there is one to make again.
+    t.duels(|d, app| assert!(d.act(app, &[draw(0)], Some(0))));
+    t.duels(|d, app| d.undo(app));
+    let (mine, cursor) = (t.log(), t.duel().game.as_ref().expect("a duel").cursor);
+    assert!(t.duel().game.as_ref().expect("a duel").can_redo());
+    assert!(t.duels(|d, app| d.may_roll(app, 0, true)), "its dice are the person's");
+    assert_eq!(matches::start(&mut t.window.hands.app, &choice), None);
+    until(&mut t, "its first move", |t| t.duel().matches.live().is_some_and(|g| g.cursor > g.floor));
+    let bottom = t.duel().bottom;
+    t.duels(|d, app| {
+        assert!(!d.act(app, &[draw(0)], Some(0)));
+        d.undo(app);
+        d.redo();
+        d.swap(app);
+        d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
+        assert!(!d.replace(ZoneKind::Monster, 1));
+        d.placed = None;
+        assert!(!d.may_roll(app, 0, true) && !d.may_roll(app, 1, true), "a match's dice are its players'");
+        // Nor is a match under way put away.
+        d.close_match();
+        assert!(d.spectating() && d.matches.running());
+    });
+    assert_eq!(t.duel().bottom, bottom);
+    assert_eq!((t.log(), t.duel().game.as_ref().expect("a duel").cursor), (mine, cursor), "as it was left");
+    t.window.key("escape");
+    over(&mut t);
+}
+
+#[test]
+fn the_apps_search_does_not_play_the_persons_duel_while_a_match_is_watched() {
+    let (mut t, choice) = searches(7, MatchRules { pace_ms: 60_000, ..rules() });
+    // Its seat's turn, which it is not yet asked to take.
+    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+    assert_eq!(matches::start(&mut t.window.hands.app, &choice), None);
+    t.window.hands.app.update_settings(|s| {
+        (s.duel.ai_player, s.duel.ai_plays, s.duel.ai_seat, s.duel.ai_pace) = ("search".into(), true, 1, 0);
+    });
+    let mine = t.log();
+    for _ in 0..200 {
+        t.window.hands.dispatch(neue_pages::desk::Input::Tick);
+        assert!(!t.duel().search.busy() && !t.duel().search.thinking, "it thinks of the duel behind the match");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(t.log(), mine);
+    t.window.key("escape");
+    over(&mut t);
+    t.window.key("escape");
+    until(&mut t, "its turn, once the duel is back", |t| t.state().turn == 3);
+}
+
+#[test]
+fn a_series_stopped_by_the_person_plays_no_more_of_it() {
+    use neue_pages::pages::duel::brain_pairs;
+    let mut p = within_reach(Form::Desk, (1920, 1080), [Plays::Hangs; 2]);
+    assert_eq!(brain_pairs::start(&mut p.t.window.hands.app, &choice(rules()), 1, 2), None);
+    until(&mut p.t, "a model asked", |_| p.sent.iter().any(|s| !s.lock().expect("whole").is_empty()));
+    // A backup put back while it plays is no end to it.
+    p.t.window.hands.app.with(|d: &mut Duels, app| d.reload(app));
+    assert!(p.t.duel().spectating() && p.t.duel().matches.running() && p.t.duel().pairs.running());
+    p.t.duels(|d, _| d.stop_the_pairs());
+    over(&mut p.t);
+    p.t.pass(500);
+    let pairs = &p.t.duel().pairs;
+    assert!(!pairs.running() && !p.t.duel().matches.running());
+    let said = "Stopped after 0 of 4 matches: what was played is read as it stands.";
+    assert_eq!((pairs.played, pairs.said.as_deref()), (0, Some(said)));
+}
+
+#[test]
+fn a_search_that_runs_late_is_said_to_have() {
+    let (mut t, choice) = searches(7, MatchRules { cue_millis: 0, turn_cap: 4, ..rules() });
+    assert_eq!(matches::start(&mut t.window.hands.app, &choice), None);
+    over(&mut t);
+    assert!(notes(&t).iter().any(|n| n.contains("no answer in 0 s")), "{:?}", notes(&t));
 }
