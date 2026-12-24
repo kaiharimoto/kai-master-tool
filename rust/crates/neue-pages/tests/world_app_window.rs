@@ -670,3 +670,25 @@ fn an_app_s_lines_are_worked_as_every_field_is_and_one_that_is_live_tells_its_ap
     }
     assert!(heard(&mut w).iter().any(|e| e.contains("told") && e.contains("reed pond")));
 }
+
+#[test]
+fn addresses_pressed_in_an_app_go_on_in_the_tab_in_view_and_back_goes_back() {
+    let mut w = window(
+        "function init() { return { heard: [] }; } function view(s) { return ui.col([1, 2, 3].map(function (i) { \
+         return ui.button({ label: 'Page ' + i, open: 'world://boards/b' + i }); })); }",
+    );
+    let tabs = |w: &mut Window| on(w, |x, _| x.tabs().tabs.iter().map(|t| t.address.clone()).collect::<Vec<_>>());
+    on(&mut w, |x, _| x.browse("world://home"));
+    let before = tabs(&mut w).len();
+    for i in 0..3 {
+        on(&mut w, |x, _| x.desk.open(&AppRef::Made("form".into())));
+        let all = w.hands.page.presses().into_iter().map(|(p, _)| p.name.clone());
+        let name =
+            all.filter(|n| n.starts_with("world:made:form:") && n.ends_with(":press:")).nth(i).expect("a button");
+        w.click(&name);
+    }
+    let now = tabs(&mut w);
+    assert_eq!((now.len(), now.contains(&"world://boards/b3".to_string())), (before, true), "{now:?}");
+    let back = on(&mut w, |x, _| x.tabs().current().map(|t| t.back.clone())).expect("a tab");
+    assert_eq!(back.last().map(String::as_str), Some("world://boards/b2"), "{back:?}");
+}

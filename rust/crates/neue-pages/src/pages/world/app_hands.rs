@@ -13,7 +13,6 @@ use neue_core::kotlin;
 use neue_core::world::apps::app_codec;
 use neue_core::world::apps::ui_node::{CHANGE, PICK, PRESS, Ui, UiNode, allowed};
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
-use neue_core::world::desk::world_address;
 use neue_core::world::world::YOU;
 
 use super::World;
@@ -256,10 +255,10 @@ fn show_code(app: &mut App, w: &mut Worlds, slug: &str, line: Option<i32>) {
     }
 }
 
-/// An address an app offered, opened by a press. Only the app's own `world://` ones are.
+/// An address an app offered, opened by a press in the tab in view. Only the app's own `world://` ones are.
 fn open(w: &mut Worlds, address: &str) {
     if allowed(address) {
-        w.open_address(&world_address::parse(address));
+        w.browse_there(address);
     }
 }
 

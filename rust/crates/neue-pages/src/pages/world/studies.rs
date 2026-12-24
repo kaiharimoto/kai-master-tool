@@ -439,13 +439,13 @@ impl World {
                 w.desk.apply(&DeskOp::Tabs(next));
             }
             if let Some(first) = boards.first() {
-                w.open_address(&WorldAddress::Board(first.clone()));
+                w.browse_there(&WorldAddress::Board(first.clone()).format());
             }
         } else if let Some(e) = run_at(w, RAN) {
-            w.open_address(&WorldAddress::Run(e.t));
+            w.browse_there(&WorldAddress::Run(e.t).format());
         }
         match name {
-            ANSWERS => w.open_address(&WorldAddress::Instrument(self.study.chosen.instrument.to_string())),
+            ANSWERS => w.browse_there(&WorldAddress::Instrument(self.study.chosen.instrument.to_string()).format()),
             WHICH => {
                 let rows = ALL.iter().map(|f| {
                     let (name, on) = (f.instrument, f.instrument == self.study.chosen.instrument);
