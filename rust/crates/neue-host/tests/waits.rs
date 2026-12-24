@@ -682,7 +682,10 @@ fn crates() -> PathBuf {
 
 /// Every source file of the crates a window is made of, by its path.
 fn sources() -> BTreeMap<PathBuf, String> {
-    read(["neue-pages/src", "neue-host/src", "neue-app/src"].iter().map(|f| crates().join(f)).collect(), "rs")
+    read(
+        ["neue-pages/src", "neue-host/src", "neue-app/src", "neue-runs/src"].iter().map(|f| crates().join(f)).collect(),
+        "rs",
+    )
 }
 
 /// Every file of a kind under `folders`.

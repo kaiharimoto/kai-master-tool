@@ -81,6 +81,7 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
         folder,
         root.clone(),
         Desktop {
+            version: "1.2.3".into(),
             root: root.clone(),
             talker,
             models: Models::new(root, secrets),

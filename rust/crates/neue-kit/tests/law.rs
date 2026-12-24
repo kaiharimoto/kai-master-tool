@@ -221,6 +221,7 @@ fn the_kit_keeps_neue_ui_s_law() {
     sources(&root.join("../neue-pages/src"), &mut files);
     sources(&root.join("../neue-host/src"), &mut files);
     sources(&root.join("../neue-app/src"), &mut files);
+    sources(&root.join("../neue-runs/src"), &mut files);
     sources(&root.join("../neue-android/src"), &mut files);
     files.sort();
     assert!(files.len() >= 4, "the kit's sources were not found: {files:?}");

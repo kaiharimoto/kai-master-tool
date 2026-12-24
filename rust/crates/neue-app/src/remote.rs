@@ -15,7 +15,7 @@ use neue_pages::library::now;
 use neue_pages::remote::{Desk, Now, Paired};
 use neue_store::secrets::Secrets;
 
-use super::crews::Runs;
+use neue_runs::crews::Runs;
 
 /// What the desk's certificate is called.
 const NAME: &str = "Neue Master Tool";

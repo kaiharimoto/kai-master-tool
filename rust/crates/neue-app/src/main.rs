@@ -10,18 +10,13 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod beside;
-mod brains;
 mod crashes;
-mod crew_tools;
-mod crews;
 mod icon;
 mod keys;
 mod lounge;
-mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
-mod model;
 mod operator;
 mod pictures;
 mod place;
@@ -29,13 +24,10 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod scores;
-mod seats;
 mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
-mod talk;
 mod ways;
 mod zone;
 
@@ -759,6 +751,7 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
+    neue_runs::logs_to(crashes::event);
     let runs = if own {
         keep_match(&mut host, proxy);
         reaching_out(&mut host.app, proxy, secrets.as_ref())
@@ -820,7 +813,7 @@ fn reaching_out(
     app: &mut neue_pages::shell::App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
-) -> Option<Arc<crews::Runs>> {
+) -> Option<Arc<neue_runs::crews::Runs>> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -834,13 +827,13 @@ fn reaching_out(
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some(root) = app.folder.clone() {
-        seats::sit(app, root);
+        neue_runs::seats::sit(app, root);
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
     // that on.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root.clone(), secrets.clone());
+        let runs = neue_runs::talk::answers(app, root.clone(), secrets.clone(), Arc::new(neue_runs::machine::Here));
         let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
         let lounge = lounge::Desk::new(root, secrets.clone(), phones);

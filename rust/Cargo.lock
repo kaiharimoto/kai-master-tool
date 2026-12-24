@@ -1731,6 +1731,7 @@ dependencies = [
  "neue-operator",
  "neue-pages",
  "neue-profile",
+ "neue-runs",
  "neue-sound",
  "neue-store",
  "neue-takes",
@@ -1888,6 +1889,21 @@ name = "neue-profile"
 version = "0.0.0"
 dependencies = [
  "rustix 1.1.6",
+ "tempfile",
+]
+
+[[package]]
+name = "neue-runs"
+version = "0.0.0"
+dependencies = [
+ "neue-ai",
+ "neue-core",
+ "neue-host",
+ "neue-kit",
+ "neue-net",
+ "neue-pages",
+ "neue-profile",
+ "neue-store",
  "tempfile",
 ]
 

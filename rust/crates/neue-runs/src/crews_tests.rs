@@ -125,7 +125,7 @@ impl Room {
         });
         let secrets = Secrets::new(root.clone(), None);
         secrets.put(&secret_name("c"), KEY).expect("kept");
-        let runs = talk::answers(&mut host.app, root.clone(), secrets);
+        let runs = talk::answers(&mut host.app, root.clone(), secrets, Arc::new(crate::machine::Here));
         (Room { host, runs, root, _folder: folder }, asked)
     }
 

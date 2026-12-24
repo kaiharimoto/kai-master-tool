@@ -32,6 +32,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told, Work};
+use neue_pages::ai::setup::Ways;
 use neue_pages::shell::App;
 use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Ends, Host, Runner};
@@ -40,7 +41,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{self, Runs};
 use super::model::Models;
-use super::{VERSION, crashes, machine, scores};
+use super::{event, scores};
 
 /// How what an earlier version said in front of each message began: it had no tools, and a conversation keeps it for good.
 const HAD_NONE: &str = "In this version of the app you have no tools,";
@@ -49,14 +50,14 @@ const HAS: &str = "You have the app's tools now: what earlier messages here say 
                    this version yet says so when it is called.";
 
 /// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others, and its
-/// crews run.
-pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
+/// crews run. `computer` is what this one has of programs, and how it looks a connection up.
+pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, computer: Arc<dyn Ways>) -> Arc<Runs> {
     // Its folder emptied of what a crash left, once a launch and before anything runs in it.
     if let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
         && let Some(data) = data
         && let Err(why) = private_folders::prepare_cli_run(&data)
     {
-        crashes::event(&format!("the command-line apps' folder could not be made: {why}"));
+        event(&format!("the command-line apps' folder could not be made: {why}"));
     }
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
@@ -66,9 +67,18 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
     scores::asked(app, models.clone(), traces.clone());
     let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
+    let version = app.version.clone();
     app.with(|ai: &mut AiState, _| {
-        ai.reaches(Arc::new(machine::Here), Some(secrets));
-        ai.runs_on(Box::new(Desktop { root, talker, models, runs: Some(runs.clone()), talk: None, served: None }));
+        ai.reaches(computer, Some(secrets));
+        ai.runs_on(Box::new(Desktop {
+            version,
+            root,
+            talker,
+            models,
+            runs: Some(runs.clone()),
+            talk: None,
+            served: None,
+        }));
     });
     runs
 }
@@ -81,7 +91,7 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
         backend: Box::new(move |connection, served, stop| makes.backend(connection, served, stop)),
         key: Box::new(move |name| keys.get(name)),
         secrets: Box::new(move || held.values()),
-        version: VERSION.to_string(),
+        version: app.version.clone(),
         traces: Arc::new(traces.clone()),
         places: Places::default(),
         picked: Mutex::default(),
@@ -109,7 +119,7 @@ impl Clock for Here {
     }
 }
 
-pub fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -122,6 +132,8 @@ pub fn runner(calls: &Calls, stop: &Stop) -> Runner {
 
 /// The panel's run.
 struct Desktop {
+    /// The app's own.
+    version: String,
     root: DataRoot,
     talker: Talker,
     models: Models,
@@ -145,7 +157,7 @@ impl Run for Desktop {
             let runners = Box::new(move || Box::new(runner(&calls, &stop)) as Box<dyn ToolRunner>);
             let name = providers::by_id(Some(&connection.provider)).map_or("it", |p| p.label);
             let cannot = |why| format!("The app could not open its tools to {name}: {why}");
-            Some(mcp_desk::own(super::VERSION, offered, runners).map_err(cannot)?)
+            Some(mcp_desk::own(&self.version, offered, runners).map_err(cannot)?)
         } else {
             None
         };

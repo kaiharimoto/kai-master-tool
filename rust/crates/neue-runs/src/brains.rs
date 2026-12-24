@@ -26,7 +26,7 @@ use neue_pages::shell::BookLock;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use super::crashes;
+use super::event;
 
 /// What a campaign holds this computer awake for, as the system shows it.
 const AWAKE: &str = "A Heavy Swarm campaign is running";
@@ -160,7 +160,7 @@ impl swarm::Home for Brains {
     }
 
     fn note(&self, words: &str) {
-        crashes::event(&format!("heavy-swarm: {words}"));
+        event(&format!("heavy-swarm: {words}"));
     }
 
     fn changed(&self) {
