@@ -21,7 +21,7 @@
 | Builder | R7.6b the World's desktop (`f955eaca`, with reviewer C), then R7.6c on the same branch | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
 | Builder | R7.13 the search pop-out, lists, sets of groups, the leaning deck (passed, `da63fde00`), then R7.8b Ai's panel | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | R7.12 hearing and sounding (mended, read again by the builder of R7.14), then R7.7b Present's page (written, being tried) | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder | The duel hunt is done (B200 to B212); R7.10c, the Lounge: its browser trial works, the page is next | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Builder | R7.10c, the Lounge, is built and with reviewer A; B216 in Kotlin, then R6.7e | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | The pages, B300 to B399 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
 | Bug hunter | Ai's harness, B400 to B499 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
 | Bug hunter | Android, storage and performance, B500 to B599; reads R6.7a's later commits for reviewer B | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
@@ -34,7 +34,7 @@
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.
 
-Ready and waiting for a builder: R7.7d once R7.7b has been read. R6.7e waits for R6.7c's groups, R7.3f for R6.7c, and R7.8c and R7.8d for R7.8b.
+Ready and waiting for a builder: R7.7d once R7.7b has been read. R7.3f waits for R6.7c, and R7.8c and R7.8d for R7.8b.
 
 **Finished and closed**: the usability of the first hour and the first deck (`usability/first-deck`, `06766ad5`). Seventeen strangers
 tried it; it holds on the desktop and the phone, its two guides are written, reviewer A found no fault, and it joins when the
