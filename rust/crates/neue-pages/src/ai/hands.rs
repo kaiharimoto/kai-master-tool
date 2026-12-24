@@ -1,10 +1,12 @@
 //! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
+use crate::effects::asks;
 use neue_core::ai::chat::Role;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
 use super::answer::CARD;
@@ -177,6 +179,16 @@ pub fn stops(app: &mut App) {
 pub fn say(app: &mut App, words: &str) {
     app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
     AiState::submit(app);
+}
+
+/// `words` begun in the box, for the person to go on with.
+pub(crate) fn drafts(app: &mut App, words: &str) {
+    if open(app) {
+        app.with(|ai: &mut AiState, _| {
+            ai.draft = Field::new(words);
+            ai.writing = Some(Writing::Box);
+        });
+    }
 }
 
 /// A conversation begun afresh, in the panel.
@@ -713,8 +725,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         write_in(app, Writing::Video);
     } else if name.starts_with(video_key::OWN) {
         video_key::pressed(app, name);
-    } else if name.starts_with(talk::WRITE) {
-        app.missing("Writing a card's effect");
+    } else if let Some(at) = number(talk::WRITE) {
+        let offer = app.with(|ai: &mut AiState, _| match ai.rows().get(at) {
+            Some(Entry::Request(offer)) => Some(offer.clone()),
+            _ => None,
+        });
+        if let Some(offer) = offer {
+            asks::go(app, &offer, fx_asks::CHAT);
+        }
     } else if let Some(at) = number(talk::APPLY) {
         proposed::apply(app, at);
     } else {

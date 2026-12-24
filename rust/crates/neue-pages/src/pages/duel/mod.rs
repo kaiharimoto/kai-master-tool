@@ -4,6 +4,7 @@
 //!
 //! Not here yet, and said so where a press would open one: the microphone.
 
+use crate::effects::asks;
 pub(crate) use library::ai_name;
 use std::cell::RefCell;
 
@@ -21,7 +22,6 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
-use crate::effects::coverage;
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -809,8 +809,7 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
-        if name == coverage::WRITE {
-            coverage::not_written(app);
+        if asks::chose(app, name) {
             return Outcome::done();
         }
         let known = self.on_table(app, |page, app, duels| {
