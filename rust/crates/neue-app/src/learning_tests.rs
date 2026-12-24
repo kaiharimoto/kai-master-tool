@@ -10,12 +10,12 @@ use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_net::live::Stop;
 use neue_pages::ai::crews::learns::{Learns, Studied, Works};
-use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::crews::{self, Engine, Wishes};
 use neue_pages::desk::Input;
 use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
 
-use super::ends_with;
+use super::{Learning, ends_with};
 use crate::crews::Runs;
 use crate::talk;
 
@@ -114,4 +114,25 @@ fn a_study_is_a_crew_s_task_only_where_the_person_said_so() {
         assert_eq!(ended, if as_crew { from_its_crew } else { Studied::Stopped });
         drop(room.learns.sits("c-1", "deck-1").expect("let go of"));
     }
+}
+
+/// Sleep and Heavy Swarm ask what learns about a deck: an exam is not a study, and neither is another deck's.
+#[test]
+fn what_learns_about_a_deck_is_known_while_it_does() {
+    let room = room(false);
+    let learning = Learning::new(room.runs.crews().clone(), Wishes::default());
+    let of = |deck: &str| (learning.sits_on(deck), learning.studies_on(deck));
+    assert_eq!(of("deck-1"), (false, false));
+    let exam = learning.sits("c-1", "deck-1").expect("nothing holds it");
+    assert_eq!((of("deck-1"), of("deck-2")), ((true, false), (false, false)));
+    drop(exam);
+    assert_eq!(of("deck-1"), (false, false));
+    let (own, seen) = (learning.clone(), Arc::new(Mutex::new(None)));
+    let during = seen.clone();
+    let body = Box::new(move |_: Works| {
+        *during.lock().expect("held") = Some((own.sits_on("deck-1"), own.studies_on("deck-1")));
+        Ok(())
+    });
+    assert_eq!(learning.studies("c-1", "", "deck-1", &ends_with(&Stop::new()), body), Studied::Ran);
+    assert_eq!(*seen.lock().expect("held"), Some((false, true)));
 }
