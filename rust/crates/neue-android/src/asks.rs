@@ -357,9 +357,7 @@ impl Asks {
             }
             Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
                 self.whose.taken(host.app.folder.as_ref());
-                // Never what it says: a desk's code is a secret while it is good.
-                say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
-                neue_pages::remote::code_read(&mut host.app, &texts);
+                remote_codes(host, from, &texts);
             }
             Answer::Ended { ask: from @ (what::SCAN_CAMERA | what::SCAN_PICTURE), outcome: ended, .. }
                 if matches!(self.whose, Whose::Remote) =>
@@ -430,6 +428,12 @@ impl Asks {
         }
         host.invalidate();
     }
+}
+
+/// What was read for the remote. Never what it says: a desk's code is a secret while it is good.
+fn remote_codes(host: &mut Host, from: i32, texts: &[String]) {
+    say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
+    neue_pages::remote::code_read(&mut host.app, texts);
 }
 
 /// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.
