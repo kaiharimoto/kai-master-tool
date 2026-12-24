@@ -237,6 +237,20 @@ class AgentsReachTest {
     }
 
     @Test
+    fun aWorldIsToldWithItsOwnRunsAlone() = runBlocking {
+        val h = TestHolders.make(scope)
+        val other = h.world.create("Clean", null)
+        val open = h.world.create("Marked", null)
+        val ran = h.ai.host.run(use("world_run", "code" to "print('theirs')", "lang" to "js"))
+        assertFalse(ran.isError, ran.content)
+        h.world.markOutside(open)
+        assertTrue("theirs" in h.ai.host.run(use("world_state")).content)
+        val told = h.by(CrewRun("s-told", "t1", Roles.SCOUT, AiSession.MODE_CHAT), use("world_state", "world_id" to other.id))
+        assertTrue(!told.isError && "Clean" in told.content && "theirs" !in told.content, told.content)
+        assertTrue(h.ai.crews.reviews.outsideOf("s-told", "t1").isEmpty())
+    }
+
+    @Test
     fun aWorldATaintedAgentMadeIsMarkedAndWhatWorldsShareIsNotItsToWrite() = runBlocking {
         val h = TestHolders.make(scope)
         fun who(task: String) = CrewRun("s-made", task, Roles.SCOUT.copy(tools = Roles.SCOUT.tools + setOf("world_new", "world_write")), AiSession.MODE_CHAT)

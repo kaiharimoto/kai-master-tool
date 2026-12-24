@@ -179,7 +179,8 @@ impl Talk<'_> {
     /// The conversation in a box `height` pixels tall.
     pub fn draw(&self, height: i32) -> Node {
         let ai = self.ai;
-        if ai.rows().is_empty() && !ai.running() {
+        // Kotlin greets over a question here, and nobody could answer it.
+        if ai.rows().is_empty() && !ai.running() && ai.asks.is_none() {
             ai.at_end.set(true);
             return self.greeting();
         }

@@ -374,7 +374,8 @@ pub fn hear(app: &mut App) -> bool {
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
-    campaigns || lab || run || courses || pictures || crews
+    let listed = super::crew::listed::hear(app);
+    listed || campaigns || lab || run || courses || pictures || crews
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.

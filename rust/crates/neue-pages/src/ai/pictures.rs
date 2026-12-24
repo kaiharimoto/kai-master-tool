@@ -70,6 +70,21 @@ impl Pictures {
         !self.preparing.is_empty()
     }
 
+    /// `files` drawn now, and the ones longest unseen let go of, but for any of these: what is on screen is never read again
+    /// and again.
+    fn drew(&mut self, files: &[String]) {
+        for file in files {
+            self.seen.retain(|of| of != file);
+            self.seen.push(file.clone());
+        }
+        let first = self.seen.iter().position(|of| files.contains(of)).unwrap_or(self.seen.len());
+        let over = self.seen.len().saturating_sub(HELD).min(first);
+        for gone in self.seen.drain(..over) {
+            self.held.remove(&gone);
+            self.unread.remove(&gone);
+        }
+    }
+
     fn image(&self, file: &str) -> Option<&Image> {
         self.held.get(file)?.as_ref()
     }
@@ -199,10 +214,9 @@ pub(super) fn settle(app: &mut App) -> bool {
         return many.is_some();
     }
     app.with(|ai: &mut AiState, app| {
-        let Pictures { held, seen, reading, unread, .. } = &mut ai.pictures;
+        ai.pictures.drew(&wanted);
+        let Pictures { held, reading, unread, .. } = &mut ai.pictures;
         for file in wanted {
-            seen.retain(|of| *of != file);
-            seen.push(file.clone());
             let Some(root) = app.folder.clone() else { continue };
             let another = unread.get(&file).is_some_and(|long| *long != length(&root, &file));
             if held.contains_key(&file) && !another {
@@ -216,11 +230,6 @@ pub(super) fn settle(app: &mut App) -> bool {
                 tell.say((file, image, long));
             });
             reading.extend(work);
-        }
-        while seen.len() > HELD {
-            let gone = seen.remove(0);
-            held.remove(&gone);
-            unread.remove(&gone);
         }
     });
     many.is_some()
@@ -345,5 +354,35 @@ impl Dialog for Large {
 
     fn chose(&mut self, _: &mut App, name: &str) -> After {
         if name == CLOSE { After::Closes } else { After::Stays }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HELD, Pictures};
+
+    #[test]
+    fn the_pictures_longest_unseen_are_let_go_of_and_none_that_is_on_screen() {
+        let mut pictures = Pictures::default();
+        let named = |n: usize| (0..n).map(|at| format!("images/a/{at}.png")).collect::<Vec<_>>();
+        let read = |pictures: &mut Pictures, files: &[String]| {
+            pictures.held.extend(files.iter().map(|file| (file.clone(), None)));
+        };
+        let all = named(HELD + 6);
+        for file in &all {
+            pictures.drew(std::slice::from_ref(file));
+            read(&mut pictures, std::slice::from_ref(file));
+        }
+        assert_eq!(pictures.seen.len(), HELD);
+        assert!(!pictures.held.contains_key(&all[5]) && pictures.held.contains_key(&all[6]));
+        // One seen again is the last to go.
+        pictures.drew(&all[6..7]);
+        pictures.drew(&["images/a/new.png".to_string()]);
+        assert!(pictures.held.contains_key(&all[6]) && !pictures.held.contains_key(&all[7]));
+        // More of them on screen at once than are held otherwise stay, every one.
+        pictures.drew(&all);
+        assert!(all.iter().all(|file| pictures.seen.contains(file)));
+        pictures.drew(&all[..1]);
+        assert_eq!(pictures.seen.len(), HELD);
     }
 }

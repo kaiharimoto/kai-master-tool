@@ -4,192 +4,22 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use common::ai::{DESK, Made, ai, called, long, open, send, show};
-use common::window::Window;
+use common::ai::{DESK, ai, called, long, send, show};
+use common::crews::{TALL, desk, until};
 use neue_core::ai::chat::{AiSession, Role, Usage};
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
-use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::{CrewHistory, Task};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, MEMORY, PENDING};
-use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
-use neue_core::ai::crew::schedules::Schedule;
 use neue_core::ai::tool_tiers::ASK;
 use neue_core::kotlinx::{self, Config};
 use neue_pages::ai::AiState;
 use neue_pages::ai::crew::start::{self, Proposal};
-use neue_pages::ai::crews::{self, Beat, Crews, Engine, Made as Runs, Routed, Row, Wish, Wishes};
+use neue_pages::ai::crews::{Crews, Row, Wish};
 use neue_pages::ai::run::Told;
-use neue_pages::builder::Form;
-
-/// What a made-up engine shows, and what it was asked to do.
-#[derive(Default)]
-struct Kept {
-    shown: Vec<(String, CrewSnapshot)>,
-    profiled: Vec<String>,
-    tray: Vec<Row>,
-    writes: Vec<CrewWrite>,
-    elsewhere: Vec<CrewHistory>,
-    reviewed: u64,
-    did: Vec<String>,
-    refuses: Option<String>,
-    wishes: Option<Wishes>,
-    beat: Beat,
-}
-
-#[derive(Clone, Default)]
-struct Acts(Arc<Mutex<Kept>>);
-
-impl Acts {
-    fn at<R>(&self, does: impl FnOnce(&mut Kept) -> R) -> R {
-        does(&mut self.0.lock().expect("held"))
-    }
-
-    fn did(&self, what: String) {
-        self.at(|kept| kept.did.push(what));
-    }
-
-    fn done(&self) -> Vec<String> {
-        self.at(|kept| std::mem::take(&mut kept.did))
-    }
-
-    /// Something of it is another, and the window hears so.
-    fn changes(&self, does: impl FnOnce(&mut Kept)) {
-        let beat = self.at(|kept| {
-            does(kept);
-            kept.beat.clone()
-        });
-        beat.changed();
-    }
-}
-
-impl Engine for Acts {
-    fn shown(&self, of: &str) -> Option<CrewSnapshot> {
-        self.at(|kept| kept.shown.iter().find(|(id, _)| id == of).map(|(_, crew)| crew.clone()))
-    }
-
-    fn used(&self, _: &str) -> Option<f64> {
-        Some(0.856)
-    }
-
-    fn profiled(&self, of: &str) -> bool {
-        self.at(|kept| kept.profiled.iter().any(|id| id == of))
-    }
-
-    fn working(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    fn tray(&self) -> Vec<Row> {
-        self.at(|kept| kept.tray.clone())
-    }
-
-    fn reply(&self, question: &str, yes: bool) {
-        self.did(format!("reply {question} {yes}"));
-    }
-
-    fn stop(&self, of: &str) {
-        self.did(format!("stop {of}"));
-    }
-
-    fn cancel(&self, of: &str, task: &str) {
-        self.did(format!("cancel {of} {task}"));
-    }
-
-    fn reviewed(&self) -> u64 {
-        self.at(|kept| kept.reviewed)
-    }
-
-    fn restore(&self, of: &str) {
-        self.did(format!("restore {of}"));
-    }
-
-    fn resume(&self, of: &str, task: &str) -> Option<String> {
-        self.did(format!("resume {of} {task}"));
-        self.at(|kept| kept.refuses.clone())
-    }
-
-    fn writes(&self, _: &str) -> Vec<CrewWrite> {
-        self.at(|kept| kept.writes.clone())
-    }
-
-    fn keep(&self, of: &str, n: i32) -> Result<(), String> {
-        self.did(format!("keep {of} {n}"));
-        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
-    }
-
-    fn undo(&self, of: &str, n: i32) -> Result<(), String> {
-        self.did(format!("undo {of} {n}"));
-        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
-    }
-
-    fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
-        self.at(|kept| kept.elsewhere.clone())
-    }
-
-    fn routed(&self) -> Option<Routed> {
-        let no = self.at(|kept| kept.refuses.clone());
-        let to = |role: &&'static str| (*role, Resolved::Not(no.clone().unwrap_or_else(|| "no list".into())));
-        Some(Routed {
-            roles: routes::ROLES.iter().filter(|_| no.is_some()).map(to).collect(),
-            priced: false,
-            plan: false,
-        })
-    }
-
-    fn start(&self, form: &Fields) -> Result<(), String> {
-        self.did(format!("start {}|{}|{}", form.brief, form.preset, form.minutes));
-        self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
-    }
-
-    fn schedules(&self) -> Vec<(Schedule, bool)> {
-        Vec::new()
-    }
-
-    fn pause(&self, _: &str, _: bool) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn delete(&self, _: &str) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn confirm(&self, _: &str) -> Result<bool, String> {
-        Ok(true)
-    }
-
-    fn forget(&self) {}
-}
-
-const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2400), 1.0);
-
-fn desk(at: (Form, (i32, i32), f32)) -> (Window, Made, Acts) {
-    let (mut w, made) = open(at);
-    let acts = Acts::default();
-    let engine = acts.clone();
-    crews::runs(&mut w.hands.app, |wishes, beat| {
-        engine.at(|kept| (kept.wishes, kept.beat) = (Some(wishes), beat));
-        Runs { engine: Arc::new(engine.clone()), sleep: None, swarm: None }
-    });
-    w.settled();
-    (w, made, acts)
-}
-
-/// Ticks until `has`: what an engine does is done on threads of its own.
-fn until(w: &mut Window, what: &str, has: impl Fn(&Window) -> bool) {
-    for _ in 0..2_000 {
-        w.settled();
-        if has(w) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    panic!("never: {what}: {:?}", w.said());
-}
 
 fn task(id: &str, state: TaskState, progress: &str, why: &str) -> TaskView {
     TaskView {
@@ -256,7 +86,7 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     acts.changes(|kept| kept.shown = vec![("long".into(), crew(tasks, None))]);
     until(&mut w, "the block", |w| w.says("Agents \u{b7} 1 working of 3"));
     let model = "on Paper Lamp \u{b7} paper-lamp-2";
-    assert!(w.says(&format!("scout \u{b7} running \u{b7} {model} \u{b7} Reading the lists")), "{:?}", w.said());
+    assert!(w.says(&format!("scout \u{b7} working \u{b7} {model} \u{b7} Reading the lists")), "{:?}", w.said());
     assert!(w.says(&format!("scout \u{b7} stopped \u{b7} {model} \u{b7} the app closed")));
     assert!(w.says(&format!("scout \u{b7} done \u{b7} {model}")) && w.says("1,234,567 tokens"));
     let mut ways = called(&w, "ai:crew:");
@@ -344,7 +174,8 @@ fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     w.click("ai:crew:good:2");
     assert_eq!(acts.done(), Vec::<String>::new());
     let kept = w.hands.app.folder.as_ref().expect("a folder").read("ai/feedback.jsonl").expect("a tap");
-    assert!(String::from_utf8(kept).expect("text").contains("crew:long:2"));
+    let kept = String::from_utf8(kept).expect("text");
+    assert!(kept.contains(r#""target":"crew:long/2","kind":"good""#), "{kept}");
 }
 
 #[test]
@@ -464,7 +295,7 @@ fn a_question_taken_back_leaves_the_panel() {
     wishes.make(asks);
     w.settled();
     w.settled();
-    assert!(w.says("Go on?"));
+    assert!(w.says("Go on?"), "{:?}", w.said());
     gone.store(true, std::sync::atomic::Ordering::Release);
     w.settled();
     w.settled();

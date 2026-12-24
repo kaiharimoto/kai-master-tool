@@ -21,7 +21,7 @@ pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
 }
 
 /// The window as an engine may know it.
-fn sees(app: &App) -> Seen {
+pub(super) fn sees(app: &App) -> Seen {
     let ai = app.held::<AiState>();
     let session = ai.and_then(AiState::session);
     let host = app.held::<Host>();
@@ -101,7 +101,11 @@ impl Crews {
                         any = true;
                         app.note(format!("That could not be done: {why}"));
                     }
-                    Some(Came::Over) => return false,
+                    Some(Came::Over) => {
+                        // What it did may be in a file that is on show.
+                        self.beat.changed();
+                        return false;
+                    }
                     None => return true,
                 }
             }

@@ -22,6 +22,7 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::stored::generated::AiConnection;
 
 use crate::shell::{App, Held, Waker};
 use crate::work::Work;
@@ -44,6 +45,17 @@ pub struct Row {
     pub detail: String,
 }
 
+/// One schedule, and what it is to this desk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Standing {
+    /// It.
+    pub schedule: Schedule,
+    /// Made on this desk.
+    pub here: bool,
+    /// It runs here as it stands: what it is now is what this desk said yes to.
+    pub runs: bool,
+}
+
 /// What each kind of agent runs on as its route resolves now.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Routed {
@@ -64,8 +76,8 @@ pub trait Engine: Send + Sync {
     fn used(&self, conversation: &str) -> Option<f64>;
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
     fn profiled(&self, conversation: &str) -> bool;
-    /// At once: the conversations whose crews have a task at work now.
-    fn working(&self) -> Vec<String>;
+    /// At once: the conversations whose crews have a task at work now, and how many.
+    fn working(&self) -> Vec<(String, usize)>;
     /// At once: the questions that wait.
     fn tray(&self) -> Vec<Row>;
     /// At once: the person's answer to one.
@@ -98,14 +110,16 @@ pub trait Engine: Send + Sync {
     fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory>;
     /// What each kind of agent runs on now; none with no connection set up. A provider's list of models may be asked for.
     fn routed(&self) -> Option<Routed>;
+    /// `liveModels(c)`: the models `connection` offers as its provider lists them now; empty when it cannot say.
+    fn models(&self, connection: &AiConnection) -> Vec<String>;
     /// Start, as the person pressed it.
     ///
     /// # Errors
     ///
     /// Why nothing began, in words: the dialog stays, with its brief.
     fn start(&self, form: &Fields) -> Result<(), String>;
-    /// The schedules, each with whether it runs on this desk.
-    fn schedules(&self) -> Vec<(Schedule, bool)>;
+    /// The schedules, as this desk has them.
+    fn schedules(&self) -> Vec<Standing>;
     /// One paused, or on again.
     ///
     /// # Errors
@@ -177,6 +191,8 @@ pub trait Sleeps: Send + Sync {
 pub trait Campaigns: Send + Sync {
     /// At once: `lastUnit`: what the last unit started by hand came to.
     fn last_unit(&self) -> String;
+    /// At once: how many units of it are at work.
+    fn at_work(&self) -> usize;
     /// At once: `awakeWhy`: why this computer could not be held awake.
     fn awake_why(&self) -> Option<String>;
     /// `studyLine(deck, "")`: one unit on the deck, started by the person.
@@ -294,6 +310,28 @@ impl Held for Crews {
     }
 }
 
+/// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).
+pub fn at_work(app: &App) -> Vec<String> {
+    let one = |(conversation, n): (String, usize)| format!("swarm {conversation}: {n} task{} at work", s(n));
+    engine(app).map_or_else(Vec::new, |engine| engine.working()).into_iter().map(one).collect()
+}
+
+/// Heavy Swarm's units at work, in words.
+pub fn units_at_work(app: &App) -> Option<String> {
+    let n = swarm(app)?.at_work();
+    (n > 0).then(|| format!("Heavy Swarm: {n} unit{} at work", s(n)))
+}
+
+fn s(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
+/// How often an engine has said that something is another, as of the last tick: what is read of its files is read again when
+/// this moves on.
+pub(crate) fn told(app: &App) -> u64 {
+    app.held::<Crews>().map_or(0, |crews| crews.told)
+}
+
 /// Whether crews run here (`crews.here`).
 pub fn here(app: &App) -> bool {
     app.held::<Crews>().is_some_and(|crews| crews.engine.is_some())
@@ -305,7 +343,7 @@ pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
 }
 
 /// Sleep, where it runs.
-pub fn sleep(app: &App) -> Option<Arc<dyn Sleeps>> {
+pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
     app.held::<Crews>()?.sleep.clone()
 }
 
@@ -324,6 +362,9 @@ pub fn swarms(app: &mut App, name: &str, what: impl FnOnce(&dyn Campaigns) -> Sa
 /// Something the person pressed done by the engine away from the window; what it says of it is noted when it is done.
 pub(crate) fn does(app: &mut App, name: &str, what: impl FnOnce(&dyn Engine) -> Said + Send + 'static) {
     let Some(engine) = engine(app) else { return };
+    // What was chosen in this very press is what it reads.
+    let now = hears::sees(app);
+    app.with(|crews: &mut Crews, _| crews.wishes.sees(now));
     let begun = Work::begin(name, app.waker.clone(), move |_, tell| tell.say(what(&*engine)));
     match begun {
         Ok(work) => app.with(|crews: &mut Crews, _| crews.doing.push(work)),

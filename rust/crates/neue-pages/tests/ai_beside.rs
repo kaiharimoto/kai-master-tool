@@ -136,3 +136,16 @@ fn a_press_in_the_message_puts_the_caret_where_it_is() {
     w.typed("the ");
     assert_eq!(draft(&w), "the lanterns");
 }
+
+/// `B332`: the page under a message being written hears none of its keys: a space opens no card, and a slash is no search.
+#[test]
+fn what_is_typed_in_the_message_is_none_of_the_page_s() {
+    let (mut w, _) = open(WIDE);
+    let at = w.hands.middle("card:main:0");
+    w.click_at(at, Button::Primary);
+    w.click("ai:box");
+    let words = "is 3 + 2 / 5 [so], or not?";
+    w.typed(words);
+    assert_eq!(draft(&w), words);
+    assert!(w.hands.app.desk.viewing.is_none() && !w.hands.app.builder.search_focused);
+}

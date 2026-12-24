@@ -75,7 +75,7 @@ pub(crate) mod with_ai;
 
 use dice::Dice;
 use duels::Drawer;
-pub(crate) use duels::Duels;
+pub use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::{Hit, Scene};

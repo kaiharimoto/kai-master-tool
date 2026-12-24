@@ -291,6 +291,13 @@ pub struct Duels {
     pinged: usize,
 }
 
+/// `DuelRulings.HELD`.
+const HELD: &str = "The house rulings are there but could not be read just now, so nothing was written and they \
+                               are as they were. Try again in a moment.";
+/// `DuelRulings.REFUSED`.
+const REFUSED: &str =
+    "The house rulings could not be written just now, so they are as they were. Try again in a moment.";
+
 impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
     fn make(app: &App) -> Self {
@@ -1114,12 +1121,16 @@ impl Duels {
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
-    pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> HouseRuling {
+    ///
+    /// None where the rulings kept cannot be read: nothing is written over them.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not kept, to be said: it is not on the table either.
+    pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> Result<HouseRuling, String> {
         let at = self.now();
         let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
-        self.rulings = self.rulings.add(ruling.clone());
-        self.write_rulings();
-        ruling
+        self.change_rulings(|rulings| rulings.add(ruling.clone())).map(|()| ruling)
     }
 
     /// `forgetRuling(id)`.
@@ -1127,14 +1138,29 @@ impl Duels {
         if !self.rulings.rulings.iter().any(|r| r.id == id) {
             return false;
         }
-        self.rulings = self.rulings.remove(id);
-        self.write_rulings();
-        true
+        let kept = self.change_rulings(|rulings| rulings.remove(id));
+        kept.map_err(|why| self.unsaid.push(why)).is_ok()
     }
 
-    fn write_rulings(&mut self) {
-        let text = self.rulings.encode();
-        self.keep(house_rulings::PATH, &text, "The rulings");
+    /// The last thing that could not be done and is still to be said, for whoever asked for it to say as well.
+    pub(crate) fn last_unsaid(&self) -> Option<&str> {
+        self.unsaid.last().map(String::as_str)
+    }
+
+    /// `DuelRulings.change(to)`: made to what the file holds now, and to nothing where it is there and cannot be read (B430).
+    /// One that could not be written is not on the table either.
+    fn change_rulings(&mut self, to: impl FnOnce(&HouseRulingBook) -> HouseRulingBook) -> Result<(), String> {
+        let held = match self.store.read(house_rulings::PATH, HouseRulingBook::read) {
+            Kept::Read(book) => book,
+            // Nothing of theirs is kept yet, or nothing here is: what is on the table is all there is.
+            Kept::None => self.rulings.clone(),
+            Kept::Unread => return Err(HELD.into()),
+        };
+        self.unread.retain(|file| *file != house_rulings::PATH);
+        let changed = to(&held);
+        self.store.write(house_rulings::PATH, &changed.encode()).map_err(|_| REFUSED.to_string())?;
+        self.rulings = changed;
+        Ok(())
     }
 
     /// `text` kept in `file`, never over one this version could not read; said where it could not be.

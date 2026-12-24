@@ -249,7 +249,6 @@ impl<'a> Items<'a> {
                 None => put(Some(Came::Deck(id.to_string(), None))),
             };
             self.change("decks");
-            self.change(format!("deck:{id}"));
             return out;
         }
         if let Some(id) = path.strip_prefix(WEBS) {

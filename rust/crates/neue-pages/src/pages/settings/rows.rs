@@ -25,7 +25,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, operator, remote, seminar, site, swarm, sync};
+use super::{ROW, lab, operator, remote, running, seminar, site, swarm, sync};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -108,7 +108,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 11] = [
+const SWITCHES: [Switch; 12] = [
     TILT,
     MARKS,
     EFFECTS,
@@ -118,6 +118,7 @@ const SWITCHES: [Switch; 11] = [
     operator::ON,
     remote::THROUGH,
     swarm::HEAVY,
+    swarm::AWAKE,
     lab::ALLOW,
     seminar::SOUND,
 ];
@@ -340,7 +341,7 @@ impl Sheet<'_> {
     }
 
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
-    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
+    pub(super) fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
             let press = Press::new(format!("{prefix}{at}"));
@@ -670,7 +671,7 @@ fn wear(settings: &mut NeuePreferences, word: &str) {
 }
 
 /// The settings changed, if that changes them: a press on the choice in force does nothing.
-fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
+pub(super) fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
     let mut next = app.settings().clone();
     change(&mut next);
     if next != *app.settings() {
@@ -696,7 +697,10 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         }
         return Outcome::done();
     }
-    if assistant::chose(app, forms, drawn, name) || operator::chose(app, drawn, name) || remote::chose(app, drawn, name)
+    if running::chose(app, drawn, name)
+        || assistant::chose(app, forms, drawn, name)
+        || operator::chose(app, drawn, name)
+        || remote::chose(app, drawn, name)
     {
         return Outcome::done();
     }
@@ -786,6 +790,7 @@ pub(super) fn opened(app: &mut App) {
 /// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
 pub(super) fn turned(app: &mut App) {
     crate::ai::usage::forget(app);
+    running::opened(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }
