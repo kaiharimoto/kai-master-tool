@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.swarm.keep
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -41,5 +42,15 @@ class KeepJournalTest {
         // The shape X.1 wrote, held for every later version (OldDataTest holds it too).
         val line = """{"n":1,"at":5,"campaign":"c1","draft":"d1","outcome":"KEPT","by":{"keepers":[{"connection":"a","provider":"openai","model":"gpt-5.2"}]}}"""
         assertEquals(JournalOutcome.KEPT, KeepJournal.read(line).single().outcome)
+    }
+
+    /** B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id. */
+    @Test
+    fun anIdGivenToAnotherSinceWasNeverThisKeeps() {
+        fun intent(n: Int, draft: String, vararg ids: String) = e(n, draft, JournalOutcome.WAITING).copy(reasons = listOf(KeepJournal.KEEPING), undo = ids.map { CrewWrite.EntryChange(it, null, "{}") })
+        val first = intent(1, "d1", "principle-1")
+        assertEquals(false, KeepJournal.givenAway(listOf(first, intent(2, "d2", "principle-2")), first))
+        assertEquals(true, KeepJournal.givenAway(listOf(first, intent(2, "d2", "principle-1")), first))
+        assertEquals(false, KeepJournal.givenAway(listOf(first, intent(2, "d1", "principle-1")), first), "its own, tried again")
     }
 }

@@ -114,6 +114,15 @@ object KeepJournal {
         return intent.takeIf { mine.none { it.outcome != JournalOutcome.WAITING && it.n > intent.n } }
     }
 
+    /**
+     * Whether an id [intent] was to add was given to another draft's since (B462): then its save never came, and what stands
+     * under the id is that one's. The playbook counts past an id only once it holds it.
+     */
+    fun givenAway(all: List<JournalEntry>, intent: JournalEntry): Boolean {
+        val adds = intent.undo.filter { it.before == null }.map { it.id }.toSet()
+        return all.any { e -> e.n > intent.n && e.draft != intent.draft && e.undo.any { it.before == null && it.id in adds } }
+    }
+
     /** Whether [draft]'s last journal line already says it waits for [why]: a wait is said once, not every tick. */
     fun saidWaiting(all: List<JournalEntry>, draft: String, why: String): Boolean =
         all.lastOrNull { it.draft == draft && it.agrees == null }?.let { it.outcome == JournalOutcome.WAITING && it.reasons.firstOrNull() == why } == true

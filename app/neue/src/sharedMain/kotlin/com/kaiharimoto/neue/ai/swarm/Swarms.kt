@@ -441,8 +441,9 @@ class Swarms(private val h: NeueHolders) {
         val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
         // A Keep the app stopped between its save and its journal: its entries are there, so it is checked as any Keep is (G10)
         // and settled — never applied twice, never journalled KEPT without its check.
-        KeepJournal.keeping(journal(d.campaign), d.id)?.let { intent ->
-            if (KeepApply.landed(stored, intent.undo)) {
+        val journal = journal(d.campaign)
+        KeepJournal.keeping(journal, d.id)?.let { intent ->
+            if (KeepApply.landed(stored, intent.undo) && !KeepJournal.givenAway(journal, intent)) {
                 // Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a
                 // cancellation.
                 return landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
