@@ -55,7 +55,8 @@ choose, each device writing only its own list.
 5. If it is kept for a deck, it goes when the deck does: `neue-core/src/ai/deck_learning.rs` for what Ai learned, `delete` in
    `neue-pages/src/library.rs` for the rest.
 6. If a page holds it in memory, the page joins `neue-pages/src/kept_pages.rs`, or it writes the old one over what a sync brought.
-7. A shape you change later leaves its old one with the documents `neue-store/tests/old_shapes.rs` reads.
+7. A shape you change later leaves its old one in `fixtures/old/documents.json`, a line: what it is a test of, what reads it (a name in
+   `neue-store/tests/old_data/mod.rs`), its text. `neue-store --test old_shapes` reads each.
 
 ## Add a column or a table
 

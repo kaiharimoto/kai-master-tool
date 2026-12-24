@@ -139,7 +139,8 @@ People's decks, guides and settings were written by older builds, and other devi
 [storage](areas/storage.md); the rules:
 
 - **A stored field is only ever added**, with a default. Never renamed, never removed, never given another meaning. An older build skips what
-  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one there in the same commit.
+  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one to
+  `fixtures/old/documents.json` in the same commit.
 - **What cannot be read is left alone and said**, never written over. Held by `neue-host/tests/faults.rs`.
 - **A document that is a bare list stays a bare list.** Wrapped in an object, an older device reads nothing and writes its own over it.
 - **The database's schema rises by a new migration**; one that shipped is never edited. Held by `neue-store/src/schema/tests.rs`.
