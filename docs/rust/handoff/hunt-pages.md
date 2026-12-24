@@ -56,6 +56,8 @@
 - **B334 and B339** are mended in both apps (`be4b70aad`, `68b2eeae3` Kotlin; `f15d650da`, `75e07129b` Rust; the pins after). Kotlin's are with critic A.
 - **Red on `fe9810249`, not from here**: the pins `ai_panel_pins`, `ai_setup_pins` and `tools_pins`, which hold Kotlin lines (`ai.orSay`) not in that base.
 - **Run a test over and over from a copy of its binary**: a rebuild puts another in its place, and forty of them fill the disk.
+- **B707** (the walk's, the lead's number) is mended: `stops` in `shell/focus.rs`. The first stop of the setup is *Later*, which can be pressed.
+  The lead's base `36a1825cf` is in the branch.
 - **Next**: each test file twenty times under load on this base; then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
