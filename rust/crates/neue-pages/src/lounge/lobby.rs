@@ -9,7 +9,7 @@ use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
     Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Side, Siding, Sit, Swap,
 };
-use neue_core::duel::lounge::rooms::{Lounge, Member, Room, Seat};
+use neue_core::duel::lounge::rooms::{Lounge, Member, Room, SEEN, Seat};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -31,6 +31,8 @@ const GO: &str = "lounge:go:";
 const NAME: &str = "lounge:name";
 const MAKE: &str = "lounge:make";
 const BACK: &str = "lounge:back";
+const LEAVE: &str = "lounge:leave";
+const STAY: &str = "lounge:stay";
 const BEST: &str = "lounge:best:";
 const SIT: &str = "lounge:sit:";
 const STAND: &str = "lounge:stand";
@@ -127,6 +129,8 @@ pub struct Lobby {
     name: String,
     line: String,
     sides: Option<Sides>,
+    /// Asked whether a duel is left, until it is answered or something else is pressed.
+    leaving: bool,
 }
 
 fn quiet(kit: &Kit, words: &str) -> Node {
@@ -276,7 +280,17 @@ impl Lobby {
             let words = if mine.is_some() { "To the table" } else { "Watch the duel" };
             head.push(does(kit, TABLE, words, ActionStyle { goes: true, ..primary() }, None));
         }
-        let mut parts = vec![line(kit, 12.0, head), match_row(kit, client, room, me)];
+        let mut parts = vec![line(kit, 12.0, head)];
+        if let Some(words) = room.leaving(&me.id).filter(|_| self.leaving) {
+            // The answer that keeps the duel last.
+            let presses = vec![
+                does(kit, LEAVE, "Leave the duel", plain(), None),
+                does(kit, STAY, "Stay", primary(), None),
+            ];
+            let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
+            parts.push(section(vec![kit.words(words, true, false), presses]));
+        }
+        parts.push(match_row(kit, client, room, me));
         let ai = if me.host {
             "Ai at a room's table is not in this version yet. The app you have now has it."
         } else {
@@ -285,7 +299,8 @@ impl Lobby {
         let ai = quiet(kit, ai).weighted(1.0, true);
         parts.push(line(kit, 12.0, vec![wide(kit, kit.label("Ai", true)), ai]));
         for (i, seat) in room.seats.iter().enumerate() {
-            parts.push(seat_row(kit, lounge, room, (i, seat), mine));
+            let off = room.barred(&me.id).then_some(SEEN);
+            parts.push(seat_row(kit, lounge, room, (i, seat), mine, off));
         }
         parts.extend(swap_row(kit, lounge, room, me, mine));
         match (mine, client.siding.as_ref().filter(|s| s.room == room.id && room.siding())) {
@@ -414,7 +429,15 @@ fn match_row(kit: &Kit, client: &Client, room: &Room, me: &Member) -> Node {
     Node::flow(kit.px(12.0), Along::Start, 0, parts)
 }
 
-fn seat_row(kit: &Kit, lounge: &Lounge, room: &Room, (i, seat): (usize, &Seat), mine: Option<usize>) -> Node {
+/// `off`: why this member may not sit down here, when they may not.
+fn seat_row(
+    kit: &Kit,
+    lounge: &Lounge,
+    room: &Room,
+    (i, seat): (usize, &Seat),
+    mine: Option<usize>,
+    off: Option<&str>,
+) -> Node {
     let game = room.score.as_ref().map_or(1, lounge_match::MatchScore::game);
     let sided = room.score.as_ref().and_then(|m| m.sided.get(i).copied()).unwrap_or(false);
     let state = if seat.held_until.is_some() {
@@ -436,7 +459,7 @@ fn seat_row(kit: &Kit, lounge: &Lounge, room: &Room, (i, seat): (usize, &Seat), 
     parts.extend(match mine {
         Some(at) if at == i => (!room.playing && !room.siding()).then(|| does(kit, STAND, "Stand", plain(), None)),
         None if seat.empty() => {
-            Some(does(kit, name, if room.playing { "Take the seat" } else { "Sit" }, primary(), None))
+            Some(does(kit, name, if room.playing { "Take the seat" } else { "Sit" }, primary(), off))
         }
         Some(_) if seat.empty() && !room.playing => Some(does(kit, name, "Move here", plain(), None)),
         _ => None,
@@ -545,6 +568,7 @@ impl Lobby {
             return Went::Elsewhere;
         }
         self.writing = None;
+        self.leaving = false;
         let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
         let room = client.room().cloned();
         let asked = match name {
@@ -561,7 +585,13 @@ impl Lobby {
             }
             MAKE => self.make(),
             SAY => self.say(),
-            BACK => Some(LoungeWire::Enter(Enter { room: None })),
+            // A duel is left by a second press: it cannot be undone.
+            BACK if room.as_ref().zip(client.me.as_deref()).is_some_and(|(r, me)| r.leaving(me).is_some()) => {
+                self.leaving = true;
+                None
+            }
+            STAY => None,
+            BACK | LEAVE => Some(LoungeWire::Enter(Enter { room: None })),
             STAND => Some(LoungeWire::Stand),
             SWAP => Some(LoungeWire::Swap(Swap { yes: None })),
             SWAP_NO => Some(LoungeWire::Swap(Swap { yes: Some(false) })),

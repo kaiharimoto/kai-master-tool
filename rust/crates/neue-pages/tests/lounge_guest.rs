@@ -337,6 +337,35 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     assert_eq!(b.screen(), Screen::Lobby, "the room's table is put away");
 }
 
+/// The way back to the lobby asks first while a duel is on, and says it cannot be undone. Left and seen since, the seat
+/// says why it is not theirs.
+#[test]
+fn leaving_a_duel_is_asked_about_and_the_seat_then_says_why() {
+    for shape in [DESK, (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, _door, mut b, ash) = dealt(shape);
+        roll(&mut t, &mut b, &ash);
+        b.click("guest:screen:0");
+        b.click("lounge:back");
+        b.runs(&mut t);
+        assert!(b.says("It cannot be undone") && b.duels().my_seat() == 1, "{:?}", b.said());
+        // Anything else pressed is a no.
+        b.click("lounge:line");
+        assert!(!b.says("undone"), "{:?}", b.said());
+        b.click("lounge:back");
+        b.click("lounge:leave");
+        b.runs(&mut t);
+        assert!(!b.duels().in_room());
+        b.click("lounge:go:0");
+        b.runs(&mut t);
+        assert!(b.duels().watching());
+        b.click("guest:screen:0");
+        b.click("lounge:sit:1");
+        b.runs(&mut t);
+        assert!(b.duels().watching(), "{:?}", b.said());
+        assert!(b.client().room().unwrap().seats[1].empty());
+    }
+}
+
 #[test]
 fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     let (mut t, _door, mut b, ash) = dealt(DESK);

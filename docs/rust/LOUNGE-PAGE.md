@@ -67,6 +67,9 @@ the app what it had heard, and `App::follow_rules` carried the takes, Shootout a
 - Whoever is away for three minutes leaves, and their name is free (B209, in both now).
 - The host's own seat keeps its library deck's id, so a game counts for the deck (B210, in both now).
 - A game's end stands for ten seconds, and the room is told, before it is written down or siding begins (B211, Rust alone).
+- A player who leaves a duel and has watched it since with both hands in view does not sit down in it again (kai, 2026-12-24;
+  `Room.left`, `Room.watched`, in both). The host holds it, by the member a token names. Any other watcher takes the seat as
+  before, and a connection that is cut keeps its seat for three minutes. Leaving asks first (`Room.leaving`).
 - One connection is one member: another `hi` on it leaves the first away (B214).
 - A connection that falls 24 MB behind is ended, where Kotlin drops what is over 64 messages without a word (B215).
 - The door remembers 200 guests at most.

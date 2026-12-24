@@ -24,6 +24,8 @@ const ANYWAY: &str = "duel:net:anyway";
 const ALLOW: &str = "duel:net:allow";
 const REFUSE: &str = "duel:net:refuse";
 const LEAVE: &str = "duel:net:leave";
+const GO: &str = "duel:net:go";
+const STAY: &str = "duel:net:stay";
 
 pub(super) const OPEN: &str = "duel:setup:open";
 pub(super) const JOIN: &str = "duel:setup:join";
@@ -50,6 +52,9 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     let role = duels.net.role?;
     let (waiting, me) = (duels.waiting_for(), duels.my_seat());
     let asked = duels.net.asked.is_some_and(|seat| seat != me);
+    if let Some(words) = duels.leaving() {
+        return Some(leaving(kit, words, over_table));
+    }
     if over_table.is_some() && !asked && waiting.is_none() {
         return None;
     }
@@ -87,6 +92,19 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     Some(Node::row(kit.px(10.0), Bias::CENTER, row).outside(room))
 }
 
+/// Asked of this player themselves, so before what the other waits on: the words on lines of their own, for a phone, and the
+/// answer that keeps the duel last.
+fn leaving(kit: &Kit, words: &str, over_table: Option<i32>) -> Node {
+    let stay = ActionStyle { primary: true, ..ActionStyle::default() };
+    let presses =
+        vec![action(kit, GO, "Leave the duel", ActionStyle::default(), None), action(kit, STAY, "Stay", stay, None)];
+    let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
+    let mut room = vec![over_table.map_or(Modifier::FillMaxWidth, Modifier::Width)];
+    room.extend(over_table.map(|_| over(kit)));
+    room.push(Modifier::Padding(kit.px(12.0), kit.px(8.0), kit.px(4.0), 0));
+    Node::column(0, Bias::START, vec![kit.words(words, true, false), presses]).outside(room)
+}
+
 /// What is pressed in the row is done; whether it was the row's.
 pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> bool {
     match name {
@@ -96,6 +114,8 @@ pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> bool {
         ALLOW => duels.answer_take_back(app, true),
         REFUSE => duels.answer_take_back(app, false),
         LEAVE => duels.leave_table(),
+        GO => duels.answers_leaving(true),
+        STAY => duels.answers_leaving(false),
         _ => return false,
     }
     true

@@ -133,7 +133,8 @@ impl Client {
         let Some(room) = self.room() else { return };
         let in_match = room.score.as_ref().is_some_and(|m| m.best_of > 1 && !m.over());
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
-        duels.room_is(&room.name, said, (!in_match).then_some(AFTER));
+        let leaving = self.me.as_deref().and_then(|me| room.leaving(me));
+        duels.room_is(&room.name, said, (!in_match).then_some(AFTER), leaving);
     }
 
     /// `lost()`: the connection went: the table is let go of, and nobody is seated until welcomed again.

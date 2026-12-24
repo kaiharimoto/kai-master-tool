@@ -126,11 +126,21 @@ private fun RoomPanel(client: LoungeClient, lounge: Lounge, room: Room, me: Memb
     val mine = room.seated(me.id)
     // The seat Ai is being sat down at, while its deck is chosen.
     var aiAt by remember(room.id) { mutableStateOf<Int?>(null) }
+    // Asked before a duel is left: it cannot be undone.
+    var asked by remember(room.id) { mutableStateOf(false) }
+    val leaving = room.leaving(me.id)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Glyph("←", { client.ask(LoungeWire.Enter(null)) }, label = "Back to the lobby")
+            Glyph("←", { if (leaving != null) asked = true else client.ask(LoungeWire.Enter(null)) }, label = "Back to the lobby")
             Words(room.name, Modifier.weight(1f), medium = true, maxLines = 1)
             if (room.playing && onTable != null) Action(if (mine != null) "To the table" else "Watch the duel", onTable, primary = true, goes = true)
+        }
+        if (asked && leaving != null) Column {
+            Words(leaving, medium = true)
+            Row(Modifier.flushStart()) {
+                Action("Leave the duel", { asked = false; client.ask(LoungeWire.Enter(null)) })
+                Action("Stay", { asked = false }, primary = true)
+            }
         }
         MatchRow(client, lounge, room, me)
         AiRow(client, lounge, room, me)
@@ -195,7 +205,8 @@ private fun SeatRow(client: LoungeClient, lounge: Lounge, room: Room, i: Int, se
         }
         when {
             i == mine && !room.playing && !room.siding -> Action("Stand", { client.ask(LoungeWire.Stand) })
-            seat.empty && mine == null -> Action(if (room.playing) "Take the seat" else "Sit", { client.ask(LoungeWire.Sit(i)) }, primary = true)
+            seat.empty && mine == null -> Action(if (room.playing) "Take the seat" else "Sit", { client.ask(LoungeWire.Sit(i)) }, primary = true,
+                enabled = !room.barred(me.id), reason = if (room.barred(me.id)) Room.SEEN else null)
             seat.empty && mine != null && !room.playing -> Action("Move here", { client.ask(LoungeWire.Sit(i)) })
             seat.ai && !room.playing -> Action("Stand Ai up", { client.ask(LoungeWire.AiSeat(i, on = false)) })
         }

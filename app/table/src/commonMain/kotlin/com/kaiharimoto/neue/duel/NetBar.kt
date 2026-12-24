@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.duel
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.lounge.LoungeTableNet
 import kotlinx.coroutines.delay
@@ -41,6 +43,19 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
     }
     // Over the table (1.0.78), the row stands only while something waits; who it is with is in the bar.
     val waits = (duels.takeBackAsked != null && duels.takeBackAsked != me) || waiting != null
+    val leaving = duels.network.leaving
+    if (leaving != null) {
+        // Asked of this player themselves, so before what the other waits on: the words on lines of their own, for a phone,
+        // and the answer that keeps the duel last.
+        Column(Modifier.fillMaxWidth().then(if (overlay) Modifier.holdOver() else Modifier).padding(start = 12.dp, end = 4.dp, top = 8.dp)) {
+            Words(leaving, medium = true)
+            Row(Modifier.flushStart()) {
+                Action("Leave the duel", { duels.network.answerLeaving(true) })
+                Action("Stay", { duels.network.answerLeaving(false) }, primary = true)
+            }
+        }
+        return
+    }
     if (overlay && !waits) return
     // Over the table on the ground held for it, with no edge (NEUE-UI §6.9); what waits on this player is in Medium, the
     // answer to give last.

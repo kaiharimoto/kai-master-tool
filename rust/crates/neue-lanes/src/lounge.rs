@@ -100,14 +100,17 @@ fn asks(input: &Value) -> Value {
                 json!(if all { t } else { short(&t) })
             }
         };
-        let room = |r: &Room| format!("{}:{}:{}:{}", r.id, r.can_start(), r.siding(), said(r.seated("m1")));
+        let room = |r: &Room| {
+            format!("{}:{}:{}:{}:{}", r.id, r.can_start(), r.siding(), said(r.seated("m1")), r.barred("m1"))
+        };
         let rooms: Vec<String> = l.rooms.iter().map(room).collect();
         let seat = |m: &str| said(l.seat_of(m).map(|(r, i)| format!("{}/{i}", r.id)));
         let seats = ["host", "m1", "m2", "m3"].map(seat);
         let nick = said(l.member("m2").map(|m| m.nick.clone()));
         let none = said(l.room(None).map(|r| r.id.clone()));
         let named = said(l.room(Some("r1")).map(|r| r.name.clone()));
-        json!([answer, format!("{} {} {nick} {none} {named}", rooms.join(" "), seats.join(" "))])
+        let leaving = said(l.room(Some("r1")).and_then(|r| r.leaving("m1")));
+        json!([answer, format!("{} {} {nick} {none} {named} {leaving}", rooms.join(" "), seats.join(" "))])
     };
     list(input, "asks").iter().map(one).collect()
 }

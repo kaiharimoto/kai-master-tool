@@ -114,9 +114,9 @@ internal object ParityLounge {
                 is LoungeResult.No -> buildJsonObject { put("no", r.why) }
                 is LoungeResult.Ok -> { l = r.lounge; JsonPrimitive(lounge(l).let { if (whole) it else N.sha(it).take(16) }) }
             }
-            val rooms = l.rooms.joinToString(" ") { "${it.id}:${it.canStart}:${it.siding}:${it.seated("m1")}" }
+            val rooms = l.rooms.joinToString(" ") { "${it.id}:${it.canStart}:${it.siding}:${it.seated("m1")}:${it.barred("m1")}" }
             val seats = (listOf("host", "m1", "m2", "m3")).joinToString(" ") { m -> "${l.seatOf(m)?.let { (r, i) -> "${r.id}/$i" }}" }
-            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name}"))
+            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name} ${l.room("r1")?.leaving("m1")}"))
         }
         return ParityCase(name, buildJsonObject { put("op", "asks"); put("lounge", start); put("whole", whole); put("asks", JsonArray(asks.map(::asked))) }, JsonArray(answers))
     }
@@ -178,6 +178,9 @@ internal object ParityLounge {
         "a match" to dealt + listOf(LoungeAsk.Sided("m1"), LoungeAsk.Match("r1", siding), LoungeAsk.Playing("r1", false), LoungeAsk.Ready("m1", "d3", "x"), LoungeAsk.SetRoom("host", "r1", bestOf = 3), LoungeAsk.Sided("m1", true), LoungeAsk.Sided("m2", false), LoungeAsk.Sided("m3", true), LoungeAsk.Playing("r1", true), LoungeAsk.Match("r1", MatchScore(3, listOf(2, 0), 2)), LoungeAsk.Playing("r1", false), LoungeAsk.Playing("r1", true), LoungeAsk.Match("r1", siding), LoungeAsk.Stand("m1"), LoungeAsk.Match("r9", null), LoungeAsk.Playing("r9", true), LoungeAsk.AiSided("r9")),
         "ready while the match is sided for" to seated + listOf(LoungeAsk.Ready("m1", "d1", "x"), LoungeAsk.Ready("m2", "d2", "y"), LoungeAsk.Match("r1", siding), LoungeAsk.Match("r1", null)),
         "a match given up by a swap" to dealt + listOf(LoungeAsk.Match("r1", siding), LoungeAsk.Playing("r1", false), LoungeAsk.AskSwap("m1"), LoungeAsk.AnswerSwap("m2", true)),
+        "a duel left and watched" to dealt + listOf(LoungeAsk.Stand("m1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Enter("m1", null), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Drop("m1", 5L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Leave("m1"), LoungeAsk.Join("m1", "One"), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Sit("m3", 0, 1L), LoungeAsk.Playing("r1", false), LoungeAsk.Stand("m3"), LoungeAsk.Sit("m1", 0, 1L)),
+        "a duel left for the lobby" to dealt + listOf(LoungeAsk.Enter("m1", null), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Playing("r1", true), LoungeAsk.Sit("m1", 0, 1L)),
+        "a duel left and only what is face-up seen" to dealt + listOf(LoungeAsk.SetRoom("host", "r1", publicOnly = true), LoungeAsk.Stand("m1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SetRoom("host", "r1", publicOnly = false), LoungeAsk.Drop("m1", 5L), LoungeAsk.Tick(200_000L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SetRoom("host", "r1", publicOnly = true), LoungeAsk.Stand("m1"), LoungeAsk.Drop("m1", 5L), LoungeAsk.SetRoom("host", "r1", publicOnly = false), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 1L)),
         "Ai keeps its deck" to open + listOf(LoungeAsk.SetRoom("host", "r1", ai = true, bestOf = 3), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SeatAi("m1", 1, true, "d1"), LoungeAsk.Ready("m1", "d2", "x"), LoungeAsk.AiSided("r1"), LoungeAsk.Playing("r1", true), LoungeAsk.Match("r1", siding), LoungeAsk.Playing("r1", false), LoungeAsk.AiSided("r1"), LoungeAsk.Sided("m1", null)),
     )
 

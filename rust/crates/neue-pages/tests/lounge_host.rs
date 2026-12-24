@@ -17,6 +17,7 @@ use neue_core::duel::lounge::lounge_wire::{
     self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready,
     RoomSet, Said, Say, Side, Siding, Sit, Table,
 };
+use neue_core::duel::lounge::rooms::SEEN;
 use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
@@ -53,6 +54,8 @@ struct Lounge {
     /// What each connection has heard and nobody read yet; whether it was let go of.
     heard: BTreeMap<u64, Vec<LoungeWire>>,
     shut: HashSet<u64>,
+    /// What each came in with, to come back by.
+    tokens: BTreeMap<u64, String>,
     legal: bool,
     /// Another number for other rules, and how many decks were held to them.
     mark: u64,
@@ -65,6 +68,7 @@ const ASH: u64 = 1;
 const MIRA: u64 = 2;
 const KIM: u64 = 3;
 const LEE: u64 = 4;
+const HOST_WINDOW: u64 = 99;
 
 impl Lounge {
     fn new() -> Self {
@@ -77,6 +81,7 @@ impl Lounge {
             now: Cell::new(1_700_000_000_000),
             heard,
             shut,
+            tokens: BTreeMap::new(),
             legal: false,
             mark: 0,
             checked: Cell::new(0),
@@ -142,7 +147,10 @@ impl Lounge {
 
     fn back(&mut self, who: u64, nick: &str, token: Option<&str>) -> (String, String) {
         self.say(who, &hi(nick, token));
-        self.last(who, |w| if let LoungeWire::Welcome(w) = w { Some((w.you, w.token)) } else { None })
+        let (you, token) =
+            self.last(who, |w| if let LoungeWire::Welcome(w) = w { Some((w.you, w.token)) } else { None });
+        self.tokens.insert(who, token.clone());
+        (you, token)
     }
 
     fn deck(&mut self, who: u64, text: &str) -> String {
@@ -966,4 +974,85 @@ fn a_watcher_ends_no_duel_somebody_still_sits_at() {
     assert_eq!(l.host.lounge.rooms[0].seats.iter().filter(|s| s.member.is_some()).count(), 1);
     assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
     assert!(l.host.duel(&room).is_some());
+}
+
+/// Whoever leaves their seat in a duel and has watched it since with both hands in view does not sit down in it again: held
+/// here, whatever the friend's page asks. Anyone else watching may take the seat, and the next duel is everyone's.
+#[test]
+fn a_player_who_left_and_saw_both_hands_does_not_sit_down_again() {
+    for by_the_lobby in [false, true] {
+        let mut l = Lounge::new();
+        let decks = l.table();
+        l.deals(&decks);
+        l.opens();
+        let room = l.room();
+        if by_the_lobby {
+            l.say(MIRA, &LoungeWire::Enter(Enter { room: None }));
+            assert!(!l.host.lounge.rooms[0].barred(&l.host.lounge.members[1].id), "the lobby shows no hand");
+            l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+        } else {
+            l.say(MIRA, &LoungeWire::Stand);
+        }
+        let seen = l.took(MIRA).into_iter().filter_map(update).next_back().expect("she watches");
+        assert!(seen.view.seats[0].hand.iter().all(|c| c.code.is_some()), "with both hands in view");
+        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1 })), SEEN);
+        // Nor by going out and in, nor once her connection was away.
+        l.say(MIRA, &LoungeWire::Enter(Enter { room: None }));
+        l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1 })), SEEN);
+        l.say(KIM, &LoungeWire::Sit(Sit { seat: 1 }));
+        assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&l.host.lounge.members[2].id));
+        l.say(ASH, &LoungeWire::End);
+        l.say(KIM, &LoungeWire::Stand);
+        l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+        assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&l.host.lounge.members[1].id));
+    }
+}
+
+/// What that leaves as it was: a connection that is cut keeps its seat and comes back to it by its token, and somebody who
+/// has not seen the other hand since they left sits down again.
+#[test]
+fn whoever_did_not_see_the_other_hand_sits_down_again() {
+    let mira = |l: &Lounge| l.host.lounge.members[1].id.clone();
+    let sits = |l: &Lounge| l.host.lounge.rooms[0].seated(&mira(l)) == Some(1);
+    // Cut, and back by the token while the seat waits.
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    l.with(|host, around| host.gone(MIRA, around));
+    l.wait(170);
+    let token = l.tokens[&MIRA].clone();
+    l.back(7, "", Some(&token));
+    assert!(sits(&l) && !l.host.lounge.rooms[0].barred(&mira(&l)));
+    l.wait(400);
+    assert!(sits(&l), "and it waits no more: it is theirs");
+
+    // Watchers see only what is face-up.
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.with(|host, around| {
+        host.host_joins(HOST_WINDOW, "Host", around);
+        let room = host.lounge.rooms[0].id.clone();
+        host.hear(HOST_WINDOW, LoungeWire::RoomSet(RoomSet { public_only: Some(true), ..set(&room) }), around);
+    });
+    l.deals(&decks);
+    l.opens();
+    l.say(MIRA, &LoungeWire::Stand);
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+    assert!(sits(&l));
+    // Out to the lobby, and the room shows both hands before she is back: now she has seen them.
+    l.say(MIRA, &LoungeWire::Stand);
+    let room = l.room();
+    l.say(HOST_WINDOW, &LoungeWire::RoomSet(RoomSet { public_only: Some(false), ..set(&room) }));
+    assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1 })), SEEN);
+
+    // Before a hand is dealt: it is as the duel begins, and there is nothing to have seen till then.
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+    l.say(MIRA, &LoungeWire::Stand);
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+    l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+    assert!(sits(&l) && l.game().state.seats.iter().all(|s| !s.hand.is_empty()));
 }

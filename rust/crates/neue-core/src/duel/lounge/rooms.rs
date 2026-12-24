@@ -120,8 +120,15 @@ kotlinx_class! {
         "legalOnly" => pub legal_only: bool = false,
         /// `aiStrength`.
         "aiStrength" => pub ai_strength: String = STRONG.to_string(),
+        /// `left`: who gave up a seat in the duel on, and has not sat down since.
+        "left" => pub left: Vec<String> = Vec::new(),
+        /// `watched`: who of them has watched it since with both hands in view: they sit down in it no more.
+        "watched" => pub watched: Vec<String> = Vec::new(),
     }
 }
+
+/// `Room.SEEN`: why somebody who left a duel and watched it since does not sit down in it.
+pub const SEEN: &str = "You left this duel and have seen both hands since: you may sit down again when it is over";
 
 impl Room {
     /// `Room(id, name, by = by)`.
@@ -140,7 +147,25 @@ impl Room {
             score: None,
             legal_only: false,
             ai_strength: STRONG.to_string(),
+            left: Vec::new(),
+            watched: Vec::new(),
         }
+    }
+
+    /// `barred(memberId)`: whether they left the duel on and have watched it since with both hands in view.
+    #[must_use]
+    pub fn barred(&self, member: &str) -> bool {
+        self.watched.iter().any(|m| m == member)
+    }
+
+    /// `leaving(memberId)`: what a player in a duel is asked before they leave it; none where nothing is lost by leaving.
+    #[must_use]
+    pub fn leaving(&self, member: &str) -> Option<&'static str> {
+        (self.playing && self.seated(member).is_some()).then_some(if self.public_only {
+            "Leave? Anyone may take your seat, and once you have seen both hands, you may not sit down in this duel again."
+        } else {
+            "Leave? It cannot be undone: once you have seen both hands, you may not sit down in this duel again."
+        })
     }
 
     /// `seated(memberId)`.

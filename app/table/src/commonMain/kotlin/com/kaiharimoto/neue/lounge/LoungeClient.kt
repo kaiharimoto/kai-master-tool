@@ -124,7 +124,7 @@ class LoungeClient(
             return
         }
         if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return
-        val net = LoungeTableNet(duels, w.seat, send)
+        val net = LoungeTableNet(duels, w.seat, send) { me?.let { room?.leaving(it) } }
         net.peer = room?.name
         tableNet = net
         duels.network = net

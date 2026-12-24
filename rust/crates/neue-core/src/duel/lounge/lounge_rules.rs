@@ -5,7 +5,7 @@
 
 use super::lounge_decks::single_spaced;
 use super::lounge_match::{self, BEST_OF, MatchScore};
-use super::rooms::{FAST, Lounge, MAX, Member, Room, STRONG, Seat};
+use super::rooms::{FAST, Lounge, MAX, Member, Room, SEEN, STRONG, Seat};
 use crate::kotlin;
 
 /// `HOLD_MS`: how long a dropped player's seat waits for them in a duel.
@@ -115,7 +115,29 @@ pub fn apply(l: &Lounge, ask: &LoungeAsk) -> Answer {
             r.score = None;
         }
     }
+    after.rooms.iter_mut().for_each(|r| watches(&after.members, r));
     Ok(after)
+}
+
+/// Who left the duel on and is here, in the room and at no seat: they see it as a watcher does, and where that is both hands
+/// (they are dealt as it begins) they sit down in it no more.
+fn watches(members: &[Member], r: &mut Room) {
+    if !r.playing || r.public_only {
+        return;
+    }
+    for id in &r.left {
+        let here = members.iter().any(|m| m.id == *id && m.online && m.room.as_ref() == Some(&r.id));
+        if here && r.seated(id).is_none() && !r.barred(id) {
+            r.watched.push(id.clone());
+        }
+    }
+}
+
+/// A player of the duel on gives up their seat by a press of their own; whose connection went does not.
+fn gives_up(r: &mut Room, member: &str) {
+    if r.playing && r.seated(member).is_some() && !r.left.iter().any(|m| m == member) {
+        r.left.push(member.to_string());
+    }
 }
 
 /// The lounge with one room changed, if there is such a room.
@@ -188,6 +210,9 @@ fn playing(l: &Lounge, room: &str, on: bool) -> Answer {
         }
         r.playing = on;
         r.swap_ask = None;
+        // Another duel, or none: whoever left the last one sits down as anyone does.
+        r.left.clear();
+        r.watched.clear();
         if !on {
             r.seats.iter_mut().for_each(|s| s.ready = false);
         }
@@ -261,7 +286,9 @@ fn enter(l: &Lounge, by: &str, room: Option<&str>) -> Answer {
         return Ok(l.clone());
     }
     // Walking out of a room gives up its seat; a duel there goes on, and the seat waits for anyone to take it.
-    let mut next = free(l, by);
+    let mut given = l.clone();
+    given.rooms.iter_mut().for_each(|r| gives_up(r, by));
+    let mut next = free(&given, by);
     let theirs = next.members.iter_mut().filter(|m| m.id == by);
     theirs.for_each(|m| m.room = room.map(str::to_string));
     Ok(next)
@@ -298,18 +325,23 @@ fn sit(l: &Lounge, by: &str, seat: Option<usize>, now: i64) -> Answer {
     if other.is_some() && r.playing {
         return no("Ask the other player to swap seats");
     }
+    if r.barred(by) {
+        return no(SEEN);
+    }
     in_room(l, &r.id, |r| {
         if let Some(s) = other.and_then(|i| r.seats.get_mut(i)) {
             *s = Seat::default();
         }
         r.seats[at] = Seat { member: Some(by.to_string()), ..Seat::default() };
         r.swap_ask = None;
+        r.left.retain(|m| m != by);
     })
 }
 
 fn stand(l: &Lounge, by: &str) -> Answer {
     let Some((r, i)) = l.seat_of(by) else { return Ok(l.clone()) };
     in_room(l, &r.id, |r| {
+        gives_up(r, by);
         r.seats[i] = Seat::default();
         forget_swap(r, by);
     })
