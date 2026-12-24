@@ -257,7 +257,7 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - **One study or exam at a time** also of the same course, and a study says who ended it: by its own stop it is `Stopped`, and
   otherwise `Failed` in the words its course is put on hold with (improve/a's three).
 - **Red, and another's**: `tools_pins` for `AiMapper.kt`, changed on the lead's base after the Mapper's tools were ported.
-- **Left for whoever is next in these files** (improve/a's planted mistakes that got through): a test that an exam under way is
-  known (`learning.rs`, `sits_on`), and one with a slow Keep and an Undo pressed after it, for the order in a lane (`hears.rs`)
-  and that both go down the same one (`block.rs`).
+- **improve/a's four planted mistakes**: three are caught now (what learns about a deck, and an Undo behind a slow Keep in the
+  same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
+  stops every later one of the lane by itself.
 - **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.
