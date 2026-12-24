@@ -19,7 +19,6 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/ai/seminar/list.rs", "Writing a seminar out"),
     ("neue-pages/src/ai/seminar/start.rs", "Recording a seminar"),
     ("neue-pages/src/ai/state.rs", "Answering is not in this version yet"),
-    ("neue-pages/src/ai/trust.rs", "Not in this version yet"),
     ("neue-pages/src/ai/tune.rs", "Learning from a seminar"),
     ("neue-pages/src/ai/voice.rs", "Not in this version yet"),
     ("neue-pages/src/ai/voice.rs", "Speaking is not in this version yet"),

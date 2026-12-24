@@ -68,7 +68,6 @@ answer the ones that run a model or a crew, and the app does (`neue-runs/src/cre
 
 | Tools | With |
 | --- | --- |
-| `duel_ladder`, `value_propose` | `rust-work/r713`, with Test scores' own work, built; being read |
 | `tell_claude` | `rust-work/r68a`, with the operator |
 
 ## R7, the pages
@@ -126,8 +125,8 @@ Then the pages.
 | ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-R7.8h, R7.8i, R7.15 and the operator joined, so that nothing is left at the end that nobody was building. A slice that brings one takes its
-words away.
+R7.8h, R7.8i, R7.15, the operator and the ladder joined, so that nothing is left at the end that nobody was building. A slice that brings
+one takes its words away.
 
 | What says so | With |
 | --- | --- |
@@ -137,7 +136,6 @@ words away.
 | Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` |
 | Seminars recorded, learnt from and written out; their language and speech model; speaking, talk mode, speaking a command; the setup's steps for voice and seminars; *Data folder* on Android | `rust-work/r712`, built, being read |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
-| The ladder's own section, and agents together against one | `rust-work/r713`, built, being read |
 | An exam on a phone | `rust-work/r76b` |
 | The operator's door: its hostname, its test, its address | `rust-work/r68a` |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
