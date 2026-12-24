@@ -474,3 +474,77 @@ fn an_answer_being_read_stops_as_m_goes_down() {
     w.hands.dispatch(M);
     assert!(!hearing::aloud(&w.hands.app) && !hearing::talking(&w.hands.app));
 }
+
+/// A message typed in talk mode, while it listens, and sent; its microphone is open yet.
+fn typed_in_talk(w: &mut Window, made: &Made, mouth: &Mouth) {
+    w.click(TALK);
+    until(w, "listened to", |_| listens(mouth, 1));
+    w.click("ai:box");
+    w.typed("By hand");
+    w.key("enter");
+    until(w, "sent", |_| made.0.borrow().begun.len() == 1);
+    assert!(listens(mouth, 1));
+}
+
+/// What was sent, and that nothing more is for a while.
+fn sent(w: &mut Window, made: &Made) -> Vec<String> {
+    for _ in 0..40 {
+        w.hands.dispatch(Input::Tick);
+        w.settled();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let made = made.0.borrow();
+    made.begun.iter().map(|b| b.session.turns.last().expect("a turn").text()).collect()
+}
+
+/// B346: Ai never hears itself. What was typed in talk mode is answered aloud with the microphone shut, and nothing heard since
+/// is sent as the person's.
+#[test]
+fn an_answer_to_what_was_typed_in_talk_mode_is_never_heard() {
+    let (mut w, made, mouth) = desk();
+    typed_in_talk(&mut w, &made, &mouth);
+    mouth.kept().reads = 1;
+    // Heard as the answer lands, and by a microphone that takes its time.
+    mouth.kept().slow = 30;
+    lands(&made, "The answer.");
+    until(&mut w, "read aloud", |_| mouth.kept().read.len() == 1);
+    assert_eq!(mouth.kept().heard_itself, 0, "shut before the first word");
+    mouth.hears(Heard::Final("The answer.".into()));
+    assert_eq!(sent(&mut w, &made), ["By hand"]);
+    assert!(hearing::aloud(&w.hands.app) && !hearing::microphone(&w.hands.app));
+    mouth.kept().tells.clear();
+    mouth.kept().reads = 0;
+    until(&mut w, "listened to again after the last", |_| listens(&mouth, 2));
+    assert!(hearing::talking(&w.hands.app));
+    // Another conversation put on screen as an answer is read: it is read to its end, and only then listened to.
+    w.typed("Again by hand");
+    w.key("enter");
+    until(&mut w, "sent", |_| made.0.borrow().begun.len() == 2);
+    mouth.kept().reads = 1;
+    lands(&made, "Another.");
+    until(&mut w, "read aloud", |_| mouth.kept().read.len() == 2);
+    show(&mut w, long(1));
+    assert_eq!(sent(&mut w, &made).len(), 2);
+    let kept = mouth.kept();
+    assert_eq!((kept.open, kept.heard_itself), (0, 0));
+}
+
+/// A Stop, or an answer that went wrong, ends it with what was half heard, which is not sent.
+#[test]
+fn what_is_half_heard_as_talk_mode_is_stopped_is_not_sent() {
+    for stopped in [true, false] {
+        let (mut w, made, mouth) = desk();
+        typed_in_talk(&mut w, &made, &mouth);
+        mouth.kept().said = "half a sen".into();
+        if stopped {
+            w.click("ai:stop");
+        } else {
+            let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
+            made.0.borrow_mut().tells.push_back(Told::Over { problem, out_of_steps: false });
+        }
+        until(&mut w, "ended", |w| !hearing::talking(&w.hands.app));
+        assert_eq!(sent(&mut w, &made), ["By hand"]);
+        assert!(!hearing::microphone(&w.hands.app) && mouth.kept().open == 0);
+        assert_eq!(draft(&w), "");
+    }
+}

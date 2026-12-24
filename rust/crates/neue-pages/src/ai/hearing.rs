@@ -181,6 +181,11 @@ impl Hearing {
         }
     }
 
+    /// The microphone let go of: nothing heard since it opened is written or sent.
+    fn lets_go(&mut self) {
+        (self.speaking, self.mouth, self.level) = (None, Mouth::Shut, 0.0);
+    }
+
     /// `stopSpeaking()`: whoever speaks, the table saying its moves too, or a microphone opened next would hear it.
     fn hush(&mut self, app: &mut App) {
         self.reading = None;
@@ -280,7 +285,8 @@ pub(crate) fn mic_taken(app: &mut App) {
 pub(super) fn off(app: &mut App) {
     if app.held::<Hearing>().is_some() {
         app.with(|h: &mut Hearing, app| {
-            (h.talk, h.speaking, h.mouth, h.level) = (false, None, Mouth::Shut, 0.0);
+            h.talk = false;
+            h.lets_go();
             h.coming = h.coming.take().filter(|coming| coming.for_duel);
             // Asked again at every tick while Ai is off, so only its own reading is stopped: the table goes on saying its moves.
             if h.reading.is_some() {
@@ -437,6 +443,8 @@ fn came(app: &mut App) -> bool {
 }
 
 /// Talk mode follows the answers: one that landed is read aloud (`answerAloud`), and one stopped, or that went wrong, ends it.
+/// Where a message was typed the microphone is open yet: it is let go of first, or Ai would hear itself, and what it said would be
+/// sent as the person's own words (B346).
 fn answered(app: &mut App) -> bool {
     let now = app.held::<AiState>().map(|ai| ai.ends).unwrap_or_default();
     let before = app.with(|h: &mut Hearing, _| std::mem::replace(&mut h.ends, now));
@@ -444,6 +452,7 @@ fn answered(app: &mut App) -> bool {
         return false;
     }
     if now.short != before.short {
+        app.with(|h: &mut Hearing, _| h.lets_go());
         end_talk(app);
         return true;
     }
@@ -454,8 +463,11 @@ fn answered(app: &mut App) -> bool {
     });
     let (rate, never) = (app.settings().ai.speech_rate, app.settings().ai.speak_replies == NEVER);
     let waker = app.waker.clone();
-    let reading =
-        reply.filter(|_| !never).and_then(|words| app.with(|sound: &mut Sound, _| sound.speak(&words, rate, waker)));
+    let speaks = !never && app.with(|sound: &mut Sound, _| sound.can_speak());
+    let reading = reply.filter(|_| speaks).and_then(|words| {
+        app.with(|h: &mut Hearing, _| h.lets_go());
+        app.with(|sound: &mut Sound, _| sound.speak(&words, rate, waker))
+    });
     if reading.is_some() {
         app.with(|h: &mut Hearing, _| h.reading = reading);
     } else {
