@@ -483,11 +483,6 @@ impl Dialog for Name {
         true
     }
 
-    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
-        change(&mut self.field);
-        true
-    }
-
     fn field(&self) -> Option<&str> {
         Some(self.field.text())
     }
