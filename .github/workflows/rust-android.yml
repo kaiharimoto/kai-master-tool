@@ -8,8 +8,6 @@ name: Rust preview on an Android tablet and phone
 # so no real card is used, and keeps a picture of every step, the device's log and a summary. Its one request to the
 # network asks YGOPRODeck's database for its version and nothing more. Nothing here is released: the APK has an
 # application id, a version code and a debug key of its own.
-#
-# This file is rust/crates/neue-android/workflow.yml, copied to .github/workflows/rust-android.yml.
 
 on:
   push:

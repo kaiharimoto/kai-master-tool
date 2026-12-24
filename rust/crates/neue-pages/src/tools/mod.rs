@@ -42,10 +42,11 @@ mod webs;
 mod world;
 mod wrote;
 
-pub use edits::apply_proposal;
+pub use edits::{Decided, apply_proposal};
 pub use files::carry_learning;
 pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;
+pub(crate) use policy::scope;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

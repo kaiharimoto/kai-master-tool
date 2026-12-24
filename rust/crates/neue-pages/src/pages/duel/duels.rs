@@ -343,6 +343,28 @@ impl Duels {
         self.read_reviews_again();
     }
 
+    /// The folder is one another computer played in meanwhile: the duel it left in play is kept as a replay before the one on this
+    /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
+    pub(crate) fn beside_anothers(&mut self) -> bool {
+        let Some(own) = &self.game else { return false };
+        let (id, played) = (own.header.id.clone(), own.entries.len());
+        match self.store.read(CURRENT, DuelCodec::decode) {
+            Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
+                let now = self.now();
+                let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
+                if self.write_replay(&format!("r{now}"), &record) {
+                    self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
+                } else {
+                    // Kept nowhere else, it is not written over.
+                    self.unread.push(CURRENT);
+                }
+            }
+            Kept::Unread if !self.unread.contains(&CURRENT) => self.leave(CURRENT, "The duel left in play"),
+            _ => {}
+        }
+        true
+    }
+
     /// A table with nothing on it.
     pub fn new(store: Store) -> Self {
         Duels {

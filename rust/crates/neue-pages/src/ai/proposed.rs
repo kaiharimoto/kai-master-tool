@@ -1,7 +1,7 @@
 //! The changes Ai proposes, as their deck's book keeps them in `ai/proposals/<deck>.json` (`AiProposals.kt`): what became of each
-//! is read from there when a conversation comes on screen, and put there when the person puts one aside.
+//! is read from there when a conversation comes on screen, and put there when the person applies one or puts it aside.
 
-use neue_core::ai::proposals::proposals::{self, DECLINED, Proposal, ProposalBook};
+use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalBook};
 use neue_core::kotlin;
 use neue_profile::DataRoot;
 
@@ -9,7 +9,9 @@ use super::rows::Entry;
 use super::state::AiState;
 use super::stored;
 use crate::library;
+use crate::prep::Prep;
 use crate::shell::App;
+use crate::tools;
 
 /// Where `deck`'s book is, in the app's folder.
 fn at(deck: &str) -> String {
@@ -59,12 +61,56 @@ pub(super) fn decline(app: &mut App, row: usize) {
     }
 }
 
+/// `Apply` on the proposal at `row`: made on the builder as one step of undo, and kept so in its deck's book. What came of it is
+/// said on its card. One decided elsewhere since it was drawn is shown as it stands, and nothing is made of it again.
+pub(super) fn apply(app: &mut App, row: usize) {
+    let p = app.held::<AiState>().filter(|ai| !ai.running()).and_then(|ai| match ai.rows().get(row) {
+        Some(Entry::Proposed(p)) => Some((**p).clone()),
+        _ => None,
+    });
+    let Some(p) = p else { return };
+    let kept = app.folder.as_ref().and_then(|root| book(root, &p.deck_id)).and_then(|book| book.by_id(&p.id).cloned());
+    if kept.as_ref().is_none_or(|kept| kept.state == OPEN) {
+        let tools::Decided { made, said } = tools::apply_proposal(app, &p);
+        app.with(|ai: &mut AiState, _| {
+            if made {
+                ai.made.insert(p.id.clone());
+            }
+            ai.applied.insert(p.id, said);
+        });
+    }
+    app.with(|ai: &mut AiState, _| ai.unsettled = true);
+    settle(app);
+}
+
+/// What the games since say of each proposal applied on screen (`Proposals.outcome`), read as its conversation is put there.
+fn since(app: &mut App) -> bool {
+    let of = |ai: &AiState| {
+        let on = ai.rows().iter().filter_map(|row| if let Entry::Proposed(p) = row { Some(p) } else { None });
+        on.filter(|p| p.state == APPLIED).map(|p| (**p).clone()).collect::<Vec<_>>()
+    };
+    let applied = app.held::<AiState>().map(of).unwrap_or_default();
+    if applied.is_empty() {
+        return false;
+    }
+    let said: Vec<(String, String)> = app.with(|prep: &mut Prep, app| {
+        let read = |p: &Proposal| proposals::outcome(p, &prep.read_ledger(app, Some(&p.deck_id), None).all);
+        applied.iter().filter_map(|p| Some((p.id.clone(), proposals::outcome_words(&read(p)?)))).collect()
+    });
+    app.with(|ai: &mut AiState, _| {
+        let now = said.into_iter().collect();
+        let other = ai.since != now;
+        ai.since = now;
+        other
+    })
+}
+
 /// `proposalNow(p)` for each on screen, once each time its conversation is put there. Whether any stands otherwise than was drawn.
 pub(super) fn settle(app: &mut App) -> bool {
     if !app.held::<AiState>().is_some_and(|ai| ai.unsettled) {
         return false;
     }
-    app.with(|ai: &mut AiState, app| {
+    let changed = app.with(|ai: &mut AiState, app| {
         ai.unsettled = false;
         let Some(root) = &app.folder else { return false };
         let mut books: Vec<(String, Option<ProposalBook>)> = Vec::new();
@@ -75,12 +121,18 @@ pub(super) fn settle(app: &mut App) -> bool {
                 books.push((p.deck_id.clone(), book(root, &p.deck_id)));
             }
             let kept = books.iter().find(|(deck, _)| *deck == p.deck_id).and_then(|(_, book)| book.as_ref());
-            if let Some(kept) = kept.and_then(|book| book.by_id(&p.id)).filter(|kept| **kept != **p) {
-                now.push((row, kept.clone()));
+            let mut stands = kept.and_then(|book| book.by_id(&p.id)).unwrap_or(p).clone();
+            // Made, though its book could not be written: a second press would make it twice.
+            if stands.state == OPEN && ai.made.contains(&p.id) {
+                stands.state = APPLIED.to_string();
+            }
+            if stands != **p {
+                now.push((row, stands));
             }
         }
         let any = !now.is_empty();
         ai.became_of(now);
         any
-    })
+    });
+    since(app) || changed
 }

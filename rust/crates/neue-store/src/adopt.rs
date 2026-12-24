@@ -64,6 +64,8 @@ const LEFT: &[&str] = &[
 pub enum Stops {
     /// The folder is the Kotlin app's own, and the switch has not come.
     NotYet,
+    /// The data folder is not there: which.
+    Away(String),
     /// There is no database: a new install, with nothing to take over.
     Nothing,
     /// Another app has it open.
@@ -84,6 +86,11 @@ impl std::fmt::Display for Stops {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotYet => write!(f, "this version does not open the app's own data yet"),
+            Self::Away(folder) => write!(
+                f,
+                "Your data folder is not there: {folder}. If it is on a drive or in a synced folder that is away, bring it back \
+                 and open Neue again. Nothing was made in its place."
+            ),
             Self::Nothing => write!(f, "there is no data here to take over"),
             Self::Open => write!(f, "Neue is already open. Close it, then try again."),
             Self::Newer(_) => {
@@ -130,6 +137,12 @@ pub struct Copied {
     pub links: usize,
 }
 
+/// A moment something was written, removed or named: a test ends the process at each in turn (`ends`).
+#[cfg(not(test))]
+pub(crate) const fn moment() {}
+#[cfg(test)]
+pub(crate) use ends::moment;
+
 /// The system's refusal of `path`, which is named from the data folder `within`: a whole path holds the person's name.
 fn refused(within: &Path, path: &Path, error: &io::Error) -> Stops {
     let name = path.strip_prefix(within).unwrap_or(path);
@@ -147,12 +160,17 @@ fn full(error: &io::Error) -> bool {
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder)?;
+        moment();
     }
+    #[cfg(test)]
+    ends::cut(from, to);
     fs::copy(from, to)?;
+    moment();
     writable(to)?;
     let written = fs::File::options().write(true).open(to)?;
     if let Ok(changed) = fs::metadata(from)?.modified() {
         written.set_modified(changed)?;
+        moment();
     }
     if from.to_string_lossy().contains(DATABASE) { written.sync_all() } else { Ok(()) }
 }
@@ -169,6 +187,7 @@ fn writable(path: &Path) -> io::Result<()> {
         may.set_mode(may.mode() | 0o200);
     }
     #[cfg(not(unix))]
+    #[allow(clippy::permissions_set_readonly_false)] // The lint is about Unix, where it lets everybody write.
     may.set_readonly(false);
     fs::set_permissions(path, may)
 }
@@ -179,7 +198,9 @@ fn put_over(new: &Path, to: &Path) -> io::Result<()> {
     if to.is_file() {
         writable(to)?;
     }
-    fs::rename(new, to)
+    fs::rename(new, to)?;
+    moment();
+    Ok(())
 }
 
 /// `files` on the disk, and the folders they lie in, where a system lets a folder be waited for.
@@ -291,8 +312,10 @@ pub(crate) fn keep_held(folder: &Path, from: &str) -> Result<Copied, Stops> {
     // Left by a start that was cut off: never whole, or it would have its name.
     if part.exists() {
         fs::remove_dir_all(&part).map_err(said)?;
+        moment();
     }
     let made = make(folder, &part).and_then(|counts| Ok((read(&part.join(DATABASE))?, counts)));
+    moment();
     let made = made.and_then(|((version, everything), (files, links))| {
         let mut place = format!("{KEPT}{from}");
         let mut next = 2;
@@ -302,13 +325,16 @@ pub(crate) fn keep_held(folder: &Path, from: &str) -> Result<Copied, Stops> {
                 && same_files(&there.join(FILES), &part.join(FILES)).unwrap_or(false)
             {
                 fs::remove_dir_all(&part).map_err(said)?;
+                moment();
                 return Ok(Copied { place, version, held: everything, files, links });
             }
             place = format!("{KEPT}{from}-{next}");
             next += 1;
         }
         sum_up(&part)?;
+        moment();
         fs::rename(&part, folder.join(&place)).map_err(said)?;
+        moment();
         Ok(Copied { place, version, held: everything, files, links })
     });
     made.inspect_err(|_| {
@@ -472,6 +498,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
                 // A log left beside another database is read into it, so it goes first. It is among what was set aside.
                 for path in lies_beside.iter().filter(|path| path.exists()) {
                     fs::remove_file(path)?;
+                    moment();
                 }
             }
             put_over(&beside(to, ".putting"), to)
@@ -504,12 +531,14 @@ fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
     let said = |error: io::Error| refused(folder, &part, &error);
     if part.exists() {
         fs::remove_dir_all(&part).map_err(said)?;
+        moment();
     }
     let inside = |path: &PathBuf| part.join(path.strip_prefix(folder).unwrap_or(path));
     let copies: Vec<_> = stood.iter().map(|path| (path.clone(), inside(path))).collect();
     let moved = all(folder, &copies)
         .and_then(|()| settled(copies.iter().map(|(_, to)| to)).map_err(said))
         .and_then(|()| fs::rename(&part, folder.join(&name)).map_err(said));
+    moment();
     moved.map(|()| name).inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
     })
@@ -562,3 +591,7 @@ fn read(path: &Path) -> Result<(i64, Snapshot), Stops> {
     schema::bring_up(&mut copy).map_err(|why| Stops::Damaged(why.to_string()))?;
     Ok((version, Snapshot::of(&copy).map_err(damaged)?))
 }
+
+#[cfg(test)]
+#[path = "ends.rs"]
+mod ends;
