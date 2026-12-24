@@ -19,7 +19,7 @@ The page itself, on the same day and the same machine, at 1280 by 800:
 | Built | 10.5 MB of WebAssembly, 32 KB of JavaScript, all of it ours or Emscripten's |
 | As sent, with gzip | 4.5 MB on the join with the crews (24 December); `tools/lounge/page.sh` fails over 5,000,000 bytes |
 | First picture | 0.14 to 0.17 s from nothing |
-| The table drawn anew | 5 to 8 ms |
+| The table drawn anew | 5 to 8 ms; 18 to 27 ms for a frame of a glide where both hands lie open (24 December) |
 | At rest | no frame at all |
 
 ## What is where
