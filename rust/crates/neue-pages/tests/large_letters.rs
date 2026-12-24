@@ -1,5 +1,5 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
-//! action is cut where it stands in a place that cannot grow (B530).
+//! action is cut where it stands in a place that cannot grow (B529, B530).
 
 mod common;
 
@@ -13,6 +13,7 @@ use neue_pages::webs::Webs;
 /// Android's largest, and two on the way to it.
 const LETTERS: [f32; 4] = [1.0, 1.3, 1.5, 2.0];
 const UPRIGHT: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (1080, 1920), 3.0);
+const LYING: (Form, (i32, i32), f32) = (Form::Phone { tall: false }, (1920, 1080), 3.0);
 
 fn over((form, size, density): (Form, (i32, i32), f32), letters: f32, page: PageId) -> Window {
     let mut window = Window::over(form, size, density, PageId::Builder);
@@ -61,6 +62,25 @@ fn a_card_sided_out_says_so_whole_on_a_small_card() {
             assert!(!marks.is_empty(), "x{letters}, {:?}: no card is marked", place.1);
             for mark in marks.iter().filter(|r| r.exact[3] - r.exact[1] > 14.0) {
                 assert!(whole(&window, mark, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, mark.exact);
+            }
+        }
+    }
+}
+
+#[test]
+fn what_an_empty_siding_page_asks_for_is_reached_by_scrolling() {
+    for letters in LETTERS {
+        for place in [UPRIGHT, LYING] {
+            let mut window = over(place, letters, PageId::Siding);
+            for name in ["siding:save", "siding:new"] {
+                let found = (0..80).any(|step| {
+                    window.hands.app.scrolls.insert("scroll:siding:empty".to_string(), step as f32 * 30.0);
+                    window.hands.lay_out();
+                    window.hands.page.press_at(name).is_some_and(|at| at[3] - at[1] > 100.0)
+                });
+                assert!(found, "{name} at x{letters}, {:?}", place.1);
+                window.click(name);
+                window.settled();
             }
         }
     }
