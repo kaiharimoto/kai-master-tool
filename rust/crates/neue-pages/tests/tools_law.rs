@@ -305,8 +305,9 @@ fn a_run_says_what_it_leaves() {
         (s.mode, s.deck_id) = ("tune".into(), Some("deck-open".into()));
         h.talk.session = Some(s);
         h.talk.guide_start = Some((0, 5, "Quick".into()));
-        h.talk.desk_writes = vec!["deck-open".into()];
     });
+    let desk = common::far_desk::FarDesk::of(&mut w.hands.app);
+    desk.shows(Some(common::far_desk::says("deck-open", "running", 0)));
     let long = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     assert!(long.is_error && long.content.contains("at Quick"), "{}", long.content);
     let filed = answered(
@@ -324,7 +325,6 @@ fn a_run_says_what_it_leaves() {
         assert_eq!(h.talk.compact, Some(Some("the siding".into())));
         // Any other conversation has no such room.
         h.talk.session.as_mut().expect("one").mode = "chat".into();
-        h.talk.desk_writes.clear();
     });
     let short = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     assert!(!short.is_error, "{}", short.content);

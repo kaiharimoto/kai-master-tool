@@ -336,6 +336,17 @@ fn a_pass_is_asked_for_read_beside_the_old_words_and_kept_line_by_line() {
     press(&mut w, "pass:apply");
     assert_eq!(guide(&w), RAW, "with nothing picked there is nothing to apply");
     press(&mut w, "pass:include:1");
+    // Not while a campaign on the desk writes the guide (`swarmWritesOnDesk`).
+    let (desk, was) = (common::far_desk::FarDesk::of(&mut w.hands.app), guide(&w));
+    desk.shows(Some(common::far_desk::says("d", "running", 0)));
+    press(&mut w, "pass:apply");
+    assert!(
+        w.says("Your desktop is updating this guide. Pause that campaign before applying edits."),
+        "{:?}",
+        w.said()
+    );
+    assert_eq!(guide(&w), was);
+    desk.shows(None);
     press(&mut w, "pass:apply");
     assert!(!w.has("pass:apply") && w.mentions("Saved changes to \u{201c}Why play?\u{201d}"), "{:?}", w.said());
     let now = guide(&w);

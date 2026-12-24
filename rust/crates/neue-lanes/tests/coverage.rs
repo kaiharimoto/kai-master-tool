@@ -2484,6 +2484,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/paths.rs", "ai_private", "safe refuses Ai's private files through it"),
     ("backup/paths.rs", "brain_synced", "ai_private lets a brain's items and archive through it"),
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
+    ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
+    ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
+    (
+        "ai/swarm/campaign_log.rs",
+        "entry",
+        "every line neue-ai's campaigns write begins as one, and a restored campaign's pause",
+    ),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
     (
         "backup/paths.rs",

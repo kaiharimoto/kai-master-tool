@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use neue_core::ai::remote::remote_feed::RemoteFeed;
 use neue_core::ai::remote::remote_messages::RemoteMessage;
+use neue_core::ai::swarm::campaign;
 use neue_core::kotlin;
 
 use crate::library::now;
@@ -194,6 +195,11 @@ pub struct Remote {
     /// What the phone's side was last told.
     pub(crate) said: Option<String>,
     pairing: Option<Work<Result<(), String>>>,
+    /// What sync last brought of the desk, read away from the window for [`desk_writes`].
+    brought: Option<RemoteFeed>,
+    bringing: Option<Work<Letters>>,
+    /// Another sync ended while that was read.
+    more: bool,
     /// The phones' letters being taken in.
     letters: Option<Work<Result<bool, String>>>,
     /// There is something for a sync to carry: a phone's letter, or a desk's answers.
@@ -221,6 +227,54 @@ pub fn desk_by(app: &mut App, desk: Arc<dyn Desk>) {
 pub fn phone_by(app: &mut App, phone: Arc<dyn Phone>) {
     app.with(|remote: &mut Remote, _| remote.phone = Some(phone));
     follow(app);
+    bring(app);
+}
+
+/// `SWARM_FEED_FRESH_MS`: how long what sync brought is believed. The desk stops writing it when Ai is off or the app is closed,
+/// and a campaign left running in an old one must not hold its deck's book for ever.
+const FRESH_MS: i64 = 30 * 60_000;
+
+/// `swarmWritesOnDesk(ai, deckId)`: whether the desk writes the guide book of `deck` now. On a phone or a tablet, the desk's feed,
+/// as it is shown now or as sync last brought it, says that a campaign on the deck runs. On the desk itself its chapters take the
+/// book's lock instead.
+pub fn desk_writes(app: &App, deck: &str) -> bool {
+    let Some(phone) = phone(app) else { return false };
+    let live = phone.live().feed;
+    let brought = held(app).and_then(|remote| remote.brought.as_ref());
+    let Some(swarm) = live.as_ref().or(brought).and_then(|feed| feed.swarm.as_ref()) else { return false };
+    let fresh = live.is_some() || now().saturating_sub(swarm.at) <= FRESH_MS;
+    fresh && swarm.campaigns.iter().any(|card| card.deck == deck && card.state == campaign::RUNNING)
+}
+
+/// What sync brought of the desk read, on a phone, on a thread of its own.
+fn bring(app: &mut App) {
+    let Some(phone) = phone(app) else { return };
+    let waker = app.waker.clone();
+    app.with(|remote: &mut Remote, _| {
+        remote.more = remote.bringing.is_some();
+        if !remote.more {
+            // One that cannot be begun is made good after the next sync.
+            remote.bringing =
+                Work::begin("what sync brought of the desk", waker, move |_, tell| tell.say(phone.letters())).ok();
+        }
+    });
+}
+
+/// What was read of the desk, once it is.
+fn brought(app: &mut App) {
+    let more = app.with(|remote: &mut Remote, _| {
+        while let Some(came) = remote.bringing.as_ref().and_then(Work::next) {
+            match came {
+                Came::Found(letters) => remote.brought = letters.feed,
+                Came::Died(_) => {}
+                Came::Over => remote.bringing = None,
+            }
+        }
+        remote.bringing.is_none() && std::mem::take(&mut remote.more)
+    });
+    if more {
+        bring(app);
+    }
 }
 
 pub use panel::open as open_desk;
@@ -295,6 +349,7 @@ pub fn synced(app: &mut App) {
                 Work::begin("the phones' letters", waker, move |_, tell| tell.say(desk.take_letters())).ok();
         }
     });
+    bring(app);
 }
 
 /// Whether the phone's page is open, for which whoever syncs looks oftener.
@@ -308,6 +363,7 @@ pub fn owes_a_sync(app: &mut App) -> bool {
     if held(app).is_none() {
         return false;
     }
+    brought(app);
     app.with(|remote: &mut Remote, _| {
         while let Some(came) = remote.letters.as_ref().and_then(Work::next) {
             match came {
