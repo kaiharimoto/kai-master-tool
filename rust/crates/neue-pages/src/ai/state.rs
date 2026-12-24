@@ -20,6 +20,7 @@ use neue_core::ai::text::markdown_memo::MarkdownMemo;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
+use neue_core::stored::generated::AiConnection;
 use neue_store::secrets::Secrets;
 
 use super::cards::Names;
@@ -27,6 +28,7 @@ use super::demo::Demo;
 use super::directory::{Directory, Listed};
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
+use super::review::Lesson;
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told};
 use super::setup::{self, Line, Ways, Wizard};
@@ -178,6 +180,8 @@ pub struct AiState {
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
+    /// The lesson under way, when the conversation on screen is one.
+    pub(super) lesson: Option<Lesson>,
     /// The setup, and whether the panel shows it in the conversation's place.
     pub(super) wizard: Wizard,
     pub(super) wizard_open: bool,
@@ -331,6 +335,8 @@ impl AiState {
     /// shown.
     pub(super) fn forgets(&mut self) {
         self.stop();
+        // What it learned is deleted, not offered.
+        self.lesson = None;
         if let Some(run) = &mut self.run {
             run.forget();
         }
@@ -421,7 +427,7 @@ impl AiState {
         let at = now();
         // A match of two of them is read, never carried on, and another connection's conversation is left as it was.
         let own = |s: &AiSession| s.connection.as_deref() == Some(&connection.id) && s.mode != MODE_MATCH;
-        let mut session = self.session.clone().filter(own).unwrap_or_else(|| begun(&connection.id, at));
+        let session = self.session.clone().filter(own).unwrap_or_else(|| begun(&connection.id, at));
         self.problem = None;
         self.live.status = None;
         self.notice = None;
@@ -439,19 +445,42 @@ impl AiState {
         };
         self.draft = Field::default();
         self.attached = Vec::new();
+        self.says(app, (session, connection), &words, images, at);
+        true
+    }
+
+    /// `words` said in `session`, by the person or by a press of theirs, and an answer begun.
+    fn says(&mut self, app: &App, of: (AiSession, AiConnection), words: &str, images: Vec<Image>, at: i64) {
+        let (mut session, connection) = of;
         let renamed = self.renamed.take().map(|name| {
             format!("The person renamed you: you are {name} from now on, whatever the instructions above call you.")
         });
         let context = renamed.map(|line| prompt_builder::context(&[line], None, None, false));
-        session.turns.push(ChatTurn::user(&words, context.as_deref(), at, images));
+        session.turns.push(ChatTurn::user(words, context.as_deref(), at, images));
         session.updated_at = at;
         let session = session.titled();
         self.show(Some(session.clone()));
         self.begin(app, session, connection);
-        true
     }
 
-    fn begin(&mut self, app: &App, session: AiSession, connection: neue_core::stored::generated::AiConnection) {
+    /// A conversation of `mode` begun on the connection in use, and `words` its first message (`begin`, `send`): what was on
+    /// screen stops first, and what is written in the box stays there. Its id; none without a connection.
+    pub(super) fn opens_with(&mut self, app: &App, mode: &str, words: &str) -> Option<String> {
+        let connection = app.settings().ai.connection().cloned()?;
+        self.stop();
+        (self.problem, self.notice, self.demo, self.live.status) = (None, None, None, None);
+        (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
+        self.todos = Vec::new();
+        let at = now();
+        let session = AiSession { mode: mode.to_string(), ..begun(&connection.id, at) };
+        let id = session.id.clone();
+        // It is begun with the name it has now.
+        self.renamed = None;
+        self.says(app, (session, connection), words, Vec::new(), at);
+        Some(id)
+    }
+
+    fn begin(&mut self, app: &App, session: AiSession, connection: AiConnection) {
         self.live = Live::default();
         self.follow.0.sent();
         let id = session.id.clone();

@@ -28,6 +28,7 @@ use self::read::File;
 use super::answer::{CARD, Sheet};
 use super::cards::Names;
 use super::lazy::Lazy;
+use super::review;
 use super::state::AiState;
 use crate::ai::hands;
 use crate::desk::Input;
@@ -87,6 +88,11 @@ pub(super) fn to_disk(root: &DataRoot, path: &str, text: &str) -> Result<(), Str
     root.write(&name, text.as_bytes()).map_err(|why| why.to_string())
 }
 
+/// Whether a file is a memory's: entries, each a line that starts with a dash.
+pub(super) fn is_entries(path: &str) -> bool {
+    path.strip_suffix(".md").is_some() && !skills::is_path(path)
+}
+
 /// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
 ///
 /// # Errors
@@ -94,20 +100,53 @@ pub(super) fn to_disk(root: &DataRoot, path: &str, text: &str) -> Result<(), Str
 /// It could not be read or written, and why. Nothing has been written then.
 pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
-    let entries = path.strip_suffix(".md").is_some() && !skills::is_path(path);
-    let next = if entries { merged(loaded, now.as_deref(), text) } else { text.to_string() };
+    let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     to_disk(root, path, &next)
 }
 
 /// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
 /// Kotlin's lets it go when the file was written meanwhile.
-fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
+pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
     let next = memory_review::merge(loaded, now, text);
     let above = |text: &str| ai_memory::parse(text).preamble;
     if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
         return next;
     }
     MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
+}
+
+/// A deck's name, from the builder and the library's `names`.
+fn deck(app: &App, names: &HashMap<String, String>, id: &str) -> String {
+    if app.builder.deck_id.as_deref() == Some(id) {
+        return app.builder.name.clone();
+    }
+    let gone = || format!("Deleted deck \u{b7} {}", id.chars().take(4).collect::<String>());
+    names.get(id).cloned().unwrap_or_else(gone)
+}
+
+/// A file's name as a person reads it (`label`).
+pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> String {
+    let deck = |id: &str| deck(app, names, id.strip_suffix(".md").unwrap_or(id));
+    if path == persona::FILE {
+        return "Voice".to_string();
+    }
+    if path == MemoryKind::User.file() {
+        return "About you (your profile)".to_string();
+    }
+    if path == MemoryKind::Agent.file() {
+        return "Its own notes".to_string();
+    }
+    match path.split_once('/') {
+        Some(("webs", name)) => {
+            let id = name.strip_suffix(".md").unwrap_or(name);
+            let webs = app.held::<Webs>();
+            let web = webs.and_then(|webs| webs.library().webs.iter().find(|web| web.id == id));
+            format!("Web: {}", web.map_or(name, |web| &web.name))
+        }
+        Some(("decks" | "guides" | "brain", name)) => deck(name),
+        Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
+        _ => path.to_string(),
+    }
 }
 
 /// The dialog.
@@ -246,38 +285,12 @@ impl Memory {
         app.builder.deck_id.as_deref() == Some(id) || self.names.contains_key(id)
     }
 
-    /// A deck's name, from the builder and the library.
     fn deck(&self, app: &App, id: &str) -> String {
-        if app.builder.deck_id.as_deref() == Some(id) {
-            return app.builder.name.clone();
-        }
-        let gone = || format!("Deleted deck \u{b7} {}", id.chars().take(4).collect::<String>());
-        self.names.get(id).cloned().unwrap_or_else(gone)
+        deck(app, &self.names, id)
     }
 
-    /// A file's name as a person reads it (`label`).
     fn called(&self, app: &App, path: &str) -> String {
-        let deck = |id: &str| self.deck(app, id.strip_suffix(".md").unwrap_or(id));
-        if path == persona::FILE {
-            return "Voice".to_string();
-        }
-        if path == MemoryKind::User.file() {
-            return "About you (your profile)".to_string();
-        }
-        if path == MemoryKind::Agent.file() {
-            return "Its own notes".to_string();
-        }
-        match path.split_once('/') {
-            Some(("webs", name)) => {
-                let id = name.strip_suffix(".md").unwrap_or(name);
-                let webs = app.held::<Webs>();
-                let web = webs.and_then(|webs| webs.library().webs.iter().find(|web| web.id == id));
-                format!("Web: {}", web.map_or(name, |web| &web.name))
-            }
-            Some(("decks" | "guides" | "brain", name)) => deck(name),
-            Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
-            _ => path.to_string(),
-        }
+        called(app, &self.names, path)
     }
 
     /// What the words being edited say.
@@ -295,6 +308,7 @@ impl Memory {
             app.note(format!("{} was not saved: {why}", self.called(app, &self.path)));
             return false;
         }
+        review::by_hand(app, &self.path, file.raw.as_deref(), &next);
         let (page, editing) = (self.page, self.editing);
         self.look(app);
         (self.page, self.editing) = (page, editing);

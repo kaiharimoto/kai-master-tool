@@ -508,7 +508,7 @@ fn judged_on(run: Option<&AiConnection>, agent: Option<&AiConnection>) -> Option
 }
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show.
-pub(super) fn scope(app: &mut App) -> Option<MemoryScope> {
+pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     let page = app.page();
     // On Prep, the web in view is the event's field.
     let field = if page == PageId::Prep {

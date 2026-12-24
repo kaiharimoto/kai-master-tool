@@ -49,6 +49,12 @@
   app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
 - **For R7.8c (Fine Tuning).** `hands::deliver_report` keeps a session's report, `living::scores_row` draws its scores, and `memory::save_by_hand` is where the
   person's own edit has to reach a run's "before" as well, once there is a review to undo.
+- **Learn About You's interview begins here** (`ai/tune.rs`, `interview`), a conversation of MODE_PROFILE with Kotlin's first message, and **what it learned is
+  put before the person** (`ai/review.rs`, `ReviewDialog` and `AiTuning.kt`'s snapshot): Keep, Undo all, or one entry's Undo; what the person or anybody
+  else wrote meanwhile stays, a file that did not read is never listed, and one that cannot be put back stays in the list. It is offered however the
+  interview is left (`review::settle`, each frame). For R7.8c: Fine Tuning's lessons begin through `review::lesson` too; the end report, `finishTuning`'s last
+  ask, the rubric and the words said when the guide's room is used up are left to them. Its questions and its writes are the joined tools'
+  (`rust-work/r64b-studying`).
 - **Android's keys are joined** (24 December, 08:30 UTC): `ways::Keystore` is `Keys.java` now, and the second copy of it in `Places.java`, which made a
   key while opening and so could never say it was lost, is gone. `lost` is true only when the Keystore answered and holds no key; then the setup offers
   to start anew, on the person's press. A field that holds a key or a password, wherever it is, is asked for once (`Shell::hides`): the soft keyboard

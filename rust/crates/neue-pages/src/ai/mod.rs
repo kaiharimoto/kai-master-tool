@@ -23,6 +23,7 @@ pub mod pictures;
 mod proposed;
 pub mod queue;
 mod quick;
+mod review;
 pub mod rows;
 pub mod run;
 mod scores;
