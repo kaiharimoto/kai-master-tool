@@ -41,6 +41,7 @@ mod lessons;
 mod library;
 pub mod line;
 mod log;
+mod look;
 mod marks;
 pub(crate) use marks::set_tag;
 pub mod net;
@@ -231,6 +232,7 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        duels.keep_look(app);
         duels.look_at_the_end(app);
         if self.on {
             duels.poke_the_search(app, false);
@@ -585,6 +587,8 @@ impl Duel {
             match what {
                 "earlier" => duels.turn_rows(-1),
                 "later" => duels.turn_rows(1),
+                // Shutting the host's own at a table of two shuffles it already, and answers nothing.
+                "shuffle" if duels.looking() => duels.close_strip(),
                 "shuffle" => {
                     let seat = duels.strip.map_or(duels.bottom, |(seat, _)| seat);
                     duels.shuffle(app, seat);

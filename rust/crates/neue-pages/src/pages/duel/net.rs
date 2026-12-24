@@ -14,16 +14,18 @@ use std::time::Duration;
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
-use neue_core::duel::net::duel_host::{self, How};
+use neue_core::duel::net::duel_host::{self, How, LOOKS};
 use neue_core::duel::net::duel_mirror;
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, Line, Refused, Rejected, TakeBack, Update, Welcome, Wire};
 use neue_core::duel::net::hello_gate::HelloGate;
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::provenance::Provenance;
+use neue_core::duel::state::PileKind;
 use neue_core::kotlin;
 
 use super::duels::Duels;
+use super::look;
 use super::room::{ROOMS_OWN, Room};
 use super::setup;
 use super::store::Kept;
@@ -475,7 +477,10 @@ impl Duels {
                 }
             }
             Wire::TakeBack(asked) if asked.ask => {
-                if self.game.as_ref().is_some_and(|g| self.is_theirs(g)) {
+                let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
+                if look::behind(g) {
+                    self.net.say(&Wire::Refused(Refused { seq: 0, reason: look::BEHIND.into() }));
+                } else {
                     self.net.asked = Some(1);
                 }
             }
@@ -551,6 +556,8 @@ impl Duels {
             return Err("The host has put another duel on the table".into());
         }
         let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions())?;
+        self.before(app, &actions);
+        let Some(g) = &self.game else { return Ok(()) };
         // The guest's own move, written as the guest's: the log keeps whose seat was whose.
         let by = Provenance { by: Provenance::GUEST.to_string(), ..self.provenance(app) };
         let next = self.host_act_on(app, g, &actions, 1, intent.force, &by)?;
@@ -587,6 +594,7 @@ impl Duels {
             self.problem = Some(net_replay::LEFT.into());
             return false;
         }
+        self.before(app, actions);
         let Some(g) = &self.game else { return false };
         let force = std::mem::take(&mut self.net.force_next);
         let made = self.host_act_on(app, g, actions, seat, force, &self.provenance(app));
@@ -624,9 +632,63 @@ impl Duels {
         }
     }
 
+    /// Whether the host has their own Deck laid open at the table a guest sits at, whose screen shows only its backs.
+    pub(super) fn looking(&self) -> bool {
+        self.strip == Some((look::HOST, PileKind::Deck))
+            && self.replay.is_none()
+            && self.game.as_ref().is_some_and(|g| self.sits_in(g))
+    }
+
+    /// Whether this is the host's side of the duel that a guest sits in, on the line this moment or not.
+    fn sits_in(&self, g: &DuelGame) -> bool {
+        self.net.role == Some(Role::Host) && self.net.guest_duel.as_ref() == Some(&g.header.id)
+    }
+
+    /// The log kept true to what the host sees of their own Deck: a look is said in it, and once the Deck is shut, whatever
+    /// shut it, what was seen is shuffled. Neither is a move that anybody waits on or answers. Whether the table changed.
+    pub(super) fn keep_look(&mut self, app: &App) -> bool {
+        let Some(g) = self.game.as_ref().filter(|g| self.sits_in(g)) else { return false };
+        let own = match (self.looking(), look::owes(g)) {
+            (true, false) => DuelAction::Note(action::Note { text: LOOKS.into(), seat: Some(look::HOST) }),
+            (false, true) => DuelAction::Shuffle(action::Shuffle { seat: look::HOST, pile: PileKind::Deck, salt: 0 }),
+            _ => return false,
+        };
+        let by = self.provenance(app);
+        let made = g.act(&[own], Some(look::HOST), self.now(), false, Some(&by), &[]);
+        match made.map_err(|thrown| thrown.what.to_string()).map(|acted| (acted.game, acted.problem)) {
+            Ok((game, None)) => {
+                self.offer_shuffle = None;
+                self.changed(game);
+                self.save();
+                self.send_update(app, None);
+            }
+            Ok((_, Some(why))) | Err(why) => {
+                // What cannot be said is not shown.
+                self.strip = None;
+                self.problem = Some(why);
+            }
+        }
+        true
+    }
+
+    /// Before a move is made: a Deck that was shut is shuffled first, and one still open is shut when its top card is taken.
+    fn before(&mut self, app: &App, actions: &[DuelAction]) {
+        if self.looking() && actions.iter().any(look::takes_the_top) {
+            self.strip = None;
+        }
+        if !self.looking() {
+            self.keep_look(app);
+        }
+    }
+
     /// `takeBack(seat)`: a seat's last move undone, when it is that seat's.
     fn take_back(&mut self, app: &App, seat: i32) {
         let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
+        if look::behind(g) {
+            self.net.say(&Wire::Refused(Refused { seq: 0, reason: look::BEHIND.into() }));
+            self.problem = Some(look::BEHIND.into());
+            return;
+        }
         if g.last_move().and_then(|e| e.seat) != Some(seat) {
             // Whoever asked hears why, as a guest of the Lounge does.
             let reason = "The last move is not theirs to take back".to_string();
@@ -797,6 +859,10 @@ impl Duels {
         }
         match self.net.role {
             Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false })),
+            Some(Role::Host) if self.game.as_ref().is_some_and(look::behind) => {
+                self.problem = Some(look::BEHIND.into());
+                return;
+            }
             Some(Role::Host) => {
                 self.net.host_asked = true;
                 self.send_update(app, Some(0));
