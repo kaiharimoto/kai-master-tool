@@ -145,6 +145,8 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
             trace = { events -> h.ai.traced(events, "lounge-talk", session.id, c) },
         )
         val talker = object : LoungeTalker {
+            override val spentInAsk: Long get() = agent.spentInCue.let { it.read + it.output }
+
             override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
                 val before = agent.session.turns.size
                 agent.onText = saying

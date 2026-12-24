@@ -593,9 +593,16 @@ class LoungeHost(
         table.beginCue(seat, cue.kind)
         val from = start.game.cursor
         val text = MatchPrompt.cue(table, seat, cue.kind, ++aiCues, memo.read[seat])
-        val result = withTimeoutOrNull(rules.cueMillis) { player.cue(text, tools) } ?: CueResult(failed = "no answer in ${rules.cueMillis / 1000} s")
+        val spent = { player.spentInCue.let { it.read + it.output } }
+        var came: CueResult? = null
+        try {
+            came = withTimeoutOrNull(rules.cueMillis) { player.cue(text, tools) }
+        } finally {
+            // However it ended, its time run out or its duel let go of: every request answered counts against the day.
+            players.spent(came?.tokens ?: spent())
+        }
+        val result = came ?: CueResult(spent(), "no answer in ${rules.cueMillis / 1000} s")
         table.endCue()
-        players.spent(result.tokens)
         val now = tables[roomId] ?: return
         val after = RoomAiTurn.after(start.game, now.game, RoomAiTurn.Cued(seat, cue.kind, table.movesSince(from, seat), result.failed, result.tokens), memo, rules)
         aiMemo[roomId] = after.memo
@@ -650,11 +657,20 @@ class LoungeHost(
                 val talker = talkers.getOrPut(key) { players.talker(room.name, if (to != null) m.nick else null, room.aiStrength) }
                 val sight = if (to != null && seat != null) seat else Viewer.PUBLIC
                 val cue = LoungeTalk.cue(m.nick, text, tables[room.id]?.game, sight, catalog())
-                val tools = ToolRunner { call -> talkTool(room.id, sight, players, call) }
-                val (reply, result) = withTimeoutOrNull(players.rules.cueMillis) {
-                    talker.ask(cue, tools) { words -> stream(key, words) }
-                } ?: (null to CueResult(failed = "no answer in time"))
-                players.spent(result.tokens)
+                val duel = tables[room.id]?.game?.header?.id
+                // A seat's eyes are its player's alone, in the duel they asked in: past either, what everyone sees.
+                val tools = ToolRunner { call ->
+                    val holds = to != null && lounge.room(room.id)?.seated(to) == seat && tables[room.id]?.game?.header?.id == duel
+                    talkTool(room.id, if (holds) sight else Viewer.PUBLIC, players, call)
+                }
+                var came: Pair<String?, CueResult>? = null
+                try {
+                    came = withTimeoutOrNull(players.rules.cueMillis) { talker.ask(cue, tools) { words -> stream(key, words) } }
+                } finally {
+                    // As a seat's cue does: every request answered counts, however the question ended.
+                    players.spent(came?.second?.tokens ?: talker.spentInAsk)
+                }
+                val (reply, result) = came ?: (null to CueResult(failed = "no answer in time"))
                 reply?.trim()?.takeIf { it.isNotEmpty() } ?: "(No answer: ${result.failed ?: "it said nothing"}.)"
             }.getOrElse { e -> if (e is CancellationException) throw e else "(No answer: ${e.message ?: "something went wrong"}.)" }
             answering -= key
