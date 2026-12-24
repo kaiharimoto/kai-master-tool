@@ -335,8 +335,10 @@ fn what_goes_wrong_is_said_and_made_good_by_the_next() {
     // Half of it goes up: the page and an icon, and then no more.
     wrong(&mut desk, Some(("PUT favicon.ico", 409)));
     desk.publish("d1");
-    assert!(desk.holds("The branch moved while the page was written: press it again."), "{:?}", desk.window.said());
-    assert_eq!(desk.state().deck, "", "it is not said to be up");
+    assert!(
+        desk.holds("is up at https://reeds.example, but its icon is not: The branch moved while the page was written")
+    );
+    assert_eq!(desk.state().deck, "d1", "it is up, and can be taken down");
     wrong(&mut desk, None);
     desk.asks("d1");
     assert!(!desk.holds("not written by this app"), "what went up is known for the app's");
@@ -401,8 +403,76 @@ fn a_deck_deleted_takes_its_guide_down() {
     desk.window.click("settings:site:remove");
     library::delete(desk.app(), "d1").expect("deleted");
     desk.rest();
-    assert!(desk.holds("\u{201c}Rowing upstream\u{201d} is still up at https://reeds.example"));
+    assert!(desk.holds("\u{201c}Rowing upstream\u{201d} is still up on your site, though its deck is gone."));
     assert!(desk.github.page().contains("Rowing upstream"));
+    assert_eq!(desk.state().deck, "d1", "nor is it forgotten: it can still be taken down");
+
+    // Nor where GitHub is out of reach, and it is not tried again by itself.
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.github.0.lock().expect("kept").down = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    assert!(desk.holds("is still up on your site, though its deck is gone."));
+    assert_eq!(desk.state().deck, "d1");
+}
+
+/// `aGuideThatNeverWentOutLeavesTheOneThatIsUp`, `aGuideThatMayBeUpIsWrittenDownAsUp` and
+/// `aGuideThatWasRefusedLeavesTheOneBeforeIt`: only one that went out, and was not plainly refused, may be what is up.
+#[test]
+fn the_guide_named_as_up_is_the_one_that_may_be() {
+    for (what, ends, status, named) in [
+        ("no network", None, 0, "d1"),
+        ("not let in as it asks what is there", Some("GET index.html?ref=main"), 401, "d1"),
+        ("refused as it is sent", Some("PUT index.html"), 409, "d1"),
+        ("the server's own trouble as it is sent", Some("PUT index.html"), 502, "d2"),
+    ] {
+        let mut desk = Desk::ready();
+        desk.publish("d1");
+        desk.write("ai/guides/d2.book.json", &guide("Another way", 7, "Words."));
+        desk.asks("d2");
+        {
+            let mut kept = desk.github.0.lock().expect("kept");
+            (kept.down, kept.wrong) = (ends.is_none(), ends.map(|ends| (ends, status)));
+        }
+        desk.window.click("site:publish");
+        desk.rest();
+        assert_eq!(desk.state().deck, named, "{what}: {:?}", desk.window.said());
+        let title = if named == "d1" { "Rowing upstream" } else { "Another way" };
+        assert_eq!(desk.state().title, title, "{what}");
+        // Whichever may be up comes down with its deck.
+        {
+            let mut kept = desk.github.0.lock().expect("kept");
+            (kept.down, kept.wrong) = (false, None);
+        }
+        library::delete(desk.app(), named).expect("deleted");
+        desk.rest();
+        assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty(), "{what}");
+    }
+}
+
+/// B678: a deletion a sync brings never changes the public page, and the person is told that the guide is still up.
+#[test]
+fn a_deck_deleted_on_another_device_leaves_its_guide_up_and_says_so() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    let writes = desk.github.writes();
+    let gone = |desk: &mut Desk, id: &str| {
+        neue_store::decks::delete(desk.app().library.as_ref().expect("a library"), id).expect("deleted");
+        site::deleted_elsewhere(desk.app(), id);
+        desk.rest();
+    };
+    gone(&mut desk, "d2");
+    assert!(!desk.holds("still up on your site"), "another deck's says nothing");
+    gone(&mut desk, "d1");
+    assert!(desk.holds("is still up on your site, though its deck was deleted on another device."));
+    assert!(desk.github.writes() == writes && desk.github.page().contains("Rowing upstream"));
+    // Settings says so, and the person's own Take down still works.
+    desk.settings();
+    assert!(desk.holds("though its deck is deleted.") && !desk.window.has("settings:site:update"));
+    desk.window.click("settings:site:down");
+    desk.rest();
+    assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty());
 }
 
 #[test]

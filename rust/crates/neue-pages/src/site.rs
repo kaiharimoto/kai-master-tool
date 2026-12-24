@@ -5,8 +5,8 @@
 //! GitHub is asked on a thread of its own. What it wrote is told to the window as it goes, so a guide half put up is known for
 //! the app's when it is put up again.
 //!
-//! Where it is not Kotlin's: a deck deleted while its guide goes up takes it down once it is up, where Kotlin leaves it there;
-//! and one whose guide cannot be taken down says that it is still up.
+//! What may be up is always known for up, so that it can be taken down (B426): a guide is written down as it is sent and no
+//! sooner, one that will not come down is never forgotten, and one whose deck another device deleted is said (B678).
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -92,8 +92,14 @@ pub struct Site {
     said: Option<String>,
     /// Whether the guide that is up was changed since.
     behind: bool,
-    /// A deck deleted while something was under way.
+    /// Whether the guide that is up is of a deck this device no longer has.
+    orphan: bool,
+    /// The decks deleted since the app opened: a guide of one never stays up, nor one on its way up when it was deleted.
     gone: Vec<String>,
+    /// The decks another device deleted, as sync brought it: each said once, since `orphan` says it from then on.
+    gone_elsewhere: Vec<String>,
+    /// What is said first if the guide of a deck that is gone, now coming down, is still up once that is over.
+    still_up: Option<String>,
     told: (Sender<Told>, Receiver<Told>),
 }
 
@@ -111,7 +117,10 @@ impl Held for Site {
             working: None,
             said: None,
             behind: false,
+            orphan: false,
             gone: Vec::new(),
+            gone_elsewhere: Vec::new(),
+            still_up: None,
             told: channel(),
         }
     }
@@ -152,6 +161,7 @@ impl Site {
         let deck = &self.state.deck;
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
         self.behind = !kotlin::is_blank(deck) && changed();
+        self.orphan = !kotlin::is_blank(deck) && app.library.is_some() && stored(app, deck).is_none();
     }
 
     /// `does` on a thread of its own, if nothing else is under way.
@@ -198,6 +208,9 @@ impl Site {
                 return;
             }
         };
+        // A deck that came back goes up as any other: this press is the later word.
+        self.gone.retain(|gone| gone != deck);
+        self.gone_elsewhere.retain(|gone| gone != deck);
         // The deck's own list from the library, so the page never depends on what the builder has open.
         let lists = Lists::of(app, &stored.entry.deck);
         let made = Making {
@@ -217,22 +230,68 @@ impl Site {
         self.run(app, "Taking it down\u{2026}", move |errand| errand.take_down(now));
     }
 
+    /// `forgetDeck(id)`.
     fn forget(&mut self, app: &mut App, deck: &str) {
-        if self.working.is_some() {
-            // What is under way may be this deck's going up.
-            self.gone.push(deck.to_string());
-        } else if self.state.deck == deck && !deck.is_empty() {
-            if self.problem().is_none() {
-                self.take_down(app);
-                return;
-            }
-            app.note(format!(
-                "\u{201c}{}\u{201d} is still up at {}: this device has no token to take it down with.",
-                self.state.title,
-                site_publish::shown_at(&self.state)
-            ));
-            let state = SiteState { deck: String::new(), title: String::new(), ..self.state.clone() };
-            self.save(app, state);
+        self.gone.push(deck.to_string());
+        // What is under way is let finish: it may be this very guide going up.
+        if self.working.is_none() {
+            self.down_if_gone(app);
+        }
+    }
+
+    /// `downIfGone()`: the guide that is up taken down when its deck is gone. Where it cannot be, the person is told, and
+    /// Settings › Your site keeps its Take down.
+    fn down_if_gone(&mut self, app: &mut App) {
+        if kotlin::is_blank(&self.state.deck) || !self.gone.contains(&self.state.deck) {
+            return;
+        }
+        let still_up = format!(
+            "\u{201c}{}\u{201d} is still up on your site, though its deck is gone. Take it down in Settings \u{203a} Your site.",
+            self.state.title
+        );
+        if let Some(problem) = self.problem() {
+            let words = format!("{still_up} {problem}");
+            self.said = Some(words.clone());
+            app.note(words);
+            return;
+        }
+        self.still_up = Some(still_up);
+        self.take_down(app);
+    }
+
+    /// `tellOrphan()`: that a guide stays up though another device deleted its deck. A sync takes nothing down.
+    fn tell_orphan(&mut self, app: &mut App) {
+        let elsewhere = self.gone_elsewhere.iter().position(|gone| *gone == self.state.deck);
+        let Some(at) = elsewhere.filter(|_| !kotlin::is_blank(&self.state.deck)) else { return };
+        self.gone_elsewhere.swap_remove(at);
+        self.orphan = true;
+        let words = format!(
+            "\u{201c}{}\u{201d} is still up on your site, though its deck was deleted on another device. Take it down in \
+             Settings \u{203a} Your site if you want it gone.",
+            self.state.title
+        );
+        self.said = Some(words.clone());
+        app.note(words);
+    }
+
+    /// What was under way ended with `words`.
+    fn ended(&mut self, app: &mut App, words: String) {
+        self.working = None;
+        let failed = self.still_up.take();
+        let tried = failed.is_some();
+        let words = match failed.filter(|_| self.gone.contains(&self.state.deck)) {
+            Some(still_up) => format!("{still_up} {words}"),
+            None => words,
+        };
+        app.note(words.clone());
+        self.said = Some(words);
+        self.refresh(app);
+        // Deleted while its guide went up; one that would not come down is not tried again by itself.
+        if !tried {
+            self.down_if_gone(app);
+        }
+        if self.working.is_none() {
+            self.tell_orphan(app);
         }
     }
 }
@@ -341,12 +400,21 @@ impl Errand {
         }
     }
 
-    /// `upload(page, message, path)`: `holds` written to the repository's `path`, over the one there.
-    fn upload(&mut self, holds: &[u8], message: &str, path: &str) -> Result<(), String> {
+    /// `upload(page, message, path)`: `holds` written to the repository's `path`, over the one there. `guide`, a deck and its
+    /// guide's title, is the one that is up from the moment it goes out: an answer that is lost, or the server's own trouble,
+    /// does not say that it was not taken. Only a plain refusal does, and then the one before it still is.
+    fn upload(&mut self, holds: &[u8], message: &str, path: &str, guide: Option<(&str, &str)>) -> Result<(), String> {
         let sha = self.there(path)?;
         let says = site_publish::put_body(message, holds, &self.state.branch, sha.as_deref());
+        let was = (self.state.deck.clone(), self.state.title.clone(), self.state.page_hash.clone());
+        if let Some((deck, title)) = guide {
+            self.keep(|state| (state.deck, state.title, state.page_hash) = (deck.into(), title.into(), String::new()));
+        }
         let answer = self.ask("PUT", path, Some(says))?;
         if !(200..=201).contains(&answer.status) {
+            if guide.is_some() && answer.status < 500 {
+                self.keep(|state| (state.deck, state.title, state.page_hash) = was);
+            }
             return Err(self.failure(&answer));
         }
         let sha = git_blob::sha(holds);
@@ -367,7 +435,7 @@ impl Errand {
             return Ok(());
         }
         for (name, bytes) in files {
-            self.upload(bytes, &format!("The guide's icon: {name}"), name)?;
+            self.upload(bytes, &format!("The guide's icon: {name}"), name, None)?;
         }
         self.keep(|state| state.assets_hash = hash);
         Ok(())
@@ -389,13 +457,13 @@ impl Errand {
             self.keep(|state| state.book_at = read);
             return Ok(format!("Already up to date at {}.", site_publish::shown_at(&self.state)));
         }
-        self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE)?;
-        self.put_mark()?;
-        self.keep(|state| {
-            (state.deck, state.title) = (made.deck.clone(), title.clone());
-            (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash);
-        });
+        self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE, Some((&made.deck, title)))?;
+        self.keep(|state| (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash));
+        let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
+        if let Err(why) = icon {
+            return Err(format!("\u{201c}{title}\u{201d} is up at {at}, but its icon is not: {why}"));
+        }
         Ok(format!("Published \u{201c}{title}\u{201d} at {at}. It shows there in a minute or two."))
     }
 
@@ -403,7 +471,7 @@ impl Errand {
     fn take_down(&mut self, now: i64) -> Outcome {
         let about = site_head::description("Guide", "");
         let page = site_head::into(site_publish::PLACEHOLDER, "Guide", &about, &self.state.address);
-        self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE)?;
+        self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE, None)?;
         self.put_mark()?;
         let hash = sha256::hex(page.as_bytes());
         self.keep(|state| {
@@ -495,16 +563,7 @@ pub fn follow(app: &mut App) -> bool {
                         site.save(app, *state);
                     }
                 }
-                Told::Ended(words) => {
-                    site.working = None;
-                    app.note(words.clone());
-                    site.said = Some(words);
-                    site.refresh(app);
-                    // The first of them may start another; the rest then wait for that one.
-                    for deck in std::mem::take(&mut site.gone) {
-                        site.forget(app, &deck);
-                    }
-                }
+                Told::Ended(words) => site.ended(app, words),
                 Told::Foreign(turn, foreign, problem) => {
                     if let Some(asking) = site.asking.as_mut().filter(|asking| asking.turn == turn) {
                         (asking.foreign, asking.foreign_problem) = (Some(foreign), problem);
@@ -553,6 +612,17 @@ pub fn forget_deck(app: &mut App, id: &str) {
     app.with(|site: &mut Site, app| site.forget(app, id));
 }
 
+/// The deck `id` was deleted on another device, and a sync brought that here (B678). What is up stays up, since nobody at this
+/// device asked for it to come down, and the person is told where to take it down.
+pub fn deleted_elsewhere(app: &mut App, id: &str) {
+    app.with(|site: &mut Site, app| {
+        site.gone_elsewhere.push(id.to_string());
+        if site.working.is_none() {
+            site.tell_orphan(app);
+        }
+    });
+}
+
 /// What Settings shows of the site.
 pub(crate) struct Shown<'a> {
     /// What is kept of it.
@@ -567,6 +637,8 @@ pub(crate) struct Shown<'a> {
     pub said: Option<&'a str>,
     /// Whether the guide that is up was changed since.
     pub behind: bool,
+    /// Whether the guide that is up is of a deck this device no longer has.
+    pub orphan: bool,
 }
 
 /// Whether a guide is going up or coming down.
@@ -583,6 +655,7 @@ pub(crate) fn shown(app: &App) -> Option<Shown<'_>> {
         working: site.working,
         said: site.said.as_deref(),
         behind: site.behind,
+        orphan: site.orphan,
     })
 }
 
