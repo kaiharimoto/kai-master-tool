@@ -4,6 +4,15 @@ R7.11's screen reader (`rust-work/r710a-sync`, f4137606a), read for the lead. I 
 it says can be pressed, on the desktop and an upright phone, and read the code that hands it to each system. **No real reader was run:**
 not TalkBack, NVDA, Narrator, VoiceOver or Orca. The walk is `patches/spoken_walk.rs`.
 
+## It holds, at 431080b57
+
+The four below are mended there and were walked: "Read it" opens a dialog called "The card" with the card's words in it and nothing of the table
+under it, Close gives the reader back "Read it", and the log's drawer does the same by Esc. Every walk in the table can now be made by ear on the
+desktop and an upright phone, on the page's own words. What is still not known is how a real reader says them: none has been run.
+
+Left, small: with a keyboard on a phone, Tab inside the card's drawer goes to nothing, so Close is reached by swiping or by Esc. Lying down, the
+other hand is not told while it is folded away.
+
 ## Walked again at 953c83eed
 
 The builder answered all twelve (708cc7931, b16c4a5ac), and the same four walks were made again: on the page's own words, still with no real

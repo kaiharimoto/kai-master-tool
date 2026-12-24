@@ -163,3 +163,17 @@ fn plays() {
         for s in said(&t.window).all().iter().filter(|s| s.name.contains("Turn") || s.name.contains("in hand") || s.name.contains("draws")) { println!("{}", line(s, 0)); }
     }
 }
+
+#[test]
+fn drawer() {
+    println!("\n##### drawer");
+    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    press(&mut t.window, "Test hand"); t.still(); t.pass(50);
+    let second = said(&t.window).all().iter().filter(|s| s.name.contains(", in hand, 2")).map(|s| s.name.clone()).next().unwrap();
+    press(&mut t.window, &second); t.still(); at(&t.window);
+    press(&mut t.window, "Read it"); t.still(); t.pass(300); at(&t.window); dump("card drawer", &said(&t.window));
+    for _ in 0..3 { key(&mut t.window, "tab"); at(&t.window); }
+    press(&mut t.window, "Close"); t.still(); t.pass(300); at(&t.window);
+    press(&mut t.window, "Log"); t.still(); t.pass(300); at(&t.window); dump("log drawer", &said(&t.window));
+    key(&mut t.window, "escape"); t.still(); t.pass(300); at(&t.window); dump("after escape", &said(&t.window));
+}

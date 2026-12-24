@@ -35,8 +35,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
 - **The walk** on e8afdcca (run 51438204458): the phone passed all 163 checks, 8b among them. The tablet failed 8b alone: its keyboard
   is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
-- **R7.11's screen reader walked again at 953c83eed**: all four walks can be made, hidden cards stay hidden. One fault left with its builder:
-  an upright phone's drawer (Read it, the log) is no dialog, so its words come behind the reader's back. Then tell the lead it holds.
+- **R7.11's screen reader holds at 431080b57**, on the page's own words and with no real reader run; the lead is told.
 - **R7.11's screen reader** read by ear for the lead (f4137606a): `docs/usability/by-ear.md`, twelve findings with its builder, the walk in
   `docs/usability/patches/spoken_walk.rs`. What was found first; the line above is newer.
 - **Android's kit:** kai has not been asked about Google's licence. This session took the NDK r27d from Google's site by hand on
