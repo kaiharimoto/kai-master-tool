@@ -118,13 +118,19 @@ struct Under {
 }
 
 fn under(crews: Double) -> Under {
+    let mut u = real(crews);
+    let says = Says(u.ran.clone());
+    u.host(|h| h.join(Box::new(says)));
+    u
+}
+
+/// The same, over the app's own tools.
+fn real(crews: Double) -> Under {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
     w.hands.app.builder.deck_id = Some("deck-open".into());
     let (told, ran) = (crews.told.clone(), Told::default());
-    let says = Says(ran.clone());
     w.hands.app.with(|h: &mut Host, _| {
         h.crews = Box::new(crews);
-        h.join(Box::new(says));
         h.talk.session = Some(AiSession::new("conv"));
     });
     Under { w, told, ran, asked: Vec::new() }
@@ -282,23 +288,32 @@ fn what_was_read_is_written_down() {
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
 }
 
-struct Free;
+/// Claude's law: what it says no to, and what it was told was done.
+#[derive(Default)]
+struct Held {
+    refuses: bool,
+    kept: Told,
+}
 
-impl Law for Free {
+impl Law for Held {
     fn change(&self, _: &App, _: Option<&str>, _: (&Deck, &Deck)) -> Option<String> {
         None
     }
     fn deleting(&self, _: &App, _: &str) -> Option<String> {
-        None
+        self.refuses.then(|| "The person's within thirty days.".into())
     }
-    fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
-        None
+    fn settings(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Option<String> {
+        assert!(!changes.is_empty(), "nothing changed is nothing to judge");
+        self.refuses.then(|| "The person's within thirty days.".into())
     }
-    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+    fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) {
+        let said = changes.iter().map(|(key, was, is)| format!("{key}: {} to {is}", was.as_deref().unwrap_or("none")));
+        self.kept.lock().unwrap().extend(said);
+    }
 }
 
 fn claude(own: bool) -> Caller {
-    let operator = Operator { own, turns: Vec::new(), law: std::rc::Rc::new(Free) };
+    let operator = Operator { own, turns: Vec::new(), law: std::rc::Rc::new(Held::default()) };
     Caller { operator: Some(operator), ..Caller::default() }
 }
 
@@ -654,4 +669,60 @@ fn the_notes_in_view_follow_the_page() {
     u.panel("memory", r#"{"action":"add","scope":"web","text":"x"}"#);
     let told = u.told();
     assert!(told[0] == format!("snapshot of memory: web:{web}"), "{told:?}");
+}
+
+/// `OperatorDeckLaw`, `DecisionLaw`: a setting Claude changes is judged by what moves and told as it was and as it is; one the
+/// law refuses stays as it is, and so does a deck.
+#[test]
+fn claudes_settings_are_held_to_its_law() {
+    let mut u = real(Double::default()).free();
+    let was = u.w.hands.app.settings().clone();
+    let sets = [
+        (r#"{"key":"groupArrangement","value":"SEPARATE"}"#, "groupArrangement: "),
+        (r#"{"key":"format","value":"OCG"}"#, r#"format: "TCG" to "OCG""#),
+        (r#"{"key":"searchEffects","value":false}"#, "searchEffects: true to false"),
+        (r#"{"key":"ai.name","value":"Wren"}"#, r#"ai.name: "Ai" to "Wren""#),
+    ];
+    for refuses in [true, false] {
+        for (input, moved) in sets {
+            let kept = Told::default();
+            let told = kept.clone();
+            let by = move || {
+                let law = Held { refuses, kept: told };
+                Caller {
+                    operator: Some(Operator { own: true, turns: Vec::new(), law: std::rc::Rc::new(law) }),
+                    ..Caller::default()
+                }
+            };
+            let said = u.call("set_setting", input, by);
+            assert_eq!(said.is_error, refuses, "{input}: {}", said.content);
+            let kept = kept.lock().unwrap().clone();
+            if refuses {
+                assert_eq!((said.content.as_str(), kept.len()), ("The person's within thirty days.", 0));
+                assert_eq!(*u.w.hands.app.settings(), was);
+            } else {
+                assert!(kept.len() == 1 && kept[0].starts_with(moved), "{input}: {kept:?}");
+            }
+        }
+    }
+}
+
+/// A call let go of before its turn is never run.
+#[test]
+fn a_call_let_go_of_is_never_run() {
+    let mut u = under(Double::default()).free();
+    let made = |id: &str| ToolUse {
+        id: id.into(),
+        name: "list_decks".into(),
+        input: object("{}"),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let calls = u.host(|h| h.calls());
+    let gone = calls.ask(made("one"), Caller::default);
+    let waits = calls.ask(made("two"), Caller::default);
+    drop(gone);
+    u.w.settled();
+    assert!(waits.now().is_some());
+    assert_eq!(u.ran().len(), 1);
 }

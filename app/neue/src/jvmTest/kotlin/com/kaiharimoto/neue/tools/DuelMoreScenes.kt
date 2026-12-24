@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.tools
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -9,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.CardScript
 import com.kaiharimoto.mastertool.core.duel.effects.FxCodec
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.tools.DeckToolScenes.BEGAN
 import com.kaiharimoto.neue.tools.DeckToolScenes.DAY
 import com.kaiharimoto.neue.tools.DeckToolScenes.call
@@ -37,6 +39,16 @@ object DuelMoreScenes {
     private val known = Scene(
         "a second turn solved with everything known", decks, "deck-plain", session = chat(), settings = table { it.copy(aiKnowledge = "full", aiBothSeats = true) }, files = mapOf(current(dealt(first = 0, seed = 11L))) + written,
         calls = listOf(act("m1", "s h1", "end", more = listOf("seat" to 0)), act("draw", "m1"), call("duel_solve", "budget" to 2_000), call("duel_moves"), call("duel_moves", "card" to "h1")),
+    )
+    /** What Ai asks across its own table: its hidden cards stay out of the question, its answers, the art and what it heard. */
+    private fun asking(name: String, seat: Int) = Scene(
+        name, decks, "deck-plain", page = Page.DUEL, session = chat(AiSession.MODE_DUEL), settings = table { it.copy(aiSeat = seat) }, files = mapOf(current(dealt())),
+        calls = listOf(
+            // Read first: until the page or a tool of the table has given it the pool, Kotlin knows no name to hide.
+            call("duel_state"), call("ask_user", "question" to "I hold Lantern Keeper. Do you respond?", "options" to listOf("Yes, to Lantern Keeper", "Yes, to Tidecaller Nix", "No"), "cards" to listOf("Lantern Keeper", "Tidecaller Nix", "Snare of Echoes", "Gate Runner"), "heard" to listOf("You fear Lantern Keeper", " ", "You wait"), says = listOf("Yes, to a card")),
+            call("ask_user", "question" to "Lantern Warden?", "options" to listOf("Lantern Warden", "Lantern Keeper", "One", "Two", "Three", "Four", "Five"), says = listOf("One")), act("m1", "s h1"), call("ask_user", "question" to "Lantern Keeper is summoned. Lantern Warden waits.", "options" to listOf("no RESPONSE", "Lantern Warden"), "multiple" to true, says = listOf("no RESPONSE")),
+            call("ask_user", "question" to "Many heard", "options" to listOf("a"), "heard" to (1..9).map { "Heard $it" }, "cards" to listOf("Lantern Warden", "Lantern Keeper", "Quiet Harbour", "Gate Runner", "Star Pike", "Snare of Echoes", "Ash of Lanterns", "Tidecaller Nix"), says = listOf("a very long answer that goes on past what a line of the summary holds, and then a little further, to be sure of it")),
+        ),
     )
     private val idle = Scene("a turn with nothing in it", decks, "deck-snares", session = chat(), settings = table(), files = mapOf(current(dealt(mine = Kept("deck-field", "Quiet", Deck(codes(7, 7, 7, 7, 7, 7), emptyList(), emptyList()), null, BEGAN)))), calls = listOf(act("m1"), call("duel_solve", "budget" to 1_000)))
 
@@ -91,5 +103,5 @@ object DuelMoreScenes {
         setting("alone at the first seat", "solo" to true, change = { it.copy(aiSeat = 0, names = listOf("Rowan", "Wren")) }), setting("at the first seat", change = { it.copy(aiSeat = 0, names = listOf("Rowan", "Wren")) }), setting("at the second seat", change = { it.copy(names = listOf("Rowan", "Wren")) }), setting("with Ai put away", ai = false, change = { it.copy(names = listOf("Rowan", "Wren")) }),
     )
 
-    val scenes = listOf(solving, known, idle, past, saying, fields, long, combos, theirs, records, empty, watched) + setups
+    val scenes = listOf(solving, known, idle, asking("a question across the table", 1), asking("a question from the first seat", 0), past, saying, fields, long, combos, theirs, records, empty, watched) + setups
 }
