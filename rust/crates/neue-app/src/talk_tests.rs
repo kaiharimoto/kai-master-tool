@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::chat::{AiSession, ChatTurn, Role, SESSION_JSON};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, SESSION_JSON};
 use neue_core::ai::queued::Queued;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -124,7 +124,7 @@ fn a_message_is_answered_and_the_conversation_kept() {
     // It was told who it is, whom it speaks with, and that it has no tools; and it was offered none.
     let asked = asked.recv().expect("asked");
     assert!(asked.contains("How many lanterns?") && asked.contains("Plays lanterns."), "{asked}");
-    assert!(asked.contains("Not in this version yet") && asked.contains("you have none"));
+    assert!(asked.contains("In this version of the app you have no tools"));
     assert!(!asked.contains("\"tools\"") && !asked.to_lowercase().contains("authorization"), "{asked}");
     desk.talker.talks().settle();
     assert_eq!(Talks::new(root).stored("talk").expect("kept").turns.len(), 2);
@@ -135,11 +135,20 @@ fn instructions_written_once_are_never_written_again() {
     let (at, asked) = server("So.", true);
     let (_folder, _, mut desk) = desk();
     let mut of = begin(connection("custom", &at));
-    of.session.system = "As it was begun.".into();
+    // One of the Kotlin app's, whose instructions name tools that are not here.
+    of.session.system = "Use card_info before you claim.".into();
+    of.session.turns[0].parts.insert(0, Part::of_context("On screen: the builder."));
     desk.begin(of).expect("begun");
-    told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
     let asked = asked.recv().expect("asked");
-    assert!(asked.contains("As it was begun.") && !asked.contains("Not in this version yet"));
+    assert!(asked.contains("Use card_info before you claim."), "{asked}");
+    let (line, own) =
+        (asked.find("In this version of the app you have no tools"), asked.find("On screen: the builder."));
+    assert!(line.is_some() && line < own, "it is said with the message, and so is what was there: {asked}");
+    let last = all.iter().rev().find_map(|told| if let Told::Session(s) = told { Some(s) } else { None });
+    let last = last.expect("the conversation");
+    assert_eq!(last.system, "Use card_info before you claim.");
+    assert_eq!(last.turns[0].text(), "How many lanterns?", "and it is no word of the person's");
 }
 
 #[test]
@@ -179,4 +188,27 @@ fn what_cannot_answer_yet_says_why_and_asks_nobody() {
     }
     assert!(why("custom", "http://llm.example.com/v1").starts_with("llm.example.com is not encrypted"));
     assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &Stop::new()).is_ok());
+}
+
+#[test]
+fn an_answer_that_landed_as_it_was_stopped_is_not_lost() {
+    let (at, _asked) = server("Three of them.", true);
+    let (_folder, root, mut desk) = desk();
+    desk.begin(begin(connection("custom", &at))).expect("begun");
+    // The panel has read nothing of it yet, and it is over.
+    let until = Instant::now() + Duration::from_secs(20);
+    let over = || {
+        desk.talker.talks().settle();
+        Talks::new(root.clone())
+            .stored("talk")
+            .is_some_and(|s| s.turns.len() == 2 && s.turns[1].text() == "Three of them.")
+    };
+    while !over() {
+        assert!(Instant::now() < until, "it was never kept");
+        thread::sleep(Duration::from_millis(5));
+    }
+    thread::sleep(Duration::from_millis(200));
+    let left = desk.stop().expect("the conversation");
+    assert_eq!((left.turns.len(), left.turns[1].text().as_str()), (2, "Three of them."));
+    assert!(desk.next().is_none());
 }

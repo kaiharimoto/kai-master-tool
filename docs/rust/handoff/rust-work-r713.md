@@ -71,7 +71,8 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 - **The run is joined** (`neue-app/src/talk.rs`, `c9249ff5`): R6.7b's conversation answers in the panel on the desk, for a
   connection that needs no key. A key, a command-line app and the app's tools are refused in words until what keeps and runs
-  them is here. A conversation's instructions are frozen: one begun now goes on saying that it has no tools.
+  them is here. That Ai has no tools is said in front of each
+  message, never in the instructions, which are kept for good.
 - **Piece 1, begun**: Fine Tuning's launcher and Learn About You's (`neue-pages/src/ai/tune.rs`, `tests/ai_tune.rs`), from the
   panel, from More and from the palette. Every start says that it is not here yet. Left of the launcher: the courses of a
   deleted deck. No picture of Kotlin's and no pins hold it yet.
