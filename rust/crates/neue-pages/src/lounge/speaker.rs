@@ -143,20 +143,20 @@ impl Model for Metered {
 
     fn open(&mut self) -> (Box<dyn ModelBackend>, Ender) {
         let (backend, ender) = self.model.open();
-        let ended = Arc::new(AtomicBool::new(false));
-        let over = ended.clone();
+        let cut = Arc::new(AtomicBool::new(false));
+        let over = cut.clone();
         let ends: Ender = Arc::new(move || {
             over.store(true, Ordering::SeqCst);
             ender();
         });
-        (Box::new(Counted { backend, meter: self.meter.clone(), ended }), ends)
+        (Box::new(Counted { backend, meter: self.meter.clone(), cut }), ends)
     }
 }
 
 struct Counted {
     backend: Box<dyn ModelBackend>,
     meter: Arc<Meter>,
-    ended: Arc<AtomicBool>,
+    cut: Arc<AtomicBool>,
 }
 
 impl ModelBackend for Counted {
@@ -172,7 +172,7 @@ impl ModelBackend for Counted {
     ) -> ControlFlow<()> {
         let sent = i64::from(compaction::estimate(&request.system, &request.history, &request.tools)).max(0);
         self.meter.open.fetch_add(sent, Ordering::SeqCst);
-        let (meter, ended) = (self.meter.clone(), self.ended.clone());
+        let (meter, ended) = (self.meter.clone(), self.cut.clone());
         let mut counted = Request { meter, sent, back: 0, usage: None, failed: false, ended };
         self.backend.turn(request, inbox, &mut |event| {
             counted.hears(&event);

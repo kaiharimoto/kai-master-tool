@@ -216,7 +216,9 @@ impl Room {
     /// Ash at the first seat rolls for herself and lets Ai go first when she wins.
     fn ash_opens(&mut self) {
         for _ in 0..200 {
-            let opening = self.game().unwrap().state.opening.clone();
+            // Ai may win the roll, fail, and concede before anybody goes first.
+            let state = self.game().unwrap().state.clone();
+            let opening = state.opening.clone().filter(|_| state.conceded.is_none());
             let Some(opening) = opening.filter(|o| !o.decided()) else { return };
             match opening.winner {
                 Some(0) => self.does(ASH, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
@@ -548,11 +550,12 @@ fn every_request_is_counted_however_it_ends() {
 fn a_failure_is_told_in_words_of_our_own() {
     let mut r = Room::new();
     r.script.repeats.store(true, Ordering::SeqCst);
+    r.rules.failures = 1;
     r.sits(ASH, 0, 0);
     r.ai_sits(KAI, 1, 1, Some("whistles"));
     r.ash_opens();
     r.until("its end", |r| r.game().is_some_and(|g| g.state.conceded == Some(1)));
-    let why = "Ai's Ai failed 3 times in a row (the provider could not answer): it concedes.";
+    let why = "Ai's Ai failed 1 times in a row (the provider could not answer): it concedes.";
     assert!(r.log().contains(&why.to_string()), "{:?}", r.log());
     r.asks(ASH, "Why?", false);
     r.answered(ASH, 2);
