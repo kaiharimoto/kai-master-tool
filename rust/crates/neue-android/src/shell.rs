@@ -8,8 +8,9 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
@@ -35,6 +36,7 @@ use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, effects, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+use neue_store::start::Began;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -187,24 +189,7 @@ pub fn run(app: &AndroidApp) {
         say(START, "a crash from last time waits to be shown: the builder does not start");
         return;
     }
-    let files = app.internal_data_path();
-    // The preview's own folder, inside the app's own files: checked by the data wall's Android rules.
-    let root = match &files {
-        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
-        None => Err("Android named no folder of the app's own".to_owned()),
-    };
-    match &root {
-        Ok(root) => say(START, &format!("data folder {}", root.describe())),
-        Err(why) => say(START, &format!("data folder refused: {why}")),
-    }
-    if let (Some(files), Ok(root)) = (&files, &root) {
-        seed_if_asked(files, root);
-    }
-    let root = root.map(Arc::new);
-    if let Ok(root) = &root {
-        crashes::opened(root);
-        say(CRASH, &crashes::journal_said());
-    }
+    let Some(Opened { root, began, waited }) = opened(app) else { return };
     let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -248,7 +233,8 @@ pub fn run(app: &AndroidApp) {
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
-    // Every card's original, in the preview's own folder, over a network that costs nothing.
+    backups::began(&mut host.app, &began);
+    // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
@@ -278,6 +264,7 @@ pub fn run(app: &AndroidApp) {
     };
     // `GameActivity` hands on a pointer's place alone unless it is asked for more.
     app.enable_motion_axis(Axis::Vscroll);
+    shell.caught_up(&waited);
     while !shell.gone {
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
@@ -285,6 +272,108 @@ pub fn run(app: &AndroidApp) {
     }
     shell.ends();
     say(LIFE, "android_main ends");
+}
+
+/// What the system said while the data was being kept, as it stood at the end.
+#[derive(Debug, Default)]
+struct Waited {
+    /// There is a window to draw in.
+    window: bool,
+    /// It has the focus.
+    focused: bool,
+    /// The activity is in sight.
+    in_sight: bool,
+}
+
+/// The app's data as the shell begins with it.
+struct Opened {
+    /// The folder, or why it is not opened.
+    root: Result<Arc<DataRoot>, String>,
+    /// What the first start did.
+    began: Began,
+    waited: Waited,
+}
+
+/// The app's own folder, opened, and what the Kotlin app left there kept before a byte of it is written. What cannot be kept is not
+/// opened: the window says why, and that nothing done in it is kept. None where the activity went meanwhile.
+fn opened(app: &AndroidApp) -> Option<Opened> {
+    let files = app.internal_data_path();
+    // Inside the app's own files: checked by the data wall's Android rules.
+    let root = match &files {
+        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
+        None => Err("Android named no folder of the app's own".to_owned()),
+    };
+    match &root {
+        Ok(root) => say(START, &format!("data folder {}", root.describe())),
+        Err(why) => say(START, &format!("data folder refused: {why}")),
+    }
+    let mut waited = Waited::default();
+    let mut began = Began::AsEver;
+    let root = match root {
+        Ok(root) => kept_first(app, &root, &mut waited)?.map(|did| {
+            began = did;
+            Arc::new(root)
+        }),
+        Err(why) => Err(why),
+    };
+    if let Err(why) = &root {
+        say(START, &format!("the data is not opened: {why}"));
+    }
+    if let (Some(files), Ok(root)) = (&files, &root) {
+        seed_if_asked(files, root);
+    }
+    if let Ok(root) = &root {
+        crashes::opened(root);
+        say(CRASH, &crashes::journal_said());
+    }
+    Some(Opened { root, began, waited })
+}
+
+/// The first start's work on a folder taken over, done once in the life of a process and tried again until it is
+/// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take
+/// longer than Android lets an app say nothing, so it is made on a thread of its own, and what the system says meanwhile is heard here
+/// and kept in `waited`. None where the activity went, which is said once the data is kept.
+fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<Result<Began, String>> {
+    static DONE: Mutex<bool> = Mutex::new(false);
+    if !root.taken() {
+        return Some(Ok(Began::AsEver));
+    }
+    let mut gone = false;
+    let (tell, ended) = mpsc::channel();
+    let kept = root.clone();
+    let run = move || {
+        // The activity may be gone; the data is kept all the same.
+        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE).map_err(|why| why.to_string()));
+        platform::wake();
+    };
+    if let Err(why) = std::thread::Builder::new().name("the first start".into()).spawn(run) {
+        return Some(Err(why.to_string()));
+    }
+    loop {
+        match ended.try_recv() {
+            Ok(began) => {
+                say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
+                return (!gone).then_some(began);
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return (!gone).then(|| Err("the first start ended without a word".to_string()));
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        app.poll_events(Some(IDLE), |event| {
+            let PollEvent::Main(main) = event else { return };
+            match main {
+                MainEvent::InitWindow { .. } => waited.window = true,
+                MainEvent::TerminateWindow { .. } => waited.window = false,
+                MainEvent::GainedFocus => waited.focused = true,
+                MainEvent::LostFocus => waited.focused = false,
+                MainEvent::Start => waited.in_sight = true,
+                MainEvent::Stop => waited.in_sight = false,
+                MainEvent::Destroy => gone = true,
+                _ => {}
+            }
+        });
+    }
 }
 
 /// The system told of Ai at work.
@@ -340,13 +429,26 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         // Ai, in the panel and wherever else a page asks it, over the connections that need no program; its keys are shut away
         // as the others are.
         let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);
-        let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake) };
+        let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake), login: None };
         neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets, &place);
+        // The courses studied on the desk: read, copied and pointed at a deck here, and studied there.
+        let says = |words: &str| crate::log::say(crate::log::ASK, words);
+        neue_pages::study::opened_by(&mut host.app, Arc::new(neue_pages::study::ways::Phone(says)));
+        neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
     updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    if neue_core::edition::SWITCHED {
+        // The app itself installs its own updates; no APK of the preview's is ever published.
+        updates::installers_by(
+            &mut host.app,
+            Arc::new(|url, from, on_piece| {
+                neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+            }),
+        );
+    }
     backups::opened(&mut host.app);
     effects::start(&mut host.app);
     start::offer(&mut host.app, false);
@@ -389,10 +491,11 @@ fn keep_match(host: &mut Host, root: &Arc<DataRoot>) {
     host.keep_matches(matches, clocks, handed::PINNABLE.load(Ordering::SeqCst), platform::zone_ahead);
 }
 
-/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files.
+/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files. Never into somebody's
+/// library: a folder taken over is no place for made-up cards, whatever lies in it.
 fn seed_if_asked(files: &std::path::Path, root: &DataRoot) {
     let folder: PathBuf = files.join(SEED);
-    if !folder.is_dir() {
+    if root.taken() || !folder.is_dir() {
         return;
     }
     match seed::seed(root, &folder, now()) {
@@ -480,6 +583,19 @@ impl Shell {
             }
             MainEvent::LowMemory => say(LIFE, "memory is low"),
             _ => {}
+        }
+    }
+
+    /// What came before there was a shell to hear it ([`Waited`]).
+    fn caught_up(&mut self, waited: &Waited) {
+        if waited.in_sight {
+            neue_pages::present::takes::in_sight(&mut self.host.app);
+        }
+        if waited.focused {
+            self.host.set_focused(true);
+        }
+        if waited.window {
+            self.begin();
         }
     }
 

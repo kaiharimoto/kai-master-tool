@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use neue_ai::crews::reviews::Follows;
 use neue_core::ai::chat::{AiSession, Usage};
+use neue_core::ai::code::code_package::{self, CodePackage};
+use neue_core::ai::code::code_tools;
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
@@ -19,13 +21,17 @@ use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunPro
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::swarm_paths;
-use neue_core::json::{self, Element};
+use neue_core::ai::{operator_words, tool_tiers};
+use neue_core::json::{self, Element, Object};
+
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_net::live::Stop;
+use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine};
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
@@ -36,6 +42,7 @@ use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
 
 use super::Runs;
+use crate::desk_crews::AtDesk;
 use crate::talk;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
@@ -149,7 +156,7 @@ impl Room {
         let secrets = Secrets::new(root.clone(), None);
         secrets.put(&secret_name("c"), KEY).expect("kept");
         let place = match phone {
-            Some(_) => crate::Place { ways: Arc::new(NoPrograms), awake: phone },
+            Some(_) => crate::Place { ways: Arc::new(NoPrograms), awake: phone, login: None },
             None => crate::Place::desk(),
         };
         let runs = talk::answers(&mut host.app, root.clone(), secrets, &place);
@@ -307,6 +314,23 @@ fn a_swarm_begins_under_its_profile_and_its_writes_wait_for_the_person() {
     let notes = String::from_utf8(room.root.read("ai/MEMORY.md").expect("kept")).expect("text");
     assert!(notes.contains("Lanterns hang in threes.") && !notes.contains("Paper burns."), "{notes}");
     assert_eq!(room.runs.undo(&talk.id, 2).err().as_deref(), Some("That write is decided already."));
+}
+
+/// The same begun by Claude at the desk for the person: its brief is Claude's words and never theirs, and it says who began it.
+#[test]
+fn a_swarm_claude_begins_is_said_to_be_claudes() {
+    let (mut room, _) = Room::new(|_| Says::Words("Looked."));
+    let desk = AtDesk(room.runs.clone());
+    let profile = run_profile::preset(run_profile::LOOK_ONLY, tool_tiers::ASK, None, None);
+    let start = begun(move || desk.start("Look at the lanterns", &profile, operator_words::BY));
+    let talk = room.answered();
+    assert_eq!(start.join().expect("ended").expect("begun"), talk.id);
+    let (first, desk) = (&talk.turns[0], AtDesk(room.runs.clone()));
+    assert!(first.text().contains("(A swarm run Claude started for the person (operator:claude), under 'look-only'"));
+    assert!(first.by == operator_words::BY && first.person_words().is_empty());
+    assert!(runs_profile(&room, &talk.id) && desk.has(&talk.id) && desk.working().is_empty());
+    assert!(desk.answer("no such row", true).is_none());
+    assert_eq!(desk.reverse("no-such", 1, JournalOutcome::Kept, ""), "No entry 1.");
 }
 
 fn runs_profile(room: &Room, id: &str) -> bool {
@@ -595,6 +619,68 @@ fn a_spent_budget_stops_the_root_before_its_next_tool() {
     assert!(why.contains("budget of $1 is spent"), "{why}");
     let none = policy.before_root_tool("another");
     assert_eq!(waited(&mut room, "the way", none), None, "a conversation under no budget goes on");
+}
+
+/// An agent Ai wrote for the deck: its recipe, put to this device's gates and the critic as it is started, is the role; one
+/// refused, or of another kind, or with no saved deck open, starts nobody.
+#[test]
+fn an_agent_of_ais_own_code_starts_as_its_recipe_says() {
+    const MAIN: &str = "function pick(n) { return n > 1 ? 'Count the lanterns twice.' : 'Count the lanterns.'; }\n\
+        function main(args, ygo) { return { answer: { instructions: pick(ygo.comb(2, 1)), tools: ['get_deck'], steps: 3 } }; }";
+    const TESTS: &str = "ygo.test.case('its job', function () { ygo.test.eq(main({}, ygo).answer, \
+        { instructions: 'Count the lanterns twice.', tools: ['get_deck'], steps: 3 }); ygo.test.eq(pick(2), 'Count the lanterns twice.'); \
+        ygo.test.eq(pick(1), 'Count the lanterns.'); ygo.test.eq(ygo.comb(2, 1), 2); });";
+    let (mut room, asked) = Room::new(|body| {
+        if body.contains("## Your role: agent:counter") {
+            return Says::Words("There are three.");
+        }
+        if !body.contains("agent_spawn") {
+            return Says::Calls("critic_verdict", r#"{"verdict":"pass","why":"It only counts."}"#);
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"agent:odds","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_spawn", r#"{"role":" agent:counter ","brief":"The job is lanterns"}"#),
+            2 => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            _ => Says::Words("The counter found three."),
+        }
+    });
+    room.host.app.builder.deck_id = Some("made-up".into());
+    let mut manifest = code_package::read_manifest(None).expect("an empty one");
+    for (name, kind) in [("counter", "agent"), ("odds", "instrument")] {
+        let p: CodePackage = {
+            let mut o = Object::default();
+            for (key, words) in
+                [("name", name), ("kind", kind), ("summary", "Counts lanterns"), ("main", MAIN), ("tests", TESTS)]
+            {
+                o.put(key, Element::string(words));
+            }
+            o.put("version", Element::Primitive { content: "1".into(), is_string: false });
+            kotlinx::constant(&json::to_text(&Element::Object(o)))
+        };
+        let path = format!("ai/{}", code_package::version("made-up", name, 1));
+        room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        room.root.write(&path, code_package::write(&p).as_bytes()).expect("kept");
+        manifest.in_use.0.push((name.into(), 1));
+    }
+    let path = format!("ai/{}", code_package::manifest("made-up"));
+    room.root.write(&path, code_package::write_manifest(&manifest).as_bytes()).expect("kept");
+    room.says("How many lanterns?");
+    let talk = room.answered();
+    assert_eq!(talk.turns.last().expect("a turn").text(), "The counter found three.", "{:?}", asked.lock());
+    let crew = room.crew(&talk.id);
+    let of: Vec<_> = crew.tasks.iter().map(|t| (t.role.as_str(), t.state, t.report.as_str())).collect();
+    assert_eq!(of, [("agent:counter", TaskState::Done, "There are three.")]);
+    let bodies = asked.lock().expect("held").join("\n");
+    assert!(bodies.contains("Not started: odds is a instrument, not an agent."), "{bodies}");
+    let its = bodies.lines().find(|b| b.contains("## Your role: agent:counter")).expect("the agent's own");
+    assert!(
+        its.contains("Count the lanterns twice.")
+            && its.contains("get_deck")
+            && !its.contains(r#""name":"search_cards""#)
+    );
+    // Admitted on this device by its file, by the critic's word.
+    let kept = room.root.read(&format!("ai/{}", code_tools::admitted_path("made-up"))).expect("the record");
+    assert!(code_tools::read_admitted(Some(&String::from_utf8(kept).expect("text"))).0.iter().all(|(_, a)| a.passed()));
 }
 
 /// A phone, as the setup sees it: the network alone.

@@ -422,6 +422,8 @@ internal fun AiState.completeTuning() {
     wrapping = false
     guideStart = null
     val ended = session
+    // As a new conversation does (B729): only what is said from here on stands over the fresh one.
+    notice = null
     stop()
     sayFilled()
     endReport = lastReport?.takeIf { r -> ended != null && ended.mode in AiSession.DECK_MODES && r.at >= ended.createdAt }

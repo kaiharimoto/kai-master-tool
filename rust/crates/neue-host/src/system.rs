@@ -12,7 +12,7 @@ use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::pasting;
-use neue_pages::{backups, imports, installers, sync, webs};
+use neue_pages::{backups, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -74,6 +74,9 @@ impl Opens {
         }
     }
 }
+
+/// What a course's copy says that was kept nowhere.
+const NOT_SAVED: &str = "Not saved.";
 
 /// What a file is saved for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,7 +214,10 @@ impl Host {
             | Ask::KeepDocument { .. }
             | Ask::KeepFile { .. }
             | Ask::Web { from: From::File, .. }
-                if self.dialog => {}
+                if self.dialog =>
+            {
+                self.not_opened(&asked);
+            }
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
@@ -256,10 +262,7 @@ impl Host {
                 self.dialog = true;
                 system.save(Saves::Picture(missing), &name, png);
             }
-            Ask::KeepDocument { name, bytes } => {
-                self.dialog = true;
-                system.save(Saves::Document, &name, bytes);
-            }
+            Ask::KeepDocument { name, bytes } => self.keeps(system, &name, bytes),
             Ask::KeepFile { name, from } => {
                 self.dialog = true;
                 system.keep(&name, from);
@@ -292,9 +295,23 @@ impl Host {
             },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
-                self.app.missing("Reading a deck's code");
+                self.app.note("That is a phone's to do");
             }
             Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
+        }
+    }
+
+    fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>) {
+        (self.dialog, self.copying) = (true, study::copies(&self.app, name));
+        system.save(Saves::Document, name, bytes);
+    }
+
+    /// A dialog that does not open because another stands: a course's copy says it was kept nowhere.
+    fn not_opened(&mut self, asked: &Ask) {
+        if let Ask::KeepDocument { name, .. } = asked
+            && study::copies(&self.app, name)
+        {
+            study::copied(&mut self.app, Some(NOT_SAVED.into()));
         }
     }
 
@@ -304,11 +321,12 @@ impl Host {
             Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
             Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                 self.export(&name, &bytes);
+                if study::copies(&self.app, &name) {
+                    // The note says where, or why not.
+                    study::copied(&mut self.app, None);
+                }
             }
             Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
-            Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
-            Ask::Show(_) => self.app.missing("Opening a file"),
-            Ask::ChooseFolder => self.app.missing("Choosing a folder"),
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseTalk
@@ -318,13 +336,8 @@ impl Host {
             | Ask::Web { from: From::File, .. } => {
                 self.app.note("Drop the file on the window: there is no file dialog here");
             }
-            Ask::Copy { .. } => self.app.missing("Copying a deck"),
-            Ask::PastePicture => self.app.missing("Pasting a picture"),
-            Ask::PasteWords | Ask::PasteForAi => self.app.missing("Pasting words"),
-            Ask::DataFolder => self.app.missing("Opening the data folder"),
             Ask::Browse(url) => self.app.note(url),
-            Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
-            _ => self.app.missing("Reading a deck's code"),
+            _ => self.app.note("There is no system here to do that"),
         }
     }
 
@@ -391,6 +404,15 @@ impl Host {
         self.dialog = false;
         // Whoever closed it is there.
         self.app.ambient.input(self.now());
+        if std::mem::take(&mut self.copying) {
+            let said = match &answer {
+                Answer::Saved(_, name, Ok(())) => format!("Saved {name}"),
+                Answer::Saved(_, name, Err(_)) => format!("{name} could not be saved there"),
+                _ => NOT_SAVED.to_string(),
+            };
+            study::copied(&mut self.app, Some(said));
+            self.invalidate();
+        }
         match answer {
             Answer::Closed => return,
             Answer::Nowhere => self.app.note(
@@ -441,7 +463,7 @@ impl Host {
             folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
         });
         self.app.note(match kept {
-            Ok(()) => format!("Saved {name} in the preview\u{2019}s exports folder"),
+            Ok(()) => format!("Saved {name} in the exports folder"),
             Err(why) => format!("{name} could not be saved: {why}"),
         });
         self.invalidate();

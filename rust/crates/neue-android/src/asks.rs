@@ -18,7 +18,8 @@ use neue_host::system::Opens;
 use neue_pages::feel::Haptic;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{sync, webs};
+use neue_pages::{installers, study, sync, webs};
+
 use neue_profile::DataRoot;
 
 use crate::limits;
@@ -71,6 +72,8 @@ pub mod what {
     pub const TAKES: i32 = 25;
     /// A video to the share sheet: its name, and where it is.
     pub const SHARE_VIDEO: i32 = 26;
+    /// A newer version's APK to the system's installer: its name, and where it is.
+    pub const INSTALL: i32 = 27;
     /// A presentation's outline or its travel copy, from the system's document picker.
     pub const TALK: i32 = 28;
     /// Artwork for a guide's home, from the system's document picker.
@@ -262,6 +265,10 @@ impl Asks {
                 Ask::KeepDocument { name, bytes } => {
                     self.given = String::new();
                     give(app, &name, kind(&name), &bytes);
+                    // Nobody tells what another app did with a course's copy.
+                    if study::copies(&host.app, &name) {
+                        study::copied(&mut host.app, None);
+                    }
                 }
                 Ask::ChooseTalk => ask(app, what::TALK, "", ""),
                 Ask::ChooseArt => ask(app, what::ART, "", ""),
@@ -273,14 +280,16 @@ impl Asks {
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android. Nor does the app fetch an installer here.
+                // Settings has no such row on Android.
                 // The soft keyboard pastes by itself.
-                Ask::Companion
-                | Ask::Rotate
-                | Ask::Web { .. }
-                | Ask::DataFolder
-                | Ask::Show(_)
-                | Ask::OpenInstaller(_) => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::Show(_) => {}
+                Ask::OpenInstaller(name) => {
+                    let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
+                    match place.as_deref().and_then(std::path::Path::to_str) {
+                        Some(from) => ask(app, what::INSTALL, &name, from),
+                        None => host.app.note(format!("{name} could not be opened")),
+                    }
+                }
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -368,6 +377,7 @@ impl Asks {
             Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
                 video_shared(host, ended == outcome::DONE, &name, &text);
             }
+            Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => installed(host, ended, &text),
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -441,31 +451,34 @@ impl Asks {
             }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
-            Answer::Ended { ask: from, outcome: ended, name, text } => {
-                let said = match ended {
-                    outcome::DONE => format!("done: {name} ({text})"),
-                    outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
-                        Some(note) => format!("put away: {note}"),
-                        None => "put away, nothing read".to_string(),
-                    },
-                    outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
-                    outcome::NOT_FOUND => {
-                        self.reading = None;
-                        imports::NOT_FOUND.to_string()
-                    }
-                    outcome::FAILED => format!("failed: {text}"),
-                    other => format!("ended as {other}: {text}"),
-                };
-                if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
-                    self.whose.taken(host.app.folder.as_ref());
-                }
-                if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
-                    host.app.builder.say(said.clone());
-                }
-                say(ASK, &format!("{}: {said}", source(from)));
-            }
+            Answer::Ended { ask: from, outcome: ended, name, text } => self.other(host, from, ended, (&name, &text)),
         }
         host.invalidate();
+    }
+
+    /// How any other ask ended, said in a line: `answer` is its name and its text.
+    fn other(&mut self, host: &mut Host, from: i32, ended: i32, (name, text): (&str, &str)) {
+        let said = match ended {
+            outcome::DONE => format!("done: {name} ({text})"),
+            outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
+                Some(note) => format!("put away: {note}"),
+                None => "put away, nothing read".to_string(),
+            },
+            outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
+            outcome::NOT_FOUND => {
+                self.reading = None;
+                imports::NOT_FOUND.to_string()
+            }
+            outcome::FAILED => format!("failed: {text}"),
+            other => format!("ended as {other}: {text}"),
+        };
+        if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
+            self.whose.taken(host.app.folder.as_ref());
+        }
+        if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
+            host.app.builder.say(said.clone());
+        }
+        say(ASK, &format!("{}: {said}", source(from)));
     }
 }
 
@@ -506,6 +519,18 @@ fn no_code(host: &mut Host, from: i32, ended: i32) {
     };
     say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
     remote::ended(&mut host.app, how);
+}
+
+/// Android's installer took the newer version, or why it did not.
+fn installed(host: &mut Host, ended: i32, text: &str) {
+    match ended {
+        outcome::DONE => {}
+        outcome::CANCELLED => {
+            let name = neue_core::edition::NAME;
+            host.app.note(format!("Allow installing updates for {name}, then press Download again"));
+        }
+        _ => host.app.note(format!("The update could not be installed: {text}")),
+    }
 }
 
 /// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.
@@ -569,6 +594,7 @@ fn source(what: i32) -> &'static str {
         what::WORDS => "clipboard",
         what::TAKES => "a take's",
         what::SHARE_VIDEO => "video",
+        what::INSTALL => "update",
         what::TALK => "a presentation's file",
         what::ART => "artwork",
         what::FINDINGS => "findings",
@@ -610,6 +636,7 @@ fn give(app: &AndroidApp, name: &str, mime: &str, bytes: &[u8]) {
 fn kind(name: &str) -> &'static str {
     match name.rsplit_once('.').map_or("", |(_, kind)| kind) {
         "pdf" => "application/pdf",
+        "html" => "text/html",
         _ => "application/zip",
     }
 }

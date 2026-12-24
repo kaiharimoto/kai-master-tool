@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use neue_core::ai::course::course;
 use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
@@ -16,6 +17,8 @@ use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
+use neue_pages::study;
+use neue_pages::study::ways::Phone;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 
@@ -235,7 +238,7 @@ fn with_no_dialogs_what_is_written_out_is_kept_in_the_previews_own_folder() {
     ask(&mut host, Ask::Keep { name: "a/b: c?.ydk".into(), text: "#main\n".into() });
     assert_eq!(root.files("exports").expect("the folder"), ["exports/a b  c .ydk"]);
     assert_eq!(root.read("exports/a b  c .ydk").expect("the file"), b"#main\n");
-    assert!(says(&mut host, "Saved a b  c .ydk in the preview\u{2019}s exports folder"));
+    assert!(says(&mut host, "Saved a b  c .ydk in the exports folder"));
     ask(&mut host, Ask::KeepPicture { name: "p.png".into(), png: vec![7], missing: 0 });
     assert_eq!(root.read("exports/p.png").expect("the file"), [7]);
     ask(&mut host, Ask::ImportFile);
@@ -281,6 +284,43 @@ fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
     let named = |chosen: &str| Saves::Document.named("a.pdf", chosen);
     assert_eq!((named("mine"), named("mine.PDF")), ("mine.pdf".to_string(), "mine.PDF".to_string()));
     assert_eq!(Saves::Document.named("a", "mine"), "mine");
+}
+
+/// A course's copy says in its strip what became of it, and no other document does.
+#[test]
+fn a_course_s_copy_says_where_it_was_kept() {
+    let (mut host, asked) = scene();
+    let folder = DataRoot::scratch().expect("a folder");
+    host.app.folder = Some(folder.root().clone());
+    study::opened_by(&mut host.app, Arc::new(Phone(|_| {})));
+    let course = course::read(Some(r#"{"id":"c-1","start":"https://guides.example/a","title":"Lanterns"}"#));
+    let course = course.expect("a course");
+    let copy = |host: &mut Host| {
+        host.app.with(|s: &mut study::Studies, app| s.save_copy(app, &course));
+        for _ in 0..2_000 {
+            host.dispatch(Input::Tick);
+            let said = host.app.held::<study::Studies>().map(|s| s.shown().copy_said);
+            if !host.app.asked.is_empty() || said != Some(Some("Writing the copy\u{2026}".into())) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let made = host.app.asked.pop().expect("a copy to keep");
+        ask(host, made);
+    };
+    let said = |host: &Host| host.app.held::<study::Studies>().and_then(|s| s.shown().copy_said);
+    copy(&mut host);
+    host.answered(Answer::Saved(Saves::Document, "mine.html".into(), Ok(())));
+    assert_eq!(said(&host).as_deref(), Some("Saved mine.html"));
+    copy(&mut host);
+    host.answered(Answer::Closed);
+    assert_eq!(said(&host).as_deref(), Some("Not saved."));
+    ask(&mut host, Ask::ImportFile);
+    copy(&mut host);
+    assert_eq!(said(&host).as_deref(), Some("Not saved."), "another dialog stands");
+    assert_eq!(asked.borrow().said.iter().filter(|s| s.starts_with("save Document")).count(), 2);
+    host.answered(Answer::Saved(Saves::Document, "sheet.pdf".into(), Ok(())));
+    assert_eq!(said(&host).as_deref(), Some("Not saved."), "that was no copy of a course");
 }
 
 #[test]

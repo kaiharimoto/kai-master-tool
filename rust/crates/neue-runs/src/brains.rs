@@ -12,13 +12,15 @@ use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
-use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::parts::WebDeck;
+use neue_core::duel::matches::series::player_series::Verdict;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_host::awake::KeepAwake;
 use neue_net::live::Stop;
 use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
+use neue_pages::ai::playbook_series;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
 use neue_pages::reader::shelf;
@@ -26,7 +28,7 @@ use neue_pages::shell::BookLock;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use super::{HoldsAwake, event};
+use super::{HoldsAwake, StartsAtLogin, event};
 
 /// What a campaign holds this computer awake for, as the system shows it.
 const AWAKE: &str = "A Heavy Swarm campaign is running";
@@ -41,9 +43,14 @@ pub struct Brains {
     pub zone: fn(i64) -> i64,
     /// A phone's way to stay alive out of sight.
     phone: Option<HoldsAwake>,
+    /// How the app is started with this computer; a phone has none.
+    login: Option<StartsAtLogin>,
     learns: super::learning::Learning,
     awake: Mutex<KeepAwake>,
 }
+
+/// What only where the app runs can say: its clock's zone, how a phone stays alive, how a computer starts the app at login.
+pub type Kept = (fn(i64) -> i64, Option<HoldsAwake>, Option<StartsAtLogin>);
 
 impl Brains {
     pub fn new(
@@ -51,10 +58,10 @@ impl Brains {
         root: DataRoot,
         secrets: Secrets,
         books: BookLock,
-        (zone, phone): (fn(i64) -> i64, Option<HoldsAwake>),
+        (zone, phone, login): Kept,
         learns: super::learning::Learning,
     ) -> Self {
-        Self { wishes, beat, root, secrets, books, zone, phone, learns, awake: Mutex::default() }
+        Self { wishes, beat, root, secrets, books, zone, phone, login, learns, awake: Mutex::default() }
     }
 
     fn awake(&self) -> std::sync::MutexGuard<'_, KeepAwake> {
@@ -97,6 +104,47 @@ impl sleep::Home for Brains {
         if let Some(holds) = self.phone {
             holds("sleep", words);
         }
+    }
+}
+
+/// The playbook's series as Heavy Swarm's gates ask for it ([`playbook_series`]): what it is made from is the window's to give,
+/// so each is asked from another thread than its own.
+struct Paired(Wishes);
+
+impl swarm::Series for Paired {
+    fn plan(&self, deck: &str) -> Option<Vec<i64>> {
+        let deck = deck.to_string();
+        // Taken there, and planned here: it reads the written effects.
+        self.0.does(move |app| playbook_series::to_plan(app, &deck))??.seeds()
+    }
+
+    fn print(&self, deck: &str) -> Option<String> {
+        let deck = deck.to_string();
+        self.0.does(move |app| playbook_series::print_of(app, &deck))?
+    }
+
+    fn running(&self) -> bool {
+        // A window that has closed plays nothing more, and nothing is to be begun on it.
+        self.0.does(|app| playbook_series::plays(app)).unwrap_or(true)
+    }
+
+    fn start(&self, deck: &str, seeds: &[i64], told: swarm::SeriesTold) -> Option<String> {
+        let (deck, seeds) = (deck.to_string(), seeds.to_vec());
+        let hears = Box::new(move |over: Option<(Verdict, String)>| {
+            let of = |(v, print): (Verdict, String)| swarm::SeriesVerdict {
+                pass: v.pass,
+                p: Some(v.p),
+                words: v.words,
+                print,
+            };
+            told(over.map(of));
+        });
+        let begun = self.0.does(move |app| playbook_series::declared(app, &deck, seeds, hears));
+        begun.unwrap_or_else(|| Some("the window has closed".to_string()))
+    }
+
+    fn stop_declared(&self) {
+        self.0.make(Wish::Does(Box::new(playbook_series::stop_declared)));
     }
 }
 
@@ -146,9 +194,8 @@ impl swarm::Home for Brains {
         Local::of(at, (self.zone)(at))
     }
 
-    /// The paired series come with the ladder.
     fn series(&self) -> Option<Arc<dyn swarm::Series>> {
-        None
+        Some(Arc::new(Paired(self.wishes.clone())))
     }
 
     fn hold_awake(&self) -> Option<String> {
@@ -159,9 +206,8 @@ impl swarm::Home for Brains {
         self.awake().release();
     }
 
-    /// The preview never starts itself: the app the person has does.
     fn login_start(&self, on: bool) -> Option<String> {
-        on.then(|| "Starting at login is not in this version yet.".to_string())
+        self.login.and_then(|starts| starts(self.root.clone(), on))
     }
 
     fn login_start_is(&self, on: bool) {
@@ -259,6 +305,14 @@ impl Standing {
     fn swarms(&self) -> &Swarms {
         self.made.get_or_init(|| (self.makes)())
     }
+
+    /// `reverse(campaign, n, to, DecidedBy.OPERATOR, why)`: decided by Claude at the desk for the person, and written down so: its
+    /// gates run as they do for them.
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
+        let by = Said { device: OPERATOR, why, sampled: false };
+        let said = self.swarms().reverse(row, to, by, None, &Stop::new());
+        said.unwrap_or_else(|_| "Stopped.".to_string())
+    }
 }
 
 impl Campaigns for Standing {
@@ -296,7 +350,7 @@ impl Campaigns for Standing {
 
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String {
         let to = if keep { JournalOutcome::Kept } else { JournalOutcome::Undone };
-        let by = Said { device: neue_core::ai::swarm::keep::keep_journal::DESK, why: "", sampled: false };
+        let by = Said { device: DESK, why: "", sampled: false };
         let said = self.swarms().reverse((campaign, n), to, by, None, &Stop::new());
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
@@ -317,5 +371,9 @@ impl Campaigns for Standing {
         if let Some(swarms) = self.made.get() {
             swarms.keep_awake_changed(on);
         }
+    }
+
+    fn login_start(&self, on: bool) -> Option<String> {
+        self.swarms().set_login_start(on)
     }
 }

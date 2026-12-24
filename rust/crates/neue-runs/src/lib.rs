@@ -5,10 +5,15 @@
 use std::sync::{Arc, OnceLock};
 
 use neue_pages::ai::setup::Ways;
+use neue_profile::DataRoot;
 
 mod brains;
+#[cfg(test)]
+mod checks_tests;
 mod crew_tools;
 pub mod crews;
+#[cfg(not(target_os = "android"))]
+pub mod desk_crews;
 mod learning;
 pub mod machine;
 mod model;
@@ -25,6 +30,9 @@ mod tools_tests;
 /// Keeps the app alive out of sight under a name, said by a title and a line; or no longer (`Platform.keepAwake`).
 pub type HoldsAwake = fn(&'static str, Option<(&str, &str)>);
 
+/// Has the app started with this computer, or no longer; why not, else none (`DeskLaunch.loginStart`).
+pub type StartsAtLogin = fn(DataRoot, bool) -> Option<String>;
+
 /// What the device is that Ai works on.
 #[derive(Clone)]
 pub struct Place {
@@ -33,13 +41,15 @@ pub struct Place {
     pub ways: Arc<dyn Ways>,
     /// A phone's: the system stops an app nobody looks at, unless it says that it works.
     pub awake: Option<HoldsAwake>,
+    /// A computer's: the app started as the person logs in, for a campaign that runs on.
+    pub login: Option<StartsAtLogin>,
 }
 
 impl Place {
     /// This computer.
     #[must_use]
     pub fn desk() -> Self {
-        Self { ways: Arc::new(machine::Here), awake: None }
+        Self { ways: Arc::new(machine::Here), awake: None, login: None }
     }
 
     /// Whether agents run here.

@@ -34,6 +34,7 @@ use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::schedules::Schedule;
 use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::playbook::Playbook;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -44,6 +45,7 @@ use neue_pages::reader::shelf;
 use neue_pages::shell::{self, BookLock};
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::helpers;
+use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
@@ -235,10 +237,13 @@ impl Follows for Window {
     }
 }
 
-impl Begins for Window {
+impl Window {
+    /// `startCrew(brief, profile, by)`: the conversation it runs in. `by` is who starts it, when it is not the person's own hand:
+    /// the brief is then that one's words and never theirs.
+    ///
     /// The conversation is the window's to make, its crew the engine's to begin, and only then is the brief said: a root that
     /// answered before its profile stood would run under none.
-    fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
+    fn started(&self, brief: &str, profile: &RunProfile, by: Option<&str>) -> Result<String, String> {
         const CLOSED: &str = "The window closed.";
         let crews = self.crews.get().ok_or(CLOSED)?;
         let id = self.asks(Wish::Fresh).ok_or(CLOSED)??;
@@ -248,18 +253,24 @@ impl Begins for Window {
         desk::remember(&*self.files, profile);
         let open = self.wishes.seen().deck;
         let deck = |id: &str| open.as_ref().filter(|(of, _)| of == id).map(|(_, name)| name.clone());
-        let words = carry_on::opening(brief, profile, None, &deck);
+        let words = carry_on::opening(brief, profile, by, &deck);
         let parts = profile.sanitised().parts;
         let plan = (!parts.is_empty()).then(|| crew_carry_on::seed(&parts));
-        let (conversation, by) = (id.clone(), String::new());
+        let (conversation, by) = (id.clone(), by.unwrap_or_default().to_string());
         let said = self.asks(|to| Wish::Say { conversation, words, by, plan, to });
         if said == Some(true) {
-            return Ok(());
+            return Ok(id);
         }
         // Nothing was said under it: a crew with a clock that runs for nobody.
         crews.stop(&id);
         crews.forget_crew(&id);
         Err("Ai could not be asked: the panel turned to something else.".to_string())
+    }
+}
+
+impl Begins for Window {
+    fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
+        self.started(brief, profile, None).map(|_| ())
     }
 }
 
@@ -279,9 +290,9 @@ pub fn runs(
     root: &DataRoot,
     kept: (&Talks, &Traces),
     models: &Models,
-    place: &Place,
+    (place, helpers): (&Place, Helpers),
 ) -> Arc<Runs> {
-    let (desk, awake) = (place.runs_agents(), place.awake);
+    let (desk, awake, login) = (place.runs_agents(), place.awake, place.login);
     let calls = app.with(|host: &mut Host, _| host.calls());
     let (books, zone, version) = (app.books.clone(), app.zone, app.version.clone());
     let mut made = None;
@@ -304,7 +315,7 @@ pub fn runs(
         let kept = (window.wishes.clone(), window.beat.clone());
         let secrets = models.secrets.clone();
         let learns = Learning::new(crews.clone(), window.wishes.clone());
-        let on = (zone, awake);
+        let on = (zone, awake, login);
         let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), on, learns.clone()));
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
@@ -325,7 +336,7 @@ pub fn runs(
     if !desk {
         return runs;
     }
-    let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone()));
+    let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone(), helpers));
     app.with(|host: &mut Host, _| {
         host.crews = Box::new(policy);
         host.join(Box::new(tools));
@@ -346,6 +357,16 @@ impl Runs {
     /// Ai's files, as everything that runs reads and writes them.
     pub fn files(&self) -> Arc<AiFiles> {
         self.window.files.clone()
+    }
+
+    /// A crew begun in the person's name by whoever `by` says (`startCrew`): the conversation it runs in. It waits for the window.
+    pub fn starts(&self, brief: &str, profile: &RunProfile, by: &str) -> Result<String, String> {
+        self.window.started(brief, profile, Some(by))
+    }
+
+    /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
+        self.standing.decides(row, to, why)
     }
 
     /// What a paired phone reaches of what runs.

@@ -5,6 +5,7 @@ pub mod anthropic;
 mod asking;
 pub mod cli_backend;
 pub mod connect;
+pub mod crew_trial;
 pub mod crews;
 pub mod exams;
 pub mod gemini;

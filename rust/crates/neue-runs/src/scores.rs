@@ -3,13 +3,18 @@
 
 use std::sync::Arc;
 
+use neue_ai::crew_trial;
 use neue_ai::crews::running::runs_as_cli;
 use neue_ai::exams::{self, Exam};
 use neue_ai::traces::Traces;
+use neue_core::ai::chat::Image;
+use neue_core::ai::eval::decklist_pictures::DecklistPicture;
+use neue_core::ai::eval::{eval_sets, trials};
 use neue_core::stored::generated::AiConnection;
+use neue_core::ydk::deck_exports;
 use neue_net::live::Stop;
 use neue_pages::ai::eval_pictures;
-use neue_pages::ai::exams::{Examines, Exams, Sitting, Told};
+use neue_pages::ai::exams::{Examines, Exams, Sitting, Told, Trial, Trying};
 use neue_pages::shell::App;
 
 use super::model::Models;
@@ -45,7 +50,7 @@ impl Examines for Desk {
             runner: Box::new(runner(&calls, &stop)),
             traces: self.traces.clone(),
             cards,
-            draws: eval_pictures::png,
+            draws: Arc::new(drawn),
             stop,
             wake: Arc::new(move || waker.wake()),
         })?);
@@ -66,6 +71,41 @@ impl Examines for Desk {
         if let Some(exam) = &self.exam {
             exam.stop();
         }
+    }
+
+    fn tries(&mut self, trying: Trying) -> Result<Box<dyn Trial>, String> {
+        let Trying { connection, prefs, who, tools, calls, waker } = trying;
+        let (stop, models) = (Stop::new(), self.models.clone());
+        let (made_for, ends, on) = (connection.clone(), stop.clone(), stop.clone());
+        let trial = crew_trial::Trial::begin(crew_trial::Trying {
+            sets: trials::SETS.iter().filter_map(|id| eval_sets::by_id(id)).collect(),
+            connection,
+            prefs,
+            who,
+            models: Box::new(move || models.backend(&made_for, None, &ends)),
+            tools,
+            runners: Box::new(move || Box::new(runner(&calls, &on))),
+            traces: self.traces.clone(),
+            stop,
+            wake: Arc::new(move || waker.wake()),
+        })?;
+        Ok(Box::new(Tried(trial)))
+    }
+}
+
+/// A decklist's picture for its question: its bytes are in the question alone, and kept nowhere.
+fn drawn(of: &DecklistPicture) -> Result<Image, String> {
+    let (bytes, (width, height)) = eval_pictures::png(of)?;
+    let (file, data) = (format!("test-scores/{}.png", of.title), Some(deck_exports::base64(&bytes)));
+    Ok(Image { file, mime: "image/png".into(), width, height, data })
+}
+
+/// A trial of a crew against one loop, its reading in words.
+struct Tried(crew_trial::Trial);
+
+impl Trial for Tried {
+    fn over(&mut self) -> Option<Result<Vec<String>, String>> {
+        Some(self.0.over()?.map(|(crew, alone)| trials::read(&crew, &alone).crew_words()))
     }
 }
 

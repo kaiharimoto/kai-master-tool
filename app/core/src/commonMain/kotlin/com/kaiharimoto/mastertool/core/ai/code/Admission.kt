@@ -102,20 +102,57 @@ object Admit {
             if (mutants.isEmpty()) "main has nothing to mutate" else "$killed of ${mutants.size} mutants caught" + if (!enough) "; these lived: ${survivors.take(5).joinToString("; ")}" else "",
         )
         if (!enough) return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
-        // 4. A number it answers is checked a second way: some test holds main's answer against an app reference.
-        val answer = run(PackageHarness.run(p.main, p.example))
+        // 4. It answers its own example (2026-12): the two gates after this read that answer, and a run that failed gave them
+        // nothing to refuse, so a wrong number went past both on example arguments that were not JSON.
+        val answer = if (PackageHarness.isJson(p.example)) run(PackageHarness.run(p.main, p.example)) else Ran(null, "they are not JSON")
+        val broke = when {
+            answer.timedOut -> "it ran out of time on its example arguments"
+            answer.err.isNotEmpty() -> "it failed on its example arguments: ${answer.err.take(200)}"
+            else -> null
+        }
+        gates += Admission.Gate(EXAMPLE, broke == null, broke ?: "main answered its example arguments")
+        if (broke != null) return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
+        // 5. A number it answers is checked a second way: some test holds main's answer against an app reference.
         val numeric = (answer.data as? JsonObject)?.get("answer")?.let { it is JsonPrimitive && it.jsonPrimitive.doubleOrNull != null } == true
         val secondWay = !numeric || assertions(p.tests).any { a -> "main(" in a && REFERENCES.any { it in a } }
         gates += Admission.Gate(
-            "checked a second way", secondWay,
-            if (!numeric) "its answer is not a number" else if (secondWay) "its number is held to the app's own" else "it answers a number no test works out a second way with the app's maths or instruments",
+            SECOND_WAY, secondWay,
+            if (!numeric) NO_NUMBER else if (secondWay) HELD else "it answers a number no test works out a second way with the app's maths or instruments",
         )
         if (!secondWay) return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
-        // 5. Typed outputs decode.
+        // 6. Typed outputs decode.
         val typed = decodes(p.kind, answer.data)
         gates += Admission.Gate("its output decodes", typed == null, typed ?: "its answer has the shape a ${p.kind} gives")
         return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
     }
+
+    /** The gate that [p]'s own example is answered. */
+    const val EXAMPLE = "its example runs"
+    private const val SECOND_WAY = "checked a second way"
+    private const val NO_NUMBER = "its answer is not a number"
+    private const val HELD = "its number is held to the app's own"
+
+    /** Said with what a package answers when it does not vouch ([vouches]), in the person's words. */
+    const val ALONE = "Not checked a second way: Ai's code worked this out, and nothing else confirmed it."
+
+    /**
+     * Whether a number of the package [a] let in may prove anything (2026-12): only where its own example answered a number a
+     * test holds to the app's maths. One that answers nothing for its example and a number for other arguments, or its numbers
+     * inside an object or in its lines alone, passed the gates with no number ever checked: it runs, and its answer is said
+     * to be [ALONE].
+     */
+    fun vouches(a: Admission): Boolean = a.passed && a.gates.any { it.name == SECOND_WAY && it.words == HELD }
+
+    /**
+     * Whether [a] let a package in on nothing (2026-12): admitted before [EXAMPLE] was a gate, when an example that failed and
+     * an answer that is no number read the same. Of a kind whose shape is checked, a failed run was refused as answering
+     * nothing; of the others such an admission is no longer one, and the package is judged again.
+     */
+    fun onNothing(a: Admission, kind: String?): Boolean =
+        a.gates.none { it.name == EXAMPLE } && a.gates.any { it.name == SECOND_WAY && it.ok && it.words == NO_NUMBER } && kind !in SHAPED
+
+    /** The kinds whose answer has a shape of its own to be read as ([decodes]). */
+    private val SHAPED = setOf("agent", "target", "classifier", "prior")
 
     /** A test's report read as (name, passed). */
     fun cases(r: Ran): List<Pair<String, Boolean>> = (r.data as? JsonArray).orEmpty().mapNotNull { e ->

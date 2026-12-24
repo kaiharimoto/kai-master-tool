@@ -155,6 +155,8 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// Whether what is done now is done by Claude at the desk, for the person (`OperatorActing`): a move of the duel's says so.
+    pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
     /// The frame meter, while it is shown.
@@ -298,6 +300,7 @@ impl App {
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            at_desk: false,
             start_again: false,
             meter: None,
             memory: None,

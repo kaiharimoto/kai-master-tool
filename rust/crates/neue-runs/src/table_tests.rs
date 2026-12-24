@@ -7,17 +7,21 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::chat::ToolUse;
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::ZoneKind;
+use neue_core::input::desk_menu_bar::ECHO_MS;
+use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_pages::ai::AiState;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use neue_pages::tools::{Caller, Host as Tools, Study};
 
 use crate::crews::tests::{Room, Says};
 use crate::tools_tests::{heard, press, results, waits};
@@ -105,7 +109,11 @@ fn summons(room: &Room, seat: i32) -> DuelAction {
     })
 }
 
+/// A key pressed as a person presses one: the same twice within a fraction of a second is one press to the window (`ActionEcho`), and
+/// a scripted model answers faster.
 pub fn key(room: &mut Room, name: &str, shift: bool) {
+    // Two of one key's asks this close are one press, that the system's menu heard too (`ActionEcho`): a person is slower.
+    thread::sleep(Duration::from_millis(ECHO_MS.unsigned_abs()));
     room.host.dispatch(Input::Key(name, false, shift, false));
 }
 
@@ -590,4 +598,123 @@ fn a_line_of_ais_never_goes_on_into_another_duel() {
     assert_eq!(lost(&room), 0);
     let said = results(&talk);
     assert!(said[0].content.contains("another table was opened meanwhile"), "{said:?}");
+}
+
+/// `AiAcrossTheTableTest` (B453): across the table what is kept of a deck is read of Ai's own seat's alone. Another's id is
+/// refused in one sentence, whichever it is, and with none said its own is read and never the builder's.
+#[test]
+fn what_is_kept_of_a_deck_is_its_own_seats_alone() {
+    let refused = "At this table you read your own seat's deck alone: omit deck_id.";
+    let cases: [(&str, &str, &str); 8] = [
+        ("playbook_search", r#"{"query":"lantern","deck_id":"deck-0"}"#, refused),
+        ("playbook_read", r#"{"ids":["l1"],"deck_id":"none-such"}"#, refused),
+        ("course_search", r#"{"query":"lantern","deck_id":"deck-0"}"#, refused),
+        ("hand_odds", r#"{"group":"Openers","deck_id":"deck-0"}"#, refused),
+        ("playbook_search", r#"{"query":"kept"}"#, "Kept of the whistle"),
+        ("playbook_search", r#"{"query":"kept","deck_id":" deck-1 "}"#, "Kept of the whistle"),
+        ("playbook_gaps", "{}", ""),
+        // Its deck is in no library here, and what says so names it: the builder's would have been read.
+        ("hand_odds", r#"{"group":"Openers"}"#, "deck-1"),
+    ];
+    for (tool, input, says) in cases {
+        let (mut room, _) =
+            table(move |body| if heard(body) == 0 { Says::Calls(tool, input) } else { Says::Words("So.") });
+        room.root.create_dir("ai/playbooks").expect("a folder");
+        for (deck, title) in [("deck-0", "Kept of the lantern"), ("deck-1", "Kept of the whistle")] {
+            let book = format!(r#"{{"deckId":"{deck}","entries":[{{"id":"l1","kind":"LINE","title":"{title}"}}]}}"#);
+            room.root.write(&format!("ai/playbooks/{deck}.json"), book.as_bytes()).expect("kept");
+        }
+        room.host.app.builder.deck_id = Some("deck-0".into());
+        key(&mut room, "y", false);
+        idle(&mut room);
+        let said = results(&room.talk().expect("a talk"));
+        assert!(
+            said[0].content.contains(says) && !said[0].content.contains("Kept of the lantern"),
+            "{tool} {input}: {said:?}"
+        );
+    }
+    // With full knowledge the person has let it read any.
+    let (mut room, _) = table(|body| {
+        let asks = Says::Calls("playbook_search", r#"{"query":"kept","deck_id":"deck-0"}"#);
+        if heard(body) == 0 { asks } else { Says::Words("So.") }
+    });
+    room.host.app.update_settings(|s| s.duel.ai_knowledge = "full".into());
+    key(&mut room, "y", false);
+    idle(&mut room);
+    assert!(!results(&room.talk().expect("a talk"))[0].content.contains(refused));
+}
+
+/// A seat that plays no saved deck reads nothing kept of any, and is not given the builder's instead.
+#[test]
+fn a_seat_with_no_saved_deck_reads_nothing_kept() {
+    let (mut room, _) = table(|body| {
+        if heard(body) == 0 { Says::Calls("playbook_search", r#"{"query":"kept"}"#) } else { Says::Words("So.") }
+    });
+    room.host.app.builder.deck_id = Some("deck-0".into());
+    let mut header = another("second");
+    header.seats[1].deck_id = None;
+    room.host.app.with(|d: &mut Duels, app| d.start(app, &header));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    let said = results(&room.talk().expect("a talk"));
+    assert_eq!(said[0].content, "Your seat plays no saved deck, so there is nothing kept of it to read.");
+}
+
+/// B728: what is kept out of Ai's words in the log is what it holds in the duel in play, and not in a replay opened over it,
+/// where the same words would name the card.
+#[test]
+fn a_replay_opened_over_the_table_gives_away_no_card_ai_holds() {
+    let said: Arc<Mutex<&'static str>> = Arc::default();
+    let its = said.clone();
+    let (mut room, _) = table(move |_| Says::Words(*its.lock().expect("held")));
+    // A duel in which none of its cards is anybody's, kept; then the one it sits at.
+    let mut header = another("kept");
+    header.seats[1].main = header.seats[0].main.clone();
+    room.host.app.with(|d: &mut Duels, app| {
+        d.start(app, &header);
+        d.save_replay(app, "Kept");
+        d.start(app, &another("second"));
+    });
+    let s = duels(&room).state().cloned().expect("a duel");
+    let held = s.card(s.seat(1).expect("a seat").hand[0]).expect("a card").code - code(1, 0);
+    let name = format!("{ITS} {held}");
+    *said.lock().expect("held") = Box::leak(format!("I keep {name} for later.").into_boxed_str());
+    key(&mut room, "y", false);
+    idle(&mut room);
+    room.host.app.with(|d: &mut Duels, _| {
+        let id = d.library.replays.first().expect("a replay").id.clone();
+        assert!(d.open_replay(&id, None));
+    });
+    let shown = room.until("the log to say it", |room| {
+        room.host.dispatch(Input::Tick);
+        room.host.invalidate();
+        room.host.lay_out();
+        Some(format!("{:?}", room.host.tell())).filter(|shown| shown.contains("for later."))
+    });
+    assert!(!shown.contains(&name), "it names the card");
+}
+
+/// B454: a course studied while the panel is on the duel's conversation keeps the tools of a study, and the table its own.
+#[test]
+fn a_study_keeps_its_tools_while_the_panel_is_on_the_duel() {
+    let (mut room, _) = table(|_| Says::Words("So."));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    assert!(room.talk().is_some_and(|talk| talk.mode == "duel"));
+    let calls = room.host.app.with(|tools: &mut Tools, _| tools.calls());
+    let asks = |room: &mut Room, study: Option<Study>| {
+        let call = ToolUse {
+            id: "one".into(),
+            name: "get_deck".into(),
+            input: Object::default(),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let waiting = calls.ask(call, move || Caller { study, ..Caller::default() });
+        room.until("an answer", |_| waiting.now()).content
+    };
+    let study = Study { course: "made-up".into(), deck: "deck-1".into(), ..Study::default() };
+    let refused = "get_deck is not used at the duel table.";
+    assert_ne!(asks(&mut room, Some(study)), refused);
+    assert_eq!(asks(&mut room, None), refused);
 }

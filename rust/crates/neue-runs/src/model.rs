@@ -60,6 +60,9 @@ impl Models {
         match provider.wire {
             Wire::Anthropic => {
                 let key = key()?.ok_or_else(missing)?;
+                if own.is_some_and(|own| !kotlin::is_blank(own)) {
+                    address(own, provider)?;
+                }
                 let backend = AnthropicBackend::new(&key, own, stop.clone(), Box::new(now));
                 Ok(Box::new(WithheldBackend::new(backend, held)))
             }

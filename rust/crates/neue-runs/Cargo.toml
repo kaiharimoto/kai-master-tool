@@ -19,6 +19,10 @@ neue-pages = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
 
+# Claude at the desk works the crews for the person, where there is a desk.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+neue-operator = { workspace = true }
+
 [dev-dependencies]
 neue-kit = { workspace = true }
 # A data folder of a test's own.

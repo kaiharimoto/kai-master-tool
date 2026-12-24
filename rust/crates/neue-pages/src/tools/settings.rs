@@ -11,6 +11,8 @@ use neue_core::duel::ai::secrets;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::kotlin;
+use neue_core::kotlinx::Typed;
+use neue_core::operator::{decision_log, operator_reach};
 use neue_core::stored::generated::NeuePreferences;
 
 use super::policy::{held_now, page_name};
@@ -85,7 +87,7 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
     }
     if steps
         && desk.app.page() != PageId::Present
-        && let Some(why) = edits::steps_refused(desk, action == DeskAction::Redo, 1)
+        && let Some(why) = edits::held_back(desk, action == DeskAction::Redo, 1)
     {
         return Answer::fail(why);
     }
@@ -211,14 +213,15 @@ fn apply(desk: &mut Desk<'_>, key: &str, value: &Element, changes: &Changes) -> 
     Answer::ok(format!("{key} is now {shown}."), format!("Set {key} to {shown}")).into()
 }
 
-/// Every setting that is not what it was.
+/// Every setting that is not what it was, by the path to its own value (`ClaudeSettings.changes`): one inside another is
+/// named by both, as a patch of Claude's names it.
 fn moved(was: &NeuePreferences, will: &NeuePreferences) -> Changes {
-    let (was, will) = (ai_settings::flatten(was), ai_settings::flatten(will));
-    let before = |key: &str| was.iter().find(|(k, _)| k == key).map(|(_, v)| to_text(v));
-    will.iter()
-        .map(|(key, v)| (key.clone(), before(key), to_text(v)))
-        .filter(|(_, was, will)| was.as_ref() != Some(will))
-        .collect()
+    let tree = |prefs: &NeuePreferences| match prefs.write(&operator_reach::JSON) {
+        Ok(Element::Object(tree)) => tree,
+        _ => Object::default(),
+    };
+    let changes = decision_log::changes(&tree(was), &tree(will), 0);
+    changes.into_iter().map(|c| (c.path, c.before, c.after)).collect()
 }
 
 /// `AiState.rename`: a new name, which the voice's file and the conversation on screen learn too.

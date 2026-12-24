@@ -73,7 +73,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="neue-rust-preview" android:host="signed-in" />
+                <data android:scheme="${backTo}" android:host="signed-in" />
             </intent-filter>
         </activity>
 

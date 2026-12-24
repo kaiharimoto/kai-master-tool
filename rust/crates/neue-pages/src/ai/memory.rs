@@ -36,6 +36,7 @@ use crate::ai::hands;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
+use crate::study;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -747,6 +748,8 @@ impl Dialog for Forgetting {
 /// synced list, and every file of its memory, its skills and its conversations is deleted. How many would not go.
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
+    // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
+    app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();

@@ -9,6 +9,7 @@
 pub mod admission;
 pub mod agent_recipe;
 pub mod code_critic;
+pub mod code_mounts;
 pub mod code_package;
 pub mod code_reading;
 pub mod code_tools;

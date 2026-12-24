@@ -10,16 +10,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolUse};
+use neue_ai::crews::reviews::Reviews;
+use neue_ai::crews::schedules::Schedules;
+use neue_ai::remote::Files;
+use neue_ai::remote::ai_files::AiFiles;
+use neue_ai::talks::Talks;
+use neue_ai::traces::{Clock, Traces};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, SESSION_JSON, ToolResult, ToolUse};
+use neue_core::ai::course::replay_library;
+use neue_core::ai::predict::predictions;
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::companion::session::{LifeChange, Player};
+use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::fx_trust::FxPlayedUse;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
+use neue_core::duel::lounge::lounge_wire::{self, DeckGet, DeckSave, Hi, LoungeWire};
 use neue_core::duel::mapper::board_library;
 use neue_core::duel::mapper::stress::stress_suite::StressSet;
 use neue_core::json::{self, Element};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
-use neue_core::shootout::model::trial::Answer;
+use neue_core::shootout::model::trial::Answer as Judged;
+use neue_core::site::site_publish;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_host::companion::Matches;
 use neue_host::log::Log;
@@ -30,21 +43,32 @@ use neue_pages::ai::swarm::journal;
 use neue_pages::desk::{Button, Input};
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::effects::{Effects, Tab};
+use neue_pages::lounge::host::{Around, LoungeHost};
 use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes::Takes;
-use neue_pages::reader::shelf;
+use neue_pages::reader::{page, shelf};
+use neue_pages::seminars::{self, Seminars};
 use neue_pages::shell::PageId;
 use neue_pages::shootout::Shootouts;
+use neue_pages::site;
+use neue_pages::study::Studies;
+use neue_pages::study::{self, shelf::ReplayShelf};
 use neue_pages::tools::{self, Caller};
+use neue_pages::versions::Versions;
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, effects, library, own_art};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+
+#[path = "every_store/stands.rs"]
+mod stands;
+
+use stands::{Browses, GitHub, Hears, NoCards};
 
 /// The Kotlin app's database, by its own name.
 const KOTLIN: &str = "kai_master_tool.db";
@@ -103,6 +127,19 @@ impl Round {
 
     /// One of Ai's tools, which reach a store by the page's own holder.
     fn tool(&mut self, name: &str, input: &str) -> String {
+        let said = self.asked(name, input);
+        assert!(!said.is_error, "{name}: {}", said.content);
+        said.content
+    }
+
+    /// One that says no.
+    fn refused(&mut self, name: &str, input: &str) -> String {
+        let said = self.asked(name, input);
+        assert!(said.is_error, "{name}: {}", said.content);
+        said.content
+    }
+
+    fn asked(&mut self, name: &str, input: &str) -> ToolResult {
         let Element::Object(input) = json::parse(input).expect("JSON") else { panic!("not an object") };
         let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
         let calls = self.host.app.with(|host: &mut tools::Host, _| host.calls());
@@ -112,9 +149,19 @@ impl Round {
             said = said.take().or_else(|| waiting.now());
             said.is_some()
         });
-        let said = said.expect("an answer");
-        assert!(!said.is_error, "{name}: {}", said.content);
-        said.content
+        said.expect("an answer")
+    }
+
+    /// What can be pressed, for what is said when something cannot.
+    fn names(&mut self) -> Vec<String> {
+        self.host
+            .lay_out()
+            .map(|page| page.placed.presses().into_iter().map(|(p, _)| p.name.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    fn has(&mut self, name: &str) -> bool {
+        self.host.lay_out().is_some_and(|page| page.placed.press_at(name).is_some())
     }
 
     fn press(&mut self, name: &str) {
@@ -124,7 +171,7 @@ impl Round {
             .expect("a page")
             .placed
             .press_at(name)
-            .unwrap_or_else(|| panic!("nothing called {name}"));
+            .unwrap_or_else(|| panic!("nothing called {name}: {:?}", self.names()));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
@@ -145,8 +192,22 @@ impl Round {
     }
 }
 
+/// The day a run is written down on.
+struct ThatDay;
+
+impl Clock for ThatDay {
+    fn now(&self) -> i64 {
+        AT
+    }
+    fn today(&self) -> String {
+        "2026-12-01".into()
+    }
+}
+
 /// The made-up deck, and one of its cards.
 const DECK: &str = "example-lanterns";
+/// The other one.
+const KITES: &str = "example-kites";
 const LANTERN: i32 = 900_000_001;
 /// When everything in the folder was made (`Samples.AT`).
 const AT: i64 = 1_797_800_000_000;
@@ -163,12 +224,13 @@ impl Round {
         let app = &mut self.host.app;
         app.update_settings(|settings| {
             settings.ai.enabled = true;
+            settings.ai.brain_insights = true;
             settings.ai.tiers.write = "allow".into();
             settings.ai.connections.iter_mut().for_each(|c| c.ceiling.write = "allow".into());
         });
         self.settings(
             &format!("{KOTLIN}#neue.ui.json"),
-            &["/ai/enabled", "/ai/tiers", "/ai/connections/0/ceiling/write", "/world/open"],
+            &["/ai/enabled", "/ai/brainInsights", "/ai/tiers", "/ai/connections/0/ceiling/write", "/world/open"],
         );
         let app = &mut self.host.app;
         let web = app.with(|webs: &mut Webs, _| webs.library().webs[0].id.clone());
@@ -231,9 +293,162 @@ impl Round {
         });
         self.press("ai:journal:good:1:made-up");
         self.changes("ai/feedback.jsonl", &["/9999"]);
-        self.press("ai:journal:agree:1:made-up");
-        self.changes("ai/swarm/made-up/journal.jsonl", &["/9999"]);
         self.press("ai:journal:close");
+    }
+
+    /// Something said in the conversation there is, with a picture, and the run that answered it.
+    fn the_talk(&mut self, root: &DataRoot) {
+        let talks = Talks::new(root.clone());
+        let mut session = talks.stored("made-up").expect("the conversation");
+        session.title = "Another title".into();
+        session.updated_at = NOW;
+        let picture = talks.put_picture("made-up", b"made up", "image/png", (1, 1)).expect("kept");
+        let mut turn = ChatTurn::user("How many lanterns?", None, NOW, Vec::new());
+        turn.parts.push(Part::Image(picture));
+        session.turns.push(turn);
+        talks.save(&session);
+        talks.settle();
+        let kept = talks.stored("made-up").expect("the conversation");
+        assert_eq!((kept.title.as_str(), kept.turns.len()), ("Another title", 2));
+        self.changes("ai/sessions/made-up.json", &["/title", "/updatedAt"]);
+        let connection = r#"{"id":"c","provider":"custom","model":"lamp"}"#;
+        let connection = kotlinx::decode(connection, &SESSION_JSON).expect("a connection");
+        Traces::new(root.clone(), Arc::new(ThatDay)).begin("chat", "made-up", &connection).end(false);
+        self.changes("ai/traces/2026-12-01.jsonl", &["/9999"]);
+    }
+
+    /// What a deck was taught, and what crews left waiting: one thing more of each.
+    fn the_learning(&mut self, root: &DataRoot) {
+        self.tool(
+            "session_report",
+            r#"{"summary":"Another made-up run","learned":["Count first"],"understanding":60,"playing":50,"mirror":40,"why":"Made up"}"#,
+        );
+        self.changes(&format!("ai/reports/{DECK}.json"), &["/1"]);
+        // What the app is testing is judged again by the games there are.
+        self.tool("brain_candidates", "{}");
+        let away = ("example-kites", "Example Kites");
+        let decks = ["example-kites".to_string()];
+        let refused = self.host.app.with(|s: &mut Studies, _| s.repoint("made-up", away, &decks));
+        assert_eq!(refused, None, "pointed at another deck");
+        self.changes("ai/courses/made-up/course.json", &["/deckId", "/deckName", "/updatedAt"]);
+        // A package written beside Kotlin's: with no model to ask, it is written and not let in.
+        self.host.app.with(|w: &mut Worlds, app| {
+            assert!(w.open_world(app, "made-up"));
+            w.write(app, "odds.js", "function main() { return { answer: 1 }; }", "person").expect("written");
+        });
+        let of = r#"{"path":"odds.js","name":"made_up_too","kind":"instrument","summary":"One"}"#;
+        assert!(self.refused("code_propose", of).contains("made_up_too@1 written, not admitted"));
+        self.changes(&format!("ai/brain/{DECK}/admitted.json"), &["/9999"]);
+
+        let files: Arc<dyn Files> = Arc::new(AiFiles::new(root.clone()));
+        let schedules = Schedules::new(files.clone());
+        let one = schedules.read().first().expect("the schedule").clone();
+        schedules.pause(&one.id, !one.paused).expect("kept");
+        self.changes("ai/schedules.json", &["/0/paused"]);
+        // The person agrees with a decision: as Heavy Swarm writes it, which itself runs only beside a window that can reach a model.
+        let path = swarm_paths::journal("made-up");
+        let decisions = keep_journal::read(files.read(&path).as_deref());
+        let agreed = keep_journal::agreement(&decisions, &decisions[0], "desk", NOW, false);
+        let agreed = JournalEntry { n: keep_journal::next(&decisions), at: NOW, ..agreed };
+        files.append_line(&path, &keep_journal::line(&agreed).expect("a line")).expect("kept");
+        self.changes("ai/swarm/made-up/journal.jsonl", &["/9999"]);
+        Reviews::new(files).keep("made-up", 1, "Kept at the desk").expect("kept");
+        self.changes("ai/crews/made-up/wrote.json", &["/0/state", "/0/why"]);
+    }
+
+    /// What a deck was before, a replay read from its page, and a seminar's sound.
+    fn the_kept(&mut self) {
+        // The other deck's older list put back on the builder, and saved: it is a version again, beside the one it was.
+        let versions = Versions::open(&self.host.app, KITES, "Example Kites");
+        self.host.app.open_dialog(versions);
+        self.settled();
+        self.press("versions:back:older");
+        library::save_builder(&mut self.host.app).expect("saved");
+        self.changes(&format!("{KOTLIN}#deck-{KITES}.json"), &["/main", "/extra", "/side", "/updatedAtEpochMs"]);
+        library::open_kept(&mut self.host.app, DECK);
+        self.settled();
+
+        study::opened_by(&mut self.host.app, Arc::new(Browses));
+        self.host.app.with(|shelf: &mut ReplayShelf, app| {
+            let all = ReplayShelf::entries(app);
+            let gone = all.iter().find(|e| e.id == "100-2").expect("the second");
+            shelf.remove(app, gone).expect("written");
+            shelf.add(app, "https://www.duelingbook.com/replay?id=100-3", "Another");
+        });
+        self.until("the replay", |host| host.app.with(|shelf: &mut ReplayShelf, _| shelf.adding().is_none()));
+        let added = self.read("ai/replays/library.json");
+        let ids: Vec<String> = replay_library::read_index(Some(&added)).into_iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["100-1", "100-3"]);
+        // The pages of the day count on from Kotlin's.
+        assert_eq!(self.read("ai/courses/pace.txt"), "20808 4");
+        self.changes("ai/courses/pace.txt", &["rewritten"]);
+        self.changes("ai/replays/library.json", &["/1"]);
+        self.changes("ai/replays/100-2.json", &["gone"]);
+        self.changes("ai/replays/100-2.md", &["gone"]);
+
+        seminars::opened_by(&mut self.host.app, Arc::new(Hears));
+        self.host.app.with(|s: &mut Seminars, app| s.transcribe(app, DECK, "one", false));
+        self.until("the seminar", |host| host.app.with(|s: &mut Seminars, _| s.listening().is_none()));
+        self.changes(&format!("ai/seminars/{DECK}/one.json"), &["/speech", "/transcription"]);
+        assert!(self.read(&format!("ai/seminars/{DECK}/one.json")).contains("Two lanterns."));
+    }
+
+    /// A friend who had been to the Lounge comes back by their token: they are who they were, their deck is there, and one more is
+    /// kept beside it.
+    fn the_lounge(root: &DataRoot) {
+        let mut host = LoungeHost::new(Some(root.clone()), || 7);
+        let around = Around { now: NOW, catalog: &NoCards, cards: None, rules: None, mark: 0 };
+        let token = Some("not-a-token".to_string());
+        host.hear(1, LoungeWire::Hi(Hi { proto: lounge_wire::PROTO, nick: "Made up".into(), token }), &around);
+        host.hear(1, LoungeWire::DeckGet(DeckGet { id: "one".into() }), &around);
+        let text = format!("#main\n{LANTERN}\n#extra\n!side\n");
+        host.hear(1, LoungeWire::DeckSave(DeckSave { id: None, name: "Two".into(), text, library: None }), &around);
+        let heard: Vec<LoungeWire> = host.told().into_iter().filter_map(|(_, wire)| wire).collect();
+        assert!(heard.iter().any(|w| matches!(w, LoungeWire::Welcome(w) if w.you == "friend1")), "{heard:?}");
+        assert!(heard.iter().any(|w| matches!(w, LoungeWire::Deck(_))), "{heard:?}");
+        assert_eq!(root.files("lounge/decks/friend1").expect("the decks").len(), 2);
+        host.close(&around);
+        assert!(host.unsaid.is_empty(), "{:?}", host.unsaid);
+    }
+
+    /// The guide opened, marked up, and put up again.
+    fn the_guide(&mut self, root: &DataRoot) {
+        let app = &mut self.host.app;
+        library::open_kept(app, DECK);
+        app.go(PageId::Builder, None);
+        self.settled();
+        page::open(&mut self.host.app, None);
+        self.settled();
+        for (wanted, behind) in [("reader:suggest", page::TOOLS), ("suggest:new", page::INDEX)] {
+            if !self.has(wanted) {
+                self.press(behind);
+            }
+            self.press(wanted);
+        }
+        self.changes(&format!("ai/guides/{DECK}.suggestions.json"), &["/version"]);
+        self.host.app.close_dialog();
+        let github = GitHub::default();
+        let secrets = Secrets::new(root.clone(), None);
+        secrets.put(site_publish::TOKEN, "a-made-up-token").expect("kept");
+        site::reached_by(&mut self.host.app, Arc::new(github.clone()), secrets);
+        site::ask(&mut self.host.app, DECK);
+        self.until("the repository read", |host| {
+            site::follow(&mut host.app);
+            host.lay_out().is_some_and(|page| page.placed.press_at("site:publish").is_some())
+                && github.0.lock().expect("asked").iter().any(|asked| asked.starts_with("GET"))
+        });
+        self.settled();
+        self.press("site:publish");
+        self.until("the page up", |host| {
+            site::follow(&mut host.app);
+            !site::busy(&host.app)
+        });
+        let asked = github.0.lock().expect("asked").clone();
+        assert!(
+            asked.iter().any(|a| a.starts_with("PUT https://api.github.com/repos/rowan/reeds/contents/")),
+            "{asked:?}"
+        );
+        self.changes("site/site.json", &["/title", "/publishedAt", "/bookAt", "/pageHash", "/assetsHash", "/written"]);
     }
 
     fn the_duel(&mut self) {
@@ -245,12 +460,32 @@ impl Round {
             duels.keep_ruling(Some(LANTERN), Some("Example Lantern 1".into()), "It stays.").expect("kept");
             let used = FxPlayedUse { card: LANTERN, script: "another".into(), effect: "1".into() };
             duels.effects.play(&[used], true, NOW);
+            duels.remember_line("s h1 m1");
             assert!(duels.open_replay("duel-one", None));
+            duels.annotate("A made-up note");
         });
+        self.changes("duel/lines.txt", &["text"]);
+        self.changes("duel/replays/duel-one.json", &["/entries", "/saved"]);
+        let combo =
+            format!(r#"{{"action":"save","deck_id":"{DECK}","name":"Another","steps":["ns Example Lantern 1"]}}"#);
+        self.tool("duel_combo", &combo);
+        self.changes(&format!("duel/combos/{DECK}.json"), &["/version"]);
         self.changes("duel/current.json", &["/cursor"]);
         self.changes("duel/rulings.json", &["/version"]);
         self.changes("effects/played.json", &["/version"]);
         self.settled();
+        // A chance given on the duel in play, which then ends: counted beside Kotlin's own, and the chance scored.
+        self.tool("predict", r#"{"about":"duel","seat":0,"chance":0.75,"words":"Another made-up chance"}"#);
+        self.host.app.with(|duels: &mut Duels, app| {
+            duels.close_replay();
+            assert!(duels.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1)));
+        });
+        self.settled();
+        let ended = self.host.app.with(|d: &mut Duels, _| (d.records.results.len(), d.records.unread()));
+        assert_eq!(ended, (2, 0));
+        self.tool("predict", r#"{"about":"round","chance":0.5,"round":2,"words":"One more"}"#);
+        let said = predictions::read(Some(&self.read("ai/predictions.json")));
+        assert!(said.iter().any(|p| p.words == "Another made-up chance" && !p.open()), "{said:?}");
     }
 
     fn the_effects(&mut self) {
@@ -305,10 +540,13 @@ impl Round {
         own_art::keep(app, LANTERN, &pixel.expect("a picture"), NOW).expect("kept");
         app.go(PageId::Shootout, None);
         self.settled();
+        self.host.app.with(|s: &mut Shootouts, app| s.toggle_lean(app, "Made up role"));
+        self.changes(&format!("shootout/{DECK}/alone.priors.json"), &["/leans/0/on", "/by"]);
+        self.settled();
         self.host.app.with(|s: &mut Shootouts, _| s.start());
         self.until("a hand", |host| host.app.with(|s: &mut Shootouts, _| s.running()));
         self.settled();
-        self.host.app.with(|s: &mut Shootouts, _| s.answer(Answer::LeanWin));
+        self.host.app.with(|s: &mut Shootouts, _| s.answer(Judged::LeanWin));
         self.changes(&format!("shootout/{DECK}/alone.json"), &["/version"]);
         self.settled();
         self.host.app.go(PageId::World, None);
@@ -398,6 +636,11 @@ fn round(home: &Path, back: &Path, later: bool) {
     round.settled();
     round.the_library();
     round.what_ai_keeps();
+    round.the_talk(&root);
+    round.the_learning(&root);
+    round.the_kept();
+    Round::the_lounge(&root);
+    round.the_guide(&root);
     round.the_duel();
     round.the_effects();
     round.the_pages();

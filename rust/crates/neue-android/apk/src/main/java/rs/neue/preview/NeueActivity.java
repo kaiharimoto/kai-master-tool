@@ -118,6 +118,8 @@ public final class NeueActivity extends GameActivity {
     static final int TAKES = 25;
     /** A video to the share sheet: its name, and where it is. */
     static final int SHARE_VIDEO = 26;
+    /** A newer version's APK to the system's installer. */
+    static final int INSTALL = 27;
     /** A presentation's file, artwork for a guide's home and what a review of a guide found, each chosen as a backup is. */
     static final int TALK = 28;
     static final int ART = 29;
@@ -575,6 +577,9 @@ public final class NeueActivity extends GameActivity {
                     case SHARE_VIDEO:
                         off(() -> shareVideo(first, new File(second)));
                         break;
+                    case INSTALL:
+                        off(() -> install(first, new File(second)));
+                        break;
                     case GUIDE:
                         startActivity(new Intent(this, GuideActivity.class).putExtra(GuideActivity.PAGE, first));
                         Rust.answered(GUIDE, DONE, "", "");
@@ -976,6 +981,60 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(SHARE_FILE, DONE, name, uri.toString());
         } catch (Exception e) {
             Rust.answered(SHARE_FILE, FAILED, name, e.toString());
+        }
+    }
+
+    /**
+     * A newer version to the system's installer ({@code handOffInstaller}), from the cache, which is what the app's FileProvider may
+     * hand out. Android asks once whether this app may install others; until it may, its page for that is opened instead, and the
+     * person comes back and presses Download again.
+     */
+    private void install(String name, File from) {
+        try {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                        Rust.answered(INSTALL, CANCELLED, name, "");
+                    } catch (RuntimeException e) {
+                        Rust.answered(INSTALL, FAILED, name, "Android would not show where updates are allowed");
+                    }
+                });
+                return;
+            }
+            File updates = new File(getCacheDir(), "updates");
+            File[] old = updates.listFiles();
+            if (old != null) {
+                for (File one : old) {
+                    one.delete();
+                }
+            }
+            if (!updates.isDirectory() && !updates.mkdirs()) {
+                throw new IOException("cannot make " + updates);
+            }
+            File file = new File(updates, from.getName());
+            try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(file)) {
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, read);
+                }
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            // Asked to install, not to view: only an installer answers this (Kotlin's Download.android.kt says why).
+            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(install);
+                    Rust.answered(INSTALL, DONE, name, "");
+                } catch (RuntimeException e) {
+                    Rust.answered(INSTALL, FAILED, name, "nothing here installs an app");
+                }
+            });
+        } catch (Exception e) {
+            Rust.answered(INSTALL, FAILED, name, e.toString());
         }
     }
 

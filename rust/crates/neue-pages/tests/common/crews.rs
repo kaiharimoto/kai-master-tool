@@ -34,6 +34,8 @@ pub struct Kept {
     pub last: String,
     /// How long the first thing it does takes, in thousandths of a second; each after it a little less.
     pub slow: u64,
+    /// A Keep it was asked for goes on for as long as this stands.
+    pub keeping: bool,
     pub units: usize,
     pub working: Vec<(String, usize)>,
 }
@@ -122,6 +124,9 @@ impl Engine for Acts {
 
     fn keep(&self, of: &str, n: i32) -> Result<(), String> {
         self.did(format!("keep {of} {n}"));
+        while self.at(|kept| kept.keeping) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
     }
 
@@ -231,6 +236,12 @@ impl Campaigns for Acts {
 
     fn keep_awake(&self, on: bool) {
         self.did(format!("awake {on}"));
+    }
+
+    /// Taken when it is turned on, and refused when it is turned off.
+    fn login_start(&self, on: bool) -> Option<String> {
+        self.did(format!("login {on}"));
+        (!on).then(|| "The system did not let go of it.".into())
     }
 }
 

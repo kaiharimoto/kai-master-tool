@@ -11,6 +11,9 @@ use crate::kotlin;
 
 /// `REFUSED_FOLDERS`: refused whole: the keys, a command-line app's working folder, the study browser's logins.
 pub const REFUSED_FOLDERS: &[&str] = &["secrets", "cli-run", "browser"];
+/// Under `backups/`: the copies of the whole folder kept before it was taken over (`neue_store::adopt`), and what a way back put
+/// aside. Every file of theirs stands in its own place too, where the rules below are asked of it.
+const REFUSED_COPIES: &[&str] = &["before-", "replaced"];
 /// Under `ai/`: the keys' old place, the phones' pins and a run's token.
 const REFUSED_AI: &[&str] = &["credentials.", ".credentials", "remote/", "run/"];
 const REFUSED_NAMES: &[&str] = &["credentials.json", ".credentials.tmp", "members.json"];
@@ -53,6 +56,14 @@ pub fn refusal(rel: &str) -> Option<String> {
     let first = segments[0];
     if REFUSED_FOLDERS.contains(&first) {
         return Some(format!("{first}/ is never opened: keys and logins live there"));
+    }
+    if let [backups, copy, ..] = segments[..]
+        && kotlin::lowercase(backups) == "backups"
+        && REFUSED_COPIES.iter().any(|r| kotlin::lowercase(copy).starts_with(r))
+    {
+        return Some(format!(
+            "{backups}/{copy} is a copy of the data folder, never opened: read the file in its own place"
+        ));
     }
     if let Some(inside) = rel.strip_prefix("ai/").filter(|i| REFUSED_AI.iter().any(|r| i.starts_with(r))) {
         return Some(format!("ai/{inside} is never opened: keys and pins live there"));
