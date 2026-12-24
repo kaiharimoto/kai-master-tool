@@ -42,8 +42,10 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.WithLetters
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.fittedLetters
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.Nu
@@ -348,10 +350,9 @@ private fun IndexStripIn(neue: NeueState, modifier: Modifier, status: ShellStatu
  */
 @Composable
 private fun StripWord(text: String, active: Boolean) {
-    val d = LocalDensity.current
-    val neue = LocalStripScale.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale / neue)) {
-        Label(text, quiet = !active, maxLines = 1)
+    WithLetters(LocalDensity.current.fontScale / LocalStripScale.current) {
+        // Nor larger than the strip is wide, where the system's own letters are (B533).
+        WithLetters(fittedLetters(listOf(text), NuGrid.strip - NuGrid.unit * 2)) { Label(text, quiet = !active, maxLines = 1) }
     }
 }
 
