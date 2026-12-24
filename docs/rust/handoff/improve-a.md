@@ -59,6 +59,8 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.8j, the lab from its window, with B731 and B169 in both languages (`rust-work/r710a-sync`): **yes**, at `86011fbf7`, which serves `desk_lab` too, with every point said to its builder mended and `coverage` green. It holds this branch's two Kotlin commits for B731, and this
   branch has taken in `a08841b0f`, not what came after.
 - Red on the lead's base `5c349adf5`, by its cause: two of `neue-operator`'s `tests/law.rs`, which name `desk_crews.rs` where it stood before it moved to `neue-runs`.
+- Whole crews played by both apps, and what `ai/run/` keeps over a launch (`review/c`): **yes**, at `3d3804eb0`. For the release's words: a schedule whose desk id was already thrown away does not come back, and has to be made again.
+- `bc739cacc` on `rust-work/r710a-sync`, a test alone: **yes**.
 - Done and passed by critic A: `key_scrub`'s dashes (`23206fefd`; its backslashes were not slow) and B715 in Kotlin (`4a54d21da`; `8eea6bb48` on it is the one line the critic asked for, not read again).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
