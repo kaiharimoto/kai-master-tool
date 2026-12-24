@@ -387,7 +387,7 @@ security session's.
 
 Expected: hunt/duel's next hash.
 
-**r68a `f174181d4`** (the operator's walk): yes. Walked twice here, 44 answers in each app; it needs `libxkbcommon-x11-0` beside Xvfb.
+**r68a `f174181d4`, then `f01753990`** (the operator's walk): yes. Walked here, 44 answers and then 67 in each app, all alike; it needs `libxkbcommon-x11-0` beside Xvfb.
 Should: name "Refused: " in `KNOWN` instead of stripping it everywhere, blank numbers with a unit only where they vary, forbid `hands::`
 whole in the law test but for `setting_up`.
 
