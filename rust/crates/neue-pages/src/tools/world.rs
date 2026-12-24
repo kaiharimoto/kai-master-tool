@@ -17,12 +17,12 @@ use neue_core::world::desk::world_address::{self, WorldAddress};
 use neue_core::world::instruments;
 use neue_core::world::world::{AI, BoardKind, EventKind, SCOPE_DECK, SCOPE_WEB, World};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::safe;
+use neue_core::world::world_codec::{LANG_PY, safe};
 use neue_core::world::world_limits::{READ_PAGE, WorldPage};
 use neue_script::python;
 
 use super::learn::away;
-use super::{Answer, Desk, Group, Reply};
+use super::{Answer, Desk, Group, Reply, Within};
 use crate::shell::{App, PageId};
 use crate::work::LetGo;
 use crate::world::{Worlds, Written, on_worlds};
@@ -40,9 +40,76 @@ const NOT_KEPT: &str = "The person is writing in the Editor and what they typed 
 
 type Said = Result<Answer, String>;
 
+/// `AiWorld.CHANGES`: the tools that put something into the open world.
+pub(super) const CHANGES: [&str; 5] = ["world_write", "world_run", "world_tool", "world_show", "world_app"];
+
+/// `AiWorld.READS`: the tools that tell of a world: its files, what its runs printed, its apps.
+const READS: [&str; 6] = ["world_state", "world_new", "world_read", "world_run", "world_app", "world_open"];
+
+const NOT_SHARED: &str = "Not done: this task read from outside the app, and every world shares that folder. Write in your report what should go there and why, for the person to do.";
+
+/// What a call that is about to run in a world means for it, whoever answers the tool: one of a task that read outside marks the
+/// world, before it is changed and whatever comes of the change, and is refused what every world shares, which can be marked for
+/// none of them and waits for nobody's Keep.
+pub(super) fn before(app: &mut App, name: &str, i: &Object, within: Within) -> Option<String> {
+    if !within.read_outside || !CHANGES.contains(&name) {
+        return None;
+    }
+    let path = tool_spec::string(i, "path").filter(|_| within.in_crew && name == "world_write");
+    on_worlds(app, |w, _| {
+        if path.is_some_and(|p| w.shared(p)) {
+            return Some(NOT_SHARED.to_string());
+        }
+        let open = w.open.as_ref()?.id.clone();
+        // One that cannot be marked is not changed: whoever reads it next would take a page's words for the app's.
+        w.mark_outside(&open).err()
+    })
+}
+
+/// A world made by a task that read outside, marked: its title may be a page's words.
+pub(super) fn made(app: &mut App, i: &Object) {
+    if tool_spec::string(i, "world_id").is_none() {
+        on_worlds(app, |w, _| {
+            if let Some(open) = w.open.as_ref().map(|w| w.id.clone()) {
+                // The next change of it is refused where this could not be written.
+                let _ = w.mark_outside(&open);
+            }
+        });
+    }
+}
+
+/// `readsOutside`: whether `name` called with `i` reads of a world that may hold words from outside: the one it names, else the
+/// one open.
+pub(super) fn reads_outside(app: &mut App, name: &str, i: &Object) -> bool {
+    if !READS.contains(&name) {
+        return false;
+    }
+    let id = tool_spec::string(i, "world_id");
+    on_worlds(app, |w, _| {
+        // With none open, the state is every world's title, and one's may be such a task's words.
+        if name == "world_state" && id.is_none() && w.open.is_none() {
+            return w.list.iter().any(|of| w.marked_outside(&of.id));
+        }
+        let of = match id {
+            Some(id) => w.list.iter().find(|of| of.id == id),
+            // A new world holds nothing yet.
+            None => w.open.as_ref().filter(|_| name != "world_new"),
+        };
+        of.is_some_and(|of| w.holds_outside(&of.id))
+    })
+}
+
 impl Group for WorldTools {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
+        let kept = desk.caller.within.kept_lists;
         let app = &mut *desk.app;
+        // What a script reads of the app is read before the call goes on: it asks for no lists where nothing may be reached.
+        if matches!(name, "world_run" | "world_tool" | "run_instrument") {
+            on_worlds(app, |w, _| w.kept_lists = kept);
+            let reply = ran(app, name, i);
+            on_worlds(app, |w, _| w.kept_lists = false);
+            return Some(reply);
+        }
         let string = |key: &str| tool_spec::string(i, key);
         let int = |key: &str| tool_spec::int(i, key);
         Some(match name {
@@ -51,12 +118,22 @@ impl Group for WorldTools {
             "world_write" => write(app, i),
             "world_read" => told(read(app, string("path").unwrap_or_default(), int("from").unwrap_or(0).max(0))),
             "world_open" => landed(open(app, string("address").unwrap_or_default())),
-            "world_run" => run(app, string("path"), string("code"), string("lang"), int("seconds").unwrap_or(30)),
-            "world_tool" => tool(app, string("name").unwrap_or_default(), i.get("args")),
             "world_show" => landed(show(app, i)),
-            "run_instrument" => instrument(app, string("name"), i.get("args")),
             _ => return None,
         })
+    }
+}
+
+/// What runs a script or one of the app's own studies.
+fn ran(app: &mut App, name: &str, i: &Object) -> Reply {
+    let string = |key: &str| tool_spec::string(i, key);
+    match name {
+        "world_run" => {
+            let seconds = tool_spec::int(i, "seconds").unwrap_or(30);
+            run(app, string("path"), string("code"), string("lang"), seconds)
+        }
+        "world_tool" => tool(app, string("name").unwrap_or_default(), i.get("args")),
+        _ => instrument(app, string("name"), i.get("args")),
     }
 }
 
@@ -367,7 +444,7 @@ fn run(app: &mut App, path: Option<&str>, code: Option<&str>, lang: Option<&str>
         Err(why) => Answer::fail(why).into(),
         Ok(run) => waits(run, move |o| {
             let summary = format!("{} {what}", if o.record.ok { "Ran" } else { "Failed" });
-            Answer { is_error: !o.record.ok, ..Answer::ok(o.words(WORDS), summary) }
+            Answer { is_error: !o.record.ok, outside: o.record.lang == LANG_PY, ..Answer::ok(o.words(WORDS), summary) }
         }),
     }
 }

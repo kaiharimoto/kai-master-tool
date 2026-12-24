@@ -51,8 +51,15 @@
   log and the tool's answer, never the end of the app. A tool's work on the window's thread always goes through `held`.
 - Unlike Kotlin: `hand_odds` refuses a deck of more than 1,000 (B663), a replay any deck's course holds out is no reference (B654),
   and a line let go of between two steps is no longer being played.
-- A file of Ai's that is there and does not read is never written over (`files::known`, `write`, `overwrite`; Kotlin's `FileUnread`):
-  `App::unread` keeps which. A tool that makes a file of what it read uses `write`; one that writes it whole, `overwrite`.
+- A file of Ai's that is there and does not read is never written over (`files::known`, `write`, `overwrite`; Kotlin's `readToChange`,
+  `write`, `whole = true`): `App::unread` keeps which. Kotlin asks three times, forty milliseconds apart; a tool here is answered on
+  the window's thread, so it asks once and Ai is told to try again.
+- What a call is held to as it runs is on its `Caller::within`, set by the policy alone: `kept_lists` (the banlists as they are kept,
+  where the outside is not allowed) and `read_outside` (its task read outside, so the world it changes is marked). An answer's
+  `outside` says that a program printed it. A yes is judged again on what is so when it comes (`At::Yes`, `still_about`).
+- For `world_app` (R7.6c): the marking and the reading of marks are in `world::before` and `world::reads_outside`, which the policy asks
+  whoever answers the tool. The effects' folder is refused as shared once somebody mounts it (`Worlds::mounts`), which nobody does yet.
+- For Present: `Host::about` must be given the presentation that is open, as it has the world and the duel.
 - `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
   `Operator` caller cannot be made without one.
@@ -77,7 +84,6 @@
 - `session_search` with a blank `query` ends in a `NullPointerException`, said to Ai as such.
 - The first World tool after the app opens is asked before the worlds are read: "No world is open", though one is.
 - `duel_combo` reads a `seat` that its schema refuses.
-- `Webs.remove` and `Webs.delete` delete decks without forgetting what Ai learned of them, as `delete_deck` does.
 - `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
   another order each time (`side_coverage`, the Siding page).
 - `compact` says that the start will be summed up even where nothing can: a plan's own app, no conversation, no connection.
@@ -92,8 +98,7 @@
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**Still owed here**: the security session's further list, hunt/ai's B426 to B428 as Kotlin will word them, and the ends the crews
-(R6.7d, `Crews`, `sleep::Home`, `swarm::Home`) ask of this host.
+**Still owed here**: the ends the crews (R6.7d, `Crews`, `sleep::Home`, `swarm::Home`) ask of this host.
 
 **Left for others**: the Mapper's whole library file (R7.5; `tools/measure.rs` reads the few fields a line is looked up by); waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).

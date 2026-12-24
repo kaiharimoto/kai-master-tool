@@ -158,6 +158,7 @@ fn run_action_never_does_what_is_the_persons_alone() {
         assert!(result.is_error && result.content.contains("the person's own"), "{name}: {}", result.content);
         let told = match name {
             "WORLD_RUN" => "world_run",
+            "PRESENT_RECORD" | "SEMINAR_RECORD" | "SEMINAR_MARK" => "Only they start a recording",
             n if n.starts_with("SHOOTOUT_") => "Shootout asks you",
             _ => "duel_act",
         };
