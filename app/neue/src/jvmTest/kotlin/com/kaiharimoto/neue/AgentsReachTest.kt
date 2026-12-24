@@ -85,6 +85,21 @@ class AgentsReachTest {
         assertTrue(!root.isError && "kept on this device" in root.content, root.content)
     }
 
+    /** B454: the panel is on a duel's conversation while a course is studied: the table's own tools are the panel's rule alone. */
+    @Test
+    fun aStudyKeepsItsToolsWhileThePersonDuelsAi() = runBlocking {
+        val h = dated()
+        withContext(Dispatchers.Main) { h.ai.session = AiSession("s-table", connection = "c", mode = AiSession.MODE_DUEL) }
+        val look = use("get_deck")
+        val panel = withTimeout(10_000) { h.ai.host.run(look) }
+        assertTrue(panel.isError && "not used at the duel table" in panel.content, panel.content)
+        val study = StudyRun("course-1", "d-1", "Dated", turns = { emptyList() })
+        for (who in listOf<CoroutineContext>(study, study + CrewRun("s-studying", "t1", Roles.STUDENT, AiSession.MODE_CHAT))) {
+            val r = h.by(who, look)
+            assertFalse("duel table" in r.content, r.content)
+        }
+    }
+
     @Test
     fun aProfiledRootsYesIsJudgedAgain() = runBlocking {
         val h = dated()

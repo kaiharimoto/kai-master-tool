@@ -11,6 +11,7 @@ use neue_core::ai::tool_spec::{ToolGroup, schema_text};
 use neue_core::duel::effects::goldfish::goldfish_result;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::json::{self, Element};
+use neue_core::kotlinx::Map;
 use neue_core::sync::sha256;
 use neue_parity::double_bits;
 use serde_json::{Value, json};
@@ -70,6 +71,23 @@ fn answer(input: &Value) -> Value {
                 files.iter().map(here).collect::<Vec<_>>()
             ])
         }
+        "nothing" => {
+            let kinds = list(input, "kinds");
+            let one = |v: &Value| {
+                let a: Admission = from_text(v);
+                kinds.iter().map(|kind| json!(admission::on_nothing(&a, kind.as_str()))).collect::<Value>()
+            };
+            list(input, "of").iter().map(one).collect()
+        }
+        "vouches" => list(input, "of").iter().map(|v| json!(admission::vouches(&from_text::<Admission>(v)))).collect(),
+        "vouches here" => {
+            let files = texts(input, "files");
+            let one = |v: &Value| {
+                let r = Map(files.iter().take(2).map(|f| (code_tools::hash(f), from_text(v))).collect());
+                files.iter().map(|f| json!(code_tools::vouches_here(&r, f))).collect::<Value>()
+            };
+            list(input, "of").iter().map(one).collect()
+        }
         "passed" => {
             let one = |v: &Value| {
                 let a: Admission = from_text(v);
@@ -87,6 +105,8 @@ fn fixed() -> Value {
         code_package::KINDS,
         code_package::FOLDER,
         admission::SAME_MODEL,
+        admission::EXAMPLE,
+        admission::ALONE,
         admission::REFERENCES,
         admission::MUTANTS_DESK,
         admission::MUTANTS_PHONE,
@@ -133,7 +153,8 @@ fn judged(op: &str, input: &Value) -> Value {
                     digested(&run),
                     tail,
                     digested(&package_harness::tests(main, tests, package_harness::SEED)),
-                    digested(&package_harness::tests(main, args, 7))
+                    digested(&package_harness::tests(main, args, 7)),
+                    package_harness::is_json(args)
                 ])
             };
             list(input, "of").iter().map(one).collect()
