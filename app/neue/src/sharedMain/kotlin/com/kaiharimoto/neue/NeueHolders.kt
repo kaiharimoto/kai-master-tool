@@ -306,9 +306,18 @@ class NeueHolders(
     /** Claude at your desk (Phase K): the operator's server, its switches and what it was asked. The desk's alone. */
     val operator: OperatorCenter by lazy { desktop?.operator ?: OperatorCenter(this) }
     /** The person's guide on their own site (2026-12, `NEUE.md` §4φ): put up, updated and taken down by their click alone. */
-    val site: SitePublisher by lazy { SitePublisher(this) }
+    private val siteHolder = lazy { SitePublisher(this) }
+    val site: SitePublisher by siteHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val siteStarted: Boolean get() = siteHolder.isInitialized()
+
     /** The harness lab (`docs/harness/LAB.md`): trials of Ai's own harness on copies, started by Claude at the desk or kai; never by Ai. */
-    val lab: Labs by lazy { Labs(this) }
+    private val labHolder = lazy { Labs(this) }
+    val lab: Labs by labHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val labStarted: Boolean get() = labHolder.isInitialized()
 
     /**
      * Everything waiting on a debounce written now, without waiting: the APK leaving the screen (the red team,
@@ -382,10 +391,18 @@ class NeueHolders(
     val seriesStarted: Boolean get() = seriesHolder.isInitialized()
 
     /** W.5d's gate on the person's own deck (`W.md` §9): the search with its checked lines against without, kai's to run. */
-    val playbookSeries: PlaybookSeries by lazy { PlaybookSeries(this) }
+    private val playbookSeriesHolder = lazy { PlaybookSeries(this) }
+    val playbookSeries: PlaybookSeries by playbookSeriesHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val playbookSeriesStarted: Boolean get() = playbookSeriesHolder.isInitialized()
 
     /** W.6b's automatic series of Ai vs Ai pairs with the brain and without (2026-12), the person's Start alone. */
-    val brainPairs: BrainPairsRunner by lazy { BrainPairsRunner(this) }
+    private val brainPairsHolder = lazy { BrainPairsRunner(this) }
+    val brainPairs: BrainPairsRunner by brainPairsHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val brainPairsStarted: Boolean get() = brainPairsHolder.isInitialized()
 
     /** The field as last read (Phase G, G.5): `<data>/field/`, this device's cache of tournament lists. */
     val field: FieldCache by lazy { FieldCache(java.io.File(Platform.dataDir, "field"), this) }
