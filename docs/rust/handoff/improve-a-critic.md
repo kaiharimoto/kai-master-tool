@@ -256,4 +256,5 @@ security session's.
 - **06:24 UTC.** `hunt/ai`'s nine commits (B430's stores, B678) are read at `570314bee`. Three faults shown by failing tests, none
   worse than before them (`tools/improve/AttackHeldMarks.patch.txt`, for `EffectsTest` and `MappersTest`): marks counted twice after a reload
   that could not read them; marks this version cannot read written over; of two presets refused together, the first still shown as kept.
-  All of Neue's tests are running there; the verdict goes out when they end.
+  All 843 of Neue's tests pass there. **Yes, sent**; the three are a follow-up with its builder.
+- **Installs**, run 51520575117: Windows green; macos-arm64 cancelled, GitHub gave it no runner, so it needs a re-run; macos-x64 building.
