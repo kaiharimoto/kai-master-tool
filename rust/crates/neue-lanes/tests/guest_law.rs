@@ -4,6 +4,9 @@
 //! part the window asks at every input and which does not ask that first is sent to every friend, with all it leads to: Ai at
 //! the table alone had made the page nearly twice its limit. The ordinary build cannot see that, for there the constant is false, so
 //! these read the source: what the window calls is shut to a guest or named here with why a friend comes to it.
+//!
+//! They are the early word and not the last: they read names, so a function brought in and called by its bare name, one handed on
+//! as a value and a type's own are past them. `cargo xtask guest` reads what the linker keeps, which no way of writing hides.
 
 use std::fs;
 use std::path::{Path, PathBuf};
