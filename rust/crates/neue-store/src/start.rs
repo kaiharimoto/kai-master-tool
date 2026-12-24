@@ -24,6 +24,14 @@ const TAKEN_BY: &str = "backups/taken-by.txt";
 /// The kept copy the next start puts back.
 const ASKED: &str = "backups/put-back.txt";
 
+/// The version whose database was away at a start ([`Began::Gone`]). While this is here, a database that is not of our own making is
+/// that one come back, whatever [`LAST`] says by then.
+const GONE: &str = "backups/gone.txt";
+
+/// SQLite's `application_id` of a database this app made in the Kotlin app's place, where there was none: "NEUE". The Kotlin app
+/// sets none and passes over it.
+pub(crate) const OURS: i32 = 0x4E45_5545;
+
 /// What a start found to do.
 #[derive(Debug)]
 pub enum Began {
@@ -48,6 +56,14 @@ fn refused(why: Refusal) -> Stops {
 fn said(root: &DataRoot, name: &str) -> String {
     let text = root.read(name).ok().and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default();
     kotlin::trim(&text).to_string()
+}
+
+/// Whether the database at `path` is one this app made ([`OURS`]), read from its header and nothing of it touched.
+fn made_here(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0; 72];
+    std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head)).is_ok()
+        && head[68..] == OURS.to_be_bytes()
 }
 
 /// Whether a folder taken over is there at all: asked before it is held, which would be the first thing written. One that went with
@@ -107,9 +123,16 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         Ok::<_, Stops>(())
     };
     if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
-        // A database that is away for one start (a synced folder not down yet, a file in quarantine) is no sign that this app has
-        // taken the folder over: once it is back it is kept as at any first start.
+        // Away for one start (a synced folder not down yet, a file in quarantine): once it is back it is kept as at any first start,
+        // though the window makes an empty database in its place and writes this version down as the last.
         if !last.is_empty() || !adopt::files_in(folder)?.is_empty() {
+            if root.read(GONE).is_err() {
+                write(GONE, &last)?;
+            }
+            if !by.iter().any(|one| one == version) {
+                by.push(version.to_string());
+                write(TAKEN_BY, &by.join("\n"))?;
+            }
             return Ok(Began::Gone);
         }
         // Somebody new, with nothing to keep, now or at the next start.
@@ -117,10 +140,16 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         write(LAST, version)?;
         return Ok(Began::AsEver);
     }
-    let began = if ours { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&last))?) };
+    let gone = root.read(GONE).is_ok() && !made_here(&database);
+    let from = if gone { said(root, GONE) } else { last };
+    let began = if ours && !gone { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&from))?) };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());
         write(TAKEN_BY, &by.join("\n"))?;
+    }
+    if gone {
+        root.remove_file(GONE).map_err(refused)?;
+        moment();
     }
     Ok(began)
 }
