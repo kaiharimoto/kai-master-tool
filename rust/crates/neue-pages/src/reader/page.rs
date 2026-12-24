@@ -1667,7 +1667,7 @@ impl Reader {
             }
             item::WRITE => tools::not_here(app, "Writing the guide"),
             PASS => tools::not_here(app, "A writing pass"),
-            TEACHING => tools::not_here(app, "Teaching notes"),
+            TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => tools::publish(app),
             _ => {
                 let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };

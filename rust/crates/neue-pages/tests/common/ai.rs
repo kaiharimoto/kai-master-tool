@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Part, Role, SESSION_JSON, ToolResult};
+use neue_core::ai::providers::setup_steps::SetupStep;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
@@ -88,10 +89,29 @@ fn yes(of: &Value, key: &str) -> bool {
 
 /// The shot's conversation put in the panel, when it has one.
 pub fn talk(shot: &Shot, app: &mut App) {
+    if let Some(mode @ ("setup" | "wizard")) = shot.arg("ai") {
+        set_up(mode, shot.arg("ai-step"), app);
+        return;
+    }
     let Some(file) = shot.arg("ai-step") else { return };
     let name = file.rsplit('/').next().expect("a name");
     let text = std::fs::read_to_string(super::folder().join("../ai").join(name)).expect("the talk");
     put(&serde_json::from_str(&text).expect("json"), app);
+}
+
+/// The setup on a step (`--ai-step=KEY:anthropic`): the first, or in the panel of one who has a connection.
+fn set_up(mode: &str, step: Option<&str>, app: &mut App) {
+    app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.ai.panel_open = true;
+        s.ai.connections = if mode == "wizard" { vec![connection("one")] } else { Vec::new() };
+        s.ai.active = s.ai.connections.first().map(|c| c.id.clone());
+    });
+    hands::set_up(app, false);
+    let Some(step) = step else { return };
+    let (step, provider) = step.split_once(':').map_or((step, None), |(step, of)| (step, Some(of)));
+    let step = SetupStep::ENTRIES.into_iter().find(|of| of.name() == step).expect("a step");
+    app.with(|ai: &mut AiState, _| ai.stand_at(step, provider));
 }
 
 /// The same from the file as it is read.

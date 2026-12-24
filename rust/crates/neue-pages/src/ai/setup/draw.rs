@@ -183,14 +183,17 @@ impl Sheet<'_> {
     }
 
     /// The step's place among the others, and the way back from it.
-    fn place(&self) -> Node {
+    fn place(&self, whole: bool) -> Node {
         let w = self.w;
         let (at, of) = setup_steps::position(w.at(), w.provider);
-        let mut row = vec![self.kit.label(&format!("Step {at} of {of}"), true), Node::space().weighted(1.0, true)];
+        let step = self.kit.label(&format!("Step {at} of {of}"), true);
+        // Over the whole window it is as wide as the row lets it be, and in the panel as its words are.
+        let mut row =
+            if whole { vec![step.weighted(1.0, true)] } else { vec![step, Node::space().weighted(1.0, true)] };
         if setup_steps::back(w.at(), w.provider).is_some() {
             row.push(self.action("Back", BACK, PLAIN));
         }
-        Node::row(self.kit.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)
+        Node::row(if whole { 0 } else { self.kit.px(8.0) }, Bias::CENTER, row).with(Modifier::FillMaxWidth)
     }
 
     fn title(&self, words: &str) -> Node {
@@ -204,7 +207,7 @@ impl Sheet<'_> {
     }
 
     fn step(&self) -> Vec<Node> {
-        let mut lines = vec![self.place(), self.title(self.w.at().title())];
+        let mut lines = vec![self.place(false), self.title(self.w.at().title())];
         lines.extend(self.begins().then(|| self.needs()));
         lines.push(self.own());
         lines.extend(self.trouble());
@@ -212,7 +215,7 @@ impl Sheet<'_> {
     }
 
     fn large(&self, wide: bool) -> Vec<Node> {
-        let mut lines = vec![self.place()];
+        let mut lines = vec![self.place(true)];
         lines.extend((self.w.at() == SetupStep::Name).then(|| self.welcome()));
         lines.push(self.title(self.w.at().title()));
         lines.extend((!wide && self.begins()).then(|| self.needs()));

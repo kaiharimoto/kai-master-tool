@@ -3,6 +3,10 @@
 //!
 //! A setting stands in the page's order with Kotlin's own words. One whose part has not been brought over keeps its place
 //! and its words, and says in its control's place that it is not here, with nothing to press.
+//!
+//! - [`assistant`]: Ai's own.
+
+pub(super) mod assistant;
 
 use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -12,15 +16,17 @@ use neue_core::offline::{ArtCount, pool_line, readiness};
 use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
-use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
+use skia_safe::textlayout::TextAlign;
 
-use super::ROW;
+use super::{ROW, Settings};
 use crate::desk::Outcome;
+use crate::parts::Writing;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, offline, start, updates};
@@ -123,7 +129,8 @@ const WHEN: &[When] = &[
     (SettingsTopic::CardTreatment, &["Foil follows the tilt"], touch),
     (SettingsTopic::Navigation, &["Index"], |app| !touch(app)),
     (SettingsTopic::Connections, &["Assistant"], |_| true),
-    (SettingsTopic::Connections, &["Thinking", "Advisor on connection"], connected),
+    (SettingsTopic::Connections, &["Thinking"], assistant::thinks),
+    (SettingsTopic::Connections, &["Advisor on connection"], assistant::advises),
     (SettingsTopic::Connections, &[], ai_on),
     (SettingsTopic::Permissions, &["Limit on connection"], connected),
     (SettingsTopic::Teaching, &["Cat mode", "Petting sounds"], |app| app.settings().ai.persona == "chessy"),
@@ -191,18 +198,32 @@ struct Sheet<'a> {
     width: i32,
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
-    labels: Vec<&'static str>,
+    labels: Vec<String>,
+    /// What is being written on the page, and the name typed for Ai and not given it yet.
+    writing: Option<&'a Writing>,
+    naming: Option<&'a str>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
-pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, asked: Option<&str>) -> Listed {
-    let mut sheet = Sheet { kit, app, width, rows: Vec::new(), labels: Vec::new() };
+pub(super) fn listed(
+    kit: &Kit,
+    app: &App,
+    topic: SettingsTopic,
+    width: i32,
+    (page, asked): (&Settings, Option<&str>),
+) -> Listed {
+    let (writing, naming) = (page.writing.as_ref(), page.naming.as_deref());
+    let mut sheet = Sheet { kit, app, width, rows: Vec::new(), labels: Vec::new(), writing, naming };
     match topic {
         SettingsTopic::Display => sheet.display(),
         SettingsTopic::CardTreatment => sheet.cards(),
         SettingsTopic::Navigation => sheet.navigation(),
         SettingsTopic::Pool => sheet.pool(),
         SettingsTopic::Pictures => sheet.pictures(),
+        SettingsTopic::Connections => sheet.connections(),
+        SettingsTopic::Permissions => sheet.permissions(),
+        SettingsTopic::Teaching => sheet.teaching(),
+        SettingsTopic::Memory => sheet.memory(),
         SettingsTopic::Backups => sheet.backups(),
         SettingsTopic::Offline => sheet.offline(),
         SettingsTopic::Updates => sheet.updates(),
@@ -235,14 +256,29 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+    fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
+        self.noted(label, (help, None), whole, control);
+    }
+
+    /// Whether a setting's control stands under its words.
+    fn stacked(&self) -> bool {
+        (self.width as f32 / self.kit.density) < BESIDE
+    }
+
+    /// One setting, with a line of its own under its help (`detail`).
+    fn noted(&mut self, label: &str, (help, note): (&str, Option<&str>), whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
-        let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        let mut said = vec![kit.words(label, false, false), kit.words(help, false, true)];
+        if let Some(note) = note {
+            let note = kit.nu_text(note, Role::Label, kit.colors.ink, None, TextAlign::Left);
+            said.push(note.with(Modifier::Padding(0, self.px(8.0), 0, 0)));
+        }
+        let said = Node::column(0, Bias::START, said);
         // Its words are of this setting: a reader hears which before what each says.
         let control = control.is(Is::a(What::List).called(label));
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
-        let node = if (self.width as f32 / kit.density) < BESIDE {
+        let row = if self.stacked() {
             Node::column(self.px(8.0), Bias::START, vec![said, control]).with(padded)
         } else {
             let three = self.px((3 * grid.module + 2 * grid.gutter) as f32);
@@ -259,12 +295,12 @@ impl Sheet<'_> {
             outside.push(Modifier::Press(Press::new(switch.name)));
             outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
-        self.labels.push(label);
-        self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
+        self.labels.push(label.to_string());
+        self.rows.push(row.outside(outside).named(format!("{ROW}{label}")));
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    fn not_here(&mut self, label: &'static str, help: &str) {
+    fn not_here(&mut self, label: &str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -554,7 +590,7 @@ impl Sheet<'_> {
     fn licences(&mut self) {
         let words = "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from \
                      YGOPRODeck. Neue Master Tool is not affiliated with Konami.";
-        self.labels.push("Licences");
+        self.labels.push("Licences".to_string());
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
     }
 
@@ -605,7 +641,7 @@ fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 
 /// What pressing `name` does.
 pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
-    for switch in &SWITCHES {
+    for switch in SWITCHES.iter().chain(&assistant::SWITCHES) {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
             Some("on") => true,
@@ -616,6 +652,9 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         if (switch.read)(app) != on {
             (switch.write)(app, on);
         }
+        return Outcome::done();
+    }
+    if assistant::chose(app, drawn, name) {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {

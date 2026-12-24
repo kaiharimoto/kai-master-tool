@@ -8,7 +8,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::key_chord::KeyChord;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Along, Bias, Constraints, Modifier, Node, measure};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
@@ -97,6 +97,21 @@ pub trait Dialog: Any {
 
     /// What it holds, `room` pixels wide.
     fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
+        None
+    }
+
+    /// Whether it asks how high its room is ([`Dialog::body_in`]), for one that scrolls parts of itself.
+    fn fitted(&self) -> bool {
+        false
+    }
+
+    /// What it holds in a room `width` × `height` pixels, for one that asks (`BoxWithConstraints`).
+    fn body_in(&self, _kit: &Kit, _app: &App, _room: (i32, i32)) -> Node {
+        Node::space()
+    }
+
+    /// A box of its own, `list`, moved `pixels` down; none for one the window moves.
+    fn scrolled(&mut self, _list: &str, _pixels: f32) -> Option<bool> {
         None
     }
 
@@ -299,21 +314,28 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
             0,
         )));
     }
-    let content = dialog.body(kit, app, outer - 2 * kit.px(field)).unwrap_or_else(Node::space);
+    let room = outer - 2 * kit.px(field);
+    let footer = dialog.footer(kit, app);
+    let footer = (!footer.is_empty()).then(|| {
+        Node::flow(kit.px(8.0), Along::At(Bias::END), kit.px(8.0), footer)
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::Padding(0, kit.px(24.0), 0, 0))
+    });
+    let content = if dialog.fitted() {
+        let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
+        let taken = children.iter().chain(&body).chain(&footer).map(|part| measure(part, within).bounds.height);
+        let left = kit.px(most) - 2 * kit.px(field) - kit.px(24.0) - taken.sum::<i32>();
+        dialog.body_in(kit, app, (room, left.max(0)))
+    } else {
+        dialog.body(kit, app, room).unwrap_or_else(Node::space)
+    };
     body.push(Node::column(0, Bias::START, vec![content]).with(Modifier::Padding(0, kit.px(24.0), 0, 0)));
     let mut body = Node::column(0, Bias::START, body);
     if dialog.scrolls() {
         body = body.outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll))]).named(scroll);
     }
     children.push(body.weighted(1.0, false));
-    let footer = dialog.footer(kit, app);
-    if !footer.is_empty() {
-        children.push(
-            Node::flow(kit.px(8.0), Along::At(Bias::END), kit.px(8.0), footer)
-                .with(Modifier::FillMaxWidth)
-                .with(Modifier::Padding(0, kit.px(24.0), 0, 0)),
-        );
-    }
+    children.extend(footer);
     let pad = kit.px(field);
     Node::column(0, Bias::START, children).outside(vec![
         Modifier::Width(outer),

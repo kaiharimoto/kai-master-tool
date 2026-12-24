@@ -807,6 +807,24 @@ pub(super) fn use_connection(app: &mut App, id: &str) {
     app.with(|ai: &mut AiState, _| ai.new_chat());
 }
 
+/// `forget(connectionId)`: its key first and then the connection, so that no key is left which nothing names. A key that will
+/// not go keeps the connection, and why is said; one that can never be opened again is nobody's to use, and holds nothing.
+pub(super) fn forget(app: &mut App, id: &str) {
+    let gone = app.with(|ai: &mut AiState, _| {
+        let Some(secrets) = &ai.secrets else { return Ok(()) };
+        secrets.remove(&secret_name(id)).or_else(|why| if secrets.lost() { Ok(()) } else { Err(why) })
+    });
+    if let Err(why) = gone {
+        app.note(format!("The connection was kept, since its key could not be taken out: {why}"));
+        return;
+    }
+    let used = app.settings().ai.connection().is_some_and(|c| c.id == id);
+    app.update_settings(|s| s.ai.connections.retain(|c| c.id != id));
+    if used {
+        app.with(|ai: &mut AiState, _| ai.stop());
+    }
+}
+
 /// `DoneStep`'s `connect`: the connection saved with its key, and made the one in use. Whether it was: a key that cannot be
 /// kept is said, and nothing is made without it.
 fn connect(app: &mut App) -> bool {
@@ -906,6 +924,17 @@ impl AiState {
     pub fn reaches(&mut self, ways: Arc<dyn Ways>, secrets: Option<Secrets>) {
         self.ways = Some(ways);
         self.secrets = secrets;
+    }
+
+    /// The setup stood on the step called `step`, on a way in of `provider`'s, for a picture of it: nothing is looked for.
+    pub fn stand_at(&mut self, step: SetupStep, provider: Option<&str>) {
+        let w = &mut self.wizard;
+        w.saved = false;
+        if let Some(p) = providers::by_id(provider) {
+            w.kind = Some(p.kind);
+            w.choose(p, false);
+        }
+        w.go(step);
     }
 }
 

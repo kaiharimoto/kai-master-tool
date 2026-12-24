@@ -33,7 +33,7 @@ const CHOICE: &str = "ai:quick:choice:";
 const LEAST: i32 = 2_000;
 
 /// The speech models, by id: what each is called, and what it is (`VoiceModel`).
-const SPEECH: [(&str, &str, &str); 4] = [
+pub(super) const SPEECH: [(&str, &str, &str); 4] = [
     ("tiny.en", "Fast", "Quickest, English only; fine for short commands. 77 MB."),
     ("base.en", "Standard", "English, quick and accurate on most machines. 147 MB."),
     ("small.en", "Accurate", "English, the most accurate; slower on older machines. 487 MB."),
@@ -154,7 +154,7 @@ impl Quick {
     fn keep_name(&self, app: &mut App) {
         let name = kotlin::trim(&self.name).to_string();
         if !name.is_empty() && name != app.settings().ai.name {
-            app.update_settings(|s| s.ai.name = name);
+            super::hands::rename(app, &name);
         }
     }
 
@@ -392,7 +392,11 @@ impl Dialog for Quick {
             WINDOW => self.writing = Some(Writing::new(WINDOW, &self.window, false)),
             USE => self.use_typed(app),
             KEY => app.missing("Watching a video with Gemini"),
-            BRAIN => app.missing("Ai's brain"),
+            BRAIN => {
+                self.keep_name(app);
+                super::hands::look_into(app);
+                return After::Closes;
+            }
             NEW => {
                 self.keep_name(app);
                 super::hands::set_up(app, true);
@@ -450,10 +454,8 @@ fn connections(app: &App, at: (f32, f32)) -> Menu {
     let rows = app.settings().ai.connections.iter().map(|connection| {
         let id = connection.id.clone();
         let chosen = now.as_ref() == Some(&id);
-        Row::new(id.clone(), called(connection), move |app: &mut App| {
-            app.update_settings(|s| s.ai.active = Some(id.clone()));
-        })
-        .chosen(chosen)
+        Row::new(id.clone(), called(connection), move |app: &mut App| super::hands::use_connection(app, &id))
+            .chosen(chosen)
     });
     Menu::new("ai-connection", at, rows.collect())
 }

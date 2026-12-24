@@ -1,0 +1,241 @@
+//! Ai's brain opened as a person opens it: its files read and edited, what is typed kept as it was typed beside what Ai wrote
+//! meanwhile, what it knows of a deck, and everything forgotten.
+#![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
+
+mod common;
+
+use common::ai::{ai, window};
+use common::window::Window;
+use neue_pages::ai::hands;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Input, Wheel, WheelSystem};
+use neue_profile::DataRoot;
+
+const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
+const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (945, 2100), 2.625);
+
+const YOU: &str = "# About you\n\n- [Goals] Wants to win a local\n- Plays on Fridays\n";
+
+fn root(w: &Window) -> DataRoot {
+    w.hands.app.folder.clone().expect("a folder")
+}
+
+fn put(w: &Window, path: &str, text: &str) {
+    let (root, path) = (root(w), format!("ai/{path}"));
+    root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+    root.write(&path, text.as_bytes()).expect("written");
+}
+
+fn get(w: &Window, path: &str) -> String {
+    String::from_utf8(root(w).read(&format!("ai/{path}")).expect("read")).expect("words")
+}
+
+/// The brain open on `path`, read.
+fn open(at: (Form, (i32, i32), f32), files: &[(&str, &str)], path: &str) -> Window {
+    let (mut w, _) = window(at);
+    for (path, text) in files {
+        put(&w, path, text);
+    }
+    hands::open_brain(&mut w.hands.app, path);
+    read(&mut w);
+    w
+}
+
+fn read(w: &mut Window) {
+    for _ in 0..600 {
+        w.settled();
+        if !w.says("Reading\u{2026}") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("it is still being read");
+}
+
+fn press(w: &mut Window, name: &str) {
+    w.click(name);
+    read(w);
+}
+
+/// The row of the file called `name`.
+fn file(w: &Window, name: &str) -> String {
+    let presses = w.hands.page.presses();
+    let rows = presses.iter().filter(|(press, _)| press.name.starts_with("ai:memory:file:"));
+    let found = rows.map(|(press, _)| press).find(|press| press.label.as_deref() == Some(name));
+    found.unwrap_or_else(|| panic!("no file called {name}: {:?}", w.said())).name.clone()
+}
+
+fn edit(w: &mut Window, words: &str) {
+    press(w, "ai:memory:edit");
+    w.hands.dispatch(Input::Query(words));
+    w.settled();
+}
+
+#[test]
+fn its_files_stand_by_what_they_are_and_the_one_open_reads_as_a_document() {
+    let mut w = open(
+        DESK,
+        &[
+            ("USER.md", YOU),
+            ("webs/w1.md", "- A web's note\n"),
+            ("skills/tune-siding/SKILL.md", "---\nname: tune-siding\ndescription: Tunes it\n---\nLook first.\n"),
+            ("skills/empty/notes.txt", "nothing"),
+        ],
+        "USER.md",
+    );
+    for group in ["Who it is", "You", "Its own notes", "Webs", "Skills it wrote"] {
+        assert!(w.says(group), "{group}: {:?}", w.said());
+    }
+    assert!(!w.says("Deck guides") && !w.says("empty"), "nothing is said of what is not there");
+    assert!(w.says("USER.md \u{b7} 0% full") && w.says("Plays on Fridays"), "{:?}", w.said());
+    let voice = file(&w, "Voice");
+    press(&mut w, &voice);
+    // The voice it has until one is written.
+    assert!(w.mentions("the dueling partner who lives inside this deck builder"), "{:?}", w.said());
+    let notes = file(&w, "Its own notes");
+    press(&mut w, &notes);
+    assert!(w.mentions("Empty: Ai writes here as it learns"));
+    let skill = file(&w, "tune-siding");
+    press(&mut w, &skill);
+    assert!(w.mentions("Look first."));
+}
+
+#[test]
+fn what_is_typed_is_kept_as_it_was_typed_and_what_ai_wrote_meanwhile_stays() {
+    let mut w = open(DESK, &[("USER.md", YOU)], "USER.md");
+    assert_eq!(w.why_not("ai:memory:save").as_deref(), Some("Nothing changed"));
+    edit(&mut w, "# About you\n\n- Plays on Fridays\n- hates   LOSING ,truly\n");
+    assert_eq!(w.why_not("ai:memory:save"), None);
+    // Ai adds an entry while it is being written.
+    put(&w, "USER.md", &format!("{YOU}- Owns two sleeves\n"));
+    press(&mut w, "ai:memory:save");
+    assert_eq!(get(&w, "USER.md"), "# About you\n\n- Plays on Fridays\n- Owns two sleeves\n- hates   LOSING ,truly\n");
+    assert!(w.has("ai:memory:text") && w.why_not("ai:memory:save").is_some(), "it is still being edited");
+}
+
+#[test]
+fn nothing_typed_is_lost_to_another_file_to_reading_or_to_esc() {
+    let mut w = open(DESK, &[("USER.md", YOU)], "USER.md");
+    edit(&mut w, "- One\n");
+    let notes = file(&w, "Its own notes");
+    press(&mut w, &notes);
+    assert_eq!(get(&w, "USER.md"), "- One\n");
+    edit(&mut w, "- Two\n");
+    press(&mut w, "ai:memory:read");
+    assert_eq!(get(&w, "MEMORY.md"), "- Two\n", "a file is made where there was none");
+    assert!(w.says("Two") && w.says("MEMORY.md \u{b7} 1 entry \u{b7} 3 characters \u{b7} no cap"), "{:?}", w.said());
+    edit(&mut w, "- Three\n");
+    w.key("escape");
+    w.settled();
+    assert!(!w.has("ai:memory:close"));
+    assert_eq!(get(&w, "MEMORY.md"), "- Three\n");
+}
+
+#[test]
+fn a_file_that_does_not_read_is_said_and_never_written_over() {
+    let (mut w, _) = window(DESK);
+    put(&w, "USER.md", "");
+    let bytes = [0xff, 0xfe, 0x2d];
+    root(&w).write("ai/USER.md", &bytes).expect("written");
+    hands::look_into(&mut w.hands.app);
+    read(&mut w);
+    assert!(w.mentions("This file cannot be read, and nothing is written over it"), "{:?}", w.said());
+    press(&mut w, "ai:memory:edit");
+    assert!(!w.has("ai:memory:text") && w.why_not("ai:memory:save").is_some());
+    press(&mut w, "ai:memory:close");
+    assert_eq!(root(&w).read("ai/USER.md").expect("read"), bytes);
+}
+
+#[test]
+fn a_very_large_file_is_edited_a_page_of_entries_at_a_time_and_read_whole() {
+    let entry = |n: usize| format!("- entry {n} {}\n", ["word"; 60].join(" "));
+    let all = (1..=450).map(entry).collect::<Vec<_>>().concat();
+    let mut w = open(DESK, &[("MEMORY.md", &format!("# Notes\n\n{all}"))], "MEMORY.md");
+    assert!(w.mentions("450 entries \u{b7}") && w.mentions("entry 1 "));
+    // Only what is in sight is made; the wheel brings the rest.
+    assert!(!w.mentions("entry 60 "));
+    let wheel = |w: &mut Window, notches| {
+        w.point((1_300.0, 600.0));
+        let wheel = Wheel { notches, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+        w.hands.dispatch(Input::Wheel(wheel));
+        w.settled();
+    };
+    wheel(&mut w, 4_000.0);
+    assert!(w.mentions("entry 450 ") && !w.mentions("entry 1 "));
+    press(&mut w, "ai:memory:edit");
+    assert!(w.says("Entries 1\u{2013}200 of 450"), "{:?}", w.said().len());
+    assert!(w.why_not("ai:memory:before").is_some());
+    press(&mut w, "ai:memory:after");
+    press(&mut w, "ai:memory:after");
+    assert!(w.says("Entries 401\u{2013}450 of 450") && w.why_not("ai:memory:after").is_some());
+    press(&mut w, "ai:memory:text");
+    w.hands.dispatch(Input::Query("- the last page\n"));
+    press(&mut w, "ai:memory:save");
+    let kept = (1..=400).map(entry).collect::<Vec<_>>().concat();
+    assert_eq!(get(&w, "MEMORY.md"), format!("# Notes\n\n{kept}- the last page\n"));
+}
+
+#[test]
+fn the_line_the_caret_is_on_stays_in_sight_and_the_wheel_moves_it_away() {
+    let lines = (0..80).map(|n| format!("- line {n}\n")).collect::<Vec<_>>().concat();
+    let mut w = open(DESK, &[("USER.md", &lines)], "USER.md");
+    press(&mut w, "ai:memory:edit");
+    let down = |w: &Window| w.hands.page.scroll("scroll:dialog:memory:writing").expect("the words").0;
+    let end = down(&w);
+    assert!(end > 0, "it is written in from its end");
+    for _ in 0..79 {
+        w.key("up");
+    }
+    w.settled();
+    assert!(down(&w) < 40, "{}", down(&w));
+}
+
+#[test]
+fn what_it_knows_of_a_deck_is_each_entry_and_how_it_is_known() {
+    let book = r#"{"deckId":"d1","entries":[{"id":"l1","kind":"LINE","title":"Open on the lamp"}]}"#;
+    let mut w =
+        open(DESK, &[("playbooks/d1.json", book), ("guides/d1.md", "- [Plan] Wins by turn three\n")], "USER.md");
+    assert!(w.says("What it knows, checked") && w.says("Deck guides"));
+    assert!(w.says("Deleted deck \u{b7} d1"), "{:?}", w.said());
+    let known = file(&w, "Deleted deck \u{b7} d1");
+    press(&mut w, &known);
+    assert!(w.says("Open on the lamp") && w.mentions("Only checked is proven"), "{:?}", w.said());
+    assert!(w.mentions("Wins by turn three"));
+    assert!(!w.has("ai:memory:edit"), "it is worked out, never written");
+}
+
+#[test]
+fn on_a_phone_the_files_stand_over_the_one_read_and_the_footer_is_on_screen() {
+    let lines = (0..200).map(|n| format!("- line {n}\n")).collect::<Vec<_>>().concat();
+    let mut w = open(PHONE, &[("USER.md", &lines)], "USER.md");
+    let foot = |w: &Window| w.hands.page.press_at("ai:memory:close").expect("its foot")[3];
+    assert!(foot(&w) <= 2_100.0, "{}", foot(&w));
+    let list = w.hands.page.press_at("ai:memory:file:0").expect("a file");
+    assert!(list[1] < w.hands.page.press_at("ai:memory:edit").expect("its head")[1]);
+    w.tap("ai:memory:edit");
+    w.settled();
+    assert!(foot(&w) <= 2_100.0);
+    w.key("escape");
+    w.settled();
+    assert!(!w.has("ai:memory:close"));
+}
+
+#[test]
+fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
+    let files = [("USER.md", YOU), ("SOUL.md", "# Ai\n"), ("guides/d1.md", "- a\n"), ("skills/x/SKILL.md", "y\n")];
+    let (mut w, _) = window(DESK);
+    for (path, text) in files {
+        put(&w, path, text);
+    }
+    let there = |w: &Window| files.iter().filter(|(path, _)| root(w).read(&format!("ai/{path}")).is_ok()).count();
+    hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    assert!(w.mentions("the skills it wrote and every conversation will be deleted. Its connections stay."));
+    press(&mut w, "ai:forget:cancel");
+    assert_eq!(there(&w), 4);
+    hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:forget:everything");
+    assert_eq!((there(&w), w.hands.app.settings().ai.connections.len()), (0, 1));
+    assert!(ai(&w).session().is_none() && w.says("Ai forgot everything"), "{:?}", w.said());
+}

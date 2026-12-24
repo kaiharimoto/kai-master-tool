@@ -45,6 +45,29 @@ impl Field {
         self.caret += 1;
     }
 
+    /// One of the keys that go by lines, in a field of several: up, down, and a line's start and end. Whether it was one.
+    pub fn line_key(&mut self, key: &str) -> bool {
+        let start = |at: usize| self.text[..at].rfind('\n').map_or(0, |at| at + 1);
+        let end = |at: usize| self.text[at..].find('\n').map_or(self.text.len(), |by| at + by);
+        let (from, to) = (start(self.caret), end(self.caret));
+        // As many letters into the line gone to as into the one left, or its end.
+        let across = self.text[from..self.caret].chars().count();
+        let into = |from: usize| {
+            let line = &self.text[from..end(from)];
+            from + line.char_indices().nth(across).map_or(line.len(), |(at, _)| at)
+        };
+        self.caret = match key {
+            "home" => from,
+            "end" => to,
+            "up" if from == 0 => 0,
+            "up" => into(start(from - 1)),
+            "down" if to == self.text.len() => to,
+            "down" => into(to + 1),
+            _ => return false,
+        };
+        true
+    }
+
     /// One of the editing keys. Whether it was one of them.
     pub fn key(&mut self, key: &str) -> bool {
         let before = self.text[..self.caret].char_indices().next_back().map(|(at, _)| at);
@@ -88,6 +111,20 @@ impl Field {
 #[cfg(test)]
 mod tests {
     use super::Field;
+
+    #[test]
+    fn the_keys_of_several_lines_keep_to_their_column_and_their_line() {
+        let mut field = Field::new("abcd\n\u{fc}\nwxyz");
+        let mut go = |key: &str| {
+            assert!(field.line_key(key));
+            field.caret()
+        };
+        // Four letters in, the short line's end, and its one letter in from there on.
+        assert_eq!([go("up"), go("up"), go("up"), go("up")], [7, 1, 0, 0]);
+        assert_eq!([go("end"), go("down"), go("down"), go("down")], [4, 7, 9, 12]);
+        assert_eq!([go("home"), go("up"), go("home"), go("end")], [8, 5, 5, 7]);
+        assert!(!field.line_key("left"));
+    }
 
     #[test]
     fn typing_and_the_editing_keys_go_at_the_caret() {

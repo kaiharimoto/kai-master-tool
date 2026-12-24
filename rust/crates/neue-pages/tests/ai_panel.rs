@@ -450,7 +450,7 @@ fn off_nothing_of_it_is_left_anywhere() {
 }
 
 #[test]
-fn ctrl_i_opens_it_and_puts_it_away_and_with_no_connection_it_says_what_is_missing() {
+fn ctrl_i_opens_it_and_puts_it_away_and_with_no_connection_it_is_set_up() {
     let (mut w, _) = window(DESK);
     let ctrl_i = |w: &mut Window| w.hands.dispatch(Input::Key("i", true, false, false));
     ctrl_i(&mut w);
@@ -465,7 +465,7 @@ fn ctrl_i_opens_it_and_puts_it_away_and_with_no_connection_it_says_what_is_missi
     w.hands.app.update_settings(|s| s.ai.connections = Vec::new());
     w.click("ai:badge");
     assert!(!hands::open(&w.hands.app));
-    assert!(w.mentions("Setting up a connection to Ai is not in this version yet"), "{:?}", w.said());
+    assert!(hands::setting_up(&w.hands.app) && w.says("Meet Ai."), "{:?}", w.said());
 }
 
 #[test]

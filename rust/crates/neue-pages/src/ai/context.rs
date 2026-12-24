@@ -241,7 +241,12 @@ impl Dialog for Context {
             FOCUS => self.writing = Some(Writing::new(FOCUS, &self.focus, false)),
             COMPACT | FRESH => app.missing("Summarising a conversation"),
             CLEAR => app.with(|ai: &mut AiState, app| ai.clear_results(app)),
-            name if name.starts_with(MEMORY) => app.missing("Ai's brain"),
+            name if name.starts_with(MEMORY) => {
+                let at = name[MEMORY.len()..].parse::<usize>().ok();
+                let Some((.., path)) = at.and_then(|at| memories(app).into_iter().nth(at)) else { return After::Stays };
+                super::hands::open_brain(app, path.strip_prefix("ai/").unwrap_or(&path));
+                return After::Closes;
+            }
             _ => {}
         }
         After::Stays

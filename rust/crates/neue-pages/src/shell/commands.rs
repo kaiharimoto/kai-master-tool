@@ -88,7 +88,7 @@ fn assistant(app: &App) -> Vec<Command> {
         act(format!("{name}: talk mode, a conversation out loud"), DeskAction::AiTalk),
         does(format!("{name}: new conversation"), hands::new_chat),
         does(format!("{name}: set up a connection"), |app| hands::set_up(app, false)),
-        missing(format!("{name}'s brain: read and edit what it knows"), "Ai's brain"),
+        does(format!("{name}'s brain: read and edit what it knows"), hands::look_into),
         does(format!("{name}'s context: how full it is, and make room"), hands::open_context),
         missing(format!("{name}'s test scores: questions with known answers"), "Ai's test scores").also(&[
             "trust",
@@ -100,11 +100,11 @@ fn assistant(app: &App) -> Vec<Command> {
         does(format!("{name}: Fine Tuning, teach it this deck"), |app| hands::teach(app, None)),
         does(format!("{name}: learn this deck from first principles"), |app| hands::teach(app, Some(MODE_PRINCIPLES))),
         does(format!("{name}: refactor this deck's teaching notes"), |app| hands::teach(app, Some(MODE_REFACTOR))),
-        missing(format!("{name}: this deck's teaching notes"), "A deck's teaching notes"),
+        does(format!("{name}: this deck's teaching notes"), |app| hands::open_notes(app, None)),
         does(format!("{name}: write the player's guide for this deck"), |app| hands::teach(app, Some(MODE_WRITE)))
             .also(&["write this deck's reader's guide", "player\u{2019}s guide"]),
         does(format!("{name}: learn about you"), hands::learn_about),
-        missing(format!("{name}: your profile"), "Your profile"),
+        does(format!("{name}: your profile"), hands::open_profile),
         missing(format!("{name}: what can you do?"), "Ai's show of what it can do"),
     ]
 }
@@ -261,7 +261,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         let missing =
             |key: &str, label: String, what: &'static str| Row::new(key, label, move |app: &mut App| app.missing(what));
         rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
-        rows.push(missing("ai-brain", format!("Look into {name}"), "Ai's brain").hint("What it knows"));
+        rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
         rows.push(missing("ai-scores", format!("{name}'s test scores"), "Ai's test scores").hint("Known answers"));
     }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));

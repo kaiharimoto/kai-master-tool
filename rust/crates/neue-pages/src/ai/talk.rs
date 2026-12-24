@@ -88,9 +88,14 @@ fn label(kit: &Kit, text: &str, quiet: bool) -> Node {
 
 /// The assistant's name with its still mark, which is drawn by another (R7.8e): its room is left.
 pub(super) fn named(kit: &Kit, name: &str) -> Node {
+    marked(kit, name, MARK)
+}
+
+/// The same beside a mark `side` dp wide.
+pub fn marked(kit: &Kit, name: &str, side: f32) -> Node {
     let mark = Node::space()
-        .with(Modifier::Width(kit.px(MARK)))
-        .with(Modifier::Height(kit.px(MARK)))
+        .with(Modifier::Width(kit.px(side)))
+        .with(Modifier::Height(kit.px(side)))
         .with(Modifier::Describes(name.to_string()));
     Node::row(kit.px(5.0), Bias::CENTER, vec![mark, kit.label(name, false)])
 }

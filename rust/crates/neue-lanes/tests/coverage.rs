@@ -1337,6 +1337,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "begin_anew",
         "neue-store/tests/secrets.rs asks it of a file as Kotlin writes it, and of ones that do not read",
     ),
+    // R7.8d, the documents Ai keeps.
+    ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
+    ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
     // R7.11, Material's motion.
     (
         "look/material/cadence.rs",

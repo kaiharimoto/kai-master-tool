@@ -525,7 +525,11 @@ fn the_quick_settings_say_what_each_choice_is() {
     set(&mut w, |s| s.connections[0].label = " ".into());
     assert!(!w.mentions(" : the key") && !w.mentions("Paper Lamp"), "a connection of no name is its maker's");
     w.click("ai:quick:brain");
-    assert!(w.mentions("Ai's brain is not in this version yet"), "{:?}", w.said());
+    w.settled();
+    assert!(w.has("ai:memory:close") && !w.has("ai:quick:brain"), "{:?}", w.said());
+    w.click("ai:memory:close");
+    hands::open_settings(&mut w.hands.app);
+    w.settled();
     // A window of fewer tokens than any has is none.
     w.click("ai:quick:window");
     w.typed("1999");
@@ -735,14 +739,24 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
     };
     missing(&mut w, "ai:demo", "Ai's show of what it can do");
-    for (press, what) in [
-        ("ai:crew", "A swarm"),
-        ("ai:seminar", "Recording a seminar"),
-        ("ai:picture", "Showing Ai a picture"),
-        ("ai:speak", "Speaking to Ai"),
-        ("ai:talk", "Talk mode"),
-    ] {
+    for (press, what) in
+        [("ai:crew", "A swarm"), ("ai:seminar", "Recording a seminar"), ("ai:picture", "Showing Ai a picture")]
+    {
         missing(&mut w, press, what);
+    }
+    // Speaking says what it needs, and downloads nothing for a part that is not here.
+    for press in ["ai:speak", "ai:talk"] {
+        w.click(press);
+        w.settled();
+        assert!(w.says("Voice on this computer") && w.mentions("Speaking is not in this version yet"));
+        assert_eq!(w.why_not("ai:voice:download").as_deref(), Some("Not in this version yet"));
+        assert!(w.says("Download 147 MB"));
+        w.click("ai:voice:model:2");
+        w.settled();
+        assert!(w.says("Download 487 MB") && w.hands.app.settings().ai.voice_model == "small.en");
+        w.click("ai:voice:model:1");
+        w.click("ai:voice:later");
+        assert!(!w.has("ai:voice:later"));
     }
     show(&mut w, moded(MODE_WRITE));
     missing(&mut w, "ai:finish", "Fine Tuning");
@@ -774,7 +788,11 @@ fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     assert_eq!(w.why_not("ai:context:fresh").as_deref(), Some("Answering"));
     assert!(!w.says("This deck's guide"), "the deck is in no library yet");
     w.click("ai:context:memory:0");
-    assert!(w.mentions("Ai's brain is not in this version yet"));
+    w.settled();
+    assert!(w.has("ai:memory:close") && !w.has("ai:context:done"));
+    w.click("ai:memory:close");
+    hands::open_context(&mut w.hands.app);
+    w.settled();
     w.click("ai:context:done");
     w.hands.app.builder.deck_id = Some("d".into());
     w.settled();

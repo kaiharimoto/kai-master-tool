@@ -233,7 +233,11 @@ impl App {
         let outcome = self.host.dispatch(input);
         // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
         // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
-        if self.trace && !typing_a_key && !secret_field(&self.host.app) && !matches!(input, Input::Moved(..) | Input::Tick) {
+        if self.trace
+            && !typing_a_key
+            && !secret_field(&self.host.app)
+            && !matches!(input, Input::Moved(..) | Input::Tick)
+        {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
         }
         self.ask_frame();

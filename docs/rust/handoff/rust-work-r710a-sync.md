@@ -1,4 +1,30 @@
-# `rust-work/r710a-sync`: slice R7.11 (zen, the foil, screen readers, the last of the builder)
+# `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
+
+## R7.8d as it stands
+
+- **The setup is here.** Every step of Kotlin's, over the window the first time and in the panel after. A key is typed once, kept through
+  `neue-store`'s `Secrets` and used by name; it is never put back in the field, drawn, logged or read out. The desk answers with a key now:
+  Anthropic, and any OpenAI-compatible address (`neue-app/src/talk.rs`, `ways.rs`). A plan's command-line app can be set up, and answering
+  through one says it is not here yet.
+- **Its settings are here**: Connections, Permissions, the name, and the brain's switches. Ai's being there, its tiers and a connection's limit
+  are written by those rows alone, and `tests/ai_settings.rs` reads the source for it.
+- **Its brain is here** (`ai/memory.rs`): every file read and edited, what it knows of a deck with how it is known, and Forget everything.
+- **Its documents are here** (`ai/living.rs`): a deck's teaching notes, the profile, and the PDFs of the notes and of a session's report.
+- **Kotlin's pictures**: 12 of the setup (`fixtures/ui/setup/`) and 5 of the settings, all matched. They were drawn with no Android SDK, by the lead's
+  `page_shots.py`. None yet of the brain or the documents.
+- **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
+  cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
+  app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
+- **For R7.8c (Fine Tuning).** `hands::deliver_report` keeps a session's report, `living::scores_row` draws its scores, and `memory::save_by_hand` is where the
+  person's own edit has to reach a run's "before" as well, once there is a review to undo.
+- **Android.** Nothing of this was built for Android here. Its store needs `Keys.java` from `rust-work/r64b-studying` behind `Seal`. `Seal::lost` must be true only
+  when the Keystore holds no key and the file is there: `Keys.open` says `null` for a locked device too. The soft keyboard must be told to learn nothing while
+  `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
+- **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
+- **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Usage; Sleep; talk mode; the key for
+  videos; and mistakes planted over the slice.
+
+## R7.11 (zen, the foil, screen readers, the last of the builder)
 
 - **Branch.** The brief asks for `rust-work/r711`. This session may push to `rust-work/r710a-sync` alone, so R7.11 is here.
 - **Done, all six pieces**, and since then:

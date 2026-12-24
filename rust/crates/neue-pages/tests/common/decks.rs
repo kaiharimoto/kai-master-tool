@@ -154,6 +154,12 @@ impl Shot {
             "lean" | "lean-edge" | "lean-dark" | "group-chosen" | "group-new" | "group-edit" => {
                 Some(vec![still([0, 0, 1920, 1080])])
             }
+            // Ai's settings beside its panel, which is `ai`'s to judge: all but its mark, and the controls whose part is not
+            // here yet.
+            "ai-connections" => Some(vec![still([0, 0, 1512, 130]), still([0, 162, 1512, 1080])]),
+            "ai-permissions" | "ai-permissions-dark" => Some(vec![still([0, 0, 1512, 1080])]),
+            "ai-teaching" => Some(vec![still([0, 0, 984, 1080]), still([984, 316, 1512, 352])]),
+            "ai-memory" => Some(vec![still([0, 0, 984, 1080]), still([984, 130, 1512, 632])]),
             // Its question stands over the page under the veil.
             "sets" => Some(vec![still([0, 0, 1550, 1080])]),
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
