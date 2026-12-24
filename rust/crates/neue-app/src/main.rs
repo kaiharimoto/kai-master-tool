@@ -422,6 +422,7 @@ impl App {
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     fn closing(&mut self) {
         self.host.closing();
+        neue_pages::lounge::center::shut(&mut self.host.app);
         if let Some(operator) = &self.operator {
             operator.close();
         }
@@ -1029,7 +1030,7 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
