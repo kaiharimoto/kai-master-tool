@@ -65,6 +65,8 @@ pub(crate) struct Hearing {
     level: f32,
     talk: bool,
     reading: Option<Reading>,
+    /// An answer read aloud in a picture alone ([`stand`]).
+    pictured: bool,
     coming: Option<Coming>,
     /// The runs that were over when it was last looked.
     ends: Ends,
@@ -94,7 +96,7 @@ impl Hearing {
 
     /// `aloud`: an answer is being read.
     pub fn aloud(&self) -> bool {
-        self.reading.is_some()
+        self.reading.is_some() || self.pictured
     }
 
     /// The level as the figure says it: a hundred is as loud as it shows.
@@ -111,6 +113,14 @@ impl Hearing {
 /// How much of the speech model is here, in hundredths, while it comes.
 pub(crate) fn fetched(app: &App) -> Option<i32> {
     app.held::<Hearing>().and_then(Hearing::fetched)
+}
+
+/// `previewVoice`: it as it stands in a picture, where nobody listens and nothing is read.
+pub fn stand(app: &mut App, listening: bool, level: f32, talk: bool, aloud: bool) {
+    app.with(|h: &mut Hearing, _| {
+        h.mouth = if listening { Mouth::Open } else { Mouth::Shut };
+        (h.level, h.talk, h.pictured) = (level, talk, aloud);
+    });
 }
 
 /// What the memory guard waits for: the microphone, talk mode, an answer read aloud, and the speech model on its way.

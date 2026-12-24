@@ -17,9 +17,15 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepApply
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Who
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
+import com.kaiharimoto.mastertool.core.ai.seminar.SpeechSegment
+import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
+import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import java.io.File
 import java.util.UUID
@@ -211,5 +217,27 @@ class SwarmOnPathTest {
         h.swarm.campaigns.measures.verdictCame(c, com.kaiharimoto.mastertool.core.ai.swarm.measure.GateEntry(1, 1, "declared", "k"), v, "print")
         val after = File(h.ai.files.root, SwarmPaths.ROOT).walkTopDown().filter { it.isFile }.associateWith { it.length() }
         assertEquals(before, after, "nothing under ai/swarm/ is written once it is off")
+    }
+
+    /**
+     * A seminar is read once all of it is written out (B445). Read while the person's words were still coming, its parts were
+     * taken as they stood, most of them with no words in them, and never read again.
+     */
+    @Test
+    fun aSeminarIsReadOnceItIsWrittenOutWhole() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "deck-sem-" + UUID.randomUUID().toString().take(8)
+        val c = Campaign(id = "c-$deck", deck = deck, name = "Study")
+        val scheduler = SwarmScheduler(h.swarm, h.ai)
+        val words = (0 until 6).map { SpeechSegment(it * 60_000L, it * 60_000L + 50_000L, "Minute $it of what I do with this hand.") }
+        val whole = Seminar(id = "s-$deck", deck = deck, deckName = "Study", startedAt = 1, durationMs = 360_000L, speech = words, transcription = Transcription(Transcription.DONE, 360_000L))
+        fun keep(s: Seminar) = h.ai.files.write(SeminarPaths.path(deck, s.id), SeminarCodec.write(s))
+        // The speech model has reached the second minute: what is kept so far is a part of it.
+        keep(whole.copy(speech = words.take(2), transcription = Transcription(Transcription.PARTIAL, 120_000L)))
+        assertEquals(null, scheduler.nextSeminarPart(c), "not while its words are still being written out")
+        keep(whole)
+        val next = scheduler.nextSeminarPart(c)
+        assertEquals("${whole.id}#0", next?.first)
+        assertTrue("Minute 5" in next!!.second, next.second)
     }
 }

@@ -96,6 +96,52 @@ const PINS: &[(&str, &str, &[&str])] = &[
     ),
 ];
 
+/// What a page does with them: a file of the app's, and the lines of it the port depends on.
+const PAGES: &[(&str, &[&str])] = &[
+    (
+        "ai/AiVoice.kt",
+        &[
+            r#"if (hearing || transcribing) Voice.stopListening() else listen(send = false)"#,
+            r#"if (hearing || transcribing || voiceJob?.isActive == true) return"#,
+            r#"h.neue.note = com.kaiharimoto.neue.Note("No microphone could be found")"#,
+            r#"h.neue.note = com.kaiharimoto.neue.Note("A seminar is recording: the microphone is its until it stops")"#,
+            r#"val before = draft.trimEnd()"#,
+            r#"fun joined(words: String) = if (before.isEmpty()) words.trim() else "$before ${words.trim()}""#,
+            r#"voiceJob = Mic.listen(scope, "ai", onLost = { micTaken() }) {"#,
+            r#"if (send) send(draft) else focusTick++"#,
+            r#"notice = "Talk mode ended: ${heard.reason.replaceFirstChar { it.lowercase() }}""#,
+            r#"h.neue.note = com.kaiharimoto.neue.Note(heard.reason.removeSuffix("."))"#,
+            r#"notice = if (Mic.seminar) "Talk mode ended: a seminar is recording." else "Talk mode ended: the duel's microphone is in use.""#,
+            r#"h.neue.note = com.kaiharimoto.neue.Note("Voice is ready. Hold M, or the microphone, to speak a command")"#,
+            r#"listen(send = talkMode)"#,
+            r#"h.neue.note = com.kaiharimoto.neue.Note("The speech model could not be downloaded: ${it.message ?: "try again"}")"#,
+            r#"notice = if (Voice.canSpeak || prefs.speakReplies == AiPrefs.SPEAK_NEVER) null"#,
+            r#"val reply = session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text"#,
+            r#"voice.speak(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(reply), prefs.speechRate)"#,
+            r#"if (talkMode) listen(send = true)"#,
+        ],
+    ),
+    (
+        "duel/DuelVoice.kt",
+        &[
+            r#"h.ai.askVoiceModel(forDuel = true)"#,
+            r#"h.ai.micTaken()"#,
+            r#"job = Mic.listen(scope, OWNER, onLost = { if (mine()) lost() }) {"#,
+            r#"val heardFlow = Voice.listen(model, hints(), command = true)"#,
+            r#"if (!Voice.usesModels || warmed == m || Voice.needsModel(m)) return"#,
+            r#"downloading != null -> "Downloading the speech model · ${(downloading * 100).toInt()}%""#,
+        ],
+    ),
+    ("ai/AiRun.kt", &[r#"if (problem == null && !wasStopped) answerAloud() else endTalk()"#]),
+    (
+        "start/StartScreen.kt",
+        &[
+            r#"voiceReady = !Voice.usesModels || !Voice.needsModel(h.ai.voiceModel),"#,
+            r#"Action("Typing is enough", { next() })"#,
+        ],
+    ),
+];
+
 #[test]
 fn the_kotlin_lines_hearing_and_sounding_follow_are_still_there() {
     let mut held = 0;
@@ -112,4 +158,19 @@ fn the_kotlin_lines_hearing_and_sounding_follow_are_still_there() {
         }
     }
     assert!(held >= 50, "pinned lines were lost: {held}");
+}
+
+#[test]
+fn the_kotlin_lines_speaking_to_ai_and_to_the_table_follows_are_still_there() {
+    let pages =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue");
+    for (file, lines) in PAGES {
+        let source = fs::read_to_string(pages.join(file)).unwrap_or_else(|why| panic!("{file} cannot be read: {why}"));
+        for line in *lines {
+            assert!(
+                source.contains(line),
+                "{file} no longer holds\n    {line}\nChange neue_pages::ai::hearing, or pages::duel::ear, then pin the new line."
+            );
+        }
+    }
 }

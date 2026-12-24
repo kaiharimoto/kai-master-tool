@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.previewVoice
 import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.Confirm
@@ -85,6 +86,8 @@ internal object StudioTalk {
         if (queued.isNotEmpty() || served != null) ai.pretendQueued(queued, midRun = talk.word("midRun") != "false", answered = served)
         ai.notice = talk.word("notice")
         talk.word("draft")?.let { ai.draft = it }
+        // Speaking to it: the microphone open at a level, talk mode, an answer being read aloud.
+        talk["heard"]?.jsonObject?.let { ai.previewVoice(it.yes("listening"), it.word("level")?.toFloat() ?: 0f, it.yes("talk"), it.yes("aloud")) }
         val deck = h.builder.deckId.orEmpty()
         talk["files"]?.jsonObject?.forEach { (path, text) ->
             val file = File(Platform.dataDir, path.replace("<deck>", deck))

@@ -1,55 +1,70 @@
 //! Ai's answers on the desk: the panel's run ([`neue_pages::ai::run::Run`]) made of a conversation that runs
 //! ([`neue_ai::talk`]). The panel knows no provider and the conversation no page, so what turns one into the other is here.
 //!
-//! What is not here yet is said, and nothing stands in for it:
-//! - **The app's tools** are R6.7c's: none is offered, and each message says so, so that Ai promises nothing it cannot do.
-//! - **The command-line apps** reach the app through its tools' server, and wait for it with them.
+//! - **The tools are the window's** ([`neue_pages::tools`]): each call of the run waits for the window, and no longer than the run.
+//!   A plan's command-line app reaches them through a server of the run's own, gone when it ends.
+//! - **A conversation may have a crew** ([`super::crews`]): the run is its root, and what it spends and reads is its crew's.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_ai::anthropic::AnthropicBackend;
-use neue_ai::offers;
-use neue_ai::open_ai::OpenAiBackend;
-use neue_ai::talk::{self, Desk, Talk, Talker, Work};
+use neue_ai::crews::running::runs_as_cli;
+use neue_ai::mcp_desk::{self, McpHandle};
+use neue_ai::private_folders;
+use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
-use neue_core::ai::agent_loop::{ModelBackend, Thrown, ToolRunner};
-use neue_core::ai::chat::{AiSession, Part, Role, ToolResult, ToolUse};
+use neue_core::ai::agent_loop::ToolRunner;
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role};
+use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
+use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
 use neue_core::ai::prompt::prompt_builder::{self, Setup};
-use neue_core::ai::providers::providers::{self, Provider, Wire};
+use neue_core::ai::providers::providers;
 use neue_core::ai::queued::Queued;
-use neue_core::ai::wire::unreachable;
-use neue_core::ai::withheld::WithheldBackend;
-use neue_core::kotlin;
+use neue_core::ai::skills::built_in_skills;
+use neue_core::ai::skills::skills::{self, Skill};
 use neue_core::prep::prep_plan;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
-use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told};
-use neue_pages::ai::setup::secret_name;
+use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told, Work};
 use neue_pages::shell::App;
+use neue_pages::tools::{Caller, Calls, Ends, Runner};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use super::machine;
+use super::crews::{self, Runs};
+use super::model::Models;
+use super::{crashes, machine};
 
-/// What this version cannot do yet, said in front of each message and never in the instructions: those are written once and
-/// kept, and would go on saying it after it had stopped being true. One begun in the Kotlin app names tools that are not here.
-const MISSING: &str = "In this version of the app you have no tools, whatever your instructions or earlier messages say: you cannot \
-                       see or change the person's decks, cards, webs or settings, search, look anything up, or keep anything in \
-                       your memory. Answer from what is said here, and say so when something would need a tool.";
+/// How what an earlier version said in front of each message began: it had no tools, and a conversation keeps it for good.
+const HAD_NONE: &str = "In this version of the app you have no tools,";
+/// Said once in such a conversation, now that there are.
+const HAS: &str = "You have the app's tools now: what earlier messages here say of having none is no longer so. One that is not in \
+                   this version yet says so when it is called.";
 
-/// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others.
-pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) {
+/// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others, and its
+/// crews run.
+pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
+    // Its folder emptied of what a crash left, once a launch and before anything runs in it.
+    if let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
+        && let Some(data) = data
+        && let Err(why) = private_folders::prepare_cli_run(&data)
+    {
+        crashes::event(&format!("the command-line apps' folder could not be made: {why}"));
+    }
     let clock = Arc::new(Here { ahead: app.zone });
-    let talker = Talker::new(Talks::new(root.clone()), Traces::new(root.clone(), clock));
+    let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
+    let models = Models::new(root.clone(), secrets.clone());
+    let runs = crews::runs(app, &root, (&talks, &traces), &models);
+    let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
     app.with(|ai: &mut AiState, _| {
-        ai.reaches(Arc::new(machine::Here), Some(secrets.clone()));
-        ai.runs_on(Box::new(Desktop { root, talker, secrets, talk: None }));
+        ai.reaches(Arc::new(machine::Here), Some(secrets));
+        ai.runs_on(Box::new(Desktop { root, talker, models, runs: Some(runs.clone()), talk: None, served: None }));
     });
+    runs
 }
 
 /// The desk's clock, and how far its day is ahead of UTC.
@@ -72,42 +87,71 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// The window's tools as the panel's conversation calls them, each wait ended with `stop`.
+fn runner(calls: &Calls, stop: &Stop) -> Runner {
+    let stop = stop.clone();
+    let until = move |end: Ends| Box::new(stop.also(end)) as Box<dyn std::any::Any>;
+    Runner { calls: calls.clone(), caller: Arc::new(Caller::default), until: Box::new(until) }
+}
+
 /// The panel's run.
 struct Desktop {
     root: DataRoot,
     talker: Talker,
-    /// The person's keys.
-    secrets: Secrets,
+    models: Models,
+    /// The crews; none in a test of the conversation alone.
+    runs: Option<Arc<Runs>>,
     /// The conversation under way.
     talk: Option<Talk>,
+    /// The tools as a command-line app reaches them, while it runs.
+    served: Option<McpHandle>,
 }
 
 impl Run for Desktop {
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
-        let Begin { mut session, connection, prefs, inbox, waker } = begin;
+        let Begin { mut session, connection, prefs, work, tools, calls, inbox, waker } = begin;
         let stop = Stop::new();
-        let model = model(&connection, &self.secrets, &stop)?;
+        let cli = runs_as_cli(&connection);
+        self.served = if cli {
+            // What this run is offered and no more: the window refuses the rest whatever is called.
+            let offered = talk::offered(&tools, &session.mode, &prefs, &connection);
+            let (calls, stop) = (calls.clone(), stop.clone());
+            let runners = Box::new(move || Box::new(runner(&calls, &stop)) as Box<dyn ToolRunner>);
+            let name = providers::by_id(Some(&connection.provider)).map_or("it", |p| p.label);
+            let cannot = |why| format!("The app could not open its tools to {name}: {why}");
+            Some(mcp_desk::own(super::VERSION, offered, runners).map_err(cannot)?)
+        } else {
+            None
+        };
+        let model = self.models.backend(&connection, self.served.as_ref(), &stop)?;
         if session.system.is_empty() {
             // Written once, and never again for this conversation.
-            session.system = self.instructions(&prefs.name);
+            session.system = self.instructions(&prefs, &session, cli);
+            if let Some(runs) = &self.runs {
+                runs.begun_here(&session.id);
+            }
         }
-        if let Some(message) = session.turns.last_mut().filter(|turn| turn.role == Role::User) {
-            message.parts.insert(0, Part::of_context(MISSING));
-        }
+        told_of_tools(&mut session);
+        let tools_of = runner(&calls, &stop);
+        let work = match work {
+            Work::Answer => talk::Work::Answer,
+            Work::Summary(focus) => talk::Work::Summary { focus },
+            Work::Fresh => talk::Work::Fresh,
+        };
         let talk = self.talker.begin(talk::Begin {
             session,
             connection,
             prefs,
             model,
             stop,
-            tools: Vec::new(),
-            runner: Box::new(NoTools),
-            desk: Box::new(NoTools),
+            tools,
+            runner: Box::new(tools_of),
+            desk: Box::new(NothingStands),
             inbox: Arc::new(Queue(inbox)),
             wake: Arc::new(move || waker.wake()),
             strength: String::new(),
             rounds: None,
-            work: Work::Answer,
+            work,
         })?;
         self.talk = Some(talk);
         Ok(())
@@ -118,20 +162,22 @@ impl Run for Desktop {
             talk::Told::Event(event) => Told::Event(event),
             talk::Told::Session(session) => Told::Session(session),
             // Told of a conversation begun afresh alone, and an answer is all that is asked for here.
-            talk::Told::Summed(_) => return self.next(),
+            talk::Told::Summed(summary) => Told::Summed(summary),
             talk::Told::Over { problem, out_of_steps } => {
                 self.talk = None;
+                self.served = None;
                 let problem = problem.map(|why| Problem { message: why.message, auth: why.auth });
                 Told::Over { problem, out_of_steps }
             }
         })
     }
 
-    /// Only a tool asks, and there is none.
+    /// Only a tool asks, and the window's own answers that.
     fn answer(&mut self, _: u64, _: Answer) {}
 
     fn stop(&mut self) -> Option<AiSession> {
         let talk = self.talk.take()?;
+        self.served = None;
         // One that ended before it was stopped may have told of its end already: what it left is the last it told.
         talk.stop().or_else(|| {
             let told = std::iter::from_fn(|| talk.next());
@@ -144,6 +190,9 @@ impl Run for Desktop {
         let talks = self.talker.talks();
         talks.forget_saves();
         talks.settle();
+        if let Some(runs) = &self.runs {
+            runs.crews().forget();
+        }
     }
 
     fn clear_results(&mut self, turn: i32) -> bool {
@@ -158,65 +207,70 @@ impl Run for Desktop {
     fn reads_queue(&self) -> bool {
         self.talk.as_ref().is_some_and(Talk::reads_queue)
     }
+
+    fn own_loop(&self, connection: &AiConnection) -> bool {
+        runs_as_cli(connection)
+    }
+
+    fn carries(&mut self, from: &str, to: &str) {
+        if let Some(runs) = &self.runs {
+            runs.carries(from, to);
+        }
+    }
 }
 
 impl Desktop {
-    /// `systemPrompt`: what a conversation begins with, from who Ai is and what it knows of the person.
-    fn instructions(&self, name: &str) -> String {
-        let read = |path: &str| String::from_utf8(self.root.read(&format!("ai/{path}")).ok()?).ok();
-        let known = |kind: MemoryKind| {
-            let doc = read(&ai_memory::path(kind, None)).map(|text| ai_memory::parse(&text));
-            let lines = doc.into_iter().flat_map(|doc| doc.entries).map(|entry| format!("- {entry}"));
-            lines.collect::<Vec<_>>().join("\n")
+    fn read(&self, path: &str) -> Option<String> {
+        String::from_utf8(self.root.read(&format!("ai/{path}")).ok()?).ok()
+    }
+
+    /// `systemPrompt`: what a conversation begins with, from who Ai is, what it knows of the person, its own notes within their
+    /// room, and what it can do.
+    fn instructions(&self, prefs: &AiPrefs, session: &AiSession, cli: bool) -> String {
+        let entries = |kind: MemoryKind| {
+            let doc = self.read(&ai_memory::path(kind, None)).map(|text| ai_memory::parse(&text));
+            doc.map(|doc| doc.entries).unwrap_or_default()
         };
-        let soul = read(persona::FILE).unwrap_or_else(|| persona::default(name));
-        // Its own notes may be of any length, and are read through tools past what fits: they wait for them.
-        prompt_builder::system(&Setup::new(name, &soul, &known(MemoryKind::User), "", "", "desktop"))
+        let lines = |all: Vec<String>| all.iter().map(|entry| format!("- {entry}")).collect::<Vec<_>>().join("\n");
+        let voice = chessy_voice::key(&prefs.persona, prefs.cat_mode);
+        let name = if prefs.persona == "chessy" { "Chessy" } else { &prefs.name };
+        let soul = self.read(persona::FILE).unwrap_or_else(|| persona::default(name));
+        // The most relevant of its own notes to the person's first words, and a line for the rest.
+        let query = session.turns.last().map(ChatTurn::person_text).unwrap_or_default();
+        let on = prefs.connections.iter().find(|c| Some(&c.id) == session.connection.as_ref());
+        let room = memory_budget::chars(MemoryKind::Agent, on.map_or(0, talk::window));
+        let focus = Focus { query, names: Vec::new() };
+        let notes = memory_budget::pick(&entries(MemoryKind::Agent), room, &focus, MemoryKind::Agent, "agent");
+        let own = self.root.list("ai/skills").unwrap_or_default();
+        let own: Vec<Skill> = own
+            .iter()
+            .filter_map(|dir| skills::parse(&self.read(&format!("skills/{dir}/SKILL.md"))?, Some(dir), false))
+            .collect();
+        let known = skills::index(&skills::merge(&built_in_skills::up_to(PHASE), &own));
+        prompt_builder::system(&Setup {
+            via_mcp: cli,
+            mode: session.mode.clone(),
+            voice: chessy_voice::section(voice),
+            ..Setup::new(name, &soul, &lines(entries(MemoryKind::User)), &notes.lines(), &known, "desktop")
+        })
     }
 }
 
-/// `newBackend(connection)`: the model a connection reaches, or why it cannot be yet. No key of the person's is ever in what it
-/// says back.
-fn model(connection: &AiConnection, secrets: &Secrets, stop: &Stop) -> Result<Box<dyn ModelBackend + Send>, String> {
-    let provider = providers::by_id(Some(&connection.provider))
-        .ok_or_else(|| format!("Unknown provider {}", connection.provider))?;
-    let key = secrets.look(&secret_name(&connection.id))?.filter(|key| !kotlin::is_blank(key));
-    let missing = || format!("No key saved for {}.", provider.label);
-    let own = connection.base_url.as_deref();
-    let kept = secrets.clone();
-    let held: Box<dyn Fn() -> Vec<String> + Send> = Box::new(move || kept.values());
-    match provider.wire {
-        Wire::Anthropic => {
-            let key = key.ok_or_else(missing)?;
-            let backend = AnthropicBackend::new(&key, own, stop.clone(), Box::new(now));
-            Ok(Box::new(WithheldBackend::new(backend, held)))
-        }
-        Wire::OpenaiCompat => {
-            if key.is_none() && provider.needs_key {
-                return Err(missing());
-            }
-            let base = address(own, provider)?;
-            let endpoint = offers::endpoint(provider, key.as_deref().unwrap_or_default(), base);
-            let backend = OpenAiBackend::new(endpoint, stop.clone(), Box::new(now));
-            Ok(Box::new(WithheldBackend::new(backend, held)))
-        }
-        Wire::ClaudeCli | Wire::CodexCli => Err(later(&format!("Answering through {}", provider.label))),
-    }
-}
+/// `AiState.PHASE`: the release phase of the tools and skills offered.
+const PHASE: i32 = 3;
 
-/// Where `provider` is asked, and so where the key goes: `own`, the connection's address, or the provider's where that is blank.
-/// One not encrypted is refused, but on this machine or its network.
-fn address<'a>(own: Option<&'a str>, provider: &'a Provider) -> Result<&'a str, String> {
-    let base = own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
-    if !providers::plain_http_allowed(base) {
-        let host = unreachable::host(base);
-        return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
+/// In a conversation that was told it has no tools, the message now being answered says that it has them, once.
+fn told_of_tools(session: &mut AiSession) {
+    let says = |turn: &ChatTurn, words: &str| {
+        turn.parts.iter().any(|part| matches!(part, Part::Context(text) if text.text.contains(words)))
+    };
+    let had = session.turns.iter().any(|turn| says(turn, HAD_NONE));
+    if had
+        && !session.turns.iter().any(|turn| says(turn, HAS))
+        && let Some(message) = session.turns.last_mut().filter(|turn| turn.role == Role::User)
+    {
+        message.parts.insert(0, Part::of_context(HAS));
     }
-    Ok(base)
-}
-
-fn later(what: &str) -> String {
-    format!("{what} is not in this version yet. The app you have now has it.")
 }
 
 /// The panel's queue as the conversation reads it.
@@ -228,18 +282,10 @@ impl talk::Inbox for Queue {
     }
 }
 
-/// No tool is offered, so none is run, and nothing stands beside a summary.
-struct NoTools;
+/// `standingContext(s)`: the open deck's guide and its notes are not given with a message here yet, so a summary leaves out none.
+struct NothingStands;
 
-impl ToolRunner for NoTools {
-    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
-        let mut refused = ToolResult::new(&call.id, &call.name, "There are no tools in this version.");
-        refused.is_error = true;
-        Ok(refused)
-    }
-}
-
-impl Desk for NoTools {
+impl Desk for NothingStands {
     fn standing(&self, _: &AiSession) -> String {
         String::new()
     }

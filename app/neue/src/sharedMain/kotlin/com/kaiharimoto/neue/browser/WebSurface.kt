@@ -17,18 +17,18 @@ interface WebSurface : AutoCloseable {
      */
     suspend fun open(url: String, referrer: String? = null): Loaded
 
-    /** Where the page is now. */
+    /** Where the page is now, as the browser has it and not as the page says. */
     suspend fun here(): Loaded
 
-    /** Whether the page asks to log in: a password field, or a "Log in" link or button (1.1.52). */
-    suspend fun asksLogin(): Boolean = false
+    /** Whether the page asks to log in: a password field, or a "Log in" link or button (1.1.52). Throws when it cannot be asked. */
+    suspend fun asksLogin(): Boolean
 
     /**
-     * Opens [url] as [open] does, and keeps the body of the first response the page itself receives whose address holds
-     * [part] — a DuelingBook replay's data, which the page asks for once its own bot check has passed. The app asks the
+     * Opens [url] as [open] does, and keeps the body of the first response the page itself receives whose address is
+     * [wanted] — a DuelingBook replay's data, which the page asks for once its own bot check has passed. The app asks the
      * site for nothing: it reads what the browser was sent. The body is null when none came within [timeoutMs].
      */
-    suspend fun openReceiving(url: String, part: String, timeoutMs: Long = 60_000): Received
+    suspend fun openReceiving(url: String, wanted: (String) -> Boolean, timeoutMs: Long = 60_000): Received
 
     data class Received(val loaded: Loaded, val body: String?)
 
@@ -44,8 +44,11 @@ interface WebSurface : AutoCloseable {
     /** What can be pressed at a point of the last [screenshot], in its pixels; null when nothing is there. */
     suspend fun elementAt(x: Int, y: Int): PageElement?
 
-    /** Presses the element [ref] names, as a person's click would. */
-    suspend fun click(ref: Int)
+    /**
+     * Presses the element [ref] names, as a person's click would. [judge] is asked just before, of everything the press would
+     * reach as it is then: why it may not be pressed, or null. What it said is given back, and then nothing was pressed.
+     */
+    suspend fun press(ref: Int, judge: suspend (List<PageElement>) -> String?): String?
 
     /** A screen down, or up. */
     suspend fun scroll(down: Boolean)

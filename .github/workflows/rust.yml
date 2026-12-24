@@ -4,6 +4,7 @@ name: Rust rewrite
 # the shipping app. This workflow only ever checks: it makes no release, no tag and no commit (docs/rust/R0.md).
 #
 #   kotlin    What Kotlin answers at this commit: a fresh copy of the parity fixtures, and the duel engine's trace.
+#   windows   What only Windows compiles, linted without waiting for Kotlin's answers.
 #   rust      On Linux, Windows and both Macs: the workspace's own tests, then the port against that fresh copy
 #             (cargo xtask parity), the dependency gate, the duel's rules (neue_core::duel) against the engine trace, and the
 #             specimen's reference with its controls.
@@ -139,6 +140,36 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # What only Windows compiles is linted at once: the job below waits for Kotlin's answers, three quarters of an hour.
+  windows:
+    name: Lint (windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --component clippy --no-self-update
+
+      - name: Where Windows keeps libclang
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      # Every target's faults in one run, not the first one's alone.
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+
   rust:
     name: Rust (${{ matrix.name }})
     needs: kotlin
@@ -237,6 +268,11 @@ jobs:
       - name: The stored documents' types are Kotlin's
         if: matrix.name == 'linux'
         run: cargo xtask stored --check
+
+      # Who wrote what the installers carry, and their licences: written again whenever a crate is taken in.
+      - name: The notices are of what the app is built with
+        if: matrix.name == 'linux'
+        run: cargo xtask notices --check
 
       # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
       # held, not only the debug build. Once is enough: the optimiser is the same on every system.

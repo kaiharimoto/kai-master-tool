@@ -7,6 +7,7 @@ pub mod afloat;
 pub mod ai;
 pub mod bench;
 pub mod compare;
+pub mod crews;
 pub mod decks;
 pub mod demo;
 pub mod duel;

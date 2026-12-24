@@ -19,7 +19,7 @@ use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
 use neue_pages::ai::seminar::{self, list as seminars};
 use neue_pages::ai::swarm::{journal, start as campaign};
-use neue_pages::ai::{AiState, Standing, demo, hands, lab};
+use neue_pages::ai::{AiState, Standing, demo, hands, hearing, lab};
 use neue_pages::builder::Form;
 use neue_pages::shell::{App, Held};
 use serde_json::Value;
@@ -162,6 +162,10 @@ pub fn put(talk: &Value, app: &mut App) {
         ai.show(session);
         ai.stand(standing);
     });
+    if let Some(heard) = talk.get("heard") {
+        let level = heard["level"].as_f64().unwrap_or_default() as f32;
+        hearing::stand(app, yes(heard, "listening"), level, yes(heard, "talk"), yes(heard, "aloud"));
+    }
     let files = talk.get("files").and_then(Value::as_object);
     if let Some((files, root)) = files.zip(app.folder.as_ref()) {
         let deck = app.builder.deck_id.clone().unwrap_or_default();

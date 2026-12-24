@@ -13,11 +13,12 @@ use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, SESSION_JSON};
 use neue_core::ai::queued::Queued;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
-use neue_pages::ai::run::{Begin, Inbox, Run, Told};
+use neue_pages::ai::run::{Begin, Inbox, Run, Told, Work};
 use neue_pages::shell::Waker;
+use neue_pages::tools::Calls;
 use neue_profile::{DataRoot, Scratch};
 
-use super::{Desktop, Here, NoTools, Queue, address, model, now};
+use super::{Desktop, HAD_NONE, HAS, Here, Models, Queue, now};
 use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
@@ -76,7 +77,18 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
     let traces = Traces::new(root.clone(), Arc::new(Here { ahead: |_| 0 }));
     let talker = Talker::new(Talks::new(root.clone()), traces);
     let secrets = Secrets::new(root.clone(), None);
-    (folder, root.clone(), Desktop { root, talker, secrets, talk: None })
+    (
+        folder,
+        root.clone(),
+        Desktop {
+            root: root.clone(),
+            talker,
+            models: Models::new(root, secrets),
+            runs: None,
+            talk: None,
+            served: None,
+        },
+    )
 }
 
 fn connection(provider: &str, base: &str) -> AiConnection {
@@ -90,7 +102,16 @@ fn begin(connection: AiConnection) -> Begin {
     session.connection = Some("c".into());
     session.turns = vec![ChatTurn::user("How many lanterns?", None, 0, Vec::new())];
     let prefs: AiPrefs = kotlinx::decode("{}", &SESSION_JSON).expect("settings");
-    Begin { session, connection, prefs, inbox: Arc::new(Nothing), waker: Waker::default() }
+    Begin {
+        session,
+        connection,
+        prefs,
+        work: Work::Answer,
+        tools: Vec::new(),
+        calls: Calls::default(),
+        inbox: Arc::new(Nothing),
+        waker: Waker::default(),
+    }
 }
 
 /// What it tells until `last`.
@@ -123,34 +144,37 @@ fn a_message_is_answered_and_the_conversation_kept() {
     let last = all.iter().rev().find_map(|told| if let Told::Session(s) = told { Some(s) } else { None });
     let turns = &last.expect("the conversation").turns;
     assert_eq!((turns.len(), turns[1].role, turns[1].text().as_str()), (2, Role::Assistant, "Three of them."));
-    // It was told who it is, whom it speaks with, and that it has no tools; and it was offered none.
+    // It was told who it is and whom it speaks with; and it was offered no tool, as this test has none.
     let asked = asked.recv().expect("asked");
     assert!(asked.contains("How many lanterns?") && asked.contains("Plays lanterns."), "{asked}");
-    assert!(asked.contains("In this version of the app you have no tools"));
     assert!(!asked.contains("\"tools\"") && !asked.to_lowercase().contains("authorization"), "{asked}");
     desk.talker.talks().settle();
     assert_eq!(Talks::new(root).stored("talk").expect("kept").turns.len(), 2);
 }
 
+/// A conversation of an earlier version was told in front of each message that it has no tools, and keeps that for good: it is
+/// told once that it has them, in front of the message and never in its instructions, which are never written again.
 #[test]
-fn instructions_written_once_are_never_written_again() {
+fn a_conversation_that_had_no_tools_is_told_once_that_it_has() {
     let (at, asked) = server("So.", true);
     let (_folder, _, mut desk) = desk();
     let mut of = begin(connection("custom", &at));
-    // One of the Kotlin app's, whose instructions name tools that are not here.
     of.session.system = "Use card_info before you claim.".into();
-    of.session.turns[0].parts.insert(0, Part::of_context("On screen: the builder."));
+    of.session.turns[0].parts.insert(0, Part::of_context(&format!("{HAD_NONE} whatever is said.")));
     desk.begin(of).expect("begun");
     let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
-    let asked = asked.recv().expect("asked");
-    assert!(asked.contains("Use card_info before you claim."), "{asked}");
-    let (line, own) =
-        (asked.find("In this version of the app you have no tools"), asked.find("On screen: the builder."));
-    assert!(line.is_some() && line < own, "it is said with the message, and so is what was there: {asked}");
-    let last = all.iter().rev().find_map(|told| if let Told::Session(s) = told { Some(s) } else { None });
-    let last = last.expect("the conversation");
+    let first = asked.recv().expect("asked");
+    let said = |asked: &str| asked.matches("You have the app's tools now").count();
+    assert!(first.contains("Use card_info before you claim.") && said(&first) == 1, "{first}");
+    let last = all.iter().rev().find_map(|told| if let Told::Session(s) = told { Some(s.clone()) } else { None });
+    let mut last = last.expect("the conversation");
     assert_eq!(last.system, "Use card_info before you claim.");
     assert_eq!(last.turns[0].text(), "How many lanterns?", "and it is no word of the person's");
+    assert!(HAS.starts_with("You have the app's tools now"));
+    last.turns.push(ChatTurn::user("And now?", None, 0, Vec::new()));
+    desk.begin(Begin { session: *last, ..begin(connection("custom", &at)) }).expect("begun");
+    told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    assert_eq!(said(&asked.recv().expect("asked")), 1, "not again");
 }
 
 #[test]
@@ -182,18 +206,20 @@ fn a_server_that_is_not_there_is_said() {
 #[test]
 fn what_cannot_answer_yet_says_why_and_asks_nobody() {
     let folder = DataRoot::scratch().expect("a folder");
-    let secrets = Secrets::new(folder.root().clone(), None);
-    let why =
-        |provider: &str, base: &str| model(&connection(provider, base), &secrets, &Stop::new()).err().expect("refused");
+    let models = Models::new(folder.root().clone(), Secrets::new(folder.root().clone(), None));
+    let model = |of: AiConnection| models.backend(&of, None, &Stop::new());
+    let why = |provider: &str, base: &str| model(connection(provider, base)).err().expect("refused");
     assert_eq!(why("nobody", ""), "Unknown provider nobody");
     for provider in ["anthropic", "openai", "compatible"] {
         assert!(why(provider, "https://llm.example.com/v1").starts_with("No key saved for "), "{provider}");
     }
     for provider in ["claude-code", "codex"] {
-        assert!(why(provider, "").starts_with("Answering through "), "{provider}");
+        assert!(why(provider, "").ends_with(" again: the app lost where it is installed."), "{provider}");
+        let program = AiConnection { program: Some("/no/such/program".into()), ..connection(provider, "") };
+        assert!(model(program).err().expect("refused").starts_with("The app could not open its tools to "));
     }
     assert!(why("custom", "http://llm.example.com/v1").starts_with("llm.example.com is not encrypted"));
-    assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &secrets, &Stop::new()).is_ok());
+    assert!(model(connection("custom", "http://192.168.1.20:1234/v1")).is_ok());
 }
 
 #[test]
@@ -224,7 +250,7 @@ fn a_connection_with_a_key_is_answered_with_it_and_says_it_nowhere() {
     const KEY: &str = "sk-made-up-0123456789-lantern";
     let (at, asked) = server("Three of them.", true);
     let (_folder, root, mut desk) = desk();
-    desk.secrets.put("connection:c", KEY).expect("kept");
+    desk.models.secrets.put("connection:c", KEY).expect("kept");
     desk.begin(begin(connection("compatible", &at))).expect("begun");
     let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
     let asked = asked.recv().expect("asked").to_lowercase();
@@ -289,29 +315,11 @@ impl Inbox for One {
 }
 
 #[test]
-fn the_panel_s_queue_is_the_conversation_s_and_a_tool_asked_for_is_refused() {
+fn the_panel_s_queue_is_the_conversation_s() {
     use neue_ai::talk::Inbox as _;
     let queue = Queue(Arc::new(One(vec![Queued { text: "And lamps?".into() }].into())));
     assert_eq!(queue.take().iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["And lamps?"]);
     assert!(queue.take().is_empty());
-    let call = neue_core::ai::chat::ToolUse {
-        id: "t".into(),
-        name: "card_info".into(),
-        input: neue_core::json::Object::default(),
-        extra: None,
-        extra_from: String::new(),
-    };
-    let refused = neue_core::ai::agent_loop::ToolRunner::run(&mut NoTools, &call).expect("an answer");
-    assert!(refused.is_error);
-}
-
-#[test]
-fn an_address_left_empty_is_the_provider_s_own_and_one_typed_wins_over_it() {
-    use neue_core::ai::providers::providers::by_id;
-    let ollama = by_id(Some("ollama")).expect("a provider");
-    assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
-    assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
-    assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
 }
 
 #[test]
