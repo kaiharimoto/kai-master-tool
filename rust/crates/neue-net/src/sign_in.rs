@@ -8,6 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 use neue_core::sync::cloud_sign_in::{CloudClient, PORT};
+use neue_core::sync::http::url_decode;
 
 /// `CloudKeys`: this app's registration with Google, its id and its secret, which a release's build puts in from its
 /// environment (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`) and which is never in the repository. None in any
@@ -85,6 +86,13 @@ pub fn come_back_at(
     Err("The sign-in was not finished. Try again, and finish signing in within five minutes.".to_string())
 }
 
+/// Whether `query` answers the sign-in known by `state`, read as [`neue_core::sync::cloud_sign_in::code_from`] reads it: the
+/// last there is, whichever of its letters a server wrote by their numbers.
+fn of_state(query: &str, state: &str) -> bool {
+    let said = query.rsplit('&').find_map(|part| part.strip_prefix("state="));
+    said.and_then(|said| url_decode(said, true)).as_deref() == Some(state)
+}
+
 /// `answer(socket, page)`: one request read; the redirect's query, or none for anything else.
 fn answer(mut visitor: &TcpStream, page: &str, state: &str) -> std::io::Result<Option<String>> {
     visitor.set_nonblocking(false)?;
@@ -93,9 +101,7 @@ fn answer(mut visitor: &TcpStream, page: &str, state: &str) -> std::io::Result<O
     let mut line = String::new();
     BufReader::new(visitor.take(LINE)).read_line(&mut line)?;
     let target = line.split(' ').nth(1).unwrap_or_default();
-    let query = target
-        .strip_prefix("/?")
-        .filter(|query| query.split('&').any(|part| part.strip_prefix("state=") == Some(state)));
+    let query = target.strip_prefix("/?").filter(|query| of_state(query, state));
     let (status, body) = if query.is_some() { ("200 OK", page) } else { ("404 Not Found", "Not found") };
     write!(
         visitor,

@@ -30,22 +30,24 @@ fn ask(port: u16, target: &str) -> String {
 #[test]
 fn the_browser_s_answer_is_handed_on_and_nothing_else_is_served() {
     let port = port();
-    let waits = thread::spawn(move || come_back_at(port, TIME, ("<p>Back</p>", "a%20b"), &|| false));
+    let waits = thread::spawn(move || come_back_at(port, TIME, ("<p>Back</p>", "a~b"), &|| false));
     for other in [
         "/",
         "/favicon.ico",
         "/?code=1",
-        "/x?state=a%20b&code=2",
+        "/x?state=a~b&code=2",
         "",
         "/?state=x&code=1",
         "/?error=words&state=x",
-        "/?state=a%20bc",
+        "/?state=a%7Ebc",
+        "/?state=a~b&state=x&code=1",
     ] {
         assert!(ask(port, other).starts_with("HTTP/1.1 404"), "{other}");
     }
-    let said = ask(port, "/?state=a%20b&code=c");
+    // A server may write any of its letters by their numbers.
+    let said = ask(port, "/?state=a%7Eb&code=c");
     assert!(said.starts_with("HTTP/1.1 200 OK") && said.ends_with("<p>Back</p>"), "{said}");
-    assert_eq!(waits.join().expect("ended").as_deref(), Ok("state=a%20b&code=c"));
+    assert_eq!(waits.join().expect("ended").as_deref(), Ok("state=a%7Eb&code=c"));
     assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err(), "it listens no more");
 }
 

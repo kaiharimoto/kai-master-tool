@@ -40,6 +40,8 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 
 **Elsewhere**
 
+- The three shots of the reader that stood undrawn (`at-lookup`, `at-term`, `at-checklist`) are drawn: the made-up guide's lookup is
+  of routes between its own cards now, which name no printed card, where the other kind's refusal does.
 - The studio takes `--recovered=<folder>`, which makes one real sync with an empty place. Its `--ai` modes stand in a method of their
   own now: the shot's was past the JVM's 64 KB with one line more.
 - Kotlin lets the words of a copy be selected; no text in the Rust kit can be yet, so they are taken by Copy page and Copy source.
