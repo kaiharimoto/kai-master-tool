@@ -278,3 +278,46 @@ fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
     window.typed("er");
     assert_eq!(said(&window), "Marsh newer choir twice");
 }
+
+/// `B327`: a page or a dialog that says what its field says hands the field over too, or nothing can be chosen in it. The
+/// Builder's own search waits for its page.
+#[test]
+fn whatever_says_a_field_s_words_hands_it_over() {
+    let mut folders = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let (mut kept, mut held) = (Vec::new(), 0);
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("the source") {
+            let path = entry.expect("a file").path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("its words");
+            for part in source.split("\nimpl ").skip(1) {
+                let whose = part.lines().next().unwrap_or_default();
+                let body = part.split("\n}").next().unwrap_or_default();
+                if !(whose.starts_with("Dialog for") || whose.starts_with("Page for")) || !body.contains("fn field") {
+                    continue;
+                }
+                held += 1;
+                if !body.contains("fn edits") {
+                    kept.push(format!("{}: {whose}", path.file_name().unwrap_or_default().to_string_lossy()));
+                }
+            }
+        }
+    }
+    assert_eq!(kept, ["builder.rs: Page for Builder {"]);
+    assert!(held > 20, "{held} looked at");
+}
+
+#[test]
+fn a_question_s_fields_are_chosen_in() {
+    let mut window = Window::desk(PageId::Builder);
+    window.hands.app.builder.groups_on = true;
+    window.settled();
+    window.click("question-new");
+    for name in ["goal:name", "goal:condition"] {
+        window.click(name);
+        window.hands.chooses(name);
+    }
+}
