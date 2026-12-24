@@ -12,6 +12,10 @@ repository.workspace = true
 name = "neue-preview"
 path = "src/main.rs"
 
+[features]
+# The app itself, and not the preview (neue-core's edition).
+switched = ["neue-core/switched"]
+
 [dependencies]
 # Ai's connections, the conversation that runs on them (`src/talk.rs`) and the models that sit at a match (`src/seats.rs`).
 neue-ai = { workspace = true }

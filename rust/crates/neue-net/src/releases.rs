@@ -15,6 +15,9 @@ use neue_core::update::release_track::{Release, Track};
 
 use crate::{NetError, OnPiece};
 
+/// This app's own releases: no other is ever asked after.
+const TRACK: Track = neue_core::edition::THIS.track();
+
 /// The one host releases are asked of (`GitHubReleaseApi.DEFAULT_BASE_URL`).
 pub(crate) const HOST: &str = "api.github.com";
 
@@ -30,7 +33,7 @@ pub(crate) fn allowed(url: &str) -> bool {
     let Some(asked) = url.strip_prefix(REPOSITORY) else { return false };
     let tag = asked.strip_prefix("/git/matching-refs/tags/").or_else(|| asked.strip_prefix("/releases/tags/"));
     let plain = |rest: &str| rest.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
-    tag.and_then(|tag| tag.strip_prefix(Track::PREVIEW.prefix)).is_some_and(plain)
+    tag.and_then(|tag| tag.strip_prefix(TRACK.prefix)).is_some_and(plain)
 }
 
 /// Whether `url` is a file of one of the preview's own releases.
@@ -38,10 +41,7 @@ pub(crate) fn a_file(url: &str) -> bool {
     let path = url.strip_prefix("https://github.com/kaiharimoto/kai-master-tool/releases/download/");
     let Some((tag, name)) = path.and_then(|path| path.split_once('/')) else { return false };
     let plain = |part: &str| part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
-    tag.strip_prefix(Track::PREVIEW.prefix).is_some_and(plain)
-        && !name.is_empty()
-        && plain(name)
-        && !name.contains("..")
+    tag.strip_prefix(TRACK.prefix).is_some_and(plain) && !name.is_empty() && plain(name) && !name.contains("..")
 }
 
 /// Whether `url`, which GitHub sent a request for a file on to, is where it keeps files.
@@ -77,7 +77,7 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
 ///
 /// When GitHub is not reached, or answers what is no release.
 pub fn newest() -> Result<Option<Release>, NetError> {
-    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", Track::PREVIEW.prefix))?;
+    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", TRACK.prefix))?;
     let Some(tag) = newest_tag(&text(&tags)?).map_err(|why| NetError::Unreadable(why.to_string()))? else {
         return Ok(None);
     };
@@ -106,7 +106,7 @@ fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
     let refs = kotlinx::decode::<Vec<RefDto>>(answer, &ANSWERS)?;
     let mut newest: Option<(AppVersion, String)> = None;
     for tag in refs.iter().filter_map(|tag| tag.name.strip_prefix("refs/tags/")) {
-        let Ok(Some(version)) = Track::PREVIEW.version_of(tag) else { continue };
+        let Ok(Some(version)) = TRACK.version_of(tag) else { continue };
         let Ok(version) = AppVersion::parse(&version) else { continue };
         if newest.as_ref().is_none_or(|(held, _)| version.compare(held).is_gt()) {
             newest = Some((version, tag.to_string()));

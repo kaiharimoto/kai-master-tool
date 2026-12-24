@@ -57,7 +57,7 @@ pub const BASE_URL: &str = "https://db.ygoprodeck.com/api/v7";
 pub const POOL_QUERY: &str = "misc=yes&format=genesys";
 
 /// What the preview calls itself to a server: its own name, nothing of the person's.
-pub const USER_AGENT: &str = "neue-preview";
+pub const USER_AGENT: &str = neue_core::edition::THIS.agent;
 
 /// Why a request was not made or did not succeed.
 #[derive(Debug)]

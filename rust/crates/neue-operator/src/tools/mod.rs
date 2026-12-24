@@ -546,7 +546,8 @@ impl Tools {
         let tools = served().iter().map(|t| t.name.clone()).collect::<Vec<_>>().join(", ");
         [
             format!(
-                "Neue Master Tool, the Rust preview {} \u{b7} the operator's contract v{}",
+                "{} {} \u{b7} the operator's contract v{}",
+                neue_core::edition::NAME,
                 self.desk.version(),
                 names::CONTRACT
             ),

@@ -324,7 +324,7 @@ operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this des
   core/operator/DecisionLog.kt : settings.json
   core/operator/RunHours.kt : hours.json
   neue/operator/OperatorCenter.kt : @OperatorLog.FOLDER log.1.jsonl refused.jsonl
-  neue/operator/OperatorDecisions.kt : @OperatorLog.FOLDER log.1.jsonl
+  neue/operator/OperatorDecisions.kt : @at log.1.jsonl
   neue/operator/OperatorOperate.kt : @OperatorLog.FOLDER
   neue/operator/OperatorUnattended.kt : @OperatorLog.FOLDER
   neue/operator/OperatorHost.kt : log.1.jsonl log.jsonl refused.jsonl

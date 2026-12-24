@@ -66,10 +66,10 @@ pub fn off() -> OperatorPrefs {
     }
 }
 
-/// The port asked for, as this preview may have it: never the one the shipping app's operator stands on.
+/// The port asked for, as this app may have it: the preview never has the one the shipping app's operator stands on.
 #[must_use]
 pub fn port_here(asked: i32) -> i32 {
-    if asked == SHIPPING_PORT { PREVIEW_PORT } else { asked }
+    if asked == SHIPPING_PORT && !neue_core::edition::SWITCHED { PREVIEW_PORT } else { asked }
 }
 
 /// `address`.

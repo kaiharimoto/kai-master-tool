@@ -81,7 +81,7 @@ use crate::report::{Ended, Report};
 use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
-const TITLE: &str = "Neue (Rust preview)";
+const TITLE: &str = neue_core::edition::NAME;
 /// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
 /// packaged.
 const VERSION: &str = match option_env!("NEUE_VERSION") {

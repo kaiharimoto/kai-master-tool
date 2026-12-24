@@ -13,6 +13,7 @@
 //! - **What failed** is told as failed, and nothing of it is kept: the window draws the card's name, as Kotlin does
 //!   for a picture Coil could not load, and asks again when the card is drawn again after it was not.
 
+use neue_core::edition::NAME;
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -67,9 +68,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Pictures {
     /// The threads started, each telling its own copy of `tell` what it fetched, from its own thread.
     pub fn start(tell: impl Fn(PictureEvent) + Send + Clone + 'static) -> Self {
-        let root = DataRoot::open()
-            .map_err(|why| eprintln!("Neue (Rust preview): pictures are fetched and not kept: {why}"))
-            .ok();
+        let root = DataRoot::open().map_err(|why| eprintln!("{NAME}: pictures are fetched and not kept: {why}")).ok();
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue::default()),
             ready: Condvar::new(),
@@ -80,7 +79,7 @@ impl Pictures {
             let (shared, tell) = (Arc::clone(&shared), tell.clone());
             let spawned = thread::Builder::new().name(format!("pictures-{i}")).spawn(move || work(&shared, &tell));
             if let Err(why) = spawned {
-                eprintln!("Neue (Rust preview): a pictures thread did not start: {why}");
+                eprintln!("{NAME}: a pictures thread did not start: {why}");
             }
         }
         Pictures { shared }
@@ -139,7 +138,7 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> PictureEvent {
     if let (Some(root), Some(kept)) = (&shared.root, &kept)
         && let Err(why) = keep(root, kept, &bytes)
     {
-        eprintln!("Neue (Rust preview): the picture of {passcode} was not kept: {why}");
+        eprintln!("{NAME}: the picture of {passcode} was not kept: {why}");
     }
     PictureEvent::Arrived(passcode, image)
 }
