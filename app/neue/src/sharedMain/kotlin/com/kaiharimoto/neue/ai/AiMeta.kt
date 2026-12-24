@@ -44,6 +44,8 @@ internal class MetaAnswer(
     val isError: Boolean = false,
     /** Pictures for a model that sees (1.1.x, `present_view`): sent after the results, never stored on one. */
     val pictures: List<com.kaiharimoto.mastertool.core.ai.Part.Image> = emptyList(),
+    /** Whether what it says may hold words from outside the app, though its tool reads none as a rule: what a program printed. */
+    val outside: Boolean = false,
 )
 
 /**

@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.World
 import com.kaiharimoto.mastertool.core.world.WorldCodec
+import com.kaiharimoto.mastertool.core.world.WorldPaths
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.world.WorldPane
 import kotlinx.serialization.json.JsonElement
@@ -85,7 +86,7 @@ internal class AiWorld(private val h: NeueHolders) {
 
     private suspend fun runIt(path: String?, code: String?, lang: String?, seconds: Int): MetaAnswer =
         world.run(path, code, lang, seconds).fold(
-            { o -> MetaAnswer(o.words(), (if (o.record.ok) "Ran " else "Failed ") + (path ?: "a snippet"), isError = !o.record.ok) },
+            { o -> MetaAnswer(o.words(), (if (o.record.ok) "Ran " else "Failed ") + (path ?: "a snippet"), isError = !o.record.ok, outside = o.record.lang == WorldPaths.LANG_PY) },
             { fail(it.message.orEmpty()) },
         )
 

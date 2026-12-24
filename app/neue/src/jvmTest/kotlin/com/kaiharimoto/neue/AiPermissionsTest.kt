@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue
 
 import com.anthropic.models.messages.ToolUnion
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -10,6 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.cards.LimitationList
 import com.kaiharimoto.mastertool.core.input.DeskAction
@@ -26,6 +28,7 @@ import com.kaiharimoto.neue.ai.AnthropicBackend
 import com.kaiharimoto.neue.ai.delegate
 import com.kaiharimoto.neue.ai.heldOutProblem
 import com.kaiharimoto.neue.ai.judgeProblem
+import com.kaiharimoto.neue.world.WorldPython
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -275,6 +278,22 @@ class AiPermissionsTest {
         h.tiers(TierPrefs(outward = TierPrefs.OFF))
         val none = withTimeout(10_000) { h.tool("validate_deck", "format" to "OCG", "as_of" to "2020-02-01") }
         assertTrue(none.isError && "not allowed here" in none.content, none.content)
+    }
+
+    @Test
+    fun whatAProgramPrintsIsReadFromOutside() = runBlocking {
+        if (WorldPython.find("") == null) return@runBlocking
+        val h = TestHolders.make(scope)
+        h.neue.update { it.copy(world = it.world.copy(python = true)) }
+        withContext(Dispatchers.Main) { h.ai.session = AiSession("s-print", connection = "c") }
+        fun read() = h.ai.crews.reviews.outsideOf("s-print", CrewEntry.ROOT)
+        h.tool("world_new", "title" to "Prints")
+        h.tool("world_run", "code" to "print(1)", "lang" to "js")
+        assertTrue(read().isEmpty(), read().toString())
+        // It printed, then ended badly: what it printed was read all the same.
+        val ran = h.tool("world_run", "code" to "print('a line')\nraise SystemExit(1)", "lang" to "py")
+        assertTrue(ran.isError && "a line" in ran.content, ran.content)
+        assertTrue(read().any { "world_run" in it }, read().toString())
     }
 
     @Test

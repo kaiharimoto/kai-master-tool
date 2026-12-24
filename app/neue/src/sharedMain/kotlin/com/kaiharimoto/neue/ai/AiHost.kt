@@ -128,7 +128,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val webs get() = h.webs
     private val index get() = state.index
 
-    private class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList())
+    private class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList(), val outside: Boolean = false)
 
     private fun ok(content: String, summary: String) = Answer(content, summary)
     private fun ok(content: JsonElement, summary: String) = Answer(content.toString(), summary)
@@ -206,6 +206,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
+            // A program's output is outside words whether or not it ended well.
+            if (answer.outside) withContext(Dispatchers.IO) { ai.crews.reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input))) }
             if (!answer.isError) withContext(Dispatchers.IO) {
                 val reviews = ai.crews.reviews
                 // O.4d: what it read from outside, the reports it read of agents that did, and knowledge a tainted write left
@@ -282,7 +284,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         ai.activity(Part.Activity(spec.name, answer.summary, answer.isError))
         // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
         // conversation: it taints nothing there (the review of S5).
-        if (!answer.isError && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
+        if ((!answer.isError || answer.outside) && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input, answer.outside) }
         if (!answer.isError && before.isNotEmpty() && conversation != null) {
             withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before, book) }
         }
@@ -299,11 +301,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
      * read from outside, by the reports of agents it read, and by knowledge a tainted write left waiting. What it starts, the
      * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root").
      */
-    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject) {
+    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject, outside: Boolean) {
         if (!ai.crews.here) return
         withContext(Dispatchers.IO) {
             val reviews = ai.crews.reviews
-            if (Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
+            if (outside || Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
             if ((tool == "agent_wait" || tool == "agent_inbox" || tool == "consult") && ai.crews.has(conversation)) {
                 reviews.inherit(conversation, CrewEntry.ROOT, ai.crews.of(conversation).snapshot().children(CrewEntry.ROOT).map { it.id })
             }
@@ -340,7 +342,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         asPerson: Boolean = false,
     ): Answer {
         if (asPerson) {
-            for (handler in handlers) handler(spec.name, i, null)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
+            for (handler in handlers) handler(spec.name, i, null)?.let { return Answer(it.content, it.summary, it.isError, it.pictures, it.outside) }
             return fail("${spec.name} is not in this version of the app yet.")
         }
         // What Ai may do, by tier (H.4): the person's conversations. A course study is the person's own start, under its
@@ -430,7 +432,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private suspend fun answered(spec: ToolSpec, i: JsonObject, study: StudyRun?): Answer {
-        for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
+        for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures, it.outside) }
         return fail("${spec.name} is not in this version of the app yet.")
     }
 
