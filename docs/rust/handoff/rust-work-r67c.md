@@ -168,3 +168,5 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   a chapter opened from Present's check; "Make a deck profile" from the reader's tools.
 - A siding guide goes on being made when its page is left. Kotlin drops it without a word.
 - Next: Present built with Ai and restyled, then a card's effect. Both need the panel's run.
+- **Joined to the base `275df182c` on 24 December** (`834f3f8b0`), with R7.8k's record written for `rust-work/r713`: the ladder, the
+  playbook's series and agents together. Nothing is left here but what reviewer B finds.
