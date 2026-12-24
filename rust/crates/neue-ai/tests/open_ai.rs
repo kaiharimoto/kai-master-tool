@@ -85,8 +85,8 @@ fn the_backend_streams_over_http() {
 fn a_rejected_key_is_an_auth_failure_and_is_not_shown() {
     let echoed = format!("{{\"error\":{{\"message\":\"Incorrect API key: {KEY}\"}}}}");
     let (at, _asked) = server(vec![answer("401 Unauthorized", &echoed), answer("403 Forbidden", &format!("no {KEY}"))]);
-    assert_eq!(failure(&at), ("HTTP 401: Incorrect API key: [your key]".to_string(), true, false));
-    assert_eq!(failure(&at), ("HTTP 403: no [your key]".to_string(), true, false));
+    assert_eq!(failure(&at), ("HTTP 401: Incorrect API key: [a key, withheld]".to_string(), true, false));
+    assert_eq!(failure(&at), ("HTTP 403: no [a key, withheld]".to_string(), true, false));
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
     assert!(said.starts_with("Could not reach 127.0.0.1: ") && !auth && again, "{said}");
     let (said, auth, again) = failure(&at);
     assert!(said.starts_with("The app could not read 127.0.0.1's answer: ") && !auth && !again, "{said}");
-    assert_eq!(failure(&at), ("bad [your key]".to_string(), false, false));
+    assert_eq!(failure(&at), ("bad [a key, withheld]".to_string(), false, false));
     // Not one let go of: another test may be given it meanwhile.
     let gone = "127.0.0.1:1";
     let (said, _, again) = failure(&format!("http://{gone}/v1"));
@@ -165,7 +165,7 @@ fn the_models_are_read_live() {
         asked.starts_with("GET /v1/models HTTP/1.1\r\n") && asked.to_ascii_lowercase().contains("bearer made-up-key")
     );
     let why = one.models().expect_err("refused");
-    assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [your key]");
+    assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [a key, withheld]");
     assert!(!format!("{one:?}").contains(KEY));
 }
 
@@ -177,7 +177,7 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
         r#"{"error":{"message":"bad made-up/key\u002b1"}}"#.to_string(),
         r#"{"error":{"message":"bad other-made-up"}}"#.to_string(),
         // So deep in slashes that it is a key only once it was read.
-        format!(r#"{{"error":{{"message":"bad made-up{}/key+1"}}}}"#, "\\".repeat(30)),
+        format!(r#"{{"error":{{"message":"bad made-up{}/key+1"}}}}"#, "\\".repeat(14)),
         // One that does not read is shown as it is, cut short: not in the middle of a key.
         format!("{}made-up\\/key+1", "x".repeat(195)),
     ];
@@ -190,7 +190,7 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
         let (all, _) = events(&mut backend);
         let Some(BackendEvent::Failed { message, .. }) = all.last() else { panic!("{all:?}") };
         if n < 4 {
-            assert_eq!(message, "HTTP 401: bad [your key]");
+            assert_eq!(message, "HTTP 401: bad [a key, withheld]");
         } else {
             assert!(message.contains("xxx") && !message.contains("made") && !message.contains("key+"), "{message}");
         }

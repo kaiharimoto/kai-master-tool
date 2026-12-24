@@ -42,10 +42,60 @@ enum Node {
     Look(Box<Node>, bool, bool),
 }
 
+/// A step of a compiled pattern. Its places to try again and what it has noted are kept in lists ([`Attempt`]), never in
+/// calls inside calls: a row of a thousand columns took the whole stack and stopped the app, which Rust cannot catch.
+#[derive(Debug, Clone)]
+enum Op {
+    /// One character that a [`Node`] of one takes.
+    One(Node),
+    /// As many of such a character as there are, between a least and a most, given back one at a time (or taken so).
+    Span(Node, usize, usize, bool),
+    Start,
+    End,
+    Boundary(bool),
+    /// Goes on here, and there when that fails.
+    Split(usize),
+    Jump(usize),
+    /// Notes where it stands in a slot.
+    Note(usize),
+    /// Closes a group, whose start is in the slot.
+    Close(usize, usize),
+    /// Begins a loop: its count is nought.
+    Enter(usize),
+    /// A loop's head.
+    Loop(Turns),
+    /// The end of a loop's body, back to its head. A turn that took nothing ends the loop, as Java's does.
+    Again {
+        count: usize,
+        from: usize,
+        head: usize,
+    },
+    /// A look, ahead or behind, wanted or refused.
+    Look {
+        ops: Vec<Op>,
+        one: Option<Node>,
+        width: Option<(usize, usize)>,
+        ahead: bool,
+        negate: bool,
+    },
+}
+
+/// A loop's head: its slots, how often it goes round, and the step after it.
+#[derive(Debug, Clone, Copy)]
+struct Turns {
+    count: usize,
+    from: usize,
+    min: usize,
+    max: usize,
+    greedy: bool,
+    exit: usize,
+}
+
 /// A compiled pattern.
 #[derive(Debug, Clone)]
 pub(crate) struct Regex {
-    node: Node,
+    ops: Vec<Op>,
+    slots: usize,
     groups: usize,
     icase: bool,
     ascii: bool,
@@ -396,7 +446,112 @@ fn word_at(text: &[char], i: usize) -> bool {
     false
 }
 
-type Caps = Vec<Option<(usize, usize)>>;
+/// A slot nothing is noted in.
+const NOWHERE: usize = usize::MAX;
+
+/// Writes a pattern's steps.
+struct Compiler {
+    slots: usize,
+}
+
+impl Compiler {
+    fn slot(&mut self) -> usize {
+        self.slots += 1;
+        self.slots - 1
+    }
+
+    fn write(&mut self, n: Node, ops: &mut Vec<Op>) {
+        match n {
+            Node::Ch(_) | Node::Any | Node::Class(..) => ops.push(Op::One(n)),
+            Node::Start => ops.push(Op::Start),
+            Node::End => ops.push(Op::End),
+            Node::Boundary(yes) => ops.push(Op::Boundary(yes)),
+            Node::Concat(list) => list.into_iter().for_each(|n| self.write(n, ops)),
+            Node::Alt(alts) => {
+                let last = alts.len() - 1;
+                let mut ends = Vec::new();
+                for (i, a) in alts.into_iter().enumerate() {
+                    let split = ops.len();
+                    if i < last {
+                        ops.push(Op::Split(0));
+                    }
+                    self.write(a, ops);
+                    if i < last {
+                        ends.push(ops.len());
+                        ops.push(Op::Jump(0));
+                        ops[split] = Op::Split(ops.len());
+                    }
+                }
+                for end in ends {
+                    ops[end] = Op::Jump(ops.len());
+                }
+            }
+            Node::Group(inner, None) => self.write(*inner, ops),
+            Node::Group(inner, Some(index)) => {
+                let from = self.slot();
+                ops.push(Op::Note(from));
+                self.write(*inner, ops);
+                ops.push(Op::Close(index, from));
+            }
+            Node::Repeat(inner, min, max, greedy) => {
+                let max = max.unwrap_or(usize::MAX);
+                if let Some(one) = single(&inner) {
+                    ops.push(Op::Span(one.clone(), min, max, greedy));
+                    return;
+                }
+                let (count, from) = (self.slot(), self.slot());
+                ops.push(Op::Enter(count));
+                let head = ops.len();
+                let turns = Turns { count, from, min, max, greedy, exit: 0 };
+                ops.push(Op::Loop(turns));
+                ops.push(Op::Note(from));
+                self.write(*inner, ops);
+                ops.push(Op::Again { count, from, head });
+                ops[head] = Op::Loop(Turns { exit: ops.len(), ..turns });
+            }
+            Node::Look(inner, ahead, negate) => {
+                let one = if ahead { None } else { single(&inner).cloned() };
+                let width = width(&inner);
+                let mut within = Vec::new();
+                self.write(*inner, &mut within);
+                ops.push(Op::Look { ops: within, one, width, ahead, negate });
+            }
+        }
+    }
+}
+
+/// Where a match may still be tried another way.
+enum Way {
+    /// On from a step, at a place.
+    Step(usize, usize),
+    /// Fewer characters of a greedy [`Op::Span`] at a step, from where it began, and then on.
+    Less { at: usize, from: usize, taken: usize },
+    /// One more character than those taken by one that takes as few as it may.
+    More { at: usize, from: usize, taken: usize },
+}
+
+/// One attempt at a match: what its slots hold (each group's two ends first), and what they held before, to put back.
+struct Attempt {
+    slots: Vec<usize>,
+    before: Vec<(usize, usize)>,
+    /// A list of places to try again, empty and kept for the next match, so that a search asks for no memory at each place.
+    spare: Vec<(Way, usize)>,
+}
+
+impl Attempt {
+    fn note(&mut self, slot: usize, value: usize) {
+        self.before.push((slot, self.slots[slot]));
+        self.slots[slot] = value;
+    }
+
+    fn put_back(&mut self, to: usize) {
+        while self.before.len() > to {
+            if let Some((slot, value)) = self.before.pop() {
+                self.slots[slot] = value;
+            }
+        }
+    }
+}
 
 /// The fewest and the most code points `n` takes; none when it has no most.
 fn width(n: &Node) -> Option<(usize, usize)> {
@@ -477,134 +632,160 @@ impl Run<'_> {
         is_terminator(prev) && !(prev == '\r' && self.text[pos] == '\n')
     }
 
-    fn go(&self, n: &Node, pos: usize, caps: &mut Caps, k: &mut dyn FnMut(usize, &mut Caps) -> bool) -> bool {
-        match n {
-            Node::Ch(_) | Node::Any | Node::Class(..) => {
-                pos < self.text.len() && self.one(n, u32::from(self.text[pos])) && k(pos + 1, caps)
-            }
-            Node::Start => self.start_at(pos) && k(pos, caps),
-            Node::End => self.end_at(pos) && k(pos, caps),
-            Node::Boundary(yes) => {
-                let before = pos > 0 && word_at(self.text, pos - 1);
-                let after = pos < self.text.len() && word_at(self.text, pos);
-                ((before != after) == *yes) && k(pos, caps)
-            }
-            Node::Concat(list) => self.seq(list, pos, caps, k),
-            Node::Alt(alts) => {
-                for a in alts {
-                    let saved = caps.clone();
-                    if self.go(a, pos, caps, k) {
-                        return true;
-                    }
-                    *caps = saved;
-                }
-                false
-            }
-            Node::Group(inner, index) => match index {
-                None => self.go(inner, pos, caps, k),
-                Some(i) => {
-                    let i = *i;
-                    self.go(inner, pos, caps, &mut |p, c: &mut Caps| {
-                        let old = c[i];
-                        c[i] = Some((pos, p));
-                        if k(p, c) {
-                            true
-                        } else {
-                            c[i] = old;
-                            false
-                        }
-                    })
-                }
-            },
-            Node::Repeat(inner, min, max, greedy) => self.repeat(inner, *min, *max, *greedy, 0, pos, caps, k),
-            Node::Look(inner, ahead, negate) => {
-                let mut trial = caps.clone();
-                let found = if *ahead {
-                    self.go(inner, pos, &mut trial, &mut |_, _| true)
-                } else if let Some(one) = single(inner) {
-                    // One character back in UTF-16 units, as Java steps: into the low half of a pair before it.
-                    pos > 0 && self.one(one, unit_before(self.text[pos - 1]))
-                } else {
-                    let (least, most) = width(inner).unwrap_or((0, pos));
-                    let lowest = pos.saturating_sub(most);
-                    (lowest..=pos.saturating_sub(least)).rev().any(|from| {
-                        let mut t = caps.clone();
-                        self.go(inner, from, &mut t, &mut |p, _| p == pos)
-                    })
-                };
-                if found == *negate {
-                    return false;
-                }
-                if !*negate && *ahead {
-                    *caps = trial;
-                }
-                k(pos, caps)
-            }
-        }
-    }
-
-    fn seq(&self, list: &[Node], pos: usize, caps: &mut Caps, k: &mut dyn FnMut(usize, &mut Caps) -> bool) -> bool {
-        match list.split_first() {
-            None => k(pos, caps),
-            Some((head, rest)) => self.go(head, pos, caps, &mut |p, c| self.seq(rest, p, c, k)),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn repeat(
-        &self,
-        inner: &Node,
-        min: usize,
-        max: Option<usize>,
-        greedy: bool,
-        count: usize,
-        pos: usize,
-        caps: &mut Caps,
-        k: &mut dyn FnMut(usize, &mut Caps) -> bool,
-    ) -> bool {
-        if matches!(inner, Node::Ch(_) | Node::Any | Node::Class(..)) {
-            // One character a time: counted, then given back one by one, with no recursion for each.
-            let most = max.unwrap_or(usize::MAX);
-            let mut n = 0;
-            while n < most && pos + n < self.text.len() && self.one(inner, u32::from(self.text[pos + n])) {
-                n += 1;
-            }
-            if n < min {
-                return false;
-            }
-            let saved = caps.clone();
-            let mut tries: Box<dyn Iterator<Item = usize>> =
-                if greedy { Box::new((min..=n).rev()) } else { Box::new(min..=n) };
-            return tries.any(|j| {
-                caps.clone_from(&saved);
-                k(pos + j, caps)
-            });
-        }
-        let more = max.is_none_or(|m| count < m);
-        let again = |c: &mut Caps, k: &mut dyn FnMut(usize, &mut Caps) -> bool| {
-            more && self.go(inner, pos, c, &mut |p, c2| {
-                // An iteration that took nothing ends the loop, as Java's does.
-                p != pos && self.repeat(inner, min, max, greedy, count + 1, p, c2, k)
+    /// Whether a look is met at `pos`. A group closed inside one that looks ahead and is met stays closed.
+    fn look(&self, op: &Op, pos: usize, now: &mut Attempt) -> bool {
+        let Op::Look { ops, one, width, ahead, negate } = op else { return false };
+        let held = now.before.len();
+        let found = if *ahead {
+            self.go(ops, pos, None, now).is_some()
+        } else if let Some(one) = one {
+            // One character back in UTF-16 units, as Java steps: into the low half of a pair before it.
+            pos > 0 && self.one(one, unit_before(self.text[pos - 1]))
+        } else {
+            let (least, most) = width.unwrap_or((0, pos));
+            (pos.saturating_sub(most)..=pos.saturating_sub(least)).rev().any(|from| {
+                let met = self.go(ops, from, Some(pos), now).is_some();
+                now.put_back(held);
+                met
             })
         };
-        if count < min {
-            return more
-                && self.go(inner, pos, caps, &mut |p, c2| self.repeat(inner, min, max, greedy, count + 1, p, c2, k));
+        if *negate || !found {
+            now.put_back(held);
         }
-        if greedy {
-            let saved = caps.clone();
-            if again(caps, k) {
-                return true;
+        found != *negate
+    }
+
+    /// Where a match of `ops` from `pos` ends, at `until` when it must end there; what it noted stays in `now`.
+    fn go(&self, ops: &[Op], pos: usize, until: Option<usize>, now: &mut Attempt) -> Option<usize> {
+        let mut ways = std::mem::take(&mut now.spare);
+        let end = self.steps(ops, pos, until, now, &mut ways);
+        ways.clear();
+        now.spare = ways;
+        end
+    }
+
+    /// The step and the place of the last way that goes on, and what was noted since put back; none when all are tried.
+    fn back(&self, ops: &[Op], now: &mut Attempt, ways: &mut Vec<(Way, usize)>) -> Option<(usize, usize)> {
+        loop {
+            let (way, held) = ways.pop()?;
+            now.put_back(held);
+            match way {
+                Way::Step(step, place) => return Some((step, place)),
+                Way::Less { at, from, taken } => {
+                    if matches!(ops.get(at), Some(Op::Span(_, min, ..)) if taken > *min) {
+                        ways.push((Way::Less { at, from, taken: taken - 1 }, held));
+                    }
+                    return Some((at + 1, from + taken));
+                }
+                Way::More { at, from, taken } => {
+                    let Some(Op::Span(n, _, max, _)) = ops.get(at) else { continue };
+                    if self.text.get(from + taken).is_some_and(|c| self.one(n, u32::from(*c))) {
+                        if taken + 1 < *max {
+                            ways.push((Way::More { at, from, taken: taken + 1 }, held));
+                        }
+                        return Some((at + 1, from + taken + 1));
+                    }
+                }
             }
-            *caps = saved;
-            k(pos, caps)
-        } else {
-            let saved = caps.clone();
-            if k(pos, caps) {
-                return true;
+        }
+    }
+
+    /// [`Self::go`], with `ways` for the places still to try.
+    fn steps(
+        &self,
+        ops: &[Op],
+        pos: usize,
+        until: Option<usize>,
+        now: &mut Attempt,
+        ways: &mut Vec<(Way, usize)>,
+    ) -> Option<usize> {
+        let (mut at, mut pos) = (0, pos);
+        loop {
+            let on = match ops.get(at) {
+                None if until.is_none_or(|end| end == pos) => return Some(pos),
+                None => false,
+                Some(Op::One(n)) => {
+                    let taken = pos < self.text.len() && self.one(n, u32::from(self.text[pos]));
+                    pos += usize::from(taken);
+                    taken
+                }
+                Some(Op::Span(n, min, max, greedy)) => {
+                    // As few as may be asks for no more than the least; one more is tried when what follows fails.
+                    let most = if *greedy { *max } else { *min };
+                    let taken = self.text[pos..].iter().take(most).take_while(|c| self.one(n, u32::from(**c))).count();
+                    if taken < *min {
+                        false
+                    } else {
+                        if *greedy && taken > *min {
+                            ways.push((Way::Less { at, from: pos, taken: taken - 1 }, now.before.len()));
+                        } else if !*greedy && taken < *max {
+                            ways.push((Way::More { at, from: pos, taken }, now.before.len()));
+                        }
+                        pos += taken;
+                        true
+                    }
+                }
+                Some(Op::Start) => self.start_at(pos),
+                Some(Op::End) => self.end_at(pos),
+                Some(Op::Boundary(yes)) => {
+                    let before = pos > 0 && word_at(self.text, pos - 1);
+                    let after = pos < self.text.len() && word_at(self.text, pos);
+                    (before != after) == *yes
+                }
+                Some(Op::Split(other)) => {
+                    ways.push((Way::Step(*other, pos), now.before.len()));
+                    true
+                }
+                Some(Op::Jump(to)) => {
+                    at = *to;
+                    continue;
+                }
+                Some(Op::Note(slot)) => {
+                    now.note(*slot, pos);
+                    true
+                }
+                Some(Op::Close(group, from)) => {
+                    now.note(2 * group, now.slots[*from]);
+                    now.note(2 * group + 1, pos);
+                    true
+                }
+                Some(Op::Enter(count)) => {
+                    now.note(*count, 0);
+                    true
+                }
+                Some(Op::Loop(turns)) => {
+                    let done = now.slots[turns.count];
+                    if done < turns.min {
+                        // A turn that must be made may take nothing: past the note of where it began.
+                        now.note(turns.from, NOWHERE);
+                        at += 2;
+                        continue;
+                    }
+                    let (first, then) = if turns.greedy { (at + 1, turns.exit) } else { (turns.exit, at + 1) };
+                    if done < turns.max {
+                        ways.push((Way::Step(then, pos), now.before.len()));
+                        at = first;
+                    } else {
+                        at = turns.exit;
+                    }
+                    continue;
+                }
+                Some(Op::Again { count, from, head }) => {
+                    if now.slots[*from] == pos {
+                        false
+                    } else {
+                        now.note(*count, now.slots[*count] + 1);
+                        at = *head;
+                        continue;
+                    }
+                }
+                Some(look @ Op::Look { .. }) => self.look(look, pos, now),
+            };
+            if on {
+                at += 1;
+                continue;
             }
-            *caps = saved;
-            again(caps, k)
+            (at, pos) = self.back(ops, now, ways)?;
         }
     }
 }
@@ -618,32 +799,37 @@ impl Regex {
         let node = parser.alt();
         assert!(parser.at == parser.chars.len(), "the pattern {pattern:?} was not read to its end");
         let groups = parser.groups;
-        Self { node, groups, icase: ignore_case, ascii, multiline }
+        // Each group's two ends come first, then what the steps note.
+        let mut compiler = Compiler { slots: 2 * (groups + 1) };
+        let mut ops = Vec::new();
+        compiler.write(node, &mut ops);
+        Self { ops, slots: compiler.slots, groups, icase: ignore_case, ascii, multiline }
     }
 
-    fn at(&self, text: &[char], start: usize) -> Option<Found> {
+    fn attempt(&self) -> Attempt {
+        Attempt { slots: vec![NOWHERE; self.slots], before: Vec::new(), spare: Vec::new() }
+    }
+
+    /// The match that starts at code point `start`, ending the text when it must be `whole`. `now` is as it was made, and
+    /// is so again when there is no match.
+    fn at(&self, text: &[char], start: usize, whole: bool, now: &mut Attempt) -> Option<Found> {
         let run = Run { text, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
-        let mut caps: Caps = vec![None; self.groups + 1];
-        let mut end = None;
-        let mut taken: Caps = Vec::new();
-        if run.go(&self.node, start, &mut caps, &mut |p, c| {
-            end = Some(p);
-            taken.clone_from(c);
-            true
-        }) {
-            let end = end?;
-            taken[0] = Some((start, end));
-            let groups =
-                taken.iter().map(|g| g.map_or_else(String::new, |(a, b)| text[a..b].iter().collect())).collect();
-            Some(Found { start, end, groups })
-        } else {
-            None
-        }
+        let Some(end) = run.go(&self.ops, start, whole.then_some(text.len()), now) else {
+            now.put_back(0);
+            return None;
+        };
+        (now.slots[0], now.slots[1]) = (start, end);
+        let group = |i: usize| {
+            let (a, b) = (now.slots[2 * i], now.slots[2 * i + 1]);
+            if b == NOWHERE { String::new() } else { text[a..b].iter().collect() }
+        };
+        Some(Found { start, end, groups: (0..=self.groups).map(group).collect() })
     }
 
     /// `find(text, from)`: the first match at or after code point `from`.
     pub(crate) fn find_in(&self, text: &[char], from: usize) -> Option<Found> {
-        (from..=text.len()).find_map(|s| self.at(text, s))
+        let mut now = self.attempt();
+        (from..=text.len()).find_map(|s| self.at(text, s, false, &mut now))
     }
 
     /// `find(text)`.
@@ -672,32 +858,18 @@ impl Regex {
 
     /// `matches(text)`: the whole text one match.
     pub(crate) fn matches(&self, text: &str) -> bool {
-        let chars: Vec<char> = text.chars().collect();
-        let run = Run { text: &chars, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
-        let mut caps: Caps = vec![None; self.groups + 1];
-        run.go(&self.node, 0, &mut caps, &mut |p, _| p == chars.len())
+        self.match_entire(text).is_some()
     }
 
     /// `matchEntire(text)`: the whole text as one match, with its groups.
     pub(crate) fn match_entire(&self, text: &str) -> Option<Found> {
         let chars: Vec<char> = text.chars().collect();
-        let run = Run { text: &chars, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
-        let mut caps: Caps = vec![None; self.groups + 1];
-        let mut taken: Caps = Vec::new();
-        if !run.go(&self.node, 0, &mut caps, &mut |p, c| {
-            taken.clone_from(c);
-            p == chars.len()
-        }) {
-            return None;
-        }
-        *taken.first_mut()? = Some((0, chars.len()));
-        let groups = taken.iter().map(|g| g.map_or_else(String::new, |(a, b)| chars[a..b].iter().collect())).collect();
-        Some(Found { start: 0, end: chars.len(), groups })
+        self.at(&chars, 0, true, &mut self.attempt())
     }
 
     /// `matchAt(text, at) != null`: whether a match starts at code point `at`.
     pub(crate) fn matches_at(&self, text: &[char], at: usize) -> bool {
-        self.at(text, at).is_some()
+        self.at(text, at, false, &mut self.attempt()).is_some()
     }
 
     /// `replace(text, replacement)`: every match replaced, `$n` in `replacement` its group's text.
@@ -755,5 +927,51 @@ impl Regex {
         }
         out.push(chars[last..].iter().collect());
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A model that is stuck writes `---|` until it is stopped, and each column was a call inside the last one's: at a few
+    /// hundred the stack ran out, which no caller can catch.
+    #[test]
+    fn a_long_row_of_columns_takes_no_stack() {
+        let small = std::thread::Builder::new().stack_size(512 * 1024).spawn(|| {
+            let rule = Regex::new(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$", false);
+            let row = format!("|{}", "---|".repeat(100_000));
+            assert!(rule.matches(&row));
+            assert!(!rule.matches(&format!("{row}x")));
+            let number = Regex::new(r"\d+(?:[.,]\d+)*", false);
+            let many = "1,".repeat(100_000);
+            assert_eq!(number.find(&many).map(|f| f.end), Some(199_999));
+        });
+        small.expect("a thread").join().expect("read to its end");
+    }
+
+    /// A page of many short references was counted to its end at each one.
+    #[test]
+    fn what_takes_as_few_as_it_may_looks_no_further() {
+        let reference = Regex::new(r"<ref\b[^>]*>[\s\S]*?</ref\s*>", true);
+        let page = "a<ref name=\"q\">s</ref>\n".repeat(20_000);
+        let from = std::time::Instant::now();
+        assert_eq!(reference.find_all(&page).len(), 20_000);
+        assert!(from.elapsed().as_secs() < 20, "{:?}", from.elapsed());
+        let groups = |pattern: &str, text: &str| Regex::new(pattern, false).find(text).map(|f| f.groups.join("|"));
+        assert_eq!(groups("(a+?)(a{2,3}?)b", "aaaaaab").as_deref(), Some("aaaaaab|aaa|aaa"));
+        assert_eq!(groups("x(.??)(.{1,2}?)$", "xab").as_deref(), Some("xab||ab"));
+        assert_eq!(groups("x(.{2,3}?)y", "xay"), None);
+    }
+
+    #[test]
+    fn a_loop_gives_back_what_it_took_and_keeps_its_last_turn() {
+        let groups = |pattern: &str, text: &str| Regex::new(pattern, false).find(text).map(|f| f.groups);
+        let said = |list: &[&str]| Some(list.iter().map(ToString::to_string).collect::<Vec<_>>());
+        assert_eq!(groups("(a|ab)(c|bcd)*(d*)", "abcd"), said(&["abcd", "a", "bcd", ""]));
+        assert_eq!(groups("(?:(a)|b)*", "ab"), said(&["ab", "a"]));
+        assert_eq!(groups("(ab??){2,3}?c", "aababc"), said(&["aababc", "ab"]));
+        assert_eq!(groups("(?=(a+))a*b\\w", "aabx"), said(&["aabx", "aa"]));
+        assert_eq!(groups("(?<!a)(b)(?!c)", "abbcb"), said(&["b", "b"]));
     }
 }

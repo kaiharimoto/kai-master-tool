@@ -4,6 +4,8 @@ use super::Mutant;
 
 const SENT: &str = "crates/neue-core/src/ai/wire/anthropic.rs";
 const READ: &str = "crates/neue-core/src/ai/wire/anthropic_stream.rs";
+const TAKEN: &str = "crates/neue-core/src/ai/wire/fallback_blocks.rs";
+const MODELS: &str = "crates/neue-core/src/ai/wire/anthropic_models.rs";
 const BLOCKS: &str = "crates/neue-core/src/ai/wire/anthropic_blocks.rs";
 const JACKSON: &str = "crates/neue-core/src/ai/wire/jackson.rs";
 
@@ -369,8 +371,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "*status >= 500",
-        to: "*status > 500",
+        from: "false, status >= 500)",
+        to: "false, status > 500)",
         what: "no other try after a 500",
     },
     Mutant {
@@ -446,8 +448,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "Some(\"error\") => {",
-        to: "Some(\"made-up\") => {",
+        from: "Some(\"error\") =>",
+        to: "Some(\"made-up\") =>",
         what: "an error passed over",
     },
     Mutant {
@@ -589,13 +591,6 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if self.blocks.contains_key(&index) {",
         to: "if false {",
         what: "a block begun twice",
-    },
-    Mutant {
-        lane: "anthropic-stream",
-        file: READ,
-        from: "            && self.takeover(begun)\n",
-        to: "            && !self.takeover(begun)\n",
-        what: "the model that served after a fallback not said",
     },
     Mutant {
         lane: "anthropic-stream",
@@ -785,5 +780,117 @@ pub const MUTANTS: &[Mutant] = &[
         from: "again(Which::Beta, blocks)",
         to: "again(Which::Plain, blocks)",
         what: "an advisor's fault of nothing sent as an object",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "            && self.which == Which::Beta\n            && anthropic_blocks::kind(begun)",
+        to: "            && self.which == Which::Plain\n            && anthropic_blocks::kind(begun)",
+        what: "a fallback that names no model read on the wrong wire",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "\"tool_use\" if took_over.is_none_or(|last| at > last) =>",
+        to: "\"tool_use\" =>",
+        what: "a call another model took over from run",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "Err(_) if is(block) => block.clone(),",
+        to: "",
+        what: "the mark of a takeover let go",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "if is(block) => fallback_blocks::plain(&sent)",
+        to: "if false => fallback_blocks::plain(&sent)",
+        what: "a takeover sent back with why it was",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "fallback_blocks::sent_back(content)",
+        to: "content",
+        what: "what the first model left unfinished sent back",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "content.retain(|b| !b.is_empty());",
+        to: "",
+        what: "a block of no known name sent back empty",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "served: served.unwrap_or_else(|| {",
+        to: "served: None::<String>.unwrap_or_else(|| {",
+        what: "the model that took over not said",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: TAKEN,
+        from: ".rposition(|b| is(b, TYPE))",
+        to: ".position(|b| is(b, TYPE))",
+        what: "the first of two takeovers taken for the last",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: TAKEN,
+        from: "Some(\"text\" | TYPE) => true,",
+        to: "Some(TYPE) => true,",
+        what: "the first model's words let go",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: TAKEN,
+        from: "Some(CALL) => has(result, \"tool_use_id\", word(block, \"id\")),",
+        to: "Some(CALL) => true,",
+        what: "a search with no answer sent back",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: TAKEN,
+        from: "_ => result(block) && has(|b| is(b, CALL), \"id\", word(block, \"tool_use_id\")),",
+        to: "_ => result(block),",
+        what: "an answer to no search sent back",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: TAKEN,
+        from: ".filter(|m| !kotlin::is_blank(m))",
+        to: "",
+        what: "a model of no name said to have served",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: MODELS,
+        from: "if !(200..300).contains(&status) {",
+        to: "if false {",
+        what: "an answer refused at its start read by its kind",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: MODELS,
+        from: "\"overloaded_error\" => 529,",
+        to: "\"overloaded_error\" => 503,",
+        what: "another number for too busy",
+    },
+    Mutant {
+        lane: "anthropic-request",
+        file: SENT,
+        from: "anthropic_models::fallbacks(model) || history",
+        to: "anthropic_models::fallbacks(model) || false && history",
+        what: "a takeover sent back without its flag",
+    },
+    Mutant {
+        lane: "anthropic-request",
+        file: TAKEN,
+        from: "if blocks.iter().any(|b| b.as_object().is_some_and(|b| is(b, TYPE)))",
+        to: "if !blocks.is_empty()",
+        what: "a word taken for a takeover",
     },
 ];

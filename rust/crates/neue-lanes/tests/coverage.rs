@@ -17,6 +17,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R6.7b, reaching a model and the web.
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/anthropic.rs", "anthropic"),
+    ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("duel/ai/strength.rs", "strength"),
     ("ai/wire/anthropic_stream.rs", "anthropic_stream"),
     ("ai/wire/anthropic_stream.rs", "AnthropicStream"),
@@ -704,6 +705,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/wire/open_ai_chat.rs", "OpenAiEndpoint"),
     ("ai/wire/open_ai_chat.rs", "OpenAiStream"),
     ("ai/wire/unreachable.rs", "unreachable"),
+    ("ai/withheld.rs", "withheld"),
     ("ai/wire/wire_dialect.rs", "wire_dialect"),
     ("ai/ai_tools.rs", "ai_tools"),
     ("ai/ai_settings.rs", "ai_settings"),
@@ -851,6 +853,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/crew/run_profile.rs", "RunProfile"),
     ("ai/crew/schedules.rs", "schedules"),
     ("ai/crew/schedules.rs", "Schedule"),
+    ("ai/crew/review_targets.rs", "review_targets"),
     ("ai/crew/scope_targets.rs", "scope_targets"),
     ("ai/crew/study_claims.rs", "study_claims"),
     ("ai/crew/taint.rs", "taint"),
@@ -1307,6 +1310,37 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
     ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
     ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "TYPE",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "last",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "sent_back",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "served_by",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "plain",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    ("ai/wire/fallback_blocks.rs", "holds", "anthropic::request flags a request by it, which anthropic-request asks"),
+    (
+        "ai/wire/anthropic_models.rs",
+        "status",
+        "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
     ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
     ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R6.7a, the rest of the harness's logic.
@@ -1666,6 +1700,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/withheld.rs", "SHORTEST", "keys leaves a shorter one, and ai-wire asks one of seven and one of eight"),
     ("ai/withheld.rs", "host", "from says an address by it, and Unreachable::host is it by another name"),
     ("ai/withheld.rs", "new", "wraps a connection, which its own test drives to a failure that repeats the key"),
+    ("ai/evidence/evidence.rs", "plain", "evidence::for_book sorts the notes by it, which ai-evidence asks"),
+    (
+        "ai/evidence/evidence.rs",
+        "unsourced",
+        "reader_guide_tool::run holds a chapter's numbers to it, which guide-writer asks",
+    ),
     ("ai/crew/scope_targets.rs", "USER", "the target of an area's tools, which crew-claims asks of each"),
     ("ai/crew/scope_targets.rs", "AGENT", "the target of an area's tools, which crew-claims asks of each"),
     ("ai/crew/scope_targets.rs", "SKILLS", "the target of an area's tools, which crew-claims asks of each"),
@@ -2487,7 +2527,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),
     ("ai/trace/run_trace.rs", "tool_started", "feed opens every call through it"),
-    ("ai/trace/run_trace.rs", "done", "feed takes the loop's own total through it"),
     ("ai/wire/open_ai_chat.rs", "messages", "body writes the conversation through it, which ai-wire's bodies ask"),
     (
         "ai/evidence/evidence.rs",

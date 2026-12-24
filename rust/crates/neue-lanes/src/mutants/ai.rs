@@ -1101,8 +1101,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();\n                for result in done {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
-        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.run_one(tools, call);\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },
     Mutant {
@@ -1155,6 +1155,41 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a call stopped while it ran said to be stopped before it ran",
     },
     // ---- ai-wire -------------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "                _ if broke => StopReason::MaxTokens,\n",
+        to: "",
+        what: "an answer cut off half way taken as whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "let broke = !self.done && kotlin::is_blank(finish);",
+        to: "let broke = !self.done;",
+        what: "an answer with a reason to have finished taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "let broke = !self.done && kotlin::is_blank(finish);",
+        to: "let broke = kotlin::is_blank(finish);",
+        what: "an answer with a last word taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "(broke || finish == \"length\"));",
+        to: "broke);",
+        what: "a call cut at the length limit run with nothing in it",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "at + 1 == self.calls.len() && ",
+        to: "",
+        what: "a call that was over taken as cut off",
+    },
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
@@ -1319,8 +1354,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));",
-        to: "self.error = Some(json::to_text(e));",
+        from: "message.map_or_else(|| json::to_text(e), str::to_string)",
+        to: "json::to_text(e)",
         what: "an error said as its JSON, not its message",
     },
     Mutant {
@@ -1340,8 +1375,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                Some(\"length\") => StopReason::MaxTokens,",
-        to: "                Some(\"length\") => StopReason::Refusal,",
+        from: "                \"length\" => StopReason::MaxTokens,",
+        to: "                \"length\" => StopReason::Refusal,",
         what: "a cut answer read as a refusal",
     },
     Mutant {
@@ -1396,14 +1431,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),\n",
+        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&whole(&json::to_text(a))),\n",
         to: "",
         what: "arguments sent as an object dropped",
     },
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "    if kotlin::is_blank(raw) {\n        return Object::default();\n    }\n",
+        from: "    if kotlin::is_blank(raw) && !cut {\n        return Object::default();\n    }\n",
         to: "",
         what: "blank arguments read as unreadable, not as none",
     },

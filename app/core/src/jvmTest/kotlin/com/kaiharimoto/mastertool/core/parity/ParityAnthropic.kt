@@ -80,6 +80,9 @@ internal object ParityAnthropic {
         "a person's turn keeps no blocks" to "[${turn("USER", opaque("anthropic", THOUGHT), words("These."))}]",
         "the advisor's blocks" to "[${turn("USER", words("Plan."))},${turn("ASSISTANT", words("Planned."), opaque("anthropic-beta", ADVISED))},${turn("USER", words("Go on."))}]",
         "both wires' blocks" to "[${turn("ASSISTANT", words("x"), opaque("anthropic", THOUGHT), opaque("anthropic-beta", ADVISED))}]",
+        "a turn another model took over" to "[${turn("USER", words("Hi."))},${turn("ASSISTANT", words("Half"), opaque("anthropic", """[{"type":"text","text":"Half"},{"type":"fallback","from":{"model":"made-up-1"},"to":{"model":"made-up-2"}},{"type":"text","text":"whole."}]"""))}]",
+        "the mark of a takeover on another's blocks" to "[${turn("USER", words("Hi."), opaque("made-up", """[{"type":"fallback"}]"""))}]",
+        "a takeover spoken of" to "[${turn("USER", words("Hi."))},${turn("ASSISTANT", opaque("anthropic", """[{"type":"text","text":"fallback"},{"type":"text","text":"\"fallback\""}]"""), opaque("made-up", "{\"type\":\"fallback\"}"), opaque("made-up", "[\"fallback\""))}]",
         "an advisor's call still waiting" to "[${turn("USER", words("Plan."))},${turn("ASSISTANT", opaque("anthropic-beta", """[{"type":"server_tool_use","id":"st_9","name":"advisor","input":{}}]"""))}]",
     ) + listOf("[]", "", " ", "not json", "[", "{}", "7", "null", "[null]", "[null,{\"type\":\"text\",\"text\":\"x\"}]", "{\"a\":{\"type\":\"text\",\"text\":\"x\"}}", "[{\"type\":\"made_up\",\"n\":1.0}]", "[{\"type\":\"text\",\"text\":\"x\",\"more\":1}] more", "[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"S\\u001b\"}]").mapIndexed { i, j ->
         "kept blocks written oddly $i" to "[${turn("USER", words("One."))},${turn("ASSISTANT", words("Said."), opaque("anthropic", j))},${turn("USER", words("Two."))}]"
@@ -219,6 +222,16 @@ internal object ParityAnthropic {
         one("words", whole(block(0, EMPTY, said(0, "Made-"), said(0, "up."), said(0, ""))))
         one("a thought, then words, then more", whole(block(0, THINKS, thought(0, "Hm"), thought(0, ""), thought(0, " so."), sealed(0, "SEAL")), block(1, EMPTY, said(1, "One.")), block(2, EMPTY, said(2, "Two."))))
         one("a call", whole(block(0, EMPTY, said(0, "Looking.")), block(1, """{"type":"tool_use","id":"tu_1","name":"made_up_tool","input":{}}""", typed(1, ""), typed(1, "{\"q\": \"ne"), typed(1, "wt\"}")), reason = "tool_use"))
+        // Another model takes over part-way (B632), and an answer that holds what the library does not know.
+        val over = kinds.first { "\"fallback\"" in it && "\"to\"" in it }
+        val again = over.replace("\"model\":\"claude-opus-5\"", "\"model\":\"made-up-3\"")
+        fun tool(i: Int) = block(i, """{"type":"tool_use","id":"tu_$i","name":"made_up_tool","input":{}}""", typed(i, "{}"))
+        one("taken over", whole(block(0, THINKS, thought(0, "Hm"), sealed(0, "S")), block(1, EMPTY, said(1, "Half")), tool(2), block(3, over), block(4, THINKS, thought(4, "So"), sealed(4, "S")), block(5, EMPTY, said(5, "whole.")), tool(6), reason = "tool_use"))
+        one("taken over twice", whole(block(0, EMPTY, said(0, "One.")), block(1, over), tool(2), block(3, EMPTY, said(3, "Two.")), block(4, again), block(5, EMPTY, said(5, "Three.")), tool(6)))
+        one("taken over after a search", whole(block(0, searched, typed(0, "{\"query\":\"newt\"}")), block(1, results), block(2, searched.replace("st_1", "st_7")), block(3, results.replace("st_1", "st_8")), block(4, over), block(5, EMPTY, said(5, "x"))))
+        one("taken over by nobody in particular", whole(block(0, over.replace("\"model\":\"claude-opus-5\"", "\"model\":\" \"")), block(1, EMPTY, said(1, "x"))))
+        one("taken over, and nothing after", whole(tool(0), block(1, over), reason = "refusal"))
+        one("a block of no known name", whole(block(0, """{"type":"made_up_block","n":1}"""), block(1, EMPTY, said(1, "x"))))
         for ((i, c) in calls.withIndex()) one("a call's input $i", whole(block(0, """{"type":"tool_use","id":"tu_1","name":"made_up_tool","input":{},"caller":{"type":"direct"},"toolset_name":null}""", typed(0, c)), reason = "tool_use"))
         one("a call with no input at all", whole(block(0, """{"type":"tool_use","id":"tu_1","name":"made_up_tool","input":{}}""")))
         one("a call that never ended", listOf(start(), begin(0, """{"type":"tool_use","id":"tu_1","name":"made_up_tool","input":{"kept":1.0}}"""), typed(0, "{\"lost\":1}"), why("max_tokens"), STOP))
@@ -255,7 +268,7 @@ internal object ParityAnthropic {
         for ((i, more) in listOf(
             ev("""{"type":"ping"}"""), ": a comment\n\n", ev("""{"type":"made_up_event","x":1}"""), "\n\n", "id: 7\nretry: 100\n\n", "id: 7\n\n", "data: {\"type\":\"message_stop\"}\n\n", "event:message_stop\ndata:{\"type\":\"ping\"}\n\n", "event: user.message\ndata: {\"type\":\"user.message\"}\n\n", "event: message_delta\n\n", "event\ndata\n\n", "event: message_delta\ndata: \n\n",
             "event: message_delta\ndata: {\"type\":\n\n", "event: message_delta\ndata: {\"type\"x\n\n", "event: message_delta\ndata: {\"type\":\"ping\n\n", "event: message_delta\ndata: tru\n\n", "event: ping\ndata: {\n\n", "event: message_delta\ndata: {\"a\":1.\n\n", "event: message_delta\ndata: [1,\n\n", "event: message_delta\ndata: {\"timeout\":1}\n\n",
-            ev("""{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"""), "event: error\ndata: not json\n\n", "event: error\n\n", "event: error\ndata: {\"n\":1.50, \"s\":\"\\u001b\\u00e9\"} more\n\n", "event: error\ndata: null\n\n", "event: error\ndata: timeout\n\n", "event: first\nevent: message_delta\ndata: {\n\n", "event:  message_delta\ndata: {\n\n",
+            ev("""{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"""), ev("""{"type":"error","error":{"type":"made_up_error","message":"No."}}"""), *listOf("api_error", "timeout_error", "rate_limit_error", "invalid_request_error", "authentication_error", "billing_error", "permission_error", "not_found_error", "request_too_large").map { ev("""{"type":"error","error":{"type":"$it","message":"No."}}""") }.toTypedArray(), "event: error\ndata: not json\n\n", "event: error\n\n", "event: error\ndata: {\"n\":1.50, \"s\":\"\\u001b\\u00e9\"} more\n\n", "event: error\ndata: null\n\n", "event: error\ndata: timeout\n\n", "event: first\nevent: message_delta\ndata: {\n\n", "event:  message_delta\ndata: {\n\n",
         ).withIndex()) for (at in listOf(0, 3)) add("a line put in $i, at $at" to with(at, more))
         val sample = "{\"a\" : [1.5, \"b\\u00e9\\n\", {\"c\":true}, -2e+3, []],\"d\":null, \"e\":{}}"
         for (n in 1..sample.length) add("an event cut after $n" to with(3, "event: message_delta\ndata: ${sample.take(n)}\n\n"))

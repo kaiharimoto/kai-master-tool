@@ -343,3 +343,19 @@ fn tidy(s: &str) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `aPageOfSignsWithNoEndIsReadAtOnce`.
+    #[test]
+    fn a_page_of_signs_with_no_end_is_read_at_once() {
+        let page = "&".repeat(1_000_000);
+        let begun = std::time::Instant::now();
+        assert_eq!(decode(&page), page);
+        assert!(begun.elapsed().as_secs() < 10, "{:?}", begun.elapsed());
+        assert_eq!(decode("&12345678901; &#000008212;"), "&12345678901; \u{2014}");
+        assert_eq!(decode("&#00000008212;"), "&#00000008212;");
+    }
+}

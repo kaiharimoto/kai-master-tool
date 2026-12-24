@@ -14,6 +14,8 @@ use neue_core::kotlinx;
 use neue_profile::{DataRoot, Refusal};
 use sha1::{Digest, Sha1};
 
+use crate::picture_files;
+
 /// Where conversations are kept, in the data folder.
 const FOLDER: &str = "ai/sessions";
 /// How many pictures are kept ready to send.
@@ -264,8 +266,7 @@ impl Kept {
     /// Where a picture is, by its name in a conversation: a file inside the pictures' own folder, wherever a link leads.
     fn pictures_own(&self, file: &str) -> Option<String> {
         let relative = format!("ai/images/{}", file.strip_prefix("images/")?);
-        let real = |of: &str| self.root.file_path(of).ok()?.canonicalize().ok();
-        real(&relative)?.starts_with(real("ai/images")?).then_some(relative)
+        picture_files::of_conversation(&self.root.file_path("ai").ok()?, file).map(|_| relative)
     }
 
     fn picture(&self, file: &str) -> Option<String> {

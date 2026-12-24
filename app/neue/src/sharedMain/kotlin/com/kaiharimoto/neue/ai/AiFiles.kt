@@ -215,11 +215,11 @@ class AiFiles(val root: File) {
     }
 
     private fun imageData(path: String): String? = synchronized(encoded) {
-        encoded[path] ?: file(path).takeIf { it.isFile }?.readBytes()?.let { java.util.Base64.getEncoder().encodeToString(it) }?.also { encoded[path] = it }
+        encoded[path] ?: imageBytes(path)?.let { java.util.Base64.getEncoder().encodeToString(it) }?.also { encoded[path] = it }
     }
 
     /** A picture's bytes, for drawing it in the chat. */
-    fun imageBytes(path: String): ByteArray? = file(path).takeIf { it.isFile }?.readBytes()
+    fun imageBytes(path: String): ByteArray? = PictureFiles.ofConversation(root, path)?.let { f -> runCatching { f.readBytes() }.getOrNull() }
 
     /**
      * The saved conversations as the history lists them, newest first (1.0.92): each file read once and

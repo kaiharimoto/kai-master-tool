@@ -220,6 +220,8 @@ hardening phase (H), and found 24 weaknesses. Every one is fixed, and each fix i
 - Every raw thread is a `Background.thread`, whose throw is logged and never closes the app. A law refuses a bare
   `Thread(` in shipped code (`BackgroundScopeLawTest.everyThreadIsBackgrounds`).
 
+**The app's own log is cleaned only as it goes into that file.** `logs/neue.log` stays on this computer as it was written.
+
 **The diagnostics file says less.** Folders of the computer are replaced by `<data>`, `<home>`, `<temp>` and `<work>`, and
 addresses are cut to their site, in every file it holds (`PathScrub`, `DiagnosticBundleTest`). A study's trace names a
 hash of its course, never its address. The compaction summary's turn is traced.

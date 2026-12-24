@@ -7,6 +7,7 @@ pub mod crews;
 pub mod helper;
 pub mod mcp_desk;
 pub mod open_ai;
+pub mod picture_files;
 pub mod private_folders;
 pub mod programs;
 pub mod remote;

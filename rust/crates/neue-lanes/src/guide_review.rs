@@ -209,7 +209,7 @@ fn queue(input: &Value) -> Value {
         review_deck: deck.as_ref(),
     };
     let ask = |i: &str, notes: Option<&BookNotes>| {
-        let proofs = Proofs { sources: &[], calculated: &[], review_notes: notes };
+        let proofs = Proofs { review_notes: notes, ..Proofs::default() };
         let r = reader_guide_tool::run(&book, &object_of(i), &ctx, &proofs).expect("an answer");
         assert!(r.book.same(&book), "a queue read changed the book");
         json!([r.message, r.ok])

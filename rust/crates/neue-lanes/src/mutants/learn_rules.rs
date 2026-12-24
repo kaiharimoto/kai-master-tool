@@ -26,8 +26,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-rules",
         file: WIKITEXT,
-        from: "strip_refs(&strip_comments(wikitext))",
-        to: "strip_refs(wikitext)",
+        from: "strip_refs(&strip_comments(&shallow(wikitext)))",
+        to: "strip_refs(&shallow(wikitext))",
         what: "what an editor hid in a comment read as a ruling",
     },
     Mutant {
