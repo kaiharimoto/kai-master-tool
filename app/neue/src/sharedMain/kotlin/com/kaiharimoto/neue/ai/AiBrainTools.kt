@@ -165,7 +165,7 @@ internal class AiBrainTools(
         }
         val path = Hypotheses.path(deck)
         val now = System.currentTimeMillis()
-        val judged = Hypotheses.judge(Hypotheses.read(ai.files.read(path)), games, deck, now)
+        val judged = Hypotheses.judge(Hypotheses.read(ai.files.readToChange(path)), games, deck, now)
         if (name == "brain_hypothesis") {
             val c = candidates.firstOrNull { it.id == ToolArgs.string(i, "candidate")?.trim() }
             val next = Hypotheses.register(judged, c, ToolArgs.string(i, "statement").orEmpty(), ToolArgs.string(i, "shows").orEmpty(), now)
@@ -233,7 +233,7 @@ internal class AiBrainTools(
             records = records + more
         }
         if (records.isNotEmpty()) {
-            val kept = records.fold(BrainChecks.read(ai.files.read(BrainChecks.path(deck)))) { all, r -> BrainChecks.put(all, r) }
+            val kept = records.fold(BrainChecks.read(ai.files.readToChange(BrainChecks.path(deck)))) { all, r -> BrainChecks.put(all, r) }
             ai.files.write(BrainChecks.path(deck), BrainChecks.write(kept))
         }
         return said.joinToString("\n")
@@ -518,7 +518,7 @@ internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
 internal suspend fun AiState.measureMatchups(deck: String, matchups: List<Play>): List<String> {
     if (matchups.isEmpty()) return emptyList()
     val (said, records) = matchupRecords(deck, matchups)
-    files.write(BrainChecks.path(deck), BrainChecks.write(records.fold(BrainChecks.read(files.read(BrainChecks.path(deck)))) { all, r -> BrainChecks.put(all, r) }))
+    files.write(BrainChecks.path(deck), BrainChecks.write(records.fold(BrainChecks.read(files.readToChange(BrainChecks.path(deck)))) { all, r -> BrainChecks.put(all, r) }))
     return said
 }
 
@@ -582,7 +582,7 @@ internal suspend fun AiState.promoteHypothesis(deck: String, id: String): Result
     val said = learn.keep(deck, listOf(Promotion.draft(hyp, card)))
     val play = playbookStored(deck)?.entries?.firstOrNull { e -> e.sources.any { it.ref == Promotion.ref(hyp) } }
         ?: error(said.ifBlank { "The playbook did not keep it." })
-    val checks = BrainChecks.read(files.read(BrainChecks.path(deck)))
+    val checks = BrainChecks.read(files.readToChange(BrainChecks.path(deck)))
     files.write(BrainChecks.path(deck), BrainChecks.write(checks + Promotion.record(play, hyp, now())))
     files.write(path, Hypotheses.write(all.map { if (it.id == hyp.id) it.copy(promoted = play.id) else it }))
     "Added to the playbook as ${play.id}, measured by your games since ${hyp.id} was registered."

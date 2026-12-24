@@ -144,6 +144,8 @@ class UnreadableFilesTest {
         for (path in listOf(ProposalPaths.of("deck-u"), ExamLog.path("deck-u"), Ledger.path("deck-u"))) {
             held(files, path, "{}") {
                 assertNull(files.read(path))
+                // Who reads it to change it hears so at once, whatever another reader finds meanwhile.
+                assertFailsWith<UnreadableFile> { files.readToChange(path) }
                 val why = assertFailsWith<UnreadableFile> { files.write(path, "new") }
                 assertTrue("nothing was written" in why.message.orEmpty())
             }

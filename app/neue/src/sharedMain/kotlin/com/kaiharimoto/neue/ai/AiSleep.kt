@@ -88,6 +88,11 @@ private suspend fun AiState.lightNow(deck: String): SleepRecord {
     return record
 }
 
+/** What [sleepDecide] may write over, as each says now; [UnreadableFile] when one is there and cannot be read. */
+private fun AiState.brainFiles(deck: String): List<String?> =
+    listOf(AiMemory.path(MemoryKind.GUIDE, deck), Ledger.path(deck), PlaybookPaths.of(deck), SleepPaths.marks(deck), SleepPaths.archive(deck), BrainChecks.path(deck))
+        .map(files::readToChange)
+
 /**
  * The person's Keep or Undo on op [op] of sleep [n]: held to the gate again against the brain as it is now, written whole
  * (the playbook with its words, the marks, the archive) and the op's status kept. The new record, or why not.
@@ -96,6 +101,7 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
     val record = SleepCodec.record(files.read(SleepPaths.record(deck, n))) ?: error("That sleep is gone.")
     if (n != sleeps(deck).maxOfOrNull { it.n }) error("Only the latest sleep's changes can be kept or undone: the ones before are folded in.")
     val o = record.ops.firstOrNull { it.n == op } ?: error("That change is not in the sleep.")
+    val was = brainFiles(deck)
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
     val now = System.currentTimeMillis()
     val after = withContext(Dispatchers.Default) {
@@ -106,6 +112,8 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
             SleepOps.undo(v, o).getOrThrow()
         }
     }
+    // One change over several files: every one within reach, and as it was when the change was worked out, or none is written.
+    if (brainFiles(deck) != was) error("The deck's brain changed while this was worked out: nothing was written. Try again.")
     // A distil's or reword's guide (the review of 7e31419e): written beside the marks and forwards it goes with, or a kept
     // distil's forwards would point at entries the guide never held, and every later Keep would be refused.
     if (after.guide != view.guide) {

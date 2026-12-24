@@ -42,6 +42,8 @@ class ReplayShelf(private val ai: AiState) {
 
     fun added(): List<ReplayLibrary.Added> = ReplayLibrary.readIndex(files.read(ReplayLibrary.index()))
 
+    private fun toChange(): List<ReplayLibrary.Added> = ReplayLibrary.readIndex(files.readToChange(ReplayLibrary.index()))
+
     fun entries(): List<ReplayLibrary.Entry> = ReplayLibrary.entries(ai.courses.courses(), added())
 
     /** [entries] matching [query]: players, course, note, or a card played. */
@@ -86,7 +88,7 @@ class ReplayShelf(private val ai: AiState) {
                 withContext(Dispatchers.IO) {
                     files.write(ReplayLibrary.raw(id), raw)
                     files.write(ReplayLibrary.text(id), DbReplays.render(replay, "Replay $id (${DbReplays.normal(url) ?: url})"))
-                    files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.add(added(), url.trim(), replay, System.currentTimeMillis(), note.trim())))
+                    files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.add(toChange(), url.trim(), replay, System.currentTimeMillis(), note.trim())))
                 }
                 parsed[id] = replay
                 said = "Added: ${replay.players.joinToString(" vs ")}, ${replay.games.size} game${if (replay.games.size == 1) "" else "s"}."
@@ -103,7 +105,7 @@ class ReplayShelf(private val ai: AiState) {
     /** An added replay taken out of the library; a course's stays with its course. */
     fun remove(e: ReplayLibrary.Entry) {
         if (!e.added) return
-        files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.remove(added(), e.id)))
+        files.write(ReplayLibrary.index(), ReplayLibrary.writeIndex(ReplayLibrary.remove(toChange(), e.id)))
         files.file(ReplayLibrary.raw(e.id)).delete()
         files.file(ReplayLibrary.text(e.id)).delete()
         parsed.remove(e.id)

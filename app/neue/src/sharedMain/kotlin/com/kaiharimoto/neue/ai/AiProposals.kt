@@ -25,7 +25,7 @@ fun AiState.proposalBook(deckId: String): ProposalBook = ProposalCodec.decode(fi
 
 /** [p] kept (or put in place of the one with its id), and every card showing it told. */
 fun AiState.keepProposal(p: Proposal) {
-    val book = proposalBook(p.deckId)
+    val book = ProposalCodec.decode(files.readToChange(ProposalPaths.of(p.deckId)))
     files.write(ProposalPaths.of(p.deckId), ProposalCodec.encode(book.copy(deckId = p.deckId).put(p)))
     proposalsRevision++
 }

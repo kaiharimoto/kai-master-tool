@@ -66,6 +66,12 @@ class AiFiles(val root: File) {
         return null
     }
 
+    /**
+     * [read], for one who goes on to write [path] from what it says: [UnreadableFile] when it is there and cannot be read, so
+     * what is written never starts from nothing, whoever else reads the file meanwhile ([unread] is the path's, not a reader's).
+     */
+    fun readToChange(path: String): String? = read(path) ?: if (file(path).isFile) throw UnreadableFile(path) else null
+
     /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
     fun unreadable(path: String): Boolean = read(path) == null && path in unread
 
@@ -115,9 +121,7 @@ class AiFiles(val root: File) {
 
     /** [memory], or [UnreadableFile] when its file is there and cannot be read: what a change starts from. */
     fun memoryToChange(kind: MemoryKind, id: String? = null, name: String): MemoryDoc {
-        val path = AiMemory.path(kind, id)
-        if (unreadable(path)) throw UnreadableFile(path)
-        return memory(kind, id, name)
+        return readToChange(AiMemory.path(kind, id))?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
     }
 
     fun save(kind: MemoryKind, id: String?, doc: MemoryDoc) = write(AiMemory.path(kind, id), doc.render())
@@ -140,7 +144,7 @@ class AiFiles(val root: File) {
 
     fun addReport(report: SessionReport) = write(
         ReportLog.path(report.deckId),
-        ReportLog.write(ReportLog.add(reports(report.deckId), report)),
+        ReportLog.write(ReportLog.add(ReportLog.read(readToChange(ReportLog.path(report.deckId))), report)),
     )
 
     fun deleteReports(deckId: String) {

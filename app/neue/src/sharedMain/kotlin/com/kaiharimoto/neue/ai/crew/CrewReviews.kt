@@ -72,7 +72,7 @@ class CrewReviews(private val ai: AiState) {
     /** [book] is what `reader_guide` itself read and wrote, under the book's lock: another's chapter written beside it is never put down to it. */
     private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>, book: BookWrite?) = synchronized(lock) {
         val path = CrewReview.path(crew)
-        var all = CrewReview.read(ai.files.read(path))
+        var all = CrewReview.read(ai.files.readToChange(path))
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
             val now = if (kind == CrewWrite.BOOK) book?.after ?: return@forEach else ai.files.read(file)
@@ -229,8 +229,7 @@ class CrewReviews(private val ai: AiState) {
         val w = all.firstOrNull { it.n == n && it.pending } ?: return@synchronized "That write is decided already."
         // Later writes to the same file go first: an undo takes back one write, as it was made.
         if (all.any { CrewReview.after(w, it) }) return@synchronized "A later write to the same place waits: decide it first."
-        if (ai.files.unreadable(w.path)) return@synchronized UnreadableFile(w.path).message
-        val now = ai.files.read(w.path)
+        val now = try { ai.files.readToChange(w.path) } catch (e: UnreadableFile) { return@synchronized e.message }
         val refused: String? = when (w.kind) {
             CrewWrite.MEMORY -> {
                 val next = CrewReview.undoMemory(w, now)
@@ -245,7 +244,7 @@ class CrewReviews(private val ai: AiState) {
             // The book is read again under its own lock: a chapter anyone wrote meanwhile stays. The reader's marks and the
             // person's suggestions are kept by block id beside it, and are not touched.
             CrewWrite.BOOK -> BookLocks.with(w.resource.substringAfter(':')) {
-                CrewReview.undoBook(w, ai.files.read(w.path), System.currentTimeMillis()).fold({ t ->
+                CrewReview.undoBook(w, ai.files.readToChange(w.path), System.currentTimeMillis()).fold({ t ->
                     if (t == null) ai.files.file(w.path).delete() else ai.files.write(w.path, t)
                     null
                 }, { it.message })
@@ -266,7 +265,7 @@ class CrewReviews(private val ai: AiState) {
 
     private fun decide(conversation: String, n: Int, state: String, why: String) = synchronized(lock) {
         val path = CrewReview.path(conversation)
-        ai.files.write(path, CrewReview.write(CrewReview.decide(CrewReview.read(ai.files.read(path)), n, state, why)))
+        ai.files.write(path, CrewReview.write(CrewReview.decide(CrewReview.read(ai.files.readToChange(path)), n, state, why)))
         revision++
     }
 
