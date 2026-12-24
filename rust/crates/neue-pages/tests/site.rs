@@ -380,16 +380,19 @@ fn a_deck_deleted_takes_its_guide_down() {
     assert_eq!(desk.github.0.lock().expect("kept").said.last().map(String::as_str), Some(site_publish::TAKE_DOWN));
     assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty());
 
-    // Another deck deleted after it, while the same is still under way, does not take its place.
-    let mut desk = Desk::ready();
-    desk.asks("d1");
-    desk.github.0.lock().expect("kept").held = true;
-    desk.window.click("site:publish");
-    library::delete(desk.app(), "d1").expect("deleted");
-    library::delete(desk.app(), "d2").expect("deleted");
-    desk.github.0.lock().expect("kept").held = false;
-    desk.rest();
-    assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty());
+    // Another deck deleted after it or before it, while the same is still under way, does not take its place.
+    for order in [["d1", "d2"], ["d2", "d1"]] {
+        let mut desk = Desk::ready();
+        desk.asks("d1");
+        desk.github.0.lock().expect("kept").held = true;
+        desk.window.click("site:publish");
+        for deck in order {
+            library::delete(desk.app(), deck).expect("deleted");
+        }
+        desk.github.0.lock().expect("kept").held = false;
+        desk.rest();
+        assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty(), "{order:?}");
+    }
 
     // With no token to take it down with, it says that it is there.
     let mut desk = Desk::ready();

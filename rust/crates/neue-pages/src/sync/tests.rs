@@ -926,3 +926,106 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
         assert_eq!((other.device, other.last_sync), (state.device.clone(), 0), "its name is kept");
     }
 }
+
+/// Where a folder should be there is a file, or a link to it elsewhere: it is no empty folder, and nothing is told as deleted.
+#[test]
+fn a_folder_that_is_not_there_itself_deletes_nothing() {
+    let moved = |of: &str, says: &str, make: fn(&Path)| {
+        let pair = Pair::new();
+        pair.desk.write("duel/replays/r.json", "a replay");
+        pair.desk.write("deckversions/a/v.json", "a version");
+        pair.settle();
+        let at = pair.desk.dir.path().join("data").join(of);
+        std::fs::rename(&at, pair.desk.dir.path().join("elsewhere")).expect("moved");
+        make(&at);
+        let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+        assert!(why.contains(says), "{why}");
+        pair.sync(&pair.phone);
+        assert_eq!(pair.phone.read("duel/replays/r.json").as_deref(), Some("a replay"));
+        assert_eq!(pair.phone.read("deckversions/a/v.json").as_deref(), Some("a version"));
+    };
+    moved("duel", "\u{201c}duel\u{201d}", |at| std::fs::write(at, "in the way").expect("written"));
+    #[cfg(unix)]
+    {
+        let link: fn(&Path) = |at| std::os::unix::fs::symlink("../elsewhere", at).expect("linked");
+        moved("duel", "duel", link);
+        moved("duel/replays", "\u{201c}duel/replays\u{201d}", link);
+        moved("duel/replays/r.json", "\u{201c}duel/replays/r.json\u{201d}", link);
+        moved("deckversions/a", "\u{201c}deckversions/a\u{201d}", link);
+    }
+}
+
+/// A web's place is its own id's: one that says another's is set aside, and never put over that other.
+#[test]
+fn a_web_that_says_it_is_another_is_not_put_over_it() {
+    let pair = Pair::new();
+    let web = window::web_of(br#"{"id":"w","name":"A field"}"#).map(Box::new);
+    pair.desk.put(Came::Web("w".into(), web), None).expect("kept");
+    pair.settle();
+    newer(&pair, &[("webs/x.json", r#"{"id":"w","name":"Not this one"}"#)]);
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        let names: Vec<String> = device
+            .app
+            .borrow_mut()
+            .with(|webs: &mut Webs, _| webs.library().webs.iter().map(|w| w.name.clone()).collect());
+        assert_eq!(names, ["A field"], "{}", device.name);
+    }
+}
+
+/// Webs in force here and not kept would be gone at the next start, and be told as deleted.
+#[test]
+fn webs_that_cannot_be_kept_here_are_said_and_never_told_as_deleted() {
+    let pair = Pair::new();
+    pair.settle();
+    let web = window::web_of(br#"{"id":"w","name":"A field"}"#).map(Box::new);
+    pair.phone.put(Came::Web("w".into(), web), None).expect("kept");
+    pair.sync(&pair.phone);
+    // The desk's row was written by a newer app: it is read, and never written over.
+    let row = r#"{"webs":[],"from a later year":1}"#;
+    prefs::upsert(pair.desk.app.borrow().library.as_ref().expect("a library"), "neue.webs", row).expect("written");
+    pair.desk.restart();
+    for _ in 0..3 {
+        let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+        assert!(why.starts_with("What came could not be saved on this device"), "{why}");
+        pair.desk.restart();
+        pair.sync(&pair.phone);
+        let name = pair.phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].name.clone());
+        assert_eq!(name, "A field");
+    }
+}
+
+/// What is on the shelf stands for what the others have: with its list unread, or its text not what came, nothing goes out.
+#[test]
+fn a_shelf_that_cannot_be_read_stops_a_sync() {
+    let path = "webs/w.json";
+    let theirs = r#"{"id":"w","name":["of","a","later","year"]}"#;
+    let hash = neue_core::sync::sha256::hex(theirs.as_bytes());
+    let set_aside = || {
+        let pair = Pair::new();
+        pair.settle();
+        newer(&pair, &[(path, theirs)]);
+        pair.settle();
+        assert!(pair.desk.read(&format!("sync/shelf/{hash}")).is_some(), "it waits here");
+        pair
+    };
+    let still = |pair: &Pair| {
+        pair.sync(&pair.phone);
+        let said = said(pair, path);
+        assert!(!said.is_empty() && said.values().all(|held| held.as_deref() == Some(&hash)), "{said:?}");
+    };
+    let pair = set_aside();
+    let list = pair.desk.dir.path().join("data/sync/shelf.json");
+    std::fs::remove_file(&list).expect("away");
+    std::fs::create_dir(&list).expect("in the way");
+    let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+    assert!(why.contains("sync/shelf.json"), "{why}");
+    still(&pair);
+    // Its text spoilt on this device's disk, it is not put in the library by an app that would read it.
+    let mut pair = set_aside();
+    pair.desk.root.write(&format!("sync/shelf/{hash}"), br#"{"id":"w","name":"Spoilt"}"#).expect("written");
+    pair.desk.version = "2".into();
+    let _ = pair.desk.sync(&pair.place()).expect_err("stopped");
+    assert!(pair.desk.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.is_empty()));
+    still(&pair);
+}

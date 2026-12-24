@@ -128,7 +128,21 @@ impl<'a> Items<'a> {
             out.insert(path.to_string(), item);
         }
         for (folder, name) in FOLDERS {
-            let files = self.root.files(folder).map_err(|why| SyncError::Said(why.to_string()))?;
+            let said = |why: neue_profile::Refusal| SyncError::Said(why.to_string());
+            // What lies behind a link, or where a file stands in a folder's place, is not looked at: it would be told as deleted.
+            let there = std::fs::symlink_metadata(self.root.file_path(folder).map_err(said)?);
+            let (files, links) = self.root.files_and_links(folder).map_err(said)?;
+            let odd = links.into_iter().find(|link| {
+                let rel = &link[folder.len() + 1..];
+                // A folder's link goes by what may be in it.
+                travels(folder, rel) || travels(folder, &format!("{rel}/x.json"))
+            });
+            if let Some(odd) = odd.or_else(|| there.is_ok_and(|t| !t.is_dir()).then(|| folder.to_string())) {
+                return Err(SyncError::Said(format!(
+                    "\u{201c}{odd}\u{201d} in the data folder is a link, or no folder, so nothing is synced: what it stands for \
+                     would be deleted on your other devices. Put the folder itself back there."
+                )));
+            }
             for at in files {
                 let Some(rel) = at.strip_prefix(folder).and_then(|rel| rel.strip_prefix('/')) else { continue };
                 if !travels(folder, rel) || (folder == "ai" && self.seat(&at, rel)) {
