@@ -153,15 +153,19 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["What you play", "Every device"], "the look is for someone new, and there are decks");
+    assert_eq!(
+        listed(&window),
+        ["What you play", "Every device", "Keys and voice"],
+        "the look is for someone new, and there are decks"
+    );
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
-    window.is_set(&[("lq", "1 of 2")]);
+    window.is_set(&[("lq", "1 of 3")]);
     assert!(!window.says("Welcome.") && !window.has("start:back"));
     window.click("start:skip");
-    window.is_set(&[("lq", "2 of 2"), ("tm", "Done")]);
     window.click("start:skip");
-    let both = vec!["play".to_string(), "sync".to_string()];
-    assert_eq!((done(&window), seen(&window).as_str()), (both, "0.4.0"));
+    window.is_set(&[("lq", "3 of 3"), ("tm", "Done")]);
+    window.click("start:skip");
+    assert_eq!((done(&window).join(" ").as_str(), seen(&window).as_str()), ("play sync voice", "0.4.0"));
     assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
 }
 
