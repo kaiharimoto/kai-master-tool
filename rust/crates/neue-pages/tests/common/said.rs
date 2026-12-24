@@ -163,9 +163,25 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let out = took(&out).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out =
+            took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
+}
+
+/// `text` with the hashes Ai's packages are let in by left out: each is of a file that says when it was written.
+fn hashed(text: &str) -> String {
+    let mut parts = text.split('"');
+    let mut out = parts.next().unwrap_or_default().to_string();
+    let parts: Vec<&str> = parts.collect();
+    for (at, part) in parts.iter().enumerate() {
+        let opens = |part: &&str| part.strip_prefix(':').is_some_and(|rest| rest.trim_ascii() == "{");
+        let of = parts.get(at + 1).is_some_and(opens) && parts.get(at + 2) == Some(&"gates");
+        let hash = part.len() == 64 && part.bytes().all(|b| b.is_ascii_hexdigit());
+        out.push('"');
+        out += if of && hash { "<hash>" } else { part };
+    }
+    out
 }
 
 /// `text` with how long a run in a World took left out: "in 12 ms", `"ms":12`.

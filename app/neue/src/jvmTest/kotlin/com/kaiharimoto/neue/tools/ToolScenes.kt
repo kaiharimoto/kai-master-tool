@@ -173,7 +173,7 @@ internal class Said(private val whole: File?, private val near: Boolean) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(TOOK.replace(named, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(TOOK.replace(HASHED.replace(named, "\"<hash>\""), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -189,6 +189,8 @@ internal class Said(private val whole: File?, private val near: Boolean) {
         val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
         /** How long a run in a World took. */
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
+        /** The hash a package of Ai's is let in by: of its file, which says when it was written. */
+        val HASHED = Regex(""""[0-9a-f]{64}"(?=:\s*\{\s*"gates")""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
