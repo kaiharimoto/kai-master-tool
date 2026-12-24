@@ -22,8 +22,8 @@ val sceneAssets = layout.buildDirectory.dir("sceneAssets")
 
 // The app in the Kotlin APK's place (docs/rust/R8.md, docs/release/INSTALLERS.md): `-PneueTakesOver=<version>` gives the APK the
 // Kotlin one's id, its version codes' own rule and its key, and the `takesOver` build type its launcher's name. For the
-// switch's trial on an emulator, and one day the release. Nothing else passes it: such a build
-// opens the Kotlin app's own data (neue-profile's `switched`).
+// switch's trial on an emulator, and one day the release. Nothing else passes it, and the data wall still refuses that id's
+// folder, so such a build opens nobody's decks before the switch does.
 val takesOver = providers.gradleProperty("neueTakesOver").orNull
 val kotlinKeys = Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
 

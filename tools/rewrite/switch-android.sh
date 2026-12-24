@@ -35,21 +35,6 @@ adb shell am start -W -n "$door" > /dev/null
 sleep 10
 adb shell pidof "$id" > /dev/null || fail "the Rust app did not stay open: $(adb logcat -d -b crash | head -20)"
 say "The Rust app opens"
-# The emulator's own system lets its shell see an app's files; a person's device lets nobody.
-adb root > /dev/null; adb wait-for-device
-at=/data/data/$id
-for _ in $(seq 60); do
-  by=$(adb shell cat "$at/files/backups/taken-by.txt" 2> /dev/null | tr -d '\r' || true)
-  [ -n "$by" ] && break
-  sleep 1
-done
-rust_is=$(of versionName)
-[ "$by" = "$rust_is" ] || { adb logcat -d -s NeueStart | tail -20; adb shell find "$at/files" "$at/databases" | head -60; fail "the Rust app did not take the Kotlin app's data over (${by:-nothing said})"; }
-adb shell ls "$at/databases/kai_master_tool.db" > /dev/null || fail "the library is not where the Kotlin app kept it"
-kept=$(adb shell find "$at/files/backups" -name kai_master_tool.db | tr -d '\r' | head -1)
-[ -n "$kept" ] || fail "no copy of the library was made first"
-[ -z "$(adb shell find "$at/files" -name 'neue-rs-*' | tr -d '\r')" ] || fail "the preview's own files are among them"
-say "It opened the Kotlin app's own data where Android keeps it, a copy made first: \`${kept#"$at/"}\`"
 
 if out=$(adb install -r "$kotlin" 2>&1); then fail "Android let an older version over a newer one"; fi
 say "The Kotlin APK over it is refused, as expected: \`$(echo "$out" | grep -o 'INSTALL_FAILED[A-Z_]*' | head -1)\`"

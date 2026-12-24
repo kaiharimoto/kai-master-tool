@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The switch on Linux, there and back, with the real packages (docs/release/INSTALLERS.md):
-#   switch-linux.sh <the Kotlin .deb> <the Rust .deb> <a made-up library (switch-read.py)> [<a report to write>]
+#   switch-linux.sh <the Kotlin .deb> <the Rust .deb> <what the Rust app wrote (switch-read.py)> [<a report to write>]
 # It installs and removes packages, so it runs only as root on a machine made to be thrown away (CI's, or a container),
 # and asks for that to be said: NEUE_THROWAWAY=1. The data is made up, in a home of its own.
 set -euo pipefail
@@ -19,23 +19,19 @@ version() { dpkg-query -W -f '${Version}' neue-master-tool; }
 entries() { find /usr/share/applications /usr/local/share/applications -name '*[Nn]eue*aster*ool*.desktop' 2>/dev/null | wc -l; }
 # The Kotlin app is a Java runtime and a folder of jars; the Rust one is a single program.
 is_kotlin() { [ -d /opt/neue-master-tool/lib/runtime ]; }
-# The files a person made, but not the library: the app that is running writes that one.
-sums() { (cd "$data" && find . -type f -name 'made-up*' -print0 | sort -z | xargs -0 sha256sum); }
-# The data in the home of its own. Java takes the password entry's home and not HOME, so the folder is named by the one variable both apps ask.
-opens() { env XDG_DATA_HOME="$home/.local/share" HOME="$home" "$@" timeout -k 5 300 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 & }
-reads() { python3 "$here/switch-read.py" "$1" "$data" "$wrote" "$2"; }
+sums() { (cd "$data" && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
 
 # What every desktop has and a bare server lacks: without a menu to add to, the Kotlin package's own script fails.
 mkdir -p /etc/xdg/menus/applications-merged /usr/share/desktop-directories /usr/share/applications
 
+mkdir -p "$data/ai/guides" "$data/duel/replays"
+echo '{"made":"up"}' > "$data/ai/guides/d1.book.json"
+echo '{"made":"up"}' > "$data/duel/replays/r1.json"
+head -c 40960 /dev/urandom > "$data/kai_master_tool.db"
+before=$(sums)
+
 old=$(dpkg-deb -f "$kotlin" Version) new=$(dpkg-deb -f "$rust" Version)
 dpkg --compare-versions "$new" gt "$old" || fail "$new is not above $old"
-apt-get install -y -q --no-install-recommends xvfb xauth procps python3 libpulse0 > /dev/null
-reads lay "$old"
-mkdir -p "$data/ai/guides" "$data/duel/replays"
-echo '{"made":"up"}' > "$data/ai/guides/made-up.book.json"
-echo '{"made":"up"}' > "$data/duel/replays/made-up.json"
-before=$(sums)
 
 apt-get install -y -q "$kotlin" > /dev/null
 [ "$(version)" = "$old" ] && is_kotlin && [ "$(entries)" = 1 ] || fail "the Kotlin app did not install"
@@ -52,18 +48,23 @@ missing=$(ldd "$exe" | grep 'not found' || true)
 [ -z "$missing" ] || fail "libraries missing: $missing"
 say "every library the program needs is there"
 
-# Opened for the first time, on the folder the Kotlin app left.
-opens
-took=0
-reads opened "$new" > "$home/read.txt" 2>&1 || took=$?
+# Opened for the first time on a computer that has the Kotlin app's folder and not yet the preview's.
+apt-get install -y -q --no-install-recommends xvfb xauth procps > /dev/null
+library=$home/.local/share/neue-rs-preview/neue-rs-store.db
+env -u XDG_DATA_HOME HOME="$home" timeout -k 5 90 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
+for _ in $(seq 60); do [ -f "$library" ] && break; sleep 1; done
+sleep 5
 open=$(pgrep -f "^$exe" || true)
 pkill -f "^$exe" || true
 wait || true
-[ "$took" = 0 ] || { cat "$home/read.txt" "$home/said.txt"; fail "the Rust app did not take the Kotlin app's data over"; }
-[ -n "$open" ] || { cat "$home/said.txt"; fail "the Rust app took the data over and then closed by itself"; }
-[ ! -e "$home/.local/share/neue-rs-preview" ] || fail "the Rust app made the preview's folder"
-[ "$(sums)" = "$before" ] || fail "opening the Rust app changed a person's files"
-say "$(cat "$home/read.txt")"
+if [ ! -f "$library" ]; then
+  cat "$home/said.txt"
+  ls -la "$home/.local/share"
+  fail "the Rust app was opened and kept no library in a minute"
+fi
+[ -n "$open" ] || { cat "$home/said.txt"; fail "the Rust app kept its library and then closed by itself"; }
+[ "$(sums)" = "$before" ] || fail "opening the Rust app changed the data"
+say "The Rust app opened beside the Kotlin app's folder, and has a library of its own"
 
 apt-get install -y -q --allow-downgrades "$kotlin" > /dev/null
 [ "$(version)" = "$old" ] && is_kotlin || fail "the Kotlin app did not come back"
@@ -71,14 +72,18 @@ apt-get install -y -q --allow-downgrades "$kotlin" > /dev/null
 [ "$(sums)" = "$before" ] || fail "the data changed on the way back"
 say "Kotlin $old back over it: one menu entry, the data as it was"
 
-# And it opens the folder as the Rust app left it. No graphics card here, so Skia draws by itself.
-opens SKIKO_RENDER_API=SOFTWARE
+# And it opens what the Rust app wrote. No graphics card here, so Skia draws by itself.
+apt-get install -y -q --no-install-recommends python3 libpulse0 > /dev/null
+kept=$(mktemp -d) && cp -a "$data" "$kept/data"
+python3 "$here/switch-read.py" put "$data" "$wrote" "$new"
+env XDG_DATA_HOME="$home/.local/share" HOME="$home" SKIKO_RENDER_API=SOFTWARE timeout -k 5 240 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
 read=0
-reads read "$old" > "$home/read.txt" 2>&1 || read=$?
+python3 "$here/switch-read.py" read "$data" "$wrote" "$old" > "$home/read.txt" 2>&1 || read=$?
 pkill -f "^$exe" || true
 wait || true
-[ "$read" = 0 ] || { cat "$home/read.txt" "$home/said.txt"; fail "the Kotlin app did not read what the Rust app left"; }
+[ "$read" = 0 ] || { cat "$home/read.txt" "$home/said.txt"; fail "the Kotlin app did not read what the Rust app wrote"; }
 say "$(cat "$home/read.txt")"
+rm -r "$data" && cp -a "$kept/data" "$data" && rm -r "$kept"
 
 apt-get install -y -q "$rust" > /dev/null
 apt-get remove -y -q neue-master-tool > /dev/null

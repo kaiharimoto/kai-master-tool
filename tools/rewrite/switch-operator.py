@@ -1,7 +1,7 @@
-"""Claude at your desk turned on or off in the app's library, for the switch's trial: an app says that it is alive
+"""Claude at your desk turned on or off in the Rust app's own library, for the switch's trial: an app says that it is alive
 (`operator/alive.json`) only while it is on, as Kotlin's does. The app is closed as this runs.
 
-    switch-operator.py <kai_master_tool.db> on|off
+    switch-operator.py <neue-rs-store.db> on|off
 """
 
 import json

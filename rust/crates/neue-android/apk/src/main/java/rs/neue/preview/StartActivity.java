@@ -46,16 +46,9 @@ public final class StartActivity extends Activity {
     /** The browser's way back after a sign-in ({@code ways.rs}): it brings the preview to the front, and is no file. */
     private static final String BACK = "signed-in";
 
-    /** The id of the APK whose data the switch's build takes over ({@code neue_profile::KOTLIN_APK}). */
-    private static final String KOTLINS = "com.kaiharimoto.mastertool";
-
-    /**
-     * Where Rust's data wall keeps the app's files: the preview's own folder, {@code files/neue-rs-preview}, which it makes and marks,
-     * and {@code files} itself in the build that takes the Kotlin app's place.
-     */
+    /** The preview's own folder, made and marked by Rust's data wall: {@code files/neue-rs-preview}. */
     static File folder(Context context) {
-        File files = context.getFilesDir();
-        return KOTLINS.equals(context.getPackageName()) ? files : new File(files, "neue-rs-preview");
+        return new File(context.getFilesDir(), "neue-rs-preview");
     }
 
     /** Where a crash is kept for the next launch to show ({@code MasterToolApplication.CRASH_FILE}). */

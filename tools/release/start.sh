@@ -9,13 +9,19 @@ set -euo pipefail
 system=$1 version=$2 package=$3
 fail() { echo "::error::$system: $*"; exit 1; }
 
-waits() { # <the app's data folder>
-  local data=$1
+# The app's own folder once the switch opens it, and the preview's until then.
+folder() {
+  local base=$1; shift
+  for name in "$@"; do if [ -f "$base/$name/logs/neue.log" ]; then echo "$base/$name"; return; fi; done
+}
+waits() { # <where a system keeps its apps' folders> <the names the app's may have>...
+  local data=
   for _ in $(seq 60); do
-    if [ -f "$data/logs/neue.log" ] && ls "$data"/*.db > /dev/null 2>&1; then break; fi
+    data=$(folder "$@")
+    if [ -n "$data" ] && ls "$data"/*.db > /dev/null 2>&1; then break; fi
     sleep 1
   done
-  [ -f "$data/logs/neue.log" ] || fail "no log after a minute: the app never began"
+  [ -n "$data" ] || fail "no log after a minute: the app never began"
   ls "$data"/*.db > /dev/null 2>&1 || { cat "$data/logs/neue.log"; fail "the app kept no library in a minute"; }
   grep -qF " $version " "$data/logs/neue.log" || { cat "$data/logs/neue.log"; fail "the app does not say it is $version"; }
   # A folder with an update's or a crash's remains is no clean start.
@@ -30,8 +36,8 @@ case $system in
     apt-get install -y -q --no-install-recommends "$(realpath "$package")" xvfb xauth procps > /dev/null
     exe=/opt/neue-master-tool/bin/NeueMasterTool
     home=$(mktemp -d)
-    env XDG_DATA_HOME="$home/.local/share" HOME="$home" timeout -k 5 150 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
-    waits "$home/.local/share/neue-master-tool" || { cat "$home/said.txt"; exit 1; }
+    env -u XDG_DATA_HOME HOME="$home" timeout -k 5 150 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
+    waits "$home/.local/share" neue-master-tool neue-rs-preview || { cat "$home/said.txt"; exit 1; }
     sleep 10
     pgrep -f "^$exe" > /dev/null || { cat "$home/said.txt"; fail "it did not stay open"; }
     pkill -f "^$exe" || true
@@ -43,7 +49,7 @@ case $system in
     hdiutil detach -quiet "$at"
     codesign --verify --strict /Applications/NeueMasterTool.app
     open /Applications/NeueMasterTool.app
-    waits "$HOME/Library/Application Support/NeueMasterTool"
+    waits "$HOME/Library/Application Support" NeueMasterTool NeueRsPreview
     sleep 10
     pgrep -f /Applications/NeueMasterTool.app/Contents/MacOS/ > /dev/null || fail "it did not stay open"
     pkill -f /Applications/NeueMasterTool.app/Contents/MacOS/ || true ;;
@@ -53,7 +59,8 @@ case $system in
     exe="$(cygpath "$LOCALAPPDATA")/NeueMasterTool/NeueMasterTool.exe"
     [ -f "$exe" ] || fail "no program where the shortcuts lead"
     "$exe" &
-    waits "$(cygpath "$APPDATA")/NeueMasterTool"
+    if [ -d "$(cygpath "$APPDATA")/NeueMasterTool" ]; then base=$(cygpath "$APPDATA"); else base=$(cygpath "$LOCALAPPDATA"); fi
+    waits "$base" NeueMasterTool NeueRsPreview
     sleep 10
     tasklist //FI "IMAGENAME eq NeueMasterTool.exe" | grep NeueMasterTool > /dev/null || fail "it did not stay open"
     taskkill //F //IM NeueMasterTool.exe > /dev/null || true ;;

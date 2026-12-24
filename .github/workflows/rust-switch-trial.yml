@@ -2,9 +2,9 @@
 # app put over it under the same names by the Kotlin app's own update scripts, and the Kotlin app put back. On Windows, both
 # Macs, Linux and an Android emulator, with made-up data. It releases nothing: the installers are kept as artifacts.
 #
-# The Rust program in them is the app itself (`--features switched`): it opens the Kotlin app's own data folder, so an installer
-# from here is for the machine that made it and nobody's computer. On Windows and the Macs the operator's update runs twice: put
-# back where the new app does not say it is alive, and kept where it does.
+# The Rust program in them still keeps to a data folder of its own (the wall in neue-profile), so nobody's decks are opened by
+# one of these builds. On Windows and the Macs the operator's update runs twice: put back where the new app does not say it is
+# alive, and kept where it does.
 name: Try the switch to the Rust app
 
 on:
@@ -123,7 +123,7 @@ jobs:
       - name: Build the app
         working-directory: rust
         run: |
-          NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app --features switched
+          NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
           cargo xtask exchange --write "$RUNNER_TEMP/exchange"
 
       - name: Package it
