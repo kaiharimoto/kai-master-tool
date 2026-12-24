@@ -34,9 +34,9 @@ pub trait Seal: Send + Sync {
     /// It was not shut here, or the system would not.
     fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String>;
 
-    /// Whether what it shut with is gone for good, so that nothing kept can be opened again: never for a system that is only
-    /// busy or locked.
-    fn lost(&self) -> bool {
+    /// Whether `kept` can never be opened again: what it was shut with is gone for good, or it is not what was shut with it. Never for
+    /// a system that is only busy or locked.
+    fn lost(&self, _kept: &[u8]) -> bool {
         false
     }
 
@@ -186,6 +186,13 @@ impl Secrets {
         self.change(|all| all.retain(|(k, _)| k != key))
     }
 
+    /// Whether there are keys here that could not be read, for now or for good.
+    #[must_use]
+    pub fn unread(&self) -> bool {
+        let _turn = self.0.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        self.read().is_err()
+    }
+
     /// Whether the keys kept can never be read again: what they were shut with is gone, or the file is there, was read whole and
     /// holds no keys. A file the system would not give is not lost.
     #[must_use]
@@ -196,7 +203,7 @@ impl Secrets {
 
     fn is_lost(&self) -> bool {
         let Inner { root, seal, .. } = &*self.0;
-        self.read().is_err() && root.read(self.at()).is_ok() && seal.as_ref().is_none_or(|seal| seal.lost())
+        self.read().is_err() && root.read(self.at()).is_ok_and(|kept| seal.as_ref().is_none_or(|seal| seal.lost(&kept)))
     }
 
     /// The keys begun anew, for the person's own press alone: the file that can never be read is deleted. Nothing is done while

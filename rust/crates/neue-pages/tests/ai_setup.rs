@@ -542,9 +542,13 @@ impl Seal for Lost {
         Ok(plain.iter().map(|b| !b).collect())
     }
     fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String> {
-        if self.lost() { Err("The Keystore has no such key.".into()) } else { Ok(kept.iter().map(|b| !b).collect()) }
+        if self.lost(kept) {
+            Err("The Keystore has no such key.".into())
+        } else {
+            Ok(kept.iter().map(|b| !b).collect())
+        }
     }
-    fn lost(&self) -> bool {
+    fn lost(&self, _: &[u8]) -> bool {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
     fn anew(&self) -> Result<(), String> {

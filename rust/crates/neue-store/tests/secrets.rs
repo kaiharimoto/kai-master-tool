@@ -144,7 +144,7 @@ impl Seal for Gone {
     fn open(&self, _: &[u8]) -> Result<Vec<u8>, String> {
         Err("no such key".into())
     }
-    fn lost(&self) -> bool {
+    fn lost(&self, _: &[u8]) -> bool {
         true
     }
 }
@@ -154,7 +154,7 @@ fn a_store_is_begun_anew_only_when_it_can_never_be_read() {
     let (_dir, root) = root();
     let plain = Secrets::new(root.clone(), None);
     plain.put("a", "one").expect("kept");
-    assert!(!plain.lost() && plain.begin_anew().is_err());
+    assert!(!plain.lost() && !plain.unread() && plain.begin_anew().is_err());
     assert_eq!(plain.get("a").as_deref(), Some("one"));
     root.write("secrets/credentials.json", b"{\"a\":\"on").expect("cut short");
     assert!(plain.lost());
@@ -164,7 +164,7 @@ fn a_store_is_begun_anew_only_when_it_can_never_be_read() {
     // A seal that only refuses now may open later: that is not lost, and neither is a store with nothing in it.
     root.write("secrets/credentials.bin", b"\x01").expect("another's");
     let busy = Secrets::new(root.clone(), Some(Box::new(Over)));
-    assert!(!busy.lost() && busy.begin_anew().is_err());
+    assert!(busy.unread() && !busy.lost() && busy.begin_anew().is_err());
     let gone = Secrets::new(root.clone(), Some(Box::new(Gone)));
     assert!(gone.lost());
     gone.begin_anew().expect("begun anew");

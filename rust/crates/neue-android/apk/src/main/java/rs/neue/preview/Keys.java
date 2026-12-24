@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Arrays;
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -61,12 +62,20 @@ final class Keys {
     }
 
     /**
-     * Whether the Keystore answered and holds no key of the app's, so that what was shut can never be opened again (a file
-     * brought to another device, or the app's keys cleared). A Keystore that would not answer has lost nothing.
+     * Whether the Keystore answered and can never open {@code shut}: it holds no key of the app's (a file brought to another
+     * device, or the app's keys cleared), or the bytes are not what was shut with the one it holds. A Keystore that would not
+     * answer has lost nothing.
      */
-    static synchronized boolean lost() {
+    static synchronized boolean lost(byte[] shut) {
         try {
-            return kept() == null;
+            SecretKey key = kept();
+            if (key == null || shut.length < IV_BYTES + TAG_BITS / 8) return true;
+            Cipher cipher = Cipher.getInstance(CIPHER);
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, shut, 0, IV_BYTES));
+            cipher.doFinal(shut, IV_BYTES, shut.length - IV_BYTES);
+            return false;
+        } catch (AEADBadTagException another) {
+            return true;
         } catch (Exception refused) {
             return false;
         }

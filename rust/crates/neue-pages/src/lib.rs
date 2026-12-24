@@ -122,6 +122,7 @@ pub mod questions;
 pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
+pub mod saved_keys;
 pub mod scene;
 pub mod seminars;
 pub mod sets;
