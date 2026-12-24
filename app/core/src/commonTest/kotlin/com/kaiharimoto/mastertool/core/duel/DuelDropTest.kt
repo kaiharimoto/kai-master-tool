@@ -65,6 +65,12 @@ class DuelDropTest {
             val said = s.seats[0].hand.map { DuelDrop.intent(s, it, spot, CommandFixtures.catalog, unseen = true).label }
             assertEquals(1, said.toSet().size, "$spot: $said")
         }
+        // Nor where it was dealt: one of the Extra Deck, face-down on the field, lights that pile for whoever sees it alone.
+        val zeus = CommandFixtures.uid(0, 40)
+        val down = CommandFixtures.ok(s, DuelAction.Position(zeus, CardPosition.FACE_DOWN_DEF))
+        val extra = DropSpot.Pile(0, PileKind.EXTRA)
+        assertEquals("To the Extra Deck", DuelDrop.intent(down, zeus, extra, CommandFixtures.catalog).label)
+        assertTrue(DuelDrop.intent(down, zeus, extra, CommandFixtures.catalog, unseen = true).none)
     }
 
     @Test

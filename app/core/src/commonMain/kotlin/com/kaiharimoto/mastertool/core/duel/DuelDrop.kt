@@ -132,7 +132,8 @@ object DuelDrop {
                 val target = spot.kind
                 if (from is Place.Pile && from.kind == target && target != PileKind.DECK) return NONE
                 // A Main Deck card is no Extra Deck's but as a face-up Pendulum Monster (1.0.93): no target, no highlight.
-                if (target == PileKind.EXTRA && !card.token && !card.extraDeck && !pendulum) return NONE
+                // Nor is one its carrier cannot see: the pile lighting up would say where it was dealt (ViewCard.extraDeck).
+                if (target == PileKind.EXTRA && !card.token && (unseen || !card.extraDeck) && !pendulum) return NONE
                 val part = spot.part ?: when {
                     shift -> DeckPart.BOTTOM
                     alt -> DeckPart.SHUFFLE

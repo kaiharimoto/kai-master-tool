@@ -300,7 +300,9 @@ impl Carried<'_> {
             return Intent::default();
         }
         // A Main Deck card is no Extra Deck's but as a face-up Pendulum Monster: no target, no highlight.
-        if target == PileKind::Extra && !self.card.token && !self.card.extra_deck && !self.pendulum() {
+        // Nor is one its carrier cannot see: the pile lighting up would say where it was dealt.
+        let extra = self.card.extra_deck && !self.held.unseen;
+        if target == PileKind::Extra && !self.card.token && !extra && !self.pendulum() {
             return Intent::default();
         }
         let (alt, owner) = (self.held.alt, self.card.owner);

@@ -386,8 +386,8 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-drop",
         DROP,
-        "if target == PileKind::Extra && !self.card.token && !self.card.extra_deck && !self.pendulum() {",
-        "if target == PileKind::Extra && !self.card.extra_deck && !self.pendulum() {",
+        "if target == PileKind::Extra && !self.card.token && !extra && !self.pendulum() {",
+        "if target == PileKind::Extra && !extra && !self.pendulum() {",
         "a token refused over the Extra Deck",
     ),
     wrong(
@@ -452,6 +452,13 @@ pub const MUTANTS: &[Mutant] = &[
         "!self.held.unseen && self.catalog",
         "self.catalog",
         "a Pendulum Monster its carrier cannot see told by the words under it",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "self.card.extra_deck && !self.held.unseen",
+        "self.card.extra_deck",
+        "a hidden card told to be the Extra Deck's by the pile lighting up",
     ),
     // ---- duel-past
     wrong(
