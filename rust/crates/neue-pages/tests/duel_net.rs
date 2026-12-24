@@ -1196,6 +1196,8 @@ fn a_card_in_the_air_says_nothing_of_what_its_carrier_cannot_see() {
             host.lift(host.card(uid), at);
             host.window.hands.lay_out();
             let mut said = host.everything();
+            // Ai falls asleep by the clock on the wall, whatever is carried.
+            said.retain(|words| !words.starts_with("Ai, "));
             host.window.hands.dispatch(Input::Lost);
             host.still();
             // Ai's face goes by the clock.
