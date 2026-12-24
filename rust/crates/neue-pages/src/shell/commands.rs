@@ -228,7 +228,12 @@ fn rest(app: &App) -> Vec<Command> {
                 .also(&["record", "teach", "lesson", "explain"]),
         );
         rows.push(
-            missing("Seminar", "Seminars: read, write out or delete the ones kept").also(&["transcribe", "recordings"]),
+            Command::new(
+                "Seminar",
+                "Seminars: read, write out or delete the ones kept",
+                crate::ai::seminar::list::open,
+            )
+            .also(&["transcribe", "recordings"]),
         );
     }
     rows

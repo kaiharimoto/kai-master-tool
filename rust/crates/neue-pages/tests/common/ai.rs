@@ -9,14 +9,17 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
     MODE_WRITE, Part, Role, SESSION_JSON, ToolResult, ToolUse,
 };
+use neue_core::ai::remote::remote_feed;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::{json, kotlinx};
 use neue_pages::ai::course::{Studies, monitor, replays};
 use neue_pages::ai::crew::start::{self, Proposal};
+use neue_pages::ai::remote::{Remote, panel};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
+use neue_pages::ai::seminar::{self, list as seminars};
 use neue_pages::ai::swarm::{journal, start as campaign};
-use neue_pages::ai::{AiState, Standing, demo, hands};
+use neue_pages::ai::{AiState, Standing, demo, hands, lab};
 use neue_pages::builder::Form;
 use neue_pages::shell::{App, Held};
 use serde_json::Value;
@@ -209,6 +212,20 @@ fn opens(talk: &Value, app: &mut App) {
                     [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
                 hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
             }
+            "seminars" => {
+                seminars::read(app, of);
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            "lab" => {
+                lab::reread(app);
+                for _ in 0..400 {
+                    if lab::hear(app) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                lab::pick::open(app, of);
+            }
             _ => demo::show(app, Some(of.parse().expect("a scene"))),
         }
     }
@@ -226,6 +243,17 @@ fn opens(talk: &Value, app: &mut App) {
         }
         Some("replays") => replays::open(app),
         Some("campaign") => campaign::open(app),
+        Some("seminar") => seminar::start::open(app),
+        Some("desk") => {
+            let feed = talk["desk"].get("feed").map(|feed| remote_feed::decode(&feed.to_string()).expect("a feed"));
+            let note = word(&talk["desk"], "note");
+            app.with(|remote: &mut Remote, _| (remote.feed, remote.note, remote.connected) = (feed, note, true));
+            panel::open(app);
+        }
+        Some("seminars") => {
+            seminars::open(app);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         Some("journal") => {
             journal::open(app);
             // It is read on a thread of its own.

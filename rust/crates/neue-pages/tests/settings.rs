@@ -285,8 +285,6 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let whole = [
         (SettingsTopic::Connections, 4),
         (SettingsTopic::Permissions, 3),
-        (SettingsTopic::Teaching, 7),
-        (SettingsTopic::Runs, 11),
         (SettingsTopic::Sync, 1),
         (SettingsTopic::Lounge, 9),
         (SettingsTopic::Operator, 11),
@@ -297,8 +295,10 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
     }
     let partly = [
-        // Its Heavy Swarm is here.
+        // Its Heavy Swarm is here, and so is the harness lab; the seminars, but for what their voice needs.
+        (SettingsTopic::Teaching, 5),
         (SettingsTopic::Memory, 6),
+        (SettingsTopic::Runs, 8),
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),

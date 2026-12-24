@@ -5,9 +5,13 @@
 //! in this version yet keeps its place and says so, with nothing to press.
 //!
 //! - [`rows`]: every topic's settings, and what choosing one does;
-//! - [`swarm`]: Heavy Swarm's.
+//! - [`swarm`]: Heavy Swarm's;
+//! - [`lab`]: the harness lab's;
+//! - [`seminar`]: the seminars'.
 
+mod lab;
 mod rows;
+mod seminar;
 mod swarm;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
@@ -200,6 +204,9 @@ impl Settings {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = *input else {
             return self.typed(app, input);
         };
+        if lab::typing(app) {
+            return self.typed(app, input);
+        }
         let typing = self.writing.is_some();
         let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
         if find {
@@ -237,6 +244,9 @@ impl Settings {
 
     /// What is typed in the search.
     fn typed(&mut self, app: &mut App, input: &Input<'_>) -> Outcome {
+        if lab::typing(app) {
+            return lab::takes(app, input);
+        }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(input) {
             Wrote::Nothing => return Outcome::default(),
@@ -281,6 +291,7 @@ impl Page for Settings {
         if name != FIND {
             self.writing = None;
         }
+        lab::lets_go(app);
         if let Some(found) = at(RESULT).and_then(|at| self.results(app).get(at).copied()) {
             self.open(app, found);
         } else if let Some(family) = at(FAMILY).and_then(|at| SettingsFamily::ENTRIES.get(at)) {
@@ -307,7 +318,8 @@ impl Page for Settings {
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the search.
             Input::Pressed(_, _, Button::Primary, _) => {
-                Outcome { redraw: self.writing.take().is_some(), ..Outcome::default() }
+                let let_go = lab::lets_go(app);
+                Outcome { redraw: self.writing.take().is_some() || let_go, ..Outcome::default() }
             }
             _ => Outcome::default(),
         }
@@ -325,8 +337,8 @@ impl Page for Settings {
         bring(app, drawn, list, &name)
     }
 
-    fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|writing| writing.field.text())
+    fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        lab::field(app).or_else(|| self.writing.as_ref().map(|writing| writing.field.text()))
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
@@ -346,6 +358,10 @@ impl Page for Settings {
             app.scrolls.remove(list);
         }
         rows::opened(app);
+    }
+
+    fn close(&mut self, app: &mut App) {
+        lab::lets_go(app);
     }
 }
 

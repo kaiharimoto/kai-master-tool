@@ -90,7 +90,7 @@ pub struct Monitor {
 }
 
 /// The first `n` UTF-16 units of `text`, or its last (`take`, `takeLast`).
-fn first(text: &str, n: usize) -> String {
+pub(in crate::ai) fn first(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
 }

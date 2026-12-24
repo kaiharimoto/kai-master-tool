@@ -19,7 +19,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::{ROW, swarm};
+use super::{ROW, lab, seminar, swarm};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -99,7 +99,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 6] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY];
+const SWITCHES: [Switch; 8] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY, lab::ALLOW, seminar::SOUND];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -191,7 +191,7 @@ pub(super) struct Sheet<'a> {
     width: i32,
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
-    labels: Vec<&'static str>,
+    labels: Vec<String>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
@@ -215,7 +215,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
 }
 
 /// A key's own words, for a sentence that names it.
-fn chord(action: DeskAction) -> String {
+pub(super) fn chord(action: DeskAction) -> String {
     keys(action).unwrap_or_default()
 }
 
@@ -235,7 +235,7 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    pub(super) fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+    pub(super) fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
         // Its words are of this setting: a reader hears which before what each says.
@@ -259,12 +259,12 @@ impl Sheet<'_> {
             outside.push(Modifier::Press(Press::new(switch.name)));
             outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
-        self.labels.push(label);
+        self.labels.push(label.to_string());
         self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    pub(super) fn not_here(&mut self, label: &'static str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -554,16 +554,20 @@ impl Sheet<'_> {
     fn licences(&mut self) {
         let words = "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from \
                      YGOPRODeck. Neue Master Tool is not affiliated with Konami.";
-        self.labels.push("Licences");
+        self.labels.push("Licences".to_string());
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
     }
 
     /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) && !self.swarm(label) {
+            let here = |sheet: &mut Self| sheet.swarm(label) || sheet.lab(label) || sheet.seminar(label);
+            if shows(self.app, topic, label) && !here(self) {
                 self.not_here(label, "");
             }
+        }
+        if topic == SettingsTopic::Runs {
+            self.trials();
         }
     }
 }
@@ -656,7 +660,10 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
-            name => return swarm::chose(app, name).unwrap_or_default(),
+            name => {
+                let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
+                return chosen.or_else(|| seminar::chose(app, name)).unwrap_or_default();
+            }
         }
     }
     Outcome::done()
@@ -692,6 +699,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
     crate::ai::swarm::campaigns::reread(app);
+    lab::opened(app);
 }
 
 #[cfg(test)]

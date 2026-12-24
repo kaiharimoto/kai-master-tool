@@ -16,6 +16,7 @@ use super::panel;
 use super::quick::Quick;
 use super::rows::Entry;
 use super::run::{Answer, Asked};
+use super::seminar;
 use super::state::{AiState, Place, Writing};
 use super::talk;
 use super::tune;
@@ -220,8 +221,9 @@ pub fn settle(app: &mut App) -> bool {
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
     let campaigns = super::swarm::campaigns::hear(app);
+    let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
-    campaigns || run
+    campaigns || lab || run
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -471,6 +473,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
+        panel::SEMINAR => seminar::start::open(app),
         panel::CONTEXT => open_context(app),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
@@ -522,7 +525,6 @@ fn delete(ai: &mut AiState, app: &mut App) {
 /// What of the panel's is another part's, and not here yet.
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
-        panel::SEMINAR => "Recording a seminar",
         panel::FINISH => "Fine Tuning",
         panel::READ => "Reading a guide as it is written",
         panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
@@ -560,6 +562,8 @@ fn choose_row(app: &mut App, at: usize) {
             "Teach this deck" => tune::ask(app, None),
             "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
+            "Record a seminar" => seminar::start::open(app),
+            "Read past seminars" => seminar::list::open(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },
         _ => {}

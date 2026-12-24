@@ -1701,6 +1701,7 @@ private fun Scene(deps: AppDependencies, data: File, publish: (NeueHolders) -> U
         onDispose { }
     }
     NeueRoot(h, launchEffects = false)
+    StudioTalk.over?.invoke()
 }
 
 private fun dependencies(data: File, deck: File): AppDependencies {
