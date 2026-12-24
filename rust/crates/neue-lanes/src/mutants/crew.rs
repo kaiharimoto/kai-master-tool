@@ -1520,8 +1520,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lab-book",
         file: BOOK,
-        from: ".filter(|s| s.tool != evidence::PERSON)",
-        to: ".filter(|s| !s.tool.is_empty())",
+        from: "said.retain(|s| s.tool != evidence::PERSON);",
+        to: "said.retain(|s| !s.tool.is_empty());",
         what: "a trial's own brief read as proof",
     },
     Mutant {
@@ -1534,8 +1534,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lab-book",
         file: BOOK,
-        from: "chain(beside.app_facts)",
-        to: "chain(&[])",
+        from: "    sources.extend(beside.app_facts.iter().cloned());\n",
+        to: "",
         what: "the app's own facts no proof",
     },
     Mutant {

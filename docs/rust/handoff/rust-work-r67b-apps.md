@@ -8,7 +8,8 @@ On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. 
 - **Done.** The server: `neue-net/src/door.rs` is an HTTP server and nothing more (bounds, who may come in judged by the head
   alone, TLS a seam), and `neue-ai/src/mcp_desk.rs` the app's MCP server on it (`own`, `start`, `McpHandle`). The remote's
   and Claude's at the desk can stand on the same door.
-- **State.** All three pieces stand and are reported; critic A reviews. Mend what comes back, on this branch.
+- **State.** All three pieces stand; critic A has read them and its findings are mended. R6.7f goes on on this branch:
+  `rust-work-r67f.md`.
 - **Decided.**
   - `process-wrap` gives a program a session of its own (Linux, the Mac) or a job (Windows): those calls are unsafe, and this
     workspace's code never is. On Linux and the Mac a small shell beside each program ends its group when the app is gone.

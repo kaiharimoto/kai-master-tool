@@ -4,9 +4,6 @@ import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.PermissionDeniedException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.UnauthorizedException
 import com.anthropic.helpers.MessageAccumulator
 import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.ContentBlockParam
@@ -31,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
+import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +38,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.time.Duration
 
@@ -128,7 +127,9 @@ class AnthropicBackend(
             }
             val message = accumulator.message()
             val parts = mutableListOf<Part>()
-            message.content().forEach { block ->
+            val content = message.content().map { b -> goingBack(b) { b.toParam() } }
+            val tookOver = FallbackBlocks.last(content)
+            message.content().forEachIndexed { at, block ->
                 block.text().ifPresent { parts += Part.Text(it.text()) }
                 // Its own web search or fetch, run on Anthropic's side: a line in the chat (1.0.47).
                 if (block.serverToolUse().isPresent) {
@@ -138,13 +139,14 @@ class AnthropicBackend(
                         ?: input?.get("url")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
                     emit(BackendEvent.ToolSeen(use.name().asString(), if (what != null) "“$what”" else ""))
                 }
-                block.toolUse().ifPresent { use ->
+                // What another model took over from is not run.
+                if (at > tookOver) block.toolUse().ifPresent { use ->
                     val input = runCatching { json.parseToJsonElement(text(use._input())) as? JsonObject }.getOrNull()
                     parts += Part.ToolUse(use.id(), use.name(), input ?: JsonObject(emptyMap()))
                 }
             }
             // The whole content, thinking and all, exactly as it came: what the next request sends back.
-            parts += Part.Opaque(PROVIDER, text(message.content().map { it.toParam() }))
+            parts += Part.Opaque(PROVIDER, JsonArray(FallbackBlocks.sentBack(content.filter { it.isNotEmpty() })).toString())
             val reason = message.stopReason().map { it.asString() }.orElse("end_turn")
             if (reason == "model_context_window_exceeded" && parts.none { it is Part.Text || it is Part.ToolUse }) {
                 emit(BackendEvent.Failed("The conversation is over the model's context window."))
@@ -161,7 +163,7 @@ class AnthropicBackend(
                     ChatTurn(Role.ASSISTANT, parts, now()),
                     Usage(u.inputTokens(), u.outputTokens(), u.cacheReadInputTokens().orElse(0L), u.cacheCreationInputTokens().orElse(0L)),
                     // The model Anthropic says answered (2026-12), never the setting.
-                    served = runCatching { message.model().asString() }.getOrDefault(""),
+                    served = FallbackBlocks.servedBy(content) ?: runCatching { message.model().asString() }.getOrDefault(""),
                 ),
             )
         } catch (c: kotlinx.coroutines.CancellationException) {
@@ -171,12 +173,32 @@ class AnthropicBackend(
         }
     }.flowOn(Dispatchers.IO)
 
+    /**
+     * One of an answer's blocks as the next request sends it back ([param]). The library has no name for a `fallback` block on
+     * this wire, and would lose the whole answer for it; any other it does not know is let go of: an empty one.
+     */
+    internal fun goingBack(block: Any, param: () -> Any): JsonObject {
+        fun read(value: Any) = json.parseToJsonElement(text(value)) as? JsonObject
+        val sent = runCatching { read(param()) }.getOrElse { read(block)?.takeIf { FallbackBlocks.last(listOf(it)) == 0 } } ?: return JsonObject(emptyMap())
+        return if (FallbackBlocks.last(listOf(sent)) == 0) FallbackBlocks.plain(sent) else sent
+    }
+
+    /** Whether the request goes under the beta of another model taking over: it asks for it, or sends back a turn where one did. */
+    internal fun fallbackBeta(model: String, history: List<ChatTurn>): Boolean =
+        AnthropicModels.fallbacks(model) || history.any { t -> t.parts.any { it is Part.Opaque && FallbackBlocks.holds(it.json) } }
+
     /** A failed request in words, and whether to try again. */
     internal fun failed(t: Throwable, model: String): BackendEvent.Failed = when (t) {
-        is UnauthorizedException -> BackendEvent.Failed("Anthropic did not accept the key: ${t.message}", auth = true)
-        is PermissionDeniedException -> BackendEvent.Failed("The key cannot use $model: ${t.message}", auth = true)
-        is RateLimitException -> BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true)
-        is AnthropicServiceException -> BackendEvent.Failed("Anthropic answered ${t.statusCode()}: ${t.message}", retryable = t.statusCode() >= 500)
+        is AnthropicServiceException -> {
+            val status = AnthropicModels.status(t.statusCode(), t.errorType().map { it.asString() }.orElse(null))
+            val said = t.message.orEmpty().replaceFirst("${t.statusCode()}: ", "$status: ")
+            when (status) {
+                401 -> BackendEvent.Failed("Anthropic did not accept the key: $said", auth = true)
+                403 -> BackendEvent.Failed("The key cannot use $model: $said", auth = true)
+                429 -> BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true)
+                else -> BackendEvent.Failed("Anthropic answered $status: $said", retryable = status >= 500)
+            }
+        }
         else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say("https://api.anthropic.com", t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
         else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t))
     }
@@ -223,8 +245,8 @@ class AnthropicBackend(
             b.thinking(ThinkingConfigAdaptive.builder().display(ThinkingConfigAdaptive.Display.SUMMARIZED).build())
         }
         AnthropicModels.effort(model, request.effort)?.let { b.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(it)).build()) }
+        if (fallbackBeta(model, request.history)) b.putAdditionalHeader("anthropic-beta", AnthropicModels.FALLBACK_BETA)
         if (AnthropicModels.fallbacks(model)) {
-            b.putAdditionalHeader("anthropic-beta", AnthropicModels.FALLBACK_BETA)
             b.putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
         }
         return b.build()

@@ -6,7 +6,7 @@
 
 use crate::ai::chat::ChatTurn;
 use crate::ai::evidence::evidence;
-use crate::ai::evidence::numbers::{self, Claimed};
+use crate::ai::evidence::numbers::Claimed;
 use crate::ai::report::book::book_checks::{self, number_texts};
 use crate::ai::report::book::book_writer::{self, Context, Written};
 use crate::ai::report::book::guide_book::{self, Chapter, GuideBook};
@@ -42,6 +42,8 @@ pub struct Proofs {
     pub sources: Vec<String>,
     /// The answers of tools whose whole answer is a number.
     pub calculated: Vec<String>,
+    /// What was only read, behind a line that says whose it is.
+    pub heard: Vec<String>,
 }
 
 /// What a run has beside its book: its own turns, its copy of the guide's entries, and the numbers the app itself put in
@@ -73,6 +75,7 @@ pub fn run(
     let handed = reader_guide_tool::Proofs {
         sources: &proven.sources,
         calculated: &proven.calculated,
+        heard: &proven.heard,
         ..reader_guide_tool::Proofs::default()
     };
     let result = reader_guide_tool::run(book, input, ctx, &handed)?;
@@ -91,24 +94,19 @@ pub fn run(
 /// `LabBook.proofs(book, ctx, transcript, notes, appFacts)`: never the lab's own first message.
 #[must_use]
 pub fn proofs(book: &GuideBook, ctx: &Context<'_>, beside: Beside<'_>) -> Proofs {
-    let (bare, said): (Vec<_>, Vec<_>) = evidence::sources(beside.transcript)
-        .into_iter()
-        .filter(|s| s.tool != evidence::PERSON)
-        .partition(|s| numbers::BARE_TOOLS.contains(&s.tool.as_str()));
-    let mut sources: Vec<String> = said.into_iter().map(|s| s.content).collect();
+    let mut said = evidence::sources(beside.transcript);
+    said.retain(|s| s.tool != evidence::PERSON);
+    let held = evidence::for_book(&said, beside.notes, &|_| false);
+    let mut sources = held.sources;
     sources.push(book_writer::facts(book, ctx));
-    sources.extend(beside.notes.iter().chain(beside.app_facts).cloned());
-    Proofs { sources, calculated: bare.into_iter().map(|s| s.content).collect() }
+    sources.extend(beside.app_facts.iter().cloned());
+    Proofs { sources, calculated: held.calculated, heard: held.heard }
 }
 
 /// `LabBook.unsourced(chapter, p)`: the numbers nothing computed, estimates left alone.
 #[must_use]
 pub fn unsourced(chapter: Option<&Element>, p: &Proofs) -> Vec<Claimed> {
-    number_texts(chapter)
-        .iter()
-        .filter(|t| !numbers::is_estimate(t))
-        .flat_map(|t| numbers::unsourced(t, &p.sources, &p.calculated))
-        .collect()
+    evidence::unsourced(&number_texts(chapter), &p.sources, &p.calculated, &p.heard)
 }
 
 /// The sections that pass kept, the rest named with what to fix; none passing is the whole refusal, as shipped.

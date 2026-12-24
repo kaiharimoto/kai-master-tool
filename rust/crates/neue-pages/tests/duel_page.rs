@@ -5,7 +5,7 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{DuelAction, OpeningRoll};
+use neue_core::duel::action::{DuelAction, Lp, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
@@ -240,6 +240,49 @@ fn the_log_says_each_move_and_follows_the_last() {
     t.key("d");
     assert_eq!(t.hand(0).len(), cards + 1);
     assert!(t.window.says(&first), "and a move made since does not take the reader away");
+}
+
+/// A frame lays out the lines in view and few more, wherever a log of 300 entries is scrolled to, and every one of them can
+/// be scrolled to and stands under the one before it.
+#[test]
+fn of_a_long_log_only_the_lines_in_view_are_laid_out() {
+    let mut t = Table::desk();
+    t.duels(|d, app| {
+        for n in 1..=300 {
+            // Some of it said, in words long enough to be broken into lines.
+            if n % 7 == 0 {
+                d.say(app, &"still here ".repeat(12));
+            } else {
+                assert!(d.act(app, &[DuelAction::Lp(Lp { seat: n % 2, delta: 0, set: Some(n) })], Some(0)));
+            }
+        }
+    });
+    let entries = t.entries();
+    assert!(entries >= 300, "{entries}");
+    let list = t.window.hands.page.whole("scroll:duel:log").expect("the list");
+    let laid = |t: &Table| -> Vec<(usize, [f32; 4])> {
+        (0..entries).filter_map(|i| Some((i, t.window.hands.page.whole(&format!("duel:line:{i}"))?))).collect()
+    };
+    let (_, most) = t.window.hands.page.scroll("scroll:duel:log").expect("it scrolls");
+    assert!(most as f32 > 5.0 * (list[3] - list[1]), "{most}");
+    let mut seen = vec![None; entries];
+    for by in (0..=most).step_by(97).chain([most, most * 2]) {
+        t.window.hands.app.scrolls.insert("scroll:duel:log".into(), by as f32);
+        t.window.settled();
+        let laid = laid(&t);
+        assert!((10..120).contains(&laid.len()), "{} lines laid out at {by}", laid.len());
+        for (i, at) in laid {
+            // Where it stands in the list, whatever that is scrolled by.
+            let top = at[1] + by.min(most) as f32;
+            assert!(seen[i].is_none_or(|was: (f32, f32)| was == (top, at[3] - at[1])), "line {i} moved at {by}");
+            seen[i] = Some((top, at[3] - at[1]));
+        }
+    }
+    let stands: Vec<(f32, f32)> = seen.into_iter().flatten().collect();
+    assert!(stands.len() >= 300 - 300 / 7, "every move was in view somewhere: {}", stands.len());
+    let between: Vec<f32> = stands.windows(2).map(|two| two[1].0 - two[0].0 - two[0].1).collect();
+    assert!(between.iter().all(|room| *room >= 0.0), "one under another");
+    assert!(between.iter().any(|room| *room > 1.5 * stands[0].1), "what was said takes the lines it takes");
 }
 
 #[test]

@@ -7,7 +7,7 @@ use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::Turn;
 use neue_core::siding::side_coverage::{SideCard, SideCoverage, pct};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -70,7 +70,7 @@ pub(super) fn panel(sheet: &Sheet<'_>, width: i32, tagged: bool) -> Node {
         let offered = coverage.unplanned.iter().take(OFFERED).enumerate().map(|(i, name)| {
             kit.action(&format!("Plan {name}"), ActionStyle::default()).pressing(Press::new(format!("{PLAN}{i}")))
         });
-        parts.push(Node::row(kit.px(8.0), Bias::START, offered.collect()));
+        parts.push(Node::flow(kit.px(8.0), Along::Start, kit.px(8.0), offered.collect()));
     }
     let foot = format!(
         "A card is \"asked\" for as many copies as any one plan brings in; copies past that come in against nothing. \
@@ -81,15 +81,14 @@ pub(super) fn panel(sheet: &Sheet<'_>, width: i32, tagged: bool) -> Node {
     parts.push(kit.words(&foot, false, true));
     let down = kit.px(16.0);
     let panel = Node::column(kit.px(14.0), Bias::START, parts)
-        .with(Modifier::Padding(across, down, across, down))
-        .outside(vec![Modifier::FillMaxSize, Modifier::VerticalScrolled(kit.px(30.0), sheet.app.scrolled(BODY))])
-        .named(BODY);
-    if !tagged {
-        return panel;
-    }
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Padding(across, down, across, down));
+    // The tags scroll away with it: on a phone lying down they are taller than the page (B531).
     let side = kit.px(16.0);
-    let tags = sheet.tags().outside(vec![Modifier::Padding(side, kit.px(12.0), side, 0)]);
-    Node::column(0, Bias::START, vec![tags, panel.weighted(1.0, true)]).with(Modifier::FillMaxSize)
+    let tags = tagged.then(|| sheet.tags().outside(vec![Modifier::Padding(side, kit.px(12.0), side, 0)]));
+    Node::column(0, Bias::START, tags.into_iter().chain([panel]).collect())
+        .outside(vec![Modifier::FillMaxSize, Modifier::VerticalScrolled(kit.px(30.0), sheet.app.scrolled(BODY))])
+        .named(BODY)
 }
 
 /// What needs attention first: the copies that come in against nothing, the field with no plan, and what is not legal.
