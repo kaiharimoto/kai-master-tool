@@ -200,6 +200,11 @@ impl Engine {
         out
     }
 
+    /// The window looks again.
+    pub(super) fn wake(&self) {
+        self.waker.wake();
+    }
+
     /// `line = …`
     pub(super) fn line(&self, line: impl Into<String>) {
         let line = line.into();

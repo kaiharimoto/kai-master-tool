@@ -258,7 +258,7 @@ impl Engine {
             system: course_brief::with_skill(&system, kind, &skill_words),
             brief,
             offered: given.tools.into_iter().filter(|t| names.contains(&t.name)).collect(),
-            effort: EFFORT,
+            effort: EFFORT.into(),
             rounds: steps.unwrap_or_else(|| rounds(kind)),
             room: None,
             unit: unit.map(str::to_string),

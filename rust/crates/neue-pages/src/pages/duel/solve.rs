@@ -86,7 +86,7 @@ struct Input {
 }
 
 /// A duel read back from its words, standing where its cursor does.
-pub(super) fn read_back(text: &str) -> Result<DuelGame, String> {
+pub(crate) fn read_back(text: &str) -> Result<DuelGame, String> {
     let record = DuelCodec::decode(text).ok_or("the duel does not read")?;
     DuelGame::of(&record).map_err(|thrown| thrown.what.to_string())
 }

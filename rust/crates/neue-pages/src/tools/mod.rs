@@ -17,7 +17,7 @@ mod decks;
 mod edits;
 mod files;
 mod guide;
-mod learn;
+pub(crate) mod learn;
 mod memory;
 mod meta;
 mod numbers;

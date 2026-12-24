@@ -102,7 +102,7 @@ fn kept(app: &App, deck: &str) -> Option<Playbook> {
 
 /// `AiState.playbook(deck)`: as it is read. A check made on another version of the deck, as saved, proves nothing now, and is
 /// read as none; it is never written so.
-fn view(app: &App, deck: &str) -> Option<Playbook> {
+pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     let book = kept(app, deck)?;
     let state = &app.builder;
     let as_saved = state.deck_id.as_deref() == Some(deck) && !state.dirty && !state.deck.main.is_empty();
@@ -497,15 +497,15 @@ fn deck_name(app: &App, deck: &str) -> String {
 // ---- the courses and the replays --------------------------------------------------------------------------------------
 
 /// Ai's folder as a thread of its own reads it.
-struct Shelf(Option<DataRoot>);
+pub(crate) struct Shelf(pub(crate) Option<DataRoot>);
 
 impl Shelf {
-    fn read(&self, path: &str) -> Option<String> {
+    pub(crate) fn read(&self, path: &str) -> Option<String> {
         String::from_utf8(self.0.as_ref()?.read(&format!("ai/{path}")).ok()?).ok()
     }
 
     /// `CourseStudies.courses()`: every course studied or begun, the one that changed last first.
-    fn courses(&self) -> Vec<Course> {
+    pub(crate) fn courses(&self) -> Vec<Course> {
         let dirs =
             self.0.as_ref().and_then(|root| root.list(&format!("ai/{}", courses::ROOT)).ok()).unwrap_or_default();
         let one = |dir: &String| courses::read(self.read(&format!("{}/{dir}/course.json", courses::ROOT)).as_deref());
@@ -514,16 +514,16 @@ impl Shelf {
         all
     }
 
-    fn courses_for(&self, deck: &str) -> Vec<Course> {
+    pub(crate) fn courses_for(&self, deck: &str) -> Vec<Course> {
         self.courses().into_iter().filter(|c| c.deck_id == deck && c.listed).collect()
     }
 
-    fn raw(&self, e: &Entry) -> Option<String> {
+    pub(crate) fn raw(&self, e: &Entry) -> Option<String> {
         self.read(&if e.added() { library::raw(&e.id) } else { courses::replay_raw_path(&e.course, e.n) })
     }
 
     /// `ReplayShelf.words(e)`: as the study reads it, made of what was kept when its words were not.
-    fn words(&self, e: &Entry) -> Option<String> {
+    pub(crate) fn words(&self, e: &Entry) -> Option<String> {
         let path = if e.added() { library::text(&e.id) } else { courses::replay_text_path(&e.course, e.n) };
         let made = || {
             let replay = db_replay::parse(&self.raw(e)?)?;
@@ -532,7 +532,7 @@ impl Shelf {
         self.read(&path).or_else(made)
     }
 
-    fn notes(&self, e: &Entry) -> Option<String> {
+    pub(crate) fn notes(&self, e: &Entry) -> Option<String> {
         let path = (!e.added()).then(|| courses::replay_notes_path(&e.course, e.n))?;
         self.read(&path).filter(|text| !kotlin::is_blank(text))
     }

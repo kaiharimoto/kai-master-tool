@@ -8,10 +8,12 @@
 //! - What the app must give is [`ways`]; without it a study says that there is none here.
 
 pub mod engine;
+mod exams;
 pub mod halt;
 pub mod monitor;
 pub mod pictures;
 mod run;
+pub mod shelf;
 pub mod step;
 mod tools;
 mod watch;
@@ -35,6 +37,7 @@ use neue_core::kotlin;
 
 use engine::{BLANK, Engine};
 pub use engine::{Given, Review, Reviews, Shown, Trouble};
+pub use exams::Sat;
 use halt::{Halt, held};
 use monitor::Monitor;
 use ways::Ways;
@@ -79,8 +82,7 @@ pub struct Studies {
     copying: Option<Work<Copied>>,
     /// A copy written, for whoever saves it.
     pub copied: Option<Copied>,
-    /// What else keeps a study from beginning, in words: an exam that is sat.
-    pub barred: Option<String>,
+    exams: exams::Exams,
 }
 
 impl std::fmt::Debug for Studies {
@@ -120,6 +122,7 @@ pub fn shut(app: &mut App) {
     if app.held::<Studies>().is_some() {
         app.with(|studies: &mut Studies, _| {
             studies.after = Vec::new();
+            studies.exams.stop();
             if let Some(engine) = &studies.engine {
                 held(&engine.halt).stop();
             }
@@ -129,10 +132,8 @@ pub fn shut(app: &mut App) {
 
 /// The window's tick. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
-    if app.held::<Studies>().is_none() {
-        return false;
-    }
-    app.with(|studies: &mut Studies, app| studies.hear(app))
+    let any = app.held::<Studies>().is_some() && app.with(|studies: &mut Studies, app| studies.hear(app));
+    shelf::hear(app) | any
 }
 
 /// `goingOn(c)`: studying again; one already reviewed is reviewed afresh, against the guide as it is now.
@@ -188,8 +189,14 @@ impl Studies {
             Some(CODEX.into())
         } else if engine.receiving.load(Ordering::SeqCst) {
             Some("A replay is being added to the library in the study's browser: wait for it.".into())
+        } else if self.exams.runs() {
+            // Never beside an exam, which asks one state of knowledge.
+            Some(
+                "An exam is being sat: the study waits until it is done, so the exam asks one state of knowledge."
+                    .into(),
+            )
         } else {
-            self.barred.clone()
+            None
         }
     }
 
@@ -513,7 +520,7 @@ impl Studies {
 
     fn hear(&mut self, app: &mut App) -> bool {
         let Some(engine) = self.engine.clone() else { return false };
-        if self.runs() || engine.receiving.load(Ordering::SeqCst) {
+        if self.runs() || self.exams.runs() || engine.receiving.load(Ordering::SeqCst) {
             give(app, &engine);
         }
         let mut any = self.settle(app);
@@ -553,7 +560,7 @@ impl Studies {
     pub fn repoint(&self, course: &str, deck: (&str, &str), decks: &[String]) -> Option<String> {
         let Some(engine) = &self.engine else { return Some(NO_WAY.into()) };
         let Some(c) = engine.load(course) else { return Some("That course could not be read.".into()) };
-        let busy = self.runs() || self.barred.is_some();
+        let busy = self.runs() || self.exams.runs();
         if let Some(why) = course_orphans::refusal(&c, deck.0, decks, &engine.courses(), busy) {
             return Some(why.to_string());
         }

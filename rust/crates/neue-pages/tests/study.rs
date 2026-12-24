@@ -23,7 +23,9 @@ use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::study::halt::Halt;
+use neue_pages::study::shelf::ReplayShelf;
 use neue_pages::study::ways::{Model, Wanted, Ways};
 use neue_pages::study::{self, Studies};
 use neue_pages::tools::Host;
@@ -69,6 +71,9 @@ struct Seen {
     same: Same,
     points: usize,
     cut: Option<usize>,
+    /// Where a sitting of the exam is stopped, and where another model is set while one answers.
+    stops: Option<usize>,
+    turns: Option<(usize, String)>,
     reached: bool,
     opened: HashMap<String, usize>,
     stumbled: HashMap<usize, usize>,
@@ -102,7 +107,7 @@ impl Scene {
     fn cut_here(&self) -> bool {
         let mut seen = self.seen.lock().unwrap();
         seen.points += 1;
-        let here = seen.cut == Some(seen.points);
+        let here = [seen.cut, seen.stops].contains(&Some(seen.points));
         seen.reached |= here;
         here
     }
@@ -237,6 +242,13 @@ impl ModelBackend for Scripted {
             }
             return ControlFlow::Break(());
         }
+        // Another model is set while this one still answers.
+        while {
+            let seen = scene.seen.lock().unwrap();
+            seen.turns.as_ref().is_some_and(|(at, _)| *at <= seen.points)
+        } {
+            std::thread::yield_now();
+        }
         for (i, s) in scene.given["stumbles"].as_array().into_iter().flatten().enumerate() {
             let mut seen = scene.seen.lock().unwrap();
             let had = seen.stumbled.entry(i).or_default();
@@ -244,8 +256,8 @@ impl ModelBackend for Scripted {
                 *had += 1;
                 drop(seen);
                 // The wire's own reading of it is held in `neue-ai`; here are Kotlin's words for it.
-                let auth = s["status"] == 401;
-                return emit(BackendEvent::Failed { message: text(s, "says").into(), auth, retryable: !auth });
+                let (auth, retryable) = (s["status"] == 401, s["status"] != 401 && s["status"] != 400);
+                return emit(BackendEvent::Failed { message: text(s, "says").into(), auth, retryable });
             }
         }
         let its = |r: &&Value| {
@@ -566,6 +578,8 @@ fn begun(cards: &CardIndex, given: &Value, cut: Option<usize>) -> (Played, Windo
         same: new_same(),
         points: 0,
         cut,
+        stops: None,
+        turns: None,
         reached: false,
         opened: HashMap::new(),
         stumbled: HashMap::new(),
@@ -595,6 +609,91 @@ fn begins(w: &mut Window, played: &Played, start: &str) {
     });
     stands(w, played, "prepared");
     studies(w, Studies::begin);
+}
+
+/// One thing done with the replay library, and what is there after.
+fn shelf(w: &mut Window, played: &Played, step: &Value) {
+    let app = &mut w.hands.app;
+    let entry = |app: &neue_pages::shell::App, key: &str| {
+        ReplayShelf::entries(app).into_iter().find(|e| e.id == text(step, key)).expect("one of that id")
+    };
+    app.notes = neue_pages::shell::Notes::default();
+    let mut words = None;
+    app.with(|shelf: &mut ReplayShelf, app| {
+        shelf.said = None;
+        if step["add"].is_string() {
+            shelf.add(app, text(step, "add"), text(step, "note"));
+        } else if step["search"].is_string() {
+            let all = ReplayShelf::entries(app);
+            let found = shelf.search(app, &all, text(step, "search"));
+            let line = |e: &neue_core::ai::course::replay_library::Entry| {
+                format!("{} {} {} {}", e.id, e.label(), e.games, e.note)
+            };
+            words = Some(found.iter().map(line).collect::<Vec<_>>().join("\n"));
+        } else if step["words"].is_string() {
+            words = ReplayShelf::words(app, &entry(app, "words"));
+        } else if step["notes"].is_string() {
+            words = ReplayShelf::notes(app, &entry(app, "notes"));
+        } else if step["remove"].is_string() {
+            shelf.remove(app, &entry(app, "remove")).expect("written");
+        } else {
+            shelf.open = true;
+            shelf.play(app, &entry(app, "play"), number(step, "n").expect("a game"));
+        }
+    });
+    let plays = step["play"].is_string();
+    settle(w, played, "the library", |w| {
+        let noted = w.hands.app.notes.said().is_some();
+        let (adding, said) = w.hands.app.with(|s: &mut ReplayShelf, _| (s.adding().is_some(), s.said.is_some()));
+        !adding && (!plays || noted || said)
+    });
+    let text = |t: Option<String>| t.map_or(Value::Null, |t| played.0.text(&t));
+    let note = w.hands.app.notes.said().map(|n| n.words().to_string());
+    let table = w.hands.app.with(|d: &mut Duels, _| {
+        d.replay.as_ref().map(|r| format!("{}, {} entries", r.record.name, r.record.entries.len()))
+    });
+    let (said, version) = w.hands.app.with(|s: &mut ReplayShelf, _| (s.said.clone(), s.version));
+    let of = json!({ "step": step, "said": text(said), "words": text(words), "version": version, "note": text(note), "table": text(table) });
+    played.0.note("the library", of.as_object().unwrap().clone().into_iter().collect());
+}
+
+/// One sitting of the course's exam, stopped on the way or with another model set on it, as `how` says.
+fn sits(w: &mut Window, played: &Played, how: &Value) {
+    let root = w.hands.app.folder.clone().expect("a folder");
+    for (path, said) in how["write"].as_object().into_iter().flatten() {
+        root.write(path, said.as_str().expect("text").as_bytes()).expect("written");
+    }
+    {
+        let mut seen = played.0.seen.lock().unwrap();
+        let points = seen.points;
+        seen.reached = false;
+        seen.stops = how["stop"].as_u64().map(|_| points + whole(&how["stop"]));
+        seen.turns = how["model"].as_object().map(|m| (points + whole(&m["at"]), m["to"].as_str().unwrap().into()));
+    }
+    let its = course(w);
+    studies(w, |s, app| s.sit(app, &its, how["as"] == "control"));
+    if how["stop"].is_u64() {
+        settle(w, played, "the stop", |_| played.0.seen.lock().unwrap().reached);
+        studies(w, |s, _| s.stop_exam());
+    }
+    settle(w, played, "the exam's end", |w| {
+        let to = {
+            let seen = played.0.seen.lock().unwrap();
+            seen.turns.clone().filter(|(at, _)| *at <= seen.points)
+        };
+        if let Some((_, to)) = to {
+            w.hands.app.update_settings(|s| s.ai.connections[0].model = to);
+            w.settled();
+            played.0.seen.lock().unwrap().turns = None;
+        }
+        !studies(w, |s, _| s.exam()).running
+    });
+    let (sat, monitor) = studies(w, |s, _| (s.exam(), s.monitor()));
+    let shown = monitor.written.iter().filter(|w| w.kind == "exam");
+    let shown: Vec<Value> = shown.map(|w| played.0.text(&format!("{} | {}\n{}", w.place, w.title, w.text))).collect();
+    let (line, course) = (played.0.text(&sat.line), played.0.text(&sat.course));
+    let of = json!({ "as": how["as"], "line": line, "control": sat.control, "course": course, "shown": shown });
+    played.0.note("sat", of.as_object().unwrap().clone().into_iter().collect());
 }
 
 /// Every file of Ai's own, said the same on every run.
@@ -661,6 +760,12 @@ fn play(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
         }
         left -= 1;
         studies(&mut w, |s, app| if again == Some("begin") { s.begin(app) } else { s.resume(app) });
+    }
+    for step in given["shelf"].as_array().into_iter().flatten() {
+        shelf(&mut w, &played, step);
+    }
+    for how in given["sits"].as_array().into_iter().flatten() {
+        sits(&mut w, &played, how);
     }
     let files = files_of(&root);
     drop((w, first));
@@ -886,6 +991,28 @@ fn a_limit_is_waited_out_and_try_now_goes_on() {
     assert_eq!(ours[notes], theirs["left"][notes], "a part tried again is noted once");
 }
 
+/// No more pages a day than a person would read, whichever course reads them: it rests until tomorrow, and a Pause ends that.
+#[test]
+fn a_days_pages_spent_it_rests_until_tomorrow() {
+    let (cards, mut given, _) = short(&[("waits", true.into())]);
+    let today = library::now() / 86_400_000;
+    for (spent, rests) in [(149, false), (150, true)] {
+        given["files"] = json!({ "ai/courses/pace.txt": format!("{today} {spent}") });
+        // One more is loaded where one is left, and then it rests too: cut there.
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the rest", |_| {
+            played.0.seen.lock().unwrap().log.last().is_some_and(|l| l["did"] == "waits")
+        });
+        let opened = played.0.seen.lock().unwrap().log.iter().filter(|l| l["did"] == "opened").count();
+        assert_eq!(opened, usize::from(!rests), "{spent} read today");
+        let line = studies(&mut w, |s, _| s.shown().line);
+        assert!(line.starts_with("Resting: it has read as many pages today"), "{line}");
+        studies(&mut w, Studies::pause);
+        settle(&mut w, &played, "Paused", |w| !runs(w) && studies(w, |s, _| s.shown().line) == "Paused.");
+    }
+}
+
 /// Codex's sandbox reads the disk, the exam's replays among it: no study begins, goes on or tries again there.
 #[test]
 fn nothing_is_studied_over_codex() {
@@ -908,6 +1035,47 @@ fn nothing_is_studied_over_codex() {
         assert!(!runs(&mut w));
     }
     assert!(played.0.seen.lock().unwrap().log.is_empty(), "a browser was opened");
+}
+
+/// The exam is blind and asks one state of knowledge: never on Codex, never beside a study, and no study beside it.
+#[test]
+fn an_exam_is_never_sat_beside_a_study_nor_on_codex() {
+    let (cards, all) = scenes();
+    let given = &all.iter().find(|(s, _)| s["sits"][0]["stop"].is_u64()).expect("an exam").0;
+    let (played, mut w) = begun(&cards, given, Some(1));
+    let its = course(&mut w);
+    studies(&mut w, |s, app| s.sit(app, &its, false));
+    settle(&mut w, &played, "the first position", |_| played.0.seen.lock().unwrap().reached);
+    assert!(studies(&mut w, |s, _| s.sits_on("lantern-deck") && !s.sits_on("another")));
+    let start = text(given, "start").to_string();
+    assert!(studies(&mut w, |s, app| s.prepare(app, &start)).is_none());
+    let why = studies(&mut w, |s, _| s.shown().problem).expect("why not");
+    assert!(why.starts_with("An exam is being sat"), "{why}");
+    assert!(
+        studies(&mut w, |s, _| s.repoint(&its.id, ("lantern-deck", "Lanterns"), &["lantern-deck".into()])).is_some()
+    );
+    // The app closes: the sitting ends with it, and nothing of it is graded.
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !studies(w, |s, _| s.exam().running));
+    assert!(studies(&mut w, |s, _| s.exam_results("lantern-deck")).is_empty());
+
+    w.hands.app.update_settings(|s| s.ai.connections[0].provider = "codex".into());
+    let asked = played.0.seen.lock().unwrap().points;
+    studies(&mut w, |s, app| s.sit(app, &its, false));
+    let sat = studies(&mut w, |s, _| s.exam());
+    assert!(!sat.running && sat.line.starts_with("The exam does not run on Codex"), "{}", sat.line);
+    assert_eq!(played.0.seen.lock().unwrap().points, asked);
+
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, Some(1));
+    begins(&mut w, &played, &start);
+    settle(&mut w, &played, "the study", |_| played.0.seen.lock().unwrap().reached);
+    let its = course(&mut w);
+    studies(&mut w, |s, app| s.sit(app, &its, false));
+    let sat = studies(&mut w, |s, _| s.exam());
+    assert!(!sat.running && sat.line.starts_with("The study is going"), "{}", sat.line);
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
 }
 
 /// The exam's duel is never told: not in a tool, not in a search, not in the course's state, not in a brief.

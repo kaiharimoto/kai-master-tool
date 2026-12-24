@@ -120,13 +120,17 @@ class StudyFixtureTest {
         val same = Said(whole, false)
 
         /** Completed when the run came to where it is cut. */
-        var reached = CompletableDeferred<Unit>()
+        @Volatile var reached = CompletableDeferred<Unit>()
+
+        /** Where a sitting of the exam is stopped, and where another model is set while one answers. */
+        @Volatile var stops = -1
+        @Volatile var turns: Pair<Int, String>? = null
         val site = scene.getValue("site").jsonObject
         val opened = HashMap<String, Int>()
         val stumbled = HashMap<Int, Int>()
 
         /** Whether this is where the run is cut. */
-        fun cutHere(): Boolean = (points.incrementAndGet() == cut).also { if (it) reached.complete(Unit) }
+        fun cutHere(): Boolean = points.incrementAndGet().let { it == cut || it == stops }.also { if (it) reached.complete(Unit) }
 
         fun note(what: String, vararg of: Pair<String, JsonElement>) {
             // Its keys in order, so that a line is the same text from either side.
@@ -180,12 +184,70 @@ class StudyFixtureTest {
                         if (how == null || left-- == 0 || withContext(Dispatchers.Main) { h.ai.courses.courses().first().state } != Course.State.BLOCKED) break
                         withContext(Dispatchers.Main) { if (how == "begin") h.ai.courses.begin() else h.ai.courses.resume() }
                     }
+                    scene["shelf"]?.jsonArray.orEmpty().map { it.jsonObject }.forEach { shelf(h, it) }
+                    scene["sits"]?.jsonArray.orEmpty().map { it.jsonObject }.forEach { sits(h, it) }
                     h.scopes.forEach { it.cancel() }
                 }
             } finally {
                 server.stop(0)
             }
             return Ran(log.toList(), files(), points.get())
+        }
+
+        /** One thing done with the replay library, and what is there after. */
+        suspend fun shelf(h: NeueHolders, step: JsonObject) {
+            val shelf = h.ai.replays
+            withContext(Dispatchers.Main) { shelf.said = null; h.neue.note = null }
+            fun entry(key: String) = shelf.entries().first { it.id == step.str(key) }
+            var words: String? = null
+            when (val what = step.keys.first()) {
+                "add" -> withContext(Dispatchers.Main) { shelf.add(step.str("add"), step.maybe("note")) }
+                "search" -> words = shelf.search(shelf.entries(), step.str("search")).joinToString("\n") { "${it.id} ${it.label} ${it.games} ${it.note}" }
+                "words" -> words = shelf.words(entry(what))
+                "notes" -> words = shelf.notes(entry(what))
+                "remove" -> withContext(Dispatchers.Main) { shelf.remove(entry(what)) }
+                "play" -> {
+                    val e = entry(what)
+                    withContext(Dispatchers.Main) { shelf.open = true; h.playDbReplay(e, step.getValue("n").jsonPrimitive.int) }
+                    settle { h.neue.note != null || shelf.said != null }
+                }
+            }
+            settle { shelf.adding == null }
+            withContext(Dispatchers.Main) {
+                val on = h.duel.replay?.record
+                note(
+                    "the library", "step" to step, "said" to (shelf.said?.let(::text) ?: JsonNull), "words" to (words?.let(::text) ?: JsonNull), "version" to JsonPrimitive(shelf.version),
+                    "note" to (h.neue.note?.message?.let(::text) ?: JsonNull), "table" to (on?.let { text("${it.name}, ${it.entries.size} entries") } ?: JsonNull),
+                )
+            }
+        }
+
+        /** One sitting of the course's exam, stopped on the way or with another model set on it, as [how] says. */
+        suspend fun sits(h: NeueHolders, how: JsonObject) {
+            val exams = h.ai.exams
+            how["write"]?.jsonObject?.forEach { (path, t) -> File(Platform.dataDir, path).writeText(t.jsonPrimitive.content) }
+            reached = CompletableDeferred()
+            stops = how["stop"]?.jsonPrimitive?.int?.let { points.get() + it } ?: -1
+            turns = how["model"]?.jsonObject?.let { points.get() + it.getValue("at").jsonPrimitive.int to it.str("to") }
+            withContext(Dispatchers.Main) { exams.start(h.ai.courses.courses().first(), control = how.str("as") == "control") }
+            if (stops > 0) {
+                settle { reached.isCompleted }
+                withContext(Dispatchers.Main) { exams.stop() }
+            }
+            settle {
+                turns?.takeIf { it.first <= points.get() }?.let { (_, to) ->
+                    h.neue.update { s -> s.copy(ai = s.ai.copy(connections = s.ai.connections.map { it.copy(model = to) })) }
+                    turns = null
+                }
+                !exams.running
+            }
+            withContext(Dispatchers.Main) {
+                val written = h.ai.courses.monitor.written.filter { it.kind == "exam" }
+                note(
+                    "sat", "as" to how.getValue("as"), "line" to text(exams.line), "control" to JsonPrimitive(exams.control), "course" to text(exams.lineCourse),
+                    "shown" to JsonArray(written.map { text("${it.ref} | ${it.title}\n${it.text}") }),
+                )
+            }
         }
 
         val NeueHolders.scopes: List<CoroutineScope> get() = made.getValue(this)
@@ -263,6 +325,8 @@ class StudyFixtureTest {
                 Thread.sleep(3_000)
                 return ex.close()
             }
+            // Another model is set while this one still answers.
+            while (turns?.let { it.first <= points.get() } == true) Thread.sleep(2)
             scene["stumbles"]?.jsonArray.orEmpty().map { it.jsonObject }.forEachIndexed { i, s ->
                 if (s.str("when") in brief && stumbled.getOrDefault(i, 0) < s.getValue("times").jsonPrimitive.int) {
                     stumbled.merge(i, 1, Int::plus)

@@ -27,7 +27,7 @@ pub struct Step {
     /// Its tools.
     pub offered: Vec<ToolSpec>,
     /// How hard it thinks.
-    pub effort: &'static str,
+    pub effort: String,
     /// Its rounds.
     pub rounds: usize,
     /// Its room in the guide.
@@ -172,7 +172,7 @@ impl Engine {
             ..AgentLoop::default()
         };
         let mut request = TurnRequest::new(&step.system, held(&turns).clone(), step.offered);
-        (request.model, request.effort) = (connection.model, step.effort.to_string());
+        (request.model, request.effort) = (connection.model, step.effort);
         let (mut spent, mut cut, mut wrong) = (Usage::default(), false, None);
         let ended = run.run(&mut *backend, &mut Asks(its, false), &request, &mut |event| {
             trace(&event);

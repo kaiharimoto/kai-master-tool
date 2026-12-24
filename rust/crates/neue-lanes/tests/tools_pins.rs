@@ -36,7 +36,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
     ),
     (
-        "tools::learn (Shelf)",
+        "tools::learn (Shelf), study::shelf",
         "course/ReplayShelf.kt",
         "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
     ),
@@ -48,6 +48,8 @@ const PINS: &[(&str, &str, &str)] = &[
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
     ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
+    ("study::exams", "course/CourseExams.kt", "46dbac0d571ea5339a13ebd47069e5e68adcb3e786f48f1d81f3a744e77e64e7"),
+    ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (

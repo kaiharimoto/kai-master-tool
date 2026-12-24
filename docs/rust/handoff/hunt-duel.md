@@ -37,7 +37,11 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     held-out replay never told, and every tool of every step asked with misshapen words.
     Found so: B217, mended in both, and in the port alone a Pause that a page still loading did not hear when the browser had
     been opened for the login.
-    Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
+  - *Exams* (`study/exams.rs`): eight more scenes of the fixture (sat, stopped, gone on with, the control, another model set on the
+    way, a model that fails, an older version's sitting, nothing to ask). Left: `recheckGuide`, a stale number worked out again in
+    the background, which the guide's own reading in Kotlin starts; here such a number is marked stale and stays so.
+  - *The replays* (`study/shelf.rs`): the library added to, searched, read, played on the Duel page and taken from.
+  - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
 - **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,

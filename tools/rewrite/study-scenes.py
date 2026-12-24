@@ -195,9 +195,11 @@ scenes = [
      "stumbles": [{"when": "master chapter 1 of", "times": 9, "status": 429, "body": "{\"error\":{\"message\":\"Rate limit reached\"}}", "says": "HTTP 429: Rate limit reached"}]},
     {"name": "a key that is refused", "start": ONE, "site": short(one=plain("One", 1)), "model": NOTES, "again": "resume",
      "stumbles": [{"when": "master chapter 1 of", "times": 1, "status": 401, "body": "{\"error\":{\"message\":\"Incorrect key\"}}", "says": "HTTP 401: Incorrect key"}]},
+    {"name": "a model that answers what nobody knows", "start": ONE, "site": short(one=plain("One", 1)), "model": NOTES,
+     "stumbles": [{"when": "master chapter 1 of", "times": 30, "status": 400, "body": "{\"error\":{\"message\":\"What was that\"}}", "says": "HTTP 400: What was that"}]},
     {"name": "replays that are not sent", "start": ONE, "again": "resume", "model": [*NOTES, *REPLAYS], "site": {
         **short(one=plain("One", 1, links=[link("a", DB + IDS[0]), link("b", DB + IDS[1]), link("c", DB + IDS[3]), link("d", DB + "41005-70037185")])),
-        DB + IDS[0]: page("Replay", "", sent=replay("Anna", "Ben", 1), unsent=1), DB + IDS[1]: page("Replay", "", sent=replay("Anna", "Cleo", 2), unsent=1),
+        DB + IDS[0]: page("Replay", "", sent=replay("Anna", "Ben", 1), unsent=2), DB + IDS[1]: page("Replay", "", sent=replay("Anna", "Cleo", 2), unsent=1),
         DB + IDS[3]: page("Replay", "", sent="{\"action\":\"Error\",\"message\":\"Replay does not exist\"}"), DB + "41005-70037185": page("Replay", "", sent="<html>busy</html>")}},
     {"name": "videos that cannot be watched", "start": ONE, "model": NOTES, "site": short(
         one=plain("One", 1, video={"duration": 4.0, "step": 2.0, "frames": JPG[:1], "captions": []}),
@@ -225,5 +227,65 @@ scenes += [
      "files": {"ai/courses/short-old/course.json": old("BLOCKED", [OLD(1, "READ", saved=True, scanned=True, videoChecked=True, watched=True)], note="It has spent what you allowed it. Raise the limit to go on.", spent=900000, cap=800000),
                "ai/courses/short-old/pages/1.md": f"# Old 1\n\n{words(160, 1)}\n"}},
     {"name": "nothing to read", "start": ONE, "model": NOTES, "site": short(one={**plain("One", 1), "lands": "https://other.example/1"}, two={**plain("Two", 1), "lands": "chrome-error://chromewebdata/"})},
+]
+
+def duel(one, two, more=()):
+    """A replay whose record says what was held: `one`'s cards are numbered from 1000, `two`'s from 2000."""
+    def p(play, who, **k): return {"play": play, "username": who, **k}
+    def card(play, who, n, zone, name, said): return p(play, who, id=n, zone=zone, card={"name": name}, log={"public_log": f'{said} "{name}"'})
+    plays = [
+        p("Start turn", two), p("Enter M1", two), card("Normal Summon", two, 2001, "M-3", "Tidecaller Nix", "Normal Summoned"), p("End turn", two),
+        p("Start turn", one), p("Enter DP", one), p("Draw card", one, id=1010, card={"name": "Lantern Ward"}, log={"public_log": "Drew a card", "private_log": 'Drew "Lantern Ward"'}),
+        p("Enter M1", one), card("Normal Summon", one, 1003, "M-1", "Lantern Warden", "Normal Summoned"), card("Activate ST", one, 1010, "S-1", "Lantern Ward", "Activated"), p("End turn", one),
+        p("Start turn", two), p("Enter DP", two), p("Draw card", two, id=2011, log={"public_log": "Drew a card"}), p("End turn", two),
+        p("Start turn", one), p("Enter DP", one), p("Draw card", one, id=1011, log={"public_log": "Drew a card"}), p("Enter M1", one),
+        card("Normal Summon", one, 1004, "M-2", "Lantern Keeper", "Normal Summoned"), p("End turn", one), *more]
+    who = lambda name, at: {"username": name, "start": at, "main_total": 40, "extra_total": 15}
+    return json.dumps({"player1": who(one, 1000), "player2": who(two, 2000), "plays": plays})
+
+def played(*cards, why="It baits the answer."): return call("exam_answer", plays=[{"card": c, "action": "Play it"} for c in cards], why=why)
+SAT = [
+    {"when": ["replay 2, game 1, turn 2"], "rounds": [[call("playbook_search", query="ward"), call("card_info", cards=["Lantern Warden"]), call("course_read", chapter=1), call("replay_read", replay=2)],
+        [played(" Lantern Warden ", "Lantern Ward")]], **SAY},
+    {"when": ["replay 2, game 1, turn 4"], "rounds": [[played("Lantern Warden", "", "Lantern Keeper", why="x" * 900), call("course_state")]], **SAY},
+    # Answered twice, and never.
+    {"when": ["replay 3, game 1, turn 2"], "rounds": [[played("Gate Runner")], [played("Lantern Ward", "Lantern Warden")]], **SAY},
+    {"when": ["replay 3"], "rounds": [], "say": "I pass."},
+]
+def exam(**more):
+    replays = [{"n": n, "url": DB + i, "chapter": 1, "state": "NOTED" if n == 1 else "READ", "exam": n > 1, "players": "Anna Vale vs Ben", "games": 1, "depth": 2} for n, i in enumerate(IDS[:3], 1)]
+    course = old("DONE", [OLD(1, "NOTED", depth=2, saved=True, scanned=True, videoChecked=True, watched=True)], reviewed=True, distilled=True, consolidated=True, distilDepth=2, examDrawn=True, replays=replays)
+    course = json.dumps({**json.loads(course), "author": "anna vale", **more})
+    return {"ai/courses/short-old/course.json": course, "ai/courses/short-old/pages/1.md": f"# Old 1\n\n{words(160, 1)}\n",
+            **{f"ai/courses/short-old/replays/{n}.json": duel("Anna Vale", ["Ben", "Cleo", "Dora"][n - 1]) for n in (1, 2, 3)},
+            "ai/guides/lantern-deck.md": "# Guide\n\n- Game plan: open on Lantern Warden, which wins 62.5% of openings.\n- Choices: keep the ward.\n",
+            "ai/evidence/lantern-deck.json": json.dumps([{"entry": "Game plan: open on Lantern Warden, which wins 62.5% of openings.", "proofs": [{"tool": "hand_odds", "input": "{}", "excerpt": "62.5%", "at": 1700000000000, "deck": "another-deck"}], "status": "CHECKED", "at": 1700000000000}])}
+def sitting(**more):
+    answer = {"id": "r2-g1-t2", "replay": 2, "game": 1, "turn": 2, "target": ["Lantern Warden", "Lantern Ward"], "answer": ["Lantern Warden"], "first": True, "recall": 0.5, "precision": 1.0}
+    return json.dumps({"at": 1700000000000, "deckId": "lantern-deck", "course": "short-old", "model": "made-up", "guide": 180, "version": 2, "answers": [answer], **more})
+STAYS = {"start": ONE, "how": "reopen", "model": SAT, "site": {ONE: page("A short one", "")}}
+scenes += [
+    {"name": "an exam sat, stopped, gone on with, and its control", **STAYS, "files": exam(), "sits": [
+        {"as": "exam", "stop": 3}, {"as": "exam"}, {"as": "control"}, {"as": "exam"}, {"as": "control", "stop": 2},
+        {"as": "exam", "stop": 4}, {"as": "exam", "write": {"ai/guides/lantern-deck.md": "# Guide\n\n- Game plan: learned since.\n"}}]},
+    {"name": "an exam whose model is changed on the way", **STAYS, "files": exam(), "sits": [{"as": "exam", "model": {"at": 3, "to": "another"}}, {"as": "exam"}]},
+    {"name": "an exam the model fails", **STAYS, "files": exam(author=""), "sits": [{"as": "exam"}, {"as": "control"}],
+     "stumbles": [{"when": "replay 2, game 1, turn 4", "times": 4, "status": 500, "body": "{\"error\":{\"message\":\"Overloaded\"}}", "says": "HTTP 500: Overloaded"},
+                  {"when": "replay 3, game 1, turn 2", "times": 1, "status": 401, "body": "{\"error\":{\"message\":\"Incorrect key\"}}", "says": "HTTP 401: Incorrect key"}]},
+    {"name": "an exam gone on with from an older version's sitting", **STAYS, "sits": [{"as": "exam"}], "files": {**exam(), "ai/exams/lantern-deck.sitting.json": sitting()}},
+    {"name": "an exam an older version sat otherwise", **STAYS, "sits": [{"as": "exam"}], "files": {**exam(), "ai/exams/lantern-deck.sitting.json": sitting(version=1),
+        "ai/exams/lantern-deck.json": "[" + sitting(at=1700000000000, version=1, course="") + "]"}},
+    {"name": "an exam with nothing to ask", **STAYS, "files": {**exam(), "ai/courses/short-old/replays/2.json": replay("Ben", "Anna Vale", 1), "ai/courses/short-old/replays/3.json": "{}"}, "sits": [{"as": "exam"}]},
+    {"name": "an exam before a replay is read", **STAYS, "files": exam(replays=[]), "sits": [{"as": "exam"}]},
+]
+BUSY = DB + "41006-70037222"
+scenes += [
+    {"name": "the replay library", "start": ONE, "how": "reopen", "model": [], "files": {**exam(), "ai/courses/short-old/replay-notes/1.md": "- Noted.\n"},
+     "site": {DB + "41010-70037370": page("Replay", "", sent=replay("Dora", "Evan", 3)), DB + "41011-70037407&game=2": page("Replay", "", sent=duel("Dora", "Finn")),
+              BUSY: page("Replay", "", sent="<html>busy</html>"), DB + "41012-70037444": page("Replay", "", sent="{\"action\":\"Error\",\"message\":\"Replay does not exist\"}"), DB + "41013-70037481": page("Replay", "")},
+     "shelf": [{"search": ""}, {"add": "https://guides.example/x"}, {"add": DB + IDS[0]}, {"add": " " + DB + "41010-70037370 ", "note": " Look at turn 1. "}, {"add": DB + "41010-70037370"},
+         {"add": DB + "41011-70037407&game=2"}, {"add": BUSY}, {"add": DB + "41012-70037444"}, {"add": DB + "41013-70037481"}, {"search": ""}, {"search": "dora"}, {"search": "lantern ward"}, {"search": "turn 1"},
+         {"words": "41010-70037370"}, {"words": IDS[0]}, {"notes": "41010-70037370"}, {"notes": IDS[0]}, {"play": "41011-70037407", "n": 1}, {"play": "41010-70037370", "n": 9}, {"play": IDS[0], "n": 1},
+         {"remove": IDS[0]}, {"remove": "41010-70037370"}, {"search": ""}]},
 ]
 open(sys.argv[1], "w").write(json.dumps({"format": 1, "deaf": "To listen to a course\u2019s videos, download the voice model first (Settings \u203a Voice).".replace("\u2019", "'"), "scenes": scenes}, ensure_ascii=True, indent=1) + "\n")
