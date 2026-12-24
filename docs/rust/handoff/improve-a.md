@@ -50,10 +50,10 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.7b, Present's page (`rust-work/r712`): **yes**, at `e7d7cd706`. Clippy passes and so do the workspace's tests, 1,705 of them, without the three slow parity tests. Not read: `paint/`,
   the small dialogs (cards, colour, picture, reasons) and the rest of the props panel. `e55e68c4d` after it fails `coverage`; `738893d85` mends that, and its Undo in the words is read and right.
   The rest of that commit is R7.7d's recording, not read here. Of 29 planted mistakes 26 were caught. Three got through, none a fault by itself: a finished job's change over a newer talk (`mod.rs`), going back builds again (`show.rs`), the picked range past the words' end.
-- R7.7d, recording a take (`rust-work/r712`): **not yet**. Its source is read at `f4cc3dee9`. Two musts sent to its builder: a take called "rendering" loses its video at the next start, and a take's
-  microphone redraws the window at every piece of sound. Six smaller points went with them. At `f4cc3dee9` workspace clippy passes, as do the tests of
-  `neue-takes`, `neue-host`, `neue-app` and `neue-pages` (1,055), `coverage` and `stale`. Four more need FFmpeg and were not run.
-- R7.7b joined to `f0505c472` comes as `rust-work/r712-r77b`: only the merge's own changes are to be read.
+- R7.12, R7.7b and R7.7d as one hash, `aff36f90c` on `rust-work/r712`: **read, its checks still running**. R7.7d's two musts and six smaller points are mended and tested there. The merge's own Rust
+  changes, and what was unread of R7.7b, are read: no musts. Recording on Android (`8fe027bed`, inside it) is read too, but was never built or run on Android by anybody.
+- R7.3f, Ai against Ai (`rust-work/r78a`): **not yet**, at `0c99fe215`. Two musts sent: a failed model is asked again with no pause (`AgentLoop::sleep` in `ai_match.rs`), and tests for the laws of a match,
+  since 14 of 37 planted mistakes got through. Read only what changed after it.
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
 **Owed:**
