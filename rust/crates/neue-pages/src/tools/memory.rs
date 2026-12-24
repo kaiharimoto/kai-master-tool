@@ -161,7 +161,7 @@ fn kept(app: &App, (kind, id, name): &Target) -> MemoryDoc {
 // ---- writing it ----------------------------------------------------------------------------------------------------
 
 /// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it is.
-fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
+pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let code = evidence::code_of(content);
     let Some((name, rest)) = code.split_once('@') else { return false };
     let Some((version, hash)) = rest.split_once('#') else { return false };

@@ -27,17 +27,28 @@ class AiWorkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
-            stopSelf()
+            // This stop alone (B537): one asked for before a new start would take that down before it is a foreground
+            // service, and Android ends the app for it.
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         val title = intent?.getStringExtra(TITLE) ?: "Ai is working"
         val line = intent?.getStringExtra(LINE).orEmpty()
         val notice = notice(this, title, line, ongoing = true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(WORKING, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(WORKING, notice)
+        val refused = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(WORKING, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(WORKING, notice)
+            }
+        }.isFailure
+        // Refused (Android 15, past its day's hours), or over before it began: the work goes on as long as it is let.
+        if (refused || !wanted) {
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
+        // The one before it may have ended since this was asked for, and said it was off.
+        on = true
         // Held again once its time ran out (the red team, 2026-10): a run past half an hour kept the service and lost the
         // lock, so a screen that went off froze the answer all the same.
         if (lock?.isHeld != true) {
@@ -78,12 +89,17 @@ class AiWorkService : Service() {
         @Volatile
         private var on = false
 
+        /** Whether anything is at work: what a service begun late asks, since [on] is what the last one to end left. */
+        @Volatile
+        private var wanted = false
+
         /** Whether the service was started and not yet stopped, for the emulator walk. */
         internal val isOn: Boolean get() = on
 
         /** Ai started or stopped working; started only from the foreground, which is where a person sends from. */
         fun set(context: Context, working: Boolean, title: String, line: String) {
             val app = context.applicationContext
+            wanted = working
             if (working) {
                 val intent = Intent(app, AiWorkService::class.java).putExtra(TITLE, title).putExtra(LINE, line)
                 // Once it runs, a new line is an update to its notification; the first start must be a foreground one.

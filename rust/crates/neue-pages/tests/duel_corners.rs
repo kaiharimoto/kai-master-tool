@@ -15,8 +15,6 @@ use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::{Aim, Duels};
 use neue_pages::shell::PageId;
 
-const NOT_YET: &str = "not in this version yet";
-
 fn down(t: &mut Table, at: (f32, f32)) {
     t.window.point(at);
     t.window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
@@ -170,13 +168,13 @@ fn a_mouse_held_on_the_felt_asks_for_nothing_and_a_finger_for_the_command_line()
     down(&mut t, at);
     t.window.hands.wait(600);
     up(&mut t, at);
-    assert_eq!(t.note(), "");
+    assert!(t.duel().spot.open.is_none());
     let mut t = Table::tablet();
     let at = t.bare_felt();
     t.rest(0, at);
     t.window.hands.finger(0, FingerPhase::Up, at);
     t.still();
-    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
+    assert!(t.duel().spot.open.is_some());
 }
 
 // ---- a finger

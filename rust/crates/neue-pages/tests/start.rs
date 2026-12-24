@@ -95,7 +95,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
         let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, at > 3, "{title}");
+        assert_eq!(absent, at > 4, "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -104,7 +104,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         ]);
     }
     assert!(window.says("Done") && !window.says("Next"));
-    assert_eq!(done(&window), ["look", "play", "decks"], "one that is not here is offered when it comes");
+    assert_eq!(done(&window), ["look", "play", "decks", "sync"], "one that is not here is offered when it comes");
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
     assert_eq!(wakes, None, "nothing of it asks for a frame");
     window.click("start:next");
@@ -118,9 +118,18 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
 
 #[test]
 fn someone_updating_hears_only_of_what_came_since() {
-    // What it is all of now came with the first version, so nothing is new; that version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
+    offered(&mut window, false);
+    assert_eq!(listed(&window), ["Every device"], "sync came with 0.4.0");
+    window.click("start:skip");
+    assert_eq!((done(&window), seen(&window).as_str()), (vec!["sync".to_string()], "0.4.0"));
+    // With nothing new since, the version is simply seen.
+    let mut window = desk();
+    window.hands.app.update_settings(|s| {
+        s.start.seen = "0.3.9".into();
+        s.start.done.push("sync".into());
+    });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app));
@@ -136,12 +145,15 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["What you play"], "the look is for someone new, and there are decks");
+    assert_eq!(listed(&window), ["What you play", "Every device"], "the look is for someone new, and there are decks");
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
-    window.is_set(&[("lq", "1 of 1"), ("tm", "Done")]);
+    window.is_set(&[("lq", "1 of 2")]);
     assert!(!window.says("Welcome.") && !window.has("start:back"));
     window.click("start:skip");
-    assert_eq!((done(&window), seen(&window).as_str()), (vec!["play".to_string()], "0.4.0"));
+    window.is_set(&[("lq", "2 of 2"), ("tm", "Done")]);
+    window.click("start:skip");
+    let both = vec!["play".to_string(), "sync".to_string()];
+    assert_eq!((done(&window), seen(&window).as_str()), (both, "0.4.0"));
     assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
 }
 
@@ -458,4 +470,31 @@ fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     }
     window.tap("start:next");
     assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
+}
+
+#[test]
+fn a_place_to_sync_with_is_chosen_in_its_step() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Sync, StartStep::Play], 0);
+    window.settled();
+    window.click("settings:sync:place:1");
+    window.click("settings:sync:folder");
+    assert_eq!(std::mem::take(&mut window.hands.app.asked), [Ask::ChooseFolder]);
+    window.click("settings:sync:place:2");
+    window.click("settings:sync:user");
+    window.typed("rowan");
+    window.key("tab");
+    window.typed("word");
+    assert!(window.says("rowan") && window.says(&"\u{2022}".repeat(4)) && !window.says("word"));
+    window.click("settings:sync:name");
+    window.typed("Reed");
+    window.key("enter");
+    assert_eq!(window.hands.app.settings().sync.device_name, "Reed");
+    window.click("settings:sync:auto:off");
+    assert!(!window.hands.app.settings().sync.auto);
+    // What was typed and not kept goes with the step.
+    window.click("start:next");
+    window.click("start:back");
+    window.click("settings:sync:place:2");
+    assert!(!window.says("rowan") && window.says("User name"));
 }

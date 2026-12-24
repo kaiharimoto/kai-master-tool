@@ -13,6 +13,7 @@ use neue_core::kotlin;
 
 use crate::library;
 use crate::shell::{App, Held};
+use crate::sync;
 
 /// What reading keeps while the app is open: where each guide was left, and the step each line and stepper shows.
 #[derive(Debug, Default)]
@@ -43,8 +44,14 @@ impl Held for Books {
     }
 }
 
-/// `bookChanged()`: a guide's file was written, so whoever shows it reads it again.
+/// `bookChanged()`: a guide's file was written here, so whoever shows it reads it again, and it goes out with the next sync.
 pub fn changed(app: &mut App) {
+    came(app);
+    sync::book_changed(app);
+}
+
+/// A sync or a restore wrote one.
+pub fn came(app: &mut App) {
     app.with(|books: &mut Books, _| books.version += 1);
 }
 

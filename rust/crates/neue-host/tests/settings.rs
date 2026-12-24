@@ -10,7 +10,7 @@ use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
 use neue_host::pool::Ended;
-use neue_host::{Host, builder, crash, seed};
+use neue_host::{Host, builder, crash, crash_report, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
@@ -124,7 +124,7 @@ fn the_pool_is_asked_after_and_fetched_from_settings_and_how_it_went_is_told_the
 }
 
 #[test]
-fn a_crash_last_time_is_said_in_a_note_with_its_trace_to_copy() {
+fn a_crash_last_time_is_said_in_a_note_with_a_report_to_copy() {
     let (_dir, root) = root();
     let mut host = open(&root);
     let long = format!("{}\u{1f0cf}", "x".repeat(159));
@@ -135,12 +135,15 @@ fn a_crash_last_time_is_said_in_a_note_with_its_trace_to_copy() {
     // A pair cut in half is no letter: what fits before it is said.
     assert!(said.contains(&"x".repeat(159)) && !said.contains("and more"), "{said}");
     assert!(said.starts_with("Neue closed after an error last time: x") && said.contains("last-crash.txt"), "{said}");
-    let copy = page.iter().find(|r| r.value == "Copy trace").expect("its action").bounds;
+    let copy = page.iter().find(|r| r.value == "Copy report").expect("its action").bounds;
     let (x, y) = (copy.x as f32 + 4.0, copy.y as f32 + 4.0);
     host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
     host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
     let copied = host.take_window_asks();
-    assert!(matches!(&copied[..], [Ask::Copy { text, said }] if *text == trace && said.is_empty()), "{copied:?}");
+    assert!(
+        matches!(&copied[..], [Ask::Copy { text, said }] if *text == crash_report::named(&trace) && !text.contains("xx") && said.is_empty()),
+        "{copied:?}"
+    );
     assert!(!says(&mut host, "closed after an error"), "and the note goes");
     host.app.notes.say(crash::note("only one line"));
     host.invalidate();
@@ -236,4 +239,37 @@ fn a_seeded_scene_opens_on_its_page_and_asks_nothing_of_anyone() {
     assert_eq!(host.tick(), None);
     assert!(!host.take_redraw());
     assert_eq!(host.shell.page(), PageId::Builder);
+}
+
+/// A deck whose groups do not read (B643), from the window's start: they are kept in a file and said, and an edit is Auto save's
+/// and still there after New deck. Broken later, the edit cannot be saved: that is said once, and the edit stays.
+#[test]
+fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
+    let (_dir, root) = root();
+    let broken = |of: &neue_store::Database| {
+        of.execute("UPDATE deckEntity SET extendedJson = '{\"groups\":'", []).expect("written");
+    };
+    broken(&neue_store::open(&root).expect("the database"));
+    let mut host = open(&root);
+    assert!(says(&mut host, "could not be read. Nothing was deleted"));
+    assert_eq!(root.list("backups/unread").expect("kept").len(), 1);
+    let id = host.app.builder.deck_id.clone().expect("the scene's deck");
+    let edit = |host: &mut Host, name: &str| {
+        (host.app.builder.name, host.app.builder.dirty) = (name.to_string(), true);
+        host.save();
+    };
+    let stored = || {
+        let all = neue_store::decks::all(&neue_store::open(&root).expect("the database")).expect("the decks");
+        all.into_iter().find(|deck| deck.entry.id == id).expect("the deck").entry.name
+    };
+    edit(&mut host, "Edited");
+    press(&mut host, DeskAction::NewDeck);
+    assert_eq!((stored().as_str(), host.app.builder.deck_id.as_deref()), ("Edited", None));
+
+    assert!(neue_pages::library::load(&mut host.app, &id));
+    broken(host.app.library.as_ref().expect("a library"));
+    edit(&mut host, "Edited again");
+    assert!(says(&mut host, "The deck was not saved"));
+    press(&mut host, DeskAction::NewDeck);
+    assert_eq!((stored().as_str(), host.app.builder.name.as_str()), ("Edited", "Edited again"));
 }

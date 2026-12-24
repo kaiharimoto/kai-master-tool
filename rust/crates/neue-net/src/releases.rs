@@ -2,21 +2,24 @@
 //!
 //! Kotlin lists every release of the repository and leaves out those of other tracks. The preview must not look at the Kotlin
 //! app's, so it never asks for that list: it asks which tags begin with its own prefix, then for the release of the newest of
-//! them, and [`allowed`] refuses every other address there. Nothing here downloads an installer; installing is R8's.
+//! them, and [`allowed`] refuses every other address there. An installer is fetched only from one of its own releases
+//! ([`installer`]), whose page sends the request on to the host GitHub keeps files at ([`FILES`]).
 //!
-//! Kotlin's reader is a private type behind its network client, which no lane can call, so its lines are held as text
-//! (`neue-lanes/tests/settings_pins.rs`) and the reading by the tests below.
+//! The reading is the core's ([`one`]), which the lane `operator-updates` holds to Kotlin's.
 
-use neue_core::kotlin;
-use neue_core::kotlinx::{self, Config, Failure};
+use neue_core::kotlinx::{self, Failure};
 use neue_core::kotlinx_class;
 use neue_core::update::AppVersion;
-use neue_core::update::release_track::{Release, ReleaseAsset, Track};
+use neue_core::update::github_release_api::{ANSWERS, one};
+use neue_core::update::release_track::{Release, Track};
 
-use crate::NetError;
+use crate::{NetError, OnPiece};
 
 /// The one host releases are asked of (`GitHubReleaseApi.DEFAULT_BASE_URL`).
 pub(crate) const HOST: &str = "api.github.com";
+
+/// Where GitHub keeps the files themselves: a release's address answers with one of these, signed for a few minutes.
+const FILES: [&str; 2] = ["release-assets.githubusercontent.com", "objects.githubusercontent.com"];
 
 /// This repository, by its owner and its name (`DEFAULT_OWNER`, `DEFAULT_REPO`).
 const REPOSITORY: &str = "https://api.github.com/repos/kaiharimoto/kai-master-tool";
@@ -28,6 +31,44 @@ pub(crate) fn allowed(url: &str) -> bool {
     let tag = asked.strip_prefix("/git/matching-refs/tags/").or_else(|| asked.strip_prefix("/releases/tags/"));
     let plain = |rest: &str| rest.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
     tag.and_then(|tag| tag.strip_prefix(Track::PREVIEW.prefix)).is_some_and(plain)
+}
+
+/// Whether `url` is a file of one of the preview's own releases.
+pub(crate) fn a_file(url: &str) -> bool {
+    let path = url.strip_prefix("https://github.com/kaiharimoto/kai-master-tool/releases/download/");
+    let Some((tag, name)) = path.and_then(|path| path.split_once('/')) else { return false };
+    let plain = |part: &str| part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    tag.strip_prefix(Track::PREVIEW.prefix).is_some_and(plain)
+        && !name.is_empty()
+        && plain(name)
+        && !name.contains("..")
+}
+
+/// Whether `url`, which GitHub sent a request for a file on to, is where it keeps files.
+fn kept_at(url: &str) -> bool {
+    let rest = url.strip_prefix("https://");
+    rest.and_then(|rest| rest.split(['/', '?', '#']).next()).is_some_and(|host| FILES.contains(&host))
+}
+
+/// The installer at `url` from its byte `from` on: each piece handed to `on_piece` with the byte it begins at, which is 0
+/// for a server that sends the whole of it however it is asked. `on_piece` ends it by answering an error, in its own words.
+///
+/// # Errors
+///
+/// The address is not a file of the preview's own, GitHub is not reached, or `on_piece` ended it.
+pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetError> {
+    if !a_file(url) {
+        return Err(NetError::Refused(url.to_string()));
+    }
+    let sent_on = match crate::asked(url, None, &mut |_, _| Ok(())) {
+        Err(NetError::Moved(to)) => to,
+        Err(why) => return Err(why),
+        Ok(_) => return Err(NetError::Unreadable("GitHub did not say where the file is".to_string())),
+    };
+    if !kept_at(&sent_on) {
+        return Err(NetError::Refused(sent_on));
+    }
+    crate::asked(&sent_on, Some(from), on_piece).map(|_| ())
 }
 
 /// The newest release of the preview there is, older than this one or not; none when it has never had one.
@@ -74,65 +115,14 @@ fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
     Ok(newest.map(|(_, tag)| tag))
 }
 
-kotlinx_class! {
-    /// `GitHubReleaseApi.ReleaseDto`.
-    #[derive(Debug, Clone, PartialEq)]
-    struct ReleaseDto {
-        "tag_name" => tag_name: String = String::new(),
-        "name" => name: Option<String> = None,
-        "body" => body: Option<String> = None,
-        "draft" => draft: bool = false,
-        "prerelease" => prerelease: bool = false,
-        "html_url" => html_url: String = String::new(),
-        "assets" => assets: Vec<AssetDto> = Vec::new(),
-    }
-}
-
-kotlinx_class! {
-    /// `GitHubReleaseApi.AssetDto`.
-    #[derive(Debug, Clone, PartialEq)]
-    struct AssetDto {
-        "name" => name: String = String::new(),
-        "browser_download_url" => browser_download_url: String = String::new(),
-        "size" => size: i64 = 0,
-    }
-}
-
-/// `YgoProDeckApi.json`, the settings Kotlin's client reads every answer with.
-const ANSWERS: Config = Config {
-    ignore_unknown_keys: true,
-    is_lenient: true,
-    coerce_input_values: true,
-    explicit_nulls: false,
-    ..Config::DEFAULT
-};
-
-/// `ReleaseDto.toDomain`: the tag over the name, which is free text and often blank.
-fn release(dto: ReleaseDto) -> Release {
-    let tag = dto.tag_name.strip_prefix('v').unwrap_or(&dto.tag_name);
-    let file = |a: AssetDto| ReleaseAsset { name: a.name, url: a.browser_download_url, size_bytes: a.size };
-    Release {
-        version_name: tag.strip_prefix('V').unwrap_or(tag).to_string(),
-        notes: kotlin::trim(dto.body.as_deref().unwrap_or("")).to_string(),
-        html_url: dto.html_url,
-        pre_release: dto.prerelease,
-        assets: dto.assets.into_iter().map(file).collect(),
-        tag_name: dto.tag_name,
-    }
-}
-
-/// One release as GitHub answers it; refused where Kotlin's reader refuses it.
-fn one(answer: &str) -> Result<Release, Failure> {
-    kotlinx::decode::<ReleaseDto>(answer, &ANSWERS).map(release)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::update::release_track::ReleaseAsset;
 
     const ANSWER: &str = r#"{"tag_name":"v1.2.3","name":null,"body":"\n  What is new.  \n","draft":false,
         "prerelease":true,"html_url":"https://example.org/r","extra":[1],
-        "assets":[{"name":"a.msi","browser_download_url":"https://example.org/a.msi","size":12,"id":4}]}"#;
+        "assets":[{"name":"a.msi","browser_download_url":"https://example.org/a.msi","size":12,"digest":"sha256:0f","id":4}]}"#;
 
     #[test]
     fn a_release_is_its_tag_its_notes_and_its_files() {
@@ -142,8 +132,12 @@ mod tests {
         assert_eq!(release.notes, "What is new.");
         assert_eq!(release.html_url, "https://example.org/r");
         assert!(release.pre_release);
-        let file =
-            ReleaseAsset { name: "a.msi".to_string(), url: "https://example.org/a.msi".to_string(), size_bytes: 12 };
+        let file = ReleaseAsset {
+            name: "a.msi".to_string(),
+            url: "https://example.org/a.msi".to_string(),
+            size_bytes: 12,
+            digest: Some("sha256:0f".to_string()),
+        };
         assert_eq!(release.assets, [file]);
     }
 
@@ -152,7 +146,10 @@ mod tests {
         assert_eq!(one("{}").unwrap(), Release::default());
         let bare = one(r#"{"tag_name":"neue-v1.0.0","body":null,"draft":null,"assets":[{}]}"#).unwrap();
         assert_eq!((bare.version_name.as_str(), bare.notes.as_str()), ("neue-v1.0.0", ""));
-        assert_eq!(bare.assets, [ReleaseAsset { name: String::new(), url: String::new(), size_bytes: 0 }]);
+        assert_eq!(
+            bare.assets,
+            [ReleaseAsset { name: String::new(), url: String::new(), size_bytes: 0, digest: None }]
+        );
         assert!(one("not json at all {").is_err());
         assert!(one("[]").is_err());
     }
@@ -181,6 +178,35 @@ mod tests {
         );
         assert_eq!(tags(&["neue-v9.9.9", "v9.9.9"]), None, "another track's is never the preview's");
         assert!(newest_tag("{}").is_err());
+    }
+
+    #[test]
+    fn only_a_file_of_the_previews_own_and_only_from_where_github_keeps_files() {
+        let ours = "https://github.com/kaiharimoto/kai-master-tool/releases/download";
+        assert!(a_file(&format!("{ours}/neue-rs-v0.3.0/neue-rs-preview-0.3.0.msi")));
+        for other in [
+            format!("{ours}/neue-v1.3.0/neue-master-tool-1.3.0.msi"),
+            format!("{ours}/neue-rs-v0.3.0/"),
+            format!("{ours}/neue-rs-v0.3.0/a/b.msi"),
+            format!("{ours}/neue-rs-v0.3.0/..%2fb.msi"),
+            format!("{ours}/neue-rs-v0.3.0/a..msi"),
+            "https://github.com/else/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi".to_string(),
+            "http://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi".to_string(),
+        ] {
+            assert!(!a_file(&other), "{other}");
+            let asked = installer(&other, 0, &mut |_, _| panic!("nothing is asked"));
+            assert!(matches!(asked, Err(NetError::Refused(_))), "{other}");
+        }
+        assert!(kept_at("https://release-assets.githubusercontent.com/a?b=c"));
+        for other in [
+            "http://release-assets.githubusercontent.com/a",
+            "https://release-assets.githubusercontent.com.evil.example/a",
+            "https://evil.example/release-assets.githubusercontent.com",
+            "https://x@release-assets.githubusercontent.com/a",
+            "/a",
+        ] {
+            assert!(!kept_at(other), "{other}");
+        }
     }
 
     #[test]
@@ -216,5 +242,32 @@ mod tests {
         assert!(!crate::allowed(
             "http://api.github.com/repos/kaiharimoto/kai-master-tool/releases/tags/neue-rs-v0.3.0"
         ));
+    }
+
+    /// `cargo test -p neue-net -- --ignored` asks GitHub: the newest preview's Linux installer whole, in two halves.
+    #[test]
+    #[ignore = "it asks GitHub for about ten megabytes"]
+    fn the_newest_preview_s_installer_comes_in_two_halves_and_is_what_was_published() {
+        use neue_core::update::download::{Seen, Wanted};
+        let release = newest().expect("GitHub answered").expect("a preview");
+        let asset = release.assets.iter().find(|asset| asset.name.contains(".deb")).expect("Linux's");
+        let wanted = Wanted::of(asset).expect("it can be checked");
+        let half = wanted.size / 2;
+        let mut seen = Seen::default();
+        let first = installer(&wanted.url, 0, &mut |_, piece| {
+            let room = usize::try_from(half - seen.length()).expect("small").min(piece.len());
+            seen.take(&piece[..room]);
+            if seen.length() == half { Err("cut off".to_string()) } else { Ok(()) }
+        });
+        assert!(matches!(first, Err(NetError::Stopped(why)) if why == "cut off"));
+        let mut begun = None;
+        installer(&wanted.url, half, &mut |at, piece| {
+            begun.get_or_insert(at);
+            seen.take(piece);
+            Ok(())
+        })
+        .expect("the rest");
+        assert_eq!(begun, Some(half), "from where it was asked");
+        assert_eq!(seen.is(&wanted), Ok(()));
     }
 }

@@ -14,10 +14,11 @@ use neue_core::duel::text::words;
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::kotlin;
 use neue_kit::kit::ActionStyle;
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::chrome::action;
+use super::combos;
 use super::duels::Duels;
 use super::line::Ran;
 use super::rails::turn_tally;
@@ -33,8 +34,10 @@ const INSERT: &str = "duel:log:insert";
 const COMBO: &str = "duel:log:combo";
 const CLEAR: &str = "duel:log:clear";
 const COMBOS: &str = "duel:combos";
-/// A log read within this many lines of its end follows it.
+/// A log with no more lines than this out of sight below follows its end.
 const FOLLOWS: i32 = 3;
+/// Each line of it, by its place.
+const ROW: &str = "duel:log:row:";
 
 /// One entry in words, and whether the table took it (`LogRead`).
 #[derive(Debug, Clone)]
@@ -54,8 +57,8 @@ impl DuelCatalog for Cards {
     }
 }
 
-/// What they were read of: the duel by its id, its seed and when it was made; the eyes; and the pool.
-type Of = ((String, i64, i64), Option<i32>, usize);
+/// What they were read of: the duel by its id, its seed and when it was made; the eyes; the pool; and the written effects.
+type Of = ((String, i64, i64), Option<i32>, (usize, u64));
 
 /// The log's words, read once an entry and kept (`logFolds`): a move reads one entry, an undo or a redo none.
 #[derive(Default)]
@@ -63,20 +66,78 @@ pub(super) struct Kept {
     of: Option<Of>,
     known: Known,
     folds: Option<DuelFolds<Read>>,
+    heights: Heights,
+}
+
+/// How tall each line of the log is, measured as it comes and kept: only the lines in view are laid out again in a frame.
+#[derive(Default)]
+struct Heights {
+    /// What they were measured for: the rail's width, and the pixels a dp and the size words are set at, as bits.
+    at: (i32, u32, u32),
+    /// Each line as it was measured, and whether it was picked, which sets it in medium.
+    of: Vec<(Line, bool, i32)>,
+}
+
+impl Heights {
+    /// The heights of `lines` in a rail `width` pixels wide, each with whether it is picked.
+    fn of(&mut self, v: &View<'_>, lines: &[Line], width: i32) -> Vec<i32> {
+        let at = (width, v.kit.density.to_bits(), v.kit.text_scale.to_bits());
+        if self.at != at {
+            *self = Heights { at, of: Vec::new() };
+        }
+        self.of.truncate(lines.len());
+        for (i, line) in lines.iter().enumerate() {
+            let picked = is_picked(v, line);
+            if self.of.get(i).is_some_and(|(was, had, _)| was == line && *had == picked) {
+                continue;
+            }
+            let tall = measure(&row(v, line), Constraints::up_to(width, INFINITY)).bounds.height;
+            let now = (line.clone(), picked, tall);
+            if let Some(kept) = self.of.get_mut(i) { *kept = now } else { self.of.push(now) }
+        }
+        self.of.iter().map(|(_, _, tall)| *tall).collect()
+    }
+}
+
+/// A column of rows this tall, as a lazy list lays them out: the ones a box no taller than `most` can show once it is scrolled
+/// `by` down them, and nothing but their room for the rest. Where the box stops is not known here, so what it could show at
+/// either is laid out.
+fn in_view(heights: &[i32], by: i32, most: i32, row: impl Fn(usize) -> Node) -> Node {
+    let whole: i32 = heights.iter().sum();
+    let from = by.min(whole - most).max(0);
+    let to = by.max(0).saturating_add(most);
+    let (mut above, mut below, mut top) = (0, 0, 0);
+    let mut inside = vec![];
+    for (i, tall) in heights.iter().enumerate() {
+        if top + tall <= from {
+            above += tall;
+        } else if top >= to {
+            below += tall;
+        } else {
+            inside.push(row(i));
+        }
+        top += tall;
+    }
+    let room = |tall: i32| Node::space().with(Modifier::Height(tall));
+    inside.insert(0, room(above));
+    inside.push(room(below));
+    Node::column(0, Bias::START, inside)
 }
 
 impl Kept {
     fn reads(&mut self, app: &App, duels: &Duels, game: &DuelGame, viewer: Option<i32>) -> Vec<Read> {
         let pool = duels.pool(app);
-        let cards = app.builder.cards.cards().as_ptr() as usize;
+        let cards = (app.builder.cards.cards().as_ptr() as usize, duels.effects.revision());
         let of = (game.header.id.clone(), game.header.seed, game.header.created);
         let same = self.of.as_ref().is_some_and(|(h, v, c)| *h == of && *v == viewer && *c == cards);
         if !same {
             self.of = Some((of, viewer, cards));
             self.known = Known::default();
             let catalog = Cards(self.known.clone());
-            let read =
-                move |e: &_, before: &_, after: &_, applied| read_of(e, (before, after), viewer, &catalog, applied);
+            let book = duels.effects.written().map_or_else(|| Rc::new(ScriptBook::empty()), |sc| sc.book.clone());
+            let read = move |e: &_, before: &_, after: &_, applied| {
+                read_of(e, (before, after), viewer, (&catalog, &book), applied)
+            };
             self.folds = Some(DuelFolds::new(&game.header, Some(Box::new(read))));
         }
         let mut codes: Vec<i32> =
@@ -101,13 +162,13 @@ fn read_of(
     e: &neue_core::duel::log::DuelEntry,
     (before, after): (&neue_core::duel::state::DuelState, &neue_core::duel::state::DuelState),
     viewer: Option<i32>,
-    catalog: &dyn DuelCatalog,
+    (catalog, book): (&dyn DuelCatalog, &ScriptBook),
     applied: bool,
 ) -> Read {
     let text = if e.action == DuelAction::EndTurn {
         format!("Turn {} \u{b7} {}", after.turn, words::seat_name(after, after.active))
     } else {
-        words::say(before, after, e, viewer, catalog, &ScriptBook::empty()).unwrap_or_default()
+        words::say(before, after, e, viewer, catalog, book).unwrap_or_default()
     };
     Read { text, applied }
 }
@@ -125,6 +186,29 @@ pub(super) enum Line {
     Said(String),
 }
 
+/// The lines of throws still in the air, and what each says until it lands: that it was thrown, never what it will read.
+fn in_the_air(v: &View<'_>, game: &DuelGame) -> Vec<(usize, String)> {
+    let dice = v.dice.borrow();
+    let last = |thrown: &dyn Fn(&DuelAction) -> bool| game.played().iter().rposition(|e| thrown(&e.action));
+    let mut out = Vec::new();
+    for seat in 0..2 {
+        let name = words::seat_name(&game.state, seat);
+        if dice.rolling(seat) {
+            let roll = last(&|a| matches!(a, DuelAction::OpeningRoll(r) if r.seat == seat));
+            out.extend(roll.map(|i| (i, format!("{name} throws the dice\u{2026}"))));
+        }
+        if dice.tossed(seat, false) {
+            let one = last(&|a| matches!(a, DuelAction::Dice(d) if d.seat == seat));
+            out.extend(one.map(|i| (i, format!("{name} rolls a die\u{2026}"))));
+        }
+        if dice.tossed(seat, true) {
+            let coin = last(&|a| matches!(a, DuelAction::Coin(c) if c.seat == seat));
+            out.extend(coin.map(|i| (i, format!("{name} tosses a coin\u{2026}"))));
+        }
+    }
+    out
+}
+
 /// `logLines`: the log as it is read from the bottom seat.
 pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     if guests(v.duels) {
@@ -133,10 +217,16 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     let Some(game) = v.duels.shown() else { return Vec::new() };
     let reads = v.log.borrow_mut().reads(v.app, v.duels, game, viewer);
     let opening = format!("Turn {}", game.header.start.as_ref().map_or(1, |s| s.turn));
+    let in_air = in_the_air(v, game);
     let mut out = Vec::new();
     for (i, (e, r)) in game.entries.iter().zip(reads).enumerate().skip(game.floor) {
         if i == game.floor {
             out.push(Line::Turn(opening.clone()));
+        }
+        if let Some((_, words)) = in_air.iter().find(|(at, _)| *at == i) {
+            let mine = e.seat == Some(v.duels.bottom);
+            out.push(Line::Done { text: words.clone(), mine, struck: false, entry: i32::try_from(i).ok() });
+            continue;
         }
         out.push(match &e.action {
             DuelAction::Chat(_) => Line::Said(r.text),
@@ -189,9 +279,16 @@ fn sent(duels: &Duels) -> Vec<Line> {
     out
 }
 
-/// `DuelLogRail`: the log `size` pixels big.
-pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32)) -> Node {
+/// The least of a log that a soft keyboard leaves, dp: the box it is typed into, and on a phone lying down no more.
+const LEAST: f32 = 44.0;
+/// The least with room for its head as well.
+const HEADED: f32 = 120.0;
+
+/// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
+/// type into stands clear of.
+pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), covered: i32) -> Node {
     let kit = v.kit;
+    let covered = covered.min(height - kit.px(LEAST)).max(0);
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let guests = guests(v.duels);
     let played = v.duels.shown().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
@@ -206,13 +303,20 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         ],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
-    let mut inside = vec![head];
-    inside.extend(turn_tally(v, viewer));
-    let rows = lines(v, viewer).iter().map(|line| row(v, line)).collect();
-    let list = Node::column(0, Bias::START, rows).outside(vec![
+    let mut inside = Vec::new();
+    if covered == 0 || height - covered >= kit.px(HEADED) {
+        inside.push(head);
+        inside.extend(turn_tally(v, viewer));
+    }
+    let lines = lines(v, viewer);
+    v.duels.log_lines.set(i32::try_from(lines.len()).unwrap_or(i32::MAX));
+    let heights = v.log.borrow_mut().heights.of(v, &lines, width);
+    let by = v.app.scrolled(LIST);
+    let named = |i: usize| row(v, &lines[i]).outside(vec![Modifier::Named(format!("{ROW}{i}"))]);
+    let list = in_view(&heights, by, height, named).outside(vec![
         Modifier::Named(LIST.into()),
         Modifier::FillMaxWidth,
-        Modifier::VerticalScrolled(0, v.app.scrolled(LIST)),
+        Modifier::VerticalScrolled(0, by),
     ]);
     inside.push(list.weighted(1.0, true));
     inside.push(Node::space().with(Modifier::Height(y)));
@@ -225,7 +329,15 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let field = kit.dense_typed(said, empty, caret);
     let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
     inside.push(field);
+    if covered > 0 {
+        inside.push(Node::space().with(Modifier::Height(covered)));
+    }
     Node::column(0, Bias::START, inside).outside(vec![Modifier::Width(width), Modifier::Height(height)])
+}
+
+/// Whether a line is one picked.
+fn is_picked(v: &View<'_>, line: &Line) -> bool {
+    matches!(line, Line::Done { entry: Some(i), .. } if v.duels.log_pick.contains(i))
 }
 
 fn row(v: &View<'_>, line: &Line) -> Node {
@@ -239,7 +351,7 @@ fn row(v: &View<'_>, line: &Line) -> Node {
         Line::Said(text) => spaced(kit.words(text, false, false), 2.0, 2.0),
         Line::Noted(text) => spaced(kit.words(text, true, false), 4.0, 4.0),
         Line::Done { text, mine, struck, entry } => {
-            let picked = entry.is_some_and(|i| v.duels.log_pick.contains(&i));
+            let picked = is_picked(v, line);
             let said = if *struck { format!("{text}, no longer fits") } else { text.clone() };
             let row = spaced(kit.words(&said, picked, *struck || (!mine && !picked)), 2.0, 2.0);
             let Some(i) = entry else { return row };
@@ -277,7 +389,7 @@ fn pick_bar(v: &View<'_>) -> Node {
 }
 
 /// What is pressed in the log is done; whether it was the log's.
-pub(super) fn chose(duels: &mut Duels, name: &str) -> bool {
+pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
     if let Some(i) = name.strip_prefix(LINE).and_then(|n| n.parse().ok()) {
         duels.pick_line(i);
         return true;
@@ -293,7 +405,8 @@ pub(super) fn chose(duels: &mut Duels, name: &str) -> bool {
             duels.log_pick = Vec::new();
             duels.insert_after = None;
         }
-        COMBO | COMBOS => duels.later = Some(super::COMBOS),
+        COMBO => duels.save_span(app),
+        COMBOS => combos::open(app, duels),
         _ => return false,
     }
     true
@@ -324,19 +437,71 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
     *writing = Writing::new(SAY, &duels.chat, false);
 }
 
-/// After the log is laid out again: a reader at its end goes on being there. Whether the list moved.
-pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, ended: &mut Option<i32>) -> bool {
+/// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its
+/// end. More of them at once than that, or a log opened with more than it shows, stay where they are. Whether the list moved.
+pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, read: &mut Option<i32>) -> bool {
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
-        *ended = None;
+        *read = None;
         app.scrolls.remove(LIST);
         return false;
     };
-    let line = (24.0 * drawn.density) as i32;
-    let (grew, seen) = ended.map_or((false, false), |was| (was < most, at >= was - FOLLOWS * line));
-    *ended = Some(most);
-    if grew && seen && at < most {
-        app.scrolls.insert(LIST.into(), most as f32);
-        return true;
+    let lines = app.held::<Duels>().map_or(0, |d| d.log_lines.get());
+    if read.replace(lines) == Some(lines) {
+        return false;
     }
-    false
+    // Only the lines round what is in view are laid out: how many are under it is told by the number of the last one seen.
+    let rows = drawn.placed.targets(ROW);
+    let seen = rows.iter().filter(|(_, [_, top, _, foot])| foot > top);
+    let last = seen.filter_map(|(name, _)| name.strip_prefix(ROW)?.parse::<i32>().ok()).max();
+    if lines - last.map_or(0, |last| last + 1) > FOLLOWS || at >= most {
+        return false;
+    }
+    app.scrolls.insert(LIST.into(), most as f32);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::kotlin::random::Random;
+
+    /// How far a list is scrolled and may be, and its rows.
+    type Stands = (Option<(i32, i32)>, Vec<(String, [f32; 4])>);
+
+    /// Where every row that is seen stands, of a column in a box `most` high at the most, scrolled `by`.
+    fn stands(column: Node, most: i32, by: i32) -> Stands {
+        let list = column.outside(vec![Modifier::Named("list".into()), Modifier::VerticalScrolled(0, by)]);
+        let placed = measure(&list, Constraints::up_to(50, most));
+        let seen = |r: &[f32; 4]| r[2] > r[0] && r[3] > r[1];
+        (placed.scroll("list"), placed.targets("row").into_iter().filter(|(_, r)| seen(r)).collect())
+    }
+
+    /// Whatever the lines' heights, the box's and the scroll, past its end too: what can be seen stands where a column laid
+    /// out whole has it, and it scrolls as far.
+    #[test]
+    fn what_is_in_view_stands_as_it_does_in_the_whole_list() {
+        let (mut random, mut seen) = (Random::new(7), 0);
+        for _ in 0..400 {
+            let mut below = |n: i32| random.next_int_until(n);
+            let heights: Vec<i32> = (0..below(60)).map(|_| below(5) * 9).collect();
+            let (most, by) = (1 + below(120), below(1_600) - 100);
+            // The box may be lower than the most it could be.
+            let boxed = (most - below(20)).max(1);
+            let row = |i: usize| {
+                let one = Node::space().with(Modifier::Height(heights[i]));
+                one.outside(vec![Modifier::Named(format!("row{i}")), Modifier::FillMaxWidth])
+            };
+            let laid = std::cell::Cell::new(0);
+            let some = in_view(&heights, by, most, |i| {
+                laid.set(laid.get() + heights[i]);
+                row(i)
+            });
+            let whole = Node::column(0, Bias::START, (0..heights.len()).map(row).collect());
+            let (some, whole) = (stands(some, boxed, by), stands(whole, boxed, by));
+            assert_eq!(some, whole, "{heights:?} {boxed} {by}");
+            seen += whole.1.len();
+            assert!(laid.get() <= 2 * most + 2 * 36, "{} of {most}", laid.get());
+        }
+        assert!(seen > 400, "{seen} rows were seen");
+    }
 }

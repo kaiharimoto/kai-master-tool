@@ -6,11 +6,17 @@
 //! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
 //! nothing of the app is read until it is told to go on.
 
+// Windows gives a program built for its console a black window of its own beside the app's.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod crashes;
+mod icon;
 mod keys;
 mod lounge;
+mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
+mod operator;
 mod pictures;
 mod place;
 mod pointer;
@@ -18,7 +24,10 @@ mod pool;
 mod remote;
 mod report;
 mod shown;
+#[cfg(test)]
+mod soak;
 mod system;
+mod ways;
 mod zone;
 
 use std::sync::Arc;
@@ -26,7 +35,10 @@ use std::time::Instant;
 
 use neue_host::Host;
 use neue_host::builder;
+use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
+use neue_host::guard::Guard;
+use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
@@ -50,6 +62,10 @@ const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
+/// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
+const OTHER_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
 /// from the system here), and the Mac's 1.
@@ -72,6 +88,11 @@ enum AppEvent {
     /// An action chosen from the Mac's menu bar.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
+    /// A minute went by, and this is the memory now.
+    Minute(Memory),
+    /// The system asked the app to stop.
+    #[cfg_attr(not(unix), allow(dead_code))] // Windows asks no program without a console.
+    Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
 }
@@ -79,8 +100,8 @@ enum AppEvent {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The look and the scale the triangle was last drawn in.
-    worn: Option<(Look, bool, f32)>,
+    /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -91,6 +112,14 @@ struct App {
     trace: bool,
     /// What the window was told of immersive mode.
     full: FullScreen,
+    /// Whether the system says nothing of the window is seen: covered whole, or the screen locked or asleep.
+    covered: bool,
+    /// Claude at the person's desk; none for a scene.
+    operator: Option<operator::Operator>,
+    /// The memory guard; none for a scene.
+    guard: Option<Guard>,
+    /// Whether the app is to end now and start again.
+    again: bool,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
     /// How much smaller than itself the window draws its page: a phone's preview on a small screen.
@@ -102,9 +131,10 @@ struct App {
 /// The other window: what of [`App`] is one window's own.
 struct Beside {
     shown: Option<Shown>,
-    worn: Option<(Look, bool, f32)>,
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     modifiers: ModifiersState,
     full: FullScreen,
+    covered: bool,
     stands_at: Option<Instant>,
     scale: f32,
     /// What the preview was last made for.
@@ -134,6 +164,16 @@ impl App {
         {
             shown.window.request_redraw();
         }
+    }
+
+    /// Nobody can see the window while it is minimised, covered whole or its screen is locked or asleep, as far as the system
+    /// says so (a Mac says all of it; Windows and Linux only that it is minimised, and there a lock takes the focus): it draws
+    /// nothing then, whatever asks (`MinimisedStop.kt`, `SessionRest.kt`).
+    fn follow_hidden(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let (size, down) = (size_of(shown), shown.window.is_minimized() == Some(true));
+        self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);
+        self.ask_frame();
     }
 
     /// The window made to fill the screen, or put back as it was, when the app says otherwise than it was last told; and
@@ -188,6 +228,7 @@ impl App {
         let size = laid.size;
         let host = &mut self.host;
         shown.present(size, |canvas| host.paint(canvas));
+        crashes::drew();
     }
 
     /// A file is held over the window, or no longer is.
@@ -232,12 +273,17 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
-        if self.worn == Some((look, high, scale)) {
+        let paw = self.host.shell.paw(&self.host.app);
+        if self.worn == Some((look, high, scale, paw)) {
             return;
         }
-        self.worn = Some((look, high, scale));
+        self.worn = Some((look, high, scale, paw));
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
-        if let Some(image) = cursor::triangle_image(&kit) {
+        let image = match paw {
+            Some(pressed) => cursor::paw_image(&kit, pressed),
+            None => cursor::triangle_image(&kit),
+        };
+        if let Some(image) = image {
             pointer::wear(&shown.window, event_loop, image);
         }
     }
@@ -263,6 +309,7 @@ impl App {
         std::mem::swap(&mut self.worn, &mut beside.worn);
         std::mem::swap(&mut self.modifiers, &mut beside.modifiers);
         std::mem::swap(&mut self.full, &mut beside.full);
+        std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
         self.host.swap_windows()
@@ -311,6 +358,7 @@ impl App {
             worn: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
+            covered: false,
             stands_at: None,
             scale,
             view,
@@ -322,12 +370,15 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE);
-        let window = place::placed(window, self.host.app.settings().window.as_ref());
+        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
+        let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
         self.shown = Shown::open(event_loop, window);
-        if self.shown.is_none() {
+        let Some(shown) = &self.shown else {
             event_loop.exit();
             return;
+        };
+        if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
+            self.host.set_frames(f64::from(rate) / 1_000.0);
         }
         self.wear_triangle(event_loop);
     }
@@ -338,7 +389,10 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         neue_pages::lounge::center::shut(&mut self.host.app);
-        self.host.keep_settings();
+        self.host.closing();
+        if let Some(operator) = &self.operator {
+            operator.close();
+        }
     }
 
     /// One of the window's events.
@@ -358,6 +412,10 @@ impl App {
                     self.dispatch(Input::Lost);
                 }
                 self.host.set_focused(focused);
+            }
+            WindowEvent::Occluded(hidden) => {
+                self.covered = hidden;
+                self.follow_hidden();
             }
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -394,6 +452,7 @@ impl App {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
                     MouseButton::Right => Button::Secondary,
+                    MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
                 let Some((x, y)) = self.pointer() else {
@@ -408,6 +467,12 @@ impl App {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),
                     ElementState::Released => Input::Released(x, y, button),
                 });
+            }
+            // What lasts as long as its key is held ends here.
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
+                if let Some(name) = keys::name(event.physical_key) {
+                    self.dispatch(Input::LetGo(Some(name)));
+                }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if self.trace {
@@ -436,6 +501,7 @@ impl App {
 
     /// Every event there was has been heard.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow_hidden();
         self.keep_place();
         self.follow_full_screen();
         self.follow_preview(event_loop);
@@ -445,10 +511,21 @@ impl App {
         let next = if !waits && self.measure() { self.host.tick() } else { None };
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
+        if let Some(operator) = &mut self.operator {
+            operator.follow(&mut self.host);
+        }
+        if let Some(guard) = &mut self.guard {
+            self.again |= self.host.start_again(guard, memory::read);
+        }
+        if self.again {
+            event_loop.exit();
+            return;
+        }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.ask_frame();
         self.in_preview(|phone| {
+            phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
             phone.ask_frame();
@@ -463,7 +540,15 @@ impl App {
     /// Something from another thread, or the Mac's menu bar.
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
-            AppEvent::Woken => return,
+            // Heard before the app is asked ([`Preview::user_event`]).
+            AppEvent::Woken | AppEvent::Stopped => return,
+            AppEvent::Minute(memory) => {
+                if let Some(guard) = &mut self.guard {
+                    self.again |= self.host.guard(guard, &memory);
+                }
+                self.ask_frame();
+                return;
+            }
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
                 return;
@@ -504,7 +589,7 @@ impl App {
 
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
-    let fonts = Fonts::new().map_err(|why| format!("the fonts did not load: {why}"))?;
+    let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
     let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
@@ -533,6 +618,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     host.app.version = VERSION.to_string();
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
+    host.app.memory = Some(Arc::new(crashes::health));
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.
@@ -542,8 +628,16 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));
     }
+    // One store of keys for all that ask: two would each write the file over the other's.
+    let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     if own {
-        reaching_out(&mut host.app, proxy);
+        keep_match(&mut host, proxy);
+        reaching_out(&mut host.app, proxy, secrets.as_ref());
+    }
+    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    let guard = own.then(crashes::guard).flatten();
+    if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
+        host.restarted(&folder);
     }
     Ok(App {
         fonts,
@@ -554,15 +648,31 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         modifiers: ModifiersState::empty(),
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
         full: FullScreen::default(),
+        covered: false,
+        operator,
+        guard,
+        again: false,
         stands_at: None,
         scale: 1.0,
         beside: None,
     })
 }
 
+/// The Duel Companion's match kept in the preview's folder, as Android's is; where the folder cannot be used the companion
+/// says that it is not.
+fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
+    let Some(root) = host.app.folder.clone() else { return };
+    let waking = std::sync::Mutex::new(proxy.clone());
+    let matches = Matches::open(&Arc::new(root), move || {
+        // The window may have closed; then there is no one to wake.
+        let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
+    });
+    host.keep_matches(matches, Box::new(neue_host::wall), false, zone::ahead);
+}
+
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
 /// scene asks nothing.
-fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>) {
+fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>, secrets: Option<&Secrets>) {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -572,12 +682,11 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // Both doors, each listening to nothing until the person opens it: the one for their paired phones, and the Lounge's,
     // which also carries a phone from outside to it while they have that on.
-    if let Some(root) = app.folder.clone() {
-        let secrets = Secrets::new(root.clone(), None);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         let phones = Arc::new(remote::Door::new(root.clone(), secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
         let lounge = lounge::Desk::new(root, secrets.clone(), phones);
-        neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets);
+        neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
     }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
@@ -589,7 +698,19 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::installers_by(
+        app,
+        Arc::new(|url, from, on_piece| {
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+        }),
+    );
     backups::opened(app);
+    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
+    }
     start::offer(app, false);
     updates::check(app, false);
 }
@@ -677,7 +798,11 @@ impl ApplicationHandler<AppEvent> for Preview {
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
+        if matches!(event, AppEvent::Stopped) {
+            event_loop.exit();
+            return;
+        }
         if let Some(app) = &mut self.app {
             app.user_event(event);
         }
@@ -713,6 +838,14 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
+    // starts, as Kotlin's does (`InstanceLock.take`).
+    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
+    if matches!(held, Some(Ok(None))) {
+        eprintln!("{TITLE}: already open");
+        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
@@ -725,7 +858,14 @@ fn main() -> std::process::ExitCode {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
-    let report = before.closes.map(|trace| Report::new(trace, VERSION));
+    #[cfg(unix)]
+    stops_when_asked(event_loop.create_proxy());
+    let minutes = event_loop.create_proxy();
+    crashes::watch(move |memory| {
+        // The window may have closed; then there is no one to tell.
+        let _ = minutes.send_event(AppEvent::Minute(memory));
+    });
+    let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
         report,
@@ -739,12 +879,42 @@ fn main() -> std::process::ExitCode {
     };
     match event_loop.run_app(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(()) => {
+            if preview.app.is_some_and(|app| app.again) {
+                starts_again();
+            }
+            std::process::ExitCode::SUCCESS
+        }
         Err(why) => {
             eprintln!("{TITLE}: {why}");
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
+fn starts_again() {
+    let started =
+        std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    if let Err(why) = started {
+        crashes::event(&format!("memory-guard: the restart failed: {why}"));
+    }
+}
+
+/// The system asking the app to stop (a logout, a shutdown, the terminal it was started from closed) closes it as its window
+/// does: what is owed is kept, and the log says it closed (`DiagnosticSystem.onExit`).
+#[cfg(unix)]
+fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGHUP, SIGINT, SIGTERM]) else { return };
+    // Where it cannot be started the system ends the process itself, as it would have.
+    let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
+        for _ in signals.forever() {
+            if proxy.send_event(AppEvent::Stopped).is_err() {
+                return;
+            }
+        }
+    });
 }
 
 /// The copy check on `folder`, its lines printed, passing or not.
@@ -775,4 +945,54 @@ fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
         // The window may have closed; then there is no one to tell.
         let _ = proxy.send_event(AppEvent::Pool(event));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// This file's own words but for this. What it does wants a window, so what the host's tests stand on is held here by its
+    /// lines.
+    fn own() -> &'static str {
+        include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
+    }
+
+    #[test]
+    fn the_window_tells_the_host_what_it_hears() {
+        for line in [
+            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
+            "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
+            "self.again |= self.host.guard(guard, &memory);",
+            "self.again |= self.host.start_again(guard, memory::read);",
+            "operator.follow(&mut self.host);",
+            // The phone's preview is covered or not by itself.
+            "std::mem::swap(&mut self.covered, &mut beside.covered);",
+            "self.in_preview(|phone| {\n            phone.follow_hidden();",
+        ] {
+            assert_eq!(own().matches(line).count(), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn the_keys_have_one_store() {
+        // Two stores on one folder each read the file and write it whole: a key kept through one could be lost to the other.
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let files = std::fs::read_dir(here).expect("the sources").map(|file| file.expect("a file").path());
+        let of = |text: &str| {
+            text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default().matches("Secrets::new(").count()
+        };
+        let made: usize = files.filter_map(|path| std::fs::read_to_string(path).ok()).map(|text| of(&text)).sum();
+        assert_eq!(made, 1);
+    }
+
+    #[test]
+    fn closing_keeps_what_is_owed_and_shuts_the_door() {
+        let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
+        let closing = closing.split("\n    }\n").next().expect("its end");
+        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
+        assert!(closing.contains("operator.close();"));
+        assert!(
+            own().contains("            app.closing();\n        }\n        crashes::closed();"),
+            "whichever way it ends"
+        );
+    }
 }

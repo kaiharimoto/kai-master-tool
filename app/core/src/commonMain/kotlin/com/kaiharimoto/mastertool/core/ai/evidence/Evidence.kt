@@ -94,8 +94,60 @@ object Evidence {
      */
     val REREAD_TOOLS = setOf("memory_read", "recall", "session_search")
 
-    /** Whether [s] is Ai's own memory read back ([REREAD_TOOLS], [CARRIED]). */
-    fun reread(s: Source): Boolean = s.tool in REREAD_TOOLS || s.tool == CARRIED
+    /**
+     * The tools whose answers the app itself works out: the only ones a number is checked by ([computed]). Every other tool's
+     * answer may hold words Ai wrote before — a World's file, the brain, the guide's own book, a web's shares, a rubric — so a
+     * number found only there is read back, never checked, and a new tool vouches for nothing until it is named here.
+     */
+    val PROOFS: Set<String> = setOf(
+        "hand_odds", "calculate", "analyze_deck", "validate_deck", "expected_winrate", "matchup_matrix",
+        "compare_versions", "side_coverage", "side_choose", "similar_cards", "proposals_scored", "world_tool",
+        "run_instrument", "code_run", "field_profile", "field_compare", "ygopro_field_snapshot", "match_results",
+        "prep_state", "mapper_map", "mapper_starters", "mapper_library", "mapper_stress", "mapper_solve",
+        "mapper_ablate", "deck_compare", "deck_ratios", "shootout_state", "shootout_results", "shootout_whatif",
+        "duel_solve", "duel_search", "duel_ladder", "duel_records", "duel_review", "eval_heldout", "train_status",
+        "course_replays", "playbook_check", "brain_check", "brain_measure",
+        GOLDFISH, LINE_REACH, "shootout",
+    )
+
+    /** Whether the app worked [s] out, or the person said it. Of the guide's book, the deck's facts alone. */
+    fun computed(s: Source): Boolean = s.tool in PROOFS || s.tool == PERSON || facts(s)
+
+    private fun facts(s: Source): Boolean = s.tool == "reader_guide" && FACTS.containsMatchIn(s.input)
+
+    private val FACTS = Regex(""""action"\s*:\s*"facts"""")
+
+    /** Whether [s] is what was written before, read back: neither worked out, nor said, nor read outside, nor a script's. */
+    fun reread(s: Source): Boolean = !computed(s) && !quoted(s) && s.tool !in OPINIONS
+
+    /** What a number in the guide's book is held to ([forBook]). */
+    class ForBook(
+        /** Worked out by the app or said by the person, and the notes that stand on it. */
+        val sources: List<String>,
+        /** The answers of tools whose whole answer is a number. */
+        val calculated: List<String>,
+        /** Read outside or read back, estimates too: these stand behind words that say whose they are, and no others. */
+        val heard: List<String>,
+    )
+
+    /** [sources] and the deck's [notes] sorted for the guide's book, by the rule [judge] holds the guide's entries to. */
+    fun forBook(sources: List<Source>, notes: List<String>, admitted: (Source) -> Boolean = { false }): ForBook {
+        val said = sources.filter { it.tool !in OPINIONS }
+        val (vouch, other) = said.partition { computed(it) && (it.tool != CODE_RUN || (codeOf(it.content).isNotEmpty() && admitted(it))) }
+        val (own, theirs) = notes.partition(::plain)
+        return ForBook(
+            vouch.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + own,
+            vouch.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content },
+            other.filter { it.tool != CODE_RUN }.map { it.content } + theirs,
+        )
+    }
+
+    /** Whether [text] states its numbers as checked: it says neither that they are an estimate nor whose they are. */
+    fun plain(text: String): Boolean = !Numbers.isEstimate(text) && !attributed(text)
+
+    /** The numbers of the book's [texts] nothing stands behind: [heard] only behind a text that says whose they are. */
+    fun unsourced(texts: List<String>, sources: List<String>, calculated: List<String>, heard: List<String>): List<Numbers.Claimed> =
+        texts.filter { !Numbers.isEstimate(it) }.flatMap { t -> Numbers.unsourced(t, if (attributed(t)) sources + heard else sources, calculated) }
 
     /**
      * Whether [entry] says whose number it is: "(per Joe, chapter 3)", "(quoted …)", "(source: …)" or "according to".
@@ -259,13 +311,13 @@ object Evidence {
         val proofs = mutableListOf<Proof>()
         val missing = mutableListOf<Numbers.Claimed>()
         // A number one of our own checks computed outranks the same number read in someone's guide, or read back.
-        val ours = pool.filterNot { quoted(it) || reread(it) }
+        val ours = pool.filter(::computed)
         var anyQuoted = false
         var status = Proven.Status.CHECKED
         fun keep(s: Source, c: Numbers.Claimed) {
             if (proofs.none { it.tool == s.tool && it.input == s.input }) {
                 proofs += Proof(
-                    s.tool, s.input, excerpt(s.content, c), now, if (s.tool in DECK_TOOLS || s.tool == GOLDFISH) deck else "",
+                    s.tool, s.input, excerpt(s.content, c), now, if (s.tool in DECK_TOOLS || s.tool == GOLDFISH || facts(s)) deck else "",
                     library = if (simulated(s)) libraryOf(s.content) else "",
                     code = if (s.tool == CODE_RUN) codeOf(s.content) else "",
                 )
@@ -323,7 +375,7 @@ object Evidence {
 
     private fun refusedQuoted(proofs: List<Proof>): String {
         val outside = proofs.filter { it.tool in QUOTED_TOOLS }.map { it.tool }.distinct()
-        val back = proofs.filter { it.tool in REREAD_TOOLS || it.tool == CARRIED }.map { it.tool }.distinct()
+        val back = proofs.filter { p -> reread(Source(p.tool, p.input, "")) }.map { it.tool }.distinct()
         val script = proofs.filter { it.tool in SCRIPT_TOOLS }.map { it.tool }.distinct()
         val why = listOfNotNull(
             outside.takeIf { it.isNotEmpty() }?.let { it.joinToString() + " only read that number in someone else's words — it is their claim, not a check of ours" },

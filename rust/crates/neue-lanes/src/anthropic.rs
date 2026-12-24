@@ -80,7 +80,7 @@ fn turn(input: &Value) -> Vec<BackendEvent> {
     if status != 200 {
         return vec![failed(&anthropic_stream::refused(status, said))];
     }
-    let mut stream = AnthropicStream::new(model, flag(input, "advised")).as_kotlin();
+    let mut stream = AnthropicStream::new(model, flag(input, "advised"));
     let mut out = Vec::new();
     let mut lines: Vec<&str> = said.split('\n').collect();
     let last = lines.pop().unwrap_or_default();

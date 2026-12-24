@@ -6,9 +6,11 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
+use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
-use neue_pages::{backups, imports, webs};
+use neue_pages::shell::pasting;
+use neue_pages::{backups, imports, installers, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -107,6 +109,8 @@ pub enum Answer {
     Closed,
     /// A file was chosen: what for, its name and what it holds, or why it could not be read.
     Opened(Opens, String, Result<Vec<u8>, String>),
+    /// A folder was chosen.
+    Folder(std::path::PathBuf),
     /// A file was written: what for, the name it was given, or why it could not be.
     Saved(Saves, String, Result<(), String>),
 }
@@ -125,6 +129,9 @@ pub trait System {
     /// A file asked for.
     fn open(&mut self, what: Opens);
 
+    /// A folder asked for, titled `title`.
+    fn folder(&mut self, title: &str);
+
     /// Where to keep `bytes`, offered as `name`, asked for, and they written there.
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>);
 
@@ -134,12 +141,17 @@ pub trait System {
     /// The picture on the clipboard, none when there is none, or why it could not be looked at.
     fn paste(&mut self) -> Result<Option<Pasted>, String>;
 
+    /// The words on the clipboard, none when there are none, or why it could not be looked at.
+    fn words(&mut self) -> Result<Option<String>, String>;
+
     /// The address `url` opened in the system's browser, or why it could not be.
     fn browse(&mut self, url: &str) -> Result<(), String>;
 
     /// The preview's own folder shown in the system's file manager, or why it could not be.
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String>;
 
+    /// The installer at `file`, one the app fetched and checked, opened as a double-click opens it, or why it could not be.
+    fn install(&mut self, file: &std::path::Path) -> Result<(), String>;
     /// The page `file` of the preview's own folder opened in the system's browser, or why it could not be.
     fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String>;
 }
@@ -169,34 +181,13 @@ impl Host {
     }
 
     fn answer(&mut self, asked: Ask, system: Option<&mut (dyn System + 'static)>) {
-        let Some(system) = system else {
-            match asked {
-                Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
-                Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
-                    self.export(&name, &bytes);
-                }
-                Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
-                Ask::ImportFile
-                | Ask::ChoosePicture
-                | Ask::ChooseBackup
-                | Ask::ChooseArt
-                | Ask::ChooseFindings
-                | Ask::Web { from: From::File, .. } => {
-                    self.app.note("Drop the file on the window: there is no file dialog here");
-                }
-                Ask::Copy { .. } => self.app.missing("Copying a deck"),
-                Ask::PastePicture => self.app.missing("Pasting a picture"),
-                Ask::DataFolder => self.app.missing("Opening the data folder"),
-                Ask::Browse(url) => self.app.note(url),
-                _ => self.app.missing("Reading a deck's code"),
-            }
-            return;
-        };
+        let Some(system) = system else { return self.unanswered(asked) };
         match asked {
             // One dialog at a time, as Kotlin's hold the window while they stand.
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseBackup
+            | Ask::ChooseFolder
             | Ask::ChooseArt
             | Ask::ChooseFindings
             | Ask::Keep { .. }
@@ -208,6 +199,10 @@ impl Host {
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
+            Ask::ChooseFolder => {
+                self.dialog = true;
+                system.folder("Choose the folder to sync with");
+            }
             Ask::ChooseArt => self.opening(system, Opens::Art),
             Ask::ChooseFindings => self.opening(system, Opens::Findings),
             Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
@@ -216,6 +211,18 @@ impl Host {
                 if let Some(Err(why)) = shown {
                     self.app.note(format!("The data folder could not be opened: {why}"));
                 }
+            }
+            Ask::OpenInstaller(name) => {
+                let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(&name)));
+                let opened = match file {
+                    Some(Ok(file)) => system.install(&file),
+                    Some(Err(why)) => Err(why.to_string()),
+                    None => Err("this window has no folder of its own".to_string()),
+                };
+                self.app.note(match opened {
+                    Ok(()) => "The installer is open. Close Neue, then go on in it.".to_string(),
+                    Err(why) => format!("The installer could not be opened: {why}"),
+                });
             }
             Ask::Browse(url) => {
                 let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
@@ -248,11 +255,62 @@ impl Host {
                 Ok(None) => self.app.note("There is no picture on the clipboard."),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
+            Ask::PasteWords => match system.words() {
+                Ok(words) => self.pasted(&words.unwrap_or_default()),
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
             }
             Ask::Companion | Ask::Rotate => {}
+        }
+    }
+
+    /// What was asked with no system to ask: what is written out goes to the preview's own folder, and the rest is said.
+    fn unanswered(&mut self, asked: Ask) {
+        match asked {
+            Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
+            Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
+                self.export(&name, &bytes);
+            }
+            Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
+            Ask::ChooseFolder => self.app.missing("Choosing a folder"),
+            Ask::ImportFile
+            | Ask::ChoosePicture
+            | Ask::ChooseBackup
+            | Ask::ChooseArt
+            | Ask::ChooseFindings
+            | Ask::Web { from: From::File, .. } => {
+                self.app.note("Drop the file on the window: there is no file dialog here");
+            }
+            Ask::Copy { .. } => self.app.missing("Copying a deck"),
+            Ask::PastePicture => self.app.missing("Pasting a picture"),
+            Ask::PasteWords => self.app.missing("Pasting words"),
+            Ask::DataFolder => self.app.missing("Opening the data folder"),
+            Ask::Browse(url) => self.app.note(url),
+            Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
+            _ => self.app.missing("Reading a deck's code"),
+        }
+    }
+
+    /// What the field that has the keys says now, as an input method holds it: all of it, and its caret in it, as byte offsets.
+    pub fn written(&mut self, words: &str, caret: Caret) {
+        self.dispatch(neue_pages::desk::Input::Query(words));
+        if self.shell.put_caret(&mut self.app, caret) {
+            self.invalidate();
+        }
+    }
+
+    /// Where the caret of the field that has the keys stands (`Shell::caret`).
+    pub fn caret(&mut self) -> Option<Caret> {
+        self.shell.caret(&mut self.app)
+    }
+
+    /// Words from the clipboard typed where the keys are.
+    pub fn pasted(&mut self, words: &str) {
+        for part in pasting(words, self.shell.many_lines() && !self.app.covered()) {
+            self.dispatch(part.input());
         }
     }
 
@@ -285,6 +343,8 @@ impl Host {
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
         self.dialog = false;
+        // Whoever closed it is there.
+        self.app.ambient.input(self.now());
         match answer {
             Answer::Closed => return,
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
@@ -297,6 +357,10 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Folder(folder) => match folder.to_str() {
+                Some(folder) => sync::folder_chosen(&mut self.app, folder),
+                None => self.app.note("That folder's name cannot be kept. Choose another."),
+            },
             Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
                 self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
             }

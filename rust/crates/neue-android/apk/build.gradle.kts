@@ -7,6 +7,8 @@
 // the Android Gradle plugin's own debug key, never the committed kai-master-tool.jks. Nothing here is released: no Rust
 // app is until the rewrite is finished (kai, 2026-12-16).
 
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "8.13.0"
 }
@@ -17,6 +19,13 @@ val workspace = crate.parentFile.parentFile
 val repository = workspace.parentFile
 val rustLibs = layout.buildDirectory.dir("rustJniLibs")
 val sceneAssets = layout.buildDirectory.dir("sceneAssets")
+
+// The app in the Kotlin APK's place (docs/rust/R8.md, docs/release/INSTALLERS.md): `-PneueTakesOver=<version>` gives the APK the
+// Kotlin one's id, its version codes' own rule and its key, and the `takesOver` build type its launcher's name. For the
+// switch's trial on an emulator, and one day the release. Nothing else passes it, and the data wall still refuses that id's
+// folder, so such a build opens nobody's decks before the switch does.
+val takesOver = providers.gradleProperty("neueTakesOver").orNull
+val kotlinKeys = Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
 
 android {
     namespace = "rs.neue.preview"
@@ -31,9 +40,32 @@ android {
         versionCode = 60001
         versionName = "0.0.0-r5"
         ndk { abiFilters += abis }
+        if (takesOver != null) {
+            applicationId = "com.kaiharimoto.mastertool"
+            val (major, minor, patch) = takesOver.split('.').map(String::toInt)
+            // release.yml's: it only ever rises.
+            versionCode = 100000 + major * 10000 + minor * 100 + patch
+            versionName = takesOver
+        }
+    }
+
+    signingConfigs {
+        create("kotlins") {
+            // An update signed by another key is refused by every device that has the app.
+            storeFile = repository.resolve("app/androidApp").resolve(kotlinKeys.getProperty("mastertool.storeFile"))
+            storePassword = kotlinKeys.getProperty("mastertool.storePassword")
+            keyAlias = kotlinKeys.getProperty("mastertool.keyAlias")
+            keyPassword = kotlinKeys.getProperty("mastertool.keyPassword")
+        }
     }
 
     buildTypes {
+        if (takesOver != null) {
+            create("takesOver") {
+                isMinifyEnabled = false
+                signingConfig = signingConfigs.getByName("kotlins")
+            }
+        }
         // Debug signs with the plugin's own key (~/.android/debug.keystore, made on each machine's first build).
         debug { isMinifyEnabled = false }
     }
@@ -48,6 +80,8 @@ android {
     packaging { jniLibs { keepDebugSymbols += "**/libneue_android.so" } }
 
     sourceSets["main"].jniLibs.srcDir(rustLibs)
+    // The Kotlin APK's own icon, from its own resources.
+    if (takesOver != null) sourceSets["takesOver"].res.srcDir(repository.resolve("app/androidApp/src/main/res"))
     // The made-up studio scene (fixtures/ui/builder/: sixty made-up cards, a deck of them and their pictures), in the
     // debug APK alone, for the walk to seed the preview's own store with (`--ez neue.seed true`).
     sourceSets["debug"].assets.srcDir(sceneAssets)
@@ -90,6 +124,11 @@ val cargoNdk by tasks.registering(Exec::class) {
     environment("ANDROID_NDK_HOME", ndk)
     // skia-bindings reads ANDROID_NDK only to build Skia from source, which its prebuilt archive spares.
     environment("ANDROID_NDK", ndk)
+    // The World's script engine has its C headers read as it is built for Android (neue-script), by the NDK's own libclang.
+    android.ndkDirectory.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty()
+        .flatMap { listOf(it.resolve("musl/lib"), it.resolve("lib")) }
+        .firstOrNull { dir -> dir.listFiles().orEmpty().any { it.name.startsWith("libclang.") } }
+        ?.let { environment("LIBCLANG_PATH", it.absolutePath) }
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +

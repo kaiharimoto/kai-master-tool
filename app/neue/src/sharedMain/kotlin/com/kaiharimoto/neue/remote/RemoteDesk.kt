@@ -223,7 +223,7 @@ class RemoteDesk(private val ai: AiState) {
         /** [profile]'s minutes kept as the phone's next default, when its budget is a clock. */
         fun remember(ai: AiState, profile: RunProfile) {
             if (profile.budget.kind != RunBudget.CLOCK) return
-            ai.files.write(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)))
+            ai.files.overwrite(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)))
         }
     }
 }

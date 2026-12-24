@@ -30,6 +30,7 @@ class DeckRepository(
     private val database: MasterToolDatabase,
     private val clock: () -> Long,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val unread: Unread = Unread.NOWHERE,
 ) {
     private val patience = Patience()
 
@@ -56,10 +57,12 @@ class DeckRepository(
         notes: String = "",
     ): StoredDeck = withContext(ioDispatcher) {
         val now = clock()
-        val existing = patience.read { database.deckQueries.selectById(id).executeAsOneOrNull() }
-        val createdAt = existing?.createdAtEpochMs ?: now
 
-        patience.write {
+        val createdAt = patience.write {
+            val existing = database.deckQueries.selectById(id).executeAsOneOrNull()
+            val createdAt = existing?.createdAtEpochMs ?: now
+            // What the row carries and does not read is kept first; where it cannot be, it stays, and the cards are saved beside it.
+            val stays = existing?.extendedJson?.takeIf { raw -> payload(raw) == null && raw.isNotBlank() && !unread.keep("deck-$id", raw) }
             database.deckQueries.upsert(
                 id = id,
                 name = name,
@@ -67,10 +70,11 @@ class DeckRepository(
                 extra = CardMapper.joinIds(deck.extra),
                 side = CardMapper.joinIds(deck.side),
                 notes = notes,
-                extendedJson = extended?.let { json.encodeToString(JsonObject.serializer(), it) },
+                extendedJson = stays ?: extended?.let { json.encodeToString(JsonObject.serializer(), it) },
                 createdAtEpochMs = createdAt,
                 updatedAtEpochMs = now,
             )
+            createdAt
         }
 
         StoredDeck(
@@ -95,9 +99,13 @@ class DeckRepository(
     suspend fun exportText(id: String): String? =
         byId(id)?.let { YdkCodec.write(it.toDocument()) }
 
+    private fun payload(raw: String): JsonObject? = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+
     private fun toStored(row: DeckEntity): StoredDeck {
-        val extended = row.extendedJson
-            ?.let { raw -> runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() }
+        val extended = row.extendedJson?.let { raw ->
+            // A deck whose groups and siding do not read is shown without them, and they are kept (B643).
+            payload(raw).also { if (it == null && raw.isNotBlank()) unread.keep("deck-${row.id}", raw) }
+        }
 
         return StoredDeck(
             entry = DeckEntry(

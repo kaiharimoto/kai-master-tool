@@ -72,6 +72,14 @@ impl Duels {
         self.records.results = found;
     }
 
+    /// `reload()`: read again, where they were read.
+    pub(super) fn read_results_again(&mut self) {
+        if std::mem::take(&mut self.records.read) {
+            self.records.unread = Vec::new();
+            self.load_results();
+        }
+    }
+
     /// The duel in play, looked at again where its life points or a concession are others than they were.
     pub(super) fn look_at_the_end(&mut self, app: &mut App) {
         let Some(g) = &self.game else { return };

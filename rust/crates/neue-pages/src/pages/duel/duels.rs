@@ -6,11 +6,11 @@
 //! nothing. A file this version cannot read is left alone ([`super::store`]).
 //!
 //! Its parts are beside it, as Kotlin's are: [`super::focus`] (the arrows), [`super::picking`] (several cards),
-//! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::replays`] (duels kept and watched again),
-//! [`super::records`] (how the finished ones ended), [`super::solve`] (the best turn from here),
-//! [`super::reviews`] (what a replay's decisions gave up), [`super::net`] (two players over the network),
-//! [`super::search_seat`] (the app's own search in Ai's seat). What is not here yet: the Shortcut window, the
-//! Spotlight, the dice drawn, combos (R7.3d), Ai at the table (R7.8).
+//! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::effects`] (the written effects),
+//! [`super::shortcuts`] (their window), [`super::replays`] (duels kept and watched again), [`super::records`] (how the
+//! finished ones ended), [`super::solve`] (the best turn from here), [`super::reviews`] (what a replay's decisions gave up),
+//! [`super::net`] (two players over the network), [`super::search_seat`] (the app's own search in Ai's seat). What is not
+//! here yet: Ai at the table (R7.8).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -21,6 +21,8 @@ use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
 use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::effects::card_script::FxTag;
+use neue_core::duel::effects::fx_facts::FxFacts;
+use neue_core::duel::effects::fx_scribe::FactsCatalog;
 use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::net::duel_host;
@@ -40,14 +42,20 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::combos::PlayOut;
+use super::dice::{ChanceCarry, DiceCarry};
+use super::effects::Effects;
 use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
 use super::search_seat::SearchSeat;
+use super::shortcuts::Part;
 use super::solve::Solver;
+use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
+use super::voice::Voice;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -59,9 +67,11 @@ pub const PLACED_MS: i64 = 2_500;
 /// What the pool says of the cards the table asks about.
 type Known = Rc<RefCell<HashMap<i32, Option<DuelCardInfo>>>>;
 
-/// The pool as the table reads it (`Duels.useIndex`): each card read off it once.
+/// The pool as the table reads it (`Duels.useIndex`): each card read off it once. A card it does not hold is read off the
+/// facts of the written effects, whose samples it never holds.
 pub struct Pool<'a> {
     cards: &'a CardIndex,
+    facts: Option<Rc<FxFacts>>,
     known: Known,
 }
 
@@ -70,11 +80,15 @@ impl DuelCatalog for Pool<'_> {
         if let Some(info) = self.known.borrow().get(&code) {
             return info.clone();
         }
-        let info = self.cards.by_id(CardId(code)).map(DuelCardInfo::of);
+        let written = || FactsCatalog(self.facts.as_ref()?).info(code);
+        let info = self.cards.by_id(CardId(code)).map(DuelCardInfo::of).or_else(written);
         self.known.borrow_mut().insert(code, info.clone());
         info
     }
 }
+
+/// The pool a catalogue was made from, by where it lies, and the written effects beside it.
+type Pooled = (usize, u64);
 
 /// How long a ping stands, and how far back one is looked for.
 const PING_MS: i64 = 3_000;
@@ -173,6 +187,10 @@ pub struct Duels {
     pub strip_row: i32,
     /// A card is being carried across the table.
     pub carrying: bool,
+    /// A seat's two dice in the hand, before they are thrown for the first turn.
+    pub dice_carry: Option<DiceCarry>,
+    /// The table's own die or coin in the hand.
+    pub chance_carry: Option<ChanceCarry>,
     /// A deck looked through and closed: "Shuffle Deck" stands by it until this time.
     pub offer_shuffle: Option<(i32, i64)>,
     /// A card waiting for the card it goes under.
@@ -207,6 +225,8 @@ pub struct Duels {
     pub log_pick: Vec<i32>,
     /// The next move goes into the log after this entry, not at its end.
     pub insert_after: Option<i32>,
+    /// A combo being played out on the table (`playing`).
+    pub playing: Option<PlayOut>,
     /// The link, from 0, whose menu is open in the chain's well.
     pub chain_menu: Option<usize>,
     /// The item the arrows have in it.
@@ -225,6 +245,14 @@ pub struct Duels {
     pub rulings: HouseRulingBook,
     /// The last answer to a question asked on a line.
     pub answer: Option<String>,
+    /// The Spotlight's box and the lines made from it.
+    pub spot: Spot,
+    /// The voice a command is spoken by.
+    pub voice: Voice,
+    /// The written effects.
+    pub effects: Effects,
+    /// The Shortcut window and what it asks.
+    pub choice: Part,
     /// Something asked for that is not in this version yet: the page says so.
     pub later: Option<&'static str>,
     /// The opening's group in the log: its steps are one gesture.
@@ -233,10 +261,12 @@ pub struct Duels {
     pub(super) auto_acting: bool,
     /// The table as last drawn: the focus's grid is read off its shape.
     pub layout: RefCell<Option<Rc<DuelLayout>>>,
+    /// How many lines the log had as last drawn.
+    pub log_lines: Cell<i32>,
     /// Changed with everything the log or the table is: what is worked out from them is kept against it.
     turn: Cell<u64>,
     tally: RefCell<Option<Tallied>>,
-    known: RefCell<(usize, Known)>,
+    known: RefCell<(Pooled, Known)>,
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
     pub(super) store: Store,
@@ -254,10 +284,16 @@ impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
     fn make(app: &App) -> Self {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
+        duels.effects = Effects::new(app.folder.clone());
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
             Kept::Unread => duels.leave(house_rulings::PATH, "The table's house rulings"),
+        }
+        match duels.store.read(LINES, |text| Some(read_lines(text))) {
+            Kept::Read(lines) => duels.spot = Spot::of(lines),
+            Kept::None => {}
+            Kept::Unread => duels.leave(LINES, "The lines made before"),
         }
         let read = |text: &str| -> Option<(DuelGame, DuelRecord)> {
             let record = DuelCodec::decode(text)?;
@@ -277,6 +313,18 @@ impl Held for Duels {
 }
 
 impl Duels {
+    /// The library, the results, the reviews and the rulings read again: a sync may have put others in their place. The duel
+    /// in play does not travel.
+    pub(crate) fn read_again(&mut self, app: &App) {
+        let fresh = Duels::make(app);
+        self.rulings = fresh.rulings;
+        self.unread.retain(|file| *file != house_rulings::PATH);
+        self.unread.extend(fresh.unread.iter().filter(|file| **file == house_rulings::PATH));
+        self.load_replays();
+        self.read_results_again();
+        self.read_reviews_again();
+    }
+
     /// A table with nothing on it.
     pub fn new(store: Store) -> Self {
         Duels {
@@ -296,6 +344,8 @@ impl Duels {
             strip: None,
             strip_row: 0,
             carrying: false,
+            dice_carry: None,
+            chance_carry: None,
             offer_shuffle: None,
             attaching: None,
             attacking: None,
@@ -313,6 +363,7 @@ impl Duels {
             picked: None,
             log_pick: Vec::new(),
             insert_after: None,
+            playing: None,
             chain_menu: None,
             chain_cursor: 0,
             chain_menu_by_hold: false,
@@ -322,10 +373,15 @@ impl Duels {
             sel_cursor: None,
             rulings: HouseRulingBook::default(),
             answer: None,
+            spot: Spot::default(),
+            effects: Effects::default(),
+            voice: Voice::default(),
+            choice: Part::default(),
             later: None,
             auto_group: None,
             auto_acting: false,
             layout: RefCell::default(),
+            log_lines: Cell::default(),
             turn: Cell::new(0),
             tally: RefCell::default(),
             known: RefCell::default(),
@@ -343,6 +399,20 @@ impl Duels {
         (self.clock)()
     }
 
+    /// `reload()`, `reloadRulings()` and `reloadResults()`: the duel in play, the rulings and the results are the ones in
+    /// their files, which something else has written; what was held of them is let go of, so it is never written over them.
+    ///
+    /// A duel with another person across the network goes on as it stands: the other device is playing it, and only what is
+    /// beside it, the rulings, the results and the replays, is read again.
+    pub fn reload(&mut self, app: &App) {
+        let fresh = Duels { clock: self.clock, ..Duels::make(app) };
+        if self.net.role.is_some() {
+            (self.rulings, self.records, self.library) = (fresh.rulings, fresh.records, fresh.library);
+        } else {
+            *self = fresh;
+        }
+    }
+
     fn leave(&mut self, file: &'static str, what: &str) {
         self.unread.push(file);
         self.unsaid.push(format!("{what} cannot be read by this version. The file is left as it is, in duel/{file}."));
@@ -351,13 +421,13 @@ impl Duels {
     /// The cards, as the table reads them.
     pub fn pool<'a>(&self, app: &'a App) -> Pool<'a> {
         let cards = &app.builder.cards;
-        let at = cards.cards().as_ptr() as usize;
+        let at = (cards.cards().as_ptr() as usize, self.effects.revision());
         let mut known = self.known.borrow_mut();
-        // A new pool is a new catalogue: a miss kept from before it would hide its names.
+        // A new pool is a new catalogue, and so are new written effects: a miss kept from before them would hide their names.
         if known.0 != at {
             *known = (at, Known::default());
         }
-        Pool { cards, known: known.1.clone() }
+        Pool { cards, facts: self.effects.written().map(|w| w.facts.clone()), known: known.1.clone() }
     }
 
     /// What the table shows (`shown`): the replay open on it where it stands, the guest's view of the host's duel, or the
@@ -382,7 +452,8 @@ impl Duels {
         self.turn.get()
     }
 
-    pub(super) fn changed(&mut self, game: DuelGame) {
+    /// The table's duel is this one now: another put there, or the same a move on.
+    pub fn changed(&mut self, game: DuelGame) {
         self.game = Some(game);
         self.turned();
     }
@@ -414,6 +485,9 @@ impl Duels {
         self.origin = None;
         self.dealt();
         self.bottom = 0;
+        self.close_spotlight();
+        self.close_choice();
+        self.choice.resolve_strip = false;
         self.clear_selection();
         self.chain_menu = None;
         self.link_target = None;
@@ -482,7 +556,8 @@ impl Duels {
         self.act_tagged(app, actions, seat, &[])
     }
 
-    /// The same with the engine's tags on them: a move of the app's own search, at this table alone.
+    /// [`Duels::act`], each action with the tag of the written effect that made it: a Shortcut's, or a move of the app's own
+    /// search. At this table alone.
     pub(super) fn act_tagged(
         &mut self,
         app: &App,
@@ -490,12 +565,17 @@ impl Duels {
         seat: Option<i32>,
         tags: &[Option<FxTag>],
     ) -> bool {
+        if let Some(why) = self.by_hand_only().filter(|_| tags.iter().any(Option::is_some)) {
+            self.problem = Some(why.to_string());
+            return false;
+        }
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
-        // Insert here takes the person's next move only.
+        // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
+            && self.playing.is_none()
             && actions.iter().any(|a| !a.social())
         {
             self.insert_after = None;
@@ -603,12 +683,16 @@ impl Duels {
         // Any verb puts a waiting attack away; an attack arms it again below.
         self.attacking = None;
         let actor = aim.seat.unwrap_or_else(|| self.seat_for(uid));
+        // The card's written effect, its choices asked in the window: never a verb made by hand.
         if verb == DuelVerb::Shortcut {
-            self.later = Some(super::SHORTCUTS);
-            return false;
+            return self.use_shortcut(app, uid, None);
         }
         if self.selection.len() > 1 && self.selection.contains(&uid) && verb != DuelVerb::Attack {
             return self.verb_all(app, verb, aim.host);
+        }
+        // A card that plays itself: its default gesture uses its Shortcut, asked in the window like any other.
+        if verb == DuelVerb::Default && self.default_verb(app, uid, actor) == DuelVerb::Shortcut {
+            return self.use_shortcut(app, uid, None);
         }
         let pool = self.pool(app);
         let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, ..With::default() };
@@ -663,6 +747,18 @@ impl Duels {
             return false;
         }
         self.chain_menu = None;
+        // A written link stands: by hand, or by Shortcut, on a strip of two.
+        if self.written_link(&s) {
+            self.choice.resolve_strip = true;
+            return false;
+        }
+        self.resolve_by_hand(app)
+    }
+
+    /// `byHandAll()`: the whole chain by hand, newest link first, as one group.
+    pub fn resolve_by_hand(&mut self, app: &App) -> bool {
+        self.choice.resolve_strip = false;
+        let Some(s) = self.state().cloned().filter(|s| !s.chain.is_empty()) else { return false };
         match verbs::resolve_all(&s, &self.pool(app)) {
             Ok(actions) => self.act(app, &actions, Some(self.bottom)),
             Err(thrown) => {
@@ -770,8 +866,11 @@ impl Duels {
         }
     }
 
-    /// `undo()`: the last move taken back; talk stays.
+    /// `undo()`: the last move taken back; talk stays. While the Shortcut window asks, one choice back, as Esc.
     pub fn undo(&mut self, app: &App) {
+        if self.choosing().is_some() {
+            return self.choice_back(app);
+        }
         if self.replay.is_some() {
             return self.step(ReplayUnit::Group, false);
         }
@@ -796,6 +895,7 @@ impl Duels {
         self.placed = None;
         self.problem = None;
         self.attacking = None;
+        self.follow_uses();
         self.save();
     }
 
@@ -817,6 +917,7 @@ impl Duels {
         }
         self.placed = None;
         self.attacking = None;
+        self.follow_uses();
         self.save();
     }
 
@@ -887,13 +988,21 @@ impl Duels {
         went |= pings < self.pinged;
         self.pinged = pings;
         went |= self.pass_by_itself(app);
+        went |= self.play_on(app);
+        went |= self.hear_the_voice(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.
     pub fn next_moment(&self, app: &App) -> Option<i64> {
-        let next = [self.offer_shuffle.map(|(_, until)| until), self.placed.map(|p| p.until), self.replay_due()];
+        let next = [
+            self.offer_shuffle.map(|(_, until)| until),
+            self.placed.map(|p| p.until),
+            self.replay_due(),
+            self.step_due(),
+            self.voice_due(),
+        ];
         next.into_iter()
             .flatten()
             .chain(self.passes_at(app))
@@ -973,11 +1082,17 @@ impl Duels {
     }
 
     fn write_rulings(&mut self) {
-        if self.unread.contains(&house_rulings::PATH) {
+        let text = self.rulings.encode();
+        self.keep(house_rulings::PATH, &text, "The rulings");
+    }
+
+    /// `text` kept in `file`, never over one this version could not read; said where it could not be.
+    pub(super) fn keep(&mut self, file: &'static str, text: &str, what: &str) {
+        if self.unread.contains(&file) {
             return;
         }
-        if let Err(why) = self.store.write(house_rulings::PATH, &self.rulings.encode()) {
-            self.unsaid.push(format!("The rulings could not be kept: {why}"));
+        if let Err(why) = self.store.write(file, text) {
+            self.unsaid.push(format!("{what} could not be kept: {why}"));
         }
     }
 
