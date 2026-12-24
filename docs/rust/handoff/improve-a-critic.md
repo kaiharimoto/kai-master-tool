@@ -334,4 +334,10 @@ security session's.
   offers Apply again. Kotlin still does.
 - hunt/ai B446 `467c98270`: yes.
 
-Nothing is waiting to be read.
+## After 12:10 UTC
+
+- **hunt/pages B712 `0cb1deed9`, B714 `2d9b2ba8c`**: yes to both (network table, Policy, EventOdds and parity tests run here).
+  Rust's half of B712, `6f47bd336`, read and not run.
+- **hunt/ai B447 to B449 `862cc5d0e`**: yes. Should: `Duels.reload` wants the same as a new duel does.
+
+Next: release-prep/security's next hash, then r64b-studying's two Kotlin mends. Neither is pushed yet.
