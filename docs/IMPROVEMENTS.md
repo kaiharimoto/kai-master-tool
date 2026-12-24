@@ -959,6 +959,17 @@ word on why, never deleted.
   readable. Held by a law that refuses the name in what the app says.
 - **Size**: S. **Release**: after the switch, before the public one, in the Rust app alone.
 
+### 108. Take over a schedule whose computer is gone
+
+- **What happens**: a schedule runs on the desk it was made on, and says so. Where that desk's name for itself was lost (B751, up
+  to neue-v1.3.5) or the computer is gone, the schedule never runs again: it has to be deleted and made anew by hand. The app
+  cannot tell a desk that is gone from one that is asleep, so it must not ask by itself.
+- **Change**: in Settings, Schedules, a row made on another desk gets *Run it here instead*. It shows the whole schedule, as
+  every yes does. On yes it adds a copy with an id of its own, this desk, today, and nothing run yet, then deletes the old one,
+  so that one desk alone runs it. The id must be new: where two devices' lists meet, a schedule changed in place could be
+  changed back.
+- **Size**: S, about fifteen lines and three tests. **Release**: after the switch (Rust).
+
 ### 87. The phone walk's card viewer opens the wrong card about half the time
 
 - **Seen** on 2026-12-14 and 15: `NeueSmokeTest.aPhoneHeldUpright` fails on pixel_7 with "The viewer opened the wrong
