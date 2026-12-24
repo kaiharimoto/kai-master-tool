@@ -13,6 +13,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`operator-walk.sh`**: Claude at your desk, walked as a client walks it in both apps as they really run, and their answers side by
   side: every tool, the door through a pretend tunnel, a turn with Ai, a crew and a restart. A minute and a half once both are built. Run it after a change to the operator, to a tool of Ai's or to what a page can press.
   On Windows and the Macs it is `rust-operator-walk.yml`, the Rust app alone, which nothing starts but a dispatch.
+- **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
+  (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
+  and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
 - **`gate.sh`**: every check at the commit checked out here, Kotlin's answers included. Forty to sixty minutes.
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
