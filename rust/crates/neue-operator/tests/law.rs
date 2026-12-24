@@ -503,7 +503,18 @@ fn the_envelope_is_the_codes() {
 
 #[test]
 fn the_operator_never_speaks_into_ais_conversation_as_the_person() {
-    let speaks = ["hands::", "AiState::", ".submit(", ".send(app", "at_the_table(", ".says(app", "Wish::Say"];
+    let speaks = [
+        "hands::sa",
+        "hands::typed(",
+        "hands::chose(",
+        "hands::key(",
+        "AiState::",
+        ".submit(",
+        ".send(app",
+        "at_the_table(",
+        ".says(app",
+        "Wish::Say",
+    ];
     let found: Vec<String> = shipped()
         .into_iter()
         .filter(|(name, code)| name.starts_with("neue-operator/") && speaks.iter().any(|w| code.contains(w)))

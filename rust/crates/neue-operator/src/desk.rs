@@ -1,5 +1,6 @@
 //! `OperatorDesk`: what the operator's server reads of the app. [`crate::center::Center`] is the app's; a test gives its own.
 
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
@@ -144,6 +145,10 @@ pub struct Measured {
 pub trait CrewRuns: Send + Sync {
     /// The conversations whose crews have a task at work now.
     fn working(&self) -> Vec<String>;
+    /// The crews that work or whose budget asks the person something, by their conversations.
+    fn running(&self) -> Vec<(String, CrewSnapshot)>;
+    /// `swarmStarted`: whether Heavy Swarm runs in the app.
+    fn swarms(&self) -> bool;
     /// `has(conversation)`: whether its crew is open in the app.
     fn has(&self, conversation: &str) -> bool;
     /// `providersBegunOn(conversation, task)`: the providers its tasks began on, where they go on when they are taken up again.
