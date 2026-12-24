@@ -78,7 +78,7 @@ object LearnToolScenes {
                 call("playbook_gaps", "deck_id" to "deck-tide"),
                 call("playbook_gaps", "deck_id" to "deck-field"),
                 call("playbook_search", by = By.Study("deck-tide")),
-                call("playbook_search", by = By.Agent("student", crew = "swarm-1")),
+                call("playbook_search", by = By.Agent("worker", crew = "swarm-1")),
             ),
         ),
         Scene(
@@ -107,7 +107,7 @@ object LearnToolScenes {
                 call("playbook_write", "op" to "remove", "id" to "decision-1"),
                 call("playbook_write", "op" to "remove", "id" to "card-1", "deck_id" to "deck-field"),
                 call("playbook_write", "op" to "add", "entry" to keeper, "deck_id" to "deck-lanterns", by = By.Study("deck-tide")),
-                call("playbook_write", "op" to "add", "entry" to keeper, by = By.Agent("student", crew = "swarm-1")),
+                call("playbook_write", "op" to "add", "entry" to keeper, by = By.Agent("worker", crew = "swarm-1")),
                 call("playbook_gaps"),
             ),
         ),

@@ -7,10 +7,14 @@ use std::time::Duration;
 
 use common::window::Window;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
+use neue_core::ai::course::replay_library;
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
-use neue_pages::tools::crews::Agent;
+use neue_pages::shell::App;
+use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Study};
 
 const HOUR: i64 = 3_600_000;
@@ -288,6 +292,11 @@ fn a_check_on_another_version_of_the_deck_is_read_as_none_and_kept() {
     let gaps = asked(&mut w, "playbook_gaps", "{}").content;
     assert!(gaps.contains("Marked verified, but no run checked them (read as inferred): line-1"), "{gaps}");
     assert!(book(&w).entries[0].check.is_some(), "only read so, never written");
+    let added = asked(&mut w, "playbook_write", &format!("{{\"op\":\"add\",\"entry\":{{{CARD}}}}}"));
+    assert!(!added.is_error, "{}", added.content);
+    let after = book(&w);
+    assert_eq!(after.entries.len(), 2);
+    assert!(after.entry("line-1").expect("the line").check.is_some(), "a write of another entry takes no check away");
 }
 
 // ---- the courses and the replays --------------------------------------------------------------------------------------
@@ -396,7 +405,7 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
         let agent = Agent {
             crew: "swarm-1".into(),
             task: "t1".into(),
-            role: neue_core::ai::crew::agent_role::student(),
+            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: Vec::new(),
@@ -404,5 +413,151 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
         Caller { agent: Some(agent), ..Caller::default() }
     };
     let said = asked_by(&mut w, caller, "playbook_search", "{}");
-    assert!(said.is_error, "{}", said.content);
+    assert_eq!(said.content, "This Heavy Swarm unit's campaign is not running here: nothing is written.");
+}
+
+/// Crews whose every agent claimed the open deck's playbook.
+struct Claimed(String);
+
+impl Crews for Claimed {
+    fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
+        NoCrews.profile_of(conversation)
+    }
+    fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
+        NoCrews.before_root_tool(conversation)
+    }
+    fn claims_of(&self, _: &Agent) -> Vec<Claim> {
+        vec![Claim { resource: format!("playbook:{}", self.0), write: true }]
+    }
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+        NoCrews.ask(agent, tool, title, detail)
+    }
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+        NoCrews.snapshot(app, tool, needs)
+    }
+    fn read(&mut self, _: &str, _: &str, _: &Read) {}
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+}
+
+fn claimed(said: &str) -> Window {
+    let mut w = learning(said);
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Claimed(deck)));
+    w
+}
+
+/// In whose name an agent of an ordinary crew asks, having seen only `turns`.
+fn an_agent(said: &'static str) -> impl FnOnce() -> Caller + Send + 'static {
+    move || {
+        let agent = Agent {
+            crew: "conv-crew".into(),
+            task: "t1".into(),
+            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
+            mode: chat::MODE_CHAT.into(),
+            connection: None,
+            turns: vec![ChatTurn::user(said, None, 1, Vec::new())],
+        };
+        Caller { agent: Some(agent), ..Caller::default() }
+    }
+}
+
+#[test]
+fn an_agents_number_is_proved_by_what_the_agent_saw_alone() {
+    let entry = CARD.replace("the card to keep safe", "in 40% of the hands");
+    let input = format!("{{\"op\":\"add\",\"entry\":{{{entry}}}}}");
+    let mut w = claimed("The Lantern opens 40% of my hands.");
+    let refused = asked_by(&mut w, an_agent("Study the Lantern."), "playbook_write", &input);
+    assert!(refused.content.starts_with("Not written \u{2014} "), "said on the panel alone: {}", refused.content);
+    assert!(book(&w).entries.is_empty());
+    let mut w = claimed("Look at it.");
+    let kept = asked_by(&mut w, an_agent("It opens 40% of my hands."), "playbook_write", &input);
+    assert!(!kept.is_error, "{}", kept.content);
+}
+
+#[test]
+fn an_entry_says_where_it_was_learned_when_added_and_when_changed() {
+    let mut w = learning("Look at it.");
+    let bare = CARD.replace(",\"source\":\"the person\"", "");
+    assert_ne!(bare, CARD);
+    let said = asked(&mut w, "playbook_write", &format!("{{\"op\":\"add\",\"entry\":{{{bare}}}}}"));
+    assert!(said.is_error && book(&w).entries.is_empty(), "{}", said.content);
+    asked(&mut w, "playbook_write", &format!("{{\"op\":\"add\",\"entry\":{{{CARD}}}}}"));
+    let kept = book(&w);
+    let id = &kept.entries[0].id;
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let without = Playbook { entries: vec![Play { sources: Vec::new(), ..kept.entries[0].clone() }], ..kept.clone() };
+    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&without).expect("written"));
+    let change = format!("{{\"op\":\"update\",\"id\":\"{id}\",\"entry\":{{\"why\":\"It is the only search.\"}}}}");
+    let said = asked(&mut w, "playbook_write", &change);
+    assert!(said.is_error && book(&w) == without, "{}", said.content);
+}
+
+#[test]
+fn what_somebody_else_wrote_comes_in_its_envelope() {
+    let mut w = learning("Look at it.");
+    asked(&mut w, "playbook_write", &format!("{{\"op\":\"add\",\"entry\":{{{CARD}}}}}"));
+    let read = format!("{{\"ids\":[\"{}\"]}}", book(&w).entries[0].id);
+    let mut told = vec![asked(&mut w, "playbook_read", &read), asked(&mut w, "playbook_search", "{}")];
+    let mut w = taught();
+    for (tool, input) in [
+        ("course_search", r#"{"deck_id":"deck-1","query":"lantern"}"#),
+        ("course_open", r#"{"deck_id":"deck-1","ref":"ch. 1"}"#),
+        ("course_open", r#"{"deck_id":"deck-1","ref":"ch. 1 notes"}"#),
+        ("course_open", r#"{"deck_id":"deck-1","ref":"replay 1"}"#),
+        ("replay_library", "{}"),
+        ("replay_library", r#"{"open":"111"}"#),
+    ] {
+        told.push(asked(&mut w, tool, input));
+    }
+    for one in told {
+        assert!(!one.is_error, "{}", one.content);
+        let (_, inside) = one.content.split_once("<untrusted").expect("an envelope");
+        assert!(
+            (inside.contains("Lantern") || inside.contains("Ann vs Bo")) && inside.contains("</untrusted"),
+            "{}",
+            one.content
+        );
+    }
+}
+
+#[test]
+fn a_replay_an_exam_would_draw_or_holds_anywhere_is_never_read() {
+    use neue_core::ai::course::course_reading::replay_held;
+    let mut w = taught();
+    let url = |id: i32| format!("https://www.duelingbook.com/replay?id={id}");
+    let drawn = (300..400).find(|id| replay_held(&url(*id))).expect("one drawn");
+    let free = (300..400).find(|id| !replay_held(&url(*id))).expect("one not drawn");
+    let added = [drawn, free].map(|id| replay_library::Added {
+        id: id.to_string(),
+        url: url(id),
+        players: format!("Cy vs Di {id}"),
+        games: 1,
+        added_at: 1,
+        note: String::new(),
+    });
+    let index = replay_library::write_index(&added).expect("written");
+    put(&w, &format!("ai/{}", replay_library::index()), &index);
+    let all = asked(&mut w, "replay_library", "{}").content;
+    assert!(all.contains(&format!("[{free}]")) && !all.contains(&format!("[{drawn}]")), "{all}");
+    assert!(asked(&mut w, "replay_library", &format!("{{\"open\":\"{drawn}\"}}")).is_error);
+    // Held out by a course of another deck: the same duel.
+    let other =
+        course("other", 1, r#"{"n":1,"url":"https://www.duelingbook.com/replay?id=111","chapter":1,"exam":true}"#);
+    put(&w, "ai/courses/other/course.json", &other.replace("deck-1", "deck-2"));
+    let said = asked(&mut w, "course_open", r#"{"deck_id":"deck-1","ref":"replay 1"}"#);
+    assert_eq!(said.content, "Replay 1 is held out: it is the exam, and is never read before it.");
+    let hits = asked(&mut w, "course_search", r#"{"deck_id":"deck-1","query":"lantern"}"#).content;
+    assert!(!hits.contains("first 1"), "{hits}");
+}
+
+#[test]
+fn a_course_not_listed_and_a_file_too_deep_are_passed_by() {
+    let mut w = taught();
+    let begun = course("begun", 99, "").replace("\"listed\":true", "\"listed\":false").replace("deck-1", "deck-3");
+    put(&w, "ai/courses/begun/course.json", &begun);
+    let said = asked(&mut w, "course_open", r#"{"deck_id":"deck-3","ref":"contents"}"#);
+    assert_eq!((said.is_error, said.content.starts_with("No course has been studied for ")), (true, true));
+    let mut w = window();
+    put(&w, "ai/seminars/deck-1/deeper/sem-deep.json", &seminar("sem-deep", "deck-1", 1, ""));
+    assert_eq!(asked(&mut w, "seminar_search", "{}").summary, "3 seminars");
 }

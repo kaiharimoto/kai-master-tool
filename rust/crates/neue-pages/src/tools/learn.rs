@@ -538,7 +538,9 @@ impl Shelf {
     }
 }
 
-/// The replays any course holds out for its exam, never read through another that links to the same duel.
+/// The replays any course holds out for its exam, never read through another that links to the same duel. Kotlin asks this of
+/// the deck's own courses alone, so one that a course of another deck holds out can be read there (`AiLearn.heldOut`): here,
+/// as in the library and `ReplayExam.heldFor`, a duel held out is held out everywhere.
 fn held_out(courses: &[Course]) -> Vec<String> {
     let exams = courses.iter().flat_map(|c| &c.replays).filter(|r| r.exam);
     exams.filter_map(|r| db_replay::id(&r.url)).collect()
@@ -575,7 +577,7 @@ fn course_search(shelf: &Shelf, deck: &str, called: &str, query: &str, limit: i3
     let Some(first) = all.first() else {
         return Answer::ok(format!("No course has been studied for {called}."), "Searched the courses");
     };
-    let held = held_out(&all);
+    let held = held_out(&shelf.courses());
     let prefix = |c: &Course| if all.len() > 1 { format!("{}: ", c.id) } else { String::new() };
     let docs: Vec<Doc> = all.iter().flat_map(|c| docs(shelf, c, &prefix(c), &held)).collect();
     let hits = reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
@@ -612,7 +614,7 @@ fn course_open(shelf: &Shelf, deck: &str, called: &str, i: &Object) -> Answer {
     };
     let (path, label) = if r.starts_with("replay") {
         let Some(replay) = c.replay(n) else { return Answer::fail(format!("No replay {n}.")) };
-        if replay.exam || is_held(&replay.url, &held_out(&all)) {
+        if replay.exam || is_held(&replay.url, &held_out(&shelf.courses())) {
             return Answer::fail(format!("Replay {n} is held out: it is the exam, and is never read before it."));
         }
         let path = if notes { courses::replay_notes_path(&c.id, n) } else { courses::replay_text_path(&c.id, n) };
