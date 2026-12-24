@@ -368,7 +368,7 @@ impl Dialog for Review {
     fn title(&self, app: &App) -> String {
         match &self.filed {
             Some(Filed { report, .. }) => format!("Fine Tuning \u{b7} {}", report.deck_name),
-            None => format!("What {} learned", app.settings().ai.name),
+            None => format!("What {} learned", app.assistant()),
         }
     }
 
@@ -377,7 +377,7 @@ impl Dialog for Review {
         let s = if n == 1 { "" } else { "s" };
         Some(match self.filed.as_ref().map(|filed| session_report::mode_words(&filed.report.mode)) {
             Some(mode) if n > 0 => {
-                let ai = &app.settings().ai.name;
+                let ai = app.assistant();
                 format!("{mode}. The report, then {n} change{s} to {ai}'s memory to keep or undo.")
             }
             Some(mode) => format!("{mode}: the session's report."),

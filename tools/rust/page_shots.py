@@ -3,6 +3,7 @@
 
     tools/rust/page_shots.py world --out <folder>                  # all of them, about a minute each once it is built
     tools/rust/page_shots.py world --out <folder> --only desk phone
+    tools/rust/page_shots.py takes --out <folder> --check         # and each says what the committed one says
 
 Each is drawn from an empty data folder, on the made-up scene (`fixtures/ui/builder/`), with Ai off and **no network**: a
 picture drawn with one has carried a real set's name. No Android SDK is needed, and none may be fetched for it. What it writes
@@ -77,11 +78,32 @@ def drawn(shot, out):
     return True
 
 
+def read(file):
+    """What a shot's semantics say: every box's words and where it stands. The rest names Java's own objects, new each run.
+    A clock or a date runs on as the studio draws, so words with a number in them are read without it and without their box."""
+    said = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        node = json.loads(line)
+        for name in ("Text", "ContentDescription", "EditableText"):
+            if name in node.get("props", {}):
+                words = str(node["props"][name])
+                plain = re.sub(r"[0-9]+", "0", words)
+                said.append((name, plain, node["bounds"] if plain == words else None))
+    return sorted(said, key=repr)
+
+
+def moved(page, name, out):
+    """What the committed shot says and this one does not, and the other way round."""
+    was, now = (read(folder / f"{name}.semantics.jsonl") for folder in (REPO / "fixtures" / "ui" / page, out))
+    return [f"- {said}" for said in was if said not in now] + [f"+ {said}" for said in now if said not in was]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("page")
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--only", nargs="*", default=[])
+    parser.add_argument("--check", action="store_true", help="hold the words and boxes drawn to the committed shots'")
     asked = parser.parse_args()
     out = asked.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -102,6 +124,10 @@ def main():
         if not good:
             failed.append(name)
     print(f"{len(wanted) - len(failed)} of {len(wanted)} drawn")
+    for name in (shot["name"] for shot in wanted if asked.check and shot["name"] not in failed):
+        if lines := moved(asked.page, name, out):
+            print(f"{name} is not as it is committed:", *lines[:20], sep="\n  ")
+            failed.append(name)
     sys.exit(1 if failed else 0)
 
 

@@ -25,6 +25,7 @@ neue-operator = { workspace = true }
 
 [dev-dependencies]
 neue-kit = { workspace = true }
+serde_json = { workspace = true }
 # A data folder of a test's own.
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }

@@ -25,8 +25,8 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
-/// Tools whose group is not here yet, each to go from this list with the slice that brings it. The first three and
-/// `code_*` run a model: `tools::helpers` answers them once whoever can reach one has joined it.
+/// Tools a bare window does not answer. The first three run a model, which `tools::helpers` answers with once whoever can reach
+/// one has joined it, and the rest a crew.
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
@@ -39,7 +39,6 @@ const NOT_YET: &[&str] = &[
     "agent_cancel",
     "profile_propose",
     "schedule_run",
-    "tell_claude",
 ];
 
 fn input(text: &str) -> Object {
@@ -299,8 +298,9 @@ fn a_run_says_what_it_leaves() {
         (s.mode, s.deck_id) = ("tune".into(), Some("deck-open".into()));
         h.talk.session = Some(s);
         h.talk.guide_start = Some((0, 5, "Quick".into()));
-        h.talk.desk_writes = vec!["deck-open".into()];
     });
+    let desk = common::far_desk::FarDesk::of(&mut w.hands.app);
+    desk.shows(Some(common::far_desk::says("deck-open", "running", 0)));
     let long = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     assert!(long.is_error && long.content.contains("at Quick"), "{}", long.content);
     let filed = answered(
@@ -318,7 +318,6 @@ fn a_run_says_what_it_leaves() {
         assert_eq!(h.talk.compact, Some(Some("the siding".into())));
         // Any other conversation has no such room.
         h.talk.session.as_mut().expect("one").mode = "chat".into();
-        h.talk.desk_writes.clear();
     });
     let short = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     assert!(!short.is_error, "{}", short.content);

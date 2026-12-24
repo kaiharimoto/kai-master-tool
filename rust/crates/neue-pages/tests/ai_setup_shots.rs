@@ -1,5 +1,5 @@
 //! Ai's setup against the studio's (`fixtures/ui/setup/`), a step at a time: the first over the whole window, and one in the
-//! panel. Ai's face is another part's (R7.8e) and is set aside. Linux only: the references are Linux's text.
+//! panel. Ai's live faces are set aside: they move by themselves. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
 mod common;

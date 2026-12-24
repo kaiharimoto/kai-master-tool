@@ -42,6 +42,12 @@
         android:label="Neue (Rust preview)"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
+        <!-- On a large screen Android may turn an app that keeps to one way round as it opens the camera, and stop and start it
+             to go with that: a take being recorded over a show lying down would end by it. The app turns the camera's pictures
+             itself (TakeCamera). -->
+        <property android:name="android.window.PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION" android:value="false" />
+        <property android:name="android.window.PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH" android:value="false" />
+
         <!-- The front door: a crash kept from last time is shown here, with the platform's plain views and its own
              theme, never the app's, before anything of Rust's is loaded; else the builder opens at once. One for the whole
              system: opened from another app it stands in the preview's own task, and what opened the preview the first
@@ -119,6 +125,18 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- The data folder lent to the Files app, read only and without its keys: only the system may ask it. -->
+        <provider
+            android:name=".DataFolderProvider"
+            android:authorities="${applicationId}.data"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
         </provider>
     </application>
 </manifest>

@@ -11,6 +11,7 @@ use neue_core::duel::text::spotlight::Mode;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Phase};
 use neue_pages::shell::PageId;
 
@@ -405,7 +406,7 @@ fn cues_and_what_no_line_reads_are_answered_in_the_box() {
 #[test]
 fn from_the_palette_one_press_listens_and_the_next_sends() {
     let (mut t, ear) = desk();
-    let toggle = |t: &mut Table| t.duels(|d, app| d.voice_toggle(app));
+    let toggle = |t: &mut Table| t.duels(Duels::voice_toggle);
     toggle(&mut t);
     assert_eq!((phase(&t), ear.told().listens), (Phase::Listening, 1));
     toggle(&mut t);

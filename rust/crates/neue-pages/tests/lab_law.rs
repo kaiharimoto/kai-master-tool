@@ -76,6 +76,7 @@ fn the_shipped_way_never_names_the_lab() {
         "neue-pages/src/pages/settings/lab.rs",
         "neue-core/src/operator/operator_lock.rs",
         "neue-core/src/operator/operator_tools.rs",
+        "neue-operator/src/operate/lab.rs",
     ];
     let found = say(&names, &allowed);
     let words_alone = |name: &String| {
@@ -108,7 +109,12 @@ fn ai_can_neither_start_read_nor_grade_a_trial() {
 #[test]
 fn the_budget_the_pick_and_the_keep_are_the_persons_tap_alone() {
     // The settings' section sets the budget; the World's editor keeps a draft of its own.
-    let allowed = ["neue-pages/src/pages/settings/lab.rs", "neue-pages/src/pages/world/mod.rs"];
-    let found = say(&["set_budget(", ".keep_draft(", ".undo_draft(", "labs.pick("], &allowed);
+    let allowed = ["neue-pages/src/pages/settings/lab.rs"];
+    let found = say(&["set_budget("], &allowed);
+    assert!(found.is_empty(), "the person's alone, called from elsewhere: {found:?}");
+    // The dialog the person picks in, and the module it stands in.
+    let allowed =
+        ["neue-pages/src/ai/lab/mod.rs", "neue-pages/src/ai/lab/pick.rs", "neue-pages/src/pages/world/mod.rs"];
+    let found = say(&[".keep_draft(", ".undo_draft(", "labs.pick("], &allowed);
     assert!(found.is_empty(), "the person's alone, called from elsewhere: {found:?}");
 }

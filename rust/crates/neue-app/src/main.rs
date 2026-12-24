@@ -25,7 +25,6 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -56,6 +55,7 @@ use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
@@ -572,6 +572,9 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
+            // Files alone: a picture dragged in from a web browser as its address (Kotlin's `droppedLink`) never comes here.
+            // winit 0.30 takes a drop only as file paths: `CF_HDROP` on Windows, `NSFilenamesPboardType` on the Mac, and
+            // `file://` addresses under X11. Such a picture is copied and pasted, or saved and dropped, until it hands links on.
             WindowEvent::HoveredFile(_) => self.dropping(true),
             WindowEvent::HoveredFileCancelled => self.dropping(false),
             WindowEvent::DroppedFile(path) => self.dropped(&path),
@@ -889,8 +892,6 @@ fn reaching_out(
         neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
         neue_pages::lab::opened_by(app, desk);
-        // A seminar the app closed on is kept now.
-        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
         (runs, phones as Arc<dyn CrewWrites>)
     });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
@@ -912,9 +913,14 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
-    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    // A seminar the app closed on is kept now.
+    let here = Here::new(app, crashes::event);
+    neue_pages::seminars::opened_by(app, Arc::new(here));
+    // Sync: the app itself where the Kotlin app synced, and the preview with a place that one never used (`own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone()) {
+            crashes::event(&said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }

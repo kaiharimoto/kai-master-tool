@@ -488,14 +488,14 @@ fn effects_cost(app: &App, cards: usize) -> String {
 
 impl Dialog for Start {
     fn title(&self, app: &App) -> String {
-        if self.proposed { format!("{} proposes a swarm", app.settings().ai.name) } else { "Start a swarm".to_string() }
+        if self.proposed { format!("{} proposes a swarm", app.assistant()) } else { "Start a swarm".to_string() }
     }
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
             "{} works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past \
              your settings in Settings \u{203a} Ai.",
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 

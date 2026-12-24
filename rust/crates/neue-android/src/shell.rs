@@ -431,6 +431,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // The camera, the microphone and the encoder a take is made with.
     takes::phone().woken_by(platform::wake);
     neue_pages::present::takes::recorded_with(&mut host.app, Arc::new(takes::device()));
+    // The seminars recorded on a desk, to be read here: a phone records none.
+    let here = neue_pages::seminars::here::Here::new(&mut host.app, |_| {});
+    neue_pages::seminars::opened_by(&mut host.app, Arc::new(here));
     if let Some(root) = root {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.
@@ -440,7 +443,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
-        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone()) {
+            say(START, &said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
         // The models of two seats that play each other, their conversations kept in the preview's folder.
@@ -449,10 +454,14 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         // as the others are.
         let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);
         let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake), login: None };
-        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets, &place);
-        // The courses studied on the desk: read, copied and pointed at a deck here, and studied there.
+        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets.clone(), &place);
+        // The courses studied on the desk: read, copied and pointed at a deck here, and their exams sat; studied there.
+        let apart = neue_runs::apart::Apart::new((**root).clone(), secrets.clone(), env!("CARGO_PKG_VERSION"), false);
         let says = |words: &str| crate::log::say(crate::log::ASK, words);
-        neue_pages::study::opened_by(&mut host.app, Arc::new(neue_pages::study::ways::Phone(says)));
+        neue_pages::study::opened_by(
+            &mut host.app,
+            Arc::new(neue_pages::study::ways::Phone { says, models: Box::new(move |wanted| apart.model(wanted)) }),
+        );
         neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read

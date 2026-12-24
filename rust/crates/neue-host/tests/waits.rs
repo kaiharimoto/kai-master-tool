@@ -1,14 +1,13 @@
 //! What the memory guard waits for before it starts the app again ([`neue_host::guard::waits_for`]): each of it tried while it
 //! goes on, over the line and with nobody there, and the list held to Kotlin's (`perf/AppWork.kt`).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -20,6 +19,7 @@ use neue_core::ai::eval::eval_sets;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_ref;
@@ -32,6 +32,7 @@ use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
 use neue_core::duel::matches::series::series_compare::SeriesOpponent;
 use neue_core::duel::search::ladder::bench;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
@@ -53,7 +54,7 @@ use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, hands, hearing};
 use neue_pages::desk::{Button, Input};
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::effects::{Effects, goldfish_deck};
@@ -68,14 +69,19 @@ use neue_pages::pages::duel::net::Role;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::render::Progress;
 use neue_pages::present::takes::{self, Rendering, Takes};
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{App, Held, PageId};
 use neue_pages::shootout::{Exam, Shootouts, View};
 use neue_pages::site::{self, Reach};
+use neue_pages::sound::sound_over;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, updates};
 use neue_profile::DataRoot;
+use neue_sound::mic::Turn;
+use neue_sound::speaker::NoSpeaker;
+use neue_sound::{Ask, Heard, Voice};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::secrets::Secrets;
@@ -694,6 +700,108 @@ impl Capture for Slides {
     }
 }
 
+/// A voice that hears `says` where there is anything, and else nothing until it is let go of; it reads, and fetches its model
+/// where it `lacks` one, for as long as it is wanted.
+struct Speaks {
+    says: Option<&'static str>,
+    lacks: bool,
+}
+
+fn a_moment() {
+    std::thread::sleep(std::time::Duration::from_millis(1));
+}
+
+impl Voice for Speaks {
+    fn can_listen(&self) -> bool {
+        true
+    }
+    fn uses_models(&self) -> bool {
+        true
+    }
+    fn needs_model(&self, _: VoiceModel) -> bool {
+        self.lacks
+    }
+    fn download(&self, _: VoiceModel, goes_on: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
+        while goes_on(0) {
+            a_moment();
+        }
+        Err("Stopped.".to_string())
+    }
+    fn listen(&self, _: &Ask, turn: Turn, hears: &mut dyn FnMut(Heard)) {
+        if let Some(words) = self.says {
+            return hears(Heard::Final(words.to_string()));
+        }
+        while !turn.asked().gone() {
+            a_moment();
+        }
+    }
+    fn prewarm(&self, _: VoiceModel) {}
+    fn can_speak(&self) -> bool {
+        true
+    }
+    fn speak(&self, _: &str, _: f32, wanted: &dyn Fn() -> bool) {
+        while wanted() {
+            a_moment();
+        }
+    }
+    fn stop_speaking(&self) {}
+    fn close(&self) {}
+}
+
+/// A run whose answer is there at once.
+#[derive(Default)]
+struct Quick(Vec<Told>);
+
+impl Run for Quick {
+    fn begin(&mut self, begin: Begin) -> Result<(), String> {
+        let mut session = begin.session;
+        session.turns.push(ChatTurn::assistant("An answer.", 0));
+        self.0 = vec![Told::Over { problem: None, out_of_steps: false }, Told::Session(Box::new(session))];
+        Ok(())
+    }
+    fn next(&mut self) -> Option<Told> {
+        self.0.pop()
+    }
+    fn answer(&mut self, _: u64, _: Answer) {}
+    fn stop(&mut self) -> Option<AiSession> {
+        None
+    }
+    fn clear_results(&mut self, _: i32) -> bool {
+        false
+    }
+    fn forget(&mut self) {}
+    fn reads_queue(&self) -> bool {
+        true
+    }
+}
+
+/// Ai's panel with a connection, a quick answer and a voice, and `action` chosen.
+fn speaks(desk: &mut Desk, voice: Speaks, action: DeskAction) {
+    let app = desk.app();
+    app.update_settings(|s| {
+        s.ai.connections = vec![
+            kotlinx::decode(r#"{"id":"one","provider":"local","model":"a-model"}"#, &SESSION_JSON)
+                .expect("a connection"),
+        ];
+        s.ai.active = Some("one".into());
+    });
+    app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(Quick::default())));
+    sound_over(app, Arc::new(voice), Arc::new(NoSpeaker));
+    desk.host.dispatch(Input::Chosen(action));
+}
+
+fn reads_aloud(desk: &mut Desk) {
+    speaks(desk, Speaks { says: Some("One?"), lacks: false }, DeskAction::AiTalk);
+    for _ in 0..2_000 {
+        desk.host.dispatch(Input::Tick);
+        if hearing::aloud(desk.app()) {
+            return;
+        }
+        a_moment();
+    }
+    panic!("never read aloud");
+}
+
 fn records(desk: &mut Desk) {
     takes::recorded_with(desk.app(), Arc::new(Slides));
     desk.app().with(|present: &mut Presentations, _| {
@@ -717,13 +825,21 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 30] = [
+const BEGUN: [(&str, Begins); 35] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
     // As the panel shows a study and its exam.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
+    ("the microphone is open", |desk| speaks(desk, Speaks { says: None, lacks: false }, DeskAction::AiVoice)),
+    // Asked whether the speech model may be fetched, before anything listens.
+    ("talk mode", |desk| speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiTalk)),
+    ("Ai is speaking aloud", reads_aloud),
+    ("the speech model is downloading", |desk| {
+        speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiVoice);
+        desk.press("ai:voice:download");
+    }),
     ("Ai's test scores", asks_the_questions),
     ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
     ("a Gameplay Mapper run", maps),
@@ -766,6 +882,13 @@ const BEGUN: [(&str, Begins); 30] = [
     // Held at its first word: the first game takes a while.
     ("the ladder", plays_the_ladder),
     ("the Lounge is open", opens_the_lounge),
+    ("a seminar recording", |desk| {
+        let here = Here::new(desk.app(), |_| {});
+        neue_pages::seminars::opened_by(desk.app(), Arc::new(here));
+        desk.app().builder.deck_id = Some("made-up".into());
+        desk.host.dispatch(Input::Chosen(DeskAction::SeminarRecord));
+        desk.press("ai:seminar:start");
+    }),
     ("a take recording or rendering", records),
     ("a take recording or rendering", renders),
     ("a backup", |desk| backups::back_up(desk.app())),
@@ -785,10 +908,13 @@ fn nothing_that_goes_on_is_cut_short() {
         let mut desk = Desk::new();
         assert!(blockers(desk.app()).is_empty(), "{name}: nothing goes on");
         begins(&mut desk);
+        // An answer is read aloud in talk mode alone.
+        let with = usize::from(name == "Ai is speaking aloud");
         let now = blockers(desk.app());
-        assert!(now.len() == 1 && now[0].starts_with(name), "{name}: {now:?}");
+        assert!(now.len() == 1 + with && now[with].starts_with(name), "{name}: {now:?}");
+        assert!(with == 0 || now[0] == "talk mode", "{now:?}");
         assert!(!desk.left_alone(), "{name}: it would be lost");
-        assert!(desk.log().contains(&format!("not restarted: {}", now[0])), "{name}: {}", desk.log());
+        assert!(desk.log().contains(&format!("not restarted: {}", now.join(", "))), "{name}: {}", desk.log());
         tried.push(name);
     }
     tried.dedup();
@@ -798,61 +924,8 @@ fn nothing_that_goes_on_is_cut_short() {
 
 // ---- held to Kotlin's list ---------------------------------------------------------------------------------------------
 
-/// What shows that something of Kotlin's is not here yet.
-enum Not {
-    /// The file says so to the person, with these words.
-    Said(&'static str, &'static str),
-    /// Nothing that a window is made of names the Kotlin file it is ported from.
-    Named(&'static str),
-}
-
-/// Whether `text` names the file `name`, and not one whose name ends as it does.
-fn names(text: &str, name: &str) -> bool {
-    text.match_indices(name).any(|(at, _)| !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()))
-}
-
-/// Kotlin's sources of the app's own pages, by their paths.
-fn kotlin_sources() -> BTreeMap<PathBuf, String> {
-    read(vec![crates().join("../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue")], "kt")
-}
-
-/// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
-/// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 5] = [
-    ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
-    ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
-    ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
-    ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
-];
-
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
-/// Every source file of the crates a window is made of, by its path.
-fn sources() -> BTreeMap<PathBuf, String> {
-    read(
-        ["neue-pages/src", "neue-host/src", "neue-app/src", "neue-runs/src"].iter().map(|f| crates().join(f)).collect(),
-        "rs",
-    )
-}
-
-/// Every file of a kind under `folders`.
-fn read(mut folders: Vec<PathBuf>, kind: &str) -> BTreeMap<PathBuf, String> {
-    let mut all = BTreeMap::new();
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).expect("a folder of sources") {
-            let path = entry.expect("a file").path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|e| e == kind) {
-                let text = std::fs::read_to_string(&path).expect("words");
-                all.insert(path, text);
-            }
-        }
-    }
-    all
 }
 
 /// Kotlin's words for each, up to the first thing put into them.
@@ -865,46 +938,9 @@ fn kotlins() -> Vec<String> {
     words
 }
 
+/// Something new that a restart would cut short is a line in `guard.rs` and its beginning in [`BEGUN`].
 #[test]
-fn the_list_is_kotlins_but_for_what_is_not_here_yet() {
+fn the_list_is_kotlins_whole() {
     let here: Vec<&str> = waits_for().collect();
-    let kotlin = kotlins();
-    let waited: Vec<&String> = kotlin.iter().filter(|k| !NOT_HERE.iter().any(|(name, _)| name == k)).collect();
-    assert_eq!(here, waited, "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
-    let excepted: Vec<&str> = NOT_HERE.iter().map(|(name, _)| *name).collect();
-    let known: Vec<&String> = kotlin.iter().filter(|k| excepted.contains(&k.as_str())).collect();
-    assert_eq!(excepted, known, "what is excepted is of Kotlin's list, in its order");
-}
-
-#[test]
-fn what_is_excepted_is_still_not_here() {
-    let (sources, kotlin) = (sources(), kotlin_sources());
-    for (name, not) in NOT_HERE {
-        let came = match not {
-            Not::Said(file, words) => {
-                let path = crates().join("neue-pages/src").join(file);
-                sources.get(&path).is_none_or(|text| !text.contains(words)).then(|| format!("{file} no longer says it"))
-            }
-            Not::Named(file) => {
-                // A sign that names nothing would never show anything.
-                assert!(kotlin.keys().any(|path| path.ends_with(file)), "{name}: Kotlin has no {file}");
-                let ported = sources.iter().find(|(_, text)| names(text, file));
-                ported.map(|(path, _)| format!("{} is ported from {file}", path.display()))
-            }
-        };
-        assert_eq!(
-            came, None,
-            "\u{201c}{name}\u{201d} is here: give it its line in guard.rs and its beginning in BEGUN"
-        );
-    }
-}
-
-#[test]
-fn a_file_is_named_by_its_own_name_alone() {
-    assert!(
-        names("(`Series.kt`)", "Series.kt")
-            && names("`duel/Series.kt`", "Series.kt")
-            && names("Series.kt", "Series.kt")
-    );
-    assert!(!names("(`ai/PlaybookSeries.kt`)", "Series.kt") && !names("MatchSeries.kt", "Series.kt"));
+    assert_eq!(here, kotlins(), "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
 }

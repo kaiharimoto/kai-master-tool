@@ -204,7 +204,9 @@ impl Dialog for Update {
         match name {
             REVIEWED => {
                 let (Some((_, chapter)), Some(print)) = (&self.chapter, &self.print) else { return After::Stays };
-                let done = reviewing::mark_reviewed(app, &self.deck, chapter, print);
+                let why = "Pause the campaign before reviewing this chapter.";
+                let done = editing::free(app, &self.deck, why)
+                    .and_then(|()| reviewing::mark_reviewed(app, &self.deck, chapter, print));
                 shelf::changed(app);
                 match done {
                     Ok(()) => {

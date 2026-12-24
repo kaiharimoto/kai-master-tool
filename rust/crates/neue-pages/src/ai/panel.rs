@@ -2,8 +2,9 @@
 //! box the person writes in. It stands beside every page, in the side column's place on the builder, and over a phone's.
 
 use neue_core::ai::ai_tools;
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{
-    AiSession, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC, MODE_STUDY, MODE_WRITE,
+    AiSession, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC, MODE_SEMINAR, MODE_STUDY, MODE_WRITE,
 };
 use neue_core::ai::claude_tools;
 use neue_core::ai::context_windows;
@@ -11,6 +12,7 @@ use neue_core::ai::crew_tools;
 use neue_core::ai::providers::{model_names, providers};
 use neue_core::ai::schedule_tools;
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -20,10 +22,15 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
+use super::face;
+use super::hearing::Hearing;
 use super::pictures;
+use super::seminar::bar;
 use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
-use crate::shell::App;
+use crate::ai_face::{BAR, COMPOSER, COMPOSER_PHONE};
+use crate::chessy;
+use crate::shell::{App, keys};
 
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
@@ -57,13 +64,8 @@ const WITH_GROUPS: f32 = 128.0;
 /// The edge, in dp: as it is laid out, and as wide as a finger needs to find it.
 const EDGE_DP: f32 = 7.0;
 const EDGE_TOUCH: f32 = 32.0;
-/// The face at the box, in dp, on a desk and a phone (`AvatarSizes`): drawn by another (R7.8e), its room is left.
-const FACE: f32 = 44.0;
-const FACE_PHONE: f32 = 40.0;
 /// The most the box grows to, in dp, before it scrolls.
 const BOX_MOST: f32 = 160.0;
-/// The face at rest, in type (`Expression.IDLE`).
-const AT_REST: &str = "(\u{30fb}_\u{30fb})";
 /// The tools this build's phase offers (`AiState.PHASE`).
 const PHASE: i32 = 3;
 
@@ -142,7 +144,7 @@ pub fn draw(kit: &Kit, app: &App, (width, height): (i32, i32), place: Place) -> 
     let held = Node::space()
         .with(Modifier::Width(grip))
         .with(Modifier::Height(height))
-        .pressing(Press::labelled(EDGE, &app.settings().ai.name));
+        .pressing(Press::labelled(EDGE, app.assistant()));
     Node::place(vec![(edge, 0), ((edge - grip) / 2, 0)], vec![whole, held])
         .outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
@@ -170,7 +172,7 @@ impl Panel<'_> {
     }
 
     fn name(&self) -> &str {
-        &self.app.settings().ai.name
+        self.app.assistant()
     }
 
     fn mode(&self) -> &str {
@@ -280,7 +282,12 @@ impl Panel<'_> {
                 let field = kit.dense_typed(field.text(), self.name(), Some(field.caret()));
                 field.pressing(Press::field(NAME)).outside(vec![Modifier::Width(kit.px(180.0))])
             }
-            _ => talk::named(kit, self.name()).pressing(Press::new(NAME).caption("Rename")),
+            // Chessy's name is her own: shown, and never written here.
+            _ if face::chessy(self.app) => {
+                let own = "Chessy's name is her own. Switch back to Ai in Settings to rename Ai.";
+                talk::named(kit, self.app).pressing(Press::hold().tip(own, None))
+            }
+            _ => talk::named(kit, self.app).pressing(Press::new(NAME).caption("Rename")),
         }];
         let over = |name: &str| self.ai.over.as_deref() == Some(name);
         match self.line() {
@@ -307,8 +314,15 @@ impl Panel<'_> {
                 let tip = "Start a swarm: agents working at once, within a budget you set";
                 row.push(kit.action("Swarm", opens).pressing(Press::new(CREW).tip(tip, None)));
             }
-            let tip = format!("Record a seminar: talk through the deck and play it, for {} to learn from", self.name());
-            row.push(kit.action("Seminar", opens).pressing(Press::new(SEMINAR).tip(&tip, None)));
+            let records = bar::recording(self.app);
+            let (words, style, tip) = if records {
+                ("Stop seminar", ActionStyle::default(), "Stop the seminar and keep it".to_string())
+            } else {
+                let name = self.name();
+                let tip = format!("Record a seminar: talk through the deck and play it, for {name} to learn from");
+                ("Seminar", opens, tip)
+            };
+            row.push(kit.action(words, style).pressing(Press::new(SEMINAR).tip(&tip, None)));
         }
         let mut ends = Vec::new();
         if self.groups() {
@@ -393,18 +407,35 @@ impl Panel<'_> {
     /// What it is doing, beside its face (`FaceStrip`); none at rest.
     fn status(&self) -> Option<String> {
         let (ai, live) = (self.ai, &self.ai.live);
+        if ai.is_checked_now() && !ai.running() {
+            return Some("Checking its answer against the card text".into());
+        }
+        let heard = self.hearing().and_then(|h| match () {
+            () if h.hears() => Some("Listening"),
+            () if h.writes() => Some("Writing down what you said"),
+            () if h.aloud() => Some("Speaking"),
+            () => None,
+        });
+        if heard.is_some() {
+            return heard.map(Into::into);
+        }
         if ai.asks.is_some() {
             return Some("Waiting on you".into());
         }
         if !ai.running() {
-            if ai.is_checked_now() {
-                return Some("Checking its answer against the card text".into());
-            }
-            return ai.problem.is_some().then(|| "Could not finish".into());
+            let answers = face::line(self.app).map(str::to_string);
+            let worn = || match face::worn(self.app) {
+                Expression::Done => Some("Done"),
+                Expression::Sad => Some("Stopped"),
+                Expression::Sleeping => Some("Asleep"),
+                _ => None,
+            };
+            let ended = || if ai.problem.is_some() { Some("Could not finish") } else { worn() };
+            return answers.or_else(|| ended().map(str::to_string));
         }
         let doing = || match self.mode() {
             _ if !live.written.is_empty() => "Writing",
-            MODE_STUDY | MODE_PRINCIPLES => "Studying the deck",
+            _ if studying(ai) => "Studying the deck",
             MODE_REFACTOR => "Refactoring the guide",
             MODE_WRITE => "Writing the guide",
             _ => "Thinking",
@@ -414,25 +445,26 @@ impl Panel<'_> {
 
     fn face(&self, compact: bool) -> Node {
         let kit = self.kit;
-        let size = kit.px(if compact {
-            28.0
-        } else if self.phone() {
-            FACE_PHONE
-        } else {
-            FACE
-        });
-        let says = format!("{}, idle", self.name());
-        let face =
-            Node::space().with(Modifier::Width(size)).with(Modifier::Height(size)).with(Modifier::Describes(says));
-        let face = face.outside(vec![Modifier::Named(FACE_SPOT.into())]);
+        let chessy = face::chessy(self.app);
+        let size = match (chessy, self.phone()) {
+            // A phone's keyboard is up: the glyph, and never her face under its least size.
+            _ if compact => BAR,
+            (true, true) => chessy::CHAT_PHONE,
+            (true, false) => chessy::CHAT,
+            (false, true) => COMPOSER_PHONE,
+            (false, false) => COMPOSER,
+        };
         let status = self.status().map(|status| {
             let mut letters = status.chars();
             let first: String = letters.next().into_iter().flat_map(char::to_lowercase).collect();
             format!("  {first}{}", letters.as_str())
         });
-        let line = format!("{AT_REST}{}", status.unwrap_or_default());
+        let line = format!("{}{}", face::worn(self.app).kaomoji(), status.unwrap_or_default());
         let said = vec![kit.label(self.name(), false), kit.words_line(&line, true, TextAlign::Left)];
-        Node::row(kit.px(10.0), Bias::CENTER, vec![face, Node::column(0, Bias::START, said).weighted(1.0, true)])
+        let row = vec![face::at_the_box(kit, self.app, size), Node::column(0, Bias::START, said).weighted(1.0, true)];
+        let row = Node::row(kit.px(if chessy { 14.0 } else { 10.0 }), Bias::CENTER, row);
+        // Her copies stand clear of her.
+        if chessy { row.outside(vec![Modifier::Named(FACE_SPOT.into())]) } else { row }
     }
 
     /// `QueuedRows`: the messages waiting, each with the ways to change it and to take it off.
@@ -512,14 +544,8 @@ impl Panel<'_> {
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")
             .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
-        let speak = Press::new(SPEAK).tip(&format!("Speak to {}", self.name()), None);
-        let aloud = "Talk mode: a conversation out loud \u{2014} speak, hear the answer, speak again";
         let plain = ActionStyle::default();
-        let mut row = vec![
-            kit.action("Picture", plain).pressing(picture),
-            kit.action("Speak", plain).pressing(speak),
-            kit.action("Talk", plain).pressing(Press::new(TALK).tip(aloud, None)),
-        ];
+        let mut row = vec![kit.action("Picture", plain).pressing(picture), self.speak(), self.talk()];
         if self.app.android {
             let photo = Press::new(PHOTO).tip(&format!("Take a photo for {} to see", self.name()), None);
             row.push(kit.action("Photo", ActionStyle { opens: true, ..plain }).pressing(photo));
@@ -547,7 +573,9 @@ impl Panel<'_> {
         let taken: i32 = row.iter().map(|node| measure(node, most).bounds.width + between).sum();
         let room = self.width - 2 * self.gutter() - taken;
         let hint = self.hint();
-        let hint = if kit.width_of(&hint, Role::Label) <= room {
+        let hint = if let Some(line) = self.hears() {
+            line
+        } else if kit.width_of(&hint, Role::Label) <= room {
             Node::stack((Bias::END, Bias::CENTER), vec![kit.label(&hint, true)]).with(Modifier::FillMaxWidth)
         } else {
             Node::space()
@@ -557,6 +585,51 @@ impl Panel<'_> {
         let around = self.gutter();
         Node::column(self.unit(2), Bias::START, parts)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(around, around, around, around)])
+    }
+
+    /// What is heard of the person, and said to them.
+    fn hearing(&self) -> Option<&Hearing> {
+        self.app.held::<Hearing>()
+    }
+
+    /// The word that opens the microphone, and shuts it.
+    fn speak(&self) -> Node {
+        let on = self.hearing().is_some_and(Hearing::hears);
+        let busy = on || self.hearing().is_some_and(Hearing::writes);
+        let talks = self.hearing().is_some_and(Hearing::talks);
+        let off = talks || self.hearing().is_some_and(|h| h.fetched().is_some());
+        let why = if talks { "Talk mode is listening" } else { "The speech model is downloading" };
+        let tip = if on { "Stop listening".to_string() } else { format!("Speak to {}", self.name()) };
+        let style = ActionStyle { toggled: busy.then_some(true), disabled: off, ..ActionStyle::default() };
+        let press = Press::new(SPEAK).tip(&tip, keys(DeskAction::AiVoice).as_deref()).unless(off, Some(why));
+        self.kit.action(if on { "Stop" } else { "Speak" }, style).pressing(press)
+    }
+
+    /// The word that begins talk mode, and ends it.
+    fn talk(&self) -> Node {
+        let on = self.hearing().is_some_and(Hearing::talks);
+        let begins = "Talk mode: a conversation out loud \u{2014} speak, hear the answer, speak again";
+        let style = ActionStyle { toggled: on.then_some(true), ..ActionStyle::default() };
+        let press = Press::new(TALK).tip(if on { "End talk mode" } else { begins }, None);
+        self.kit.action(if on { "End talk" } else { "Talk" }, style).pressing(press)
+    }
+
+    /// What stands in the hint's place while it listens (`VoiceMeter`), fetches the speech model or talks.
+    fn hears(&self) -> Option<Node> {
+        let (kit, h) = (self.kit, self.hearing()?);
+        if h.hears() {
+            let words = if h.talks() { "Talk mode \u{b7} listening" } else { "Listening \u{b7} pause to finish" };
+            return Some(kit.working(words, Some(&format!("{}%", h.percent()))));
+        }
+        if let Some(here) = h.fetched() {
+            return Some(kit.label(&format!("Downloading the speech model \u{b7} {here}%"), true));
+        }
+        let words = if h.aloud() {
+            "Talk mode \u{b7} speaking \u{b7} End talk ends it"
+        } else {
+            "Talk mode \u{b7} End talk ends it"
+        };
+        h.talks().then(|| kit.label(words, true))
     }
 
     /// What Enter does, on what the words are written with: a soft keyboard's breaks the line.
@@ -570,6 +643,11 @@ impl Panel<'_> {
             (false, false) => "Enter sends".into(),
         }
     }
+}
+
+/// `ai.studying`: Ai is the one that learns.
+pub(super) fn studying(ai: &AiState) -> bool {
+    ai.session().is_some_and(|session| [MODE_STUDY, MODE_PRINCIPLES, MODE_SEMINAR].contains(&session.mode.as_str()))
 }
 
 /// The tokens a conversation is, by the provider's count when it gave one, else the app's own.

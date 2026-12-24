@@ -5,6 +5,7 @@
 //! on these rows writes them: no action of the app's names one, and no tool of Ai's is handed one (`AiSettings.INTERNAL`).
 
 use neue_core::ai::advisor;
+use neue_core::ai::chessy::chessy::CHESSY_NAME;
 use neue_core::ai::memory::persona;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Provider};
@@ -18,9 +19,11 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::reader::{Is, What};
 
 use super::super::forms::{Forms, LINE, Line};
+use super::super::seminar;
 use super::{Sheet, Switch, at, set, shows};
-use crate::ai::hands;
 use crate::ai::usage::Usage;
+use crate::ai::{face, hands, voice};
+use crate::chessy::stage;
 use crate::menus::Ask;
 use crate::shell::{App, Drawn, Menu, Row};
 
@@ -47,6 +50,10 @@ pub(in crate::pages::settings) static NAME: Line = Line {
     ..LINE
 };
 const RENAME: &str = "settings:ai:rename";
+const LANGUAGE: &str = "settings:seminars:language";
+/// Who answers, Ai or Chessy; and how she broke in, played again.
+const PERSONA: &str = "settings:ai:persona:";
+const PLAY: &str = "settings:ai:takeover";
 
 /// What it knows: its files read, its voice, their folder, and all of it forgotten.
 const BRAIN: &str = "settings:ai:brain";
@@ -102,12 +109,27 @@ const COOLING: Switch = Switch {
     read: |app| app.settings().ai.sleep_cue_cooling,
     write: |app, on| app.update_settings(|s| s.ai.sleep_cue_cooling = on),
 };
+const CAT: Switch = Switch {
+    name: "settings:ai:cat:",
+    read: |app| app.settings().ai.cat_mode,
+    write: |app, on| app.update_settings(|s| s.ai.cat_mode = on),
+};
+const HORN: Switch = Switch {
+    name: "settings:ai:horn:",
+    read: |app| app.settings().ai.takeover_sound,
+    write: |app, on| app.update_settings(|s| s.ai.takeover_sound = on),
+};
+const PETS: Switch = Switch {
+    name: "settings:ai:pets:",
+    read: |app| app.settings().ai.pet_sound,
+    write: |app, on| app.update_settings(|s| s.ai.pet_sound = on),
+};
 const STUDIES: Switch = Switch {
     name: "settings:ai:studies:",
     read: |app| app.settings().ai.study_as_crew,
     write: |app, on| app.update_settings(|s| s.ai.study_as_crew = on),
 };
-pub(super) const SWITCHES: [Switch; 6] = [ON, CODE, INSIGHTS, RETRIEVAL, COOLING, STUDIES];
+pub(super) const SWITCHES: [Switch; 9] = [ON, CODE, INSIGHTS, RETRIEVAL, COOLING, STUDIES, CAT, HORN, PETS];
 
 /// The provider of the connection in use, where it is one this version knows.
 fn provider(ai: &AiPrefs) -> Option<&'static Provider> {
@@ -192,9 +214,9 @@ impl Sheet<'_> {
     pub(super) fn connections(&mut self) {
         let (app, goes) = (self.app, ActionStyle { goes: true, ..ActionStyle::default() });
         let ai = &app.settings().ai;
-        let name = &ai.name;
+        let name = app.assistant();
         if ai.enabled {
-            self.rows.push(crate::ai::marked(self.kit, name, NAMED, false));
+            self.rows.push(crate::ai::marked(self.kit, app, NAMED, false));
         }
         let help = if ai.enabled {
             let key = super::chord(DeskAction::AiPanel);
@@ -317,29 +339,45 @@ impl Sheet<'_> {
     }
 
     pub(super) fn teaching(&mut self) {
-        // Who answers and all of Chessy's are drawn by another (R7.8e).
-        self.not_here(
+        let chessy = face::chessy(self.app);
+        let who = self.choice(PERSONA, &[&self.app.settings().ai.name, CHESSY_NAME], Some(usize::from(chessy)));
+        self.row(
             "Who answers",
             "Ai, or Chessy, the cat girl who broke in. The same tools and the same care; Chessy is cute evil about it.",
+            None,
+            who,
         );
-        let chessy = self.app.settings().ai.persona == "chessy";
         if chessy {
-            self.not_here(
+            let on = self.toggle(&CAT);
+            self.row(
                 "Cat mode",
                 "Her full cat voice in every answer, nya and all (/catmode). Off, only her greetings and asides have it; \
                  card names, numbers and rulings never do.",
+                Some(&CAT),
+                on,
             );
         }
-        self.not_here(
+        let plays = vec![
+            self.action(PLAY, "Play it", ActionStyle::default(), None),
+            self.kit.label("Sound", false),
+            self.toggle(&HORN),
+        ];
+        let plays = Node::row(self.px(12.0), Bias::CENTER, plays);
+        self.row(
             "Takeover",
             "How Chessy broke in, played again (/takeover), and whether it plays its sound: the horn, her chime, the \
              glitches.",
+            Some(&HORN),
+            plays,
         );
         if chessy {
-            self.not_here(
+            let on = self.toggle(&PETS);
+            self.row(
                 "Petting sounds",
                 "Her meows, purrs and giggles, the toys and the chimes, when you play with her (hold her face in the chat \
                  box).",
+                Some(&PETS),
+                on,
             );
         }
         self.name();
@@ -348,24 +386,24 @@ impl Sheet<'_> {
         }
     }
 
-    /// Seminars', but for the speech model and its language, which come with Ai's voice.
     fn seminars(&mut self) {
-        let name = &self.app.settings().ai.name;
+        let name = self.app.assistant();
         let model = format!("What writes your seminars out, on this computer: the same model as {name}'s voice.");
         self.seminar("Seminars");
-        self.not_here("Seminar speech model", &model);
+        self.row("Seminar speech model", &model, None, voice::choice(self.kit, self.app));
         let any = self.app.settings().ai.voice_model == "base";
         let language = if any {
             "The language you speak in your seminars. Auto lets the model tell."
         } else {
             "The English models hear English; choose Any language above for another."
         };
-        self.not_here("Seminar language", language);
+        let menu = self.menu(LANGUAGE, seminar::language(self.app), "language");
+        self.row("Seminar language", language, None, menu);
         self.seminar("Keep a seminar's sound");
     }
 
     pub(super) fn runs(&mut self) {
-        let name = self.app.settings().ai.name.clone();
+        let name = self.app.assistant().to_string();
         for label in catalog::rows(SettingsTopic::Runs) {
             if !shows(self.app, SettingsTopic::Runs, label) || self.lab(label) || (label == "Remote" && self.remote()) {
                 continue;
@@ -408,7 +446,7 @@ impl Sheet<'_> {
     }
 
     pub(super) fn memory(&mut self) {
-        let name = self.app.settings().ai.name.clone();
+        let name = self.app.assistant().to_string();
         let plain = ActionStyle::default();
         let mut does = vec![self.action(BRAIN, "Open", plain, None), self.action(VOICE, "Voice", plain, None)];
         if !self.app.android {
@@ -623,8 +661,20 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         set(app, |s| s.ai.show_reasoning = (*id).to_string());
         return true;
     }
+    if voice::chose(app, name) {
+        return true;
+    }
+    if let Some(who) = at(name, PERSONA) {
+        set(app, |s| s.ai.persona = if who == 1 { "chessy" } else { "ai" }.to_string());
+        return true;
+    }
     match name {
+        PLAY => {
+            let time = app.time;
+            stage::take_over(app, time);
+        }
         SET_UP => hands::set_up(app, false),
+        LANGUAGE => app.menu = Some(seminar::languages(app, drawn.under_choice(name))),
         CONNECTION => app.menu = Some(connections_menu(app, drawn.under_choice(name))),
         FORGET => {
             if let Some(id) = app.settings().ai.connection().map(|c| c.id.clone()) {

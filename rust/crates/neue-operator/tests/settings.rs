@@ -166,16 +166,16 @@ fn a_window_with_no_operator_says_the_section_is_not_here() {
 
 #[test]
 fn the_door_its_hostname_and_the_test_are_the_persons_to_set() {
-    // A window with no tunnel to run says so in their places.
+    // They stand where there is a tunnel, and every setting of the section that is shown is here.
     let mut seat = Seat::new();
     seat.settings();
-    assert!(seat.shows("Through your door") && seat.host.lay_out().expect("a page").placed.press_at(DOOR).is_none());
+    assert!(!seat.shows("Through your door") && !seat.shows("Hostname") && !seat.shows("Not in this version yet"));
     let start = |_: &str, _: neue_net::tunnel::Line, _: neue_net::tunnel::Ended| {
         Ok(Box::new(|| {}) as Box<dyn FnOnce() + Send>)
     };
     let mut seat = Seat::with(Some(Tunnel::new(Box::new(start), Box::new(|| None))));
     seat.settings();
-    assert!(seat.shows("Closed") && seat.shows("https://<hostname>/mcp"));
+    assert!(seat.shows("Closed") && seat.shows("https://<hostname>/mcp") && !seat.shows("Not in this version yet"));
     seat.press(DOOR);
     seat.press("settings:operator:only:off");
     let operator = seat.host.app.settings().operator.clone();
@@ -294,6 +294,7 @@ fn keep_neue_running_is_made_to_match_its_switch_and_what_was_left_is_taken_away
     let starts = Arc::new(Starts::default());
     let mut h = Seat::over(None, Some(Arc::clone(&starts) as Arc<dyn Launch>));
     h.settings();
+    assert!(!h.shows("Keep Neue running"));
     h.host.app.update_settings(|s| s.operator.keep_running = true);
     for _ in 0..40 {
         h.follow();

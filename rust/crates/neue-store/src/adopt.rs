@@ -15,7 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use neue_core::ai::swarm::campaign_log::{self, kinds};
+use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
@@ -647,15 +647,12 @@ fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
         return Ok(());
     }
     let said = |error: io::Error| refused(folder, to, &error);
-    let mut text = String::from_utf8_lossy(&fs::read(new).map_err(said)?).into_owned();
-    let n = campaign_log::next(&campaign_log::read(Some(&text)));
+    let bytes = fs::read(new).map_err(said)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
     let why = "put back from before this Neue: press Go on to run it again";
-    let line = format!(r#"{{"n":{n},"at":{now},"kind":"{}","why":"{why}"}}"#, kinds::PAUSED);
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    fs::write(new, text + &line + "\n").map_err(said)?;
+    let text = campaign_log::paused(&String::from_utf8_lossy(&bytes), i64::try_from(now).unwrap_or(0), why)
+        .map_err(|why| Stops::Io(why.what))?;
+    fs::write(new, text).map_err(said)?;
     moment();
     Ok(())
 }

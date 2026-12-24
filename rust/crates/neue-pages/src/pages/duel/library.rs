@@ -23,8 +23,6 @@ const WATCH: &str = "duel:library:watch:";
 const DELETE: &str = "duel:library:delete:";
 /// The tally's columns: who Ai played, how it went, what Ai saw, what they saw, who went first (`TALLY_WEIGHTS`).
 const TALLY: [f32; 5] = [0.9, 1.1, 1.1, 1.1, 1.2];
-/// Ai's other face's name (`CHESSY_NAME`), and what its setting says.
-const CHESSY: &str = "Chessy";
 
 /// "Replays".
 #[derive(Default)]
@@ -104,8 +102,7 @@ pub(super) fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> 
 
 /// What Ai is called (`AiState.name`).
 pub(crate) fn ai_name(app: &App) -> &str {
-    let ai = &app.settings().ai;
-    if ai.persona == "chessy" { CHESSY } else { &ai.name }
+    app.assistant()
 }
 
 /// `TallyHead`: the columns' names, or one over them all.
@@ -166,7 +163,7 @@ fn tallies(kit: &Kit, app: &App, duels: &Duels) -> Option<Node> {
         return None;
     }
     let ai = ai_name(app);
-    let mut parts = vec![kit.label(ai, false)];
+    let mut parts = vec![crate::ai::marked(kit, app, 14.0, false)];
     if !scores.is_empty() {
         parts.push(results_table(kit, &scores, ai, app.builder.form.phone()));
     }

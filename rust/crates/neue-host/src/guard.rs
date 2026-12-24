@@ -22,8 +22,10 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::Exams;
+use neue_pages::ai::hearing;
 use neue_pages::ai::ladder::Ladders;
 use neue_pages::ai::playbook_series::PlaybookSeries;
+use neue_pages::ai::seminar;
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::lab::Labs;
 use neue_pages::library::{civil, fixed};
@@ -119,9 +121,9 @@ type Work = (&'static str, fn(&App) -> bool);
 const SWARM: &str = "swarm ";
 const UNITS: &str = "Heavy Swarm: ";
 
-/// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
-/// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 28] = [
+/// Kotlin's list (`restartBlockers`), in its order and its words: `tests/waits.rs` holds it to that list. Something new that a
+/// restart would cut short is a line in both.
+const WORK: [Work; 33] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
@@ -131,6 +133,10 @@ const WORK: [Work; 28] = [
     ("a course's exam", |app| {
         app.held::<Studies>().is_some_and(|s| s.exam.running) || studies(app).is_some_and(study::Studies::sits)
     }),
+    ("the microphone is open", hearing::microphone),
+    ("talk mode", hearing::talking),
+    ("Ai is speaking aloud", hearing::aloud),
+    ("the speech model is downloading", hearing::fetching),
     ("Ai's test scores", |app| app.held::<Exams>().is_some_and(Exams::running)),
     ("a trial of the lab", |app| app.held::<Labs>().is_some_and(Labs::runs)),
     ("a Gameplay Mapper run", |app| app.held::<Mappers>().is_some_and(Mappers::busy)),
@@ -148,6 +154,7 @@ const WORK: [Work; 28] = [
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
     ("the ladder", |app| app.held::<Ladders>().is_some_and(Ladders::running)),
     ("the Lounge is open", center::is_open),
+    ("a seminar recording", seminar::bar::recording),
     ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),

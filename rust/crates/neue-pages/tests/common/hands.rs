@@ -6,6 +6,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::ai::face;
 use neue_pages::builder::{Form, Frame};
 use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -40,6 +41,9 @@ impl Hands {
     /// The same with `app` in the window.
     pub fn on(mut app: App, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         app.builder.form = form;
+        // The assistant's faces move by themselves on nearly every page: `ai_presence.rs` lets them, and the others look at what
+        // else does.
+        face::hold_still(&mut app, true);
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();
         let page = shell.lay_out(&kit, &app, width, height);

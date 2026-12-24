@@ -23,6 +23,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
@@ -129,10 +130,12 @@ public final class NeueActivity extends GameActivity {
     static final int GUIDE = 31;
     /** A day, from the system's calendar: the one it opens on, and {@code ink} or {@code paper}. */
     static final int DAY = 32;
+    /** The data folder in the Files app ({@link DataFolderProvider}). */
+    static final int DATA_FOLDER = 33;
     /** A small tap under the finger, by its name ({@link #feel}). */
-    static final int FEEL = 33;
+    static final int FEEL = 34;
     /** Why the app does not open. */
-    static final int STOPPED = 34;
+    static final int STOPPED = 35;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -601,6 +604,9 @@ public final class NeueActivity extends GameActivity {
                     case DAY:
                         day(first, "ink".equals(second));
                         break;
+                    case DATA_FOLDER:
+                        dataFolder(first);
+                        break;
                     case PICTURE:
                     case BACKUP:
                     case TALK:
@@ -646,6 +652,20 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    /** The data folder's document {@code id} in the Files app, else its root there ({@code Platform.openFolder}). */
+    private void dataFolder(String id) {
+        String lent = getPackageName() + ".data";
+        Intent document = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(DocumentsContract.buildDocumentUri(lent, id), DocumentsContract.Document.MIME_TYPE_DIR);
+        Intent root = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(DocumentsContract.buildRootUri(lent, id), DocumentsContract.Root.MIME_TYPE_ITEM);
+        try {
+            startActivity(document.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            startActivity(root.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        }
     }
 
     /**
