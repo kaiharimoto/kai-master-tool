@@ -16,7 +16,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   is deleted there; its base is older than R7.3e.
 - **The Android key**: `07a8340e7` on `release-prep/security` agreed to, for `release-yml.patch` and `sign-rotated.sh` alone.
 - **R7.6b** (`rust-work/r76b` to `be42bf4d`, and its builder's mends picked out of `869c36c55`, `c50ddbb9a` and `76e206b52`,
-  which hold half of R7.6c as well): merged onto `1804a222c`. The record is in [R7](../R7.md). The whole gate is running.
+  which hold half of R7.6c as well): merged onto `1804a222c`. The record is in [R7](../R7.md). The whole gate passed at
+  `97560e2b7`.
 - **How the mistakes were planted fast**: `neue-pages` alone at `opt-level=0` and 256 units
   (`--config profile.dev.package.neue-pages.opt-level=0`), half a minute each where it was two and a half. Run `--lib` too:
   the slice's own unit tests caught two that its test programs did not.
