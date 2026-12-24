@@ -136,12 +136,18 @@ impl Hands {
         press(self);
         let was = says(self).unwrap_or_else(|| panic!("{name} has not the keys"));
         ctrl(self, "a");
-        self.dispatch(Input::Typed(words));
+        self.typed(words);
         assert_eq!(says(self).as_deref(), Some(words), "{name}: typed over what was chosen");
         press(self);
-        ctrl(self, "z");
+        // Each word typed is a step.
+        let steps = words.split(' ').count();
+        for _ in 0..steps {
+            ctrl(self, "z");
+        }
         assert_eq!(says(self).as_deref(), Some(was.as_str()), "{name}: taken back, after a click in it");
-        ctrl(self, "y");
+        for _ in 0..steps {
+            ctrl(self, "y");
+        }
         assert_eq!(says(self).as_deref(), Some(words), "{name}: done again");
         self.dispatch(Input::Key("home", false, false, false));
         self.dispatch(Input::Key("right", true, true, false));
@@ -218,7 +224,7 @@ impl Hands {
     /// The field that has the keys, whose words are all chosen, copied, taken out and put back by the keys alone (`B327`).
     pub fn chooses(&mut self, what: &str) {
         let said = |hands: &Hands| hands.shell.field(&hands.app).map(str::to_string);
-        self.dispatch(Input::Typed("12"));
+        self.typed("12");
         self.lay_out();
         let whole = said(self).unwrap_or_else(|| panic!("{what} has no keys"));
         self.app.asked.clear();

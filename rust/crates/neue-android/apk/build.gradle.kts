@@ -113,6 +113,11 @@ dependencies {
     // app/gradle/libs.versions.toml (zxing, zxingAndroid), held there by neue-lanes/tests/crash_pins.rs. Apache 2.0.
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // A take's camera, by Kotlin's own CameraX (`camerax` in app/gradle/libs.versions.toml), held there by
+    // neue-lanes/tests/crash_pins.rs. Apache 2.0.
+    implementation("androidx.camera:camera-core:1.5.3")
+    implementation("androidx.camera:camera-camera2:1.5.3")
+    implementation("androidx.camera:camera-lifecycle:1.5.3")
     // Android's certificate verifier for rustls (R5.2): the Java half of rustls-platform-verifier. MIT or Apache 2.0.
     implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }

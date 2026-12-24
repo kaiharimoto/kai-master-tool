@@ -1,0 +1,118 @@
+//! `FFmpeg` itself, where it is: `NEUE_FFMPEG=<its folder> cargo test -p neue-takes --test by_hand -- --ignored`.
+#![cfg(unix)]
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use neue_core::present::record::encoder_pick;
+use neue_takes::camera::Camera;
+use neue_takes::frames::Reader;
+use neue_takes::program::Program;
+use neue_takes::sound::Writer;
+use neue_takes::video::{Shape, Video};
+
+#[test]
+#[ignore = "it needs FFmpeg beside it"]
+fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
+    let real = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("NEUE_FFMPEG names its folder")).join("ffmpeg");
+    let dir = tempfile::tempdir().expect("a folder");
+    // The program as it is asked, but for the camera: a made-up picture at a camera's pace stands in for one.
+    let lines = format!(
+        "#!/bin/bash\nall=(); while [ $# -gt 0 ]; do case \"$1\" in video4linux2) all+=(lavfi);; /dev/video0) \
+         all+=(testsrc=size=1280x720:rate=30,realtime);; -video_size|-framerate) shift;; *) all+=(\"$1\");; esac; shift; done\n\
+         exec \"{}\" \"${{all[@]}}\"\n",
+        real.display()
+    );
+    let path = dir.path().join("ffmpeg");
+    std::fs::write(&path, lines).expect("written");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("allowed");
+    let program = Program::at(dir.path()).expect("there");
+    let source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
+    let camera = Camera::new("Made-up eye", source, Arc::new(|| {})).expect("begun");
+    let file = dir.path().join("camera.frames");
+    let began = Instant::now();
+    camera.record(&file, Box::new(move || i64::try_from(began.elapsed().as_millis()).ok())).expect("begun");
+    std::thread::sleep(Duration::from_secs(3));
+    camera.stop_recording();
+    assert_eq!(camera.error(), None);
+    let mut reader = Reader::open(&file).expect("whole");
+    let count = reader.entries().len();
+    assert!((80..=92).contains(&count), "{count} pictures in three seconds");
+    let first = reader.read(0).expect("one");
+    assert!(first.starts_with(&[0xFF, 0xD8]) && first.ends_with(&[0xFF, 0xD9]), "a whole JPEG");
+}
+
+fn real() -> Program {
+    Program::at(&PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("NEUE_FFMPEG names its folder"))).expect("there")
+}
+
+/// What `ffprobe`, beside it, says `of` the stream `which` of a file.
+fn probed(path: &std::path::Path, which: &str, of: &str) -> Vec<String> {
+    let probe = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("its folder")).join("ffprobe");
+    let run = std::process::Command::new(probe)
+        .args(["-v", "error", "-select_streams", which, "-show_entries", of, "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+        .expect("asked");
+    String::from_utf8_lossy(&run.stdout).lines().map(str::to_string).collect()
+}
+
+/// A made-up hour, a flash and a click together at its beginning and near its end: they are as near each other at both.
+#[test]
+#[ignore = "it needs FFmpeg beside it, and some minutes"]
+fn an_hours_sound_and_pictures_stay_together() {
+    const RATE: i32 = 8_000;
+    let dir = tempfile::tempdir().expect("a folder");
+    let shape = Shape { size: (64, 36), fps: 30, frames: 3_600 * 30 };
+    let flashes = [30, shape.frames - 60];
+    let sound = dir.path().join("audio.wav");
+    let mut writer = Writer::new(&sound, RATE, 1).expect("begun");
+    let mut second = vec![0_i16; RATE as usize];
+    for at in 0..3_600 {
+        // The second whose first sample is a flash's moment.
+        let clicks = flashes.contains(&(at * 30));
+        for (i, sample) in second.iter_mut().take(400).enumerate() {
+            *sample = if clicks { if i % 8 < 4 { 20_000 } else { -20_000 } } else { 0 };
+        }
+        writer.write(&second).expect("written");
+    }
+    writer.close().expect("whole");
+    let to = dir.path().join("hour.mp4");
+    let program = real();
+    let codec = program.encoder(encoder_pick::LINUX, &shape, &|| true).expect("one opens");
+    let mut video = Box::new(program.write_video(&to, codec, &shape, Some(&sound)).expect("begun"));
+    let (dark, light) = (Arc::new(vec![0; 64 * 36 * 4]), Arc::new(vec![255; 64 * 36 * 4]));
+    for n in 0..shape.frames {
+        let lit = flashes.iter().any(|flash| (*flash..*flash + 3).contains(&n));
+        video.picture(if lit { &light } else { &dark }, &|| true).expect("taken");
+    }
+    video.finish(&|| true).expect("whole");
+    let lasts = |which: &str| probed(&to, which, "stream=duration")[0].parse::<f64>().expect("a length");
+    assert!(
+        (lasts("v:0") - 3_600.0).abs() < 0.001 && (lasts("a:0") - 3_600.0).abs() < 0.034,
+        "{} {}",
+        lasts("v:0"),
+        lasts("a:0")
+    );
+    // Where the picture turns light and where the sound begins, as the program itself finds them.
+    let finds = |filter: &str, kind: &str, word: &str| -> Vec<f64> {
+        let folder = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("its folder"));
+        let run = std::process::Command::new(folder.join("ffmpeg"))
+            .args(["-hide_banner", "-i"])
+            .arg(&to)
+            .args([kind, filter, "-f", "null", "-"])
+            .output()
+            .expect("asked");
+        let said = String::from_utf8_lossy(&run.stderr).to_string();
+        let after = |line: &str| neue_core::kotlin::trim(line.split_once(word)?.1).split(' ').next()?.parse().ok();
+        said.lines().filter_map(after).collect()
+    };
+    let light = finds("blackdetect=d=0.01:pix_th=0.5", "-vf", "black_end:");
+    let loud = finds("silencedetect=n=-20dB:d=0.5", "-af", "silence_end:");
+    assert!(light.len() >= 2 && loud.len() >= 2, "{light:?} {loud:?}");
+    for (picture, sound) in light.iter().zip(&loud).take(2) {
+        assert!((picture - sound).abs() < 1.0 / 30.0, "{light:?} {loud:?}");
+    }
+}

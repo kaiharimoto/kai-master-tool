@@ -1,17 +1,16 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 06:35 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 08:45 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Held and sent to the lead: `05a391a8e`**, with R7.8b, R7.11 and R7.9a's pictures, over R7.13. The records and ticks are in it.
 
 **Next, in the lead's order**
 
-1. **Under way**: `rust-work/r713` at `235bc2478` taken whole (R7.8b, R7.11, R7.8c and the lead's base `32d569900`), with my
-   records, two checks mended and Ai's message written as other fields are. Its own gate is running; the note's next change says
-   how it ended. `0d49349b0` was my own join of the same things: nobody needs it.
-2. `eb02740c3` on `rust-work/r710a-sync` (R7.11's tests and a phone's drawer told as a dialog): read, no fault. Merge it.
-3. R7.8d at `6b959d665` on the same branch, to be read. R7.8c on `r713` was passed by critic A at `07c30ead2`; small mistakes are
-   still to be planted by hand in `neue-app/src/talk.rs`.
+1. **Held and with the lead**: `94acdcd57` (R7.8b, R7.11, R7.8c, R7.9a's pictures, `eb02740c3`), one whole gate, Android's clippy
+   in it. After it only tests of `neue-app/src/talk.rs`: of twenty small mistakes planted there nineteen are noticed, and the last
+   changes nothing that can be seen.
+2. R7.8d is usability/practice's to review.
+3. The Lounge's next hash, from `hunt/duel`: a second reading found two musts, which its builder has by message.
 4. R7.10c, below.
 
 **R7.5, the Mapper's page**, is reviewer C's now. Its builder has all that I found, to `a68ca31ba`.

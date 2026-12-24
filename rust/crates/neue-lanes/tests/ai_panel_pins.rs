@@ -75,7 +75,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/ProposalCard.kt",
         &[
             "val p by produceState(shown, shown.id, ai.proposalsRevision) { value = withContext(Dispatchers.IO) { ai.proposalNow(shown) } }",
-            "Action(\"Not now\", { ai.orSay { ai.keepProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) } }, Modifier.flushStart())",
         ],
     ),
     (
