@@ -895,10 +895,13 @@ decisions are at the top of each section, each with its date (UTC).
   and shipped in the Kotlin release after 1.3.5. A guide saved as a PDF or a web page leaves out the person's highlights and notes unless
   they ask for them (B169). A Trap dropped in the Spell & Trap row is Set, Activate staying in the card's menu; a Spell dropped there is
   activated as before. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
-  connection is cut keeps their seat as today.
+  connection is cut keeps it for three minutes, as today.
 - **A monster dropped in the Spell & Trap row is only placed there** (kai, 24 December, 16:59 UTC: "Dropped monster doesn't necessarily activate or
-  start a chain"). Nothing is activated and no chain begins; Activate in its menu is a step of its own. Pendulum Monsters stay as they are. The
-  lead's reading: the same over the Field Zone, whose drop goes through the same line. In both apps, in the Kotlin release after 1.3.5.
+  start a chain"). Nothing is activated and no chain begins; Activate in its menu is a step of its own. Pendulum Monsters stay as they are. In
+  both apps, in the Kotlin release after 1.3.5.
+- **A monster is never in the Field Zone** (kai, 24 December, 18:33 UTC: "Monster can never be in the field zone (for now)"). A drop there does
+  nothing and the card goes back; a typed move and Ai's are refused in words. The rule stands where a move is asked for and not in the fold of the
+  log, so an older duel or replay plays as it did.
 - **Ai's seat at the table joined on improve-a's reading**, with its last two commits read by the lead.
 - **neue-v1.3.5 and v1.5.11 were built from `90088080b`** (24 December, 17:40 UTC), every one of its jobs and the Android walk green. The two
   weeks R8 asks for run from them.
