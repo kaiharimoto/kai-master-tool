@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::lounge::{Door, Friend};
+use common::players::connected;
 use common::table::{Table, onto, zone};
 use common::window::Window;
 use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
@@ -366,6 +367,14 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Typed("o"));
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
+    // What Ai may read and write a day at the tables; a number kept from elsewhere stands among those offered.
+    t.window.click("settings:lounge:ai:0");
+    assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 0);
+    t.window.hands.app.update_settings(|s| s.lounge.ai_daily_tokens = 1_250_000);
+    t.window.settled();
+    assert!(["Off", "500k", "1.2M", "2M", "5M", "20M"].iter().all(|n| t.window.says(n)), "{:?}", t.window.said());
+    t.window.click("settings:lounge:ai:3");
+    assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 2_000_000);
     let kept = t.window.hands.app.settings().lounge.clone();
     assert_eq!(
         (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),
@@ -580,4 +589,37 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
     t.click("loungedesk:open");
     t.click("loungedesk:bring");
     assert_eq!(client(&t).decks[0].name, "Newest");
+}
+
+/// `AiRow`, `AiDeckRow` and what Ai does with them: let in, sat across the person with a deck of theirs, and played against on
+/// the duel page like anybody else.
+#[test]
+fn ai_is_let_into_a_room_and_sat_across_from_the_person() {
+    let part = |t: &Table, words: &str| t.window.said().iter().any(|said| said.contains(words));
+    let (mut t, _door) = opened();
+    let script = connected(&mut t.window.hands.app);
+    t.click("lounge:name");
+    t.window.hands.dispatch(Input::Typed("Locals"));
+    t.still();
+    t.click("lounge:make");
+    assert!(part(&t, "It runs on your connection") && !t.window.has("lounge:ai-sits:1"), "{:?}", t.window.said());
+    t.click("lounge:ai:0");
+    assert!(part(&t, "Ai is here. Ask it anything"), "{:?}", t.window.said());
+    t.click("lounge:hard:2");
+    assert_eq!(client(&t).room().unwrap().ai_strength, "max");
+    t.click("lounge:ai-sits:1");
+    assert!(part(&t, "The deck Ai plays") && part(&t, "No decks here yet: bring one in Your decks, and Ai"));
+    t.click("loungedesk:bring");
+    t.click("lounge:ai-plays:0");
+    assert!(client(&t).room().unwrap().seats[1].ai, "{:?}", client(&t).problem);
+    assert!(part(&t, "Ai, on kai's connection") && !part(&t, "The deck Ai plays"));
+    t.click("lounge:ai-stands:1");
+    assert!(client(&t).room().unwrap().seats[1].empty());
+    t.click("lounge:ai-sits:1");
+    t.click("lounge:ai-plays:0");
+    t.click("lounge:sit:0");
+    t.click("lounge:ready:0");
+    assert_eq!(script.count(), 0, "it is asked nothing before it has a move");
+    // It throws its own dice, and plays its turn from a thread of its own.
+    until(&mut t, "Ai's dice", |t| t.state().opening.as_ref().is_some_and(|o| !o.waits_on(1)));
 }

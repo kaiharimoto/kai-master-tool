@@ -8,16 +8,12 @@ mod common;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::ops::ControlFlow;
-use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use common::players::{Script, connected};
 use common::window::Window;
-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
-use neue_core::ai::queued::Queued;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
@@ -25,16 +21,12 @@ use neue_core::duel::lounge::lounge_wire::{
 };
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::net::duel_wire::{Intent, Wire};
-use neue_core::json::{Element, Object};
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
-use neue_core::stored::generated::AiConnection;
 use neue_pages::builder::Form;
 use neue_pages::lounge::host::{Around, LoungeHost};
 use neue_pages::lounge::speaker::{Players, rules};
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::pages::duel::matches::{Connect, Connections, Ender, Learned, Model, Traces, search};
-use neue_pages::shell::App;
 
 const KAI: u64 = 9;
 const ASH: u64 = 1;
@@ -42,168 +34,6 @@ const MIRA: u64 = 2;
 const KIM: u64 = 3;
 /// Two decks' cards, by the names they are read by.
 const NAMES: [&str; 2] = ["Paper Lantern", "Tin Whistle"];
-
-/// What the made-up models do, and what they were sent.
-#[derive(Default)]
-struct Script {
-    /// Each request, by the model it was sent to: everything in it.
-    sent: Mutex<Vec<(usize, String)>>,
-    models: AtomicU64,
-    let_go: AtomicU64,
-    /// Its line on each turn of its own.
-    plays: Mutex<Vec<&'static str>>,
-    /// An answer waits for as long as this is so.
-    holds: AtomicBool,
-    /// A conversation looks at the table before it answers.
-    looks: AtomicBool,
-    /// What a request reads.
-    costs: AtomicI64,
-}
-
-impl Script {
-    fn all(&self) -> Vec<(usize, String)> {
-        self.sent.lock().unwrap().clone()
-    }
-
-    fn count(&self) -> usize {
-        self.sent.lock().unwrap().len()
-    }
-
-    /// Everything one model was sent, in all its requests.
-    fn read_by(&self, model: usize) -> String {
-        self.all().into_iter().filter(|(m, _)| *m == model).map(|(_, words)| words).collect::<Vec<_>>().join("\n")
-    }
-
-    /// The models whose instructions have some words in them.
-    fn told(&self, words: &str) -> Vec<usize> {
-        let mut found: Vec<usize> =
-            self.all().iter().filter(|(_, said)| said.contains(words)).map(|(m, _)| *m).collect();
-        found.dedup();
-        found.sort_unstable();
-        found.dedup();
-        found
-    }
-}
-
-struct Made(Arc<Script>);
-
-impl Connect for Made {
-    fn model(&self, _: &App, _: &AiConnection) -> Result<Box<dyn Model>, String> {
-        let id = usize::try_from(self.0.models.fetch_add(1, Ordering::SeqCst)).unwrap();
-        Ok(Box::new(Opens(id, self.0.clone())))
-    }
-
-    fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
-        Arc::new(|_| panic!("a room's conversation is never kept among the person's"))
-    }
-
-    fn traces(&self, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
-        None
-    }
-
-    fn learned(&self, _: &App, deck: &str, _: &str) -> Learned {
-        Learned {
-            guide: format!("What is known of {deck}: the lamp goes first."),
-            playbook: None,
-            studied: Some(Box::new(|tool, _| Some(format!("Read by {tool}.")))),
-        }
-    }
-}
-
-struct Opens(usize, Arc<Script>);
-
-impl Drop for Opens {
-    fn drop(&mut self) {
-        self.1.let_go.fetch_add(1, Ordering::SeqCst);
-    }
-}
-
-impl Model for Opens {
-    fn room(&self) -> i32 {
-        0
-    }
-
-    fn open(&mut self) -> (Box<dyn ModelBackend>, Ender) {
-        let ended = Arc::new(AtomicBool::new(false));
-        let backend = Backend { id: self.0, script: self.1.clone(), ended: ended.clone() };
-        (Box::new(backend), Arc::new(move || ended.store(true, Ordering::SeqCst)))
-    }
-}
-
-struct Backend {
-    id: usize,
-    script: Arc<Script>,
-    ended: Arc<AtomicBool>,
-}
-
-fn words_of(turn: &ChatTurn) -> String {
-    let one = |part: &Part| match part {
-        Part::Text(t) => t.text.clone(),
-        Part::ToolResult(r) => r.content.clone(),
-        _ => String::new(),
-    };
-    turn.parts.iter().map(one).collect::<Vec<_>>().join("\n")
-}
-
-impl ModelBackend for Backend {
-    fn runs_own_loop(&self) -> bool {
-        false
-    }
-
-    fn turn(
-        &mut self,
-        request: &TurnRequest,
-        _: Option<&mut dyn FnMut() -> Vec<Queued>>,
-        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
-    ) -> ControlFlow<()> {
-        let history: Vec<String> = request.history.iter().map(words_of).collect();
-        self.script.sent.lock().unwrap().push((self.id, format!("{}\n{}", request.system, history.join("\n"))));
-        let answers = |t: &ChatTurn| t.parts.iter().any(|p| matches!(p, Part::ToolResult(_)));
-        let at = request.history.iter().rposition(|t| t.role == Role::User && !answers(t)).unwrap();
-        let asked = &history[at];
-        let ran = request.history[at..].iter().filter(|t| answers(t)).count();
-        let head = asked.lines().next().unwrap_or_default();
-        let act = |line: &str| {
-            let mut input = Object::default();
-            input.push("ops", Element::Array(line.split(';').map(Element::string).collect()));
-            Some(("duel_act", input))
-        };
-        let call = match (ran, head) {
-            (0, head) if head.contains(" asks: ") => {
-                self.script.looks.load(Ordering::SeqCst).then(|| ("duel_state", Object::default()))
-            }
-            (0, head) if head.contains("\u{b7} choose]") => act("go first"),
-            (0, head) if head.contains("\u{b7} resolve]") => act("resolve"),
-            (0, head) if head.contains("\u{b7} play]") => {
-                let mut plays = self.script.plays.lock().unwrap();
-                let line = if plays.is_empty() { "end" } else { plays.remove(0) };
-                act(line)
-            }
-            (0, _) => act("pass"),
-            _ => None,
-        };
-        let usage = Usage { input: self.script.costs.load(Ordering::SeqCst), ..Usage::default() };
-        if call.is_none() {
-            emit(BackendEvent::TextDelta("Heard: ".into()))?;
-        }
-        while self.script.holds.load(Ordering::SeqCst) && head.contains(" asks: ") {
-            if self.ended.load(Ordering::SeqCst) {
-                return ControlFlow::Break(());
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let (stop, part) = match call {
-            None => (StopReason::End, Part::of_text(&format!("Heard: {head}"))),
-            Some((name, input)) => {
-                let (id, name) = (format!("t{}", request.history.len()), name.to_string());
-                let call = ToolUse { id, name, input, extra: None, extra_from: String::new() };
-                (StopReason::ToolUse, Part::ToolUse(call))
-            }
-        };
-        let turn = Some(ChatTurn::new(Role::Assistant, vec![part], 0));
-        emit(BackendEvent::Finished { stop, turn, usage: Some(usage), text: String::new(), served: String::new() })
-    }
-}
 
 fn mixed(n: u64) -> u64 {
     let mut z = n.wrapping_mul(0x9e37_79b9_7f4a_7c15);
@@ -257,16 +87,7 @@ impl Room {
         let app = &mut window.hands.app;
         app.zone = |_| 0;
         app.builder.renew_pool(CardIndex::build(cards()));
-        let script = Arc::new(Script { costs: AtomicI64::new(100), ..Script::default() });
-        let made = Made(script.clone());
-        app.with(|c: &mut Connections, _| c.0 = Some(Rc::new(made)));
-        app.with(|_: &mut Duels, _| ());
-        app.update_settings(|s| {
-            s.ai.enabled = true;
-            let c = AiConnection { id: "c".into(), provider: "custom".into(), label: "Lamp".into(), ..search() };
-            s.ai.connections = vec![AiConnection { model: "made-up".into(), ..c }];
-            s.ai.active = Some("c".into());
-        });
+        let script = connected(app);
         let host = LoungeHost::new(app.folder.clone(), chance);
         let mut room = Room {
             window,

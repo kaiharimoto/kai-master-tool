@@ -1,8 +1,6 @@
 //! Lounge hosting (`LoungeSettings.kt`): friends duel at this computer's tables from a browser. Opening it, the passcode they
-//! type, the address they open, Cloudflare's tunnel that carries that address here, and the local network.
-//!
-//! What Ai may spend at the rooms' tables is chosen here as Kotlin's app chooses it; Ai sits at none of them yet (R6.7), and the
-//! row says so.
+//! type, the address they open, Cloudflare's tunnel that carries that address here, the local network, and what Ai may spend a
+//! day at the rooms' tables.
 
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Verdict};
@@ -33,8 +31,32 @@ const KEEP: &str = "settings:lounge:token:save";
 const REMOVE: &str = "settings:lounge:token:remove";
 const AGAIN: &str = "settings:lounge:again";
 const LAN: &str = "settings:lounge:lan:";
+const AI: &str = "settings:lounge:ai:";
 const PORT: &str = "settings:lounge:port";
 const NICK: &str = "settings:lounge:nick";
+
+/// `AI_BUDGETS`: the days' tokens offered; none keeps Ai out.
+const BUDGETS: [i64; 5] = [0, 500_000, 2_000_000, 5_000_000, 20_000_000];
+
+/// Those offered, and the one kept when it is another.
+fn budgets(kept: i64) -> Vec<i64> {
+    let mut all = BUDGETS.to_vec();
+    if !all.contains(&kept) {
+        all.push(kept);
+        all.sort_unstable();
+    }
+    all
+}
+
+/// `tokensLabel(n)`: a day's tokens: Off, 500k, 2M.
+fn tokens(n: i64) -> String {
+    match n {
+        ..=0 => "Off".into(),
+        1_000_000.. if n % 1_000_000 == 0 => format!("{}M", n / 1_000_000),
+        1_000_000.. => format!("{}.{}M", n / 1_000_000, n % 1_000_000 / 100_000),
+        _ => format!("{}k", n / 1000),
+    }
+}
 
 /// The fields as they are written: a passcode and a token are kept nowhere but here until they are saved.
 #[derive(Default)]
@@ -198,6 +220,10 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
         app.update_settings(|s| s.lounge.tunnel = on);
     } else if let Some(on) = on(LAN) {
         app.update_settings(|s| s.lounge.lan = on);
+    } else if let Some(at) = name.strip_prefix(AI).and_then(|at| at.parse::<usize>().ok()) {
+        if let Some(most) = budgets(prefs.ai_daily_tokens).get(at).copied() {
+            app.update_settings(|s| s.lounge.ai_daily_tokens = most);
+        }
     } else {
         match name {
             SAVE => app.with(|fields: &mut Fields, app| save(app, fields)),
@@ -386,10 +412,18 @@ impl Sheet<'_> {
         );
         self.row("Local network", &help, None, ways);
 
-        self.not_here(
+        let offered = budgets(prefs.ai_daily_tokens);
+        let words: Vec<String> = offered.iter().map(|n| tokens(*n)).collect();
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let chosen = offered.iter().position(|n| *n == prefs.ai_daily_tokens);
+        let most = self.choice(AI, &words, chosen);
+        self.row(
             "Ai at the tables",
-            "Friends can sit Ai across from them, or at both seats to watch, in rooms where you allow it, on your Ai \
-             connection.",
+            "Friends can sit Ai across from them, or at both seats to watch, in rooms where you allow it \u{2014} on your Ai \
+             connection (an API one), so on your bill. This is the most it reads and writes in a day, all rooms together; past \
+             it Ai stops and says so. Off keeps it out.",
+            None,
+            most,
         );
 
         let mut parts = vec![

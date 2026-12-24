@@ -20,6 +20,7 @@ pub mod lounge;
 pub mod mapper;
 pub mod matched;
 pub mod nobody;
+pub mod players;
 pub mod present;
 pub mod said;
 pub mod shootout;

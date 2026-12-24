@@ -3,7 +3,7 @@
 //! What is asked waits in [`Client::asks`] for whoever carries it. Sitting or watching at a room makes the duel page's table
 //! that room's; leaving puts back what was there.
 
-use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, Said, Seated, Siding};
+use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, Said, Seated, Siding, TalkEntry};
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room};
 
 use crate::pages::duel::duels::Duels;
@@ -37,6 +37,14 @@ pub struct Client {
     pub siding: Option<Siding>,
     /// What was said where this member is, the oldest first.
     pub said: Vec<Said>,
+    /// The room's conversation with Ai, as this member may read it.
+    pub talk: Vec<TalkEntry>,
+    /// Whether Ai is answering in it.
+    pub ai_thinking: bool,
+    /// Its answer as far as it is written.
+    pub ai_streaming: String,
+    /// What is typed to Ai goes to this member alone, answered with their seat's eyes.
+    pub ask_privately: bool,
     /// What was refused, until it is put away.
     pub problem: Option<String>,
     /// Turned away for good, and why.
@@ -110,6 +118,11 @@ impl Client {
             }
             LoungeWire::DeckList(w) => (self.decks, self.rules) = (w.decks, w.rules),
             LoungeWire::Deck(w) => self.open_deck = Some(w),
+            LoungeWire::Talk(w) if self.member().is_some_and(|m| m.room.as_ref() == Some(&w.room)) => {
+                (self.talk, self.ai_thinking) = (w.entries, w.thinking);
+                self.ai_streaming = w.streaming.unwrap_or_default();
+                self.room_is(duels);
+            }
             _ => {}
         }
     }
@@ -117,6 +130,10 @@ impl Client {
     /// `sitAt(w)`: the duel page's table is the room's from now on, or no room's any more.
     fn sits(&mut self, duels: &mut Duels, w: &Seated) {
         let was = self.seated.replace(w.clone());
+        // Another room, another conversation.
+        if was.as_ref().is_none_or(|was| was.room != w.room) {
+            (self.talk, self.ai_thinking, self.ai_streaming) = (Vec::new(), false, String::new());
+        }
         if w.room.is_none() {
             return duels.leaves_room();
         }
