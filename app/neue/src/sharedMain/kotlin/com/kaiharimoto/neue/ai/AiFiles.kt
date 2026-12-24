@@ -48,19 +48,17 @@ class AiFiles(val root: File) {
     /** The files that were there and did not read the last time they were asked for ([write]). */
     private val unread = ConcurrentHashMap.newKeySet<String>()
 
-    /**
-     * What [path] says; null when it is not there, or when it is and cannot be read, which [write] remembers. Another
-     * program may hold a file for a moment (Windows, a cloud's folder), so it is asked for a few times.
-     */
+    /** How a file's words are read: a test's way to make one fail. */
+    @Volatile internal var words: (File) -> String = { it.readText() }
+
+    /** What [path] says; null when it is not there, or when it is and cannot be read, which [write] remembers. */
     fun read(path: String): String? {
         val file = file(path)
-        for (again in 1..TRIES) {
-            if (!file.isFile) break
-            runCatching { file.readText() }.onSuccess {
+        if (file.isFile) {
+            runCatching { words(file) }.onSuccess {
                 unread.remove(path)
                 return it
             }
-            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
         }
         if (file.isFile) unread.add(path) else unread.remove(path)
         return null
@@ -69,11 +67,24 @@ class AiFiles(val root: File) {
     /**
      * [read], for one who goes on to write [path] from what it says: [UnreadableFile] when it is there and cannot be read, so
      * what is written never starts from nothing, whoever else reads the file meanwhile ([unread] is the path's, not a reader's).
+     * Another program may hold a file for a moment (Windows, a cloud's folder), so it is asked for a few times.
      */
-    fun readToChange(path: String): String? = read(path) ?: if (file(path).isFile) throw UnreadableFile(path) else null
+    fun readToChange(path: String): String? {
+        for (again in 1..TRIES) {
+            read(path)?.let { return it }
+            if (!file(path).isFile) return null
+            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
+        }
+        throw UnreadableFile(path)
+    }
 
     /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
-    fun unreadable(path: String): Boolean = read(path) == null && path in unread
+    fun unreadable(path: String): Boolean = try {
+        readToChange(path)
+        false
+    } catch (e: UnreadableFile) {
+        true
+    }
 
     /**
      * [text] put in [path]'s place, whole. A file that is there and did not read when it was last asked for is never written
@@ -98,6 +109,15 @@ class AiFiles(val root: File) {
         } catch (e: java.io.IOException) {
             java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
+        unread.remove(path)
+    }
+
+    /** [path] put back as [text], or taken away when that is null: refused as [write] is, since what is there is not known. */
+    @Synchronized
+    fun putBack(path: String, text: String?) {
+        if (text != null) return write(path, text)
+        if (path in unread && file(path).isFile) throw UnreadableFile(path)
+        delete(path)
     }
 
     /** [text] put in [path]'s place only while it still says [was], what [text] was made from; whether it did. In one step. */
@@ -118,7 +138,7 @@ class AiFiles(val root: File) {
     // ---- memory -------------------------------------------------------------
 
     fun soul(name: String): String {
-        val stored = read(Persona.FILE) ?: return Persona.default(name).also { write(Persona.FILE, it) }
+        val stored = read(Persona.FILE) ?: return Persona.default(name).also { if (Persona.FILE !in unread) write(Persona.FILE, it) }
         // 1.0.43–1.0.45 wrote the British "duelling"; kai's app speaks American English (1.0.46).
         if ("uelling" !in stored) return stored
         return stored.replace("duelling", "dueling").replace("Duelling", "Dueling").also { write(Persona.FILE, it) }
