@@ -517,9 +517,12 @@ impl Presentations {
     }
 
     /// The talk as Undo would leave it, and as Redo would.
-    pub fn beside(&self) -> (Option<&Presentation>, Option<&Presentation>) {
-        let (undone, redone) = self.history.beside();
-        (undone.map(|p| &**p), redone.map(|p| &**p))
+    pub fn beside(&self) -> (Option<Arc<Presentation>>, Option<Arc<Presentation>>) {
+        let Some(open) = &self.open else { return (None, None) };
+        // Asked of a copy: what is kept is shared, so that is a list of pointers.
+        let mut copy = self.history.clone();
+        let undone = copy.undo(Arc::clone(open));
+        (undone, self.history.clone().redo(Arc::clone(open)))
     }
 
     /// `rename(name)`.
@@ -837,6 +840,7 @@ pub fn follow(app: &mut App) -> bool {
 
 /// The app ends: the last edit is in its file before this returns.
 pub fn closing(app: &mut App) {
+    super::takes::closing(app);
     if app.held::<Presentations>().is_some() {
         app.with(|present: &mut Presentations, _| present.flush_now());
     }

@@ -334,7 +334,7 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        let presented = present::holder::follow(self);
+        let presented = present::holder::follow(self) | present::takes::follow(self);
         field::beside(self) || ruled || read || judged || presented
     }
 

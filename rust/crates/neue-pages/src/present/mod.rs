@@ -12,4 +12,5 @@ pub mod pictures;
 pub mod service;
 pub mod show;
 pub mod stand;
+pub mod takes;
 pub mod type_check;

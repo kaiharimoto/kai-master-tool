@@ -13,13 +13,14 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 
-use super::{Start, console};
+use super::{Start, console, recording};
 use crate::desk::{Button, Input};
 use crate::fingers::FingerPhase;
 use crate::present::holder::Presentations;
 use crate::present::paint;
 use crate::present::show::{Blank, IDLE_MS, Playing};
 use crate::present::stand::{self, Cards, Place};
+use crate::present::takes;
 use crate::shell::{App, Beside, Pointer, Row};
 
 /// The notes over the slide, which scroll.
@@ -51,12 +52,17 @@ pub(super) fn start(app: &mut App, start: Start) {
     if !elsewhere {
         app.builder.immersive = true;
     }
+    recording::begins(app);
 }
 
 /// The show over, and the window as it was.
 pub(super) fn stop(app: &mut App) {
     let time = app.time;
     let was = playing(app).map(|playing| playing.was_full);
+    // A take is kept while what it shows still stands.
+    if let Some(of) = playing(app).map(|playing| playing.of.id.clone()) {
+        recording::ends(app, &of);
+    }
     app.with(|present: &mut Presentations, _| present.stop(time));
     if was == Some(false) {
         app.builder.immersive = false;
@@ -87,10 +93,7 @@ pub(super) fn run(app: &mut App, action: DeskAction) -> bool {
         DeskAction::PresentPen => on(app, |playing, _| playing.toggle_pen()),
         DeskAction::PresentClearInk => on(app, |playing, _| playing.ink.clear()),
         DeskAction::PresentNotes => on(app, |playing, _| playing.notes = !playing.notes),
-        DeskAction::PresentRecord | DeskAction::PresentRecordStop | DeskAction::PresentMark => {
-            app.missing("Recording a take");
-        }
-        _ => return false,
+        _ => return recording::run(app, action),
     }
     true
 }
@@ -158,7 +161,8 @@ pub(super) fn pointer(app: &App) -> Pointer {
 pub(super) fn stage(kit: &Kit, app: &App, size: (i32, i32)) -> Node {
     let Some(present) = app.held::<Presentations>() else { return Node::space() };
     let Some(playing) = &present.playing else { return Node::space() };
-    let cards = Cards::new(kit, app, present, Place::Stage, &playing.of);
+    let mut cards = Cards::new(kit, app, present, Place::Stage, &playing.of);
+    cards.live = takes::live(app, &playing.of);
     stand::stage(&cards, playing, app.time, size)
 }
 
@@ -173,6 +177,7 @@ pub(super) fn over(kit: &Kit, app: &App, size: (i32, i32)) -> Vec<Node> {
     if playing.notes {
         over.extend(notes(kit, app, playing, size));
     }
+    over.extend(recording::over(kit, app, playing.idle, size));
     over
 }
 
@@ -399,6 +404,8 @@ fn near(a: (f32, f32), b: (f32, f32)) -> bool {
 #[derive(Default)]
 pub(super) struct Ticks {
     last: i64,
+    /// The camera's picture as it was last drawn.
+    picture: u64,
 }
 
 impl Ticks {
@@ -414,13 +421,17 @@ impl Ticks {
         let slide = console.then(|| second(playing.slide_started));
         let points = playing.idle || playing.laser || playing.pen;
         let hides = (!points).then_some(playing.pointed + IDLE_MS + 1);
-        [frame, clock, slide, hides].into_iter().flatten().min()
+        [frame, clock, slide, hides, takes::wakes(app)].into_iter().flatten().min()
     }
 
     /// Time went by. Whether this window is to be drawn again; the slides' own is told by itself.
     pub(super) fn tick(&mut self, app: &mut App) -> bool {
         let (last, now) = (self.last, app.time);
         self.last = now;
+        // The camera's next picture, in its zone.
+        let picture = std::mem::replace(&mut self.picture, takes::picture(app));
+        let filmed = picture != self.picture;
+        let recorded = takes::recording(app);
         let Some(playing) = playing(app) else { return false };
         // What moved at the last look is drawn once more, as it came to rest.
         let moves = playing.moving(last) || playing.moving(now);
@@ -432,10 +443,10 @@ impl Ticks {
             on(app, |playing, _| playing.idle = true);
         }
         if beside(app).is_some() {
-            app.beside_changed |= moves;
-            return clocks.0 || clocks.1;
+            app.beside_changed |= moves || filmed;
+            return clocks.0 || clocks.1 || filmed || recorded;
         }
-        moves || notes && clocks.0
+        moves || filmed || recorded || notes && clocks.0
     }
 }
 

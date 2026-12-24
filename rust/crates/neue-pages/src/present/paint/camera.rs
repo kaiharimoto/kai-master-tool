@@ -1,9 +1,14 @@
 //! What stands where a picture is not yet (`Placeholder`), the camera's zone (`zonePath`, `CameraFrame`), and what a presenter
 //! draws over a slide: the laser and the pen (`drawLaser`, `drawInk`).
 
+use neue_core::present::record::camera_fit;
 use neue_core::present::stage::webcam_layout::WebcamZone;
 use neue_core::present::themes::Theme;
-use skia_safe::{Canvas, Color, PaintCap, PaintJoin, Path, PathBuilder, PathDirection, PathEffect, Rect};
+use skia_safe::canvas::SrcRectConstraint;
+use skia_safe::{
+    Canvas, Color, FilterMode, Image, MipmapMode, Paint, PaintCap, PaintJoin, Path, PathBuilder, PathDirection,
+    PathEffect, Rect, SamplingOptions,
+};
 
 use super::words::{Label, Room};
 use super::{View, shapes};
@@ -72,6 +77,23 @@ pub fn frame(canvas: &Canvas, view: &View<'_>, z: &WebcamZone, (w, h): (f32, f32
     if let Some(edge) = z.border.as_deref().and_then(|c| shapes::read(c, theme)).filter(|_| z.border_width > 0.0) {
         canvas.draw_path(&path, &shapes::line(edge, z.border_width * s));
     }
+}
+
+/// `CameraPicture`: a picture of the camera filling its zone, cropped to its shape, and mirrored as people expect to see
+/// themselves.
+pub fn film(canvas: &Canvas, picture: &Image, (w, h): (f32, f32), mirror: bool) {
+    let [x, y, wide, high] = camera_fit::cover(picture.width(), picture.height(), w, h).map(|v| v as f32);
+    let to = Rect::from_wh(w.trunc().max(1.0), h.trunc().max(1.0));
+    let sampled = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+    canvas.save();
+    if mirror {
+        canvas.translate((w, 0.0));
+        canvas.scale((-1.0, 1.0));
+    }
+    let from = Rect::from_xywh(x, y, wide, high);
+    let whole = Some((&from, SrcRectConstraint::Strict));
+    canvas.draw_image_rect_with_sampling_options(picture, whole, to, sampled, &Paint::default());
+    canvas.restore();
 }
 
 /// `drawLaser`: a bright dot at `x`, `y` of the slide, with a soft halo.

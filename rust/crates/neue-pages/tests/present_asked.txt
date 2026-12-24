@@ -73,7 +73,7 @@ _ Rehearse timings | Keeps each slide's time: shows it
 [Presenter view: off | Needs a second screen]: not now. Connect a second screen
 _ Present for OBS | From here in a separate slides window: shows it
 Slides in a window: off | Use a separate slides window for every show: slides in a window
-_ Record a take | R: says "Recording a take is not in this version yet. The app you have now has it."
+_ Record a take | R: shows it
 Takes… | Ctrl Alt R: says "The takes recorded is not in this version yet. The app you have now has it."
 Camera and microphone…: says "Recording a take is not in this version yet. The app you have now has it."
 == words

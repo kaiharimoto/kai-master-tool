@@ -20,6 +20,7 @@ mod picture;
 mod profile_slide;
 mod props;
 mod reasons;
+mod recording;
 mod review;
 mod show;
 mod sorter;
@@ -410,12 +411,16 @@ impl Page for Present {
     }
 
     fn menu(&mut self, app: &mut App, _drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
-        if Editor::menu(app, name, at) { Outcome::done() } else { Outcome::default() }
+        if recording::menu(app, name) || Editor::menu(app, name, at) { Outcome::done() } else { Outcome::default() }
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         if self.fills(app) {
-            return if console::chose(app, drawn, name) { Outcome::done() } else { Outcome::default() };
+            return if recording::chose(app, name) || console::chose(app, drawn, name) {
+                Outcome::done()
+            } else {
+                Outcome::default()
+            };
         }
         self.let_go(app);
         if self.write(app, name) {

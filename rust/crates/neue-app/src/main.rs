@@ -39,6 +39,8 @@ use neue_pages::{backups, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
+use neue_takes::capture::Desk;
+use neue_takes::program::Program;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -519,6 +521,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     sounding(app);
+    recording(app);
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -546,6 +549,27 @@ fn sounding(app: &mut neue_pages::shell::App) {
     let microphones = Box::new(SystemMicrophones);
     let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
     neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
+}
+
+/// What a take is recorded with: this computer's microphones, and its cameras through the `FFmpeg` beside the app.
+fn recording(app: &mut neue_pages::shell::App) {
+    let desk = Desk {
+        os: neue_core::present::record::encoder_pick::os_of(std::env::consts::OS),
+        program: ffmpeg(),
+        ears: Arc::new(SystemMicrophones),
+    };
+    neue_pages::present::takes::recorded_with(app, Arc::new(desk));
+}
+
+/// The `FFmpeg` the installers put beside the app (`rust/packaging/README.md`): in its own folder, and nowhere else.
+fn ffmpeg() -> Option<Program> {
+    let own = std::env::current_exe().ok()?;
+    let folder = own.parent()?;
+    Program::at(&if cfg!(target_os = "macos") {
+        folder.parent()?.join("Resources/ffmpeg")
+    } else {
+        folder.join("ffmpeg")
+    })
 }
 
 /// The window's events, heard by the crash report while it stands and by the app from then on.

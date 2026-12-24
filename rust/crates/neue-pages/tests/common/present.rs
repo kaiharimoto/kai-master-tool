@@ -16,9 +16,34 @@ use neue_core::present::themes;
 use neue_pages::desk::Input;
 use neue_pages::present::holder::{Presentations, Tab};
 use neue_pages::present::service::Source;
+use neue_pages::present::takes;
+use neue_takes::camera::{Camera, Woken};
+use neue_takes::capture::Capture;
+use neue_takes::microphone::Microphone;
 
 use super::decks::{DAY, Shot, settle};
 use super::frame::Framed;
+
+/// A desk with no camera and no microphone, as the studio's machine: a take of the slides alone can be recorded.
+pub struct NoDevices;
+
+impl Capture for NoDevices {
+    fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    fn camera(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
+        Err("No camera was found".into())
+    }
+
+    fn microphones(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn microphone(&self, _: Option<&str>, _: Woken) -> Result<Microphone, String> {
+        Err("No microphone was found".into())
+    }
+}
 
 /// The studio's talk, as `shot` asks for it.
 fn demo(shot: &Shot, framed: &Framed) -> Presentation {
@@ -71,6 +96,7 @@ pub fn put(shot: &Shot, framed: &mut Framed) {
     }
     // The studio's are with Ai off.
     framed.app.update_settings(|s| s.ai.enabled = false);
+    takes::recorded_with(&mut framed.app, Arc::new(NoDevices));
     let p = demo(shot, framed);
     let slides: Vec<String> = p.slides.iter().map(|slide| slide.id.clone()).collect();
     on(framed, |present, _| {

@@ -17,6 +17,7 @@ use crate::parts::{self, Writing};
 use crate::present::holder::Presentations;
 use crate::present::marks;
 use crate::present::stand::{self, Cards, Look, Place};
+use crate::present::takes::Takes;
 use crate::shell::{App, Drawn, Menu, Room, Row};
 
 /// The page's scrolling box.
@@ -239,7 +240,10 @@ fn delete(app: &mut App, p: &Arc<Presentation>) {
         words: "Its slides, notes and takes go. Its pictures stay until no presentation uses them.".into(),
         keep: "Keep it",
         does: "Delete it",
-        deed: Box::new(move |app: &mut App| app.with(|present: &mut Presentations, _| present.delete(&id))),
+        deed: Box::new(move |app: &mut App| {
+            app.with(|present: &mut Presentations, _| present.delete(&id));
+            app.with(|takes: &mut Takes, app| takes.delete_all(app, &id));
+        }),
     });
 }
 

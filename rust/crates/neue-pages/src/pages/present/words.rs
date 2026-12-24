@@ -97,7 +97,7 @@ impl Words {
         let ((undoes, redoes), (undone, redone)) = (present.steps(), present.beside());
         let (label, then) = if on { (redoes, redone) } else { (undoes, undone) };
         let says = |p: &Presentation| p.slides.iter().find_map(|slide| slide.element(&self.id)).map(plain);
-        label == Some(TYPING) && then.and_then(says) != present.open().and_then(|p| says(p))
+        label == Some(TYPING) && then.as_deref().and_then(says) != present.open().and_then(|p| says(p))
     }
 
     /// The words picked.

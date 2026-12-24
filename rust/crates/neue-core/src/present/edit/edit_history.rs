@@ -57,12 +57,6 @@ impl<T> EditHistory<T> {
         self.redos.last().map(|e| e.label.as_str())
     }
 
-    /// What Undo would put back, and what Redo would; the rewrite's own, for whoever undoes only what is theirs.
-    #[must_use]
-    pub fn beside(&self) -> (Option<&T>, Option<&T>) {
-        (self.undos.back().map(|e| &e.before), self.redos.last().map(|e| &e.before))
-    }
-
     /// `push(before, label, coalesce)`: `before` is about to become something else.
     pub fn push(&mut self, before: T, label: &str, coalesce: Option<&str>) {
         self.redos.clear();

@@ -155,4 +155,17 @@ own by `cpal` in `neue-devices/src/sound.rs`). `tests/by_hand.rs` asks the real 
 **The sound keeps the take's clock**, which Kotlin's does not: `DeskMic` writes what the card gives, and a card's clock a hundred
 parts in a million off is a third of a second in an hour. Here a sample is given twice or left out now and then, and what a card
 loses is silence (`InStep`). A made-up hour stays within 16 ms after its first seconds. The WAV is at the microphone's own rate.
-**Next**: the bar, the dialogs and the takes' list; the render (Kotlin's `camera.mkv` read too); Android.
+**A take over a show**: `neue-pages/src/present/takes.rs` (the takes, the one being recorded, the camera and who wants it),
+`src/pages/present/recording.rs` (the bar, the count-in, the keys), `neue-takes/src/{store,capture}.rs`. Tried in
+`tests/present_takes.rs` over made-up devices and a clock of the test's own. The real ones are handed in by `neue-app` (`Desk`).
+
+**Decided**
+- A take is not begun with less than 500 MB free, and is stopped and kept under 150 MB: the brief asks for it, Kotlin does neither.
+  `fs4` says how much there is.
+- The word of a take so far is never written over its last, nor after it was deleted (`Store`'s `over`).
+- Deleting a presentation deletes its takes, as its question says and Kotlin does.
+- A camera that is wanted for a take is said to be missing as the take begins, once, and the take goes on.
+- Kotlin's shot `countdown` is drawn too late by the studio: it shows a take that already records. It is no reference for the count.
+
+**Next**: the Takes dialog and Camera and microphone (`fixtures/ui/takes/shots.json`; the nine are drawn, not committed yet); a take
+the app ended on, offered at the next start; then the render (Kotlin's `camera.mkv` read too) and Android.

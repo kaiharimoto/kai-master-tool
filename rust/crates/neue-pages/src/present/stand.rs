@@ -61,13 +61,15 @@ pub struct Cards<'a> {
     pub arts: &'a [(i32, i32)],
     /// Whether anything it asked for is still on its way.
     pub waiting: Cell<bool>,
+    /// The camera's newest picture, and whether it is mirrored, where it stands live in its zone.
+    pub live: Option<(Image, bool)>,
 }
 
 impl<'a> Cards<'a> {
     /// For the slides of `p`, nothing asked for yet.
     pub fn new(kit: &'a Kit, app: &'a App, present: &'a Presentations, place: Place, p: &'a Presentation) -> Self {
         let arts = p.deck.as_ref().map_or(&[][..], |deck| &deck.arts.0);
-        Cards { kit, app, present, place, arts, waiting: Cell::new(false) }
+        Cards { kit, app, present, place, arts, waiting: Cell::new(false), live: None }
     }
 }
 
@@ -250,6 +252,11 @@ fn recorded(
     paint: impl FnOnce(&Canvas, &View<'_>),
 ) -> Option<Picture> {
     let theme = themes::of_presentation(p);
+    let film = |canvas: &Canvas, size: (f32, f32)| {
+        if let Some((picture, mirror)) = &cards.live {
+            paint::camera::film(canvas, picture, size, *mirror);
+        }
+    };
     let view = View {
         presentation: p,
         theme: &theme,
@@ -258,7 +265,7 @@ fn recorded(
         shows: cards,
         editing: false,
         finished: false,
-        camera: None,
+        camera: cards.live.as_ref().map(|_| &film as paint::Live<'_>),
     };
     let mut recorder = PictureRecorder::new();
     cards.waiting.set(false);

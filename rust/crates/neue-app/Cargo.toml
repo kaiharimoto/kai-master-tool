@@ -21,6 +21,7 @@ neue-net = { workspace = true }
 # The microphone, Whisper and the speaker, which the pages ask for by the seam alone.
 neue-devices = { workspace = true }
 neue-sound = { workspace = true }
+neue-takes = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }

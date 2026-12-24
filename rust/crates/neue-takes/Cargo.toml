@@ -10,8 +10,13 @@ repository.workspace = true
 
 [dependencies]
 neue-core = { workspace = true }
+# Where takes are kept: every path in the data folder is checked.
+neue-profile = { workspace = true }
+# How much room a disk has left, which the standard library does not say. MIT or Apache 2.0.
+fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 
 [lints]

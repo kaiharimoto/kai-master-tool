@@ -13,6 +13,7 @@ use super::{Start, cards, export, module};
 use crate::menus::Ask;
 use crate::present::actions::{self, Said};
 use crate::present::holder::{Presentations, Tab};
+use crate::present::takes::Takes;
 use crate::shell::{App, Menu, Row};
 
 /// A chord as this computer writes it.
@@ -351,9 +352,12 @@ pub(super) fn ways(app: &App, present: &Presentations, at: (f32, f32)) -> Menu {
             .apart(true),
     ];
     rows.extend(super::show::ways(app, present));
+    let able = app.held::<Takes>().is_some_and(Takes::can);
     let not_yet = |key: &str, words: &str, what: &'static str| Row::new(key, words, |app: &mut App| app.missing(what));
     rows.extend([
-        keyed(not_yet("record", "Record a take", "Recording a take"), DeskAction::PresentRecord).apart(true),
+        keyed(Row::new("record", "Record a take", super::recording::record), DeskAction::PresentRecord)
+            .unless(!able, "Recording is not on this device")
+            .apart(true),
         keyed(not_yet("takes", "Takes\u{2026}", "The takes recorded"), DeskAction::PresentTakes),
         not_yet("devices", "Camera and microphone\u{2026}", "Recording a take"),
     ]);
