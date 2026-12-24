@@ -70,10 +70,11 @@ The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead as
 | `dceea999` | the second patch, if it is still open | The same commit's tests, which could fail by chance, and two holes in them closed |
 | `c94041bb` | the patch after | A stored document that does not read is kept in `backups/unread`, said in a note, never sent, and taken back from the other devices |
 | `d99f557d` | the patch after, on top of it | A deck's groups the same way: read before the sync reads what was agreed, and kept before a save writes over them |
+| `5bbd0f53`, `173a977b` | the patch after, the end of its line | B665, and notes where sync stopped or something could not be set aside. Read by reviewer B |
 
-Each old behaviour was put back alone: 21 of 21 fail a test now. On `d99f557d` all 5,217 tests of `:core` pass, and `:neue`'s for sync and
-for what is set aside. The whole of `:neue` has passed on `c94041bb` only, and the APK's Kotlin was compiled there: **CI has to run both on
-`d99f557d`**, since this session accepted Android's SDK licence without asking and has stopped using it. **No device has run any of this.**
+Each old behaviour was put back alone, and each fails a test. All 739 tests of `:neue` pass on `173a977b` with no Android SDK
+(`tools/rewrite/neue-tests.sh --all`), and all 5,217 of `:core` on `d99f557d`. The APK's Kotlin on `173a977b` is CI's to compile.
+**No device has run any of this.**
 
 **What stays open.** A deck or a web that 1.3.2 agreed without reading, one sync before the update, still goes out as deleted: closing
 that costs a download at every deletion (reviewer B agrees). Where a deck's groups can be neither read nor kept (a full disk),
@@ -85,5 +86,5 @@ cannot save stop the sync, and so does a format that does not read here. A deck'
 as the library is opened, and the deck is saved and synced as any other; where the file cannot be written nothing is saved over them, that is
 said, and New deck, an import or another deck leaves the edit on the builder.
 
-**For whoever is next in the Kotlin tree:** where a deck's groups can be neither read nor kept, a note should say so (reviewer B).
-Today only sync does. It needs `:neue` compiled, which waits for the SDK licence.
+**Under way, 24 December.** Reviewer C has this branch to `4877688d` in `review/c`; `b0b8dc42` after it mends clippy. Merge `review/c`
+back once the lead has it. The switch trial's first run is 51496139479, on `f94d4dcc`: read it and mend what it shows here.
