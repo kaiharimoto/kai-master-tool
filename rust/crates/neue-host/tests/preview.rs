@@ -121,6 +121,23 @@ fn a_window_nobody_can_see_is_the_only_one_that_is_not_drawn() {
 }
 
 #[test]
+fn what_moves_by_itself_goes_on_until_neither_window_can_be_seen() {
+    let mut desk = opened();
+    let host = &mut desk.host;
+    let awake = |host: &Host| host.app.ambient.awake(host.now());
+    host.dispatch(Input::Moved(5.0, 5.0));
+    host.in_preview(|phone| phone.set_hidden(true));
+    assert!(awake(host), "the main window is there");
+    host.set_hidden(true);
+    assert!(!awake(host));
+    host.in_preview(|phone| phone.set_hidden(false));
+    assert!(awake(host), "the preview is back");
+    host.app.preview = None;
+    host.follow_preview();
+    assert!(!awake(host), "closed, it leaves nobody who sees the other");
+}
+
+#[test]
 fn a_press_in_either_window_is_seen_in_both() {
     let mut desk = opened();
     let host = &mut desk.host;
