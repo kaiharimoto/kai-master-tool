@@ -77,7 +77,7 @@ fn a_start_says_what_it_waits_for_and_begins_nothing_of_itself() {
     w.click("ai:tune:way:course");
     assert!(w.says("https://guides.example.com/lanterns"), "what was typed stays: {:?}", w.said());
     w.click("ai:tune:cancel");
-    assert!(!w.has("ai:tune:start") && made.0.borrow().begun.is_empty());
+    assert!(!w.has("ai:tune:start") && made.0.borrow().begun.is_empty(), "nothing begins but by its start");
 }
 
 #[test]
@@ -165,11 +165,9 @@ fn learn_about_you_needs_no_deck_and_only_a_connection() {
     w.settled();
     w.key("escape");
     w.click("ai:about");
-    w.click("ai:tune:start");
-    assert!(w.mentions("An interview about you is not in this version yet"), "{:?}", w.said());
     w.hands.app.update_settings(|s| s.ai.connections.clear());
     w.settled();
     assert_eq!(w.why_not("ai:tune:start").as_deref(), Some("Set up Ai first"));
     w.click("ai:tune:cancel");
-    assert!(!w.has("ai:tune:start") && made.0.borrow().begun.is_empty());
+    assert!(!w.has("ai:tune:start") && made.0.borrow().begun.is_empty(), "nothing begins but by its start");
 }

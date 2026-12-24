@@ -20,7 +20,7 @@
 - **Kotlin's pictures**, all matched: 12 of the setup (`fixtures/ui/setup/`), 5 of the settings, and 11 of the brain, the notes, the profile, forgetting
   and Test scores (`fixtures/ui/ai/`). They were drawn with no Android SDK, by the lead's `page_shots.py`. Comparing them found the brain's document
   8 dp too high, its rows' words too narrow and a key card a pixel short; all three are mended.
-- **Held to Kotlin**: 860 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
+- **Held to Kotlin**: 959 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
   (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
 - **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
 - **Mistakes planted**: 216 over the slice's files. What got through has tests now, but for six that change only how strong a word is drawn, or nothing
@@ -49,10 +49,23 @@
   app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
 - **For R7.8c (Fine Tuning).** `hands::deliver_report` keeps a session's report, `living::scores_row` draws its scores, and `memory::save_by_hand` is where the
   person's own edit has to reach a run's "before" as well, once there is a review to undo.
-- **Android.** Nothing of this was built for Android here. Its store of keys is there now (`ways::Keystore`, for sync), and three things are left before the setup may
-  use it. The app has to hand it over with an Android `setup::Ways` (`AiState::reaches`). `Keystore` has to say `lost`, true only when the system holds no key
-  and the file is there, never for a locked device, and to begin `anew`; without them the setup cannot offer to start the keys again. And the soft
-  keyboard has to be told to learn nothing while `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
+- **Learn About You's interview begins here** (`ai/tune.rs`, `interview`), a conversation of MODE_PROFILE with Kotlin's first message, and **what it learned is
+  put before the person** (`ai/review.rs`, `ReviewDialog` and `AiTuning.kt`'s snapshot): Keep, Undo all, or one entry's Undo; what the person or anybody
+  else wrote meanwhile stays, a file that did not read is never listed, and one that cannot be put back stays in the list. It is offered however the
+  interview is left (`review::settle`, each frame). For R7.8c: Fine Tuning's lessons begin through `review::lesson` too; the end report, `finishTuning`'s last
+  ask, the rubric and the words said when the guide's room is used up are left to them. Its questions and its writes are the joined tools'
+  (`rust-work/r64b-studying`).
+- **Sleep's pane is in the brain** (`ai/memory/sleep.rs`), over `ai::crews::Sleeps` of `rust-work/r64b-studying`: Sleep, Sleep with Ai for the minutes given,
+  Deep with its cost said first, the review, and each change's Keep or Undo. Closing the brain ends a sleep with Ai. On a narrow window its actions go on to
+  another line and scroll with the list, where Kotlin's run out of sight. Without the seam (the studio, Android for now) it says it is not here;
+  `crews::sleeps_by` gives it to an app with no crews. **Not here**: a hypothesis the person's games supported, "Add to the playbook"
+  (behind the brain's insights, which are off).
+- **Android's keys are joined** (24 December, 08:30 UTC): `ways::Keystore` is `Keys.java` now, and the second copy of it in `Places.java`, which made a
+  key while opening and so could never say it was lost, is gone. `lost` is true only when the Keystore answered and holds no key; then the setup offers
+  to start anew, on the person's press. A field that holds a key or a password, wherever it is, is asked for once (`Shell::hides`): the soft keyboard
+  is told it is a password and to learn nothing, and neither app's trace says what is typed in it (Sync's password and the site's token were said there).
+  A file shut with another key that is still there (`AEADBadTagException`) is "could not be opened", never "lost". **Not built here**: this session's own
+  permissions refused the Android kit, so CI's Android run is the first to compile it.
 - **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
 - **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep, whose work is R6.7d's; and talk mode, which waits for `neue-sound`.
 

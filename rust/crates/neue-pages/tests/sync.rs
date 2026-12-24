@@ -1060,8 +1060,9 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
         assert!(all.iter().all(|r| !r.value.contains(WORD)), "the password is read out");
         all.iter().any(|r| r.value == dots)
     };
-    assert!(shown(&desk));
+    assert!(shown(&desk) && desk.window.hides(), "nothing learns or logs what is typed");
     desk.window.hands.dispatch(Input::Key("tab", false, true, false));
+    assert!(!desk.window.hides());
     desk.window.typed("an");
     assert!(desk.window.says("rowanan"));
     desk.window.key("backspace");

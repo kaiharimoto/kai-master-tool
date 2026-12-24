@@ -38,7 +38,7 @@ pub(super) struct Context {
 }
 
 /// Whether the connection in use is a command-line app's, which keeps its own history and compacts it itself.
-fn owns(app: &App) -> bool {
+pub(super) fn owns(app: &App) -> bool {
     let provider = app.settings().ai.connection().and_then(|c| providers::by_id(Some(&c.provider)));
     provider.is_some_and(|p| matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli))
 }
@@ -239,7 +239,15 @@ impl Dialog for Context {
         match name {
             DONE => return After::Closes,
             FOCUS => self.writing = Some(Writing::new(FOCUS, &self.focus, false)),
-            COMPACT | FRESH => app.missing("Summarising a conversation"),
+            COMPACT => {
+                let focus = Some(neue_core::kotlin::trim(&self.focus).to_string()).filter(|focus| !focus.is_empty());
+                app.with(|ai: &mut AiState, app| ai.compacts_now(app, focus));
+                return After::Closes;
+            }
+            FRESH => {
+                app.with(|ai: &mut AiState, app| ai.starts_fresh(app));
+                return After::Closes;
+            }
             CLEAR => app.with(|ai: &mut AiState, app| ai.clear_results(app)),
             name if name.starts_with(MEMORY) => {
                 let at = name[MEMORY.len()..].parse::<usize>().ok();

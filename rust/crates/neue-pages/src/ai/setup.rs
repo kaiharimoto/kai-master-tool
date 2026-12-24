@@ -19,7 +19,6 @@ use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_store::secrets::Secrets;
 
 use super::demo;
-use super::hands;
 use super::state::{AiState, Writing};
 use crate::library::new_id;
 use crate::menus::Ask;
@@ -1026,13 +1025,4 @@ impl AiState {
         }
         w.go(step);
     }
-}
-
-/// Whether the field that has the keys holds a key, which a soft keyboard is to learn nothing of.
-#[must_use]
-pub fn secret_field(app: &App) -> bool {
-    if let Some(dialog) = app.top_dialog() {
-        return dialog.secret();
-    }
-    hands::field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Setup(Line::Key)))
 }

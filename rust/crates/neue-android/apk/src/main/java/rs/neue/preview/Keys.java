@@ -60,6 +60,18 @@ final class Keys {
         }
     }
 
+    /**
+     * Whether the Keystore answered and holds no key of the app's, so that what was shut can never be opened again (a file
+     * brought to another device, or the app's keys cleared). A Keystore that would not answer has lost nothing.
+     */
+    static synchronized boolean lost() {
+        try {
+            return kept() == null;
+        } catch (Exception refused) {
+            return false;
+        }
+    }
+
     private static SecretKey kept() throws Exception {
         KeyStore store = KeyStore.getInstance(STORE);
         store.load(null);

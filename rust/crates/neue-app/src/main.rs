@@ -9,13 +9,17 @@
 // Windows gives a program built for its console a black window of its own beside the app's.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod brains;
 mod crashes;
+mod crew_tools;
+mod crews;
 mod icon;
 mod keys;
 mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
+mod model;
 mod operator;
 mod pictures;
 mod place;
@@ -44,7 +48,6 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
@@ -277,13 +280,13 @@ impl App {
         if !self.measure() {
             return Outcome::default();
         }
-        let typing_a_key = secret_field(&self.host.app);
+        let typing_a_key = self.host.shell.hides(&mut self.host.app);
         let outcome = self.host.dispatch(input);
         // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
-        // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
+        // field a key or a password is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
         if self.trace
             && !typing_a_key
-            && !secret_field(&self.host.app)
+            && !self.host.shell.hides(&mut self.host.app)
             && !matches!(input, Input::Moved(..) | Input::Tick)
         {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
@@ -495,7 +498,7 @@ impl App {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
-                if self.trace && !secret_field(&self.host.app) {
+                if self.trace && !self.host.shell.hides(&mut self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;
@@ -668,11 +671,22 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
-    if own {
+    let runs = if own {
         keep_match(&mut host, proxy);
-        reaching_out(&mut host.app, proxy, secrets.as_ref());
-    }
+        reaching_out(&mut host.app, proxy, secrets.as_ref())
+    } else {
+        None
+    };
     let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    if let Some(runs) = runs {
+        if let Some(operator) = &operator {
+            let center = operator.center();
+            runs.tells_by(move |kind, words, about| center.tell(kind, words, about));
+        }
+        if host.app.settings().ai.enabled {
+            runs.launch(host.app.settings().ai.heavy_swarm);
+        }
+    }
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
@@ -712,7 +726,11 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
 /// scene asks nothing.
-fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>, secrets: Option<&Secrets>) {
+fn reaching_out(
+    app: &mut neue_pages::shell::App,
+    proxy: &EventLoopProxy<AppEvent>,
+    secrets: Option<&Secrets>,
+) -> Option<Arc<crews::Runs>> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -722,14 +740,16 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
+    // listens to nothing until they open it.
+    let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
+        let runs = talk::answers(app, root, secrets.clone());
+        neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
+        runs
+    });
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some(root) = app.folder.clone() {
         seats::sit(app, root);
-    }
-    // The door for the person's paired phones: it is here, and listens to nothing until they open it.
-    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        let door = remote::Door::new(root, secrets.clone(), crashes::event);
-        neue_pages::remote::desk_by(app, Arc::new(door));
     }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
@@ -741,10 +761,6 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
-    // Ai, in the panel.
-    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        talk::answers(app, root, secrets.clone());
-    }
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {
@@ -760,6 +776,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     }
     start::offer(app, false);
     updates::check(app, false);
+    runs
 }
 
 /// The window's events, heard by the crash report while it stands and by the app from then on.
