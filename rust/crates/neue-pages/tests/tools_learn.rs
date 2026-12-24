@@ -561,3 +561,82 @@ fn a_course_not_listed_and_a_file_too_deep_are_passed_by() {
     put(&w, "ai/seminars/deck-1/deeper/sem-deep.json", &seminar("sem-deep", "deck-1", 1, ""));
     assert_eq!(asked(&mut w, "seminar_search", "{}").summary, "3 seminars");
 }
+
+// ---- the brain, and what was used -------------------------------------------------------------------------------------
+
+#[test]
+fn a_decks_brain_is_counted_searched_and_read_with_how_each_is_known() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let unsaved = asked(&mut w, "brain_state", r#"{"deck_id":"open"}"#);
+    assert_eq!((unsaved.is_error, unsaved.content.starts_with("The builder's deck is not saved yet")), (true, true));
+    let mut w = learning("Look at it.");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let empty = asked(&mut w, "brain_state", "{}");
+    assert!(
+        empty.content.starts_with(&format!("Deck {deck}: 0 entries.\nplaybook: none\nguide: none\n")),
+        "{}",
+        empty.content
+    );
+    assert_eq!(asked(&mut w, "brain_search", "{}").content, "No entries match.");
+    let entries = (1..=32).map(|n| Play {
+        cards: vec!["Made-up Lantern".into()],
+        sources: vec![playbook::Source { ref_: "the person".into(), note: String::new() }],
+        ..Play::new(&format!("principle-{n}"), Kind::Principle, &format!("Rule {n}"))
+    });
+    let kept = Playbook { entries: entries.collect(), ..Playbook::new(&deck) };
+    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&kept).expect("written"));
+    let state = asked(&mut w, "brain_state", "{}");
+    assert_eq!(state.summary, "Brain: 0 of 32 checked");
+    assert!(state.content.contains("\nplaybook: 32 "), "{}", state.content);
+    let first = asked(&mut w, "brain_search", r#"{"card":"made-up lantern"}"#);
+    assert!(
+        first.content.starts_with("Matches 1\u{2013}30 of 32:\np:principle-1 \u{b7} playbook principle \u{b7} "),
+        "{}",
+        first.content
+    );
+    assert!(first.content.ends_with("\n(More: from 31.)") && first.summary == "Found 32 entries");
+    let last = asked(&mut w, "brain_search", r#"{"from":31}"#).content;
+    assert!(last.starts_with("Matches 31\u{2013}32 of 32:\n") && !last.contains("More"), "{last}");
+    assert_eq!(asked(&mut w, "brain_search", r#"{"state":"checked"}"#).content, "No entries match.");
+    assert_eq!(asked(&mut w, "brain_search", r#"{"layer":"guide"}"#).content, "No entries match.");
+    let read = asked(&mut w, "brain_read", r#"{"ids":[" p:principle-2 ","p:gone"]}"#);
+    assert!(read.content.contains("Rule 2\nCards: Made-up Lantern\n\np:gone: no such entry"), "{}", read.content);
+    put(&w, &format!("ai/playbooks/{deck}.json"), "{ not one");
+    assert!(asked(&mut w, "brain_read", r#"{"ids":["p:principle-2"]}"#).is_error);
+}
+
+#[test]
+fn what_the_runs_used_is_said_a_connection_at_a_time() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    assert_eq!(asked(&mut w, "usage_status", "{}").content, "No connection is set up.");
+    let connection = |text: &str| neue_core::kotlinx::constant::<neue_core::stored::generated::AiConnection>(text);
+    w.hands.app.update_settings(|s| {
+        s.ai.connections = vec![
+            connection(r#"{"id":"a","provider":"anthropic","label":"Mine","model":"m-1"}"#),
+            connection(r#"{"id":"b","provider":"ollama","model":"m-2"}"#),
+        ];
+    });
+    let said = asked(&mut w, "usage_status", "{}");
+    assert_eq!(said.summary, "Read what the runs used");
+    let lines: Vec<&str> = said.content.lines().collect();
+    assert_eq!(lines.len(), 5, "{}", said.content);
+    assert!(
+        lines[0].starts_with("Mine: ")
+            && lines[1].starts_with("  Today: ")
+            && lines[2].starts_with("ollama \u{b7} m-2: ")
+    );
+    assert_eq!(lines[4], "Spend is never refunded: Undo takes back writes, not what a run used.");
+    let none = said.content.clone();
+    let mut run = neue_core::ai::trace::run_trace::RunTracer::new(
+        "r1",
+        "s",
+        "chat",
+        "anthropic",
+        "m-1",
+        neue_pages::library::now(),
+    );
+    run.round(&neue_core::ai::chat::Usage { output: 1_234, ..neue_core::ai::chat::Usage::default() });
+    let line = neue_core::ai::trace::run_trace::line(&run.finish(neue_pages::library::now(), false)).expect("a line");
+    put(&w, "ai/traces/2026-12-24.jsonl", &line);
+    assert_ne!(asked(&mut w, "usage_status", "{}").content, none, "a run's use is counted");
+}

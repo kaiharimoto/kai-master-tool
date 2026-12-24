@@ -11,6 +11,7 @@
 
 mod banlist;
 mod brain;
+mod brained;
 pub mod crews;
 mod decks;
 mod edits;
@@ -30,6 +31,7 @@ mod rulings;
 mod seminars;
 mod settings;
 mod shootout;
+mod usage;
 mod webs;
 mod wrote;
 
@@ -484,6 +486,8 @@ impl Held for Host {
             Box::new(settings::Settings),
             Box::new(webs::WebTools),
             Box::new(learn::Learn),
+            Box::new(brained::BrainTools),
+            Box::new(usage::Usage),
             Box::new(seminars::Seminars),
             Box::new(memory::Memory),
             Box::new(guide::Guide),
