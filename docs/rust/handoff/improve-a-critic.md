@@ -207,3 +207,7 @@ security session's.
 - **For whoever takes them**: `fixtures/tools/` has Kotlin's answers to r72a's four scenes, `tools/improve/r72a-hold.patch` the
   tests that hold them, and `tools/improve/Attack*Scenes.kt` the odd calls asked of both apps.
 - **Next**: the mends above, hunt/ai's Rust halves when they are built, then R6.8b's first four pieces.
+- **02:25 UTC.** The lead decided: r67c's tools stand, r72a-decks drops its doubles. The log's Rust half (`af85ed9d0`) is a yes:
+  150,000 random texts scrubbed the same as Kotlin (`tools/improve/ScrubFuzzTest.kt` writes them, `scrub_fuzz.rs` compares). Its
+  one line behind Kotlin is `255b103b1` (a reader's value whose closing quote a cut took). hunt/ai's Rust halves are read, no fault;
+  the yes waits for reviewer B's run of the lanes and wrong ports.
