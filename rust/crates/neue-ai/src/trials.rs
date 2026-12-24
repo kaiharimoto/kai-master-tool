@@ -35,7 +35,7 @@ struct Helps {
     silent: &'static str,
 }
 
-fn stopped() -> Thrown {
+pub(crate) fn stopped() -> Thrown {
     Thrown { message: Some("it was stopped".into()), kind: "CancellationException".into() }
 }
 
@@ -80,17 +80,50 @@ fn ran(is: &str, call: &ToolUse) -> bool {
     bare(&call.name) == is
 }
 
+/// A scout of the crew's trial, as many times as it is sent: from any thread, each with a model and a runner of its own.
+pub struct Scouts<'a> {
+    apart: Apart<'a>,
+    ai: Ai<'a>,
+    by: Helps,
+}
+
+impl std::fmt::Debug for Scouts<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scouts").finish_non_exhaustive()
+    }
+}
+
+impl Scouts<'_> {
+    /// `scout(…)`: its report on `question`, and what it spent round by round: one that failed spent what its rounds did.
+    ///
+    /// # Errors
+    ///
+    /// It was stopped.
+    pub fn ask(
+        &self,
+        model: &mut dyn ModelBackend,
+        runner: &mut dyn ToolRunner,
+        question: &str,
+    ) -> Result<(String, Usage), Thrown> {
+        let on = &self.apart.connection.model;
+        self.apart.helped(runner, model, self.ai, (&self.by, question), on).map(|(said, _, rounds)| (said, rounds))
+    }
+}
+
+/// Sends a scout out with each of the questions, and brings their reports back in the questions' order. It is given what runs
+/// the lead's own look-ups too.
+pub type Sends<'a> =
+    &'a mut dyn FnMut(&Scouts<'_>, &[String], &mut dyn ToolRunner) -> Result<Vec<(String, Usage)>, Thrown>;
+
 /// `crewTrial(sets, connection, …)`: a lead that may send scouts against one loop, each item held to
-/// [`trials::BUDGET`] tokens with its scouts'. The three models are the lead's, the scouts' and the loop's; none once stopped.
-///
-/// The scouts of a question are asked one after another here, on one model: what they say, cost and are graded by is the same,
-/// and only the time an item takes is longer.
+/// [`trials::BUDGET`] tokens with its scouts'. The two models are the lead's and the loop's; none once stopped.
 #[must_use]
 pub fn crew(
     asker: &mut Asker<'_>,
     ai: Ai<'_>,
     sets: &[EvalSet],
-    (lead, scout, alone): (&mut dyn ModelBackend, &mut dyn ModelBackend, &mut dyn ModelBackend),
+    (lead, alone): (&mut dyn ModelBackend, &mut dyn ModelBackend),
+    sends: Sends<'_>,
     price: Option<&Price>,
 ) -> Option<Arms> {
     let by = Helps {
@@ -101,7 +134,7 @@ pub fn crew(
         silent: "(the scout gave no report)",
     };
     let (clock, name) = (asker.traces.clock(), asker.connection.model.clone());
-    let (spec, apart) = (trials::scouts_tool(), Apart::of(asker));
+    let (spec, out) = (trials::scouts_tool(), Scouts { apart: Apart::of(asker), ai, by });
     let (mut first, mut second) = (Vec::new(), Vec::new());
     let (mut crews, mut loops) = (Usage::default(), Usage::default());
     let (mut scouts, mut over) = (0, (0, 0));
@@ -122,15 +155,13 @@ pub fn crew(
                 return Some(Ok(told(call, "Give each scout a question.", true)));
             }
             let mut reports = Vec::new();
-            for q in &questions {
-                match apart.helped(runner, scout, ai, (&by, q), &name) {
-                    // A scout that failed spent what its rounds did all the same.
-                    Ok((said, _, rounds)) => {
-                        spent = spent.plus(&rounds);
-                        reports.push(format!("Scout asked: {q}\n{said}"));
-                    }
-                    Err(why) => return Some(Err(why)),
-                }
+            let came = match sends(&out, &questions, runner) {
+                Ok(came) => came,
+                Err(why) => return Some(Err(why)),
+            };
+            for (q, (said, rounds)) in questions.iter().zip(came) {
+                spent = spent.plus(&rounds);
+                reports.push(format!("Scout asked: {q}\n{said}"));
             }
             scouts += i32::try_from(questions.len()).unwrap_or(0);
             Some(Ok(told(call, &reports.join("\n\n"), false)))

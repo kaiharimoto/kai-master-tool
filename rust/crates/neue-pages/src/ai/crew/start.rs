@@ -248,7 +248,8 @@ impl Start {
     /// Start, once: whoever runs the crews resolves the routes again and reads the form by them, away from the window.
     fn start(&mut self, app: &mut App, fields: Fields) {
         let Some(engine) = crews::engine(app) else {
-            app.missing("A swarm");
+            // On a desk they are here from the start: a window that keeps nothing has none to run.
+            self.refused = Some("This window keeps nothing, so no swarm can run in it.".to_string());
             return;
         };
         self.refused = None;

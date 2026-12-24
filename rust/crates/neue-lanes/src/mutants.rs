@@ -53,6 +53,7 @@ mod health;
 mod input;
 mod key_scrub;
 mod lab;
+mod ladder_book;
 mod layout;
 mod learn_brain;
 mod learn_code;
@@ -128,6 +129,7 @@ pub const SETS: &[&[Mutant]] = &[
     duel_match::MUTANTS,
     duel_net::MUTANTS,
     duel_series::MUTANTS,
+    ladder_book::MUTANTS,
     duel_search::MUTANTS,
     lounge::MUTANTS,
     mapper::MUTANTS,

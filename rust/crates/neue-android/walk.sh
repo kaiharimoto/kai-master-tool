@@ -21,6 +21,9 @@
 # walk on Android's own dialog, a chapter marked and the take stopped; made into a video by the phone's encoder; and the video
 # handed to the share sheet. The take and its video are kept beside the pictures.
 #
+# R7.8h's step after it: Ai asked on a made-up model this computer serves (walk-model.py), another app put in front while it
+# answers, the service that keeps it alive, the answer whole and told by a notification, and read off the screen.
+#
 # Every step is judged by the app's own log lines (src/log.rs: fixed tags, each line numbered), read after a mark taken
 # before it, so a line from an earlier step never counts for a later one; where the app's controls and cards stand is
 # read from its NeueLayout lines, in pixels of the screen, never worked out here. Fails at the end when a step's line
@@ -43,7 +46,7 @@ codes_counts="${4:-} ${5:-} ${6:-}"
 pkg=rs.neue.preview
 # The front door: a crash kept from last time is shown there, else it opens the builder with the launch's extras.
 activity=$pkg/.StartActivity
-tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt NeueTakes"
+tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt NeueTakes NeueAi"
 mkdir -p "$out"
 summary="$out/summary.md"
 : > "$summary"
@@ -956,7 +959,7 @@ adb shell run-as "$pkg" cat "$(take_folder)/take.json" > "$out/take.json" 2>/dev
 note "- the take: camera.frames $(taken camera.frames) bytes, audio.wav $(taken audio.wav) bytes; $(tr -d '\n ' < "$out/take.json" | cut -c1-300)"
 if [ "$(taken camera.frames)" -gt 20000 ]; then pass "the camera's pictures are in the take"; else fail "the take has no pictures of the camera"; fi
 if [ "$(taken audio.wav)" -gt 200000 ]; then pass "the microphone's sound is in the take"; else fail "the take has no sound, or too little of eleven seconds"; fi
-# A finished take says nothing of it, as Kotlin's writer leaves out what is the default; one that was cut off says false.
+# A take is finished unless its file says that it is not.
 if ! grep -q '"finished": *false' "$out/take.json" && grep -q '"MARK"' "$out/take.json"; then pass "the take is finished, its chapter in it"; else fail "the take is not finished, or has no chapter"; fi
 
 n=$(count NeueTakes)
@@ -969,8 +972,8 @@ cexpect "$n" NeueTakes 'video [0-9]+ ended: [1-9][0-9]* pictures *$' 600 "the vi
 if wait_named say:Share 30; then pass "the take offers its video"; else fail "no Share on the take"; fi
 shot 37-rendered
 video=$(adb shell run-as "$pkg" ls "$(take_folder)" 2>/dev/null | tr -d '\r' | grep '\.mp4$' | head -1)
-# Named by the shell on the phone: a name with a space in it does not come through `run-as` in quotes.
-adb exec-out "run-as $pkg sh -c 'cat $(take_folder)/*.mp4'" > "$out/take.mp4" 2>/dev/null
+# Its name has a space in it, so the phone's own shell finds it; as letters, which no shell between changes.
+adb shell "run-as $pkg sh -c 'base64 $(take_folder)/*.mp4'" 2>/dev/null | base64 -di > "$out/take.mp4" 2>/dev/null
 if [ "$(stat -c %s "$out/take.mp4")" -gt 20000 ] && head -c 12 "$out/take.mp4" | grep -q ftyp; then
   pass "the video is an MP4 of $(stat -c %s "$out/take.mp4") bytes"
 else
@@ -980,17 +983,73 @@ if command -v ffprobe > /dev/null; then
   ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of compact "$out/take.mp4" > "$out/take-probe.txt" 2>&1
   if grep -q 'codec_name=h264' "$out/take-probe.txt" && grep -q 'codec_name=aac' "$out/take-probe.txt"; then pass "it holds pictures and sound: $(tr '\n' ' ' < "$out/take-probe.txt")"; else fail "it does not hold both pictures and sound: $(tr '\n' ' ' < "$out/take-probe.txt")"; fi
 else
-  note "- not checked: no ffprobe on this computer to read the video with"
+  # Without it, the names of its two tracks' kinds as the file's own index has them.
+  if grep -aq avc1 "$out/take.mp4" && grep -aq mp4a "$out/take.mp4"; then pass "it holds pictures and sound (H.264 and AAC)"; else fail "it does not hold both pictures and sound"; fi
 fi
 n=$(count NeueAsk)
 tap_name say:Share
 cexpect "$n" NeueAsk 'video: to the share sheet' 20 "the video handed to the share sheet"
 if wait_top 'intentresolver|ChooserActivity|ResolverActivity' 15; then pass "the share sheet is on top: $(top | cut -c1-160)"; else fail "no share sheet on top: $(top | cut -c1-160)"; fi
+sleep 3
 shot 38-share-video
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell input keyevent KEYCODE_BACK
 sleep 2
+
+# 20c. Ai (R7.8h): a question typed in the panel and answered by a made-up model on this computer (the emulator's 10.0.2.2),
+# slowly enough that the app is put behind another while it answers. The service holds it alive, the answer comes whole, a
+# notification tells of it, and it stands on the screen when the app is back, where the notification is gone.
+notices() { adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r' | grep -E "pkg=$pkg|android\.title=|android\.text="; }
+port=8091
+: > "$out/model.txt"
+python3 "$(dirname "$0")/walk-model.py" "$port" 25 "$out/model.txt" &
+model_pid=$!
+adb shell am force-stop "$pkg"
+sleep 1
+fresh before-ai
+adb shell am start -W $carrying -n "$activity" --ez neue.seed true --es neue.ai "http://10.0.2.2:$port/v1" > /dev/null 2>&1
+expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened with Ai on a made-up model"
+sleep 2
+adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I
+if wait_named ai:box 15; then pass "the panel opened by its key"; else fail "the panel did not open (layout: $(layout | tr ' ' '\n' | grep '^ai:' | sed 's/=.*//' | tr '\n' ' '))"; fi
+sleep 1
+tap_name ai:box
+sleep 2
+adb shell input text 'How%smany%slanterns'
+sleep 1
+shot 39-ai-asked
+n=$(count NeueAi)
+tap_name ai:send
+cexpect "$n" NeueAi 'at work' 15 "Ai answers"
+sleep 3
+if grep -q 'asked with [1-9]' "$out/model.txt"; then pass "the model was asked, and offered the phone's tools: $(tail -1 "$out/model.txt")"; else fail "the model was not asked"; fi
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+adb shell dumpsys activity services "$pkg" > "$out/ai-service.txt" 2>&1
+if grep -q 'DeskFollow' "$out/ai-service.txt" && grep -q 'isForeground=true' "$out/ai-service.txt"; then pass "the service holds it alive behind another app"; else fail "no service holds it alive (ai-service.txt)"; fi
+if notices | grep -q 'Ai is working'; then pass "a notification says that Ai is working"; else fail "no notification says that Ai is working"; fi
+if grep -q 'answered whole' "$out/model.txt"; then fail "the model had answered before the app was behind another: nothing is proved"; fi
+cexpect "$n" NeueAi 'answered out of sight' 60 "the answer ended out of sight"
+cexpect "$n" NeueAi 'at rest' 10 "and it is let go of"
+if grep -q 'answered whole' "$out/model.txt"; then pass "the model was heard to its end"; else fail "the model was cut off: $(tail -1 "$out/model.txt")"; fi
+sleep 2
+notices > "$out/ai-notices.txt"
+if grep -q 'Ai answered' "$out/ai-notices.txt" && grep -q 'Three lanterns, all made up' "$out/ai-notices.txt"; then pass "a notification says what Ai answered"; else fail "no notification of the answer (ai-notices.txt)"; fi
+if adb shell dumpsys activity services "$pkg" | grep -q 'isForeground=true'; then fail "the service stays after the answer"; else pass "the service is gone"; fi
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+sleep 3
+shot 40-ai-answered
+found=
+for _ in 1 2 3 4 5; do
+  adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/neue-ui.xml 2>/dev/null > "$out/ai-screen.xml"
+  if grep -q 'Three lanterns, all made up' "$out/ai-screen.xml"; then found=1; break; fi
+  sleep 2
+done
+if [ -n "$found" ]; then pass "the answer is read off the screen"; else fail "the answer is not on the screen (ai-screen.xml)"; fi
+if notices | grep -q 'Ai answered'; then fail "its notification stays with the app in sight"; else pass "its notification is gone with the app in sight"; fi
+kill "$model_pid" 2> /dev/null
 
 # The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.
 if alive; then pass "still running"; else fail "the app is gone"; fi

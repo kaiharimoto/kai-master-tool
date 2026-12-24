@@ -8,8 +8,9 @@ use neue_core::sync::http::Http;
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_net::live::Stop;
 use neue_net::places::Carrier;
-use neue_net::sign_in;
+use neue_net::{NetError, sign_in};
 use neue_pages::ai::setup::{Ran, Ways as SetupWays};
+use neue_pages::art_library::Ways as ArtWays;
 use neue_pages::site::Reach;
 use neue_pages::sync::{Drive, Ways};
 use neue_profile::DataRoot;
@@ -21,7 +22,7 @@ use crate::{platform, remote_keys};
 
 /// Where the browser hands back to the app once signed in (the front door's intent filter): the preview's own, since the
 /// Kotlin app's may be beside it.
-const BACK: &str = "neue-rust-preview://signed-in";
+const BACK: &str = neue_core::edition::THIS.back;
 
 /// What keeps the app alive out of sight: a desk followed, a sign-in waited for.
 pub static AWAKE: Awake = Awake::by(remote_keys::follow);
@@ -88,8 +89,8 @@ impl Ways for Device {
         Some(Drive { http: Box::new(Carrier::drive()), id, secret })
     }
 
-    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
-        sign_in::come_back(page, stopped).map_err(SyncError::Said)
+    fn come_back(&self, page: &str, state: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        sign_in::come_back(page, state, stopped).map_err(SyncError::Said)
     }
 
     fn random(&self, length: usize) -> Result<String, SyncError> {
@@ -115,6 +116,23 @@ impl Reach for ToSite {
 
     fn picture(&self, url: &str) -> Option<Vec<u8>> {
         neue_host::kept::picture(&self.0, url, &|url| neue_net::get(url).ok())
+    }
+}
+
+/// Every card's original, from the pictures' own server alone.
+pub struct Originals;
+
+impl ArtWays for Originals {
+    fn may_ask(&self, url: &str) -> bool {
+        neue_net::allowed(url)
+    }
+
+    fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String> {
+        match neue_net::get(url) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(NetError::Status(404)) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
     }
 }
 

@@ -238,7 +238,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(if (copied) \"Copied\" else \"Copy\", { Platform.copy(command); copied = true })",
             "internal fun SecretField(value: String, onChange: (String) -> Unit, placeholder: String) {",
             "var shown by remember { mutableStateOf(false) }",
-            "Field(value, onChange, Modifier.weight(1f), placeholder = placeholder, secret = !shown)",
+            "Field(value, onChange, Modifier.weight(1f), placeholder = placeholder, secret = !shown, holdsKey = true)",
             "Action(if (shown) \"Hide\" else \"Show\", { shown = !shown })",
         ],
     ),
@@ -997,6 +997,67 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "ai::lessons (a deck's lesson begun, finished and asked for its report)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt",
+        &[
+            "fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<String, String>? = null, seminar: Seminar? = null) {",
+            "h.neue.note = com.kaiharimoto.neue.Note(\"Save the deck first: Fine Tuning writes a guide to a saved deck\")",
+            "if (h.neue.reading == h.builder.deckId) h.neue.reading = null",
+            "guideStart = if (mode in AiSession.DECK_MODES && deckId != null) Triple(files.memory(MemoryKind.GUIDE, deckId, deck).used, intensity.guideBudget, intensity.label) else null",
+            "val matchup = against?.takeIf { mode in AiSession.DECK_MODES && it.first != deckId }",
+            "session = begin(connection, mode).copy(deckId = deckId, deckName = deck, againstId = matchup?.first, againstName = matchup?.second)",
+            "val carried = deckId?.takeIf { mode == AiSession.MODE_TUNE || mode == AiSession.MODE_STUDY || mode == AiSession.MODE_PRINCIPLES }",
+            "?.let { GuideBudget.carryOver(files.reports(it).lastOrNull()) }",
+            "val room = GuideBudget.brief(intensity) + (carried?.let { \" $it\" } ?: \"\") + (matchup?.let { (id, name) -> \" \" + matchupBrief(mode, name, id) } ?: \"\")",
+            "AiSession.MODE_STUDY -> \"Study “$deck” yourself, and think out loud so I can learn with you. Intensity: ${intensity.label} — ${intensity.studies} $room\"",
+            "AiSession.MODE_PRINCIPLES -> \"Learn “$deck” from first principles: its card text and the rules, no guides or lists. Work out its goals and how its cards pair, \" +",
+            "\"interact and connect, and think out loud so I can learn with you. Intensity: ${intensity.label} — about ${intensity.steps} rounds. $room\"",
+            "AiSession.MODE_REFACTOR -> refactorBrief(deck, deckId, intensity)",
+            "AiSession.MODE_WRITE -> writeBrief(deck, deckId, intensity)",
+            "else -> \"Let's do Fine Tuning on “$deck”: I'll teach you how I play it. Intensity: ${intensity.label}, about ${intensity.questions} questions. $room\"",
+            "\"The matchup too: “$name” (deck_id $id) — follow the skill's section on a matchup, with against: “$name” on what is about it. \" +",
+            "if (mode == AiSession.MODE_TUNE) \"I'll teach you how I play it after the deck.\" else \"After the deck, learn it to the tee.\"",
+            "return WriteBrief.of(deck, intensity, book)",
+            "val sections = doc.sections.joinToString(\", \") { \"${it.name} ${it.entries.size}\" }",
+            "TuneIntensity.QUICK -> \"a quick pass: drop and merge, check only what looks wrong\"",
+            "TuneIntensity.STANDARD -> \"check the claims that matter against the cards\"",
+            "TuneIntensity.DEEP -> \"check every line and claim against the card text, step by step\"",
+            "return \"Refactor the guide for “$deck”: drop what is not helpful, sharpen what is, and put it in order. \" +",
+            "\"It has ${doc.entryCount} entries, ${com.kaiharimoto.mastertool.core.ai.memory.GuideBudget.grouped(used)} characters ($sections). \" +",
+            "\"Intensity: ${intensity.label} — $depth.\"",
+            "val asksReport = s != null && s.mode in AiSession.DECK_MODES && !running && !wrapping &&",
+            "!SessionQuestions.reported(s.turns) && s.turns.size > 2 && prefs.connection != null",
+            "send(\"We're finishing here. File your session report now with session_report — your honest scores and why — then say goodbye in one line.\")",
+            "endReport = lastReport?.takeIf { r -> ended != null && ended.mode in AiSession.DECK_MODES && r.at >= ended.createdAt }",
+            "val before = tuneBefore ?: snapshot()",
+        ],
+    ),
+    (
+        "ai::lessons (the end of one waits for the answer that files its report)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiRun.kt",
+        &["// Finish asked Ai for its report first (1.0.54): now the session ends for real.", "completeTuning()"],
+    ),
+    (
+        "ai::review (the report above what was learned)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/MemoryDialog.kt",
+        &[
+            "title = if (report != null) \"Fine Tuning · ${report.deckName}\" else \"What ${ai.name} learned\",",
+            "width = if (report != null) 720.dp else 560.dp,",
+            "report != null && changes != null -> \"${com.kaiharimoto.mastertool.core.ai.report.SessionReport.modeWords(report.mode)}. \" +",
+            "\"The report, then $n change${if (n == 1) \"\" else \"s\"} to ${ai.name}'s memory to keep or undo.\"",
+            "report != null -> \"${com.kaiharimoto.mastertool.core.ai.report.SessionReport.modeWords(report.mode)}: the session's report.\"",
+            "Action(if (changes != null) \"Keep\" else \"Done\", { ai.keepReview() }, primary = true)",
+        ],
+    ),
+    (
+        "ai::review (what can be done with the report)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/LivingDoc.kt",
+        &[
+            "internal fun EndReport(ai: AiState, report: SessionReport) {",
+            "Action(\"Teaching notes\", { ai.openGuideNotes(report.deckId, report.deckName) }, opens = true)",
+        ],
+    ),
+    (
         "ai::review (what a lesson began from, what it changed, and each of its undoings) and ai::tune (Learn About You begun)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt",
         &[
@@ -1070,5 +1131,5 @@ fn the_kotlin_lines_ai_s_setup_and_dialogs_are_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 959, "pinned lines were lost: {held}");
+    assert!(held >= 999, "pinned lines were lost: {held}");
 }

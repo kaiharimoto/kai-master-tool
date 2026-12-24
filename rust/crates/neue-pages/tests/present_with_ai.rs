@@ -19,6 +19,7 @@ use neue_pages::desk::Input;
 use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
+use neue_pages::present::service::Made as Came;
 use neue_pages::shell::PageId;
 use skia_safe::{Color, EncodedImageFormat, surfaces};
 
@@ -158,6 +159,40 @@ fn a_profile_made_without_ai_or_given_up_asks_nothing() {
     w.click("presentnew:make");
     waited(&mut w);
     assert!(present(&w).open().is_some() && !w.has(GO), "{:?}", w.said());
+    // Given up again, what is made by something else after it is not asked about either.
+    let other = Presentation { id: "other".into(), ..(*opened(&w)).clone() };
+    w.hands.app.with(|present: &mut Presentations, _| present.close());
+    w.settled();
+    w.click("present:new");
+    w.click("presentnew:ai");
+    w.click("present:working:cancel");
+    w.hands.app.with(|present: &mut Presentations, _| present.made = Some(Ok(Came::New(Box::new(other)))));
+    waited(&mut w);
+    assert_eq!(opened(&w).id, "other");
+    assert!(!w.has(GO), "{:?}", w.said());
+}
+
+#[test]
+fn an_animated_deck_made_at_once_is_asked_about_too() {
+    let (mut w, _) = on(true);
+    w.click("present:new");
+    w.click("presentnew:structure");
+    word(&mut w, "Animated deck");
+    w.click("presentnew:ai");
+    waited(&mut w);
+    assert!(opened(&w).profile.is_none() && w.has(GO), "{:?}", w.said());
+}
+
+#[test]
+fn a_look_put_back_before_the_answer_ends_is_not_offered_again() {
+    let (mut w, made) = talking();
+    palette(&mut w, "Restyle these slides");
+    word(&mut w, "Dark and punchy");
+    w.click(GO);
+    w.settled();
+    w.hands.app.with(|present: &mut Presentations, _| present.undo_restyle());
+    answered(&mut w, &made);
+    assert!(!w.says("Restyled"), "{:?}", w.said());
 }
 
 #[test]
@@ -216,6 +251,9 @@ fn a_picture_is_enough_to_restyle_by_and_goes_with_the_words() {
     assert!(matches!(w.hands.app.asked.last(), Some(Ask::ChoosePicture)));
     let slides = opened(&w);
     w.hands.app.given("logo.png", &picture());
+    // Read on a thread: until it is, nothing goes.
+    w.hands.lay_out();
+    assert_eq!(w.why_not(GO).as_deref(), Some("The picture is still being read"));
     common::ai::found(&mut w, "1 attached: Ai takes its colors from it");
     assert!(Arc::ptr_eq(&slides, &opened(&w)), "it is no picture of the slide's");
     assert_eq!(w.why_not(GO), None);

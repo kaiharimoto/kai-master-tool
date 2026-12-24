@@ -49,7 +49,7 @@ pub(super) fn cut(from: &Path, to: &Path) {
 #[test]
 fn a_child_starts() {
     let Ok(folder) = std::env::var(FOLDER) else { return };
-    let root = DataRoot::open_taken_at(Path::new(&folder)).expect("the folder");
+    let root = taken(Path::new(&folder));
     let _held = root.hold(Duration::from_secs(5)).expect("a lock").expect("nobody else has it");
     start::begin(&root, "2.0.0").expect("a start");
 }
@@ -70,6 +70,18 @@ fn ended(folder: &Path, at: usize) -> bool {
     }
 }
 
+/// Where the library of `folder` lies: in it, or as Android has it beside a folder called `files`.
+fn library(folder: &Path) -> PathBuf {
+    if folder.ends_with("files") { folder.with_file_name("databases").join(DATABASE) } else { folder.join(DATABASE) }
+}
+
+fn taken(folder: &Path) -> DataRoot {
+    match folder.parent().filter(|_| folder.ends_with("files")) {
+        Some(app) => DataRoot::open_taken_apk_at(app).expect("the app's folders"),
+        None => DataRoot::open_taken_at(folder).expect("the folder"),
+    }
+}
+
 fn put(folder: &Path, path: &str, bytes: &[u8]) {
     let to = folder.join(path);
     fs::create_dir_all(to.parent().expect("a folder")).expect("made");
@@ -78,6 +90,11 @@ fn put(folder: &Path, path: &str, bytes: &[u8]) {
 
 fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let (mut out, mut folders) = (BTreeMap::new(), vec![folder.to_path_buf()]);
+    if let Some(databases) = library(folder).parent().filter(|databases| *databases != folder) {
+        for entry in fs::read_dir(databases).expect("listed").map(|entry| entry.expect("one")) {
+            out.insert(PathBuf::from(entry.file_name()), fs::read(entry.path()).expect("read"));
+        }
+    }
     while let Some(at) = folders.pop() {
         for entry in fs::read_dir(at).expect("listed").map(|entry| entry.expect("one")) {
             if entry.file_type().expect("its kind").is_dir() {
@@ -95,7 +112,10 @@ fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 fn home(folder: &Path) {
-    let mut library = Connection::open(folder.join(DATABASE)).expect("a library");
+    for place in [folder, library(folder).parent().expect("its folder")] {
+        fs::create_dir_all(place).expect("made");
+    }
+    let mut library = Connection::open(library(folder)).expect("a library");
     schema::bring_up(&mut library).expect("made");
     decks::save(&library, "d1", "First", &Deck::default(), None, "", 1).expect("a deck");
     drop(library);
@@ -115,27 +135,42 @@ fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
     assert_eq!(all.keys().find(half), None, "{at}");
 }
 
+/// What Kotlin agreed with its place before the switch, and what was agreed after it, with a library set aside in between.
+const KEPT_AGREED: [(&str, &[u8]); 2] = [("sync/place.txt", b"folder:kept"), ("sync/state.json", b"{\"kept\":1}")];
+const SINCE: [(&str, &[u8]); 5] = [
+    ("sync/aside.txt", b"made-up"),
+    ("sync/library.txt", b"mark"),
+    ("sync/place.txt", b"folder:since"),
+    ("sync/state.json", b"{\"since\":1}"),
+    ("sync/taken.jsonl", b"{\"device\":\"mark\"}\n"),
+];
+
 /// What a person has: all but `backups`.
 fn data(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     everything(folder).into_iter().filter(|(path, _)| !path.starts_with("backups")).collect()
 }
 
-/// Every moment in turn, `times` starts ended at it one after another, and then one that runs to its end.
+/// The two ways a system lays an app's data out: all in one folder, and Android's, with the library in a folder beside it.
+const LAYOUTS: [&str; 2] = ["data", "app/files"];
+
+/// Every moment in turn, on both layouts: `times` starts ended at it one after another, and then one that runs to its end.
 fn at_every_moment(times: usize, made: impl Fn(&Path), between: impl Fn(&Path, &str), after: impl Fn(&Path, &str)) {
-    for at in 1.. {
-        let folder = tempfile::tempdir().expect("a folder");
-        made(folder.path());
-        let mut came = false;
-        for time in 1..=times {
-            came |= ended(folder.path(), at);
-            between(folder.path(), &format!("moment {at}, start {time}"));
-        }
-        assert!(!ended(folder.path(), usize::MAX), "the last start ends by itself");
-        after(folder.path(), &format!("moment {at}"));
-        if !came {
-            assert!(at > 12, "only {at} moments were met");
-            eprintln!("{} moments, {times} starts ended at each", at - 1);
-            return;
+    for layout in LAYOUTS {
+        for at in 1.. {
+            let dir = tempfile::tempdir().expect("a folder");
+            let folder = dir.path().join(layout);
+            made(&folder);
+            let mut came = false;
+            for time in 1..=times {
+                came |= ended(&folder, at);
+                between(&folder, &format!("{layout}, moment {at}, start {time}"));
+            }
+            assert!(!ended(&folder, usize::MAX), "the last start ends by itself");
+            after(&folder, &format!("{layout}, moment {at}"));
+            if !came {
+                assert!(at > 12, "{layout}: only {at} moments were met");
+                break;
+            }
         }
     }
 }
@@ -151,16 +186,16 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
     for times in [1, 2] {
         at_every_moment(times, made, untouched, |folder, at| {
             untouched(folder, at);
-            let root = DataRoot::open_taken_at(folder).expect("the folder");
+            let root = taken(folder);
             assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "{at}");
             tidy(&everything(folder), at);
             // Whole: it goes back over a library and a file that were spoilt since.
             root.write("backups/last-version.txt", b"2.0.0").expect("used here");
-            fs::remove_file(folder.join(DATABASE)).expect("gone");
+            fs::remove_file(library(folder)).expect("gone");
             fs::remove_file(folder.join("ai/decks/d1.md")).expect("gone");
             start::ask_back(&root, "backups/before-1.3.3").expect("asked");
             assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(back)) if back.put == 2), "{at}");
-            assert_eq!(decks_of(&folder.join(DATABASE)), ["First"], "{at}");
+            assert_eq!(decks_of(&library(folder)), ["First"], "{at}");
             let now = data(folder);
             assert!(
                 was.borrow().iter().all(|(path, bytes)| path == Path::new(DATABASE) || now[path] == *bytes),
@@ -170,18 +205,44 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
     }
 }
 
+/// The library away at one start and back at the next, each ended at every moment: kept whole, under the version that made it.
+#[test]
+fn a_library_that_was_away_is_kept_when_it_is_back_wherever_a_start_ended() {
+    let (db, away) = (|folder: &Path| library(folder), |folder: &Path| folder.join("logs/away"));
+    for (layout, at) in LAYOUTS.into_iter().flat_map(|layout| (1..30).map(move |at| (layout, at))) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = &dir.path().join(layout);
+        home(folder);
+        fs::create_dir_all(folder.join("logs")).expect("made");
+        fs::rename(db(folder), away(folder)).expect("away");
+        ended(folder, at);
+        assert!(!ended(folder, usize::MAX), "moment {at}");
+        let root = taken(folder);
+        drop(crate::open(&root).expect("an empty library"));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        fs::rename(away(folder), db(folder)).expect("back");
+        ended(folder, at);
+        ended(folder, usize::MAX);
+        assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "moment {at}");
+        assert!(root.read("backups/gone.txt").is_err(), "moment {at}");
+    }
+}
+
 #[test]
 fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
     let made = |folder: &Path| {
         home(folder);
-        let root = DataRoot::open_taken_at(folder).expect("the folder");
+        let root = taken(folder);
         assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
         root.write("backups/last-version.txt", b"2.0.0").expect("used here");
-        let library = Connection::open(folder.join(DATABASE)).expect("the library");
+        let library = Connection::open(library(folder)).expect("the library");
         decks::save(&library, "d2", "Since", &Deck::default(), None, "", 9).expect("a deck");
         drop(library);
         put(folder, "ai/decks/d1.md", b"- written since\n");
         put(folder, "ai/decks/d2.md", b"- made since\n");
+        for (name, bytes) in SINCE {
+            put(folder, name, bytes);
+        }
         start::ask_back(&root, "backups/before-1.3.3").expect("asked");
     };
     // What stood here is in its place or set aside, at every moment.
@@ -189,20 +250,65 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
         let all = everything(folder);
         assert!(all.values().any(|bytes| bytes == b"- written since\n"), "{at}: what stood here is lost");
         assert_eq!(all[Path::new("ai/decks/d2.md")], b"- made since\n", "{at}");
-        assert!(folder.join(DATABASE).exists(), "{at}: no library");
+        assert!(library(folder).exists(), "{at}: no library");
+        // What was agreed since never lies beside the older library: its decks would be deleted everywhere.
+        let place = all.get(Path::new("sync/place.txt")).map(Vec::as_slice);
+        let older = decks_of(&library(folder)) == ["First"];
+        assert!(place != Some(b"folder:since") || !older, "{at}: the older library has the newer agreement");
+        let whole = |of: &[(&str, &[u8])]| {
+            of.iter().all(|(name, bytes)| all.get(Path::new(name)).is_some_and(|is| is == bytes))
+        };
+        assert!(place.is_none() || whole(if older { &KEPT_AGREED } else { &SINCE }), "{at}: half an agreement");
     };
-    for times in [1, 2] {
+    // Somebody who synced before the switch, and somebody who first did after it.
+    for (times, synced) in [(1, true), (2, true), (1, false), (2, false)] {
+        let made = |folder: &Path| {
+            if synced {
+                for (name, bytes) in KEPT_AGREED {
+                    put(folder, name, bytes);
+                }
+            }
+            made(folder);
+        };
         at_every_moment(times, made, somewhere, |folder, at| {
             somewhere(folder, at);
             let all = everything(folder);
             tidy(&all, at);
-            assert_eq!(decks_of(&folder.join(DATABASE)), ["First"], "{at}");
+            let agreed = all.keys().filter(|path| path.starts_with("sync")).count();
+            assert_eq!(agreed, if synced { KEPT_AGREED.len() } else { 0 }, "{at}: what was agreed");
+            assert_eq!(decks_of(&library(folder)), ["First"], "{at}");
             assert_eq!(all[Path::new("ai/decks/d1.md")], b"- a made-up note\n", "{at}");
             let replaced = |path: &&PathBuf| path.to_string_lossy().contains("replaced") && path.ends_with(DATABASE);
             let aside: Vec<_> = all.keys().filter(replaced).map(|path| decks_of(&folder.join(path))).collect();
             assert!(aside.iter().any(|names| names.contains(&"Since".to_string())), "{at}: {aside:?}");
-            let root = DataRoot::open_taken_at(folder).expect("the folder");
+            let root = taken(folder);
             assert!(!start::is_asked(&root), "{at}: asked for still");
         });
     }
+}
+
+/// A Heavy Swarm campaign that ran when the copy was kept and has ended since: put back, it waits for the person's Go on.
+#[test]
+fn a_campaign_that_ended_since_is_put_back_paused() {
+    use neue_core::ai::swarm::campaign_log::{self, kinds};
+    let dir = tempfile::tempdir().expect("a folder");
+    let (folder, log) = (dir.path(), "ai/swarm/c1/log.jsonl");
+    let line = |n: i32, kind: &str| format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
+    home(folder);
+    // The last line cut off, as a crash leaves it.
+    put(
+        folder,
+        log,
+        format!("{}{}", line(1, kinds::MADE), neue_core::kotlin::trim_end(&line(2, kinds::CYCLE_BEGAN))).as_bytes(),
+    );
+    let root = taken(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    put(folder, log, format!("{}{}{}", line(1, kinds::MADE), line(2, kinds::CYCLE_BEGAN), line(3, "over")).as_bytes());
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+    let text = fs::read_to_string(folder.join(log)).expect("the log");
+    let said: Vec<_> = campaign_log::read(Some(&text)).into_iter().map(|entry| (entry.n, entry.kind)).collect();
+    let expected = [(1, kinds::MADE), (2, kinds::CYCLE_BEGAN), (3, kinds::PAUSED)];
+    assert_eq!(said, expected.map(|(n, kind)| (n, kind.to_string())), "{text}");
 }

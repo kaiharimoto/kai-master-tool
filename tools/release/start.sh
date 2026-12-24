@@ -9,19 +9,13 @@ set -euo pipefail
 system=$1 version=$2 package=$3
 fail() { echo "::error::$system: $*"; exit 1; }
 
-# The app's own folder once the switch opens it, and the preview's until then.
-folder() {
-  local base=$1; shift
-  for name in "$@"; do if [ -f "$base/$name/logs/neue.log" ]; then echo "$base/$name"; return; fi; done
-}
-waits() { # <where a system keeps its apps' folders> <the names the app's may have>...
-  local data=
+waits() { # <the app's data folder>
+  local data=$1
   for _ in $(seq 60); do
-    data=$(folder "$@")
-    if [ -n "$data" ] && ls "$data"/*.db > /dev/null 2>&1; then break; fi
+    if [ -f "$data/logs/neue.log" ] && ls "$data"/*.db > /dev/null 2>&1; then break; fi
     sleep 1
   done
-  [ -n "$data" ] || fail "no log after a minute: the app never began"
+  [ -f "$data/logs/neue.log" ] || fail "no log after a minute: the app never began"
   ls "$data"/*.db > /dev/null 2>&1 || { cat "$data/logs/neue.log"; fail "the app kept no library in a minute"; }
   grep -qF " $version " "$data/logs/neue.log" || { cat "$data/logs/neue.log"; fail "the app does not say it is $version"; }
   # A folder with an update's or a crash's remains is no clean start.
@@ -36,8 +30,8 @@ case $system in
     apt-get install -y -q --no-install-recommends "$(realpath "$package")" xvfb xauth procps > /dev/null
     exe=/opt/neue-master-tool/bin/NeueMasterTool
     home=$(mktemp -d)
-    env -u XDG_DATA_HOME HOME="$home" timeout -k 5 150 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
-    waits "$home/.local/share" neue-master-tool neue-rs-preview || { cat "$home/said.txt"; exit 1; }
+    env XDG_DATA_HOME="$home/.local/share" HOME="$home" timeout -k 5 150 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
+    waits "$home/.local/share/neue-master-tool" || { cat "$home/said.txt"; exit 1; }
     sleep 10
     pgrep -f "^$exe" > /dev/null || { cat "$home/said.txt"; fail "it did not stay open"; }
     pkill -f "^$exe" || true
@@ -49,7 +43,7 @@ case $system in
     hdiutil detach -quiet "$at"
     codesign --verify --strict /Applications/NeueMasterTool.app
     open /Applications/NeueMasterTool.app
-    waits "$HOME/Library/Application Support" NeueMasterTool NeueRsPreview
+    waits "$HOME/Library/Application Support/NeueMasterTool"
     sleep 10
     pgrep -f /Applications/NeueMasterTool.app/Contents/MacOS/ > /dev/null || fail "it did not stay open"
     pkill -f /Applications/NeueMasterTool.app/Contents/MacOS/ || true ;;
@@ -59,17 +53,18 @@ case $system in
     exe="$(cygpath "$LOCALAPPDATA")/NeueMasterTool/NeueMasterTool.exe"
     [ -f "$exe" ] || fail "no program where the shortcuts lead"
     "$exe" &
-    if [ -d "$(cygpath "$APPDATA")/NeueMasterTool" ]; then base=$(cygpath "$APPDATA"); else base=$(cygpath "$LOCALAPPDATA"); fi
-    waits "$base" NeueMasterTool NeueRsPreview
+    waits "$(cygpath "$APPDATA")/NeueMasterTool"
     sleep 10
-    tasklist //FI "IMAGENAME eq NeueMasterTool.exe" | grep -q NeueMasterTool || fail "it did not stay open"
+    tasklist //FI "IMAGENAME eq NeueMasterTool.exe" | grep NeueMasterTool > /dev/null || fail "it did not stay open"
     taskkill //F //IM NeueMasterTool.exe > /dev/null || true ;;
   android)
     id=com.kaiharimoto.mastertool
     adb wait-for-device
     [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] || fail "this is no emulator"
     adb install "$package" > /dev/null
-    adb shell dumpsys package "$id" | tr -d '\r' | grep -q "versionName=$version$" || fail "not $version"
+    # Read to its end: a grep that is content early ends the pipe, and with pipefail that counts as a failure.
+    is=$(adb shell dumpsys package "$id" | tr -d '\r' | sed -n 's/^ *versionName=//p' | sort -u)
+    [ "$is" = "$version" ] || fail "installed as ${is:-nothing}, not $version"
     adb logcat -c
     adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$id" | tr -d '\r' | tail -1)" > /dev/null
     sleep 30

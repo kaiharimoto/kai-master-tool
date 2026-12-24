@@ -38,11 +38,16 @@ ygo.test = {
 })();
 """
 
+    /** Whether [args] are what [run] hands over: JSON, or nothing for none. */
+    fun isJson(args: String): Boolean = parsed(args) != null
+
+    private fun parsed(args: String) = runCatching { Json.parseToJsonElement(args.ifBlank { "{}" }) }.getOrNull()
+
     /** [main] run once on [args] (JSON), deterministic: its answer as data. */
     fun run(main: String, args: String, seed: Long = SEED): String {
         // Never pasted in as code (the red team of W.4): arguments are JSON, checked here and handed over as a string literal
         // the script parses — so no argument can return an answer of its own beside main's.
-        val parsed = runCatching { Json.parseToJsonElement(args.ifBlank { "{}" }) }.getOrNull()
+        val parsed = parsed(args)
         val call = if (parsed == null) "throw new Error('its arguments are not JSON');"
         else "return main(JSON.parse(${JsonPrimitive(parsed.toString())}), ygo);"
         return shim(seed) + "\n" + main + "\n(function () { $call })();"

@@ -129,7 +129,7 @@
   (`AiState::take`), and an answer's end or its Stop reaches `Effects::ended`.
 - A conversation begun by a press elsewhere is `AiState::opens`, then `goes_on_with`; `opens_showing` sends the box's pictures too.
 
-**Merged**: the lead's a991ff016 of 24 December (the panel's run), on top of review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
+**Merged**: the lead's 5c349adf5 of 24 December, on top of review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
 review/c's. By hand on top of it: `effects/goldfish.rs` (a job may have a ticket, for Ai's `fx_target`; Ai's own change moves nothing
 the person has on show, `Does::Beside`), `effects/mod.rs` (`Shelf::compiled`), `mapper/series.rs` (what Ai offers, the kept runs read),
 `tools/mapper.rs` (`in_play` asks the duel's own record too), `tests/mapper_tabs.rs`.

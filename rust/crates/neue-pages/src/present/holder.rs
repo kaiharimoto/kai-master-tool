@@ -29,7 +29,6 @@ use super::show::Playing;
 use super::stand::Stands;
 use crate::library::now;
 use crate::shell::{App, Held, Waker};
-use crate::sync;
 use crate::work::{Came, Work};
 
 /// How long after the last edit it is written, in milliseconds: a drag's hundred moves are one write.
@@ -183,9 +182,9 @@ pub struct Presentations {
     pub made: Option<Result<Made, String>>,
     /// Why the last write failed, while it has not been made good.
     pub save_problem: Option<String>,
-    /// How many times one was written or taken out of the folder here, which its sync is told (`onSaved`).
-    kept: u32,
     jobs: u64,
+    /// One was written or taken away since sync was last told ([`told_sync`]).
+    moved: bool,
     turn: i64,
     pending: Vec<Pending>,
     /// What threads are at.
@@ -250,8 +249,8 @@ impl Presentations {
             job: None,
             made: None,
             save_problem: None,
-            kept: 0,
             jobs: 0,
+            moved: false,
             turn: 0,
             pending: Vec::new(),
             reads: 0,
@@ -669,7 +668,7 @@ impl Presentations {
             Ok(()) => {
                 self.pending.remove(at);
                 self.saved();
-                self.kept += 1;
+                self.moved = true;
                 None
             }
             Err(why) => {
@@ -732,7 +731,7 @@ impl Presentations {
             Done::Removed(id, Ok(())) => {
                 // Whatever is being read now may have seen it.
                 self.deleted.insert(id, Some(self.reads));
-                self.kept += 1;
+                self.moved = true;
                 None
             }
             Done::Removed(id, Err(why)) => {
@@ -857,18 +856,51 @@ pub fn follow(app: &mut App) -> bool {
     if app.held::<Presentations>().is_none_or(|present| present.busy.is_empty()) {
         return false;
     }
-    let ((said, changed), kept) = app.with(|present: &mut Presentations, _| {
-        let was = present.kept;
-        (present.follow(), present.kept != was)
-    });
-    if kept {
-        sync::present_changed(app);
-    }
+    let (said, changed) = app.with(|present: &mut Presentations, _| present.follow());
     let spoke = !said.is_empty();
     for words in said {
         app.note(words);
     }
+    told_sync(app);
     changed || spoke
+}
+
+/// `onSaved`: what was written or taken away is to travel.
+fn told_sync(app: &mut App) {
+    if app.with(|present: &mut Presentations, _| std::mem::take(&mut present.moved)) {
+        crate::sync::present_changed(app);
+    }
+}
+
+/// A sync begins: the last edits are in their files before it reads them. Whether any was, and why one could not be.
+pub(crate) fn settled(app: &mut App) -> (bool, Option<String>) {
+    if app.held::<Presentations>().is_none() {
+        return (false, None);
+    }
+    app.with(|present: &mut Presentations, _| {
+        present.flush_now();
+        let problem = present.save_problem.clone().filter(|_| present.saving());
+        (std::mem::take(&mut present.moved), problem)
+    })
+}
+
+/// The last edits in their files, as another page is about to turn to the presentations; why one could not be.
+pub(crate) fn kept_now(app: &mut App) -> Option<String> {
+    flushed(app);
+    app.held::<Presentations>().filter(|present| present.saving())?.save_problem.clone()
+}
+
+/// What stands in the way of a presentation being anywhere else: it is still being saved here, or could not be.
+pub(crate) fn unsaved(app: &App) -> Option<&str> {
+    let present = app.held::<Presentations>().filter(|present| present.saving())?;
+    Some(present.save_problem.as_deref().unwrap_or("Saving here\u{2026}"))
+}
+
+/// A sync or a restore put others in the folder.
+pub(crate) fn came(app: &mut App) {
+    if app.held::<Presentations>().is_some_and(|present| present.loaded) {
+        app.with(|present: &mut Presentations, _| present.load());
+    }
 }
 
 /// The app ends: the last edit is in its file before this returns.
@@ -885,27 +917,9 @@ pub fn out_of_sight(app: &mut App) {
 
 /// `flushPresent()`, and sync told of what was written.
 pub(crate) fn flushed(app: &mut App) {
-    if settled(app).0 {
-        sync::present_changed(app);
-    }
-}
-
-/// Every last edit in its file; whether any was not there yet, and why one still is not.
-pub(crate) fn settled(app: &mut App) -> (bool, Option<String>) {
-    if app.held::<Presentations>().is_none() {
-        return (false, None);
-    }
-    app.with(|present: &mut Presentations, _| {
-        let was = present.kept;
-        present.flush_now();
-        (present.kept != was, present.save_problem.clone())
-    })
-}
-
-/// A sync or a restore put others in the place of its files (`reload`).
-pub(crate) fn read_again(app: &mut App) {
     if app.held::<Presentations>().is_some() {
-        app.with(|present: &mut Presentations, _| present.load());
+        app.with(|present: &mut Presentations, _| present.flush_now());
+        told_sync(app);
     }
 }
 

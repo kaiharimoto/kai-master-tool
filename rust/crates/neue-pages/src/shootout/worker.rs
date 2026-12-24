@@ -128,6 +128,11 @@ impl<'b, 'c> Table<'b, 'c> {
         (self.run, self.versus) = (None, None);
     }
 
+    /// The deck's classifiers of Ai's own, admitted here.
+    pub fn classifiers(&self, deck: &str) -> Vec<String> {
+        crate::tools::code::classifiers(&self.root, deck)
+    }
+
     /// An answer of Ai's put with the hands kept, and written: fitted in a session, and otherwise the next time they are read.
     pub fn keep(&mut self, trial: StoredTrial) -> Option<String> {
         let fitted = if let Some(run) = &mut self.run {

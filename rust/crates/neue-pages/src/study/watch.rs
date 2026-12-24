@@ -171,8 +171,8 @@ impl Engine {
                 Err(why) => return Ok(Watched::Failed(why.into())),
             }
         }
-        self.line(format!("Watching chapter {n}: {}", chapter.title));
         let watching = format!("Watching chapter {n}: {}", chapter.title);
+        self.line(&watching);
         let how = format!(
             "Playing the video muted at {WATCH_RATE}\u{d7} \u{2014} its captions, or its sound for the voice model, and a picture at each new scene."
         );
@@ -182,7 +182,7 @@ impl Engine {
             self.reads(&watching, &said.render(&chapter.title), &spot);
         }
         // Captions that stop early are a player loading them as it plays: listened to as well when the voice model is here.
-        let deaf = self.ways.deaf(&self.given().prefs.voice_model);
+        let deaf = self.ways.deaf(&self.voice());
         let last = said.lines.iter().map(|l| l.at_ms).max().unwrap_or(0);
         let partial = video.duration > 120.0 && last < ms(video.duration * 0.5);
         let few = said.words() < CAPTION_WORDS;
@@ -200,9 +200,6 @@ impl Engine {
         let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
         if started == "ok" {
             self.play((&video, &stands), &shots, listen, &mut played)?;
-            if played.left && played.reached <= 0.0 {
-                return Err(MOVED.into());
-            }
             if !played.left && (!listen || partial) {
                 let again = self.captions();
                 if self.watches(&stands)? {
@@ -214,20 +211,22 @@ impl Engine {
             }
         }
         if listen && !played.sound.is_empty() {
-            self.line(format!("Listening to chapter {n}: {}", chapter.title));
             let title = format!("Listening to chapter {n}: {}", chapter.title);
+            self.line(&title);
             self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", &spot);
             let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
             self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
-            let halt = self.halt();
-            let model = self.given().prefs.voice_model;
-            let lines = self.ways.transcribe(&played.sound, &model, WATCH_RATE, &halt);
+            let lines = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
             self.rest(0)?;
             let heard = Transcript::of(&lines?, LINE);
             self.event(&format!("transcribed chapter {n}: {} words", heard.words()));
             if heard.words() > said.words() {
                 said = heard;
             }
+        }
+        // Gone before anything was heard or seen: tried again, and not taken for watched.
+        if played.left && said.words() == 0 && played.thumbs.is_empty() {
+            return Err(MOVED.into());
         }
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {

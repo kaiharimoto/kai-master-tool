@@ -8,6 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 use neue_core::sync::cloud_sign_in::{CloudClient, PORT};
+use neue_core::sync::http::url_decode;
 
 /// `CloudKeys`: this app's registration with Google, its id and its secret, which a release's build puts in from its
 /// environment (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`) and which is never in the repository. None in any
@@ -35,14 +36,16 @@ const ONE: Duration = Duration::from_secs(10);
 /// The longest first line of a request that is read.
 const LINE: u64 = 16 * 1024;
 
-/// `Loopback.await(page)`: the query the browser came back with, unless `stopped` says to stop first.
+/// `Loopback.await(page)`: the query the browser came back with from the sign-in known by `state`, unless `stopped` says to
+/// stop first. Any other is answered "not found" and waited past: any page open in the browser may ask here, and Kotlin takes
+/// the first that names a state.
 ///
 /// # Errors
 ///
 /// Another program has the port, or nobody came back in time: in words.
-pub fn come_back(page: &str, stopped: &dyn Fn() -> bool) -> Result<String, String> {
+pub fn come_back(page: &str, state: &str, stopped: &dyn Fn() -> bool) -> Result<String, String> {
     let port = u16::try_from(PORT).unwrap_or_default();
-    come_back_at(port, TIME, page, stopped)
+    come_back_at(port, TIME, (page, state), stopped)
 }
 
 /// The same at another port and for another time.
@@ -50,7 +53,12 @@ pub fn come_back(page: &str, stopped: &dyn Fn() -> bool) -> Result<String, Strin
 /// # Errors
 ///
 /// As [`come_back`].
-pub fn come_back_at(port: u16, time: Duration, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, String> {
+pub fn come_back_at(
+    port: u16,
+    time: Duration,
+    (page, state): (&str, &str),
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, String> {
     let open = |at: IpAddr| {
         let door = TcpListener::bind((at, port)).ok()?;
         door.set_nonblocking(true).ok().map(|()| door)
@@ -68,7 +76,7 @@ pub fn come_back_at(port: u16, time: Duration, page: &str, stopped: &dyn Fn() ->
         for door in &doors {
             // Nobody is there, or one gone before it was let in, is looked for again.
             if let Ok((visitor, _)) = door.accept()
-                && let Ok(Some(query)) = answer(&visitor, page)
+                && let Ok(Some(query)) = answer(&visitor, page, state)
             {
                 return Ok(query);
             }
@@ -78,15 +86,22 @@ pub fn come_back_at(port: u16, time: Duration, page: &str, stopped: &dyn Fn() ->
     Err("The sign-in was not finished. Try again, and finish signing in within five minutes.".to_string())
 }
 
+/// Whether `query` answers the sign-in known by `state`, read as [`neue_core::sync::cloud_sign_in::code_from`] reads it: the
+/// last there is, whichever of its letters a server wrote by their numbers.
+fn of_state(query: &str, state: &str) -> bool {
+    let said = query.rsplit('&').find_map(|part| part.strip_prefix("state="));
+    said.and_then(|said| url_decode(said, true)).as_deref() == Some(state)
+}
+
 /// `answer(socket, page)`: one request read; the redirect's query, or none for anything else.
-fn answer(mut visitor: &TcpStream, page: &str) -> std::io::Result<Option<String>> {
+fn answer(mut visitor: &TcpStream, page: &str, state: &str) -> std::io::Result<Option<String>> {
     visitor.set_nonblocking(false)?;
     visitor.set_read_timeout(Some(ONE))?;
     visitor.set_write_timeout(Some(ONE))?;
     let mut line = String::new();
     BufReader::new(visitor.take(LINE)).read_line(&mut line)?;
     let target = line.split(' ').nth(1).unwrap_or_default();
-    let query = target.strip_prefix("/?").filter(|query| query.contains("state="));
+    let query = target.strip_prefix("/?").filter(|query| of_state(query, state));
     let (status, body) = if query.is_some() { ("200 OK", page) } else { ("404 Not Found", "Not found") };
     write!(
         visitor,

@@ -22,6 +22,7 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::crews::{Crews, Row, Wish};
 use neue_pages::ai::run::Told;
+use neue_pages::desk::Input;
 use neue_pages::tools::{Caller, Host};
 
 fn task(id: &str, state: TaskState, progress: &str, why: &str) -> TaskView {
@@ -107,6 +108,14 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     acts.at(|kept| kept.refuses = Some("Its transcript is gone.".into()));
     w.click("ai:crew:on:t2");
     until(&mut w, "why not", |w| w.says("Its transcript is gone."));
+    // With the connection its conversation was on removed it cannot go on, and its row says so in place of the way.
+    let mut left = long(1);
+    left.connection = Some("removed".into());
+    show(&mut w, left);
+    until(&mut w, "why it cannot", |w| w.mentions("the connection this conversation was on has been removed."));
+    let mut ways = called(&w, "ai:crew:");
+    ways.sort();
+    assert_eq!(ways, ["ai:crew:stop", "ai:crew:stop:t1"]);
 }
 
 #[test]
@@ -196,12 +205,19 @@ fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     assert!(w.mentions("it waits for your Keep."), "one that read outside says so");
     assert!(w.mentions("Kept: workers 1 of 1"), "{:?}", w.said());
     acts.done();
+    // One after the other: an Undo waits for the Keep pressed before it, however long that takes.
+    acts.at(|kept| kept.keeping = true);
     w.click("ai:crew:keep:2");
+    until(&mut w, "the Keep", |_| acts.at(|kept| kept.did.len()) == 1);
     w.click("ai:crew:undo:3");
+    for _ in 0..30 {
+        w.hands.dispatch(Input::Tick);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(acts.at(|kept| kept.did.clone()), ["keep long 2"], "the Keep goes on");
+    acts.at(|kept| kept.keeping = false);
     until(&mut w, "both", |_| acts.at(|kept| kept.did.len()) == 2);
-    let mut did = acts.done();
-    did.sort();
-    assert_eq!(did, ["keep long 2", "undo long 3"]);
+    assert_eq!(acts.done(), ["keep long 2", "undo long 3"]);
     // One that cannot be is said, and stands.
     acts.at(|kept| kept.refuses = Some("A later write to the same place waits: decide it first.".into()));
     w.click("ai:crew:undo:2");

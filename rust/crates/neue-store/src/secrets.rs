@@ -84,7 +84,15 @@ impl Secrets {
         // Only one that is not there is empty: a folder the system would not look into may hold every key.
         match std::fs::symlink_metadata(root.file_path(self.at()).map_err(|_| unread())?) {
             Ok(_) => {}
-            Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            // Windows says the same of a folder that is something else, and of one that went with its drive.
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => {
+                let folder = root.file_path(FOLDER).map_err(|_| unread())?;
+                return match std::fs::symlink_metadata(folder) {
+                    Ok(there) if there.is_dir() => Ok(Vec::new()),
+                    Err(why) if why.kind() == std::io::ErrorKind::NotFound && root.list_top().is_ok() => Ok(Vec::new()),
+                    _ => Err(unread()),
+                };
+            }
             Err(_) => return Err(unread()),
         }
         let kept = root.read(self.at()).map_err(|_| unread())?;
@@ -150,6 +158,23 @@ impl Secrets {
             all.retain(|(k, _)| k != key);
             all.push((key.to_string(), value.to_string()));
         })
+    }
+
+    /// The same, only where what is kept now `holds`, looked at and written in one turn. Whether it was put.
+    ///
+    /// # Errors
+    ///
+    /// As [`Secrets::put`].
+    pub fn put_if(&self, key: &str, value: &str, holds: impl FnOnce(Option<&str>) -> bool) -> Result<bool, String> {
+        let mut put = false;
+        self.change(|all| {
+            put = holds(all.iter().find(|(k, _)| k == key).map(|(_, value)| value.as_str()));
+            if put {
+                all.retain(|(k, _)| k != key);
+                all.push((key.to_string(), value.to_string()));
+            }
+        })?;
+        Ok(put)
     }
 
     /// `remove(key)`.

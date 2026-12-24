@@ -15,11 +15,11 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "cd23f8ccb0059f2768f91b52c813dab6d4e4b777010e6706dba967f263560c4d"),
+    ("tools (policy, mod)", "AiHost.kt", "46ff98ddf7db0407c06c51368552aa8739d936a76b35787f08f43edbc168a75d"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "57b5064facce94ce283dfeef8c0c6c95d0a980b35c153665744294321d9b3690",
+        "45055262f71d8feb773adecfce155b08ef85a4630415e813f072be6f16e4c3ee",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
@@ -44,11 +44,11 @@ const PINS: &[(&str, &str, &str)] = &[
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
-    ("playbook_series", "PlaybookSeries.kt", "9b6e9e763a44761394900ff9241ffe1d7ab664c4fb93fe59d6467557c984013a"),
+    ("ai::playbook_series", "PlaybookSeries.kt", "9b6e9e763a44761394900ff9241ffe1d7ab664c4fb93fe59d6467557c984013a"),
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "9d885f3728ff8edfa95feca48e7ceb17345000d0ca64c629f944aead57b00631",
+        "eecb3f141804bbbbe7fb327d49cca2109549a0a14a1e5e35653c176297170f86",
     ),
     (
         "seminars::wave",
@@ -61,7 +61,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "60283d09ae028f65739be2879254e3a29e4744e452bf0747d98bc97baae2bf2e",
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
-    ("tools::edits", "AiProposals.kt", "16db1eb6e44749ddf3b9cd15c829a770a805d6b594186850af700cd2771d271c"),
+    ("tools::edits", "AiProposals.kt", "a708624e134b339a6121e02b069971a6fb858855bb1cc2d81d509e5c4a0b6b6f"),
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
@@ -94,7 +94,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::shootout, shootout::asks",
         "AiShootout.kt",
-        "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd",
+        "deed696afe9da8d6111d322524e0b681529213454fd4c0668320759e4f89e06c",
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),
@@ -108,9 +108,6 @@ const PINS: &[(&str, &str, &str)] = &[
         "../world/apps/DeskWords.kt",
         "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
     ),
-    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
-    ("tools::effects", "AiEffects.kt", "c94dc1e0b1338cedaee4c99dc0af7b5f8a92eda03b01f9b486777b5fc449223c"),
-    ("tools::training", "AiTrain.kt", "252c7b79ef23950ea28326d476fc2f7b377f68ed17f6a71bdd79565e39c9711c"),
     (
         "tools::helpers, neue-ai's helper",
         "AiHelpers.kt",
@@ -121,14 +118,17 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiVideo.kt",
         "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
     ),
+    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
+    ("tools::effects", "AiEffects.kt", "c94dc1e0b1338cedaee4c99dc0af7b5f8a92eda03b01f9b486777b5fc449223c"),
+    ("tools::training", "AiTrain.kt", "252c7b79ef23950ea28326d476fc2f7b377f68ed17f6a71bdd79565e39c9711c"),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",
         "AiCodeTools.kt",
-        "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083",
+        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),
+    ("tools::duel", "AiDuel.kt", "14f2261b22b441249a85778a1d381332878631859be610e88bbff0b617f6843f"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",

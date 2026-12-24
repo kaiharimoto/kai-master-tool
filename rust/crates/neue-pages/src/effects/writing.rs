@@ -365,8 +365,8 @@ impl WorldMount for Mount {
         MOUNT
     }
 
-    fn dir(&self) -> &str {
-        FOLDER
+    fn dir(&self) -> String {
+        FOLDER.to_string()
     }
 
     fn readable(&self, rel: &str) -> bool {

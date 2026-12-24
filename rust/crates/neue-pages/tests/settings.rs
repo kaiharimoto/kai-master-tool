@@ -290,9 +290,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let partly = [
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
-        (SettingsTopic::Offline, 1),
-        // What Ai may spend at the rooms' tables stands below the window's foot.
-        (SettingsTopic::Lounge, 0),
+        (SettingsTopic::Offline, 0),
         (SettingsTopic::Diagnostics, 2),
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
@@ -305,6 +303,10 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         turn(&mut window, topic);
         assert_eq!(said(&window), many, "{}", topic.title());
     }
+    // What Ai may spend at the rooms' tables stands at the foot of a long page.
+    let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
+    turn(&mut tall, SettingsTopic::Lounge);
+    assert_eq!(said(&tall), 1, "Lounge hosting");
 }
 
 #[test]

@@ -52,6 +52,14 @@ pub(super) const AWAKE: Switch = Switch {
     },
 };
 
+/// Whether the app opens when the person logs in: this device's alone. It is set once the system has taken it, by whoever asked
+/// the system, so the switch never says what is not so.
+pub(super) const LOGIN: Switch = Switch {
+    name: "settings:swarm:login:",
+    read: |app| app.settings().ai.swarm_login_start,
+    write: |app, on| crews::swarms(app, move |swarm| swarm.login_start(on)),
+};
+
 fn said_name(ai: &AiPrefs) -> &str {
     if kotlin::is_blank(&ai.name) { "Ai" } else { &ai.name }
 }
@@ -89,10 +97,11 @@ impl Sheet<'_> {
                 parts.extend(why.map(|why| self.kit.words(&why, false, false)));
                 self.row("Keep the computer awake", help, None, Node::column(self.px(4.0), Bias::START, parts));
             }
-            "Start when you log in" => self.not_here(
-                "Start when you log in",
-                "The app opens when you log in to this computer, so a running campaign is taken up.",
-            ),
+            "Start when you log in" => {
+                let help = "The app opens when you log in to this computer, so a running campaign is taken up.";
+                let toggle = self.toggle(&LOGIN);
+                self.row("Start when you log in", help, Some(&LOGIN), toggle);
+            }
             "The advisor's journal" => {
                 let help =
                     "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.";

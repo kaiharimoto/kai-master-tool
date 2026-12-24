@@ -1932,6 +1932,7 @@ dependencies = [
  "neue-net",
  "neue-pages",
  "neue-profile",
+ "neue-runs",
  "neue-sound",
  "neue-store",
  "neue-takes",
@@ -1960,6 +1961,7 @@ dependencies = [
  "neue-pages",
  "neue-prior",
  "neue-profile",
+ "neue-runs",
  "neue-sound",
  "neue-store",
  "neue-takes",
@@ -1994,6 +1996,10 @@ dependencies = [
  "neue-takes",
  "whisper-rs",
 ]
+
+[[package]]
+name = "neue-foil"
+version = "0.0.0"
 
 [[package]]
 name = "neue-guest"
@@ -2070,6 +2076,7 @@ name = "neue-operator"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
+ "neue-ai",
  "neue-core",
  "neue-host",
  "neue-kit",
@@ -2088,6 +2095,7 @@ version = "0.0.0"
 dependencies = [
  "image-webp",
  "neue-core",
+ "neue-foil",
  "neue-kit",
  "neue-profile",
  "neue-script",
@@ -2127,6 +2135,22 @@ name = "neue-profile"
 version = "0.0.0"
 dependencies = [
  "rustix 1.1.6",
+ "tempfile",
+]
+
+[[package]]
+name = "neue-runs"
+version = "0.0.0"
+dependencies = [
+ "neue-ai",
+ "neue-core",
+ "neue-host",
+ "neue-kit",
+ "neue-net",
+ "neue-operator",
+ "neue-pages",
+ "neue-profile",
+ "neue-store",
  "tempfile",
 ]
 

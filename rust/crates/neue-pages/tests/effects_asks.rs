@@ -203,7 +203,8 @@ fn nothing_is_asked_for_with_no_connection_or_with_a_list_that_does_not_read() {
     let press = ask(&w, PANE, &format!("{LANTERN}:"));
     w.click(&press);
     w.settled();
-    says(&w, "asked.json");
+    let note = w.hands.app.notes.said().expect("said").words().to_string();
+    assert!(note.contains("asked.json"), "{note}");
     assert!(made.0.borrow().begun.is_empty());
     assert_eq!(fs::read_to_string(file(&w)).expect("there"), "{\"asks\": 7");
 }
@@ -240,4 +241,15 @@ fn a_card_left_out_or_written_already_is_not_asked_for() {
     let cards = &list(&w).requests.iter().max_by_key(|r| r.at).expect("asked").cards.clone();
     assert!(!cards.contains(&left) && !cards.contains(&HERON) && cards.len() > 5, "{cards:?}");
     assert!(!told(&made).contains(&format!("({left})")));
+    // The whole deck names what is written already, to be left as it is.
+    let (mut w, made) = on(true);
+    w.click("effects:scope");
+    let whole = w.menu().iter().position(|row| row == "The whole deck").expect("a row");
+    w.click(&format!("menu:effectsscope:{whole}"));
+    let all = called(&w, "fx:write:").into_iter().find(|p| p.contains(',')).expect("the deck's");
+    w.click(&all);
+    w.settled();
+    let name = w.hands.app.builder.cards.by_id(CardId(HERON)).expect("one").name.clone();
+    let words = told(&made);
+    assert!(words.contains(&format!("\nAlready written, leave as they are: {name}.\n")), "{words}");
 }

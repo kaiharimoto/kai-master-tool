@@ -46,8 +46,9 @@ fn dealt(form: Form, size: (i32, i32), density: f32) -> Table {
     t
 }
 
+/// Tall enough for the whole dialog with Ai's rows in it: that it is scrolled where it is not is a test of its own.
 fn desk() -> Table {
-    dealt(Form::Desk, (1920, 1080), 1.0)
+    dealt(Form::Desk, (1920, 1600), 1.0)
 }
 
 /// The dialog opened from the log's head: beside the table, in a phone's drawer, or behind the card's rail lying down.
@@ -222,7 +223,7 @@ fn lines_picked_in_the_log_are_kept_as_a_combo_of_the_deck_played() {
 
 #[test]
 fn a_deck_that_is_not_kept_keeps_no_combos_and_says_so() {
-    let mut t = Table::desk();
+    let mut t = Table::new(Form::Desk, (1920, 1600), 1.0);
     t.played("main1; draw");
     let last = i32::try_from(t.entries()).expect("few") - 1;
     t.duels(|d, _| d.log_pick = vec![last]);
@@ -394,7 +395,7 @@ fn over_a_replay_with_no_duel_behind_it_the_builders_deck_shows_its_combos() {
 
 #[test]
 fn a_combo_is_played_by_the_seat_it_was_run_for() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let mut t = Table::bare(Form::Desk, (1920, 1600), 1.0);
     let mut header = of_the_deck(&t, 41);
     header.seats[1].deck_id = Some(DECK.into());
     t.duels(|d, app| {
@@ -444,7 +445,15 @@ fn what_is_ais_in_it_says_so_and_is_gone_with_ai() {
     let name = t.window.hands.app.settings().ai.name.clone();
     open_from_the_menu(&mut t, &format!("{name} and combos…"));
     assert!(t.window.says(&format!("{name} at the table")));
-    assert!(t.window.mentions("is not in this version yet"));
+    // Ai itself plays the seat, or the search: only Ai asks whether it may move the person's cards, and leaves watches.
+    assert!(t.window.says("May move your cards too") && t.window.says("Responds by itself"));
+    t.click("duel:ai:watches:off");
+    assert!(!t.window.hands.app.settings().duel.ai_triggers);
+    assert!(t.window.says(&format!("{name} reads the table only when you cue it.")));
+    t.click("duel:ai:yours:on");
+    assert!(t.window.hands.app.settings().duel.ai_both_seats);
+    t.click("duel:ai:player:1");
+    assert!(!t.window.says("May move your cards too") && !t.window.says("Responds by itself"));
     assert_eq!(t.window.why_not("duel:combo:write:0").as_deref(), Some("No card of the deck is named in it"));
     t.key("escape");
     t.window.hands.app.update_settings(|s| s.ai.enabled = false);
@@ -476,4 +485,33 @@ fn on_every_screen_the_dialog_stands_whole_in_the_window_and_records() {
         assert_eq!(kept(&t)["combos"].as_array().map(Vec::len), Some(2));
         assert!(!NAMES.iter().any(|name| kept(&t).to_string().contains(name)));
     }
+}
+
+#[test]
+fn a_combos_cards_are_asked_for_by_the_combo_and_the_dialog_gives_way() {
+    let mut t = desk();
+    let main = t.window.hands.app.builder.deck.main[0];
+    let name = t.window.hands.app.builder.cards.by_id(main).expect("one").name.clone();
+    keep(&t, &[&name], &["draw"]);
+    let made = common::ai::Made::default();
+    let run = made.clone();
+    let app = &mut t.window.hands.app;
+    app.builder.deck_id = Some(DECK.into());
+    app.update_settings(|s| {
+        s.ai.connections = vec![common::ai::connection("one")];
+        s.ai.active = Some("one".into());
+    });
+    app.with(|ai: &mut neue_pages::ai::AiState, _| ai.runs_on(Box::new(run)));
+    app.with(|_: &mut neue_pages::effects::Effects, _| ());
+    common::mapper::until(&mut t.window, "the library", |w| {
+        w.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded)
+    });
+    open(&mut t);
+    t.click("duel:combo:write:0");
+    t.window.settled();
+    assert!(!t.window.hands.app.dialog_open());
+    let begun = &made.0.borrow().begun;
+    let words = begun.last().expect("begun").session.turns[0].text();
+    let first = "Write the effects I asked for (the cards of the combo \u{201c}Opening line\u{201d}, from a combo)";
+    assert!(words.starts_with(first) && words.contains(&format!("1. {name} (")), "{words}");
 }

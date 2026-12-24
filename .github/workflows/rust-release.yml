@@ -55,11 +55,10 @@ jobs:
           set -euo pipefail
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::published from main alone"; exit 1; }
           test -s "docs/releases/$VERSION.md" || { echo "::error::docs/releases/$VERSION.md is missing"; exit 1; }
-          # The preview never goes out under the app's name: these two are what R8 changes last.
-          if grep -q 'const TITLE: &str = "Neue (Rust preview)"' rust/crates/neue-app/src/main.rs; then echo "::error::the app still calls itself the preview"; exit 1; fi
+          # The builds below are the app itself (`--features switched`). What opens the person's own folder is R8's last commit.
+          grep -q 'feature = "switched"' rust/crates/neue-profile/src/lib.rs || { echo "::error::the app does not open the app's own data yet"; exit 1; }
           test -x tools/lounge/page.sh || { echo "::error::the Lounge's page cannot be built"; exit 1; }
           grep -rqs 'option_env!("GOOGLE_OAUTH_CLIENT_ID")' rust/crates || { echo "::error::Google's registration is not read: Drive would not sync"; exit 1; }
-          if grep -q 'Track::PREVIEW' rust/crates/neue-pages/src/updates.rs rust/crates/neue-net/src/releases.rs; then echo "::error::the app still looks for the preview's updates"; exit 1; fi
 
   # docs/rust/LOUNGE-PAGE.md. A trial goes on without it until the Lounge is in the tree; `version` publishes nothing so.
   page:
@@ -190,7 +189,7 @@ jobs:
           page="$RUNNER_TEMP/lounge-page"
           if [ "${{ matrix.name }}" = windows ]; then page=$(cygpath -w "$page"); fi
           if [ -s "$RUNNER_TEMP/lounge-page/index.html" ]; then export NEUE_LOUNGE_PAGE="$page"; fi
-          cargo build --locked --release --package neue-app
+          cargo build --locked --release --package neue-app --features switched
 
       - name: FFmpeg, as Kotlin ships it
         run: rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
@@ -268,7 +267,7 @@ jobs:
           "$tools/aapt2" dump badging "$apk" > badging.txt
           grep -q "^package: name='com.kaiharimoto.mastertool' versionCode='$code' versionName='$VERSION'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          "$tools/apksigner" verify --print-certs "$apk" | grep -q 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c'
+          "$tools/apksigner" verify --print-certs "$apk" | grep 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c' > /dev/null
       - id: sum
         run: echo "apk=$(tools/release/sums.sh file "$RUNNER_TEMP"/out/*.apk)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

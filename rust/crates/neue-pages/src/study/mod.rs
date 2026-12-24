@@ -38,13 +38,16 @@ use neue_core::kotlin;
 
 use engine::{BLANK, Engine, asks_elsewhere};
 pub use engine::{Given, Review, Reviews, Shown, Trouble};
-pub use exams::Sat;
-use halt::Halt;
+pub use exams::{Sat, waits};
+use halt::{Halt, held};
 use monitor::Monitor;
 use ways::Ways;
 
+use crate::ai::crews;
+use crate::ai::crews::learns::{Body, Learns, Studied, Works};
+use crate::menus::Ask;
 use crate::shell::{App, Held};
-use crate::tools::{Host, wrote};
+use crate::tools::{Host, Until, wrote};
 use crate::work::{Came, Work};
 use run::{NOT_SENT, REPLAY_WAIT, STOPPED};
 
@@ -72,7 +75,7 @@ struct Job {
 }
 
 /// A copy of a course, made to be saved where the person chooses: its name and its page.
-pub type Copied = (String, String);
+type Copied = (String, String);
 
 /// `CourseStudies`, held by the app.
 #[derive(Default)]
@@ -81,8 +84,10 @@ pub struct Studies {
     job: Option<Job>,
     after: Vec<After>,
     copying: Option<Work<Copied>>,
-    /// A copy written, for whoever saves it.
-    pub copied: Option<Copied>,
+    /// The name of the copy the person is asked where to keep.
+    saving: Option<String>,
+    /// Whether Ai was on when it was last looked at, once a study goes on and off with it ([`goes_with_ai`]).
+    with_ai: Option<bool>,
     exams: exams::Exams,
 }
 
@@ -110,6 +115,46 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>) {
     app.with(|studies: &mut Studies, _| studies.engine = Some(engine));
 }
 
+/// What the window draws of the studies.
+#[derive(Debug, Clone)]
+pub struct Stands {
+    /// Whether a study's job runs.
+    pub runs: bool,
+    /// The course, and what is said of it.
+    pub shown: Shown,
+    /// Its exam.
+    pub exam: Sat,
+    /// What it reads beside what it writes.
+    pub monitor: Monitor,
+    /// Whether a video without captions can be heard here.
+    pub can_watch: bool,
+}
+
+/// When [`Studies::stands`] was asked.
+pub type Mark = (u64, bool, bool);
+
+/// From here on a study left going when the app closed goes on, once Ai is on, and one finished meanwhile is put before the
+/// person (`NeueEffects`); with Ai off what runs is stopped and its browser closed (`shutDown`).
+pub fn goes_with_ai(app: &mut App) {
+    app.with(|studies: &mut Studies, _| studies.with_ai = Some(false));
+}
+
+/// The copy the person was asked where to keep, called `name` as it was offered: whether it is this one.
+pub fn copies(app: &App, name: &str) -> bool {
+    app.held::<Studies>().is_some_and(|studies| studies.saving.as_deref() == Some(name))
+}
+
+/// What became of it, in the words the course's strip says it with (`copySaid`); none where nobody can tell.
+pub fn copied(app: &mut App, said: Option<String>) {
+    app.with(|studies: &mut Studies, _| {
+        if studies.saving.take().is_some()
+            && let Some(engine) = &studies.engine
+        {
+            engine.show(|s| s.copy_said = said);
+        }
+    });
+}
+
 /// What a study reads of the app, given anew.
 fn give(app: &mut App, engine: &Engine) {
     let (calls, tools) =
@@ -125,6 +170,7 @@ pub fn shut(app: &mut App) {
             studies.after = Vec::new();
             studies.exams.stop();
             if let Some(engine) = &studies.engine {
+                studies.halts();
                 engine.halt().stop();
             }
         });
@@ -153,10 +199,62 @@ fn going_on(engine: &Engine, c: Course) -> Course {
     Course { state: CourseState::Studying, note: String::new(), retry_at: 0, tries: 0, ..fresh }
 }
 
+/// The study of `start`, to its end: what is learned of its deck held while it goes on, and as a crew's one task where the person
+/// said so. `stops` is whoever began it, `its` the study's own.
+fn walked(engine: &Arc<Engine>, start: &Course, learns: Option<&dyn Learns>, stops: &Halt, its: Halt) -> Studied {
+    let (own, id) = (Arc::clone(engine), start.id.clone());
+    let body: Body = Box::new(move |works: Works| {
+        struct Task(Arc<Engine>);
+        impl Drop for Task {
+            fn drop(&mut self) {
+                *held(&self.0.task) = None;
+            }
+        }
+        *held(&own.task) = works.agent.map(|agent| (agent, works.spent));
+        let task = Task(own);
+        let _ends = (works.until)(Box::new(move || its.stop()));
+        let walk = || task.0.walk(&id);
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(walk)) {
+            Ok(ended) => ended.map_err(words),
+            Err(_) => Err("The study stopped.".to_string()),
+        }
+    });
+    let halt = stops.clone();
+    let until: Until = Box::new(move |ends| Box::new(halt.also(ends)));
+    if let Some(learns) = learns {
+        return learns.studies(&start.id, &start.title, &start.deck_id, &until, body);
+    }
+    match body(Works { agent: None, until, spent: Arc::new(|_| true) }) {
+        Ok(()) => Studied::Ran,
+        Err(_) if stops.stopped() => Studied::Stopped,
+        Err(why) => Studied::Failed(why),
+    }
+}
+
 impl Studies {
     /// Whether a study's job runs, or is still ending after Pause or Stop (`running`).
     pub fn runs(&self) -> bool {
         self.job.as_ref().is_some_and(|job| !job.over.load(Ordering::SeqCst))
+    }
+
+    /// The job that runs asked to end: before anything it ends, so that a crew's own Stop is never read into it.
+    fn halts(&self) {
+        if let Some(job) = &self.job {
+            job.halt.stop();
+        }
+    }
+
+    /// Everything the window draws of it; none where nothing studies here.
+    pub fn stands(&self) -> Option<Stands> {
+        let engine = self.engine.as_ref()?;
+        let exam = Sat { running: self.exams.runs(), ..self.exam() };
+        let (shown, monitor) = (engine.shown(), engine.monitor());
+        Some(Stands { runs: self.runs(), shown, exam, monitor, can_watch: engine.can_watch() })
+    }
+
+    /// Another number once [`Self::stands`] may say something else; none where nothing studies here.
+    pub fn mark(&self) -> Option<Mark> {
+        Some((self.engine.as_ref()?.told(), self.runs(), self.exams.runs()))
     }
 
     /// What the person sees of it.
@@ -166,7 +264,7 @@ impl Studies {
 
     /// The monitor as it stands.
     pub fn monitor(&self) -> Monitor {
-        self.engine.as_ref().map(|e| e.monitored(|m| m.clone())).unwrap_or_default()
+        self.engine.as_ref().map(|e| e.monitor()).unwrap_or_default()
     }
 
     /// Its engine, for the other work that runs as a study's steps do.
@@ -282,8 +380,10 @@ impl Studies {
     fn opens(&self, engine: &Arc<Engine>, start: &str) {
         engine.runs_under(Halt::default());
         let (its, start) = (Arc::clone(engine), start.to_string());
+        // Counted here: a Stop pressed before the thread has begun closes it too.
+        let asked = engine.closes();
         let opens = move || {
-            if let Err(why) = its.open_browser(&start) {
+            if let Err(why) = its.open_asked(&start, asked) {
                 let why = words(why);
                 return its.show(|s| (s.problem, s.awaiting_login) = (Some(why), false));
             }
@@ -356,6 +456,8 @@ impl Studies {
     /// every course left stopped, its review dropped.
     pub fn let_go(&mut self, forget: bool) {
         let Some(engine) = self.engine.clone() else { return };
+        self.halts();
+        self.exams.stop();
         engine.halt().stop();
         self.after = Vec::new();
         engine.show(|s| s.awaiting_login = false);
@@ -486,8 +588,11 @@ impl Studies {
             return self.says(words(why));
         }
         let (halt, over) = (Halt::default(), Arc::new(AtomicBool::new(false)));
-        engine.runs_under(halt.clone());
+        // The study's own, which its crew may end too: the job that runs ends it, and not the other way round.
+        let its = Halt::default();
+        engine.runs_under(its.clone());
         let (ends, waker, id) = (Arc::clone(&over), app.waker.clone(), start.id.clone());
+        let (learns, stops) = (crews::learns(app), halt.clone());
         let studies = move || {
             struct Over(Arc<AtomicBool>, crate::shell::Waker);
             impl Drop for Over {
@@ -497,11 +602,14 @@ impl Studies {
                 }
             }
             let _over = Over(ends, waker);
-            let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.walk(&id)));
-            let wrong = match walked {
-                Ok(Ok(()) | Err(Trouble::Halted)) => None,
-                Ok(Err(why)) => Some(words(why)),
-                Err(_) => Some("The study stopped.".to_string()),
+            let ends = its.clone();
+            let _with = stops.also(Box::new(move || ends.stop()));
+            let wrong = match walked(&engine, &start, learns.as_deref(), &stops, its) {
+                Studied::Ran | Studied::Stopped => None,
+                Studied::Failed(why) => Some(why),
+                Studied::Waits(why) => {
+                    return engine.block(&start, &format!("The study waits: {why}."));
+                }
             };
             if let Some(why) = wrong {
                 engine.block(&engine.load(&id).unwrap_or(start), &why);
@@ -541,6 +649,11 @@ impl Studies {
 
     fn hear(&mut self, app: &mut App) -> bool {
         let Some(engine) = self.engine.clone() else { return false };
+        let on = app.settings().ai.enabled;
+        if self.with_ai.is_some_and(|was| was != on) {
+            self.with_ai = Some(on);
+            if on { self.reopen(app) } else { self.let_go(false) }
+        }
         if self.runs() || self.exams.runs() || engine.receiving.load(Ordering::SeqCst) {
             give(app, &engine);
         }
@@ -548,7 +661,10 @@ impl Studies {
         if let Some(came) = self.copying.as_ref().and_then(Work::next) {
             any = true;
             match came {
-                Came::Found(copied) => self.copied = Some(copied),
+                Came::Found((name, page)) => {
+                    self.saving = Some(name.clone());
+                    app.asked.push(Ask::KeepDocument { name, bytes: page.into_bytes() });
+                }
                 Came::Died(why) => {
                     engine.show(|s| s.copy_said = Some(format!("The copy could not be written: {why}")));
                     self.copying = None;
@@ -561,7 +677,7 @@ impl Studies {
 
     // ---- the rest --------------------------------------------------------------------------------------------------------
 
-    /// `saveCopy(course)`: a course as it is kept here made one page to read anywhere: [`Self::copied`] once it is written.
+    /// `saveCopy(course)`: a course as it is kept here made one page to read anywhere, and the person asked where to keep it.
     pub fn save_copy(&mut self, app: &App, course: &Course) {
         let Some(engine) = self.engine.clone() else { return };
         engine.show(|s| s.copy_said = Some("Writing the copy\u{2026}".into()));
@@ -731,9 +847,11 @@ impl Engine {
 
 /// The browser closed on a thread of its own: it may be in the middle of something, and the window waits for nobody.
 fn closes(engine: &Arc<Engine>) {
+    // At once: one asked for just before may not have begun to open.
+    engine.to_be_closed();
     let its = Arc::clone(engine);
-    if thread::Builder::new().name("the study's browser".into()).spawn(move || its.close_browser()).is_err() {
-        engine.close_browser();
+    if thread::Builder::new().name("the study's browser".into()).spawn(move || its.shut_browser()).is_err() {
+        engine.shut_browser();
     }
 }
 

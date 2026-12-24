@@ -425,7 +425,7 @@ fn asked(step: &Value) -> &str {
 }
 
 fn new_same() -> Same {
-    Same { ids: Vec::new(), own: std::collections::HashSet::default(), today: day(library::now()), near: Vec::new() }
+    Same::new(day(library::now()), Vec::new())
 }
 
 /// Every file of the lab's and of Ai's, said the same on every run.
@@ -529,6 +529,10 @@ impl Examines for Sits {
     }
 
     fn stop(&mut self) {}
+
+    fn tries(&mut self, _: exams::Trying) -> Result<Box<dyn exams::Trial>, String> {
+        Err("never asked here".into())
+    }
 }
 
 /// Never two of Ai's at once: no trial begins while Test scores run.

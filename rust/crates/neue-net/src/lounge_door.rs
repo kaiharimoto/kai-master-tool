@@ -734,7 +734,7 @@ impl Door {
         let (door, mine) = (Arc::clone(self), token.clone());
         let says = ws::says(to, Box::new(move || door.goes_on(&mine)))?;
         self.behind.opened(number, says.clone());
-        ws::hears(reads, &says, || self.goes_on(&token), |text| self.behind.heard(number, text));
+        ws::hears(reads, &says, &self.shut, || self.goes_on(&token), |text| self.behind.heard(number, text));
         self.behind.gone(number);
         says.close();
         Ok(())

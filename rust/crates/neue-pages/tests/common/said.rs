@@ -147,6 +147,10 @@ pub fn today(text: &str) -> String {
 }
 
 impl Same {
+    pub fn new(today: String, near: Vec<(String, String)>) -> Self {
+        Self { ids: Vec::new(), today, own: HashSet::new(), near }
+    }
+
     /// Every id the presentations kept in `state` hold.
     pub fn knows(&mut self, state: &BTreeMap<String, String>) {
         for text in state.iter().filter(|(key, _)| key.starts_with("file present/")).map(|(_, text)| text) {
@@ -192,13 +196,29 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let out = took(&out).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out =
+            took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
 }
 
+/// `text` with the hashes Ai's packages are let in by left out: each is of a file that says when it was written.
+fn hashed(text: &str) -> String {
+    let mut parts = text.split('"');
+    let mut out = parts.next().unwrap_or_default().to_string();
+    let parts: Vec<&str> = parts.collect();
+    for (at, part) in parts.iter().enumerate() {
+        let opens = |part: &&str| part.strip_prefix(':').is_some_and(|rest| rest.trim_ascii() == "{");
+        let of = parts.get(at + 1).is_some_and(opens) && parts.get(at + 2) == Some(&"gates");
+        let hash = part.len() == 64 && part.bytes().all(|b| b.is_ascii_hexdigit());
+        out.push('"');
+        out += if of && hash { "<hash>" } else { part };
+    }
+    out
+}
+
 /// `text` with how long a run took left out: a World's "in 12 ms", the Mapper's "engine moves in 0.6 s", `"ms":12`.
-pub fn took(text: &str) -> String {
+fn took(text: &str) -> String {
     let mut out = text.to_string();
     for (before, after) in [("in ", &[" ms"][..]), ("engine moves in ", &[" s"][..]), ("\"ms\":", &[",", "}"][..])] {
         let mut parts = out.split(before);
@@ -217,7 +237,7 @@ pub fn took(text: &str) -> String {
 }
 
 /// Whether `id` is made as a presentation's are.
-pub fn owned(id: &str) -> bool {
+fn owned(id: &str) -> bool {
     let small = |b: u8| b.is_ascii_digit() || b.is_ascii_lowercase();
     id.len() == 9 && id.starts_with(|c: char| c.is_ascii_lowercase()) && id.bytes().all(small)
 }

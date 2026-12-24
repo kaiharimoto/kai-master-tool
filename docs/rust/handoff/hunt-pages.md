@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B340.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B341.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -61,6 +61,10 @@
 - **B710, B712, B714** are mended and B711 was already (their rows). `tests/editing.rs` had half of two mends again, and `ai_settings`' law took
   a local called `ceiling` for a write of the setting.
 - **To build the app here** since the sound came: `apt-get install libasound2-dev`.
+- **Present** (R7.7): 760 random runs of 90 steps at eight sizes, and by eye at 360 dp, lying down and at 1000 × 700. Nothing stopped it, no
+  two slides had one id, and every presentation undone whole and done again was the same. Upright on a phone its editor has no room, but the
+  phone is laid down for it, as Kotlin's is. Recording a take was not run: there is no camera here.
+- B712 and B714 passed critic A.
 - **Next**: each test file twenty times under load on this base; then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
@@ -74,3 +78,5 @@
 - **Kotlin's studio ran here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
   answers 429, and `--scene=fixtures/ui/builder` with every page, or its cards are unknown.
 - **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
+- **The sound pages**: `sound.rs`, Chessy's sounds and the duel's voice are read beside Kotlin's. B340 (she was never heard) is mended.
+  Speaking to Ai and the duel's microphone in the app are `rust-work/r712`'s, not yet in the base, and so not looked at.

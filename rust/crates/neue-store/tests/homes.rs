@@ -231,7 +231,14 @@ fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             if entry.path().is_dir() {
                 left.push(entry.path());
             } else {
-                out.insert(entry.path(), fs::read(entry.path()).expect("read"));
+                match fs::read(entry.path()) {
+                    Ok(bytes) => drop(out.insert(entry.path(), bytes)),
+                    // Windows shows nobody the memory SQLite shares beside an open log. SQLite makes it anew where it is not there.
+                    Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {
+                        assert!(entry.path().to_string_lossy().ends_with("-shm"), "{}: {why}", entry.path().display());
+                    }
+                    Err(why) => panic!("{}: {why}", entry.path().display()),
+                }
             }
         }
     }
@@ -472,9 +479,17 @@ fn data_that_cannot_be_kept_is_left_as_it_was_and_why_is_said() {
 #[ignore = "the_disk_is_full runs it as a process of its own"]
 fn on_a_full_disk() {
     let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
-    let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
-    assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
-    assert!(!folder.join("backups").exists() || fs::read_dir(folder.join("backups")).expect("listed").next().is_none());
+    if cfg!(target_os = "macos") {
+        // A Mac's own disk keeps one file twice in the room of one, so a copy is made though there is no room for another: whole,
+        // and read back as any is.
+        let kept = adopt::keep(&folder, "1.3.0", NOW).expect("it needs no room");
+        assert_eq!(name_in(&kept.copy.held), "Made up");
+    } else {
+        let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
+        assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
+        let backups = folder.join("backups");
+        assert!(!backups.exists() || fs::read_dir(backups).expect("listed").next().is_none());
+    }
 
     // A save of the preview's own: the file that was there stays whole.
     let own = tempfile::tempdir().expect("a scratch folder");
@@ -646,6 +661,11 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
     let on_purpose = [
         "ai/cache/made-up.txt",
         "ai/credentials.made-up",
+        "ai/remote/desk.json",
+        "ai/remote/devices.json",
+        "ai/remote/mail-made-up",
+        "ai/run/made-up.txt",
+        "ai/run/made-up.txt",
         "backups/made-up.nmtbackup",
         "backups/unread/made-up.txt",
         "browser/made-up.txt",
@@ -655,6 +675,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "fxcache/made-up.txt",
         "kai_master_tool.db",
         "logs/neue.log",
+        "lounge/members.json",
         "neue.lock",
         "operator/alive.json",
         "operator/quit",
@@ -703,6 +724,36 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
     let again = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("again");
     assert_eq!(again, adopt::Back { put: 0, aside: None, since: 1 });
     assert_eq!(everything(dir.path()), after);
+}
+
+/// Whom the device lets in is not in the copy and does not come back: a phone let go of since stays gone, its letters read stay read, and a
+/// guest who was asked to leave the Lounge stays out. A run's token and a half-written keys file of long ago lie in one place only.
+#[test]
+fn the_way_back_lets_in_nobody_who_was_let_go_of_since() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let let_in = ["ai/remote/devices.json", "ai/remote/mail-seen.json", "ai/run/confirmed.json", "lounge/members.json"];
+    for path in let_in {
+        put(dir.path(), path, b"two phones");
+    }
+    put(dir.path(), "ai/run/token", b"made-up key");
+    put(dir.path(), "ai/.credentials.tmp", b"made-up key");
+    let place = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").copy.place;
+    let copy = everything(&dir.path().join(&place));
+    assert!(copy.values().all(|bytes| bytes != b"made-up key" && bytes != b"two phones"), "{:?}", copy.keys());
+
+    for path in let_in {
+        put(dir.path(), path, b"one phone");
+    }
+    fs::remove_file(dir.path().join("ai/run/token")).expect("removed");
+    put(dir.path(), "ai/MEMORY.md", b"later");
+    adopt::put_back(dir.path(), &place, NOW).expect("put back");
+    let after = everything(dir.path());
+    for path in let_in {
+        assert_eq!(after[&dir.path().join(path)], b"one phone", "{path}");
+    }
+    assert!(!dir.path().join("ai/run/token").exists());
+    assert_eq!(after[&dir.path().join("ai/MEMORY.md")], b"- made up\n", "the rest went back");
 }
 
 /// What the way back leans on beyond the bytes: a file keeps its time, by which sync tells the newer; a log beside the newer
@@ -778,6 +829,23 @@ fn taken(folder: &Path, last: &str) -> DataRoot {
 /// This app has been here: it says so as it opens (`backups::opened`).
 fn used(root: &DataRoot, version: &str) {
     root.write("backups/last-version.txt", version.as_bytes()).expect("written");
+}
+
+/// A phone's process outlives its window: a first start that could not keep the data is made again when the window is, and never passed by.
+#[test]
+fn a_first_start_that_stopped_is_made_again_in_the_same_process() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = taken(dir.path(), "1.3.3");
+    let done = std::sync::Mutex::new(false);
+    let library = dir.path().join(check::DATABASE);
+    let whole = fs::read(&library).expect("read");
+    fs::write(&library, b"no library").expect("written");
+    for _ in 0..2 {
+        assert!(start::begin_once(&root, "2.0.0", &done).is_err(), "it stops as often as it is opened");
+    }
+    fs::write(&library, whole).expect("written");
+    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::Kept(_))), "and keeps the data once it can");
+    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::AsEver)), "then it is open");
 }
 
 #[test]
@@ -882,4 +950,19 @@ fn an_app_s_file_and_a_pool_saved_at_no_time_are_not_lost() {
     library.execute(card, []).expect("a card");
     drop(library);
     assert_eq!(check::check_copy(dir.path()).expect("run").lost, Vec::<String>::new());
+}
+
+/// A library that comes back while the app is open is kept once if the Kotlin app was the last to use it, and is not kept again.
+#[test]
+fn a_library_that_comes_back_is_kept_where_the_kotlin_app_was_last() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    root.create_dir("backups").expect("made");
+    root.write("backups/last-version.txt", b"1.3.3").expect("written");
+    for _ in 0..2 {
+        start::came_back(&root, "2.0.0").expect("kept");
+        assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
+        assert_eq!(root.read("backups/last-version.txt").expect("read"), b"2.0.0");
+    }
 }

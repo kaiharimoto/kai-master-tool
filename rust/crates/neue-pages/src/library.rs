@@ -448,9 +448,9 @@ pub(crate) fn gone(app: &mut App, id: &str) {
 /// site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
+    crate::seminars::forget_deck(app, id);
     crate::mapper::forget(app, id);
     crate::effects::forget(app, id);
-    crate::seminars::forget_deck(app, id);
     shelf::forget(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };

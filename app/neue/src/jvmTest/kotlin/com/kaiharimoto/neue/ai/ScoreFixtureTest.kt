@@ -82,7 +82,8 @@ class ScoreFixtureTest {
 
     private inner class Play(val scene: JsonObject) {
         val log = CopyOnWriteArrayList<JsonElement>()
-        val same = Said(whole, false)
+        // How long an answer took is left out below: one that took no time at all is stored without it.
+        val same = Said(whole, false, timed = false)
         val asked = AtomicInteger()
         var own = false
         @Volatile var stops = -1
@@ -92,7 +93,7 @@ class ScoreFixtureTest {
         }
 
         fun text(raw: String): JsonElement {
-            val said = raw.replace(TOOK, "\"ms\":0")
+            val said = raw.replace(TOOK, "")
             if (!own) return same.element(said)
             val sum = MessageDigest.getInstance("SHA-256").digest(same.text(said).toByteArray()).joinToString("") { "%02x".format(it) }
             whole?.let { File(it, sum).writeText(same.text(said)) }
@@ -216,7 +217,7 @@ class ScoreFixtureTest {
 
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_SCORES_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ScoreFixtureTest' --rerun"
-        val TOOK = Regex("\"ms\":\\d+")
+        val TOOK = Regex(",\"ms\":\\d+")
         fun JsonObject.str(key: String): String = getValue(key).jsonPrimitive.content
     }
 }

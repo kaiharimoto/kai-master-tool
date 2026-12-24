@@ -166,8 +166,8 @@ private fun element(v: Any?): JsonElement = when (v) {
     else -> error("no element for $v")
 }
 
-/** The texts of one scene made the same on every run and every machine. */
-internal class Said(private val whole: File?, private val near: Boolean) {
+/** The texts of one scene made the same on every run and every machine; [timed] leaves out how long a run in it took. */
+internal class Said(private val whole: File?, private val near: Boolean, private val timed: Boolean = true) {
     private val ids = LinkedHashMap<String, String>()
     /** What a presentation, a slide and what is on it are called: a letter and eight more, as many a word is, so known by their files. */
     private val own = HashSet<String>()
@@ -179,7 +179,8 @@ internal class Said(private val whole: File?, private val near: Boolean) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> if (OWN.matches(m.value) && m.value !in own && !m.value.startsWith("wm")) m.value else ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(MAPPED.replace(TOOK.replace(named, "$1<n>"), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        val hashless = HASHED.replace(named, "\"<hash>\"")
+        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -199,6 +200,8 @@ internal class Said(private val whole: File?, private val near: Boolean) {
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
         /** And how long the Mapper did. */
         val MAPPED = Regex("""(engine moves in )[\d.]+(?= s\b)""")
+        /** The hash a package of Ai's is let in by: of its file, which says when it was written. */
+        val HASHED = Regex(""""[0-9a-f]{64}"(?=:\s*\{\s*"gates")""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -293,12 +296,12 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 val result = answered(h, call, questions)
                 // The duel in play is written a moment after its last move: written now, and never into the next scene.
                 if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
-                // A presentation is written a while after its last edit.
-                if (call.tool.startsWith("present_")) withContext(Dispatchers.Main) { h.present.flushNow() }
                 // No window is drawn here: an app's own starts it, as it does on the page.
                 if (h.neue.page == Page.WORLD) h.world.apps.list.map { it.slug }.forEach { slug ->
                     if (withContext(Dispatchers.Main) { h.world.apps.windows.isOpen(AppRef.Made(slug)) }) withContext(Dispatchers.Main) { h.world.apps.screenNow(slug) }
                 }
+                // A presentation is written a while after its last edit.
+                if (call.tool.startsWith("present_")) withContext(Dispatchers.Main) { h.present.flushNow() }
                 val after = settled(h, before)
                 said.knows(after)
                 val line = buildJsonObject {

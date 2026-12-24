@@ -151,12 +151,26 @@ class Crews(private val ai: AiState) {
      * a run of the app), never a part of this one, and is read as its own.
      */
     private fun opened(conversation: String): CrewEngine {
-        // The latest by the time in its name, as a number: a name is not ordered as text once its digits differ in count.
-        val file = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
-            .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L }
+        val file = latestLog(conversation)
         val history = file?.let { f -> runCatching { CrewLog.read(f.readText()) }.getOrNull() }.orEmpty()
         val was = CrewFold.fold(history, live = true)
         return if (file == null || history.isEmpty() || was.over) engine(conversation, null) else engine(conversation, was.profile, history, file)
+    }
+
+    /** The latest by the time in its name, as a number: a name is not ordered as text once its digits differ in count. */
+    private fun latestLog(conversation: String): File? =
+        dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+            .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L }
+
+    /**
+     * The providers of the connections [conversation]'s tasks began on, [task]'s alone when it is given: a task taken up again
+     * runs there ([resume]), whatever the panel and the routes use now. Read from its log while the crew is not open.
+     */
+    fun providersBegunOn(conversation: String, task: String? = null): List<String> {
+        val crew = synchronized(engines) { engines[conversation] }?.snapshot()
+            ?: latestLog(conversation)?.let { f -> runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() }
+        val ids = crew?.tasks.orEmpty().filter { task == null || it.id == task }.map { it.lane.substringAfter(':', "") }.toSet()
+        return ai.prefs.connections.filter { it.id in ids }.map { it.provider }.distinct()
     }
 
     /**
@@ -256,6 +270,8 @@ class Crews(private val ai: AiState) {
             return "$task's transcript could not be read: it cannot be taken up again. Start it again as a new task."
         }
         val held = ai.session?.takeIf { it.id == conversation } ?: ai.stored(conversation)
+        // Whose limit it began under can no longer be read: never taken up under its route's alone (B452).
+        leftBehind(held)?.let { return "$task: $it" }
         val mode = held?.mode ?: AiSession.MODE_CHAT
         // On the model it began on (O.3c), never a newer one its route resolves to now.
         val began = if (v.model.isBlank() || v.model == connection.model) connection else connection.copy(model = v.model)
@@ -264,6 +280,11 @@ class Crews(private val ai: AiState) {
         val judgedOn = if (limit == null) began else began.copy(ceiling = began.ceiling.with(limit))
         return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, began, mode, resumed = true, judgedOn = judgedOn) }
     }
+
+    /** Why no agent of [held]'s swarm may be taken up again, for its row: the connection the conversation is held on is gone. */
+    fun leftBehind(held: AiSession?): String? =
+        if (held?.connection.isNullOrBlank() || ai.prefs.connections.any { it.id == held?.connection }) null
+        else "it cannot go on, because the connection this conversation was on has been removed. Start a new swarm to do the work again."
 
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }

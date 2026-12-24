@@ -113,7 +113,7 @@ pub(crate) fn go(app: &mut App, offer: &FxOffer, from: &str) -> bool {
     // What a lesson still open taught is put before the person first.
     review::over(app);
     app.with(|ai: &mut AiState, app| {
-        let Some(session) = ai.opens(app, MODE_EFFECTS, None) else { return false };
+        let Some(session) = ai.opens(app, MODE_EFFECTS, None, None) else { return false };
         // Measured from before its first round.
         let spent = app.with(|host: &mut Host, _| host.talk.spent.clone());
         app.with(|e: &mut Effects, app| {

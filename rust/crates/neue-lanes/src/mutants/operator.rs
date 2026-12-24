@@ -824,6 +824,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-files",
         file: FILES,
+        from: "&[\"before-\", \"replaced\"]",
+        to: "&[\"before-\"]",
+        what: "what a way back put aside within reach",
+    },
+    Mutant {
+        lane: "operator-files",
+        file: FILES,
         from: "\"credentials.\", \".credentials\", \"remote/\", \"run/\"",
         to: "\"credentials.\", \".credentials\", \"remote/\"",
         what: "a turn's token within reach",

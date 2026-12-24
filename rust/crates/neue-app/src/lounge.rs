@@ -2,6 +2,7 @@
 //! page put inside the app, and the cards' pictures, each kept once it was fetched, so a duel's cards cost their server one
 //! request each, ever. What is asked here is asked on the door's own threads, never the window's.
 
+use neue_core::edition::NAME;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -16,6 +17,8 @@ use neue_pages::lounge::center::{Ended, House, Line, Opened, Says, TUNNEL, Ways}
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
+use crate::remote;
+
 mod page {
     include!(concat!(env!("OUT_DIR"), "/lounge_page.rs"));
 }
@@ -28,20 +31,28 @@ static PAGE: LazyLock<HashMap<&str, Arc<Vec<u8>>>> =
 pub struct Desk {
     root: DataRoot,
     tunnel: Tunnel,
+    /// The door for the person's paired phones, which a phone away from home reaches through this one.
+    phones: Arc<remote::Door>,
 }
 
 impl Desk {
-    /// With the pictures kept in the app's folder and the tunnel's token among its keys.
-    pub fn new(root: DataRoot, secrets: Secrets) -> Self {
-        let token = Box::new(move || secrets.get(TUNNEL));
-        Desk { root, tunnel: Tunnel::new(tunnel::running(tunnel::cloudflared), token) }
+    /// With the pictures kept in the app's folder, over the app's one `tunnel`; `phones` is the door a paired phone is carried
+    /// to.
+    pub fn new(root: DataRoot, tunnel: Tunnel, phones: Arc<remote::Door>) -> Self {
+        Desk { root, tunnel, phones }
     }
+}
+
+/// This computer's one tunnel, for the Lounge's door and the operator's (`NeueHolders.tunnel`): its token is read among the
+/// app's keys each time it starts.
+pub fn tunnel(secrets: Secrets) -> Tunnel {
+    Tunnel::new(tunnel::running(tunnel::cloudflared), Box::new(move || secrets.get(TUNNEL)))
 }
 
 impl Ways for Desk {
     fn open(&self, house: Arc<House>, port: u16, lan: bool) -> Result<Opened, String> {
         let id = format!("{:016x}{:016x}", door::chance(), door::chance());
-        let behind = Doorman { house, root: self.root.clone(), fetching: Mutex::new(()) };
+        let behind = Doorman { house, root: self.root.clone(), phones: self.phones.clone(), fetching: Mutex::new(()) };
         let holds = door::open(Box::new(behind), &id, port, lan)?;
         Ok(Opened { holds: Box::new(holds), id })
     }
@@ -79,6 +90,7 @@ impl Ways for Desk {
 struct Doorman {
     house: Arc<House>,
     root: DataRoot,
+    phones: Arc<remote::Door>,
     /// One picture is asked for at a time, whoever wants it.
     fetching: Mutex<()>,
 }
@@ -116,7 +128,7 @@ impl Behind for Doorman {
         faces::decode(id, &bytes).ok()?;
         let kept = self.root.create_dir(&folder).and_then(|()| self.root.write(&file, &bytes));
         if let Err(why) = kept {
-            eprintln!("Neue (Rust preview): the picture of {id} was not kept: {why}");
+            eprintln!("{NAME}: the picture of {id} was not kept: {why}");
         }
         Some(bytes)
     }
@@ -137,6 +149,11 @@ impl Behind for Doorman {
         self.house.gone(guest);
     }
 
+    /// Asked as each phone comes: the person opens and shuts their own door, and lets phones through this one, while it is open.
+    fn remote(&self) -> Option<u16> {
+        self.phones.end()
+    }
+
     fn now(&self) -> i64 {
         neue_pages::library::now()
     }
@@ -144,3 +161,5 @@ impl Behind for Doorman {
 
 #[cfg(test)]
 mod browser;
+#[cfg(test)]
+mod phones;

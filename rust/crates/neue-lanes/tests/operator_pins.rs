@@ -27,13 +27,49 @@ const PINS: &[(&str, &[&str])] = &[
             "const val MAX_BODY = 1024 * 1024",
             "const val MAX_SESSION = 128",
             "sessions = true,",
+            r#"own == null || !LoungeAddress.loopback(own) || cf.isNullOrBlank() || ex.requestMethod != "GET" -> answerText(ex, 404, "")"#,
+            r#"pending == null || n == null || !OperatorDoor.same(n, pending) -> answerText(ex, 404, "")"#,
+            "!desk.prefs().door -> answerText(ex, 403, OperatorProbe.CLOSED)",
             "pictures = true,",
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt",
+        &[
+            "actual fun keepRunningLeft(): Boolean = keeperFiles().any { it.isFile }",
+            r#"listOf(File(Platform.dataDir, "operator/keep-running.vbs"), File(startupFolder(), "${Unattended.TASK}.vbs"))"#,
+            r#"run("schtasks", "/Delete", "/TN", Unattended.TASK, "/F", mayFail = true)"#,
+            r#"run("schtasks", "/Create", "/TN", Unattended.TASK, "/XML", task.absolutePath, "/F")"#,
+            r#"run("launchctl", "bootout", "gui/$uid/${Unattended.AGENT}", mayFail = true)"#,
+            r#"run("launchctl", "bootstrap", "gui/$uid", plist.absolutePath)"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt",
+        &[
+            "const val MAX_WAIT_MINUTES = 30",
+            "if (schema.isNotEmpty() && !force) return Operated(",
+            "if (!underway.compareAndSet(false, true)) return Operated(",
+            "if (!force) busy().takeIf { it.isNotEmpty() }?.let {",
+            "val server = Unattended.needsServer(h.neue.prefs.operator.on, runCatching { OperatorAlive.decode(alive.readText()) }.getOrNull())",
+            "if (from == null || kept?.isFile != true || !mine.isFile || !DeskLaunch.canInstall) {",
+            "if (Unattended.firstStart(text, version)) logFile.appendText(Unattended.startedLine(version, System.currentTimeMillis()) + \"\\n\")",
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/KeepAwake.jvm.kt",
+        &[
+            r#"private const val NAME = "NeueMasterTool""#,
+            "|<key>ProgramArguments</key><array><string>${xml(exe)}</string></array>",
+            r#"-Name ${quote(name)} -Value ${quote("\"" + exe + "\"")} -ErrorAction Stop"#,
+            r#"f.writeText("[Desktop Entry]\nType=Application\nName=Neue Master Tool\nExec=\"$exe\"\nX-GNOME-Autostart-enabled=true\n")"#,
         ],
     ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorKeys.kt",
         &[
             "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
+            "private const val BLOCK = 256 * 1024",
             "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, Withheld.KEY) }",
             "append(Withheld.keys(whole.substring(at, till), secrets))",
         ],
@@ -42,6 +78,10 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt",
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
+            "SightTree.lines(clean(root, desk.secrets()), ",
+            "CrewLog.read(scrub(f.readText()))",
+            "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
+            "private const val TAIL_START = 16 * 1024",
             "[refused: keys or logins]",
             "[a link, not followed]",
             "[leads elsewhere, not opened]",
@@ -102,6 +142,17 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt",
         &[
             "if (prefs.on && launchAt == 0L) {",
+            "hasTunnelToken = { SecretStore.get(LoungeCenter.TUNNEL) != null },",
+            "if (!p.on || !p.door || !running || checking) continue",
+            "if (System.currentTimeMillis() - maxOf(tunnelKnock, bornAt) < QUIET_MS) continue",
+            "Type the hostname Cloudflare carries to this desk first, such as desk.labrynth.info.",
+            "Turn on Let Claude work in this app first: the check knocks on its door.",
+            "if (call.door == OperatorDoor.Way.TUNNEL.word) tunnelKnock = maxOf(tunnelKnock, call.at)",
+            "if (given.isEmpty()) return held",
+            "because.read(messages.map { it.id })",
+            "val line = if (call.tool in OperatorTools.operateNames && call.ok && acts) call.copy(because = synchronized(deliveries) { because.take() }) else call",
+            "delay(1_000)",
+            "writeWhole(f, ClaudeSettings.write(kept, changes, System.currentTimeMillis()))",
             "if (prefs.on && loadToken() == null) {",
             "ByteArray(32).also(SecureRandom()::nextBytes)",
             r#"const val TOKEN = "operator:token""#,
@@ -134,7 +185,10 @@ const PINS: &[(&str, &[&str])] = &[
         &[
             "val first = kept.minOfOrNull { it.at } ?: Long.MAX_VALUE",
             "}.filter { it.at < first }",
-            "return logged + kept",
+            "return Read(logged + kept, unread)",
+            "FileToChange.read(File(data, at), at, decode)",
+            "asked(ClaudeSettings.FILE, ClaudeSettings::known)",
+            "asked(name, OperatorLog::read)",
         ],
     ),
     (
@@ -165,6 +219,73 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     ("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt", &["OperatorBadge(h)"]),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorOperate.kt",
+        &[
+            "synchronized(requests) { requests.before(rid, name) }?.let { return Operated(it.text, it.error) }",
+            "if (lines.size > OperatorRequests.MAX || lines != was) requestsFile.writeText(",
+            "(its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer.",
+            "private suspend fun once(name: String, input: JsonObject, who: String): Operated = locked(name, input) ?: when (name) {",
+            "h.operator.lockHandingOver(reach)?.let { return Operated(it.said, true) }",
+            r#"if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targetsOf(op, input))?.let { return Operated(it.said, true) }"#,
+            "val ids = listOfNotNull(ai.connection?.id) + ai.routes.roles.values.map { it.connection } + ai.routeConnections.values",
+            r#"PhoneViewport(ToolArgs.int(input, "width_dp") ?: 390, ToolArgs.int(input, "height_dp") ?: 780)"#,
+            "if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }",
+            "if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)",
+            r#"if (target.neue.companionOpen && action != DeskAction.DISMISS) return@onMain Operated("Dismiss Duel Companion first.", true)"#,
+            "val came = withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }",
+            "evidence.kept(scope, use.copy(input = asked), said)",
+            "if (r.content.length <= OperatorPaging.SIZE) return Operated(r.content, r.isError)",
+            "DecisionLaw.settings(patch, current, mine.all, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }",
+            r#"OperatorPatch.unkept(patch, back)?.let { return@onMain Operated("Not applied: $it.", true) }"#,
+            r#"OperatorReach.widening(h.neue.prefs.ai, decoded.ai)?.let { return@onMain Operated("Not applied: $it", true) }"#,
+            "o.copy(on = if (off) false else o.on, keepRunning = keep ?: o.keepRunning)",
+            "if (off) h.operator.applySoon() else h.operator.apply()",
+            "if (OperatorLock.prefsChange(patch)) mine.unread?.let {",
+            "if (write.tainted || unknown.isNotEmpty()) {",
+            r#"} ?: return Operated("This crew has no write $n.", true)"#,
+            r#"val e = all.firstOrNull { it.n == n } ?: return Operated("No entry $n.", true)"#,
+            "val verdict = OperatorKeep.draft(d, printsOf(d.deck))",
+            r#"why = listOf(why, verdict.journal).filter { it.isNotBlank() }.joinToString(" — ")"#,
+            r#"if (op == "keep" && d == null) return Operated("Not kept: the draft of entry $n is gone, or could not be read just now.", true)"#,
+            "Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))",
+            "brief, preset, RunBudget.CLOCK, (minutes ?: RunProfile.preset(preset).budget.minutes).toString(), \"\",",
+            r#"if (preset == RunProfile.STUDY) " Open the deck in the builder first." else """#,
+            "ai.crews.working.takeIf { it.isNotEmpty() }?.let { w ->",
+            "ai.startCrew(brief, profile, by = ASKER)",
+            r#"const val ASKER = "operator:claude""#,
+            r#"OperatorKeep.readFirst(setOf("crew:$conversation"), write.at, h.operator.calls())"#,
+            r#"if ("read, not verified" in why) ": read, not verified — no check stands behind it." else ".""#,
+            "return setOf(Ledger.fingerprint(d, index::byId), Ledger.fingerprintV1(d))",
+            r#"h.neue.note = Note("Claude: $text", lastsMs = 15_000)"#,
+            "const val NOTE_CAP = 600",
+            "const val MAIN_MS = 20_000L",
+            "const val PAGES_MAX = 20",
+            "const val PAGES_KEPT_MS = 10 * 60_000L",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/OperatorDeckLaw.kt",
+        &[
+            "if (deck == null || before == after) return null",
+            "if (id != null && nextId == id) change(h, id, deck, next)?.let { return it }",
+            "DecisionLaw.deleting(deck, decided, System.currentTimeMillis())?.said",
+            "h.ai.files.readToChange(ProposalPaths.of(deck))",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewReviews.kt",
+        &[
+            r#"private val DESK = "@desk""#,
+            r#"private val UNKNOWN = "@unknown""#,
+            "if (!begun) add(Unwatched.NOT_BEGUN_HERE)",
+            r#"/outside.json""#,
+        ],
+    ),
+    (
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/Provenance.kt",
+        &[r#"const val VIA_OPERATOR = "operator""#],
+    ),
 ];
 
 /// Kotlin's tests of what is here, by their names, each transcribed under its own in `neue-operator/tests/`.
@@ -206,6 +327,35 @@ const TESTS: &[(&str, &[&str])] = &[
             "aServerThatCannotOpenNeverSaysItIsAlive",
         ],
     ),
+    (
+        "OperatorOperateTest",
+        &[
+            "settingsArePatchedWholeOrNotAtAll",
+            "phoneTargetsShareTheDeckButNeverSilentlyNavigateTheDesktop",
+            "aNoteAndAnActionRunAsKaisDo",
+            "aisToolsRunAsThePersonAndCodexIsRefused",
+            "theOperatorsReachIsTheOneCallNeverALoopInsideIt",
+            "whatClaudesHandDidIsSaidSo",
+            "turningItselfOffFromACallGetsItsWholeAnswerOut",
+        ],
+    ),
+    (
+        "OperatorUnattendedTest",
+        &[
+            "aFirstStartAfterAnUpdateIsWrittenOnce",
+            "threeCrashesWithNothingKeptAreSaidNotRolledBack",
+            "desk_updateSaysWhyWhenGitHubCannotBeAsked",
+        ],
+    ),
+    (
+        "OperatorDecisionsTest",
+        &[
+            "theLogReadsEveryStoreAndTheLawRefusesAReversalOfKais",
+            "aRecordThatIsThereAndDoesNotReadHoldsWhatItWouldJudge",
+            "aCrewsWriteWhoseRecordDidNotReadIsNeverKeptUnjudged",
+        ],
+    ),
+    ("OperatorLooksTest", &["everyLookChangesNothingStored"]),
     ("OperatorTokenTest", &["anUnreadableKeysFileIsNeverWrittenOver", "aTokenIsMadeOnlyOverAStoreReadWhole"]),
     (
         "OperatorSightTest",
@@ -229,6 +379,16 @@ const TESTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "OperatorKeptTest",
+        &[
+            "aKeyOverAPagesEdgeIsInNeitherPage",
+            "aFirstAnswerIsKeptWithNoKeyInIt",
+            "whatProvesANumberHoldsNoKey",
+            "aWriteThatIsNotThereIsNotSaidToBeKept",
+            "aCallTheWindowDidNotTakeUpIsNeverMadeAndOneItBeganIsNotSaidToBeUndone",
+        ],
+    ),
+    (
         "TunnelHolderTest",
         &[
             "oneProcessWhileEitherDoorWantsIt",
@@ -239,10 +399,6 @@ const TESTS: &[(&str, &[&str])] = &[
         ],
     ),
 ];
-
-/// Kotlin's tests that wait: each of what this version does not have.
-const LATER: &[(&str, &str)] =
-    &[("OperatorServerTest.theProbeAnswersItsOwnNonceThroughTheTunnelOnly", "Settings' Test, with the tunnel")];
 
 fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -264,7 +420,7 @@ fn the_kotlin_lines_the_operator_is_read_from_are_still_there() {
         }
     }
     assert!(gone.is_empty(), "change the port to match the new Kotlin, then pin the new line:\n{}", gone.join("\n"));
-    assert!(held >= 91, "pinned lines were lost: {held}");
+    assert!(held >= 135, "pinned lines were lost: {held}");
 }
 
 /// `theTokenIsAsked` as Rust's test is called.
@@ -281,11 +437,13 @@ fn snake(name: &str) -> String {
 
 #[test]
 fn every_kotlin_test_of_it_is_here_by_its_name() {
-    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../neue-operator/tests");
-    let ours: String = fs::read_dir(own)
-        .expect("the operator's tests")
-        .flatten()
-        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+    let crates = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let own = fs::read_dir(crates.join("neue-operator/tests")).expect("the operator's tests").flatten();
+    // The tunnel is both doors', with its tests; and what the app does at its start is the app's.
+    let ours: String = own
+        .map(|entry| entry.path())
+        .chain([crates.join("neue-net/tests/tunnel.rs"), crates.join("neue-app/src/launch/tests.rs")])
+        .filter_map(|path| fs::read_to_string(path).ok())
         .collect();
     for (file, names) in TESTS {
         let at = repository().join(format!("app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/operator/{file}.kt"));
@@ -297,9 +455,7 @@ fn every_kotlin_test_of_it_is_here_by_its_name() {
         );
         for name in *names {
             assert!(source.contains(&format!("fun {name}(")), "{file}.{name} is gone");
-            let waits = LATER.iter().any(|(later, _)| *later == format!("{file}.{name}"));
-            let here = ours.contains(&format!("fn {}", snake(name)));
-            assert_ne!(here, waits, "{file}.{name}: here, or named as what waits");
+            assert!(ours.contains(&format!("fn {}", snake(name))), "{file}.{name} is not here");
         }
     }
 }

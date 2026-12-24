@@ -204,6 +204,7 @@ fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32),
     assert!(b.says("Type the passcode kai gave you"), "{:?}", b.said());
     b.types("not it");
     assert!(!b.says("not it"), "the passcode is not written out");
+    assert!(b.hands.page.keys_shown().iter().map(|(_, words)| *words).eq(["not it"]), "and says that it holds it");
     for key in ["a", "c"] {
         b.hands.dispatch(Input::Key(key, true, false, false));
     }
@@ -859,6 +860,25 @@ fn an_empty_token_kept_is_none() {
     b.runs(&mut t);
     assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Lee"));
     assert!(!b.kept[TOKEN].is_empty());
+}
+
+/// Nothing on a friend's page offers what is the app's own: not a press over the log, and not a key.
+#[test]
+fn a_friend_is_offered_none_of_the_apps_own_dialogs() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    for page in [&mut b, &mut w] {
+        assert!(page.says("Log") && !page.has("duel:combos"), "{:?}", page.said());
+        let was = page.said();
+        page.hands.dispatch(Input::Key("n", true, true, false));
+        page.hands.dispatch(Input::Key("s", false, false, true));
+        page.hands.lay_out();
+        assert!(!page.hands.app.dialog_open() && page.hands.app.notes.said().is_none(), "{:?}", page.said());
+        assert_eq!(page.said(), was);
+    }
 }
 
 /// What is said in a room is that room's, and a code is taken only when it is one and can be sent.

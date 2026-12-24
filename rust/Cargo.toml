@@ -31,7 +31,9 @@ neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
 neue-prior = { path = "crates/neue-prior" }
 neue-profile = { path = "crates/neue-profile" }
+neue-runs = { path = "crates/neue-runs" }
 neue-script = { path = "crates/neue-script" }
+neue-foil = { path = "crates/neue-foil" }
 neue-sound = { path = "crates/neue-sound" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
@@ -108,6 +110,10 @@ strip = true
 # assertions a dev build keeps. The ports stay unoptimised here: their tests are quick, and a debug build is what
 # says where arithmetic wrapped.
 [profile.dev.package.neue-specimen]
+opt-level = 3
+
+# The foil's arithmetic, some four hundred steps a pixel: unoptimised, a page of cards takes seconds.
+[profile.dev.package.neue-foil]
 opt-level = 3
 
 [profile.dev.package.png]

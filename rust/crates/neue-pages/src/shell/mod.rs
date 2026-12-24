@@ -8,7 +8,7 @@
 mod ambient;
 mod app;
 mod asked;
-mod bar;
+pub(crate) mod bar;
 pub mod choosing;
 mod commands;
 mod dialog;
@@ -478,6 +478,7 @@ impl Shell {
             None => self.hears(app, drawn, input, time),
         };
         self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::pages::duel::at_table::mind(app, self.on == PageId::Duel);
         crate::seminars::follow(app);
         outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         // What stands over the page is between the pointer and its cards.
@@ -497,6 +498,22 @@ impl Shell {
         outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
         outcome.redraw |= operator::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
+            outcome.edited = true;
+            outcome.redraw = true;
+        }
+        outcome
+    }
+
+    /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
+    /// the deck is an edit like any other.
+    pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+        let before = deck(app);
+        app.run(action);
+        let mut outcome = Outcome::default();
+        self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
+        if before != deck(app) {
             outcome.edited = true;
             outcome.redraw = true;
         }
@@ -533,16 +550,21 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::lounge::center::hear(app);
                 // A line made again turns to the duel's page, whichever is on show.
                 outcome.redraw |= crate::mapper::follow(app);
-                outcome.redraw |= crate::lounge::center::hear(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
+                // What a tool does to the deck is an edit, saved as the person's own is.
+                let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+                let before = crate::tools::asked(app).then(|| deck(app));
                 outcome.redraw |= crate::ai::joined::hear(app);
+                outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
+                // Pictures come whatever page is on show.
+                outcome.redraw |= crate::art_library::hear(app, time);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
-                outcome.redraw |= crate::playbook_series::hear(app);
                 outcome.redraw |= crate::seminars::hear(app);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);

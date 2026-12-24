@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own calendar in the app's two looks (Theme.MasterTool.Day* of the Kotlin APK): ink on paper, and paper on ink. -->
+<resources>
+    <style name="NeueDayPaper" parent="android:Theme.Material.Light.Dialog">
+        <item name="android:colorAccent">#FF000000</item>
+        <item name="android:colorPrimary">#FF000000</item>
+        <item name="android:colorBackground">#FFFFFFFF</item>
+        <item name="android:textColorPrimary">#FF000000</item>
+    </style>
+
+    <style name="NeueDayInk" parent="android:Theme.Material.Dialog">
+        <item name="android:colorAccent">#FFFFFFFF</item>
+        <item name="android:colorPrimary">#FFFFFFFF</item>
+        <item name="android:colorBackground">#FF000000</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+    </style>
+</resources>

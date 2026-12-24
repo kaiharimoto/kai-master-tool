@@ -63,15 +63,14 @@ fn a_start_says_what_it_waits_for_and_begins_nothing_of_itself() {
     w.click("ai:tune:cancel");
     let (mut w, _) = asked();
     assert_eq!(w.why_not("ai:tune:start"), None);
-    w.click("ai:tune:start");
-    assert!(w.mentions("A lesson of Fine Tuning is not in this version yet"), "{:?}", w.said());
+    common::studies::given(&mut w);
     w.click("ai:tune:way:course");
     assert_eq!(w.why_not("ai:tune:start").as_deref(), Some("Paste the course's address"));
     w.click("ai:tune:address");
     w.typed("https://guides.example.com/lanterns");
     assert_eq!(w.why_not("ai:tune:start"), None);
     w.click("ai:tune:start");
-    assert!(w.mentions("Studying a course is not in this version yet"));
+    assert!(w.says("no browser here") && w.has("ai:tune:start"), "why not is said under it: {:?}", w.said());
     w.click("ai:tune:replays");
     w.click("ai:tune:way:study");
     w.click("ai:tune:way:course");

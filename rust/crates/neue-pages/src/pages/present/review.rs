@@ -52,13 +52,15 @@ struct Now {
 /// The last check, and the one under way.
 struct Checked {
     of: Option<Arc<Presentation>>,
+    /// The last sync before it: a later one may have brought a picture, or the deck or the guide as they are now.
+    synced: Option<i64>,
     work: Option<Work<Found>>,
     found: Option<Found>,
 }
 
 impl Held for Checked {
     fn make(_: &App) -> Self {
-        Checked { of: None, work: None, found: None }
+        Checked { of: None, synced: None, work: None, found: None }
     }
 }
 
@@ -93,7 +95,10 @@ pub(super) fn follow(app: &mut App) -> bool {
         close(app);
         return true;
     };
-    if app.held::<Checked>().and_then(|checked| checked.of.as_ref()).is_none_or(|of| !Arc::ptr_eq(of, &open)) {
+    let synced = sync::last_at(app);
+    let checked = app.held::<Checked>();
+    let same = checked.and_then(|checked| checked.of.as_ref()).is_some_and(|of| Arc::ptr_eq(of, &open));
+    if !same || checked.is_some_and(|checked| checked.synced != synced) {
         let live = service::live(app, &open).map(Arc::new);
         let (p, files) = (Arc::clone(&open), app.with(|present: &mut Presentations, _| present.files().clone()));
         let does = move || {
@@ -105,7 +110,9 @@ pub(super) fn follow(app: &mut App) -> bool {
         };
         let work = Work::begin("present: check", app.waker.clone(), move |_, tell| tell.say(does()));
         app.with(|checked: &mut Checked, _| {
-            (checked.of, checked.found) = (Some(open), None);
+            (checked.of, checked.synced) = (Some(open), synced);
+            // What a sync may have changed of it is said until it is known otherwise.
+            checked.found = checked.found.take().filter(|_| same);
             match work {
                 Ok(work) => checked.work = Some(work),
                 Err(why) => checked.found = Some(failed(why)),
@@ -153,7 +160,7 @@ pub(super) struct Review {
 
 /// Opens it, checking afresh.
 pub(super) fn open(app: &mut App) {
-    app.with(|checked: &mut Checked, _| *checked = Checked { of: None, work: None, found: None });
+    app.with(|checked: &mut Checked, _| *checked = Checked { of: None, synced: None, work: None, found: None });
     let review = Review { pane: Pane::Check, query: String::new(), unanswered: false, chapter: None, inspect: false };
     asked::open(app, review);
 }
@@ -434,16 +441,12 @@ impl Review {
             let go = form.word(&label, go).goes();
             form.alone(vec![Hold::Flow(vec![go])]);
         }
-        let here = app.held::<Presentations>().filter(|present| present.saving());
-        let here = here.map(|present| present.save_problem.as_deref().unwrap_or("Saving here\u{2026}"));
-        let place = sync::presentation_status(app, p, here);
         let mut ways = Vec::new();
         if sync::on(app) {
-            let runs = sync::running(app).then_some("A sync is under way");
-            ways.push(form.word("Sync now", sync::sync_now).unless(runs));
+            ways.push(form.word("Sync now", sync::sync_now).unless(sync::running(app).then_some("Syncing")));
         }
         ways.push(form.word("Export travel copy", |app| export::ask(app, export::What::Travel)).opens());
-        form.alone(vec![medium("On another device"), say(&place), Hold::Flow(ways)]);
+        form.alone(vec![medium("On another device"), say(&sync::presentation_status(app, p)), Hold::Flow(ways)]);
         let mut lines = vec![medium("Before presenting")];
         match found.map(|found| &found.findings) {
             None => lines.push(say("Checking slides")),

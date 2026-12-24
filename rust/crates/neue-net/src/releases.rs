@@ -15,6 +15,9 @@ use neue_core::update::release_track::{Release, Track};
 
 use crate::{NetError, OnPiece};
 
+/// This app's own releases: no other is ever asked after.
+const TRACK: Track = neue_core::edition::THIS.track();
+
 /// The one host releases are asked of (`GitHubReleaseApi.DEFAULT_BASE_URL`).
 pub(crate) const HOST: &str = "api.github.com";
 
@@ -30,7 +33,7 @@ pub(crate) fn allowed(url: &str) -> bool {
     let Some(asked) = url.strip_prefix(REPOSITORY) else { return false };
     let tag = asked.strip_prefix("/git/matching-refs/tags/").or_else(|| asked.strip_prefix("/releases/tags/"));
     let plain = |rest: &str| rest.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
-    tag.and_then(|tag| tag.strip_prefix(Track::PREVIEW.prefix)).is_some_and(plain)
+    tag.and_then(|tag| tag.strip_prefix(TRACK.prefix)).is_some_and(plain)
 }
 
 /// Whether `url` is a file of one of the preview's own releases.
@@ -38,10 +41,7 @@ pub(crate) fn a_file(url: &str) -> bool {
     let path = url.strip_prefix("https://github.com/kaiharimoto/kai-master-tool/releases/download/");
     let Some((tag, name)) = path.and_then(|path| path.split_once('/')) else { return false };
     let plain = |part: &str| part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
-    tag.strip_prefix(Track::PREVIEW.prefix).is_some_and(plain)
-        && !name.is_empty()
-        && plain(name)
-        && !name.contains("..")
+    tag.strip_prefix(TRACK.prefix).is_some_and(plain) && !name.is_empty() && plain(name) && !name.contains("..")
 }
 
 /// Whether `url`, which GitHub sent a request for a file on to, is where it keeps files.
@@ -77,7 +77,7 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
 ///
 /// When GitHub is not reached, or answers what is no release.
 pub fn newest() -> Result<Option<Release>, NetError> {
-    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", Track::PREVIEW.prefix))?;
+    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", TRACK.prefix))?;
     let Some(tag) = newest_tag(&text(&tags)?).map_err(|why| NetError::Unreadable(why.to_string()))? else {
         return Ok(None);
     };
@@ -87,6 +87,52 @@ pub fn newest() -> Result<Option<Release>, NetError> {
         Err(why) => Err(why),
         Ok(answer) => one(&text(&answer)?).map(Some).map_err(|why| NetError::Unreadable(why.to_string())),
     }
+}
+
+/// The release of the preview's `version`; none when there is none by its tag.
+///
+/// # Errors
+///
+/// As [`newest`].
+pub fn of(version: &str) -> Result<Option<Release>, NetError> {
+    let url = format!("{REPOSITORY}/releases/tags/{}{version}", Track::PREVIEW.prefix);
+    if !allowed(&url) {
+        return Err(NetError::Refused(url));
+    }
+    match crate::get(&url) {
+        Err(NetError::Status(404)) => Ok(None),
+        Err(why) => Err(why),
+        Ok(answer) => is_of(&text(&answer)?, version).map(Some),
+    }
+}
+
+/// The release GitHub answered with, held to be `version`'s own.
+fn is_of(answer: &str, version: &str) -> Result<Release, NetError> {
+    let release = one(answer).map_err(|why| NetError::Unreadable(why.to_string()))?;
+    if release.tag_name == format!("{}{version}", Track::PREVIEW.prefix) {
+        Ok(release)
+    } else {
+        Err(NetError::Unreadable(format!("GitHub answered with another release than {version}'s")))
+    }
+}
+
+/// The versions of the preview after `current`, the oldest first, by their tags alone.
+///
+/// # Errors
+///
+/// As [`newest`].
+pub fn after(current: &str) -> Result<Vec<String>, NetError> {
+    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", Track::PREVIEW.prefix))?;
+    versions_after(&text(&tags)?, current).map_err(|why| NetError::Unreadable(why.to_string()))
+}
+
+fn versions_after(answer: &str, current: &str) -> Result<Vec<String>, Failure> {
+    let mut all = versions(answer)?;
+    if let Ok(current) = AppVersion::parse(current) {
+        all.retain(|(version, _)| version.compare(&current).is_gt());
+    }
+    all.sort_by(|a, b| a.0.compare(&b.0));
+    Ok(all.into_iter().filter_map(|(_, tag)| Track::PREVIEW.version_of(&tag).ok().flatten()).collect())
 }
 
 fn text(bytes: &[u8]) -> Result<String, NetError> {
@@ -101,15 +147,24 @@ kotlinx_class! {
     }
 }
 
-/// The newest of the preview's tags in GitHub's list of them; none among them, or none that says a version.
-fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
+/// The preview's tags in GitHub's list of them that say a version, with it.
+fn versions(answer: &str) -> Result<Vec<(AppVersion, String)>, Failure> {
     let refs = kotlinx::decode::<Vec<RefDto>>(answer, &ANSWERS)?;
-    let mut newest: Option<(AppVersion, String)> = None;
+    let mut all = Vec::new();
     for tag in refs.iter().filter_map(|tag| tag.name.strip_prefix("refs/tags/")) {
-        let Ok(Some(version)) = Track::PREVIEW.version_of(tag) else { continue };
+        let Ok(Some(version)) = TRACK.version_of(tag) else { continue };
         let Ok(version) = AppVersion::parse(&version) else { continue };
+        all.push((version, tag.to_string()));
+    }
+    Ok(all)
+}
+
+/// The newest of them; none among them, or none that says a version.
+fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
+    let mut newest: Option<(AppVersion, String)> = None;
+    for (version, tag) in versions(answer)? {
         if newest.as_ref().is_none_or(|(held, _)| version.compare(held).is_gt()) {
-            newest = Some((version, tag.to_string()));
+            newest = Some((version, tag));
         }
     }
     Ok(newest.map(|(_, tag)| tag))
@@ -163,29 +218,46 @@ mod tests {
         assert_eq!(version("neue-v1"), "neue-v1");
     }
 
+    /// `words`, written with the preview's tags, with this build's own in their place: the same is asked of both builds.
+    fn here(words: &str) -> String {
+        words.replace(Track::PREVIEW.prefix, TRACK.prefix)
+    }
+
+    /// The tags of the tracks this build has nothing to do with.
+    fn others() -> Vec<&'static str> {
+        [Track::NEUE, Track::PHONE, Track::PREVIEW].iter().filter(|track| **track != TRACK).map(|t| t.prefix).collect()
+    }
+
     #[test]
     fn the_newest_of_the_previews_tags_is_the_one_asked_for() {
         let tags = |names: &[&str]| {
             let refs: Vec<String> =
-                names.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}","url":"u"}}"#)).collect();
+                names.iter().map(|name| format!(r#"{{"ref":"refs/tags/{}","url":"u"}}"#, here(name))).collect();
             newest_tag(&format!("[{}]", refs.join(","))).unwrap()
         };
         assert_eq!(tags(&[]), None);
-        assert_eq!(tags(&["neue-rs-v0.3.0", "neue-rs-v0.10.0", "neue-rs-v0.9.0"]).as_deref(), Some("neue-rs-v0.10.0"));
-        assert_eq!(
-            tags(&["neue-rs-vnext", "neue-rs-v99999999999", "neue-rs-v0.3.0"]).as_deref(),
-            Some("neue-rs-v0.3.0")
-        );
-        assert_eq!(tags(&["neue-v9.9.9", "v9.9.9"]), None, "another track's is never the preview's");
+        assert_eq!(tags(&["neue-rs-v0.3.0", "neue-rs-v0.10.0", "neue-rs-v0.9.0"]), Some(here("neue-rs-v0.10.0")));
+        assert_eq!(tags(&["neue-rs-vnext", "neue-rs-v99999999999", "neue-rs-v0.3.0"]), Some(here("neue-rs-v0.3.0")));
+        assert_eq!(tags(&["another-v9.9.9", "3ds-v9.9.9"]), None, "another track's is never the preview's");
         assert!(newest_tag("{}").is_err());
+        // And those after one, the oldest first.
+        let all = ["neue-rs-v0.10.0", "neue-rs-v0.3.0", "neue-rs-vnext", "neue-rs-v0.4.0", "v9.9.9", "neue-rs-v0.3.1"];
+        let all: Vec<String> = all.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}"}}"#)).collect();
+        let after = |current: &str| versions_after(&format!("[{}]", all.join(",")), current).unwrap();
+        assert_eq!(after("0.3.0"), ["0.3.1", "0.4.0", "0.10.0"]);
+        assert!(after("0.10.0").is_empty());
+        assert!(matches!(is_of(ANSWER, "1.2.3"), Err(NetError::Unreadable(why)) if why.contains("another release")));
+        assert_eq!(is_of(&ANSWER.replace("v1.2.3", "neue-rs-v1.2.3"), "1.2.3").unwrap().notes, "What is new.");
+        for other in ["../../v1.2.3", "0.3.0/x", "0.3.0?x"] {
+            assert!(matches!(of(other), Err(NetError::Refused(_))), "{other}");
+        }
     }
 
     #[test]
     fn only_a_file_of_the_previews_own_and_only_from_where_github_keeps_files() {
         let ours = "https://github.com/kaiharimoto/kai-master-tool/releases/download";
-        assert!(a_file(&format!("{ours}/neue-rs-v0.3.0/neue-rs-preview-0.3.0.msi")));
+        assert!(a_file(&here(&format!("{ours}/neue-rs-v0.3.0/an-installer-0.3.0.msi"))));
         for other in [
-            format!("{ours}/neue-v1.3.0/neue-master-tool-1.3.0.msi"),
             format!("{ours}/neue-rs-v0.3.0/"),
             format!("{ours}/neue-rs-v0.3.0/a/b.msi"),
             format!("{ours}/neue-rs-v0.3.0/..%2fb.msi"),
@@ -193,9 +265,13 @@ mod tests {
             "https://github.com/else/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi".to_string(),
             "http://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi".to_string(),
         ] {
+            let other = here(&other);
             assert!(!a_file(&other), "{other}");
             let asked = installer(&other, 0, &mut |_, _| panic!("nothing is asked"));
             assert!(matches!(asked, Err(NetError::Refused(_))), "{other}");
+        }
+        for other in others() {
+            assert!(!a_file(&format!("{ours}/{other}1.3.0/a.msi")), "{other}");
         }
         assert!(kept_at("https://release-assets.githubusercontent.com/a?b=c"));
         for other in [
@@ -216,15 +292,13 @@ mod tests {
             "/releases/tags/neue-rs-v0.3.0",
             "/releases/tags/neue-rs-v1.0.0-beta.1",
         ] {
-            let url = format!("{REPOSITORY}{own}");
+            let url = here(&format!("{REPOSITORY}{own}"));
             assert!(allowed(&url) && crate::allowed(&url), "{url}");
         }
         for other in [
             "/releases",
             "/releases/latest",
             "/releases?per_page=30",
-            "/releases/tags/neue-v1.2.24",
-            "/releases/tags/v1.4.98",
             "/git/matching-refs/tags/neue-",
             "/git/matching-refs/tags/",
             "/releases/tags/neue-rs-v1/../../latest",
@@ -232,16 +306,20 @@ mod tests {
             "/releases/assets/1",
             "",
         ] {
-            let url = format!("{REPOSITORY}{other}");
+            let url = here(&format!("{REPOSITORY}{other}"));
             assert!(!allowed(&url) && !crate::allowed(&url), "{url}");
         }
-        assert!(!crate::allowed("https://api.github.com/repos/someone/else/releases/tags/neue-rs-v0.3.0"));
-        assert!(!crate::allowed(
+        for other in others() {
+            let url = format!("{REPOSITORY}/releases/tags/{other}1.2.24");
+            assert!(!allowed(&url) && !crate::allowed(&url), "{url}");
+        }
+        assert!(!crate::allowed(&here("https://api.github.com/repos/someone/else/releases/tags/neue-rs-v0.3.0")));
+        assert!(!crate::allowed(&here(
             "https://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi"
-        ));
-        assert!(!crate::allowed(
+        )));
+        assert!(!crate::allowed(&here(
             "http://api.github.com/repos/kaiharimoto/kai-master-tool/releases/tags/neue-rs-v0.3.0"
-        ));
+        )));
     }
 
     /// `cargo test -p neue-net -- --ignored` asks GitHub: the newest preview's Linux installer whole, in two halves.

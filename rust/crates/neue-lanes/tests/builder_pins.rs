@@ -1,5 +1,6 @@
 //! The Kotlin lines the builder's own tools are read from, held to the Kotlin source (R7.13): sets of groups, groups in
-//! numbers, lists of cards, the search pop-out, a card read large, how the deck leans, and the phone's preview on the desk.
+//! numbers, lists of cards, the search pop-out, a card read large, how the deck leans, the phone's preview on the desk, and
+//! every card's full-size picture (R7.2c, `neue-pages`'s `tests/art_library.rs`).
 //!
 //! They are in `:neue` and `:table`, where no lane can call them: `neue_pages`'s modules named here are the port, and its own
 //! tests hold it to what each hand and key does (`tests/{sets,slides,lists,studio,viewer,lean,deck_ways}.rs`, and
@@ -705,6 +706,47 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "matches.filter { it !in chosen }.forEach { a -> Chip(a, false) { onChange(chosen + a) } }",
         ],
     ),
+    (
+        "art_library",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/ArtLibrary.kt",
+        &[
+            "while (urgent.size > 400) urgent.removeLast()",
+            "if (card.id.value > 0 && card.id.value !in present && card.id.value !in missing) urgent.addFirst(card)",
+            "get() = if (enabled && running && !count.complete) \"HD art ${percent()}\" else null",
+            "if (id !in present && id !in missing && card.imageUrl != null && inFlight.add(id)) return card",
+            "fault = \"The disk is full, so downloading stopped\"",
+            "fault = \"Waiting for the network\"",
+            "if (status == 404) {",
+            "if (part.length() < 1024 || head[0] != 0xFF.toByte() || head[1] != 0xD8.toByte()) {",
+            "val file = File(dir, \"$id.jpg\")",
+            "running = enabled && workers.any { it.isActive } && have + unavailable < total",
+            "val span = (now - sweepStarted).coerceIn(5_000L, RATE_WINDOW_MS)",
+            "val rate = if (!running) 0.0 else kotlin.math.round(arrivals.size * 10_000.0 / span) / 10.0",
+            "private const val WORKERS = 4",
+            "private const val MIN_INTERVAL_MS = 90L",
+            "private const val RATE_WINDOW_MS = 30_000L",
+        ],
+    ),
+    (
+        "art_library",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueEffects.kt",
+        &[
+            "val free = Platform.onUnmeteredNetwork()",
+            "neue.waitingForWifi = neue.prefs.hdArt && !free",
+            "h.art.enable(neue.prefs.hdArt && free)",
+            "kotlinx.coroutines.delay(30_000)",
+        ],
+    ),
+    (
+        "settings::rows",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt",
+        &[
+            "(if (prefs.hdArt && neue.waitingForWifi) \"Waiting for Wi-Fi. \" else \"\") +",
+            "\"${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
+            "if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {",
+            "Action(\"Open folder\", { Platform.open(art.dir) })",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -726,5 +768,5 @@ fn the_kotlin_lines_the_builder_s_tools_are_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 525, "pinned lines were lost: {held}");
+    assert!(held >= 548, "pinned lines were lost: {held}");
 }
