@@ -125,7 +125,7 @@ internal fun AiState.reference(deckId: String): String {
     return buildString {
         append("\n")
         book?.let { b -> append("\nIts playbook holds ${b.size} entries — lines card by card, decisions, card roles, matchups: playbook_search, then playbook_read, before you answer how to play it.") }
-        if (courses.isNotEmpty()) append("\nStudied for it: " + courses.joinToString { it.label } + " — course_search and course_open read it, chapter and replay, as the reference it is.")
+        if (courses.isNotEmpty()) append("\nStudied for it: ${courses.size} course${if (courses.size == 1) "" else "s"} (${courses.joinToString { it.id }}) — course_search and course_open read it, chapter and replay, as the reference it is.")
     }
 }
 
