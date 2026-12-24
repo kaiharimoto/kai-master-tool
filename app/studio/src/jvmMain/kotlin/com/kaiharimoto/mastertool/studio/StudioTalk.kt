@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.ai.LivingDoc
 import com.kaiharimoto.neue.ai.Question
@@ -13,6 +14,7 @@ import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.neue.ai.previewTuning
 import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -102,7 +104,10 @@ internal object StudioTalk {
             // What Ai keeps, from the files above: its brain on one of them, a deck's notes, the profile, and Test scores with
             // the sets named after it opened out (`trust:hand-odds,puzzles`).
             "brain" -> ai.memoryOpen = of.replace("<deck>", deck)
-            "notes" -> ai.docOpen = LivingDoc.Guide(deck, h.builder.deckName)
+            "notes" -> {
+                ai.docOpen = LivingDoc.Guide(deck, h.builder.deckName)
+                System.getenv("NEUE_TALK_PDFS")?.let { papers(h, deck, File(it)) }
+            }
             "profile" -> ai.docOpen = LivingDoc.Profile
             "forget" -> ai.forgetAsked = true
             "voice" -> ai.voiceAsk = true
@@ -115,6 +120,13 @@ internal object StudioTalk {
                 ai.demoOpen = true
             }
         }
+    }
+
+    /** The notes and the last session's report as the documents to keep they make, written to [out] (`NEUE_TALK_PDFS=<folder>`). */
+    private fun papers(h: NeueHolders, deck: String, out: File) = runBlocking {
+        out.mkdirs()
+        File(out, "notes.pdf").writeBytes(AiDocs.guideBytes(h, deck, h.builder.deckName))
+        h.ai.files.reports(deck).lastOrNull()?.let { File(out, "report.pdf").writeBytes(AiDocs.reportBytes(h, it)) }
     }
 
     private fun JsonObject.word(key: String): String? = (this[key] as? JsonPrimitive)?.content

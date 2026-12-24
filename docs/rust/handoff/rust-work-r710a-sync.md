@@ -19,6 +19,7 @@
   8 dp too high, its rows' words too narrow and a key card a pixel short; all three are mended.
 - **Held to Kotlin**: 860 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
   (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
+- **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
 - **Merged**: `rust-work/r713` at `1a3e33223`.
 - **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
   cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
