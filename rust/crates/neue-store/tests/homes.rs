@@ -1000,9 +1000,13 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!("kept") };
     used(&root, "2.0.0");
     Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
+    let other = Connection::open(&library).expect("done");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
+    drop(other);
     let before = everything(dir.path());
     let why = start::opens(&root).expect_err("a newer app's");
-    assert!(why.to_string().contains("written by a newer app") && !why.is_busy(), "{why}");
+    assert!(why.to_string().contains("written by a newer app") && !start::busy(&why), "{why}");
     assert_eq!(everything(dir.path()), before);
     start::ask_back(&root, &kept.place).expect("done");
     start::opens(&root).expect("what is put back is what opens");

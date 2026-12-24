@@ -1077,7 +1077,9 @@ fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
         return None;
     }
     let why = match neue_store::start::opens(root).err()? {
-        why if why.is_busy() => "Another program has it open. Close that program, then open Neue again.".to_string(),
+        why if neue_store::start::busy(&why) => {
+            "Another program has it open. Close that program, then open Neue again.".to_string()
+        }
         why => format!("It says: {why}."),
     };
     Some(format!("Your library could not be opened, and nothing was changed. {why}"))

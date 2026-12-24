@@ -108,6 +108,13 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
     }
 }
 
+/// Whether `why` a library did not open is that another program has it now, which may let it go.
+#[must_use]
+pub fn busy(why: &OpenError) -> bool {
+    matches!(why, OpenError::Sqlite(why)
+        if matches!(why.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)))
+}
+
 /// The start of `version` on `root`, which is held.
 ///
 /// # Errors
