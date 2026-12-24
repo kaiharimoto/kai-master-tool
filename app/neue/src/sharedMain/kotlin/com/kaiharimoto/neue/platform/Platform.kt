@@ -169,7 +169,7 @@ fun Platform.reportIssue(title: String = "", detail: String? = null) {
 fun Platform.writeCrash(error: Throwable) {
     DiagnosticLog.event("crashed, crash.txt written: ${error::class.simpleName}: ${error.message.orEmpty()}")
     runCatching {
-        crashFile.writeText(systemLine() + "\n\n" + KeyScrub.scrub(error.stackTraceToString()))
+        crashFile.writeText(systemLine() + "\n\n" + KeyScrub.whole(error.stackTraceToString()))
     }
     // Kept in the crash journal too (Phase K, `K.md` §3½): every crash, with what ran and the log's last lines.
     runCatching {
