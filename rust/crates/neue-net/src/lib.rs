@@ -9,9 +9,15 @@
 //! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and friends come in at
 //! the Lounge's door on this computer ([`door`]), to which Cloudflare's own program carries an address ([`tunnel`]). The person
 //! may ask whether that address of theirs is answered ([`knock`]).
+//!
+//! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
+//! browser alone, on this computer.
 
+pub mod browser;
+mod devtools;
 pub mod door;
 pub mod knock;
+pub mod page_scripts;
 pub mod releases;
 pub mod table;
 pub mod tunnel;

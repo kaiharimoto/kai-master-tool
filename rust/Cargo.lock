@@ -1247,6 +1247,7 @@ dependencies = [
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 

@@ -214,7 +214,7 @@ pub fn cloudflared() -> Option<PathBuf> {
     folders.filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)).find(|file| runnable(file))
 }
 
-fn runnable(file: &std::path::Path) -> bool {
+pub(crate) fn runnable(file: &std::path::Path) -> bool {
     let Ok(about) = file.metadata() else { return false };
     #[cfg(unix)]
     let may = std::os::unix::fs::PermissionsExt::mode(&about.permissions()) & 0o111 != 0;

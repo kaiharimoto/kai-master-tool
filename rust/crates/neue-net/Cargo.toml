@@ -24,5 +24,8 @@ ureq = { version = "3.6", default-features = false, features = ["rustls-no-provi
 jni = "0.22"
 rustls-platform-verifier = "0.7"
 
+[dev-dependencies]
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

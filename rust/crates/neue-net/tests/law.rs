@@ -11,9 +11,11 @@ const TABLE: &str = "table.rs";
 const DOOR: [&str; 2] = ["door.rs", "ws.rs"];
 /// The person's own address, asked whether their door answers there.
 const KNOCK: &str = "knock.rs";
+/// The study's own browser, run by the app and spoken to on this computer.
+const BROWSER: [&str; 2] = ["browser.rs", "devtools.rs"];
 
 fn source() -> String {
-    read(|name| name != TABLE && name != KNOCK && !DOOR.contains(&name))
+    read(|name| name != TABLE && name != KNOCK && !DOOR.contains(&name) && !BROWSER.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -93,4 +95,41 @@ fn the_persons_own_address_is_asked_one_thing_and_followed_nowhere() {
     let asked = knock.split("pub fn knock").nth(1).expect("the check");
     let judged = asked.find("if !is_a_check(url)").expect("its address is judged");
     assert!(judged < asked.find(".call()").expect("the question"), "before it is asked");
+}
+
+#[test]
+fn the_studys_browser_is_spoken_to_on_this_computer_and_asks_the_site_for_itself() {
+    let browser = read(|name| BROWSER.contains(&name));
+    for word in [
+        "ureq",
+        "http://",
+        "https://",
+        "agent()",
+        "answered(",
+        "ToSocketAddrs",
+        "lookup_host",
+        "UdpSocket",
+        "TcpListener",
+    ] {
+        let mut code = browser.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
+        assert!(code.all(|l| !l.contains(word)), "{word}: the app itself asks no site for anything");
+    }
+    assert_eq!(browser.matches("TcpStream::connect").count(), 1, "one socket");
+    assert!(browser.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), OPENS)"));
+    // Nothing is typed, sent as a form or saved through it: no command that could is ever written.
+    for word in [
+        "Input.dispatchKeyEvent",
+        "Input.insertText",
+        "Input.imeSetComposition",
+        "DOM.setFileInputFiles",
+        "Storage.",
+        "Network.getCookies",
+        "Network.getAllCookies",
+        "Fetch.",
+        "Browser.grantPermissions",
+        "Page.setDownloadBehavior",
+    ] {
+        assert!(!browser.contains(word), "{word}");
+    }
+    assert_eq!(browser.matches("Command::new").count(), 1, "one program, in one place");
 }

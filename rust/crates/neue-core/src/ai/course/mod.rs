@@ -4,7 +4,7 @@
 //! ([`study_chunks`]), each step's words ([`course_brief`]), a chapter's page kept whole ([`page_snapshot`]), read
 //! closely and searched ([`course_reading`]), its video ([`transcript`]), the replays it links to ([`db_replay`],
 //! [`replay_stats`], [`replay_library`]), the course as one page ([`course_export`]) and a course whose deck is gone
-//! ([`course_orphans`]).
+//! ([`course_orphans`]). The browser it reads in is asked through [`web_surface`].
 //!
 //! Parity lanes: `course-guard`, `course-kept`, `course-replays`, `course-study`.
 
@@ -24,6 +24,7 @@ pub mod replay_stats;
 pub mod study_chunks;
 pub mod study_queue;
 pub mod transcript;
+pub mod web_surface;
 
 use crate::ai::{text_of, units};
 use crate::kotlin;
