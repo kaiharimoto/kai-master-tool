@@ -32,7 +32,7 @@ import com.kaiharimoto.mastertool.core.operator.OperatorReader
 import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
-import com.kaiharimoto.mastertool.core.operator.Decision
+import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.mastertool.core.operator.SettingChange
 import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
@@ -328,7 +328,14 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     /** Claude's settings changes the law reads now (the store, and the log for older ones). */
-    suspend fun settingDecisions(): List<Decision> = withContext(Dispatchers.IO) { OperatorDecisions.settings(Platform.dataDir) }
+    internal suspend fun settingDecisions(): OperatorDecisions.Read = withContext(Dispatchers.IO) { OperatorDecisions.settingsRead(Platform.dataDir) }
+
+    /** Why [paths] are kai's to set, each read now by [current], or null: said too where what Claude set cannot be read. */
+    suspend fun settingsRefusal(paths: Collection<String>, current: (String) -> String?): OperatorLock.Refusal? {
+        val mine = settingDecisions()
+        mine.unread?.let { return DecisionLaw.unread(it, "setting this") }
+        return DecisionLaw.settings(paths, current, mine.all, System.currentTimeMillis())
+    }
 
     suspend fun calls(): List<OperatorCall> = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
 

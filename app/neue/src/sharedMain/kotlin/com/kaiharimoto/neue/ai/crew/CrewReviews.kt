@@ -246,6 +246,10 @@ class CrewReviews(private val ai: AiState) {
 
     fun of(conversation: String): List<CrewWrite> = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
 
+    /** Write [n], to judge a Keep of it: null when there is none; [UnreadableFile] when the record is there and does not read. */
+    fun toJudge(conversation: String, n: Int): CrewWrite? =
+        CrewReview.read(ai.files.readToChange(CrewReview.path(conversation))).firstOrNull { it.n == n }
+
     fun waiting(conversation: String): Int = of(conversation).count { it.pending }
 
     /**
