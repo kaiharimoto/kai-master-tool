@@ -655,8 +655,28 @@ decisions are at the top of each section, each with its date (UTC).
   fail it. No bound is changed, and neither is the app.
 - **A fault in Anthropic's own wire goes to the hunter of Ai** (B632), after what that session has in hand. The Rust half is
   mended by the builder of R6.7b, who found it.
-- **The Rust checks run each lane once on Windows and the Macs, and the Intel Mac has 150 minutes** (22:50 UTC). Its tests and
+- **The Rust checks run each lane once on Windows and the Macs, and the Intel Mac has 150 minutes** (22:34 UTC). Its tests and
   their build took 73 of 90 minutes on run 51428426707, against 21 in the morning, so the steps after them would have been cut
   off. Three tests answer every lane, and the step after them answered every lane again, with the same changed copies, on a fresh
   copy that it first holds to be the committed one. Linux still runs both. No test is left out on any system: what those three
   hold is held there by that step, but for the count of the cases compared, which no system changes and Linux holds.
+- **R6.7c starts, in the place of pair B's builder** (22:55 UTC). A conversation runs since `916653fcf` on
+  `rust-work/r64b-studying`, and every slice left of R6 waits for the tools behind it. Pair B's five redesigns stand on their
+  branches until the rewrite is complete, so that session has nothing to build that may merge now, and the count stays at 23.
+  What critic A finds in its mend of B624 goes to the hunter of the pages, who wrote the rule it widens.
+- **Typing in the card search is answered one way.** Two branches had each moved the search off the letter: one waited for the
+  typing to stop, one searched on a thread of its own as well. The second stays, and takes from the first that Enter, an arrow or
+  a chord on the builder acts on what is typed now, where Kotlin acts on what it had found before.
+- **A share of the wrong ports gets ninety minutes instead of forty-five** (2026-12-23). A share took between 26 and 45
+  minutes by the machine it was given, and three of twelve were cut off at the end on `rust-work/r67b-apps`' run 51454216421,
+  which has the wrong ports of one slice more. Nothing they check changes. It comes with the next batch.
+- **The tools of Ai are ported by two sessions at once** (2026-12-23), one from each end of the table in
+  `docs/rust/handoff/rust-work-r67c.md`, since the policy in front of them and the shape of a group stand and are proved.
+- **The two Kotlin patches ship as one, 1.3.2 and v1.5.8** (23:50 UTC). Run 51454334722 is red, and the fault is in the
+  workflow. To save link time I had set the test builds to keep line tables alone, and a crash's fingerprint reads the crate
+  and the module out of the names in a backtrace, which such a build shortens. The test that holds the fingerprint failed on
+  Linux, as it should. The job builds with no debug information instead, where the names are whole, and that was tried here at
+  CI's own settings first. By the time a new run has ended the second patch is ready too, so kai updates every device once, and
+  no version is out that still deletes by sync what it could not read (B198, B199).
+- **Nothing the app ships has line tables**: the release profile sets no debug information, and the APK keeps the names of the
+  workspace's own functions. If one is ever added, `frames.rs` must read the linkage names.

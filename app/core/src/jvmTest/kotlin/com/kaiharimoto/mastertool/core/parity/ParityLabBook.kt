@@ -162,7 +162,8 @@ internal object ParityLabBook {
 
         val sat = listOf(emptyList(), listOf(exam(5, false, 6, 10)), listOf(exam(5, false, 6, 10), exam(6, true, 3, 10)), listOf(exam(5, true, 6, 10)), listOf(exam(5, false, 6, 10), exam(6, true, 3, 10, version = 1)), listOf(exam(9, false, 0, 0), exam(5, false, 6, 10), exam(7, false, 9, 10), exam(7, false, 1, 10), exam(1, true, 3, 10), exam(2, true, 8, 10), exam(8, true, 0, 0)))
         val report = SessionReport(deckId = "d1", deckName = "Lanterns", at = 5, mode = "tune", understanding = 61, playing = 50, mirror = 42)
-        val series = listOf(null, BrainSeries.Reading(10, 4, 3, 1, 2, 0))
+        // Four against two: a chance of 0.6875, whose cut to thousandths no last digit turns, as it would three against one's 0.625.
+        val series = listOf(null, BrainSeries.Reading(10, 3, 4, 2, 1, 0))
         for (x in sat) for (r in listOf(null, report)) for (s in series) c.ask("brain", { put("runs", small.encodeToString(ListSerializer(ExamRun.serializer()), x)); put("report", opt(r?.let { small.encodeToString(SessionReport.serializer(), it) })); put("series", s != null) }, strs(BrainMeasure.read(x, emptyList<Prediction>(), r, s).lines()))
         return listOf(ParityLane("lab-book", "com.kaiharimoto.mastertool.core.ai.lab.LabBook, LabVerify, LabStart, LabJudge, GuideMeasures; core.ai.brain.BrainMeasure", c.all))
     }

@@ -62,9 +62,18 @@ fn is_blank(c: u16) -> bool {
 }
 
 fn is_dropped(c: u16, punctuation: bool) -> bool {
-    let listed = !punctuation && char::from_u32(u32::from(c)).is_some_and(|c| DROPPED.contains(c));
+    (!punctuation && char::from_u32(u32::from(c)).is_some_and(|c| DROPPED.contains(c))) || hidden(c)
+}
+
+/// `OneLine.BLANK`: characters that show as nothing though their category is a letter's, a mark's or a symbol's.
+const BLANK: [u16; 12] =
+    [0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180c, 0x180d, 0x180f, 0x2800, 0x3164, 0xffa0];
+
+/// `OneLine.hidden(c)`: whether a unit shows as nothing, or as no known character. The one table of them: a field drops
+/// these, and [`super::untrusted`] reads past them when it looks for its tag. White space is not among them.
+pub(crate) fn hidden(c: u16) -> bool {
     let after = NO_CHARACTER.partition_point(|(first, _)| *first <= c);
-    listed
+    BLANK.contains(&c)
         || (0xfe00..=0xfe0f).contains(&c)
         || after.checked_sub(1).and_then(|i| NO_CHARACTER.get(i)).is_some_and(|(_, last)| c <= *last)
 }

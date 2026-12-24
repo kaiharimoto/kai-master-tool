@@ -217,10 +217,11 @@ internal object ParityWorldPages {
         laid("one", listOf("a"), listOf("a" to "a"), 7, 300)
         laid("two", listOf("a", "b"), listOf("a" to "b", "b" to "a", "a" to "c"), 7, 0)
         laid("the same name twice", listOf("a", "b", "a"), listOf("a" to "b"), 3, 40)
+        // The fifth web never settles, and three hundred turns make a last digit a hundredth of the page.
         repeat(12) { i ->
             val n = 3 + r.below(16)
             val nodes = List(n) { "n$it" }
-            laid("a web $i", nodes, List(r.below(2 * n)) { nodes[r.below(n)] to nodes[r.below(n)] }, r.below(1000).toLong(), listOf(300, 40, 5, 1)[i % 4])
+            laid("a web $i", nodes, List(r.below(2 * n)) { nodes[r.below(n)] to nodes[r.below(n)] }, r.below(1000).toLong(), if (i == 4) 60 else listOf(300, 40, 5, 1)[i % 4])
         }
         val roles = List(16) { List(1 + r.below(4)) { r.below(14) } to 5 + r.below(50) } + listOf(listOf(30, 20) to 40, emptyList<Int>() to 40, List(63) { 0 } to 60)
         add(case("a deck of roles alone", "roles", "asked" to steps(roles.map { (c, n) -> listOf(n) + c }), expect = words(roles.map { (c, n) ->

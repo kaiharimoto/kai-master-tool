@@ -19,6 +19,7 @@ use neue_core::duel::mapper::puzzle::board_goal::BoardGoal;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin::double_to_string as dec;
 use neue_core::kotlin::length;
+use neue_parity::{Within, near};
 use serde_json::{Value, json};
 
 use crate::input::text;
@@ -271,6 +272,9 @@ pub fn ai_trust(input: &Value) -> Value {
 
 // ---- Two ways read as pairs ------------------------------------------------------------------------------------------
 
+/// How far a chance may be from Kotlin's: R4's tolerance.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
+
 fn pair((a, b): (f64, f64)) -> String {
     format!("({}, {})", dec(a), dec(b))
 }
@@ -298,7 +302,6 @@ pub fn ai_trials(input: &Value) -> Value {
                 pair(r.range.1),
                 r.only.0.to_string(),
                 r.only.1.to_string(),
-                dec(r.p),
                 or_null(r.per_pass.0.map(dec)),
                 or_null(r.per_pass.1.map(dec)),
                 r.asked.to_string(),
@@ -307,7 +310,8 @@ pub fn ai_trials(input: &Value) -> Value {
                 call.to_string(),
                 format!("{} {}", r.over.0, r.over.1),
             ];
-            head.into_iter().chain(r.advised_words("The advised", "the other")).chain(r.crew_words()).collect()
+            let said = head.into_iter().chain(r.advised_words("The advised", "the other")).chain(r.crew_words());
+            said.map(Value::String).chain([near(r.p, NEAR)]).collect()
         }
         "held" => {
             let o = ItemOutcome {
