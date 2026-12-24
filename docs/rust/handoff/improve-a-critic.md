@@ -290,3 +290,13 @@ security session's.
   provider read the web itself, and whether anything can press Start or Keep but the person.
 - **09:26 UTC.** Yes, sent: `hunt/ai` at `8ba59af47` (B439). The data's move, `release-prep/installs` `e38a9b5f2..2bdf8b146`: **not yet**, no door is open to it, so nothing
   is at risk. `tools/improve/attack_move.rs` (goes in `neue-store/tests`; two of its tests need a user who is not root) shows five faults; its two killing tests pass.
+
+## 09:34 UTC, 24 Dec: the data's move sent, R7.10d read
+
+- The data's move (`release-prep/installs` `2bdf8b146`): not yet, sent to its builder: three musts, three shoulds, two coulds.
+- R7.10d (`rust-work/r67b-apps` `ee34efb95`): one must, a yes with it. A sign-in puts back the settings of sync as they were when the
+  browser went out (`tools/improve/attack_sync.rs`, the first test fails). Its own 24 sync tests, site, naming, grouping, zen and
+  the hands' tests pass. Five mistakes planted: the token's and Ai's box's are caught; zen's button, the pack's hash and the
+  preview's link are not.
+- Next, by the lead's order: hunt/ai's next hash (B442, B443, two mends told by message), the security session's, the mends of the
+  data's move, then `4c8efdc90`.
