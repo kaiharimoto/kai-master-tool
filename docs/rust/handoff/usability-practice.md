@@ -35,6 +35,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
 - **The walk** on e8afdcca (run 51438204458): the phone passed all 163 checks, 8b among them. The tablet failed 8b alone: its keyboard
   is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
+- **The whole app walked at `fe9810249`**, desk and phone preview: `docs/usability/whole-walk.md`. One fault of the rewrite's (a hand not drawn
+  until the pointer moves) is with the duel's session; seven stumbles wait for both apps. Not walked: the first launch at a phone's size.
 - **R7.8d reviewed: yes at 3112d5497** (`rust-work/r713`, with `dd5d304fe` and `209245f20`). Its record is in `docs/rust/R7.md`; what
   it was tried with is `docs/usability/patches/r78d-*`, and the words a newcomer stumbles on are in `docs/usability/first-connection.md`,
   for both apps at once after the rewrite.
