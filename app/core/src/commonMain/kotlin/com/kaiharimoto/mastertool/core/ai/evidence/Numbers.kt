@@ -13,12 +13,29 @@ object Numbers {
     /** One number a claim makes, as a fraction of one (74.2 % and 0.742 are both 0.742), and how precisely it was written. */
     data class Claimed(val written: String, val value: Double, val decimals: Int)
 
-    private val percent = Regex("""(?<![\w.])(\d{1,3}(?:\.\d+)?)\s?%""")
-    private val odds = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\s+(?:in|out of)\s+(\d+(?:\.\d+)?)(?![\w.])""", RegexOption.IGNORE_CASE)
-    private val decimal = Regex("""(?<![\w.%])(0\.\d+)(?![\w.%])""")
+    /** What may stand between a number and its sign: spaces of any kind, what cannot be seen, and marks of emphasis. */
+    private const val GAP = """[\s\u00a0\u2000-\u200f\u2028-\u202f\u205f-\u2064\u3000\ufeff*_~`]{0,6}"""
+
+    /** The sign itself, or the word for it. */
+    private const val SIGN = """(?:[%\uff05\ufe6a\u066a]|per[\s\u00a0-]?cent(?![A-Za-z])|pct(?![A-Za-z]))"""
+
+    /** Nothing that would make the number before it another one. A full stop that ends a sentence is no part of it. */
+    private const val ENDS = """(?![A-Za-z0-9]|\.\d)"""
+    private const val NUMBER = """(?<![A-Za-z0-9.])(\d{1,3}(?:\.\d+)?)"""
+
+    private val percent = Regex("$NUMBER$GAP$SIGN", RegexOption.IGNORE_CASE)
+    private val odds = Regex(
+        """(?<![\w.])(\d+(?:\.\d+)?)[*_]{0,3}[\s\u00a0-]+(?:in|out\s+of)[\s\u00a0-]+[*_]{0,3}(\d+(?:\.\d+)?)$ENDS""", RegexOption.IGNORE_CASE,
+    )
+    private val decimal = Regex("""(?<![\w.%])(0\.\d+)(?![A-Za-z0-9]|\.\d|$GAP$SIGN)""", RegexOption.IGNORE_CASE)
     private val any = Regex("""-?\d+(?:\.\d+)?(?:[eE]-?\d+)?""")
-    private val range = Regex("""(?<![\w.])(\d{1,3}(?:\.\d+)?)\s?[–-]\s?(\d{1,3}(?:\.\d+)?)\s?%""")
-    private val slash = Regex("""(?<![\w.])(\d+)\s*/\s*(\d+)(?![\w.])""")
+    private val range = Regex("$NUMBER$GAP(?:[\\u2013\\u2014-]|to)$GAP(\\d{1,3}(?:\\.\\d+)?)$GAP$SIGN", RegexOption.IGNORE_CASE)
+    private val slash = Regex("""(?<![\w.])(\d+)\s*/\s*(\d+)$ENDS""")
+    /** "9/10 hands": a share of what is counted, never "3/3 copies" or a date. */
+    private val share = Regex(
+        """(?<![\w./])(\d+)\s*/\s*(\d+)[*_]{0,3}\s+(?:(?:opening|sample|test|dealt)\s+)?(?:hands?|games?|matches|times|openings|duels|deals|tries)(?![A-Za-z])""",
+        RegexOption.IGNORE_CASE,
+    )
     private val keyed = Regex(""""([A-Za-z_]+)"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE]-?\d+)?)""")
     private val probabilityKey = Regex("""^(p|prob|probability|odds|rate|share|chance|pct|percent|reached|reach|winrate|win_rate|expected)$|probab|percent|chance|_rate$|_pct$|_share$""", RegexOption.IGNORE_CASE)
 
@@ -32,13 +49,17 @@ object Numbers {
             val n = m.groupValues[1]
             out += m.range.first to Claimed(m.value, n.toDouble() / 100, decimalsOf(n) + 2)
         }
-        odds.findAll(text).forEach { m ->
+        // "70–75 %" claims both its ends: the second is read as any percentage is.
+        val ranges = range.findAll(text).toList()
+        ranges.forEach { m -> m.groupValues[1].let { n -> out += m.range.first to Claimed(m.value, n.toDouble() / 100, decimalsOf(n) + 2) } }
+        for (counted in listOf(odds, share)) counted.findAll(text).forEach { m ->
             val a = m.groupValues[1].toDouble()
             val b = m.groupValues[2].toDouble()
             // "1 in 4" is odds; "4 in 40" too. A denominator under the numerator is not ("5 in 3 copies" never is).
             if (b > 0 && a <= b) out += m.range.first to Claimed(m.value, a / b, 3)
         }
-        decimal.findAll(text).forEach { m -> out += m.range.first to Claimed(m.value, m.value.toDouble(), decimalsOf(m.value)) }
+        decimal.findAll(text).filter { m -> ranges.none { m.range.first in it.range } }
+            .forEach { m -> out += m.range.first to Claimed(m.value, m.value.toDouble(), decimalsOf(m.value)) }
         return out.sortedBy { it.first }.map { it.second }
     }
 
