@@ -170,6 +170,32 @@ class DeckGoneTest {
         }
     }
 
+    /** B430: what is up is never forgotten because the file that says so could not be read as the app opened. */
+    @Test
+    fun whatIsUpIsNeverWrittenOverByWhatCouldNotBeRead() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val h = TestHolders.make(scope)
+        h.deps.deckRepository.save("b", "Deck B", Deck(cards, emptyList(), emptyList()))
+        up("b")
+        val aside = File(site.path + ".aside")
+        site.renameTo(aside)
+        Files.createSymbolicLink(site.toPath(), nobodys.toPath())
+        val there = Repository()
+        val held = SitePublisher(h).also { it.client = there::client }
+        held.setRepo("someone/other", "main")
+        assertTrue("could not be read just now" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        assertTrue(Files.isSymbolicLink(site.toPath()), "it is as it was")
+        held.forgetDeck("b")
+        site.delete()
+        aside.renameTo(site)
+        // Read again as Settings opens: the guide of the deck deleted meanwhile is known for up, and comes down.
+        held.refresh()
+        until("taken down") { held.state.deck == "" && held.working == null }
+        assertEquals("someone/site", held.state.repo)
+        assertEquals(1, there.pages.size)
+    }
+
     /** B678: a deletion that a sync brings never changes the public page, and the person is told that the guide is still up. */
     @Test
     fun aDeckDeletedOnAnotherDeviceLeavesItsGuideUpAndThePersonIsTold() = runBlocking {
