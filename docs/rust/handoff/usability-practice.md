@@ -88,7 +88,9 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   said the name themselves, so that Chessy is called Chessy.
 - **Left out:** the face for listening and speaking (`hearing: false, aloud: false` in `ai/face.rs`: give it `hearing::microphone(app)` and
   `hearing::aloud(app)` when R7.12 is in); "Checking its answer" in the strip; the setup's steps for offline art, voice, seminars and the Lounge.
-- **To know:** the window has no damaged part, so each step of a face paints the whole of it.
+- **To know:** the window has no damaged part, so each step of a face paints the whole of it. So the faces step together, at most once in
+  16 ms (`BEAT_MS`). Critic A measured a debug build painted by the processor at 1920 by 1080: the bar's face 21 frames a second and 12 to 14% of a
+  core; the panel open 54 and 34% (80 and 42% before); Chessy with the panel open 31 to 34 and 66 to 68%.
 
 ## For kai: a card dropped in the Spell & Trap row
 

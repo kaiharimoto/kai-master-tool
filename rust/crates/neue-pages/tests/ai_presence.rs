@@ -162,6 +162,22 @@ fn at_most_thirty_frames_a_second_are_asked_for_and_far_fewer_while_only_a_breat
 }
 
 #[test]
+fn the_faces_of_an_open_panel_step_together_and_never_more_than_sixty_times_a_second() {
+    let (mut w, _) = greeted(DESK);
+    w.settled();
+    let (from, mut last, mut ticks) = (w.hands.clock, None::<i64>, 0);
+    while let Some(at) = w.hands.shell.wakes(&w.hands.app, w.hands.clock).filter(|at| *at < from + 10_000) {
+        w.hands.clock = w.hands.clock.max(at);
+        if w.hands.dispatch(Input::Tick).repaint {
+            assert!(last.is_none_or(|last| w.hands.clock - last >= 16), "{last:?}, then {}", w.hands.clock);
+            last = Some(w.hands.clock);
+        }
+        ticks += 1;
+    }
+    assert!((60..=630).contains(&ticks), "{ticks} in ten seconds");
+}
+
+#[test]
 fn a_page_with_no_face_on_it_asks_for_nothing() {
     let mut w = alive(Window::bare(Form::Desk, (1600, 900), 1.0));
     w.settled();

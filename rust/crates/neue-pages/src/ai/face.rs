@@ -37,6 +37,9 @@ const TWICE_MS: i64 = 300;
 /// How long a mouse is held for a long press (a desktop's `longPressTimeoutMillis`).
 const LONG_MS: i64 = 500;
 
+/// The least time between two of the faces' steps: each paints the whole window, however fast its screen is.
+const BEAT_MS: i64 = 16;
+
 /// Where a face stands alive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum At {
@@ -110,6 +113,8 @@ pub struct Faces {
     /// Which of them are laid out.
     shown: [bool; 4],
     name: Name,
+    /// When one of them was last stepped: none is woken for again within a frame of it, so that they step together.
+    beat: i64,
 }
 
 impl Held for Faces {
@@ -554,8 +559,10 @@ impl Faces {
             // Another look is said to a screen reader, and written where it is a line.
             let another = !face.wears(worn);
             outcome.redraw |= another;
-            if another || !self.held && (awake || settles) {
-                outcome.repaint |= face.tick(time, &app.ambient, worn, pointer);
+            let steps = another || !self.held && (awake || settles);
+            if steps && face.tick(time, &app.ambient, worn, pointer) {
+                outcome.repaint = true;
+                self.beat = time;
             }
         }
         if chessy(app) && self.shown[At::Greeting as usize] && !self.held {
@@ -575,7 +582,8 @@ pub(crate) fn wakes(app: &App, time: i64) -> Option<i64> {
     let alive = alive.filter_map(|at| {
         let face = faces.at[at as usize].borrow();
         let face = face.as_ref()?;
-        if faces.rested { face.settles(&app.ambient) } else { face.due() }
+        let due = if faces.rested { face.settles(&app.ambient) } else { face.due() };
+        due.map(|at| at.max(faces.beat + BEAT_MS))
     });
     let long = if app.builder.form.touch() { LONG_PRESS_MS } else { LONG_MS };
     let hand = faces.waits(long).filter(|_| faces.shown[At::Strip as usize]);
