@@ -225,3 +225,7 @@ security session's.
   `release-prep/security` (`b555d87a5`): 33 tests. In the join `DeckGone.kt` has to say `KeepFirst.NEVER` for `load` and `newDeck`.
   `009bd0b58` (the operator's window tree) read, a yes. Left open, older than the mends: `tools/improve/AttackGoneTest.kt` shows a
   guide that is up and forgotten when its icons or GitHub's answer fail, and the person's own line lost while a note is judged.
+- **03:55 UTC (the hours above from 02:55 on were guessed and are up to half an hour late).** `3125c0dcc` on `rust-work/r68a` may go in,
+  with one should. R7.8c read to `1a3e33223`: one must (Remove in the replays' library over an index that does not read), then a
+  yes for joining; the buttons named by place have to change before R6.7d is wired. r67c read to `1b7ec9073`: five of the six open.
+- **Next**: r67c's musts, then R7.8c's mends and its remaining screens (seminars, the lab, your desk on the phone).
