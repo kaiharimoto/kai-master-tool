@@ -482,6 +482,19 @@ impl DuelGame {
         Ok(Self { cursor: to, state, ..self.clone() })
     }
 
+    /// `lastMove`: the newest entry in play that is a move and not talk: whose move a take-back would take.
+    #[must_use]
+    pub fn last_move(&self) -> Option<&DuelEntry> {
+        self.entries.get(self.floor..self.cursor)?.iter().rev().find(|e| !Self::is_talk(&e.action))
+    }
+
+    /// `sharedWith(other)`: how much of this log and another's is one: past it, whoever was sent the other's is sent this
+    /// one's lines again.
+    #[must_use]
+    pub fn shared_with(&self, other: &Self) -> usize {
+        self.played().iter().zip(other.played()).take_while(|(a, b)| a == b).count()
+    }
+
     /// `canUndoMove`: some table move is in play to take back; talk alone is not one.
     #[must_use]
     pub fn can_undo_move(&self) -> bool {

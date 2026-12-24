@@ -111,7 +111,7 @@ object ToolTiers {
         if (spec.name != "world_run" || input == null) return false
         val path = ToolArgs.string(input, "path")?.trim()?.takeIf { it.isNotEmpty() }
         return ToolArgs.string(input, "lang")?.trim()?.lowercase() == WorldPaths.LANG_PY ||
-            (path != null && WorldPaths.lang(path) == WorldPaths.LANG_PY)
+            (path != null && WorldPaths.runsIn(path) == WorldPaths.LANG_PY)
     }
 
     /** Whether this call deletes something that cannot be undone: a destructive tool, or an app of Ai World deleted. */

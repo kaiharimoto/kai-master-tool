@@ -10,6 +10,7 @@ use neue_core::kotlin;
 use neue_core::layout::duel_layout::CARD_RATIO;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{action, chip, glyph, key_of, over, over_words};
@@ -49,7 +50,7 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
         None => vec![
-            kit.label("The card", false),
+            kit.section("The card"),
             kit.words(
                 "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag \
                  puts it anywhere.",
@@ -88,10 +89,11 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
     let sees = v.sees(inst.uid);
     let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];
+    let shown = Shown { shines: true, ..Shown::default() };
     let art = match v.card(inst).filter(|_| sees) {
-        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, Shown::default()),
+        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, shown),
         None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
-        None => Node::space().with(Modifier::Draw(crate::card_back::back(1.0))).outside(sized),
+        None => Node::space().with(Modifier::Draw(faces::back(&v.app.faces, -1))).outside(sized),
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
         .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);
@@ -103,7 +105,8 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     let (kit, s) = (v.kit, v.state());
     let sees = v.sees(inst.uid);
     let title = if sees { v.name(inst) } else { "A face-down card".into() };
-    let mut out = vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left)];
+    let mut out =
+        vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))];
     if sees && inst.token && (inst.atk.is_some() || inst.def.is_some()) {
         let number = |n: Option<i32>| n.map_or_else(|| "?".to_string(), |n| n.to_string());
         out.push(kit.words(&format!("ATK {} / DEF {}", number(inst.atk), number(inst.def)), true, false));
@@ -177,7 +180,7 @@ pub(super) fn turn_tally(v: &View<'_>, viewer: Option<i32>) -> Vec<Node> {
     if lines.is_empty() && s.locks.is_empty() {
         return Vec::new();
     }
-    let mut inside = vec![kit.label("This turn", false)];
+    let mut inside = vec![kit.section("This turn")];
     inside.extend(lines.iter().map(|line| line_of(kit, line, false, false, 2)));
     for lock in s.locks.iter() {
         let words = format!("Locked: {}, {}", lock.text, words::until_words(&lock.until));
@@ -230,10 +233,7 @@ fn key_cheat(kit: &Kit, shown: bool) -> Node {
     let head = Node::row(
         0,
         Bias::CENTER,
-        vec![
-            kit.label("Keys", false).weighted(1.0, true),
-            action(kit, KEYS, word, ActionStyle::default(), Some(caption)),
-        ],
+        vec![kit.section("Keys").weighted(1.0, true), action(kit, KEYS, word, ActionStyle::default(), Some(caption))],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
     let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];

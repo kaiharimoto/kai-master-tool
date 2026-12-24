@@ -82,6 +82,8 @@ rules on code, tests and commits are for all of them.
 - **Files read by a test** may end their lines Windows' way there: only `rust/` and `fixtures/` keep their bytes.
 - **Do not edit** `docs/`, `CLAUDE.md` or `.github/`, but for your own [handoff note](handoff/README.md). If a Kotlin file outside `:core` must be pinned, add a pin as
   `rust/crates/neue-lanes/tests/ai_pins.rs` does, and tell the lead which paths CI must watch.
+- **Changed a line of Kotlin's?** `python3 -I tools/rewrite/pins.py` lists every pinned line that Kotlin no longer holds; the pin
+  tests stop at their first. For each, look whether Rust does what the new line does before the new line is pinned.
 - **Commits.** British spelling; the subject is one plain sentence. Name no model anywhere you push. End each message with
   the two attribution lines your session gives you.
 - **Checking results.** Never trust a piped exit code: look for `BUILD SUCCESSFUL`, and for `<failure` in the result files.

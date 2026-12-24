@@ -71,6 +71,8 @@ def drawn(shot, out):
             # The studio keeps the field it last read under the system's own data folder, so that is made anew as well.
             env={**without_an_sdk(), "JAVA_TOOL_OPTIONS": NOWHERE, "XDG_DATA_HOME": f"{home}/share"},
         )
+    # What the studio said of it (where zen's cards settled), beside the picture and never committed.
+    (out / f"{name}.log").write_text(run.stdout, encoding="utf-8")
     if run.returncode or not here(name, out):
         print((run.stdout + run.stderr)[-1500:], file=sys.stderr)
         return False

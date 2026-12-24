@@ -1,0 +1,79 @@
+//! What of a page is told, where it is not plain from the page's own tests: what is cut off by the box it stands in, words
+//! that nobody is to hear, and what a control is called.
+
+use neue_kit::layout::{Bias, Constraints, Modifier, Node, measure};
+use neue_kit::press::Press;
+use neue_kit::reader::{Does, Is, Said, What};
+
+fn thing(name: &str) -> Node {
+    Node::space().outside(vec![
+        Modifier::Press(Press::labelled(name, name)),
+        Modifier::Width(100),
+        Modifier::Height(40),
+    ])
+}
+
+fn said(page: &Node) -> Vec<Said> {
+    measure(page, Constraints::fixed(400, 400)).said().inside
+}
+
+#[test]
+fn what_its_box_cuts_off_is_not_told_and_what_it_cuts_into_is_where_it_is_seen() {
+    let column = Node::column(0, Bias::START, vec![thing("one"), thing("two"), thing("three")]);
+    let all = said(&column);
+    assert_eq!(all.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["one", "two", "three"]);
+    let window = vec![Modifier::Clip, Modifier::Width(60), Modifier::Height(60)];
+    let window = Node::stack((Bias::START, Bias::START), vec![column]).outside(window);
+    let cut = said(&Node::stack((Bias::START, Bias::START), vec![window]));
+    let told: Vec<_> = cut.iter().map(|s| (s.name.as_str(), s.at)).collect();
+    assert_eq!(told, [("one", [0.0, 0.0, 60.0, 40.0]), ("two", [0.0, 40.0, 60.0, 60.0])]);
+}
+
+#[test]
+fn words_on_a_control_name_it_and_words_for_nobody_are_no_heading() {
+    let page = |node: Node| said(&Node::stack((Bias::START, Bias::START), vec![node]));
+    // What it is may be said round the press as well as in it.
+    let switch = page(thing("Foil").is(Is::a(What::Switch).on(true)));
+    assert_eq!((switch.len(), switch[0].what, switch[0].on), (1, What::Switch, Some(true)));
+    assert_eq!((switch[0].name.as_str(), &switch[0].does), ("Foil", &Does::Press("Foil".into())));
+    let named = page(thing("Original").outside(vec![Modifier::Describes("Card art".into())]));
+    assert_eq!(named.len(), 1, "one thing, not its words beside it");
+    assert_eq!((named[0].name.as_str(), &named[0].does), ("Card art, Original", &Does::Press("Original".into())));
+    let silent = Node::space().outside(vec![Modifier::Width(10), Modifier::Height(10)]).is(Is::a(What::Heading));
+    assert!(page(silent).is_empty());
+}
+
+#[test]
+fn a_control_in_a_control_is_told_in_it() {
+    let row =
+        Node::row(0, Bias::CENTER, vec![Node::space().with(Modifier::Describes("A deck".into())), thing("Export")]);
+    let row = row.outside(vec![Modifier::Press(Press::new("open")), Modifier::Height(40)]);
+    let told = said(&Node::stack((Bias::START, Bias::START), vec![row]));
+    assert_eq!((told.len(), told[0].name.as_str()), (1, "A deck"));
+    let inside: Vec<_> = told[0].inside.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(inside, ["Export"]);
+    assert!(told[0].inside[0].inside.is_empty());
+}
+
+#[test]
+fn what_is_only_seen_is_no_part_of_a_name() {
+    let shows = |words: &str| {
+        let row = Node::row(0, Bias::START, vec![Node::space().with(Modifier::Describes(words.into()))]);
+        row.outside(vec![Modifier::Press(Press::new("it")), Modifier::Width(100), Modifier::Height(40)])
+    };
+    let named = |words: &str| said(&Node::row(0, Bias::START, vec![shows(words)]))[0].name.clone();
+    assert_eq!(named("Decks \u{2192}"), "Decks");
+    assert_eq!(named("\u{2190} Winter Regional"), "Winter Regional");
+    assert_eq!(named("Versions\u{2026}"), "Versions");
+    assert_eq!(named("\u{2605} Lantern Parade"), "Lantern Parade, one of mine");
+    assert_eq!(named("\u{2191}"), "\u{2191}", "nothing but a sign is what there is");
+}
+
+#[test]
+fn what_is_painted_out_of_turn_is_read_in_its_place() {
+    let read = |at: i32, words: &str| thing(words).outside(vec![Modifier::Read(at)]);
+    let row = Node::row(0, Bias::START, vec![thing("last"), read(2, "second"), read(1, "first")]);
+    let said = said(&row);
+    let names: Vec<&str> = said.iter().map(|said| said.name.as_str()).collect();
+    assert_eq!(names, ["first", "second", "last"]);
+}

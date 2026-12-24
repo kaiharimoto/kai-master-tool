@@ -35,22 +35,40 @@ class DuelRulings(private val d: Duels) {
 
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling {
         val r = HouseRuling("r${Duels.now()}", text, code, card, Duels.now())
-        rulings = rulings.add(r)
-        writeRulings()
+        change { it.add(r) }
         return r
     }
 
     fun forgetRuling(id: String): Boolean {
         if (rulings.rulings.none { it.id == id }) return false
-        rulings = rulings.remove(id)
-        writeRulings()
+        change { it.remove(id) }
         return true
     }
 
-    private fun writeRulings() {
-        val book = rulings
+    /** Changes on their way to the file: what is on screen is ahead of it while there are any. */
+    private var pending = 0
+
+    /** Made on screen at once, and to what the file holds now: rulings that could not be read are never written over (B430). */
+    private fun change(to: (HouseRulingBook) -> HouseRulingBook) {
+        val before = rulings
+        rulings = to(before)
+        pending++
         d.scope.launch {
-            d.io.withLock { d.store.write(HouseRulingCodec.PATH, HouseRulingCodec.encode(book)) }
+            val kept = try {
+                d.io.withLock { d.store.change(HouseRulingCodec.PATH, HouseRulingCodec::read, HouseRulingBook(), HouseRulingCodec::encode, to) }
+            } finally {
+                pending--
+            }
+            if (kept == null) {
+                rulings = before
+                d.problem = HELD
+            } else if (pending == 0) {
+                rulings = kept
+            }
         }
+    }
+
+    private companion object {
+        const val HELD = "The house rulings are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
     }
 }

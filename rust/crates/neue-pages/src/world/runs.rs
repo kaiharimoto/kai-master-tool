@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::tool_tiers::runs_in;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::world::desk::app_ref::BuiltInApp;
@@ -20,7 +21,7 @@ use neue_script::{Ears, Host, Limits, Script, python};
 use super::files::WorldFiles;
 use super::{LineKind, NO_WORLD, Worlds, event};
 use crate::shell::App;
-use crate::work::{Asked, Came, Work};
+use crate::work::{Asked, Came, LetGo, Work};
 
 /// `Worlds.BOOT`: puts the helper's folder on Python's path, which `-I` leaves the script's own off, and runs the script.
 const BOOT: &str = r#"import os, runpy, sys
@@ -43,7 +44,7 @@ pub struct RunOutcome {
     pub value: Option<String>,
 }
 
-fn first(text: &str, most: usize) -> String {
+pub(super) fn first(text: &str, most: usize) -> String {
     let mut left = most;
     let fits = text.chars().take_while(|c| {
         let fits = c.len_utf16() <= left;
@@ -149,9 +150,22 @@ impl Worlds {
 
     /// `stop()`: the run asked to end, which it does within a second.
     pub fn stop(&mut self) {
-        if let Some(r) = &self.running {
-            r.work.stop();
+        let Some(r) = &self.running else { return };
+        r.work.stop();
+        if r.tool {
+            // A study is one long sum that never looks up: it is let go of here, and what it comes to is nobody's.
+            self.broke("Stopped.".to_string());
         }
+    }
+
+    /// The run under way, for whoever waits for it: it stops as this is let go of.
+    pub(crate) fn stopper(&self) -> Option<LetGo> {
+        self.running.as_ref().map(|r| r.work.let_go())
+    }
+
+    /// Whether the run `of` was given for is still under way.
+    pub(crate) fn runs_still(&self, of: &LetGo) -> bool {
+        self.running.as_ref().is_some_and(|r| r.work.gave(of))
     }
 
     /// `runBlocked`: why the person's Run cannot run now.
@@ -220,7 +234,7 @@ impl Worlds {
         };
         let asked = language;
         let language = match &path {
-            Some(p) => lang(p).ok_or_else(|| format!("{p} is not code: .js or .py"))?,
+            Some(p) => runs_in(p).ok_or_else(|| format!("{p} is not code: .js or .py"))?,
             None if asked == Some(LANG_PY) => LANG_PY,
             None => LANG_JS,
         };
@@ -324,7 +338,7 @@ impl Worlds {
 
     /// What the run has said since this was last asked, taken in. Whether it said anything.
     pub fn hear(&mut self, app: &mut App) -> bool {
-        let mut heard = false;
+        let mut heard = self.hear_apps(app) | self.hear_library();
         while let Some(came) = self.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;
             match came {

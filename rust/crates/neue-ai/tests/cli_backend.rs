@@ -180,8 +180,7 @@ fn nobody_else_may_read_what_a_turn_leaves_in_its_folder() {
     assert_eq!(one.app.read("modes"), "700 600 600");
 }
 
-/// What the person queued is not taken by one that never begins: a conversation it has lost, a sign-in that is gone. Kotlin
-/// says it was delivered, and nobody hears it.
+/// `whatIsQueuedStaysQueuedWhenTheAppNeverBegins`, and what is queued to a conversation it has lost.
 #[test]
 fn a_queue_is_left_alone_until_the_app_has_begun() {
     let queue = || {
@@ -191,9 +190,7 @@ fn a_queue_is_left_alone_until_the_app_has_begun() {
     let login = r#"out {"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Please run /login"}]}}"#;
     let refused = r#"out {"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}"#;
     // It ends without a line; its first line is the refusal; it says who it is, and only then finds that nobody is signed in.
-    let limit = r#"out {"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your limit"}]}}"#;
-    let gone: [&[&str]; 5] = [
-        &["line first", INIT, "sleep 700", limit, "sleep 700", refused],
+    let gone: [&[&str]; 4] = [
         &["sleep 700", "err Please run /login", "exit 1"],
         &[refused, "sleep 700"],
         &["line first", INIT, "sleep 700", login, "sleep 700", refused],
@@ -218,6 +215,23 @@ fn a_queue_is_left_alone_until_the_app_has_begun() {
     assert_eq!(events.iter().filter(|e| matches!(e, BackendEvent::Delivered(_))).count(), 1);
     assert_eq!(finished(&events).0, "Noted.");
     assert!(one.app.read("second").contains("And the side deck"));
+}
+
+/// `aQueuedMessageGoesWithAConversationBegunAgain`.
+#[test]
+fn a_queued_message_goes_with_a_conversation_begun_again() {
+    let queued = format!("queued {}", ANSWERS.strip_prefix("out ").expect("a line"));
+    let lost = "resumed No conversation found with session ID: old";
+    let mut one = One::claude(&[&queued, lost, "line again", INIT, NOTED, DONE]);
+    let mut there = vec![Queued { text: "Keep three".into() }];
+    let mut asks = request("Read the field");
+    asks.resume = Some("old".into());
+    let events = one.fed(&asks, Some(&mut || std::mem::take(&mut there)));
+    assert_eq!(finished(&events).0, "Noted.");
+    assert_eq!(events.iter().filter(|e| matches!(e, BackendEvent::Delivered(_))).count(), 1);
+    assert!(one.app.read("queued").contains("Keep three"));
+    let heard = one.app.read("again");
+    assert!(heard.contains("Read the field") && heard.contains("Keep three"), "{heard}");
 }
 
 /// `withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore`.
@@ -313,9 +327,9 @@ fn what_claude_code_says_went_wrong_is_what_is_told() {
     assert_eq!(failed(&One::claude(&["exit 9"]).turn(&request("x"))), (name.as_str(), false));
     // The token said back is not shown.
     let said = format!("err bad header Bearer {TOKEN}");
-    assert_eq!(failed(&One::claude(&[&said, "exit 1"]).turn(&request("x"))).0, "bad header Bearer [your key]");
+    assert_eq!(failed(&One::claude(&[&said, "exit 1"]).turn(&request("x"))).0, "bad header Bearer [a key, withheld]");
     let said = format!(r#"out {{"type":"result","is_error":true,"result":"no {TOKEN}"}}"#);
-    assert_eq!(failed(&One::claude(&[&said]).turn(&request("x"))).0, "no [your key]");
+    assert_eq!(failed(&One::claude(&[&said]).turn(&request("x"))).0, "no [a key, withheld]");
 
     // One that is not there any more.
     let mut one = One::claude(&[]);
@@ -361,6 +375,8 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
         "./images/s/a.png",
         "images/../MEMORY.md",
         "images/s/../s/a.png",
+        "images//s/a.png",
+        "images/s\\a.png",
         "images/linked.png",
         "images/kept.png",
         "images/s/up/MEMORY.md",

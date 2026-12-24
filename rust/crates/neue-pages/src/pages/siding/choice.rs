@@ -36,8 +36,8 @@ const PAIRS: i32 = 8;
 
 /// What was chosen, and the names it is said by.
 pub(super) struct Choice {
-    suggestion: Suggestion,
-    opponents: Vec<Opponent>,
+    pub(super) suggestion: Suggestion,
+    pub(super) opponents: Vec<Opponent>,
     /// The deck it was chosen for, and its name.
     me: (String, String),
     /// The series that plays it out, once one was begun.
@@ -111,19 +111,25 @@ impl Choice {
         app.with(|_: &mut Effects, _| ());
         app.with(|_: &mut Mappers, _| ());
         app.with(|_: &mut Series, _| ());
-        let (deck, opponents, games, judged, me) = read(app, |m| {
-            let web = m.web?;
-            let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != m.me.entry.id);
-            let field: Vec<_> = field.filter_map(|e| Some((m.webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
-            let named = field.iter().map(|(d, share)| Opponent {
-                id: d.entry.id.clone(),
-                name: d.entry.name.clone(),
-                share: f64::from(*share),
-            });
-            let judged: Vec<_> = field.iter().map(|(d, _)| judged(m.app, m.me, d)).collect();
-            let me = (m.me.entry.id.clone(), m.me.entry.name.clone());
-            Some((m.deck.clone(), named.collect::<Vec<_>>(), games(m.app, &m.me.entry.id), judged, me))
-        })?;
+        let me = read(app, |m| Some(m.me.clone()))?;
+        Self::of(app, &me)
+    }
+
+    /// Chosen now for `me` (`sideChoice`); none where it is in no web.
+    pub(super) fn of(app: &App, me: &StoredDeck) -> Option<Self> {
+        let webs = app.held::<Webs>()?;
+        let web = webs.library().web_of(Some(&me.entry.id))?;
+        let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != me.entry.id);
+        let field: Vec<_> = field.filter_map(|e| Some((webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
+        let named = field.iter().map(|(d, share)| Opponent {
+            id: d.entry.id.clone(),
+            name: d.entry.name.clone(),
+            share: f64::from(*share),
+        });
+        let opponents: Vec<Opponent> = named.collect();
+        let judged: Vec<_> = field.iter().map(|(d, _)| judged(app, me, d)).collect();
+        let games = games(app, &me.entry.id);
+        let deck = webs::deck_of(app, me).clone();
         let state = &app.builder;
         let card = |code: i32| state.cards.by_id(CardId(code));
         let canonical = |code: i32| card(code).map_or(code, |c| c.id.0);
@@ -146,6 +152,7 @@ impl Choice {
         let allowed = |code: i32| card(code).map_or(3, |c| i32::try_from(rules.copy_limit(c)).unwrap_or(3));
         let extra = |id: CardId| card(id.0).is_some_and(Card::is_extra_deck);
         let suggestion = side_chooser::choose(&deck, &opponents, &worth, &candidates, allowed, extra, canonical);
+        let me = (me.entry.id.clone(), me.entry.name.clone());
         Some(Choice { suggestion, opponents, me, run: None })
     }
 

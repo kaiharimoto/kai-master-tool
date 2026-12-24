@@ -1,0 +1,29 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "campaign",
+ "ai": {
+  "heavySwarm": true,
+  "connections": [
+   {
+    "id": "made-up",
+    "provider": "compatible",
+    "label": "Paper Lamp",
+    "model": "paper-lamp-2",
+    "baseUrl": "https://llm.example.com/v1"
+   },
+   {
+    "id": "second",
+    "provider": "openai",
+    "label": "Tin Lamp",
+    "model": "tin-lamp-1",
+    "baseUrl": "https://llm.example.com/v1"
+   }
+  ]
+ }
+}

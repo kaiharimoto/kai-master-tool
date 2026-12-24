@@ -117,7 +117,7 @@ impl Companion {
     }
 
     /// The box named `name` scrolled down by `pixels`; whether it moved.
-    fn scroll(&mut self, name: &str, pixels: f32, page: &Placed) -> bool {
+    pub fn scroll(&mut self, name: &str, pixels: f32, page: &Placed) -> bool {
         let by = pixels.round() as i32;
         if by == 0 {
             return false;

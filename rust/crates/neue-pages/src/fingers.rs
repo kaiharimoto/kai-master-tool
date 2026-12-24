@@ -30,10 +30,10 @@ use neue_core::layout::deck_zoom;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 
-use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, SEARCH, section_word};
+use crate::builder::{BuilderState, DECK_SCROLL, DECK_WHEEL, PANE, POOL_WHEEL, section_word};
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
-use crate::phone;
+use crate::{dock, panes};
 
 /// Android's touch slop (`ViewConfiguration.getScaledTouchSlop`, `config_viewConfigurationTouchSlop`): 8 dp. Compose on
 /// Android reads the same.
@@ -163,14 +163,8 @@ struct Pinch {
     start_zoom: f32,
     start_gap: f32,
     kind: TwoFingerKind,
-}
-
-/// A finger pressed on chrome a tap answers: the search field, or an upright phone's dock's stops.
-#[derive(Debug, Clone)]
-struct Chrome {
-    id: i32,
-    name: String,
-    at: (f32, f32),
+    /// How much further apart they are than they started, on a phone.
+    ratio: f32,
 }
 
 /// The fingers on the builder.
@@ -180,7 +174,6 @@ pub(crate) struct Fingers {
     on: Vec<(i32, (f32, f32))>,
     press: Option<Press>,
     blank: Option<Blank>,
-    chrome: Option<Chrome>,
     pinch: Option<Pinch>,
     surfaces: [Taps; 4],
     /// On a phone: the card a tap opens, and when, on the hands' clock (`NeueState.viewSoon`).
@@ -196,7 +189,6 @@ impl Default for Fingers {
             on: Vec::new(),
             press: None,
             blank: None,
-            chrome: None,
             pinch: None,
             // The pool's taps repeat: each further tap adds again.
             surfaces: [taps(true), taps(false), taps(false), taps(false)],
@@ -276,7 +268,7 @@ impl Fingers {
                 self.on = Vec::new();
                 self.press = None;
                 self.blank = None;
-                self.chrome = None;
+                state.dock.let_go();
                 self.pinch = None;
                 for taps in &mut self.surfaces {
                     taps.burst.reset();
@@ -291,6 +283,10 @@ impl Fingers {
     fn down(&mut self, state: &mut BuilderState, view: &View<'_>, finger: Finger, clock: i64) -> Outcome {
         let at = (finger.x, finger.y);
         self.on.push((finger.id, at));
+        if self.on.len() == 1 && panes::past_layer(view.page, at) == Some(true) {
+            state.tuck_away();
+            return handled();
+        }
         if self.on.len() > 1 {
             // A second finger: whatever the first was doing to a card, it is not a tap, a hold or a drag, and a card in
             // the air goes home (`touch`'s CANCEL; rec 21).
@@ -300,7 +296,7 @@ impl Fingers {
                 self.surfaces[Surface::of(press.target).index()].burst.reset();
             }
             self.blank = None;
-            self.chrome = None;
+            state.dock.let_go();
             state.carry = None;
             self.start_pinch(state, view);
             return handled();
@@ -308,13 +304,11 @@ impl Fingers {
         // A finger on the deck or the side column lets go of the search (`releasesTypingOnFinger`).
         let over_pool = named(view, crate::builder::POOL).is_some_and(|pool| inside(pool, at));
         let mut outcome = Outcome::default();
-        // The search field and an upright phone's dock's stops: answered as the finger lifts where it went down.
-        let chrome = [SEARCH, DOCK].into_iter().find_map(|prefix| {
-            view.page.targets(prefix).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name)
-        });
-        if let Some(name) = chrome {
-            self.chrome = Some(Chrome { id: finger.id, name, at });
-            return Outcome { handled: true, ..outcome };
+        // An upright phone's stops, which a thumb drags the dock by.
+        if let Some(dock) = view.frame.dock.as_ref().filter(|_| named(view, dock::GRAB).is_some_and(|r| inside(r, at)))
+        {
+            state.dock.hold(finger.id, at.1, finger.time, dock);
+            return handled();
         }
         if state.search_focused && !over_pool {
             state.let_go_of_search();
@@ -357,13 +351,21 @@ impl Fingers {
             let targets = Targets::of(state, view.frame, view.page);
             carry.move_to(state, &targets, at);
             state.carry = Some(carry);
+            desk.near_edge(state, view);
             return handled();
         }
+        if let Some(dock) = &view.frame.dock
+            && let Some(moved) = state.dock.drag((finger.id, at.1), finger.time, slop, &dock.metrics)
+        {
+            return Outcome { redraw: moved, ..Outcome::taken() };
+        }
+        // A deck too tall for its room is scrolled along, as the pool is.
+        let scrolls = !view.frame.fit.fit.fits;
         if let Some(blank) = &mut self.blank
             && blank.id == finger.id
         {
-            // The pool's paper scrolls the pool, up and down, once the finger is past the slop.
-            if blank.section.is_none() {
+            // The pool's paper scrolls the pool, up and down, once the finger is past the slop, and a deck's its own.
+            if blank.section.is_none() || scrolls {
                 if !blank.scrolling && distance(blank.at, at) > slop {
                     blank.scrolling = true;
                     state.let_go_of_search();
@@ -371,7 +373,11 @@ impl Fingers {
                 if blank.scrolling {
                     let dy = blank.last.1 - at.1;
                     blank.last = at;
-                    return scroll(state, view, dy);
+                    return if blank.section.is_some() {
+                        scroll_deck(state, view, dy)
+                    } else {
+                        scroll(state, view, dy)
+                    };
                 }
             }
             return Outcome::default();
@@ -389,13 +395,16 @@ impl Fingers {
         };
         let outcome = match press.phase {
             Phase::Waiting => {
-                if travelled > slop && !desk_touch::picks_up(press.target.mouse(), total.0, total.1, true, false) {
+                if travelled > slop
+                    && !desk_touch::picks_up(press.target.mouse(), total.0, total.1, true, from_deck && scrolls)
+                {
                     // Along the pool: the finger is the scroll's, and the card lets it go.
                     self.surfaces[Surface::of(press.target).index()].burst.reset();
                     press.phase = Phase::Scrolling;
                     state.let_go_of_search();
                     press.last = at;
-                    scroll(state, view, press.at.1 - at.1)
+                    let dy = press.at.1 - at.1;
+                    if from_deck { scroll_deck(state, view, dy) } else { scroll(state, view, dy) }
                 } else if travelled > pick_up {
                     self.surfaces[Surface::of(press.target).index()].burst.reset();
                     if enabled {
@@ -418,7 +427,7 @@ impl Fingers {
             Phase::Scrolling => {
                 let dy = press.last.1 - at.1;
                 press.last = at;
-                if matches!(press.target, Target::Pool(_)) { scroll(state, view, dy) } else { Outcome::default() }
+                if from_deck { scroll_deck(state, view, dy) } else { scroll(state, view, dy) }
             }
             Phase::Held | Phase::HeldUntilLift | Phase::Spent => Outcome::default(),
         };
@@ -469,18 +478,9 @@ impl Fingers {
             carry.drop(state);
             return handled();
         }
-        if let Some(chrome) = self.chrome.take_if(|c| c.id == finger.id) {
-            if fingers > 1 || distance(chrome.at, at) > SLOP_DP * view.frame.density {
-                return Outcome::default();
-            }
-            if chrome.name == SEARCH {
-                // The field takes the keys; the window shows the keyboard for it.
-                state.search_focused = true;
-                state.prefs.pool_visible = true;
-            } else if let Some(stop) = chrome.name.strip_prefix(DOCK) {
-                // A deliberate stop wins over the usual return from a search.
-                state.let_go_of_search();
-                state.prefs.dock = phone::stop_of(stop);
+        if let Some(dock) = view.frame.dock.as_ref().filter(|_| state.dock.held()) {
+            if let Some(stop) = state.dock.release(finger.id, finger.time, &dock.metrics) {
+                state.dock_to(stop);
             }
             return handled();
         }
@@ -514,6 +514,10 @@ impl Fingers {
         density: f32,
     ) -> Outcome {
         let surface = &mut self.surfaces[Surface::of(press.target).index()];
+        // While a group is drawn up each tap is its own card's vote, a quick one on a neighbour too.
+        if state.draft.is_some() && surface.anchor.as_ref().is_some_and(|(target, _)| *target != press.target) {
+            surface.burst.reset();
+        }
         surface.burst.press(press.event, press.at.0 / density, press.at.1 / density, 0);
         let result = surface.burst.release(up);
         let phone = state.form.phone();
@@ -540,7 +544,7 @@ impl Fingers {
         clock: i64,
         density: f32,
     ) -> Outcome {
-        let Some(section) = blank.section else { return Outcome::default() };
+        let Some(section) = blank.section.filter(|_| state.draft.is_none()) else { return Outcome::default() };
         if self.on.len() > 1 || distance(blank.at, (finger.x, finger.y)) > SLOP_DP * density {
             self.surfaces[Surface::Section(section).index()].burst.reset();
             return Outcome::default();
@@ -570,7 +574,7 @@ impl Fingers {
         clock: i64,
         phone: bool,
     ) {
-        let Some(action) = desk_touch::resolve(target.mouse(), gesture, false) else { return };
+        let Some(action) = desk_touch::resolve(target.mouse(), gesture, state.draft.is_some()) else { return };
         // `cancelViewSoon(secondTap = …)`: anything but a select or a view puts off the card a tap would open.
         if action != MouseAction::Select && action != MouseAction::View {
             self.view_soon = None;
@@ -578,6 +582,7 @@ impl Fingers {
         desk::act(state, &mut desk.viewing, target, card, action);
         if action == MouseAction::Select
             && phone
+            && !(state.draft.is_some() && matches!(target, Target::Deck(..)))
             && self.many_at.is_none_or(|at| clock - at >= desk_touch::PHONE_VIEW_MS)
         {
             self.view_soon = Some((card.id, clock + desk_touch::PHONE_VIEW_MS));
@@ -616,7 +621,7 @@ impl Fingers {
         }
         press.phase = Phase::Held;
         let (target, card) = (press.target, press.card.clone());
-        if let Some(action) = desk_touch::resolve(target.mouse(), TouchGesture::LongPress, false) {
+        if let Some(action) = desk_touch::resolve(target.mouse(), TouchGesture::LongPress, state.draft.is_some()) {
             desk::act(state, viewing, target, &card, action);
         }
         handled()
@@ -636,6 +641,7 @@ impl Fingers {
             start_zoom: state.prefs.deck_zoom,
             start_gap: state.prefs.group_gap,
             kind: TwoFingerKind::Nothing,
+            ratio: 1.0,
         });
     }
 
@@ -663,8 +669,12 @@ impl Fingers {
             }
         }
         match pinch.kind {
-            // A phone changes one size as the fingers lift (`PhoneCardSize.pinch`), which the preview has no sizes for.
-            TwoFingerKind::Zoom if !phone => {
+            // A phone changes one size as the fingers lift: fitting anew under them would lose what they hold.
+            TwoFingerKind::Zoom if phone => {
+                pinch.ratio = ratio;
+                return Outcome::taken();
+            }
+            TwoFingerKind::Zoom => {
                 state.prefs.deck_zoom = zoom(pinch.start_zoom * ratio);
             }
             TwoFingerKind::Gap => {
@@ -674,7 +684,7 @@ impl Fingers {
             }
             // Undone while the fingers are down; the panes answer as they lift.
             TwoFingerKind::HidePanes | TwoFingerKind::ShowPanes => state.prefs.deck_zoom = pinch.start_zoom,
-            TwoFingerKind::Zoom | TwoFingerKind::Nothing => return Outcome { handled: true, ..Outcome::default() },
+            TwoFingerKind::Nothing => return Outcome::taken(),
         }
         handled()
     }
@@ -691,6 +701,7 @@ impl Fingers {
                 state.prefs.pool_visible = true;
                 state.prefs.inspector_visible = true;
             }
+            TwoFingerKind::Zoom if state.form.phone() => state.prefs.cards = state.prefs.cards.pinch(pinch.ratio),
             TwoFingerKind::Zoom | TwoFingerKind::Gap | TwoFingerKind::Nothing => {}
         }
     }
@@ -711,4 +722,14 @@ fn scroll(state: &mut BuilderState, view: &View<'_>, pixels: f32) -> Outcome {
     state.pool_scroll = grid.scrolled(&state.pool_scroll, pixels);
     let moved = grid.pixels(&state.pool_scroll) != before;
     Outcome { redraw: moved, handled: true, ..Outcome::default() }
+}
+
+/// A deck too tall for its room scrolled `pixels` down, held to its ends.
+pub(crate) fn scroll_deck(state: &mut BuilderState, view: &View<'_>, pixels: f32) -> Outcome {
+    let Some((_, most)) = view.page.scroll(DECK_SCROLL).filter(|_| pixels.is_finite()) else {
+        return Outcome::default();
+    };
+    let was = state.deck_scroll.clamp(0.0, most as f32);
+    state.deck_scroll = (was + pixels).clamp(0.0, most as f32);
+    Outcome { redraw: state.deck_scroll.round().to_bits() != was.round().to_bits(), ..Outcome::taken() }
 }
