@@ -110,11 +110,27 @@ pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|why| why.to_string())
 }
 
+/// The file `from` copied to `to`: over what was there only once it is whole, and never over itself.
+fn copied(from: &Path, to: &Path) -> Result<(), String> {
+    let same = |one: &Path| one.canonicalize().ok();
+    if same(to).is_some_and(|to| Some(to) == same(from)) {
+        return Ok(());
+    }
+    let mut part = to.as_os_str().to_owned();
+    part.push(".part");
+    let done = std::fs::copy(from, &part).and_then(|_| std::fs::rename(&part, to));
+    done.map_err(|why| {
+        let _ = std::fs::remove_file(&part);
+        why.to_string()
+    })
+}
+
 impl System for Desk {
     fn open(&mut self, what: Opens) {
         let words = match &what {
             Opens::Deck | Opens::Web(_) => "Decks",
             Opens::Picture => "Pictures",
+            Opens::Talk => "Presentations",
             Opens::Backup => "Backups",
             Opens::Art => "Artwork",
             Opens::Findings => "Findings",
@@ -136,6 +152,22 @@ impl System for Desk {
             let wrote = std::fs::write(path.with_file_name(&name), bytes);
             Answer::Saved(what, name, wrote.map_err(|why| why.to_string()))
         });
+    }
+
+    fn keep(&mut self, name: &str, from: PathBuf) {
+        let what = Saves::Document;
+        let dialog = AsyncFileDialog::new().set_title(what.title(name)).set_file_name(name).save_file();
+        let offered = name.to_string();
+        self.wait(dialog, move |path| {
+            let name = what.named(&offered, &name_of(&path));
+            Answer::Saved(what, name.clone(), copied(&from, &path.with_file_name(name)))
+        });
+    }
+
+    fn open_own(&mut self, path: &Path) -> Result<(), String> {
+        let path = path.to_str().ok_or("its name cannot be read")?;
+        let (program, arguments) = opener(path);
+        start(program, &arguments)
     }
 
     fn copy(&mut self, words: &str) -> Result<(), String> {
@@ -207,6 +239,23 @@ mod tests {
         assert!(read(&here.join("Cargo.toml"), most).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
         assert_eq!(read(&here.join("Cargo.toml"), 3), Err("it is too large".into()));
         assert!(Opens::Backup.most() > most, "a backup holds every picture there is");
+    }
+
+    #[test]
+    fn a_copy_is_whole_or_is_not_there() {
+        let folder = std::env::temp_dir().join(format!("neue-copied-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let (from, to) = (folder.join("from.mp4"), folder.join("to.mp4"));
+        std::fs::write(&from, vec![7; 100_000]).expect("written");
+        std::fs::write(&to, "older").expect("written");
+        assert_eq!(copied(&from, &to), Ok(()));
+        assert_eq!(std::fs::read(&to).expect("read"), vec![7; 100_000]);
+        assert_eq!(copied(&from, &from), Ok(()));
+        assert_eq!(std::fs::read(&from).expect("read").len(), 100_000, "one saved over itself is not emptied");
+        assert!(copied(&folder.join("none.mp4"), &to).is_err());
+        assert_eq!(std::fs::read(&to).expect("read").len(), 100_000, "what was there stays");
+        assert_eq!(std::fs::read_dir(&folder).expect("read").count(), 2);
+        std::fs::remove_dir_all(&folder).expect("cleared");
     }
 
     #[test]

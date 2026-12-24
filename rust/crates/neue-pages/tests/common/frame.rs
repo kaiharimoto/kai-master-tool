@@ -188,8 +188,9 @@ impl Framed {
         self.shell.lay_out(&self.kit(), &self.app, self.size.0, self.size.1)
     }
 
+    /// Now: a clock never goes back.
     pub fn dispatch(&mut self, input: Input<'_>) {
-        self.dispatch_at(input, 1_000);
+        self.dispatch_at(input, self.app.time.max(1_000));
     }
 
     /// The same at `time`, in milliseconds.
