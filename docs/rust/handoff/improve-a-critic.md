@@ -417,4 +417,8 @@ B348: Talk pressed while the model is fetched for the duel leaves talk mode on w
 **hunt/duel `807e1ebc0`** (the other player's Deck shut again), **B347** (`f37348f58` Kotlin, `74ebc225e` Rust) and **B348's last corner**
 (`62a0bdf3a` Kotlin, `1f8b1d860` Rust): yes. `b19c5e274` (B346), under them, was not asked of me.
 
+**r68a `2d959d514`** (B810 to B813, the walk on other systems, the operator's night): yes. **hunt/ai `25e96e2be`** (B461): the yes above is taken
+back. It is B810 mended a second time, without B811: a unit that names no deck is given the one open in the builder, and refused. Keep r68a's
+code and hunt/ai's test. Should: a test with another deck open.
+
 Expected: B456 to B460 (hunt/ai), then B870 and B873 (usability) and B880 (r76b).
