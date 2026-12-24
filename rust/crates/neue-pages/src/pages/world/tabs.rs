@@ -2,6 +2,7 @@
 //! about and the words that tell it from its neighbours; past the room, whole tabs and a count. A pointer that rests on one, or
 //! a finger held there, shows its page, small. The count opens every tab as a picture: found, closed and reordered there.
 
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::world::desk::browser_tabs::Tab;
 use neue_core::world::desk::{tab_strip, tab_titles};
@@ -14,7 +15,7 @@ use skia_safe::textlayout::TextAlign;
 use super::boards::Paints;
 use super::view::View;
 use super::{World, pages};
-use crate::shell::Drawn;
+use crate::shell::{Drawn, keys};
 use crate::world::Worlds;
 
 /// `<id>`: a tab, in the strip or a phone's list; its `×`; its picture; the page under the strip.
@@ -91,7 +92,7 @@ impl View<'_> {
         let titles: Vec<String> = all.tabs.iter().map(|t| pages::page_title(self.worlds, &t.parsed())).collect();
         let shown = all.tabs.iter().enumerate().skip(first).take(usize::try_from(fit.shown).unwrap_or(0));
         let mut row: Vec<Node> = shown.map(|(i, t)| self.tab_cell((i, t), fit.width as f32, &titles)).collect();
-        let new = Press::labelled(NEW, "New tab").tip("A new tab", Some("Ctrl T"));
+        let new = Press::labelled(NEW, "New tab").tip("A new tab", keys(DeskAction::WorldTabNew).as_deref());
         row.push(
             kit.glyph("+", false, false)
                 .outside(vec![Modifier::Width(self.px(tab_strip::NEW_W as f32)), Modifier::Press(new)]),

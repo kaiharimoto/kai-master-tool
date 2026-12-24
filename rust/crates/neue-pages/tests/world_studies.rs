@@ -268,3 +268,83 @@ fn a_study_waits_for_a_script_and_a_closed_window_forgets_its_form() {
     // It was not this form that asked for it.
     assert!(!w.says("The answer") && !w.says("Stopped."), "{:?}", w.said());
 }
+
+#[test]
+fn every_part_says_what_it_does() {
+    let mut w = desk();
+    let form = |w: &mut Window, study: &str| {
+        pick(w, study);
+        w.does("world:study:").into_iter().filter(|p| !p.starts_with("pick:")).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        form(&mut w, "optimize"),
+        [
+            "answers",
+            "field:roles",
+            "field:goal",
+            "group:goal:0 | Add Made-up openers",
+            "group:goal:1 | Add Made-up extenders",
+            "group:goal:2 | Add Made-up answers",
+            "group:goal:3 | Add Made-up toolbox",
+            "group:goal:4 | Add Made-up siding",
+            "group:goal:5 | Add Ungrouped",
+            "field:versus",
+            "group:versus:0 | Add Made-up openers",
+            "group:versus:1 | Add Made-up extenders",
+            "group:versus:2 | Add Made-up answers",
+            "group:versus:3 | Add Made-up toolbox",
+            "group:versus:4 | Add Made-up siding",
+            "group:versus:5 | Add Ungrouped",
+            "field:size",
+            "choice:turn:0",
+            "choice:turn:1",
+            "choice:turn:2",
+            "field:top",
+            "choices:deck | Choose the deck",
+            "run"
+        ]
+    );
+    assert_eq!(
+        form(&mut w, "card_web"),
+        [
+            "answers",
+            "choices:deck | Choose the deck",
+            "choice:include:0 | Turn off | called main",
+            "choice:include:1 | Turn off | called extra",
+            "choice:include:2 | Turn on | called side",
+            "run"
+        ]
+    );
+    assert_eq!(
+        form(&mut w, "ratios"),
+        [
+            "answers",
+            "choices:deck | Choose the deck",
+            "field:condition",
+            "group:condition:0 | Add Made-up openers",
+            "group:condition:1 | Add Made-up extenders",
+            "group:condition:2 | Add Made-up answers",
+            "group:condition:3 | Add Made-up toolbox",
+            "group:condition:4 | Add Made-up siding",
+            "group:condition:5 | Add Ungrouped",
+            "field:card",
+            "field:group",
+            "field:grow",
+            "field:from",
+            "field:to",
+            "field:cut",
+            "field:also",
+            "group:also:0 | Add Made-up openers",
+            "group:also:1 | Add Made-up extenders",
+            "group:also:2 | Add Made-up answers",
+            "group:also:3 | Add Made-up toolbox",
+            "group:also:4 | Add Made-up siding",
+            "group:also:5 | Add Ungrouped",
+            "choice:keep_size:0 | Turn off | called Keep the size",
+            "field:groups",
+            "run"
+        ]
+    );
+    let picks = w.does("world:study:pick:");
+    assert_eq!(picks[..3], ["openings | Choose", "ratios", "optimize | Choose"]);
+}

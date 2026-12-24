@@ -311,3 +311,24 @@ fn with_ai_off_it_says_so_and_on_a_phone_all_of_it_fits() {
     w.settled();
     assert!(w.says("Ai is off. Turn it on in Settings to watch it think here.") && !w.mentions("Counting."));
 }
+
+#[test]
+fn every_part_says_what_it_does() {
+    let mut w = desk();
+    talks(&mut w, "one", all_it_does());
+    assert_eq!(
+        w.does("world:thought:"),
+        [
+            "filter:0",
+            "filter:1",
+            "filter:2",
+            "new",
+            "fold:1 | Read",
+            "go:3:a | Open",
+            "go:4:b | Open",
+            "go:5:c | Open",
+            "go:6:d | Open",
+            "go:7:e | Open"
+        ]
+    );
+}

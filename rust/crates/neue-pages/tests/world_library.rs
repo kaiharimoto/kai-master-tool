@@ -113,6 +113,30 @@ fn its_shelves_hold_what_they_say_and_the_first_is_about_the_deck_in_view() {
     on(&mut w, |x, _| x.library.deck = Some("d-none".into()));
     assert!(w.says("Ai knows nothing written down about this deck yet. Fine Tuning teaches it."));
     assert!(w.says("Choose a deck\u{2026}"));
+    on(&mut w, |x, _| x.library.deck = None);
+    assert!(w.says("No deck chosen."), "{:?}", w.said());
+}
+
+#[test]
+fn a_shelf_with_nothing_on_it_says_so() {
+    let mut w = Window::bare(Form::Desk, (1366, 768), 1.0);
+    w.hands.app.update_settings(|s| (s.world.typing, s.world.follow) = (0, false));
+    w.go(PageId::World);
+    on(&mut w, |x, app| x.create(app, "Reads", None, YOU));
+    show(&mut w);
+    let mut said = Vec::new();
+    for shelf in 0..4 {
+        w.click(&format!("world:library:shelf:{shelf}"));
+        said.push(w.said().into_iter().filter(|s| s.contains("othing") || s.starts_with("No ")).collect::<Vec<_>>());
+    }
+    let ai = "Ai has written nothing to itself yet.";
+    assert_eq!(said, [vec!["No deck chosen."], vec!["No notes on any web yet."], vec![ai], vec!["Nothing yet."]]);
+}
+
+#[test]
+fn a_document_s_size_is_said_in_its_own_measure() {
+    let sizes = [0, 1_023, 1_024, 2_047, 1_048_575, 1_048_576, 1_625_293].map(neue_pages::pages::world::size_words);
+    assert_eq!(sizes, ["0 B", "1023 B", "1 KB", "1 KB", "1023 KB", "1.0 MB", "1.6 MB"]);
 }
 
 #[test]
@@ -336,4 +360,38 @@ fn a_link_out_of_the_folder_is_no_document() {
         on(&mut w, |x, _| (x.library.catalog.docs.iter().any(|d| d.path.ends_with("d-c.md")), x.library.hits.len()));
     assert_eq!((listed, hits), (false, 0));
     assert_eq!(on(&mut w, |x, _| x.library.shelf), Shelf::Everything);
+}
+
+#[test]
+fn every_part_says_what_it_does() {
+    let mut w = desk(2);
+    assert_eq!(
+        w.does("world:library:"),
+        [
+            "shelf:0",
+            "shelf:1 | Show",
+            "shelf:2 | Show",
+            "shelf:3 | Show",
+            "deck | Choose the deck",
+            "doc:ai/guides/d-b.md | Read",
+            "doc:ai/decks/d-b.md | Read"
+        ]
+    );
+    open(&mut w, "ai/guides/d-b.md");
+    assert_eq!(
+        w.does("world:library:"),
+        [
+            "shelf:0",
+            "shelf:1 | Show",
+            "shelf:2 | Show",
+            "shelf:3 | Show",
+            "deck | Choose the deck",
+            "doc:ai/guides/d-b.md | Read",
+            "doc:ai/decks/d-b.md | Read",
+            "edit",
+            "part:0 | Go to it",
+            "part:33 | Go to it",
+            "part:124 | Go to it"
+        ]
+    );
 }

@@ -89,6 +89,18 @@ impl Window {
         press.off.then(|| press.reason.clone().unwrap_or_default())
     }
 
+    /// Everything to press whose name begins with `of`: the rest of its name, then what it does, is called, says of itself and
+    /// why it is off.
+    pub fn does(&self, of: &str) -> Vec<String> {
+        let one = |p: &neue_kit::press::Press| {
+            let name = p.name.strip_prefix(of)?;
+            let said = [("", &p.caption), ("called ", &p.label), ("tip ", &p.tip), ("why ", &p.reason)];
+            let said = said.iter().filter_map(|(is, words)| Some(format!(" | {is}{}", words.as_ref()?)));
+            Some(format!("{name}{}", said.collect::<Vec<_>>().concat()))
+        };
+        self.hands.page.presses().into_iter().filter_map(|(p, _)| one(p)).collect()
+    }
+
     pub fn point(&mut self, at: (f32, f32)) {
         self.hands.dispatch(Input::Moved(at.0, at.1));
     }

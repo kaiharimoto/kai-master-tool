@@ -189,6 +189,16 @@ fn an_amount_is_stepped_and_scrubbed_and_sent_as_the_hand_lets_go() {
     // One with no steps goes by hundredths; a live one is told as it moves, and the last always.
     let sent = pressed(&mut w, "lower", "live");
     assert!(!sent.is_empty() && sent.iter().all(|s| s.starts_with("live change 0.49")), "{sent:?}");
+    let r = w.hands.page.press_at(&of(&w, "slide", "live")).expect("its figure");
+    let (y, wide) = (f32::midpoint(r[1], r[3]), r[2] - r[0]);
+    w.point((r[0] + 1.0, y));
+    w.hands.dispatch(Input::Pressed(r[0] + 1.0, y, Button::Primary, false));
+    w.hands.dispatch(Input::Moved(r[0] + 1.0 + wide * 0.2, y));
+    let sent = heard(&mut w);
+    assert!(!sent.is_empty() && sent.iter().all(|s| s.starts_with("live change 0.")), "as it moves: {sent:?}");
+    w.hands.dispatch(Input::Released(r[0] + 1.0 + wide * 0.2, y, Button::Primary));
+    let sent = heard(&mut w);
+    assert!(sent.len() == 1 && sent[0].starts_with("live change 0.68"), "and where it was let go: {sent:?}");
 }
 
 #[test]
@@ -248,6 +258,7 @@ fn a_choice_is_one_of_its_own_and_the_one_in_force_sends_nothing() {
 fn a_card_is_found_by_its_name_and_a_deck_among_the_library_s() {
     let mut w = over(Form::Desk, (1366, 1600), 1.0);
     w.keep("d-b", "the Marsh", &[0, 1], None);
+    w.keep("d-c", "anvil", &[2], None);
     w.keep("d-a", "Kiln", &[2], None);
     w.hands.app.builder.deck_id = Some("d-b".into());
     w.hands.app.builder.name = "the Marsh".into();
@@ -265,8 +276,8 @@ fn a_card_is_found_by_its_name_and_a_deck_among_the_library_s() {
     assert!(!w.hands.page.presses().iter().any(|(p, _)| p.name.ends_with(":0:card")), "what it offered is put away");
     assert!(w.says(&card.name));
     click(&mut w, "menu", "deck");
-    assert_eq!(w.menu(), ["Choose a deck", "the Marsh (open)", "Kiln"], "the open one first");
-    w.click("menu:choices:1");
+    assert_eq!(w.menu(), ["Choose a deck", "the Marsh (open)", "anvil", "Kiln"], "the open one first");
+    w.click("menu:choices:2");
     assert_eq!(heard(&mut w), ["deck change \"d-a\""]);
     assert!(w.says("Kiln\u{2026}"));
 }
@@ -307,6 +318,15 @@ fn what_went_wrong_is_a_line_over_the_app_with_its_code_a_press_away() {
     assert_eq!((path.as_deref(), front.as_deref()), (Some("apps/form/main.js"), Some("editor")));
     let line = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.failure.as_ref()?.line)).expect("a line");
     assert!(w.mentions(&format!("The error is at line {line}")), "{:?}", w.said());
+    // What was being written goes on the disk before a code takes its place.
+    on(&mut w, |x, app| {
+        x.write(app, "notes.md", "one", YOU).expect("written");
+        x.show_file(Some("notes.md".into()));
+        x.person_edited("two".into());
+        x.desk.open(&AppRef::Made("form".into()));
+    });
+    click(&mut w, "code", "");
+    assert_eq!(on(&mut w, |x, _| x.peek("notes.md")).as_deref(), Some("two"));
 }
 
 #[test]
@@ -550,4 +570,90 @@ fn a_line_of_its_own_stands_over_an_app_until_it_is_dismissed_and_a_long_call_is
     assert!(w.says("Working"), "{:?}", w.said());
     click(&mut w, "dismiss", "");
     assert!(!w.mentions("Events came faster"));
+}
+
+/// What each part of the app says it does and is called, by part and id.
+fn parts(w: &Window) -> Vec<String> {
+    let of = |p: &neue_kit::press::Press| {
+        let part: Vec<&str> = p.name.strip_prefix("world:made:form:")?.splitn(2, ':').collect();
+        let said = [("", &p.caption), ("called ", &p.label), ("why ", &p.reason), ("tip ", &p.tip)];
+        let said: Vec<String> = said.iter().filter_map(|(is, w)| Some(format!("{is}{}", w.as_ref()?))).collect();
+        Some(format!("{} | {}", part[1], said.join(" | ")))
+    };
+    w.hands.page.presses().into_iter().filter_map(|(p, _)| of(p)).collect()
+}
+
+#[test]
+fn every_part_says_what_it_does_and_is_called() {
+    let w = window(FORM);
+    let form = [
+        "more: | called More | tip The app's code, its versions, a fresh start",
+        "lower:count | called Remove one",
+        "raise:count | called Add one",
+        "lower:fives | called Remove one",
+        "raise:fives | called Add one",
+        "lower:level | called Less Level",
+        "slide:level | Level",
+        "raise:level | called More Level",
+        "lower:live | called Less Live",
+        "slide:live | Live",
+        "raise:live | called More Live",
+        "field:name | ",
+        "field:size | ",
+        "field:quick | ",
+        "menu:pick | Choose the Against",
+        "0:way | ",
+        "1:way | ",
+        "press:on | Turn on | called Sided",
+        "0:some | Turn off | called x",
+        "1:some | Turn on | called y",
+        "2:some | Turn on | called z",
+        "field:card | ",
+        "menu:deck | Choose the deck",
+        "press:log | ",
+        "press:off | why The app has it turned off",
+        "press: | ",
+        "press: | ",
+        "press:boom | ",
+    ];
+    assert_eq!(parts(&w), form);
+
+    // Cards that may be picked, and one that may not; rows that are, that lead somewhere, and that do neither; and what has no
+    // name of its own.
+    let more = r"
+function init() { return { heard: [], on: true }; }
+function view(s) {
+  return ui.col([
+    ui.cards({ id: 'hand', cards: [CARD], pickable: true, title: 'In hand' }),
+    ui.cards({ cards: [CARD], title: '  ' }),
+    ui.card({ id: 'one', card: CARD, label: 'A light', size: 'large', pickable: true }),
+    ui.table({ id: 'rows', columns: ['Way'], rows: [['a'], { cells: ['b'], open: 'world://boards/b1' }], pickable: true }),
+    ui.table({ columns: ['Way'], rows: [['c']] }),
+    ui.toggle({ id: 'bare', label: ' ', value: s.on }),
+    ui.select({ id: 'none', label: ' ', value: 'x', options: ['x'] }),
+    ui.slider({ id: 'slid', label: ' ', value: 1, min: 0, max: 4 }),
+    ui.progress({ value: 0.5, label: ' ' }),
+    ui.button({ id: 'plain', label: ' ' })
+  ]);
+}";
+    let mut w = over(Form::Desk, (1366, 2600), 1.0);
+    let card = w.hands.app.builder.cards.cards()[0].name.clone();
+    made(&mut w, "form", &format!("{}{HEARS}", more.replace("CARD", &format!("'{card}'"))));
+    let said = [
+        "more: | called More | tip The app's code, its versions, a fresh start",
+        "0:hand | Pick",
+        "0:hand | Open",
+        "press:one | Pick",
+        "art:one | Open",
+        "0:rows | Pick",
+        "1:rows | Open",
+        "press:bare | Turn off",
+        "menu:none | Choose",
+        "lower:slid | called Less",
+        "slide:slid | ",
+        "raise:slid | called More",
+        "press:plain | ",
+    ];
+    assert_eq!(parts(&w), said);
+    assert!(w.says("A light") && w.says("Progress") && w.says("50%") && !w.says("In hand"), "{:?}", w.said());
 }

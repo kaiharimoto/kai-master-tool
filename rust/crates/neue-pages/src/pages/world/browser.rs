@@ -4,6 +4,7 @@
 
 use std::cell::Cell;
 
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::browser_tabs::Tab;
@@ -19,7 +20,7 @@ use super::view::View;
 use super::{World, pages, tabs};
 use crate::menus::Ask;
 use crate::parts::{self, Writing};
-use crate::shell::{App, Drawn, Field, Menu, Row};
+use crate::shell::{App, Drawn, Field, Menu, Row, keys};
 use crate::world::{Worlds, on_worlds};
 
 /// What everything pressed in it begins with.
@@ -125,16 +126,16 @@ impl View<'_> {
     fn toolbar(&self, width: i32) -> Node {
         let (kit, w, phone) = (self.kit, self.worlds, self.phone());
         let tab = w.tabs().current();
-        let way = |glyph: &str, name: &str, (does, keys): (&str, &str), none: &'static str, off: bool| {
-            let press = Press::labelled(name, does).tip(does, Some(keys)).unless(off, Some(none));
+        let way = |glyph: &str, name: &str, (does, action): (&str, DeskAction), none: &'static str, off: bool| {
+            let press = Press::labelled(name, does).tip(does, keys(action).as_deref()).unless(off, Some(none));
             kit.glyph(glyph, off, false).pressing(press)
         };
         let back = tab.is_none_or(|t| t.back.is_empty());
         let forward = tab.is_none_or(|t| t.forward.is_empty());
         let plain = ActionStyle::default();
         let mut row = vec![
-            way("\u{2190}", BACK, ("Back", "Alt \u{2190}"), "Nowhere to go back to", back),
-            way("\u{2192}", FORWARD, ("Forward", "Alt \u{2192}"), "Nowhere to go forward to", forward),
+            way("\u{2190}", BACK, ("Back", DeskAction::WorldTabBack), "Nowhere to go back to", back),
+            way("\u{2192}", FORWARD, ("Forward", DeskAction::WorldTabForward), "Nowhere to go forward to", forward),
         ];
         if !phone {
             row.push(self.act("Reload", plain, Press::new(RELOAD).tip("Show it again", None)));

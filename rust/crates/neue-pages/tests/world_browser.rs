@@ -6,6 +6,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::world::{Board, YOU};
@@ -517,4 +518,95 @@ fn values_are_read_as_a_table_however_they_are_quoted() {
     assert_eq!(read("", ','), r#"{"columns":[],"rows":[]}"#);
     let long = format!("n\n{}", "1\n".repeat(900));
     assert_eq!(read(&long, ',').matches("[\"1\"]").count(), 300);
+}
+
+#[test]
+fn every_part_says_what_it_does_and_is_called() {
+    let mut w = desk();
+    browse(&mut w, "boards/b1");
+    on(&mut w, |x, _| {
+        x.new_tab("world://boards/b2", false);
+        let boards = &mut x.open.as_mut().expect("a world").boards;
+        (boards[0].source, boards[1].source) = (Some("sums.js".into()), Some("apps/dice/main.js".into()));
+    });
+    let ids: Vec<String> = on(&mut w, |x, _| x.tabs().tabs.iter().map(|t| t.id.clone()).collect());
+    let told = |w: &Window| {
+        let all = w.does("world:browser:").join("\n");
+        // What a person's own clock and keys would say.
+        let keys = [DeskAction::WorldTabNew, DeskAction::WorldTabBack, DeskAction::WorldTabForward];
+        let keys = keys.map(|action| neue_pages::shell::keys(action).expect("keys"));
+        let all = keys.iter().zip(["KEYS N", "KEYS B", "KEYS F"]).fold(all, |all, (k, is)| all.replace(k.as_str(), is));
+        let when = w.hands.app.clock(1_001);
+        let all = all.replace(&format!("pinned {when}"), "pinned");
+        let all = ids.iter().zip(["ONE", "TWO"]).fold(all, |all, (id, is)| all.replace(id.as_str(), is));
+        all.split('\n').map(str::to_string).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        told(&w),
+        [
+            "tab:ONE | called Lantern count 1 | tip Lantern count 1 · from sums.js · pinned",
+            "shut:ONE | called Close tab",
+            "tab:TWO | Show | called Lantern count 2 | tip Lantern count 2 · from apps/dice/main.js · pinned",
+            "new | called New tab | tip A new tab · KEYS N",
+            "all | All tabs | tip Every tab, as pictures",
+            "back | called Back | tip Back · KEYS B | why Nowhere to go back to",
+            "forward | called Forward | tip Forward · KEYS F | why Nowhere to go forward to",
+            "reload | tip Show it again",
+            "keep | called Keep | tip Keep this tab: it is never put away at the end of Ai's turn",
+            "more",
+            "go:world://files/sums.js"
+        ]
+    );
+    browse(&mut w, "boards/b2");
+    assert_eq!(
+        told(&w),
+        [
+            "tab:ONE | Show | called Lantern count 1 | tip Lantern count 1 · from sums.js · pinned",
+            "tab:TWO | called Lantern count 2 | tip Lantern count 2 · from apps/dice/main.js · pinned",
+            "shut:TWO | called Close tab",
+            "new | called New tab | tip A new tab · KEYS N",
+            "all | All tabs | tip Every tab, as pictures",
+            "back | called Back | tip Back · KEYS B | why Nowhere to go back to",
+            "forward | called Forward | tip Forward · KEYS F | why Nowhere to go forward to",
+            "reload | tip Show it again",
+            "keep | called Keep | tip Keep this tab: it is never put away at the end of Ai's turn",
+            "more",
+            "app:dice"
+        ]
+    );
+    w.click("world:browser:more");
+    assert_eq!(
+        w.menu(),
+        [
+            "Copy address",
+            "Open the source file",
+            "[Show the run]",
+            "Open in a new tab",
+            "Home | Every page of this world",
+            "Take the page down"
+        ]
+    );
+    w.hands.app.menu = None;
+    w.settled();
+    w.click("world:browser:all");
+    assert_eq!(
+        told(&w),
+        [
+            "tab:ONE | Show | called Lantern count 1 | tip Lantern count 1 · from sums.js · pinned",
+            "tab:TWO | called Lantern count 2 | tip Lantern count 2 · from apps/dice/main.js · pinned",
+            "shut:TWO | called Close tab",
+            "new | called New tab | tip A new tab · KEYS N",
+            "all | All tabs | tip Every tab, as pictures",
+            "back | called Back | tip Back · KEYS B | why Nowhere to go back to",
+            "forward | called Forward | tip Forward · KEYS F | why Nowhere to go forward to",
+            "reload | tip Show it again",
+            "keep | called Keep | tip Keep this tab: it is never put away at the end of Ai's turn",
+            "more",
+            "done | called Back to the page",
+            "picture:ONE | Show, or drag to move",
+            "shut:ONE | called Close tab",
+            "picture:TWO | Show, or drag to move",
+            "shut:TWO | called Close tab"
+        ]
+    );
 }
