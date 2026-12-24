@@ -1,0 +1,58 @@
+//! The phone remote's state at both ends (`neue/remote`): the phone's ([`phone_remote`]), and the desk's mail for a phone
+//! that has no line to it ([`mail_desk`]). Their line is `neue-net`'s, and what each may do the core's.
+
+pub mod ai_files;
+pub mod desk;
+pub mod mail_desk;
+pub mod phone_remote;
+pub mod remote_door;
+pub mod standing;
+
+/// The files under Ai's folder the remote keeps, by their path there (`AiFiles`).
+pub trait Files: Send + Sync {
+    /// `read(path)`: none when there is none.
+    fn read(&self, path: &str) -> Option<String>;
+
+    /// `write(path, text)`: whole, or deleted when there is nothing to write.
+    ///
+    /// # Errors
+    ///
+    /// It is as it was: why.
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String>;
+
+    /// `appendText(line)`: `line` put at the end of a file, made when it is not there.
+    ///
+    /// # Errors
+    ///
+    /// It was not: why.
+    fn append(&self, path: &str, line: &str) -> Result<(), String> {
+        self.write(path, Some(&(self.read(path).unwrap_or_default() + line)))
+    }
+
+    /// How long a file is, asked before it is read.
+    fn size(&self, path: &str) -> Option<u64>;
+
+    /// The names in a folder.
+    fn list(&self, folder: &str) -> Vec<String>;
+}
+
+/// A file the next writing stands on. One that is there and will not be read (another program holds it, or the disk fails) is
+/// not taken for none: what it holds would be written over.
+///
+/// # Errors
+///
+/// It is there, and was not read.
+pub fn kept(files: &dyn Files, path: &str) -> Result<Option<String>, String> {
+    match files.read(path) {
+        None if files.size(path).is_some() => Err("What this app kept could not be read. Try again.".to_string()),
+        read => Ok(read),
+    }
+}
+
+/// `PhoneRemote.SYNCED_MOST`: the most a synced file may hold before it is read: a sealed feed at its largest, with room.
+pub const SYNCED_MOST: u64 = 4 * neue_core::ai::remote::remote_feed::BYTES_MOST as u64;
+
+/// A synced file, when it is no longer than any of ours.
+fn synced(files: &dyn Files, path: &str) -> Result<Option<String>, ()> {
+    if files.size(path).is_some_and(|n| n > SYNCED_MOST) { Err(()) } else { Ok(files.read(path)) }
+}

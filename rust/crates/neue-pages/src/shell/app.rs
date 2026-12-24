@@ -29,7 +29,7 @@ use crate::faces::Faces;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
-use crate::{field, imports, offline, own_art, rules, shootout};
+use crate::{field, imports, offline, own_art, remote, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -270,6 +270,7 @@ impl App {
         self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
         rules::follow(self);
+        remote::follow(self);
     }
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
@@ -392,6 +393,7 @@ impl App {
         let read = field::follow(self);
         let judged = shootout::follow(self);
         let listed = lists::follow(self);
+        remote::follow(self);
         let found = self.builder.seek() || listed;
         field::beside(self) || ruled || read || judged || found
     }

@@ -31,6 +31,7 @@
 //! - [`own_art`], [`art_crop`], [`crop_marks`]: which of a card's artworks is drawn, the person's own, and the box one is
 //!   cropped by (`art/`).
 //! - [`shot`]: the picture a deck is shared as (`shot/`).
+//! - [`remote`]: the phone remote, as the window has it (`remote/`).
 //! - [`qr`], [`qr_dialog`]: a deck as QR codes to scan (`qr/`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`imports`]: a deck file opened, and the codes read by a camera or out of pictures (`importFromFile`, `readCode`).
@@ -90,6 +91,7 @@ pub mod qr;
 pub mod qr_dialog;
 pub mod questions;
 pub mod reader;
+pub mod remote;
 pub(crate) mod rules;
 pub mod scene;
 pub mod sets;

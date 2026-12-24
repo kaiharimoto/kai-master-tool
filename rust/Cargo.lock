@@ -893,6 +893,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1219,6 +1229,7 @@ dependencies = [
  "glutin",
  "jni",
  "libc",
+ "neue-ai",
  "neue-core",
  "neue-host",
  "neue-kit",
@@ -1239,6 +1250,7 @@ dependencies = [
  "chrono",
  "gethostname",
  "muda",
+ "neue-ai",
  "neue-core",
  "neue-host",
  "neue-kit",
@@ -1309,9 +1321,13 @@ dependencies = [
 name = "neue-net"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64",
  "httparse",
+ "if-addrs",
  "jni",
  "neue-core",
+ "rustix 1.1.6",
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
