@@ -525,7 +525,8 @@ fn mono(kit: &Kit, words: &str, of: Mono) -> Node {
 /// The breach alert (`BreachAlert`): the one official-looking thing on the window, its bar climbing with stalls and jumps.
 fn breach(kit: &Kit, stage: Stage, t: f32) -> Node {
     let px = kit.density;
-    let of = |tone| Mono { size: 12.0 * kit.sp(), high: Some(16.0 / 12.0), bold: false, tracked: 0.0, tone };
+    let of =
+        |tone| Mono { size: kit.density * kit.letters(12.0), high: Some(16.0 / 12.0), bold: false, tracked: 0.0, tone };
     let share = film::breach(t) / 100.0;
     let bar = move |canvas: &Canvas, r: Rect| ink::breach_bar(canvas, area(r), px, share);
     let bar = Node::space().outside(vec![
@@ -678,7 +679,7 @@ fn typed(kit: &Kit, t: f32) -> Node {
         fonts: kit.fonts.clone(),
         role: neue_kit::tokens::tokens().types.text.clone(),
         colour: kit.colors.ink,
-        density: kit.sp(),
+        density: kit.sp(Role::Text),
         raster: kit.raster,
         text: whole.clone(),
         align: TextAlign::Left,

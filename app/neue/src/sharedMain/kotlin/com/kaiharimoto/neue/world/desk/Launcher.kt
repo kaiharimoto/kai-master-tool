@@ -123,7 +123,7 @@ internal fun LauncherContent(h: NeueHolders, phone: Boolean, close: () -> Unit) 
         if (needle.isEmpty()) emptyList() else buildList {
             BuiltInApp.entries.filter { needle in it.title.lowercase() }.forEach { b -> add(Found("App", b.title) { desk.open(b.ref) }) }
             desk.apps.filter { needle in it.title.lowercase() }.forEach { a -> add(Found("App", a.title) { desk.open(a.ref) }) }
-            world.list.filter { needle in it.title.lowercase() }.forEach { w -> add(Found("World", w.title) { world.saveEditor(); world.openWorld(w.id) }) }
+            world.list.filter { needle in it.title.lowercase() }.forEach { w -> add(Found("World", w.title) { world.turnTo(w.id) }) }
             world.open?.boards.orEmpty().filter { needle in it.title.lowercase() }.forEach { b -> add(Found("Page", b.title) { openAddress(h, WorldAddress.Board(b.id)) }) }
             world.files.filter { needle in it.lowercase() }.forEach { f -> add(Found("File", f) { openFile(h, f) }) }
         }.take(40)
@@ -160,7 +160,7 @@ internal fun LauncherContent(h: NeueHolders, phone: Boolean, close: () -> Unit) 
             Column {
                 (if (everyWorld) world.list else world.list.take(5)).forEach { w ->
                     WorldRow(w.title, if (w.id == world.open?.id) "open" else "${w.boards.size} pages", w.id == world.open?.id) {
-                        go { world.saveEditor(); world.openWorld(w.id) }
+                        go { world.turnTo(w.id) }
                     }
                 }
                 Row {
@@ -377,9 +377,7 @@ internal fun DeskDialogs(h: NeueHolders) {
     when (val d = desk.dialog) {
         null -> Unit
         DeskDialog.NewFile -> NameDialog(desk, "New file", "A path in this world: notes.md, lib/hands.js", "", "Make") { name ->
-            world.launch {
-                world.write(name, "", WorldEvent.YOU).onSuccess { openFile(h, name.trim()) }
-            }
+            world.launch { world.newFile(name).onSuccess { openFile(h, it) } }
         }
         is DeskDialog.Rename -> NameDialog(desk, "Rename ${d.path.substringAfterLast('/')}", "Its new path in this world", d.path, "Rename") { name ->
             world.launch { world.rename(d.path, name) }

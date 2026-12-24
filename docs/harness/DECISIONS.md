@@ -761,3 +761,27 @@ decisions are at the top of each section, each with its date (UTC).
   (reviewer C at `81454f901`), and the hunters' mends to B543. At `94cc448f9` every Rust test passed but one, which went by the
   real clock and has one of its own now, every lane agreed with Kotlin, and Kotlin's own answers and laws passed. The joined
   whole is being asked again here. It is pushed before that ends as the others' base; nothing of it goes to `main` before.
+- **`bab2efbeb` did not compile, by the lead's fault** (04:55 to 05:05 UTC): Chessy's slice and the large letters had both changed
+  how a text's size is asked, and the merge had no clash to show it. The four calls are as Chessy's builder has them. From now on
+  the lead pushes no base before clippy has built every target of it.
+- **The Kotlin job of `rust.yml` may take an hour** (24 December, 05:25 UTC). The patch's run 51511103324 was cut off at that job's own
+  limit of 30 minutes, on a machine 1.6 times slower than the one before: 19 minutes at `b555d87a5`, the same steps not done after
+  30 at `ee28050cb`, and no test had failed. It was started again, which the rule on re-runs did not foresee: nothing had been
+  judged yet, so no answer was thrown away. The longer limit changes no test.
+- **What the batch's checks said** (24 December, 05:33 UTC). At `32d569900`, on this machine: every Rust test of the workspace passed
+  but one law, whose list did not name four files of Chessy's (named at `437609614`, and it passes); all lanes 0 differing, "negative
+  controls: 1160 of 1160 changed folders and 2122507 of 2122507 changed answers noticed". At `efe9e6d6a`, Kotlin's own answers and
+  `:neue`'s laws passed. At `497df0fdd`: fmt and clippy over every target clean. Not run here: Windows, the Macs, Android and the
+  browser build, which are CI's. The batch goes on as the other sessions' base first, and to CI once Android's lint is mended.
+- **The failed walk of 51502680801 was the walk's own fault, mended since.** It ran at `d37d78bae`, before `c3fe6234f` taught the walk to
+  put away the card a phone's tap opens.
+- **The patch 1.3.3 waits once more, for a limit and not for a fault** (24 December, 05:50 UTC). The Kotlin job of 51511103324 was cut off
+  at 30 minutes a second time, and this time every step in it had said BUILD SUCCESSFUL: it was handing its reference over. So the
+  patch's branch gets the hour too, in one line of `rust.yml` and nothing else (`97d985462`), and runs again whole as 51520370250. Its
+  `app/` is still `b555d87a5`'s, which build-app and the emulator passed.
+- **Android's lint is asked before a base is pushed.** 32d569900 failed it (`asks.rs`, a merge's arm that could not be reached), and
+  every branch that had merged it failed with it; `05e6acf8c` mends it. This machine may use the SDK now (kai's yes of 04:22 UTC).
+- **B328 stays as Kotlin has it until the rewrite is done**: Guide design and Key tagline drop what is written in them on Esc.
+- **A mend of Kotlin's own is read by somebody who did not write it, too.** Five of the duel's for the patch after 1.3.3 go to the
+  session that built the study's browser; the phone remote's three small ones were read by the security session.
+
