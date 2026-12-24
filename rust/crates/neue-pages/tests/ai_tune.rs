@@ -63,6 +63,7 @@ fn a_start_says_what_it_waits_for_and_begins_nothing_of_itself() {
     w.click("ai:tune:cancel");
     let (mut w, _) = asked();
     assert_eq!(w.why_not("ai:tune:start"), None);
+    common::studies::given(&mut w);
     w.click("ai:tune:way:course");
     assert_eq!(w.why_not("ai:tune:start").as_deref(), Some("Paste the course's address"));
     w.click("ai:tune:address");

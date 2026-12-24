@@ -121,7 +121,8 @@ fn each_press_of_its_settings_is_asked_of_whatever_runs_it() {
     w.settled();
     w.click("settings:swarm:login:off");
     assert_eq!(asked(&mut w, &acts), ["login false"]);
-    assert_eq!(w.hands.app.notes.said().map(neue_pages::shell::Note::words), Some("The system did not let go of it."));
+    let let_go = "The system did not let go of it.";
+    until(&mut w, |w| w.hands.app.notes.said().map(neue_pages::shell::Note::words) == Some(let_go));
     w.click("settings:swarm:heavy:off");
     assert_eq!(asked(&mut w, &acts), ["switched false false"]);
 }
