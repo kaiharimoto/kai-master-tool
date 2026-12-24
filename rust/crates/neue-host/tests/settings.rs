@@ -292,12 +292,14 @@ fn the_default_deck_is_the_one_it_opens_with() {
     let mut host = open(&root);
     assert_eq!(host.app.builder.deck_id.as_ref(), Some(&last), "with none, the one saved last");
     host.app.update_settings(|s| s.default_deck_id = Some(first.clone()));
+    host.dispatch(Input::Tick);
     host.closing();
     drop(host);
     let mut host = open(&root);
     assert_eq!(host.app.builder.deck_id.as_ref(), Some(&first));
     // One that is not there any more is nobody's default.
     host.app.update_settings(|s| s.default_deck_id = Some("gone".into()));
+    host.dispatch(Input::Tick);
     host.closing();
     drop(host);
     assert_eq!(open(&root).app.builder.deck_id.as_ref(), Some(&last));
