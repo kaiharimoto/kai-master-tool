@@ -65,7 +65,8 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     window's tree is made clean before its names are cut.
   - `keys.rs` finds a key as JSON or an address writes it, however many times over. Ten keys in 32 MB take
     about a second, optimised, and no memory for each letter. A key the app
-    cut short before it wrote it down is found by its pieces as the answer is sent (`withheld::keys`).
+    cut short before it wrote it down is found by its pieces as a file is read (`withheld::keys`, 256 KB at a time): with
+    that, 32 MB take three seconds.
   - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50
     million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
   - Kept: `REFUSED_FOLDERS` compares case as Kotlin's does, since the real path is what is judged.

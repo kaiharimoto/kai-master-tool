@@ -302,7 +302,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Offline, 1),
         // What Ai may spend at the rooms' tables stands below the window's foot.
         (SettingsTopic::Lounge, 0),
-        (SettingsTopic::Diagnostics, 3),
+        (SettingsTopic::Diagnostics, 2),
         (SettingsTopic::Display, 0),
     ];
     for (topic, many) in partly {

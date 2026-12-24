@@ -13,7 +13,6 @@ use neue_core::ai::chat::{Image, ToolResult, ToolUse};
 use neue_core::ai::feedback;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::web::untrusted;
-use neue_core::ai::withheld;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::operator::desk_sight::{self, ShotBox, SightNode};
@@ -146,11 +145,11 @@ impl Tools {
         let mut result = ToolResult::new(&call.id, &call.name, "");
         match answer {
             Ok(Said { text, pictures }) => {
-                result.content = self.sent(&text);
+                result.content = self.scrub(&text);
                 result.pictures = pictures;
             }
             Err(why) => {
-                result.content = self.sent(&why);
+                result.content = self.scrub(&why);
                 result.is_error = true;
             }
         }
@@ -201,12 +200,6 @@ impl Tools {
     /// `scrub(text)`: every value kept with the app's keys, withheld wherever it stands.
     pub(crate) fn scrub(&self, text: &str) -> String {
         Keys::new(&self.desk.secrets()).withhold(text)
-    }
-
-    /// `text` as it is sent: with every key withheld, and every piece of a long one that the app cut short before it was kept.
-    fn sent(&self, text: &str) -> String {
-        let secrets = self.desk.secrets();
-        withheld::keys(&Keys::new(&secrets).withhold(text), &secrets)
     }
 
     /// `page(text, input)`: withheld whole, and then a page of it.

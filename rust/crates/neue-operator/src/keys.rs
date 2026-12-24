@@ -1,6 +1,7 @@
 //! The keys withheld from everything the operator reads and says (`OperatorHost.scrub`). Every value kept with the app's keys is
 //! looked for, and the tokens inside one that is kept as JSON ([`withheld::held`], the app's one rule for that); each as it
-//! stands, and as JSON or an address writes it, however many times over.
+//! stands, and as JSON or an address writes it, however many times over. What is left of a long one that was cut short before
+//! it was written down is found by its pieces ([`withheld::keys`]).
 
 use neue_core::ai::withheld;
 
@@ -10,9 +11,12 @@ pub const WITHHELD: &str = withheld::KEY;
 /// How many times over an address is taken to write a `%`.
 const DEEPEST: usize = 4;
 
-/// What is looked for.
+/// How much of a text its pieces are looked for in at a time, in bytes: that takes some twenty times as much memory.
+const BLOCK: usize = 256 * 1024;
+
+/// What is looked for: whole, and as it is kept.
 #[derive(Clone, Default)]
-pub struct Keys(Vec<Vec<char>>);
+pub struct Keys(Vec<Vec<char>>, Vec<String>);
 
 impl std::fmt::Debug for Keys {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -26,12 +30,27 @@ impl Keys {
     pub fn new(secrets: &[String]) -> Self {
         // A text's backslashes are passed over wherever they stand, so a key's own are too.
         let bare = |key: String| key.chars().filter(|c| *c != '\\').collect::<Vec<char>>();
-        Self(withheld::held(secrets).into_iter().map(bare).filter(|key| !key.is_empty()).collect())
+        Self(withheld::held(secrets).into_iter().map(bare).filter(|key| !key.is_empty()).collect(), secrets.to_vec())
     }
 
-    /// `text` with every key withheld.
+    /// `text` with every key withheld, and every piece of a long one.
     #[must_use]
     pub fn withhold(&self, text: &str) -> String {
+        let text = self.whole(text);
+        if self.0.is_empty() {
+            return text;
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text.as_str();
+        while !rest.is_empty() {
+            let (block, after) = rest.split_at(block_of(rest));
+            out.push_str(&withheld::keys(block, &self.1));
+            rest = after;
+        }
+        out
+    }
+
+    fn whole(&self, text: &str) -> String {
         let mut found: Vec<(usize, usize)> = self.0.iter().flat_map(|key| places(text, key)).collect();
         found.sort_unstable();
         let mut out = String::with_capacity(text.len());
@@ -47,6 +66,15 @@ impl Keys {
         out.push_str(&text[to..]);
         out
     }
+}
+
+/// Where the first block of `text` ends: after a line, or a word where no line ends in it, so that no key stands across it.
+fn block_of(text: &str) -> usize {
+    if text.len() <= BLOCK {
+        return text.len();
+    }
+    let most = &text[..text.floor_char_boundary(BLOCK)];
+    most.rfind('\n').or_else(|| most.rfind(' ')).map_or(most.len(), |at| at + 1)
 }
 
 /// Where `key` stands in `text`, however it is written there.
@@ -183,8 +211,8 @@ mod tests {
         assert_eq!(left("x a\\\\b\\nc-made-up y", &["a\\b\nc-made-up"]), format!("x {WITHHELD} y"));
         assert_eq!(left("a%2525b%25c-made-up", &["a%25b%c-made-up"]), WITHHELD);
         let near = KEY.replace('=', "-");
-        assert_eq!(left(&near, &[KEY]), near);
-        for text in ["", "%", "\\", "%2", "\\u00", "a%\u{e9}", "\\u\u{e9}\u{e9}", "%25", "ab/cd+ef"] {
+        assert_eq!(Keys::new(&[KEY.to_string()]).whole(&near), near);
+        for text in ["", "%", "\\", "%2", "\\u00", "a%\u{e9}", "\\u\u{e9}\u{e9}", "%25", "ab/cd+e"] {
             assert_eq!(left(text, &[KEY]), text);
         }
     }
@@ -206,6 +234,24 @@ mod tests {
             assert_eq!(left(&format!("a {token} b"), &[kept]), format!("a {WITHHELD} b"));
         }
         assert_eq!(format!("{:?}", Keys::new(&[kept.to_string()])), "Keys(3)");
+    }
+
+    #[test]
+    fn a_piece_is_found_in_every_block_and_a_block_is_never_all_of_a_long_text() {
+        let key = "sk-made-up-0123456789-and-its-end";
+        for between in ["\n", " "] {
+            let one = format!("some words said{between}");
+            let text = one.repeat(BLOCK / one.len() - 1) + &format!("{}{between}", &key[..20]) + &one.repeat(40_000);
+            assert!(
+                block_of(&text) <= BLOCK && block_of(&text) < text.len() && text[..block_of(&text)].ends_with(between)
+            );
+            let said = left(&format!("{text}{}", &key[5..]), &[key]);
+            assert_eq!(said.matches(WITHHELD).count(), 2);
+            assert_eq!(said.len(), text.len() - 20 + 2 * WITHHELD.len());
+        }
+        let text = "\u{e9}".repeat(BLOCK);
+        assert_eq!(left(&text, &[key]), text);
+        assert_eq!(left("sk-made-up", &["a-short-key"]), "sk-made-up");
     }
 
     #[test]
