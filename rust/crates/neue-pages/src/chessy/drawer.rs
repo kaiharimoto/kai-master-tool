@@ -198,6 +198,7 @@ fn tile(
         t: if looked { out.turns } else { 0.0 },
         alpha: 1.0,
         drawer: 0.0,
+        within: (inner as f32, inner as f32),
     };
     let (colours, px) = (kit.colors, kit.density);
     let draws = move |canvas: &Canvas| {

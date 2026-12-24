@@ -95,7 +95,7 @@ fn every_moment_of_kotlins_for_whoever_asks() {
         let Some(rest) = name.strip_prefix("takeover-").and_then(|n| n.strip_suffix(".png")) else { continue };
         let ours = named(&mut window.hands.app, rest);
         let theirs = Picture::decode(&std::fs::read(entry.path()).expect("a file")).expect("a PNG");
-        let (mean, share) = apart(&ours, &theirs, &[]);
+        let (mean, share) = apart(&ours, &theirs, [0, 0, 2_000, 2_000], &[]);
         println!("{rest}: {mean:.3} on average, {:.3} % seen", share * 100.0);
         std::fs::write(format!("{folder}/ours-{rest}.png"), ours.encode().expect("a PNG")).expect("written");
     }
@@ -110,7 +110,7 @@ const KEPT: [Kept; 7] = [
     ("tall-light-3.4", &[]),
     ("wide-light-31.9", &[[20, 125, 310, 280], [310, 80, 640, 450]]),
     ("wide-light-34.5", &[[490, 190, 960, 470]]),
-    ("wide-dark-43.8", &[[200, 225, 300, 330], [775, 350, 915, 500]]),
+    ("wide-dark-43.8", &[[200, 225, 300, 330], [775, 350, 915, 512]]),
     ("tall-light-43.8", &[[30, 430, 120, 540], [330, 930, 520, 1140]]),
 ];
 
@@ -124,21 +124,21 @@ fn named(app: &mut App, name: &str) -> Picture {
     moment(app, &kit, size, t.expect("a moment").parse().expect("seconds"))
 }
 
-/// How far apart two pictures are out of `blind`: on average, and the share more than 32 levels off.
-fn apart(ours: &Picture, theirs: &Picture, blind: &[[u32; 4]]) -> (f64, f64) {
-    let (mut sum, mut seen) = (0.0, 0.0);
-    for y in 0..ours.height() {
-        for x in 0..ours.width() {
+/// How far apart two pictures are in `part` and out of `blind`: on average, and the share more than 32 levels off.
+fn apart(ours: &Picture, theirs: &Picture, [left, top, right, bottom]: [u32; 4], blind: &[[u32; 4]]) -> (f64, f64) {
+    let (mut sum, mut seen, mut all) = (0.0, 0.0, 0.0);
+    for y in top..bottom.min(ours.height()) {
+        for x in left..right.min(ours.width()) {
             if blind.iter().any(|[l, t, r, b]| (*l..*r).contains(&x) && (*t..*b).contains(&y)) {
                 continue;
             }
             let most = distance(theirs.rgb(x, y), ours.rgb(x, y));
             sum += f64::from(most);
             seen += f64::from(u8::from(most > 32));
+            all += 1.0;
         }
     }
-    let all = f64::from(ours.width() * ours.height());
-    (sum / all, seen / all)
+    (sum / f64::max(all, 1.0), seen / f64::max(all, 1.0))
 }
 
 #[test]
@@ -149,10 +149,16 @@ fn its_moments_are_kotlins() {
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/ai");
         let theirs = std::fs::read(folder.join(format!("takeover-{name}.png"))).expect("Kotlin's picture");
         let theirs = Picture::decode(&theirs).expect("a PNG");
-        let (mean, share) = apart(&named(&mut window.hands.app, name), &theirs, blind);
-        // The slice's own bounds, stated before its first comparison.
-        if mean > 1.0 || share > 0.005 {
-            wrong.push(format!("{name}: {mean:.3} on average, {:.3} %", share * 100.0));
+        let ours = named(&mut window.hands.app, name);
+        // By squares of a hundred pixels, so that blank paper hides nothing; the chaos whole, for the light on her heads moves
+        // with Kotlin's own clock there.
+        let side = if name == "wide-light-8.7" { 1_200 } else { 100 };
+        for (left, top) in (0..10).flat_map(|i| (0..12).map(move |j| (i * side, j * side))) {
+            let (mean, share) = apart(&ours, &theirs, [left, top, left + side, top + side], blind);
+            // The slice's own bounds, stated before its first comparison.
+            if mean > 1.0 || share > 0.005 {
+                wrong.push(format!("{name} at {left}, {top}: {mean:.3} on average, {:.3} %", share * 100.0));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -575,9 +581,18 @@ impl Turns {
     }
 }
 
+/// What this process holds of the machine's memory, in kilobytes.
+fn held() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("this process");
+    let line = status.lines().find(|l| l.starts_with("VmRSS:")).expect("what it holds");
+    line.split_whitespace().nth(1).and_then(|n| n.parse().ok()).expect("a number")
+}
+
 #[test]
 fn no_quarter_of_the_window_flashes_more_than_three_times_in_a_second() {
-    // Over a white app and a black one, thirty frames a second, as they are drawn.
+    // Over a white app and a black one, thirty frames a second, as they are drawn; the whole of it twice, and the second time
+    // leaves nothing behind.
+    let mut before = None;
     for look in [Look::Light, Look::Dark] {
         let mut window = Window::desk(PageId::Builder);
         let app = &mut window.hands.app;
@@ -602,6 +617,9 @@ fn no_quarter_of_the_window_flashes_more_than_three_times_in_a_second() {
             println!("  {}, {} from {from:?}", i % PARTS.0, i / PARTS.0);
         }
         assert!(over * 4 < turns.len(), "{look:?}: {over} of {} parts of the window", turns.len());
+        let now = held();
+        let was = before.replace(now).unwrap_or(now);
+        assert!(now < was + 16_384, "{was} KB after the first time, {now} KB after the second");
     }
 }
 

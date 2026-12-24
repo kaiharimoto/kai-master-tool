@@ -289,6 +289,7 @@ fn chest(kit: &Kit, out: &Out, toys: &Rc<PetToys>) -> Node {
         t,
         alpha: 1.0,
         drawer: f64::from(chest.drawer()) * 0.42,
+        within: out.place.size,
     };
     over(kit, move |pen| gifts::draw(pen, model(Solid::Chest), pose, &|_| None))
 }
@@ -302,6 +303,7 @@ fn given(kit: &Kit, app: &App, out: &Out, all: Option<&Rc<Assets>>, toys: &Rc<Pe
         .map(|g| g.item.as_ref().map(|item| out.prints.of(kit, app, item, all.map(Rc::as_ref))).unwrap_or_default())
         .collect();
     let (toys, t) = (toys.clone(), out.aura);
+    let within = out.place.size;
     let stands = move |g: &GiftBody, alpha: f32| Pose {
         at: boxed((g.x, g.y), g.size),
         unit: g.size,
@@ -309,6 +311,7 @@ fn given(kit: &Kit, app: &App, out: &Out, all: Option<&Rc<Assets>>, toys: &Rc<Pe
         t,
         alpha,
         drawer: 0.0,
+        within,
     };
     over(kit, move |pen| {
         let gifts = &toys.gifts;

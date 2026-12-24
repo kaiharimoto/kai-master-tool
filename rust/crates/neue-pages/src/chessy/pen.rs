@@ -107,6 +107,8 @@ pub(super) mod sheet {
 
     /// A cell's side, in pixels.
     const CELL: u32 = 400;
+    /// A square of it, each held by itself, so that a small thing left out is not lost in the rest.
+    const SQUARE: u32 = 80;
     /// The slice's bounds, stated before its first comparison: a cell's average, in levels of 255, and the share of its points
     /// that may be more than 32 off.
     const MEAN: f64 = 1.0;
@@ -119,29 +121,45 @@ pub(super) mod sheet {
         let sheet = Picture::decode(&std::fs::read(&sheet).expect("Kotlin's sheet")).expect("a PNG");
         let colours = *tokens().colors(look, false);
         let mut wrong = Vec::new();
+        // All of them on one canvas, since Kotlin's do not stop at their edges either.
+        let size = (sheet.width() as i32, sheet.height() as i32);
+        // As Kotlin's scene has its colours: Skia rounds a blend otherwise on one of the other order.
+        let mut surface = surfaces::raster_n32_premul(size).expect("a surface");
+        surface.canvas().clear(colours.paper);
+        let corner = |i: usize| (i as u32 % 5 * CELL, i as u32 / 5 * CELL);
         for (i, draws) in cells.iter().enumerate() {
-            let side = CELL as i32;
-            let info = ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None);
-            let mut surface = surfaces::raster(&info, None, None).expect("a surface");
             let canvas: &Canvas = surface.canvas();
-            canvas.clear(colours.paper);
+            let (left, top) = corner(i);
+            let saved = canvas.save();
+            canvas.translate((left as f32, top as f32));
             draws(&Pen { canvas, colours, px: 2.0 });
-            let pixels = surface.peek_pixels().expect("its pixels");
-            let ours = Picture::new(CELL, CELL, pixels.bytes().expect("bytes").to_vec()).expect("a picture");
-            if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
-                std::fs::write(format!("{out}/{name}-{i}.png"), ours.encode().expect("a PNG")).expect("written");
-            }
-            let (left, top) = (i as u32 % 5 * CELL, i as u32 / 5 * CELL);
-            let (mut sum, mut seen) = (0.0, 0.0);
-            for y in 0..CELL {
-                for x in 0..CELL {
-                    let most = distance(sheet.rgb(left + x, top + y), ours.rgb(x, y));
-                    sum += f64::from(most);
-                    seen += f64::from(u8::from(most > 32));
+            canvas.restore_to_count(saved);
+        }
+        let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
+        let row = size.0 as usize * 4;
+        let mut bytes = vec![0; row * size.1 as usize];
+        assert!(surface.read_pixels(&info, &mut bytes, row, (0, 0)), "its pixels");
+        let ours = Picture::new(sheet.width(), sheet.height(), bytes).expect("a picture");
+        if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+            std::fs::write(format!("{out}/{name}.png"), ours.encode().expect("a PNG")).expect("written");
+        }
+        for i in 0..cells.len() {
+            let (left, top) = corner(i);
+            let mut worst = (0.0, 0.0);
+            let squares = (0..CELL / SQUARE).flat_map(|i| (0..CELL / SQUARE).map(move |j| (i * SQUARE, j * SQUARE)));
+            for (from_x, from_y) in squares {
+                let (mut sum, mut seen) = (0.0, 0.0);
+                for y in from_y..from_y + SQUARE {
+                    for x in from_x..from_x + SQUARE {
+                        let most = distance(sheet.rgb(left + x, top + y), ours.rgb(left + x, top + y));
+                        sum += f64::from(most);
+                        seen += f64::from(u8::from(most > 32));
+                    }
                 }
+                let all = f64::from(SQUARE * SQUARE);
+                worst = (f64::max(worst.0, sum / all), f64::max(worst.1, seen / all));
             }
-            let all = f64::from(CELL * CELL);
-            let (mean, share) = (sum / all, seen / all);
+            let (mean, share) = worst;
             if mean > MEAN || share > SHARE {
                 wrong.push(format!("{i}: {mean:.3} on average, {:.3} % seen", share * 100.0));
             }

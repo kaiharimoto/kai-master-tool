@@ -180,6 +180,8 @@ pub(super) struct Pose {
     pub alpha: f32,
     /// How far its second part is moved toward the person before it is turned: the chest's drawer.
     pub drawer: f64,
+    /// The size of what it is drawn in, in pixels from the canvas' corner: a glint is lit as a part of all of it.
+    pub within: (f32, f32),
 }
 
 /// A picture for a face, recorded, and its size.
@@ -251,8 +253,8 @@ impl<'a> Turned<'a> {
     }
 }
 
-/// A star of foil (`drawFoilStar`), `r` pixels to its points, its light at `light`.
-fn star(canvas: &Canvas, middle: Point, r: f32, light: (f32, f32)) {
+/// A star of foil (`drawFoilStar`), `r` pixels to its points, its light at `light`, cut from a sheet as large as `within`.
+fn star(canvas: &Canvas, within: (f32, f32), (middle, r): (Point, f32), light: (f32, f32)) {
     if r < 1.0 || !foil::available() {
         return;
     }
@@ -260,8 +262,7 @@ fn star(canvas: &Canvas, middle: Point, r: f32, light: (f32, f32)) {
     let points = [(0.0, -r), (w, -w), (r, 0.0), (w, w), (0.0, r), (-w, w), (-r, 0.0), (-w, -w)];
     let saved = canvas.save();
     canvas.clip_path(&through(points.map(|p| middle + Point::from(p)), true), ClipOp::Intersect, true);
-    canvas.translate((middle.x - r, middle.y - r));
-    foil::sheet(canvas, (r * 2.0, r * 2.0), light, BlendMode::SrcOver);
+    foil::sheet(canvas, within, light, BlendMode::SrcOver);
     canvas.restore_to_count(saved);
 }
 
@@ -318,7 +319,8 @@ pub(super) fn draw(pen: &Pen<'_>, model: &GiftModel, pose: Pose, prints: &dyn Fn
         let corners = turned.corners(s);
         let middle = corners.iter().fold(Point::default(), |sum, p| sum + *p) * (1.0 / corners.len() as f32);
         let pulse = ((f64::from(pose.t) * 3.1).sin() * 0.5 + 0.5) as f32;
-        star(pen.canvas, middle, pose.unit * 0.09 * (0.35 + 0.65 * pulse), (s.n.x as f32, s.n.y as f32));
+        let r = pose.unit * 0.09 * (0.35 + 0.65 * pulse);
+        star(pen.canvas, pose.within, (middle, r), (s.n.x as f32, s.n.y as f32));
     }
 }
 
@@ -337,9 +339,9 @@ fn sparkles(canvas: &Canvas, corners: &[Point], pose: Pose) {
     let on = |across: f32, down: f32| *a + (*b - *a) * across + (*d - *a) * down;
     let comes = |speed: f64, late: f64| ((f64::from(pose.t) * speed + late).sin() * 0.5 + 0.5) as f32;
     let k = comes(2.3, 0.0);
-    star(canvas, on(0.74, 0.2), pose.unit * 0.07 * (0.4 + 0.6 * k), (k * 2.0 - 1.0, -0.4));
+    star(canvas, pose.within, (on(0.74, 0.2), pose.unit * 0.07 * (0.4 + 0.6 * k)), (k * 2.0 - 1.0, -0.4));
     let k = comes(1.7, 2.0);
-    star(canvas, on(0.22, 0.62), pose.unit * 0.05 * (0.3 + 0.7 * k), (-k, k * 2.0 - 1.0));
+    star(canvas, pose.within, (on(0.22, 0.62), pose.unit * 0.05 * (0.3 + 0.7 * k)), (-k, k * 2.0 - 1.0));
 }
 
 /// `model` as one flat grey: what is not yet received. Opaque, so faces over one another read as one shape.
@@ -423,7 +425,8 @@ mod tests {
     fn her_gifts_are_kotlins_as_solids() {
         let turned = |w: f64, x: f64, y: f64, z: f64| Quat::of(w, x, y, z).normalized();
         let side = turned(0.8, 0.1, 0.55, -0.1);
-        let pose = |q: Quat, unit: f32| Pose { at: (200.0, 200.0), unit, q, t: 0.0, alpha: 1.0, drawer: 0.0 };
+        let within = (400.0, 400.0);
+        let pose = |q: Quat, unit: f32| Pose { at: (200.0, 200.0), unit, q, t: 0.0, alpha: 1.0, drawer: 0.0, within };
         let gift = Solid::Gift;
         let (heart, cake, note) = (gift(GiftKind::Heart), gift(GiftKind::Cupcake), gift(GiftKind::Note));
         let whole = [

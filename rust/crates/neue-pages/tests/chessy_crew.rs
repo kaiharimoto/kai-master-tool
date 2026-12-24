@@ -64,6 +64,23 @@ fn blank(density: f32) -> Placed {
 }
 
 #[test]
+fn what_they_say_stands_on_paper_whatever_is_under_it() {
+    let placed = blank(1.0);
+    let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+    let mut crew = Crew::default();
+    let drawn = Drawn { placed: &placed, size: (900, 640), density: 1.0 };
+    crew.act(&drawn, ("edit_deck", None), "Editing the deck", 0);
+    crew.tick(1_000, &Ambient::default());
+    let mut surface = surfaces::raster_n32_premul((900, 640)).expect("a surface");
+    surface.canvas().clear(Color::RED);
+    measure(&crew.draw(&kit, None, 900).expect("one of her"), Constraints::fixed(900, 640)).paint(surface.canvas());
+    let pixels = surface.peek_pixels().expect("its pixels");
+    let paper = (0..640).flat_map(|y| (0..900).map(move |x| (x, y))).filter(|at| pixels.get_color(*at) == Color::WHITE);
+    let paper = paper.count();
+    assert!((1_500..8_000).contains(&paper), "a line's box, and no more: {paper}");
+}
+
+#[test]
 fn they_are_drawn_as_kotlins() {
     for density in [1.0, 2.0] {
         let placed = blank(density);

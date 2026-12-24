@@ -405,6 +405,20 @@ fn it_stands_on_every_window_without_a_word_cut_off() {
     }
 }
 
+#[test]
+fn a_gift_is_read_beside_the_others_where_there_is_room_and_under_them_where_there_is_not() {
+    for (wide, beside) in [(639, false), (640, true), (700, true)] {
+        let mut window = Window::over(Form::Desk, (wide, 900), 1.0, PageId::Builder);
+        window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = vec![("heart".to_string(), 1)]);
+        let mut window = out(window);
+        let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+        window.click_at(chest, Button::Primary);
+        window.click("chessy:gift:heart");
+        let (tile, take) = (window.at("chessy:gift:heart"), window.at(TAKE));
+        assert_eq!(take.0 > tile.0 + 150.0, beside, "{wide}: {tile:?} and {take:?}");
+    }
+}
+
 /// The parts of a window that hold still while she plays, one under another in the fixture as Kotlin's studio drew them
 /// (`--chessy-amie=toys` and `=drawer`), each left, top, width and height: her head row, the toy box's words clear of
 /// the toys themselves, the chest and the floor; and in the drawer the photograph, the cupcake, what a gift is, its button, and the title.
@@ -458,6 +472,43 @@ fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
     let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
     window.click_at(chest, Button::Primary);
     holds(&mut window, "chessy-drawer-parts.png", &DRAWER);
+}
+
+/// What this process holds of the machine's memory, in kilobytes.
+fn held() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("this process");
+    let line = status.lines().find(|l| l.starts_with("VmRSS:")).expect("what it holds");
+    line.split_whitespace().nth(1).and_then(|n| n.parse().ok()).expect("a number")
+}
+
+#[test]
+fn hundreds_of_frames_of_her_room_leave_nothing_behind() {
+    let window = Window::over(Form::Desk, (1000, 640), 1.0, PageId::Builder);
+    let mut window = out(window);
+    let mut surface = surfaces::raster_n32_premul((1000, 640)).expect("a surface");
+    let mut frames = |n: i32| {
+        for i in 0..n {
+            here(&mut window);
+            window.hands.clock += 17;
+            // The mouse wound now and then, for her to go after, and a hand passing over her.
+            if i % 120 == 0 {
+                let mouse = slot(&window, 2);
+                window.click_at(mouse, Button::Primary);
+            }
+            if i % 50 < 25 {
+                let (x, y) = head(&window);
+                window.point((x + (i % 50) as f32 * 4.0 - 50.0, y));
+            }
+            window.hands.dispatch(Input::Tick);
+            window.hands.page.paint(surface.canvas());
+        }
+    };
+    // Three thousand were drawn once by hand and held to this too; they take nine minutes.
+    frames(150);
+    let before = held();
+    frames(450);
+    let after = held();
+    assert!(after < before + 16_384, "{before} KB, then {after} KB");
 }
 
 /// `NEUE_SHOTS_OUT=<folder>`: her room as it is drawn, for somebody to look at beside Kotlin's studio's.
