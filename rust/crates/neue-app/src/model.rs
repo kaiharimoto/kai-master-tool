@@ -97,12 +97,9 @@ impl Models {
             Wire::CodexCli => None,
             Wire::Anthropic | Wire::OpenaiCompat => {
                 let key = self.secrets.look(&secret_name(&connection.id)).ok()?.unwrap_or_default();
-                let base = connection.base_url.as_deref().or(provider.base_url);
                 // An editor opened asks by itself, so a key goes nowhere the setup would not have sent it.
-                if !base.is_some_and(providers::plain_http_allowed) {
-                    return None;
-                }
-                offers::models(provider, &key, base).ok()
+                let base = address(connection.base_url.as_deref(), provider);
+                offers::models(provider, &key, Some(base.ok()?)).ok()
             }
         }
     }
@@ -130,5 +127,6 @@ mod tests {
         assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
         assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
         assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
+        assert!(address(Some("http://example.com/v1"), ollama).is_err(), "never unencrypted beyond its network");
     }
 }

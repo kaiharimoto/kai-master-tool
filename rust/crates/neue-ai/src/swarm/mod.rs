@@ -278,6 +278,12 @@ impl Swarms {
         prefs.heavy_swarm && prefs.enabled
     }
 
+    /// `units.size`: how many units are at work.
+    #[must_use]
+    pub fn at_work(&self) -> usize {
+        held(&self.0.units).len()
+    }
+
     /// `unitOf(conversation)`: the unit at work in a crew's conversation.
     #[must_use]
     pub fn unit_of(&self, conversation: &str) -> Option<Arc<Unit>> {

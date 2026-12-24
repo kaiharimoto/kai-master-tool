@@ -13,19 +13,25 @@ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{CLOCK, FREE_HAND};
+use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::json::{self, Element};
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
-use neue_pages::ai::crews::Engine;
+use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::setup::secret_name;
 use neue_pages::ai::{AiState, hands};
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
 
 use super::Runs;
 use crate::talk;
+
+/// The connection's key, planted: it is in none of what is kept, said or told of the rest.
+const KEY: &str = "sk-planted-7f3a91c2";
 
 /// What a model says: words, or a call of a tool with its input.
 enum Says {
@@ -111,7 +117,9 @@ impl Room {
             s.ai.active = Some("c".into());
             s.ai.connections = vec![connection];
         });
-        let runs = talk::answers(&mut host.app, root.clone(), Secrets::new(root.clone(), None));
+        let secrets = Secrets::new(root.clone(), None);
+        secrets.put(&secret_name("c"), KEY).expect("kept");
+        let runs = talk::answers(&mut host.app, root.clone(), secrets);
         (Room { host, runs, root, _folder: folder }, asked)
     }
 
@@ -130,6 +138,15 @@ impl Room {
 
     fn talk(&self) -> Option<AiSession> {
         self.host.app.held::<AiState>()?.session().cloned()
+    }
+
+    /// What is called `name` pressed, as the pointer presses it.
+    fn press(&mut self, name: &str) {
+        let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        self.host.dispatch(Input::Moved(x, y));
+        self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        self.host.dispatch(Input::Released(x, y, Button::Primary));
     }
 
     fn says(&mut self, words: &str) {
@@ -243,4 +260,150 @@ fn a_swarm_waits_for_no_answer_under_way() {
     room.until("a refusal", |_| start.is_finished().then_some(()));
     assert_eq!(start.join().expect("ended"), Err("Wait for the answer under way.".to_string()));
     assert_eq!(room.answered().id, first, "and the panel stays where it was");
+}
+
+/// A schedule Ai asks for stands in the panel until the person says yes, on its whole card; it runs here then, and is paused
+/// and deleted by them.
+#[test]
+fn a_schedule_is_the_persons_yes_and_nobody_elses() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls(
+            "schedule_run",
+            r#"{"brief":"Count the lanterns","preset":"look-only","minutes":20,"every":"daily"}"#,
+        ),
+        _ => Says::Words("It is set."),
+    });
+    room.says("Count them every day");
+    room.until("the question", |room| room.host.lay_out()?.placed.press_at("ai:yes"));
+    assert!(room.runs.schedules().is_empty(), "nothing is kept before the yes");
+    room.press("ai:yes");
+    room.answered();
+    let all = room.runs.schedules();
+    assert_eq!(all.len(), 1, "{:?}", asked.lock());
+    assert!(all[0].here && all[0].runs && all[0].schedule.brief == "Count the lanterns", "{all:?}");
+    let id = all[0].schedule.id.clone();
+    room.runs.pause(&id, true).expect("paused");
+    assert!(room.runs.schedules()[0].schedule.paused);
+    room.runs.delete(&id).expect("deleted");
+    assert!(room.runs.schedules().is_empty());
+}
+
+/// The person's No is an answer: nothing is kept, and Ai is told.
+#[test]
+fn a_schedule_said_no_to_is_not_kept() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("schedule_run", r#"{"brief":"Count the lanterns","every":"daily"}"#),
+        _ => Says::Words("As you like."),
+    });
+    room.says("Count them every day");
+    room.press("ai:no");
+    room.answered();
+    assert!(room.runs.schedules().is_empty(), "{:?}", asked.lock());
+}
+
+/// Stop ends the answer and the agent it waited for, though its model has not answered.
+#[test]
+fn stop_reaches_an_agent_at_work() {
+    let (mut room, _) = Room::new(|body| {
+        if body.contains("You are a helper") {
+            thread::sleep(Duration::from_secs(8));
+            return Says::Words("Too late.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_wait", r#"{"seconds":60}"#),
+            _ => Says::Words("Never."),
+        }
+    });
+    room.says("How many lanterns?");
+    let id = room.until("an agent at work", |room| {
+        let id = room.talk()?.id;
+        room.runs.shown(&id).is_some_and(|crew| crew.active().count() == 1).then_some(id)
+    });
+    let waits = [format!("swarm {id}: 1 task at work")];
+    assert_eq!(crews::at_work(&room.host.app), waits, "the app is not to be started again now");
+    let begun = Instant::now();
+    room.press("ai:crew:stop");
+    room.until("it stopped", |room| (room.crew(&id).active().count() == 0).then_some(()));
+    hands::stops(&mut room.host.app);
+    room.until("the answer ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
+    assert!(begun.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", begun.elapsed());
+    assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);
+    assert!(crews::at_work(&room.host.app).is_empty());
+}
+
+/// What Settings does to a campaign, given its id.
+type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
+
+/// A campaign as Settings runs it: begun on a deck, paused, gone on with and stopped, each written in its log.
+#[test]
+fn a_campaign_lives_as_the_person_says() {
+    let (mut room, _) = Room::new(|_| Says::Words("I found nothing."));
+    room.host.app.update_settings(|s| s.ai.heavy_swarm = true);
+    room.host.dispatch(Input::Tick);
+    let swarm = crews::swarm(&room.host.app).expect("it runs here");
+    let steps = || vec![RouteStep::new("c", "")];
+    let (to, from) = std::sync::mpsc::channel();
+    let own = swarm.clone();
+    named("a crew's test", move || {
+        let _ = to.send(own.start("deck-1", "Lanterns", steps(), steps()));
+    });
+    room.until("it began", |_| from.try_recv().ok()).expect("begun");
+    let kept = room.root.clone();
+    let logs = move || -> Vec<(String, String)> {
+        let ids = kept.list(&format!("ai/{}", swarm_paths::ROOT)).unwrap_or_default();
+        let read = |id: &String| kept.read(&format!("ai/{}", swarm_paths::log(id))).ok();
+        ids.iter().filter_map(|id| Some((id.clone(), String::from_utf8(read(id)?).ok()?))).collect()
+    };
+    let id = logs().first().expect("a campaign").0.clone();
+    let ways: [(Does, &str); 3] =
+        [(|s, id| s.pause(id), "paused"), (|s, id| s.go_on(id), "resumed"), (|s, id| s.stop(id), "stopped")];
+    for (does, kind) in ways {
+        let (own, of) = (swarm.clone(), id.clone());
+        let done = named("a crew's test", move || does(&*own, &of));
+        room.until(kind, |_| done.is_finished().then_some(()));
+        done.join().expect("ended").expect("done");
+        let said = logs().remove(0).1;
+        assert!(said.contains(&format!("\"kind\":\"{kind}\"")), "{kind}: {said}");
+    }
+    room.until("nothing of it is at work", |_| (swarm.at_work() == 0).then_some(()));
+}
+
+/// The key is where keys are, and nowhere else: not in a request's words, an agent's log, a review, a trace or the settings.
+#[test]
+fn a_key_is_in_nothing_a_crew_leaves() {
+    let (mut room, asked) = Room::new(|body| {
+        if body.contains("You are a helper") {
+            return Says::Words("There are three.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            2 => Says::Calls("get_settings", "{}"),
+            3 => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+            _ => Says::Words("Done."),
+        }
+    });
+    room.says("How many lanterns?");
+    room.answered();
+    room.runs.crews().settle();
+    room.host.closing();
+    let said = asked.lock().expect("held").clone();
+    assert!(said.len() >= 6 && said.iter().all(|body| !body.contains(KEY)), "{}", said.len());
+    let mut folders = vec![std::path::PathBuf::from(room.root.describe())];
+    let mut looked = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            looked += 1;
+            let holds = String::from_utf8_lossy(&std::fs::read(&path).expect("read")).contains(KEY);
+            let own = path.parent().is_some_and(|of| of.ends_with("secrets"));
+            assert!(!holds || own, "{} holds the key", path.display());
+        }
+    }
+    assert!(looked > 5, "{looked}");
 }
