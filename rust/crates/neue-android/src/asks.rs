@@ -310,14 +310,7 @@ impl Asks {
 
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
         match answer {
-            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => {
-                let asked = ended == outcome::DONE;
-                say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
-                if !text.is_empty() {
-                    say(ASK, &format!("shortcut: {text}"));
-                }
-                host.pinned(asked);
-            }
+            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => pinned(host, ended == outcome::DONE, &text),
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -419,6 +412,15 @@ impl Asks {
         }
         host.invalidate();
     }
+}
+
+/// Whether the launcher was asked for the shortcut, and what it said of it.
+fn pinned(host: &mut Host, asked: bool, text: &str) {
+    say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
+    if !text.is_empty() {
+        say(ASK, &format!("shortcut: {text}"));
+    }
+    host.pinned(asked);
 }
 
 /// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys.
