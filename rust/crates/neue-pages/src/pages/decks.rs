@@ -22,6 +22,7 @@ use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
 use crate::menus::{self, Ask};
 use crate::parts;
+use crate::reader;
 use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
 
@@ -49,6 +50,7 @@ const COPY: &str = "decks:copy:";
 const EXPORT: &str = "decks:export:";
 const DEFAULT: &str = "decks:default:";
 const VERSIONS: &str = "decks:versions:";
+const GUIDE: &str = "decks:guide:";
 const DELETE: &str = "decks:delete:";
 const MORE: &str = "decks:more:";
 
@@ -144,7 +146,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => new_deck(app),
+            NEW => library::begin_another(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => {
                 app.asked.push(Ask::ImportFile);
@@ -180,6 +182,8 @@ fn row_chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         turn_default(app, id);
     } else if let Some(id) = of(VERSIONS) {
         versions(app, id);
+    } else if let Some(id) = of(GUIDE) {
+        reader::page::open(app, Some(id));
     } else if let Some(id) = of(DELETE) {
         ask_delete(app, id);
     } else if let Some(id) = of(MORE) {
@@ -210,12 +214,6 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 }
 
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
-
-fn new_deck(app: &mut App) {
-    library::keep_before_another(app);
-    app.builder.new_deck();
-    app.go(PageId::Builder, None);
-}
 
 fn keep_to(app: &mut App, tag: impl FnOnce(&Library) -> Option<String>) {
     app.with(|library: &mut Library, app| {
@@ -338,7 +336,7 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
     };
     let rows = vec![
         does("open", "Open", open_deck),
-        does("guide", "Player's guide", |app, _| app.missing("The player\u{2019}s guide")),
+        does("guide", "Player's guide", |app, id| reader::page::open(app, Some(id))),
         does("copy", "Duplicate", duplicate),
         does("versions", "Versions\u{2026}", versions),
         does("default", if default { "Not default" } else { "Make default" }, turn_default),
@@ -593,6 +591,13 @@ impl Sheet<'_> {
             if !self.library.tags(at).is_empty() {
                 said.push(self.tags(at, None));
             }
+        }
+        if let Some(chapters) = self.library.guide(&entry.id) {
+            let s = if chapters == 1 { "" } else { "s" };
+            let go = ActionStyle { goes: true, ..ActionStyle::default() };
+            let guide = kit.action(&format!("Guide \u{b7} {chapters} chapter{s}"), go);
+            let press = Press::new(format!("{GUIDE}{}", entry.id));
+            said.push(guide.pressing(press).outside(vec![kit.flush_start()]));
         }
         if !cards.is_empty() {
             let more = cards.len().saturating_sub(NAMED);

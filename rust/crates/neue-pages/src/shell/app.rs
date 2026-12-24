@@ -17,17 +17,19 @@ use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
 use super::notes::{Note, Notes};
-use super::page::PageId;
+use super::page::{Drawn, PageId};
 use super::palette::Palette;
 use super::waker::Waker;
 use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
+use crate::foil::Shine;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
-use crate::{field, imports, offline, own_art, rules, shootout};
+use crate::zen::Zen;
+use crate::{field, imports, offline, own_art, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -114,6 +116,10 @@ pub struct App {
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// Whether a screen reader listens to the window.
+    pub listened: bool,
+    /// Zen's clock and its hands.
+    pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
@@ -151,6 +157,8 @@ pub(crate) struct Own {
     dialogs: Vec<Box<dyn Dialog>>,
     going: Option<(PageId, Option<String>)>,
     doing: Vec<DeskAction>,
+    /// Zen's clock and hands, on the layer the window's own deck floats in.
+    pub zen: Zen,
 }
 
 impl App {
@@ -168,6 +176,7 @@ impl App {
         swap(&mut self.dialogs, &mut other.dialogs);
         swap(&mut self.going, &mut other.going);
         swap(&mut self.doing, &mut other.doing);
+        swap(&mut self.zen, &mut other.zen);
     }
 
     /// Whether this window is the phone's preview, which has none of its own (`isPhonePreview`).
@@ -187,6 +196,8 @@ impl App {
         builder.prefs.write(&mut settings);
         builder.lists = Lists::of(&settings);
         App {
+            listened: false,
+            zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),
             faces,
@@ -297,6 +308,17 @@ impl App {
         self.font_scale * self.settings.text_scale_on(form.touch(), form.phone())
     }
 
+    /// How the cards that shine do: the foil and the names the settings chose, none while the builder's Foil is off.
+    pub fn shine(&self) -> Shine {
+        // On again from off is Holo (`toggleFoil`), whatever the settings still say.
+        let foil = match (self.builder.prefs.foil, self.settings.foil.as_str()) {
+            (false, _) => "off",
+            (true, "off") => "holo",
+            (true, foil) => foil,
+        };
+        Shine::of(foil, &self.settings.foil_names)
+    }
+
     /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it
     /// (`NeueState.railPinned`). A phone has tabs in its place, and in immersive mode it comes out over the page.
     pub fn index_stands(&self) -> bool {
@@ -369,9 +391,10 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
+        let taken = shot::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || found
+        field::beside(self) || ruled || read || judged || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -460,6 +483,18 @@ impl App {
         Some(said)
     }
 
+    /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
+    pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
+        let mut open = std::mem::take(&mut self.dialogs);
+        let mut changed = false;
+        for dialog in &mut open {
+            changed |= dialog.settle(self, drawn);
+        }
+        open.append(&mut self.dialogs);
+        self.dialogs = open;
+        changed
+    }
+
     /// The newest dialog, while one is open.
     pub fn top_dialog(&self) -> Option<&dyn Dialog> {
         self.dialogs.last().map(AsRef::as_ref)
@@ -491,8 +526,13 @@ impl App {
         self.menu.take().is_some()
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
-            || self.close_dialog()
+            || self.back_or_close()
             || crate::ai::hands::back(self)
+    }
+
+    /// What is inside the newest dialog put away, else the dialog. Whether there was one.
+    pub(super) fn back_or_close(&mut self) -> bool {
+        self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
     /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).

@@ -19,6 +19,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod card_sets;
 mod coach;
 mod course;
 mod crash;
@@ -62,6 +63,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod material_time;
 mod phone;
 mod pool;
 mod prep;
@@ -89,6 +91,7 @@ mod world_avatar;
 mod world_desk;
 mod world_pages;
 mod world_study;
+mod zen;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -171,6 +174,9 @@ pub const SETS: &[&[Mutant]] = &[
     sync_cloud::MUTANTS,
     site::MUTANTS,
     train::MUTANTS,
+    zen::MUTANTS,
+    card_sets::MUTANTS,
+    material_time::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

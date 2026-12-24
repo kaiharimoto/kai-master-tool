@@ -176,8 +176,15 @@ impl Panel<'_> {
         let mut parts = vec![self.head()];
         let configured = self.app.settings().ai.connection().is_some();
         if self.groups() && self.ai.groups_shown {
-            let groups = crate::panel::groups(self.kit, &self.app.builder, false);
-            parts.push(groups.with(Modifier::FillMaxWidth).weighted(1.0, true));
+            let app = self.app;
+            let groups = if self.phone() {
+                crate::panel::groups(self.kit, &app.builder, false).with(Modifier::FillMaxWidth)
+            } else {
+                let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
+                let room = height - measure(&parts[0], within).bounds.height;
+                crate::builder::groups_and_card(self.kit, &app.builder, &app.faces, (self.width, room), false)
+            };
+            parts.push(groups.weighted(1.0, true));
             return Node::column(0, Bias::START, parts);
         }
         if self.ai.history_open {

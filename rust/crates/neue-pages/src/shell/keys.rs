@@ -26,6 +26,16 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
+        // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
+        if ["enter", "space"].contains(&key)
+            && !(ctrl || shift || alt)
+            && app.palette.is_none()
+            && self.led()
+            && let Some(outcome) = self.press_focus(app, drawn, matches!(input, Input::Again(..)))
+        {
+            return outcome;
+        }
         // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
         if !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift)) {
             return Outcome::done();
@@ -38,10 +48,20 @@ impl Shell {
             if !self.echo.admit(row.action, time) {
                 return Outcome::taken();
             }
-            return self.run(app, drawn, row.action);
+            return self.run_at(app, drawn, row.action, time);
         }
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
+        }
+        if key == "tab" && !ctrl && !alt {
+            // A page that walks its own fields by Tab does so first.
+            if !app.overlaid() {
+                let outcome = self.shown_mut().input(app, drawn, input, time);
+                if outcome.handled {
+                    return outcome;
+                }
+            }
+            return self.step_focus(app, drawn, shift);
         }
         let kept = app.dialogs.last().filter(|_| app.menu.is_none()).and_then(|dialog| dialog.keeps());
         if kept.is_some() {
@@ -49,13 +69,24 @@ impl Shell {
             let row = desk_shortcuts::resolve_shortcut(&chord, &under).filter(|row| Some(row.action) == kept);
             if let Some(row) = row {
                 let runs = !matches!(input, Input::Again(..)) && self.echo.admit(row.action, time);
-                return if runs { self.run(app, drawn, row.action) } else { Outcome::taken() };
+                return if runs { self.run_at(app, drawn, row.action, time) } else { Outcome::taken() };
             }
         }
         let paste = ctrl && !alt && key == "v";
+        let save = ctrl && !alt && key == "s";
+        if save
+            && app.menu.is_none()
+            && app.with_dialog(|dialog, app| dialog.saves(app).map_or((After::Stays, false), |after| (after, true)))
+                == Some(true)
+        {
+            return Outcome::done();
+        }
         let keyed = |dialog: &mut dyn Dialog, app: &mut App| {
             // A field of its own has the paste.
-            if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
+            if paste && dialog.field().is_none() {
+                return dialog.pastes(app);
+            }
+            dialog.chorded(app, &chord) || dialog.key(app, key)
         };
         if app.menu.is_none()
             && let Some(took) = app.with_dialog(|dialog, app| {
@@ -76,7 +107,7 @@ impl Shell {
         if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
             return Outcome::default();
         }
-        self.run(app, drawn, action)
+        self.run_at(app, drawn, action, time)
     }
 
     /// What is on screen, as the shortcut table reads it (`deskContext`).
@@ -165,6 +196,15 @@ impl Shell {
         if let Some(open) = &mut app.palette {
             (open.rows, open.at) = (rows, 0);
         }
+    }
+
+    /// One of the desk's actions done at `time`: zen's clock is asked for it.
+    pub(super) fn run_at(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if action == DeskAction::Zen {
+            self.zen_now(app, time);
+            return Outcome::done();
+        }
+        self.run(app, drawn, action)
     }
 
     /// One of the desk's actions done (`run(action)`), however it was asked for.
@@ -256,7 +296,9 @@ impl Shell {
         match what {
             Unwind::Immersive => self.immerse(app),
             Unwind::Top => {
-                app.dismiss_top();
+                if !app.dismiss_top() {
+                    self.shown_mut().unwind(app, Unwind::Top);
+                }
             }
             Unwind::ToBuilder => self.go(app, PageId::Builder, None),
             what => self.shown_mut().unwind(app, what),

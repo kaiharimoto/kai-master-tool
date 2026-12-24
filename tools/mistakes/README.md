@@ -30,6 +30,21 @@ python3 tools/mistakes/run.py show ai/course
 
 Delete `rust/target/mistakes` when you are done.
 
+## The pages
+
+`pages.py` does the same to `neue-pages`, against the pages' own tests instead of the lanes. It finds which tests come by each
+mistake and asks only those, leaving out the slow ones that compare pictures. Its folder is `rust/target/mistakes-pages`.
+
+```bash
+python3 tools/mistakes/pages.py build pages/duel shell --from origin/claude/lucid-franklin-yc4auk
+```
+
+```bash
+python3 tools/mistakes/pages.py try --of 150 --seed 3
+```
+
+The build takes about eight minutes, and 150 mistakes about thirteen on four cores.
+
 ## Random inputs
 
 `ParityStir` (`app/core/src/jvmTest/.../parity/`) shakes a lane's own texts and documents with a seeded source. Kotlin

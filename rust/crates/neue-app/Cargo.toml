@@ -27,6 +27,9 @@ skia-safe = { workspace = true }
 # On Linux, X11 only: the Kotlin app's window is X11 too (AWT), and runs under XWayland on a Wayland desktop. Without
 # Wayland, winit draws no title bar of its own, so no second drawing library comes in.
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
+# What the window says to the system's screen reader, and hears from it (docs/rust/R0.md): UI Automation on Windows, the
+# Mac's accessibility and AT-SPI on Linux, over the bus rfd's portal is on already.
+accesskit_winit = { version = "0.34.3", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
 
 # The desk's own dialogs and clipboard, which `neue-host` asks for through its `System` and never names (Android has its

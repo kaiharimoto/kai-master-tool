@@ -561,7 +561,7 @@ impl Dialog for Studio {
         false
     }
 
-    fn whole(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Option<Node> {
+    fn whole(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         let px = |dp: f32| kit.px(dp);
         let wide = width as f32 / kit.density;
         let (narrow, compact) = (wide < 760.0, wide < 1150.0);
@@ -582,7 +582,7 @@ impl Dialog for Studio {
                 Some(card) => self.reader(kit, app, card, room),
                 None => self.panel(kit, app, 16.0),
             };
-            return Some(Node::column(0, Bias::START, vec![head, over.weighted(1.0, true)]));
+            return Node::column(0, Bias::START, vec![head, over.weighted(1.0, true)]);
         }
         let head = self.head(kit, app, answer, narrow);
         let tall = height - measure(&head, Constraints::up_to(width, INFINITY)).bounds.height;
@@ -593,12 +593,12 @@ impl Dialog for Studio {
         let results = Node::stack((Bias::START, Bias::START), results.into_iter().collect())
             .outside(vec![Modifier::Width(across), Modifier::Height(tall)]);
         if narrow {
-            return Some(Node::column(0, Bias::START, vec![head, results]));
+            return Node::column(0, Bias::START, vec![head, results]);
         }
         let own = |node: Node, width: i32| node.outside(vec![Modifier::Width(width), Modifier::Height(tall)]);
         let card = reading.map_or_else(Node::space, |card| self.reader(kit, app, card, (reader, tall)));
         let columns = vec![own(self.panel(kit, app, 24.0), filters), results, own(card, reader)];
-        Some(Node::column(0, Bias::START, vec![head, Node::row(gap, Bias::START, columns)]))
+        Node::column(0, Bias::START, vec![head, Node::row(gap, Bias::START, columns)])
     }
 
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {

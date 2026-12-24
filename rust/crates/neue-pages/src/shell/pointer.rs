@@ -23,11 +23,11 @@ use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::{updates, viewer};
+use crate::{updates, viewer, zen};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
-const SCROLL: &str = "scroll:";
+pub(super) const SCROLL: &str = "scroll:";
 /// One that runs across the page and not down it, on the page and in a dialog.
 const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 
@@ -38,22 +38,24 @@ pub const SWIPE: &str = "swipe:";
 #[derive(Default)]
 pub(super) struct Hands {
     /// Where the pointer is, while it is over the window.
-    pointer: Option<(f32, f32)>,
+    pub(super) pointer: Option<(f32, f32)>,
     /// What the pointer is told of the chrome it is over.
-    caption: Option<Caption>,
+    pub(super) caption: Option<Caption>,
     /// The press on the window's chrome, until it comes up.
-    down: Option<Down>,
+    pub(super) down: Option<Down>,
     /// Whether a press is the page's: everything is, until it comes up.
-    page: bool,
+    pub(super) page: bool,
     /// The list under a finger that is the page's, which takes it once it runs along it.
-    list: Option<Run>,
+    pub(super) list: Option<Run>,
     /// Fingers on the glass, and the tap they may be making together.
-    on: Vec<i32>,
+    pub(super) on: Vec<i32>,
     tap: Tap,
     /// The first of them, as the window's bars are reached for with it.
     lead: Option<Lead>,
     /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
     grip: Option<String>,
+    /// The time of the input being answered.
+    pub(super) now: i64,
     /// Ai's panel held by its edge: how far across the hand was last.
     edge: Option<f32>,
     /// What was last chosen, for a window's log.
@@ -63,7 +65,7 @@ pub(super) struct Hands {
 }
 
 /// A press on the chrome.
-struct Down {
+pub(super) struct Down {
     /// What it is on; empty for what is only in the way.
     name: String,
     /// The finger, if it is one, and the list it may run along.
@@ -74,7 +76,7 @@ struct Down {
 
 /// A finger that may run along a list.
 #[derive(Clone)]
-struct Run {
+pub(super) struct Run {
     finger: i32,
     /// The scrolling boxes it is over, from the one on top.
     lists: Vec<String>,
@@ -102,6 +104,14 @@ struct Lead {
     from: Option<((f32, f32), i64)>,
 }
 
+impl Hands {
+    /// Whether a finger runs along a list.
+    pub(super) fn runs(&self) -> bool {
+        let own = self.down.as_ref().and_then(|down| down.run.as_ref());
+        self.list.iter().chain(own).any(|run| run.running)
+    }
+}
+
 impl Shell {
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
@@ -115,7 +125,7 @@ impl Shell {
 
     /// Whether a button is held, for the triangle drawn hollow.
     pub fn holding(&self, app: &App) -> bool {
-        self.hands.down.is_some() || app.desk.holding()
+        self.hands.down.is_some() || app.desk.holding() || app.zen.held()
     }
 
     pub(super) fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -139,6 +149,7 @@ impl Shell {
             return outcome;
         }
         outcome.redraw |= self.point(app, drawn);
+        outcome.redraw |= point_dialog(app, drawn, Some(at), time);
         outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         if let Some(row) = over.and_then(|press| press.name.strip_prefix(palette::ROW)?.parse::<usize>().ok())
@@ -167,6 +178,7 @@ impl Shell {
         self.hands.pointer = None;
         let mut outcome = Outcome { redraw: self.reach(app, drawn, self.hands.pointer), ..Outcome::default() };
         outcome.redraw |= self.hands.caption.take().is_some();
+        outcome.redraw |= point_dialog(app, drawn, None, time);
         outcome.with(self.shown_mut().input(app, drawn, Input::Left, time));
         outcome
     }
@@ -185,7 +197,7 @@ impl Shell {
                 top_height: self.folded.get() as f32,
                 bottom_height: 0.0,
             };
-            let suppress = app.builder.carry.is_some() || app.menu.is_some();
+            let suppress = app.builder.carry.is_some() || app.menu.is_some() || app.zen.deep();
             let at = (at.map(|p| p.0), at.map(|p| p.1));
             let next = edge_reveal::next(self.revealed, at, bars, app.immersive(), self.writing(app), suppress);
             // The builder has no footer since 1.0.9: nothing comes up from the bottom.
@@ -241,6 +253,9 @@ impl Shell {
     /// The same after the window was laid out under a pointer that did not move.
     pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
         self.hands.density = drawn.density;
+        if app.zen.deep() {
+            return self.over_the_garden(app, drawn);
+        }
         !self.hands.page && self.hands.down.is_none() && self.point(app, drawn)
     }
 
@@ -255,6 +270,15 @@ impl Shell {
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
+        self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
+        // What has a menu and no press of its own: a group's line.
+        if found.is_none()
+            && button == Button::Secondary
+            && let Some(name) = menu_at(app, drawn, at)
+        {
+            outcome.with(self.menu_of(app, drawn, &name, at));
+            return outcome;
+        }
         let Some(press) = found else {
             self.hands.page = true;
             outcome.with(self.shown_mut().input(app, drawn, Input::Pressed(at.0, at.1, button, shift), time));
@@ -460,10 +484,10 @@ impl Shell {
         drawn: &Drawn<'_>,
         what: impl Fn(&dyn Fn((f32, f32)) -> (f32, f32)) -> Grip,
     ) -> Outcome {
-        let corner = self.hands.grip.as_ref().and_then(|name| drawn.placed.press_at(name));
-        let Some(corner) = corner else { return Outcome::taken() };
+        let held = self.hands.grip.as_ref().and_then(|name| Some((name, drawn.placed.press_at(name)?)));
+        let Some((name, corner)) = held else { return Outcome::taken() };
         let grip = what(&|at| (at.0 - corner[0], at.1 - corner[1]));
-        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, grip, drawn.density)));
+        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, name, grip, drawn.density)));
         if took == Some(true) { Outcome::done() } else { Outcome::taken() }
     }
 
@@ -498,14 +522,16 @@ impl Shell {
         let at = (finger.x, finger.y);
         let lists = lists_at(app, drawn, at);
         let run = Run { finger: finger.id, lists, from: at, last: at, running: false, strayed: false };
-        let Some((press, _)) = drawn.placed.pressed(at.0, at.1) else {
+        let (found, opens) = (drawn.placed.pressed(at.0, at.1), menu_at(app, drawn, at));
+        if found.is_none() && opens.is_none() {
             self.hands.page = true;
             self.hands.list = (!run.lists.is_empty()).then_some(run);
             return Outcome::default();
-        };
-        let closed = press.name == VEIL && app.menu.take().is_some();
-        let name = if closed || press.off { String::new() } else { press.name.clone() };
-        let opens = menu_at(app, drawn, at).filter(|_| !closed);
+        }
+        let press = found.map(|(press, _)| press);
+        let closed = press.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
+        let name = press.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
+        let opens = opens.filter(|_| !closed);
         let menu = opens.map(|name| (name, time + desk_touch::hold_ms(LONG_PRESS_MS)));
         self.hands.down = Some(Down { name, run: Some(run), menu });
         if closed { Outcome::done() } else { Outcome::taken() }
@@ -623,7 +649,9 @@ impl Shell {
         if let Some(down) = self.hands.down.take_if(mine) {
             outcome = Outcome::taken();
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
-                app.builder.let_go_of_search();
+                if down.name != crate::builder::SEARCH {
+                    app.builder.let_go_of_search();
+                }
                 outcome.with(self.choose(app, drawn, &down.name));
             }
         }
@@ -649,8 +677,11 @@ impl Shell {
     }
 
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
-    fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    pub(super) fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.hands.chose = Some(name.to_string());
+        if zen::chose(app, name, self.hands.now) {
+            return Outcome::done();
+        }
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
             if let Some(does) = row {
@@ -673,7 +704,7 @@ impl Shell {
         match name {
             VEIL => {
                 if app.palette.take().is_none() {
-                    app.close_dialog();
+                    app.back_or_close();
                 }
             }
             PLACE if app.index_pinned() => self.go(app, PageId::Builder, None),
@@ -722,6 +753,12 @@ impl Shell {
     }
 }
 
+/// The newest dialog told where the pointer is, unless a menu or the palette is over it. Whether it changed.
+fn point_dialog(app: &mut App, drawn: &Drawn<'_>, at: Option<(f32, f32)>, time: i64) -> bool {
+    let at = at.filter(|_| app.menu.is_none() && app.palette.is_none());
+    app.with_dialog(|dialog, app| (After::Stays, dialog.pointed(app, drawn, at, time))) == Some(true)
+}
+
 /// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's.
 fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |name: &str| drawn.placed.press_at(name);
@@ -767,7 +804,7 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 }
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
-fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
+pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
     if list.starts_with(ai::SCROLL)
         && let Some(moved) = app.with(|ai: &mut AiState, _| ai.scrolls(list, pixels))
     {

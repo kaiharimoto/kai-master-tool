@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::ai::report::book::guide_book::{self, Block};
+use neue_core::ai::report::book::{book_notes, book_suggestions};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -24,6 +26,8 @@ use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
 use neue_pages::questions;
+use neue_pages::reader::page;
+use neue_pages::reader::shelf::{self, Books};
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
@@ -47,8 +51,6 @@ pub struct Part {
     pub at: [i32; 4],
     /// How far right and down of there ours is.
     pub moved: (i32, i32),
-    /// Whether what stands behind it shows faintly through, and is not the studio's.
-    pub over: bool,
 }
 
 /// One shot: what the studio is asked for, read from the list itself so the two cannot part.
@@ -132,36 +134,29 @@ impl Shot {
 
     /// The only parts of the window that are judged, by their pixels, when it is not the whole of it.
     pub fn parts(&self) -> Option<Vec<Part>> {
-        let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
-        let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
-        let dialog = |parts: &[[i32; 4]], down: i32| {
-            Some(parts.iter().map(|at| Part { at: *at, moved: (0, down), over: false }).collect())
-        };
-        let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
+        let still = |at: [i32; 4]| Part { at, moved: (0, 0) };
+        let dialog =
+            |parts: &[[i32; 4]], down: i32| Some(parts.iter().map(|at| Part { at: *at, moved: (0, down) }).collect());
+        let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down) }]);
         match self.name.as_str() {
-            // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
-            // as wide as the window. zlib is the platform's, so a code's modules are not the studio's: what is above and below
+            // zlib is the platform's, so a code's modules are not the studio's: what is above and below
             // it is judged.
             // The studio opens the card without choosing it, so the side column behind it reads nothing: a hand's chooses it.
             "view" | "view-dark" | "view-material" | "view-list" => Some(vec![still([0, 0, 1546, 1080])]),
-            // Behind these stands a finger's builder (R7.11), all of it under the pop-out's own paper; behind the card opened
-            // large it shows faintly round it.
-            "studio-phone" | "studio-list-phone" => Some(vec![still([0, 0, 1080, 2400])]),
+            // Behind these stands a finger's builder (R7.11), all of it under the pop-out's own paper; and
+            // behind the card opened large on a phone, that card chosen as a hand's is.
+            "studio-phone" | "studio-list-phone" | "view-phone" => Some(vec![still([0, 0, 1080, 2400])]),
             "studio-tablet" => Some(vec![still([0, 0, 2560, 1600])]),
+            // As the desk's are: a hand's chooses the card, and the side column behind reads it.
+            "view-tablet" => Some(vec![still([0, 0, 1800, 1600])]),
             "studio-narrow" => Some(vec![still([0, 0, 900, 800])]),
-            "view-phone" | "question-phone" => over([0, 0, 1080, 2400]),
-            "view-tablet" => over([0, 0, 2560, 1600]),
             // The tree says where each card's layer has it, and ours where it is laid out.
-            "lean" | "lean-edge" | "lean-dark" => Some(vec![still([0, 0, 1920, 1080])]),
+            "lean" | "lean-edge" | "lean-dark" | "group-chosen" | "group-new" | "group-edit" => {
+                Some(vec![still([0, 0, 1920, 1080])])
+            }
             // Its question stands over the page under the veil.
             "sets" => Some(vec![still([0, 0, 1550, 1080])]),
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
-            "crop-phone" => Some(vec![still([0, 95, 1080, 2305])]),
-            "legality-phone" | "genesys-drawer-phone" => over([196, 180, 1060, 2260]),
-            "genesys-drawer-lying" => over([519, 180, 2380, 1060]),
-            // The bar and its way through the web. The builder in a window this narrow keeps its pool behind "Show cards",
-            // which is R7.11's.
-            "switch-narrow" => Some(vec![still([0, 0, 1000, 48])]),
             // Kotlin's siding editor puts its dialogs in the page's own column, under its bar, so they stand lower than every
             // other dialog, and one of an opponent leaves the page under it no room. Ours stand over the window as the rest
             // do: each is judged where it is.
@@ -181,12 +176,7 @@ impl Shot {
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
                 let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938]].map(still);
-                Some(
-                    table
-                        .into_iter()
-                        .chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4), over: false }])
-                        .collect(),
-                )
+                Some(table.into_iter().chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4) }]).collect())
             }
             "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
@@ -202,9 +192,6 @@ impl Shot {
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
             "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
-            // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
-            // down as the window goes without the tabs.
-            "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
             _ => None,
         }
     }
@@ -226,11 +213,11 @@ impl Shot {
             "event-unplayed" => vec![[512, 350, 1900, 378]],
             // Where a control's part is not here yet, a line says so.
             "cards" => vec![[1416, 216, 1896, 240]],
-            "navigation" => vec![[1416, 140, 1896, 164]],
-            "display-material" => vec![[984, 236, 1256, 276]],
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
+            "cover-material" => vec![[1700, 990, 1920, 1080]],
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.resting_dice(),
             _ => Vec::new(),
@@ -260,8 +247,7 @@ impl Shot {
     pub fn aside_varies(&self) -> bool {
         self.page == "ai"
             || self.name.starts_with("drills")
-            || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
-                .contains(&self.name.as_str())
+            || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
     }
 
     /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's
@@ -293,6 +279,12 @@ impl Shot {
         self.arg("studio").is_some()
     }
 
+    /// The first words judged, where all before them in the tree is of a page covered whole: on a phone the guide's reader
+    /// stands over the phone's builder, which is not the studio's yet (R7.11).
+    pub fn read_from(&self) -> Option<&'static str> {
+        (self.page == "reader" && self.says("touch", "true")).then_some("Close")
+    }
+
     /// The same without what `flag` puts over it.
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
@@ -301,16 +293,21 @@ impl Shot {
     }
 
     /// The window in the shot's state.
+    #[allow(clippy::too_many_lines)] // The studio's flags, one after another.
     pub fn scene(&self) -> Scene {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
         let density = self.number("density", 1.0);
-        let mut app = super::studio_scene();
+        let mut app =
+            self.arg("scene").map_or_else(super::scene, |scene| super::scene_in(std::path::Path::new(&repo(scene))));
+        super::with_ai_off(&mut app);
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
+        // The interface's size grows everything drawn, as a denser screen would.
+        let density = density * self.number("scale", 1.0);
         let mut framed = Framed { app, shell: Shell::new(), size, density };
         drop(framed.lay_out());
         framed.app.update_settings(|s| {
@@ -321,6 +318,19 @@ impl Shot {
             if self.says("look", "material") {
                 (s.look, s.material_motion) = (Some("material".to_string()), false);
             }
+            if let Some(stop) = self.arg("dock") {
+                s.phone_dock_stop = stop.to_uppercase();
+            }
+            if let Some(size) = self.arg("phone-cards") {
+                (s.phone_overview, s.phone_card_size) = (false, size.to_uppercase());
+            }
+            if let Some(foil) = self.arg("scene-foil") {
+                s.foil = if foil == "true" { "holo" } else { foil }.to_string();
+            }
+            if let Some(names) = self.arg("foil-names") {
+                s.foil_names = names.to_string();
+            }
+            s.scale = self.number("scale", 1.0);
             if self.says("contrast", "high") {
                 s.contrast = "high".to_string();
             }
@@ -386,10 +396,14 @@ impl Shot {
         self.duelled(&mut framed);
         self.set(&mut framed);
         self.built(&mut framed);
+        self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
+        if self.arg("zen").is_some() {
+            super::afloat::float(self, &mut framed);
+        }
         Scene { framed, pointer, rests: self.arg("hovers").is_some(), _dir: dir }
     }
 
@@ -432,7 +446,30 @@ impl Shot {
     fn played(&self, framed: &mut Framed) -> Option<(f32, f32)> {
         let (width, height) = (framed.size.0 as f32, framed.size.1 as f32);
         let mut last = None;
-        for step in self.arg("mouse")?.split(';') {
+        if let Some(at) = self.arg("showcase") {
+            let id = framed.app.builder.deck.main[at.parse::<usize>().expect("a place")];
+            let card = framed.app.builder.cards.by_id(id).expect("a card").clone();
+            neue_pages::showcase::open(&mut framed.app, &card);
+            lit(framed);
+        }
+        if let Some((x, y)) = self.arg("hover").and_then(|at| at.split_once(',')) {
+            let at = |part: &str| part.parse::<f32>().expect("a part");
+            let (x, y) = (at(x) * width, at(y) * height);
+            // It arrives, and then moves.
+            for x in [x, x + 1.0] {
+                framed.dispatch(Input::Moved(x, y));
+                drop(framed.drawn());
+                framed.app.faces.lights().settle();
+            }
+            settle(framed);
+            lit(framed);
+            last = Some((x + 1.0, y));
+        }
+        if self.page == "reader" && self.arg("mouse").is_some() && self.name != "contents-phone" {
+            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in one.
+            framed.app.builder.toast = None;
+        }
+        for step in self.arg("mouse").into_iter().flat_map(|steps| steps.split(';')) {
             let (button, at) = step.split_once('@').expect("left@x,y or right@x,y");
             let button = if button == "right" { Button::Secondary } else { Button::Primary };
             let (x, y) = at.split_once(',').expect("a place");
@@ -442,9 +479,11 @@ impl Shot {
             framed.dispatch(Input::Pressed(x, y, button, false));
             framed.dispatch(Input::Released(x, y, button));
             settle(framed);
+            lit(framed);
             last = Some((x, y));
         }
-        last
+        // A finger leaves no pointer behind it.
+        last.filter(|_| self.page != "reader" || !self.says("touch", "true"))
     }
 
     /// The web opened, the deck of it on the builder, and what its page and the siding editor show.
@@ -495,6 +534,41 @@ impl Shot {
         if self.says("event", "true") {
             app.with(|webs: &mut Webs, _| webs.view = View::Event);
         }
+    }
+
+    /// The deck's guide put in its place and opened, as `--ai=reader` does.
+    fn read_by(&self, framed: &mut Framed) {
+        let Some(mode) = self.arg("ai").filter(|mode| mode.starts_with("reader")) else { return };
+        let deck = framed.app.builder.deck_id.clone().expect("a deck of the library's");
+        // The studio's connection, which these pictures are of a person with.
+        framed.app.update_settings(|s| {
+            let demo = r#"{"id":"anthropic-demo","provider":"anthropic","label":"Anthropic","model":""}"#;
+            s.ai.connections = vec![neue_core::kotlinx::constant(demo)];
+            s.ai.active = Some("anthropic-demo".into());
+            s.ai.enabled = self.says("ai-off", "false");
+        });
+        if mode == "reader-empty" {
+            page::open(&mut framed.app, Some(&deck));
+            return;
+        }
+        let text = fs::read_to_string(folder_of("reader").join("guide.json")).expect("the made-up guide");
+        shelf::write(&framed.app, &guide_book::path(&deck), &text).expect("the guide is written");
+        let book = guide_book::read(Some(&text)).expect("a guide").with_ids();
+        let blocks = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        let at = self.arg("reader-at").and_then(|kind| blocks.filter(|b| b.kind() == kind).map(Block::id).next());
+        for (arg, path) in
+            [("reader-suggest", book_suggestions::path(&deck)), ("reader-marks", book_notes::path(&deck))]
+        {
+            let kept = self.arg(arg).map(|kept| fs::read_to_string(repo(kept)).expect("a file beside the guide"));
+            if let Some(kept) = kept {
+                shelf::write(&framed.app, &path, &kept).expect("kept");
+            }
+        }
+        framed.app.with(|books: &mut Books, _| {
+            books.landing.extend(at.map(|at| (deck.clone(), at)));
+            books.asked = self.arg("reader-suggest").map(|_| "reader:suggest".to_string());
+        });
+        page::open(&mut framed.app, Some(&deck));
     }
 
     /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
@@ -608,9 +682,13 @@ impl Shot {
             app.faces.fail(whole(id.0));
         }
         if self.says("groups", "true") {
-            app.builder.groups_on = true;
-            app.builder.prefs.arrangement =
-                if self.says("arrange", "as_is") { Arrangement::AsIs } else { Arrangement::Fitted };
+            let how = if self.says("arrange", "as_is") { Arrangement::AsIs } else { Arrangement::Fitted };
+            app.builder.arrange(how);
+        }
+        match self.arg("layer") {
+            Some("pool") => app.builder.pool_out = true,
+            Some("column") => app.builder.column_out = true,
+            _ => {}
         }
     }
 
@@ -753,6 +831,15 @@ fn practice(app: &mut App) {
 /// A file named from the repository's own folder.
 fn repo(file: &str) -> String {
     file.replace("<repo>", concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+}
+
+/// What is on its way there: painted, so that the pointer finds the cards, and ticked until the light and all else stand still.
+pub fn lit(framed: &mut Framed) {
+    drop(framed.drawn());
+    framed.app.faces.lights().settle();
+    for time in [1_000, 1_100, 1_300] {
+        framed.dispatch_at(Input::Tick, time);
+    }
 }
 
 /// The window laid out until nothing of it asks to be laid out again, as its first frames settle it.

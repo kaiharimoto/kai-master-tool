@@ -92,6 +92,16 @@ pub fn new_chat(app: &mut App) {
     }
 }
 
+/// The builder's groups in the conversation's place while the panel is open (`showBuilderAiGroups`). Whether they came.
+pub fn show_groups(app: &mut App) -> bool {
+    if !open(app) || app.held::<AiState>().is_some_and(|ai| ai.groups_shown) {
+        return false;
+    }
+    app.with(|ai: &mut AiState, _| ai.groups_shown = true);
+    app.builder.column_out |= app.builder.frame().is_some_and(|frame| frame.budget.column_layer);
+    true
+}
+
 /// What fills the model's window, opened.
 pub fn open_context(app: &mut App) {
     let context = Context::new(app);

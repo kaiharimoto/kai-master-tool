@@ -10,6 +10,7 @@
 //! - [`layout`]: constraints, modifiers, Row, Column and Box, as Compose lays them out, in whole pixels.
 //! - [`kit`]: the components, words where Master UI drew boxes, and [`grounds`], the one fill.
 //! - [`press`]: what can be pressed, and what the pointer and a screen reader are told of it.
+//! - [`reader`]: the page as a screen reader is told it.
 //! - [`kit_page`]: the kit's own specimen page, as the studio draws it.
 
 pub mod fonts;
@@ -18,5 +19,6 @@ pub mod kit;
 pub mod kit_page;
 pub mod layout;
 pub mod press;
+pub mod reader;
 pub mod text;
 pub mod tokens;

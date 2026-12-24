@@ -13,9 +13,9 @@ object KeyScrub {
     private val QUOTED = Regex("""JSON input:(?:[\s\S]{0,4000}?(?=\n\tat |\\n\\tat )|[^\n]*)""")
     private val LITERAL = Regex("""((?:for input|parse literal|input string:) ?)('[^'\n]*'|"[^"\n]*")""", RegexOption.IGNORE_CASE)
 
-    /** The shapes services give their keys. */
+    /** The shapes services give their keys. No group is repeated in one, since the JVM goes a step deeper each time. */
     private val SHAPES = Regex(
-        """\b(?:sk-[\w-]{6,}|xai-[\w-]{6,}|gsk_\w{6,}|gh[a-z]_\w{6,}|github_pat_\w{6,}|AIza[\w-]{6,}|ya29\.[\w.-]{6,}|GOCSPX-[\w-]{6,}|eyJ[\w-]{6,}(?:\.[\w-]+)*)|\b1//[\w-]{10,}""",
+        """\b(?:sk-[\w-]{6,}|xai-[\w-]{6,}|gsk_\w{6,}|gh[a-z]_\w{6,}|github_pat_\w{6,}|AIza[\w-]{6,}|ya29\.[\w.-]{6,}|GOCSPX-[\w-]{6,}|eyJ[\w-]{6,}[\w.-]*)|\b1//[\w-]{10,}""",
     )
     private val HEADER = Regex("""\b(Bearer|Basic)[ \t]+[\w.~+/=:-]{6,}""", RegexOption.IGNORE_CASE)
 
@@ -24,11 +24,15 @@ object KeyScrub {
     /** A header that is a login whatever its scheme: the rest of its line. */
     private val HEADER_LINE = Regex("""\b((?:proxy-)?authorization|(?:set-)?cookie)([ \t]*:[ \t]*)([^\s"'\\][^\\\n]*)""", RegexOption.IGNORE_CASE)
 
-    /** What a program is started with: `--token value`, or the two as members of a list. */
-    private val FLAG = Regex("""(--[\w-]*(?:key|token|secret|password|passcode)(?:[ \t]+|\\?["'][ \t]*,[ \t]*)\\?["']?)([^\s"'\\,\]-][^\s"'\\]*)""", RegexOption.IGNORE_CASE)
+    /** What a program is started with: `--token value`, or the two as members of a list. A name's length is bounded, or a long
+     * run of dashes is read again from each of them. */
+    private val FLAG = Regex("""(--[\w-]{0,40}(?:key|token|secret|password|passcode)(?:[ \t]+|\\?["'][ \t]*,[ \t]*)\\?["']?)([^\s"'\\,\]-][^\s"'\\]*)""", RegexOption.IGNORE_CASE)
+
+    /** A scheme and its key after an equals sign, where a header has a colon. */
+    private val SCHEME = Regex("""(authorization[ \t]*=[ \t]*)(\w{1,20}[ \t]+[^\s"'\\&,;]{6,})""", RegexOption.IGNORE_CASE)
 
     /** A login's one-time answer in an address, and a signed address's sign. */
-    private val ANSWER = Regex("""([?&](?:code|state|sig|signature)=)([^\s"'\\&#<>]+)""", RegexOption.IGNORE_CASE)
+    private val ANSWER = Regex("""([?&](?:code|state|sig|signature|code_verifier|x-amz-signature)=)([^\s"'\\&#<>]+)""", RegexOption.IGNORE_CASE)
 
     /** A service saying back the key it was sent. */
     private val PROVIDED = Regex("""((?:key|token) provided:?[ \t]+)([^\s"'\\]{6,})""", RegexOption.IGNORE_CASE)
@@ -53,10 +57,48 @@ object KeyScrub {
     /** A member of the keys file itself, whose names are `connection:…`, `sync:…` and the like. */
     private val KEPT = Regex("""(\\?"[a-z]+:[\w.:-]+\\?"\s*:\s*\\?")([^"\\\n]+)""")
 
-    /** A name and password before an address's host; the second may hold a `/` or an `@` of its own. */
-    private val LOGIN = Regex("""(://)([^\s"'<>/:@]*:[^\s"'<>]*)@""")
+    /** An address, or several run together, to the first space, quote or bracket. */
+    private val ADDRESS = Regex("""://[^\s"'<>]+""")
     private val NAME = Regex("""(://)[^/\s"'<>@]+@""")
-    private val PORT = Regex("""^[^:]*:[0-9]{1,5}/""")
+    private val BREAKS = charArrayOf('/', ':', '@')
+
+    /**
+     * [run] without the first name and password in it that stand before a host; the password may hold a `/` or an `@` of its own,
+     * and goes to the last `@`. Read by hand, once from end to end, however many addresses it holds and however long they are.
+     */
+    private fun login(run: String): String {
+        val at = run.lastIndexOf('@')
+        var from = 0
+        while (from >= 0) {
+            val start = from + 3
+            val stop = run.indexOfAny(BREAKS, start)
+            if (stop < 0 || stop >= at) return run
+            if (run[stop] == ':') return if (port(run, stop + 1, at)) run else run.substring(0, start) + PLACE + run.substring(at)
+            from = run.indexOf("://", start)
+        }
+        return run
+    }
+
+    /** `https://host:8443/@name` has a port and a path, not a password: up to five digits from [from], then a `/` before [till]. */
+    private fun port(run: String, from: Int, till: Int): Boolean {
+        var i = from
+        while (i < till && run[i] in '0'..'9') i++
+        return i - from in 1..5 && i < till && run[i] == '/'
+    }
+
+    /** [scrub] for a line of a log, at most [most] characters of it. A long text is cut first, at a space, so that no key is cut in
+     * two and passed over; one with none, or one that cannot be gone over, is left out whole. */
+    fun line(text: String, most: Int): String = runCatching {
+        val cut = if (text.length <= LINE) text else text.take(LINE).dropLastWhile { !it.isWhitespace() }.ifEmpty { PLACE }
+        scrub(cut).replace('\n', ' ').take(most)
+    }.getOrDefault(PLACE)
+
+    /** [scrub] for a trace or a file: where it cannot be gone over at once, line by line, and a line that cannot is left out. */
+    fun whole(text: String): String = runCatching { scrub(text) }.getOrElse {
+        text.lineSequence().joinToString("\n") { l -> runCatching { scrub(l) }.getOrDefault(PLACE) }
+    }
+
+    private const val LINE = 4_000
 
     /** [text] without them. The keys this device keeps, whatever they look like, are `Withheld.keys`'. */
     fun scrub(text: String): String {
@@ -66,12 +108,11 @@ object KeyScrub {
         out = HEADER_LINE.replace(out) { if (it.groupValues[3].startsWith("<left")) it.value else it.groupValues[1] + it.groupValues[2] + PLACE }
         out = HEADER.replace(out) { "${it.groupValues[1]} $PLACE" }
         // What was left out once stays as it was said: the diagnostics file goes over every line again.
-        for (value in listOf(FLAG, ANSWER, PROVIDED, BARE_PASSWORD, BARE_KEY, PASSWORD, KEY)) out = value.replace(out) {
+        for (value in listOf(FLAG, SCHEME, ANSWER, PROVIDED, BARE_PASSWORD, BARE_KEY, PASSWORD, KEY)) out = value.replace(out) {
             if (it.groupValues[2].startsWith("<left") || it.groupValues[2] in SAYS_NOTHING) it.value else it.groupValues[1] + PLACE
         }
         out = SHAPES.replace(out) { PLACE }
-        // `https://host:8443/@name` has a port and a path, not a password.
-        out = LOGIN.replace(out) { if (PORT.containsMatchIn(it.groupValues[2])) it.value else "${it.groupValues[1]}$PLACE@" }
+        out = ADDRESS.replace(out) { login(it.value) }
         return NAME.replace(out) { "${it.groupValues[1]}$PLACE@" }
     }
 }

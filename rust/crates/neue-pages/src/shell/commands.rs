@@ -20,7 +20,7 @@ use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{lists, offline, rules, sets, updates};
+use crate::{lists, offline, reader, rules, sets, updates};
 use neue_core::ai::chat::{MODE_PRINCIPLES, MODE_REFACTOR, MODE_WRITE};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
@@ -153,7 +153,7 @@ fn rest(app: &App) -> Vec<Command> {
         writes("Export as a .ydkx file, with groups", Format::Ydkx),
         writes("Copy the YDKe code", Format::Ydke),
         writes("Copy the decklist as text", Format::Text),
-        missing("Deck", "Read this deck's guide").also(GUIDE),
+        Command::new("Deck", "Read this deck's guide", |app: &mut App| reader::page::open(app, None)).also(GUIDE),
         writes("Show the deck as a QR code to scan", Format::Qr),
         Command::new("Deck", hide(settings.extra_visible, "extra"), |app: &mut App| {
             app.update_settings(|s| s.extra_visible = !s.extra_visible);

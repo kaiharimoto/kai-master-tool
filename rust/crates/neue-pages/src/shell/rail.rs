@@ -8,6 +8,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -51,6 +52,11 @@ fn place(page: PageId, active: bool) -> Press {
     if active { press } else { press.caption(format!("{} \u{2192}", page.title())) }
 }
 
+/// What a page's place in the index is to a screen reader: one of a few, of which the one on show is chosen.
+fn here(active: bool) -> Modifier {
+    Modifier::Is(Box::new(Is::a(What::Choice).on(active)))
+}
+
 /// The index on a ground of its own, out over the page or pinned beside it.
 pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) -> Node {
     let grid = tokens().grid;
@@ -66,6 +72,7 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
         cells.push(kit.words(page.title(), active, false).weighted(1.0, true));
         cells.extend(count.map(|count| kit.label(&count, true)));
         Node::row(px(grid.unit * 3), Bias::CENTER, cells).outside(vec![
+            here(active),
             Modifier::FillMaxWidth,
             Modifier::Height(px(grid.line + grid.unit * 2)),
             Modifier::Press(place(page, active).tip(page.title(), keys(turns(page)).as_deref())),
@@ -235,7 +242,7 @@ pub(super) fn tabs(kit: &Kit, on: PageId) -> Node {
         .map(|page| {
             let words = kit.width_of(page.title(), Role::Label) as f32 / kit.density;
             tab(kit, page, page == on, false)
-                .outside(vec![Modifier::Press(tabbed(page, page == on)), Modifier::FillMaxHeight])
+                .outside(vec![here(page == on), Modifier::Press(tabbed(page, page == on)), Modifier::FillMaxHeight])
                 .weighted(words + grid.gutter as f32, true)
         })
         .collect();
@@ -254,7 +261,10 @@ pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
     let row = |node: Node, press: Press| {
         node.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(PHONE_ROW)), Modifier::Press(press)])
     };
-    let cells = TABS.into_iter().map(|page| row(tab(kit, page, page == on, true), tabbed(page, page == on))).collect();
+    let cells = TABS
+        .into_iter()
+        .map(|page| row(tab(kit, page, page == on, true), tabbed(page, page == on)).outside(vec![here(page == on)]))
+        .collect();
     let pages = Node::column(0, Bias::START, cells)
         .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(STRIP))])
         .named(STRIP)

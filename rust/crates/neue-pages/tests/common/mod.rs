@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod afloat;
 pub mod ai;
 pub mod bench;
 pub mod compare;
@@ -40,7 +41,11 @@ pub fn folder() -> PathBuf {
 
 /// The builder as the studio opens it on the scene.
 pub fn scene() -> App {
-    let dir = folder();
+    scene_in(&folder())
+}
+
+/// The same on the scene kept in `dir`.
+pub fn scene_in(dir: &std::path::Path) -> App {
     let pool = fs::read_to_string(dir.join("pool.json")).expect("the pool");
     let deck = fs::read_to_string(dir.join("deck.ydkx")).expect("the deck");
     let art = |passcode| fs::read(dir.join(format!("art/{passcode}.png"))).ok();
@@ -50,9 +55,14 @@ pub fn scene() -> App {
 /// The same as the studio shoots it (`--ai-off=true`), but for the shots of Ai's own.
 pub fn studio_scene() -> App {
     let mut app = scene();
+    with_ai_off(&mut app);
+    app
+}
+
+/// Ai turned off in `app`, as the studio shoots it.
+pub fn with_ai_off(app: &mut App) {
     app.update_settings(|s| s.ai.enabled = false);
     app.take_unsaved();
-    app
 }
 
 pub fn kit() -> Kit {

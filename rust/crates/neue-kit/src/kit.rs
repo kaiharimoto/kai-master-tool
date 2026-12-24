@@ -9,6 +9,7 @@ use crate::fonts::Fonts;
 use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use crate::press::Press;
+use crate::reader::{Is, What};
 use crate::text::{Raster, Span, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
 
@@ -182,6 +183,7 @@ impl Kit {
             align,
             max_lines,
             composing: None,
+            struck: false,
             caret: None,
             field: false,
             spans: Vec::new(),
@@ -227,6 +229,7 @@ impl Kit {
             align: TextAlign::Left,
             max_lines: Some(1),
             composing: None,
+            struck: false,
             caret: None,
             field: false,
             spans: Vec::new(),
@@ -255,10 +258,15 @@ impl Kit {
         self.nu_text(text, Role::Label, colour, Some(1), TextAlign::Left)
     }
 
+    /// A Label in ink over what it names, a stop of its own to a reader that goes by headings.
+    pub fn section(&self, text: &str) -> Node {
+        self.label(text, false).is(Is::a(What::Heading))
+    }
+
     /// Title (20/28): a page's subject, a dialog's title, one figure.
     pub fn title(&self, text: &str, quiet: bool) -> Node {
         let colour = if quiet { self.colors.quiet } else { self.colors.ink };
-        self.nu_text(text, Role::Title, colour, Some(1), TextAlign::Left)
+        self.nu_text(text, Role::Title, colour, Some(1), TextAlign::Left).is(Is::a(What::Heading))
     }
 
     /// A figure with what it is: its label above, quiet, its value in Text.
@@ -300,7 +308,13 @@ impl Kit {
         if self.touch {
             action = action.with(Modifier::WidthIn(self.line(), INFINITY));
         }
-        action.with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        let action = action.with(Modifier::Padding(self.pad(), 0, self.pad(), 0));
+        // An ordinary one is a button as anything to press is.
+        match (style.toggled, style.opens) {
+            (Some(on), _) => action.is(Is::a(What::Switch).on(on)),
+            (None, true) => action.is(Is::a(What::Opens)),
+            (None, false) => action,
+        }
     }
 
     /// A glyph that is type, standing alone where a word would be absurd: `← ↑ → ↓ × ‹ ›`, in a target at least a
@@ -328,6 +342,7 @@ impl Kit {
         )
         .with(Modifier::HeightIn(self.line(), INFINITY))
         .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        .is(Is::a(What::Choice).on(chosen))
     }
 
     /// Every option in view and in its place: the chosen one in medium ink, the rest in quiet (`Choice.row`).
@@ -343,13 +358,14 @@ impl Kit {
             vec![self.words_line(&format!("{value}\u{2026}"), false, TextAlign::Left)],
         )
         .with(Modifier::HeightIn(self.line(), INFINITY))
+        .is(Is::a(What::Opens).called(value))
     }
 
     /// A switch: `On` and `Off` side by side, the one in force in medium ink; or, as a `bar`, its name alone, medium
     /// ink when on (`Toggle`).
     pub fn toggle(&self, on: bool, name: &str, bar: bool) -> Node {
         if bar {
-            return self.chosen_word(name, on, on);
+            return self.chosen_word(name, on, on).is(Is::a(What::Switch).on(on));
         }
         let words =
             [(true, "On"), (false, "Off")].map(|(state, word)| self.chosen_word(word, state == on, state == on));
@@ -419,6 +435,15 @@ impl Kit {
         field
     }
 
+    /// Words of Text in quiet with a line through them.
+    pub fn struck(&self, text: &str) -> Node {
+        let mut words = self.nu_text(text, Role::Text, self.colors.quiet, None, TextAlign::Left);
+        if let crate::layout::Kind::Text(own) = &mut words.kind {
+            own.struck = true;
+        }
+        words
+    }
+
     /// The words of a field of many lines (`BasicTextField`), in Text ink, with its caret while it has the keys and what an
     /// input method is composing underlined.
     pub fn typed(&self, value: &str, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
@@ -431,7 +456,9 @@ impl Kit {
         if let crate::layout::Kind::Text(words) = &mut words.kind {
             words.field = false;
         }
-        words
+        // Empty, it is a line of its role to the nearest pixel, where other words that say nothing let the half go.
+        let line = (tokens().types.text.line_height * self.sp()).round() as i32;
+        words.with(Modifier::HeightIn(line, INFINITY))
     }
 
     /// The same in another role: a name written where it stands, in the page's own voice.
@@ -484,11 +511,16 @@ impl Kit {
             .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
         inside.push(text);
         let line = Node::stack((Bias::START, Bias::CENTER), inside).with(Modifier::HeightIn(height, INFINITY));
-        match label {
+        let field = match label {
             Some(label) => {
                 Node::column(0, Bias::START, vec![self.label(label, false), line.outside(vec![Modifier::FillMaxWidth])])
             }
             None => line,
+        };
+        // What it is for, to a reader, also once there are words in place of the placeholder's.
+        match label.unwrap_or(placeholder) {
+            "" => field,
+            name => field.is(Is::a(What::Field).called(name)),
         }
     }
 
@@ -505,6 +537,7 @@ impl Kit {
         Node::row(self.px(4.0), Bias::CENTER, children)
             .with(Modifier::HeightIn(self.line(), INFINITY))
             .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+            .is(Is::a(What::Choice).on(selected))
     }
 
     /// A row of a menu: its words, and a hint on the right (`MenuRow`).
@@ -515,10 +548,12 @@ impl Kit {
         if let Some(hint) = &entry.hint {
             children.push(self.label(hint, true));
         }
+        let is = Is::a(What::MenuItem);
         Node::row(self.px(16.0), Bias::CENTER, children)
             .with(Modifier::FillMaxWidth)
             .with(Modifier::HeightIn(self.line(), INFINITY))
             .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+            .is(if entry.chosen { is.on(true) } else { is })
     }
 
     /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's
@@ -560,7 +595,7 @@ impl Kit {
             children.push(action.outside(vec![Modifier::Press(press)]));
         }
         let (gutter, unit2) = (self.px(16.0), self.px(8.0));
-        Node::row(gutter, Bias::CENTER, children).outside(vec![
+        Node::row(gutter, Bias::CENTER, children).is(Is::a(What::Note)).outside(vec![
             Modifier::WidthIn(0, self.px(480.0)),
             Modifier::Ground(Ground::Over(self.colors.paper)),
             Modifier::Padding(gutter, unit2, gutter, unit2),

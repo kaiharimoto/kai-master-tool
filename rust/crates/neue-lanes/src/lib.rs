@@ -26,6 +26,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod card_sets;
 mod coach;
 mod course;
 mod crash;
@@ -82,6 +83,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod material_time;
 pub mod mutants;
 mod pdf;
 mod phone;
@@ -119,6 +121,7 @@ mod world_desk;
 mod world_library;
 mod world_pages;
 mod world_study;
+mod zen;
 
 pub use effects::laid as reference_table;
 
@@ -176,6 +179,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-lists", at_least: 6, answer: builder_pieces::card_lists },
     LaneRunner { name: "desk-lean", at_least: 16, answer: builder_pieces::desk_lean },
     LaneRunner { name: "group-cards", at_least: 15, answer: builder_pieces::group_cards },
+    LaneRunner { name: "group-drafts", at_least: 20, answer: builder_pieces::group_drafts },
     LaneRunner { name: "group-sets", at_least: 47, answer: builder_pieces::group_sets },
     LaneRunner { name: "group-stats", at_least: 24, answer: builder_pieces::group_stats },
     LaneRunner { name: "hand-goals", at_least: 13, answer: builder_pieces::hand_goals },
@@ -185,6 +189,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
     LaneRunner { name: "card-index", at_least: 84, answer: search::card_index },
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
+    LaneRunner { name: "card-sets", at_least: 20, answer: card_sets::card_sets },
+    LaneRunner { name: "file-names", at_least: 71, answer: card_sets::file_names },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
@@ -486,6 +492,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
     LaneRunner { name: "two-finger", at_least: 147, answer: cursor::two_finger },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },
+    LaneRunner { name: "name-ink", at_least: 44, answer: zen::name_ink },
+    LaneRunner { name: "showcase", at_least: 34, answer: zen::showcase },
+    LaneRunner { name: "zen", at_least: 42, answer: zen::zen },
+    LaneRunner { name: "zen-cards", at_least: 60, answer: zen::zen_cards },
+    LaneRunner { name: "zen-labels", at_least: 14, answer: zen::zen_labels },
+    LaneRunner { name: "material-time", at_least: 41, answer: material_time::material_time },
+    LaneRunner { name: "hsb", at_least: 22, answer: zen::hsb },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },
     LaneRunner { name: "ydke", at_least: 44, answer: runners::ydke },
 ];

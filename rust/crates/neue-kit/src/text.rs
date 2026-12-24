@@ -181,6 +181,8 @@ pub struct Words {
     pub composing: Option<(usize, usize)>,
     /// Where the caret stands, as a byte offset into the text, and its colour, while a field has the keys.
     pub caret: Option<(usize, Color)>,
+    /// Whether a line stands through them (`TextDecoration.LineThrough`).
+    pub struck: bool,
     /// The runs of them set another way or pressed, in order and none over another.
     pub spans: Vec<Span>,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
@@ -248,13 +250,13 @@ impl Words {
     }
 
     /// How tall their box is, laid out in `paragraph`: the paragraph's own height, in whole pixels already. Words that say
-    /// nothing are a line of their role (a cell with no answer, 20 pixels at one a dp). A one-line field with nothing in it
+    /// nothing are a line of their role (a cell with no answer, 20 pixels at one a dp and 52 at 2.625, the half let go). A one-line field with nothing in it
     /// yet has a line whose height Compose's Skia leaves as it comes, a little over the role's ([`EMPTY_FIELD`]).
     pub(crate) fn tall(&self, paragraph: &Paragraph) -> i32 {
         let line = self.role.line_height * self.density;
         match (self.text.is_empty(), self.field) {
             (true, true) => (line * EMPTY_FIELD).round() as i32,
-            (true, false) => line.round() as i32,
+            (true, false) => (line - 0.5).ceil() as i32,
             (false, _) => paragraph.height().ceil() as i32,
         }
     }
@@ -361,6 +363,13 @@ impl Words {
                 builder.pop();
                 builder.add_text(&self.text[end..]);
             }
+            None if self.struck => {
+                let mut struck = self.style();
+                struck.set_decoration_type(TextDecoration::LINE_THROUGH);
+                struck.set_decoration_color(self.colour);
+                builder.push_style(&struck);
+                builder.add_text(&self.text);
+            }
             None => {
                 builder.add_text(&self.text);
             }
@@ -451,6 +460,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: Some((at, Color::BLACK)),
                 field: true,
                 spans: Vec::new(),
@@ -485,6 +495,7 @@ mod tests {
             align: TextAlign::Left,
             max_lines: None,
             composing: None,
+            struck: false,
             caret: None,
             field: false,
             spans: Vec::new(),
@@ -526,6 +537,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: None,
                 field,
                 spans: Vec::new(),

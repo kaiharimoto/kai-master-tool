@@ -16,6 +16,7 @@ use std::path::Path;
 const NAMED_AS: &[(&str, &str)] = &[
     // R7.13, the builder's last pieces.
     ("deck/group_stats.rs", "group_stats"),
+    ("deck/group_drafts.rs", "GroupDraft"),
     ("layout/text_first.rs", "text_first"),
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),
@@ -361,6 +362,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("crash/crash_status.rs", "release_notes_book"),
     ("data/card_mapper.rs", "card_mapper"),
     ("store/cards.rs", "cards"),
+    ("store/guide_art.rs", "guide_art"),
     ("store/decks.rs", "decks"),
     ("store/schema.rs", "schema"),
     ("store/lib.rs", "neue_store"),
@@ -414,6 +416,11 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/present_input.rs", "present_input"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
+    ("look/material/cadence.rs", "cadence"),
+    ("remote/card_set_release.rs", "card_set_release"),
+    ("ydk/file_names.rs", "file_names"),
+    ("look/material/cadence.rs", "MaterialCadence"),
+    ("look/material/cadence.rs", "MaterialLadder"),
     ("look/material/tables.rs", "tables"),
     ("look/material/tile.rs", "tile"),
     ("look/material/tile.rs", "MaterialTile"),
@@ -460,6 +467,15 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/device_tilt.rs", "TiltFilter"),
     ("motion/lean_pose.rs", "lean_pose"),
     ("motion/lean_pose.rs", "LeanPose"),
+    ("motion/zen.rs", "zen"),
+    ("motion/zen.rs", "Homes"),
+    ("motion/zen.rs", "ZenArrangement"),
+    ("motion/zen.rs", "ZenShadow"),
+    ("motion/zen.rs", "ZenStage"),
+    ("motion/zen_labels.rs", "zen_labels"),
+    ("model/hsb.rs", "hsb"),
+    ("layout/name_ink.rs", "name_ink"),
+    ("layout/showcase.rs", "showcase"),
     ("layout/deck_box.rs", "deck_box"),
     ("layout/deck_fit.rs", "deck_fit"),
     ("layout/deck_fit.rs", "SectionFitRequest"),
@@ -1315,6 +1331,144 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
     ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
     ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
+    // R7.11, Material's motion.
+    (
+        "look/material/cadence.rs",
+        "STEPS",
+        "a step's seconds are read by it, which material-time asks of ground_dt and awake_dt",
+    ),
+    (
+        "look/material/cadence.rs",
+        "PERIOD",
+        "MaterialCadence's steps are due by it, which material-time looks at to the nanosecond",
+    ),
+    // R7.11, zen.
+    ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
+    ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
+    ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
+    (
+        "ai/report/book/book_flow/blocks_of_play.rs",
+        "odds_of",
+        "the lane guide-flow lays the block it lays, whose hand is the only thing it changes",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "RETITLE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "MOVE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "DELETE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "CHANGE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "OPEN",
+        "a state editor::suggest, editor::withdraw and writer::answer write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "CLEARED",
+        "a state editor::suggest, editor::withdraw and writer::answer write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "WITHDRAWN",
+        "a state editor::suggest, editor::withdraw and writer::answer write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "DONE",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "DECLINED",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "REOPENED",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "WITHDREW",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    ("ai/report/book/book_suggestions.rs", "TEXT_MAX", "editor::suggest cuts a person's words to it"),
+    ("ai/report/book/book_suggestions.rs", "TITLE_MAX", "editor::suggest cuts a title to it"),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "writer",
+        "Suggestion::declined and Suggestion::new_for_writer read each entry by it",
+    ),
+    ("ai/report/book/book_suggestions.rs", "pass", "pass_named finds a pass by its id through it"),
+    ("ai/report/book/book_suggestions.rs", "merge", "the lane guide-suggestions asks it as sync_merges::suggestions"),
+    ("ai/report/book/key_tagline.rs", "DECK_SIZE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
+    ("ai/report/book/key_tagline.rs", "CUSTOM", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
+    ("ai/report/book/key_tagline.rs", "NONE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
+    (
+        "store/guide_art.rs",
+        "DIR",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "is_id",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "installed",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "has_tuner",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "export",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "poster",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "files",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "illustration",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "illustration_in",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),
@@ -1460,6 +1614,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
     ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
     ("duel/lounge/rooms.rs", "MAX", "lounge_rules::apply lets a room think as hard as it says"),
+    ("duel/lounge/rooms.rs", "empty", "lounge_rules::apply asks it of a seat, and Room::can_start of both"),
     ("duel/lounge/rooms.rs", "new", "lounge_rules::apply makes a room with it"),
     ("duel/net/duel_wire.rs", "JSON", "duel_wire::encode and decode, and the Lounge's, read and write by it"),
     ("duel/replay/replays.rs", "TURN", "replays::marks names a turn's by it"),
@@ -1898,7 +2053,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check",
         "CardRepository.check asks the network, so no lane can call Kotlin's: neue-store's tests run every answer against a made-up source, and it decides by PoolFreshness.isCurrent, which pool-sync holds",
     ),
-    ("stored/documents.rs", "default_preferences", "neue_ui answers settings that do not read with it"),
     (
         "store/prefs.rs",
         "get",
@@ -2436,7 +2590,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "with_capacity",
         "HandCounter::probability keeps each card's states in it, sized as Kotlin's",
     ),
-    ("kotlin.rs", "round_to_long", "words::pct and mapper_report's tenths round through it"),
     ("world/hand_math.rs", "of", "starter_odds::probability counts a deck's cards through it"),
     ("world/hand_math.rs", "probability", "starter_odds::probability is it"),
     ("world/hand_math.rs", "meets", "HandCounter::probability asks every hand's counts through it"),
@@ -3042,12 +3195,14 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, and the backups its window makes and restores.
+    // releases the preview asks after, the backups its window makes and restores, and a guide's artwork.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "reader/editors.rs"),
+        ("neue-pages/src", "reader/page.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

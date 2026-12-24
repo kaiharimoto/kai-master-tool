@@ -59,11 +59,14 @@ const NAMED: &[(&str, &[&str])] = &[
     // A card's face (`NeueCard.kt`, content): the faint ink behind its picture and the copy count's paper block and ink
     // edge.
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
-    // A card's foil and its lean (`Holo.kt`, content): the border and the art frame shaded, colour that is the card's own.
-    ("../neue-pages/src/foil.rs", &["no boxes or lines"]),
+    // A card's foil and its lean (`Holo.kt`, `PrismaticFoil.kt`, content): the border and the art frame shaded, the classic
+    // band's two hues, the ink round a stamped name: colour that is the card's own.
+    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // Deep zen's shadows and the light round its groups (`ZenShadows.kt`), kai's one exception to "no shadows".
+    ("../neue-pages/src/zen_shadows.rs", &["no boxes or lines", "no shadow or blur"]),
     // A QR code (`QrCode.kt`, content): black modules on white in every look, since a scanner reads black on white.
     ("../neue-pages/src/qr.rs", &["no boxes or lines", "no colour but the tokens"]),
     // The picture a deck is shared as (`ShotDesigns.kt`, `NeueMark.kt`, content): its paper, its rule, its groups' bars and
@@ -76,6 +79,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/reader/drawing.rs", &["no boxes or lines", "no colour but the tokens", "two weights"]),
     // The guide's own type (`ReaderLayout.kt`): what its pictures measure their words by.
     ("../neue-pages/src/reader/layout.rs", &["two weights"]),
+    // A guide kept as a file (`AiDocs.kt`, content): its fonts by the weights its document has.
+    ("../neue-pages/src/reader/exports.rs", &["two weights"]),
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),

@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.mastertool.core.ai.eval.Grader
@@ -38,6 +39,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.SetupStep
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
+import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Editor
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Target
@@ -79,6 +81,7 @@ import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.text.DuelNotation
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.Revealed
 import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -1162,7 +1165,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"]?.takeIf { it == "true" || it == "move" }) }
+            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"]?.takeIf { it == "true" || it == "move" || File(it).isFile }, map["reader-marks"]) }
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -1769,7 +1772,7 @@ private fun studioSuggestions(book: GuideBook, writer: String, model: String, co
     return s
 }
 
-private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null, suggest: String? = null) {
+private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null, suggest: String? = null, marks: String? = null) {
     val ai = h.ai
     h.neue.update {
         it.copy(ai = it.ai.copy(
@@ -2133,14 +2136,19 @@ The long reasons sit under the first table only where they must; the third is to
             if (mode == "reader-empty") {
                 h.ai.files.delete(path)
             } else {
-                val book = if (sample == "textbook") BookSample.textbook else BookSample.labrynth
+                // --book-sample=<path>: a guide of its own, for the Rust reader's made-up one (fixtures/ui/reader/).
+                val own = sample?.let { File(it) }?.takeIf { it.isFile }?.let { GuideBook.read(it.readText()) }
+                val book = own ?: if (sample == "textbook") BookSample.textbook else BookSample.labrynth
                 h.ai.files.write(path, GuideBook.write(book))
+                // --reader-marks=<path>: the person's marks on it, and --reader-suggest=<path> its suggestions, the mode on.
+                marks?.let { File(it) }?.takeIf { it.isFile }?.let { h.ai.files.write(BookNotes.path(deckId), it.readText()) }
                 // --reader-suggest=true (Editor Suggestions, 2026-12-08): the reader in the mode, with two passes — made here,
                 // the studio's own sample, never by anything the app ships; signed as the demo connection would sign it.
                 // --reader-suggest=move: the same, the outline scrolled to First read's declined move and its thread.
                 if (suggest != null) {
                     val connection = h.neue.prefs.ai.connection
-                    val sample = studioSuggestions(
+                    val kept = File(suggest).takeIf { it.isFile }?.let { BookSuggestions.read(it.readText()) }
+                    val sample = kept ?: studioSuggestions(
                         book.withIds(), h.ai.name, ModelNames.label(connection?.model.orEmpty(), connection?.provider.orEmpty()),
                         connection?.label.orEmpty(),
                     )
@@ -2919,6 +2927,12 @@ private suspend fun whoAndWhat(h: NeueHolders, deps: AppDependencies, map: Map<S
         "pool" -> h.neue.poolOut = true
         "column" -> h.neue.columnOut = true
     }
+    // --scene-foil=true|holo|classic: the made-up scene with the foil on its faces, which is off there unless asked for;
+    // --foil-names=foil|outline|printed: how a card's name is drawn.
+    map["scene-foil"]?.let { v -> h.neue.update { it.copy(foil = if (v == "true") Foils.HOLO else v) } }
+    map["foil-names"]?.let { v -> h.neue.update { it.copy(foilNames = v) } }
+    // --phone-cards=compact|standard|large: a phone's enlarged cards.
+    map["phone-cards"]?.let { size -> h.neue.phoneCardSize = PhoneCardSize.valueOf(size.uppercase()) }
     // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
     map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
     // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and
