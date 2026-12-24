@@ -6,6 +6,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::model::card::CardId;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::world::YOU;
@@ -442,4 +443,32 @@ fn a_document_read_before_is_there_at_once() {
         x.library.open(app, &b, None);
         assert!(x.library.opened.as_ref().is_some_and(|o| o.doc.path == *second), "it waits for nothing");
     });
+}
+
+/// What a World shows came from Ai or from outside the app: a card it names opens by a press, on every form and with Ai off
+/// too, and nothing else in it is pressed or done.
+#[test]
+fn a_card_named_in_a_document_opens_by_a_press_and_nothing_else_in_it_does() {
+    for (form, size, density) in [(Form::Desk, (1366, 768), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        for on_show in [true, false] {
+            let mut w = over(form, size, density, 1);
+            w.hands.app.update_settings(|s| s.ai.enabled = on_show);
+            let name = w.hands.app.builder.cards.by_id(CardId(900_000_001)).expect("a card").name.clone();
+            let text = format!(
+                "# Words\n\nHold [[{name}]], never [[Nobody's Card]].\n\n\
+                 [Press me](https://example.com/a) and https://example.com/b, `run_action`.\n\n\
+                 ```js\nduel.draw(1)\n```\n"
+            );
+            put(&w, "ai/guides/d-b.md", text.as_bytes());
+            open(&mut w, "ai/guides/d-b.md");
+            assert!(w.mentions("Press me") && w.mentions("Nobody's Card"), "{:?}", w.said());
+            assert_eq!(w.hands.app.desk.viewing, None, "reading it opens nothing");
+            assert!(!w.does("").iter().any(|one| one.contains("http") || one.contains("Press me")));
+            // The badge is the bar's own, on a phone.
+            let does: Vec<_> = w.does("ai:").into_iter().filter(|one| !one.starts_with("badge")).collect();
+            assert_eq!(does, ["card:900000001 | Open"], "{form:?}, Ai {on_show}");
+            w.click("ai:card:900000001");
+            assert_eq!(w.hands.app.desk.viewing, Some(CardId(900_000_001)), "{form:?}, Ai {on_show}");
+        }
+    }
 }

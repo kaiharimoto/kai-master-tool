@@ -124,6 +124,7 @@ Then the pages.
 | ☐ | R7.2c The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
 | ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
 | ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
+| ☐ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
 
 **What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d` from the app's own words ("is not in this
 version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
@@ -140,6 +141,7 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | The lab: two books side by side, a trial's chapter kept | R6.7e, `rust-work/r62-book` |
 | Studies as swarms (the switch is there, no study runs yet), and "Start when you log in" | R6.7e, and R6.8b with `rust-work/r68a` |
 | The ladder's own section, and agents together against one | `rust-work/r713` |
+| Any answer of Ai's on a phone or a tablet, Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
 | Boards of words, cards and lines on the World | `rust-work/r76b` |
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |

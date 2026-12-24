@@ -12,6 +12,7 @@
 mod banlist;
 pub(crate) mod brain;
 pub(crate) mod brains;
+mod code;
 mod courses;
 pub mod crews;
 mod decks;
@@ -21,6 +22,7 @@ mod edits;
 mod files;
 mod guide;
 pub mod held;
+pub mod helpers;
 pub(crate) mod learn;
 pub(crate) mod measure;
 mod memory;
@@ -40,6 +42,7 @@ mod shootout;
 mod usage;
 mod webs;
 mod world;
+mod world_app;
 mod wrote;
 
 pub use edits::{Decided, apply_proposal};
@@ -252,6 +255,10 @@ pub struct Talk {
     pub face: Option<(String, i32)>,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
+    /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
+    pub consults: i32,
+    /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
+    pub video_key_asked: Arc<AtomicBool>,
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
     /// (`swarmWritesOnDesk`).
     pub desk_writes: Vec<String>,

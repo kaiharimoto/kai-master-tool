@@ -41,7 +41,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
                 s.toggle_pair(app, pair);
             }
         } else if name == READ_IT {
-            app.missing("Ai's reading of the deck");
+            s.ask_to_read(app);
         } else if name == PUT_AWAY {
             s.clear_reading(app);
         } else {
@@ -65,7 +65,12 @@ impl Sheet<'_> {
             return None;
         }
         let why = read_problem(self.app);
-        let read = |words: &str| self.act_unless(words, PLAIN, READ_IT, why.is_some(), why.as_deref());
+        let read = |words: &str| {
+            if s.is_reading() {
+                return kit.working(&format!("{} is reading the deck", self.name), None);
+            }
+            self.act_unless(words, PLAIN, READ_IT, why.is_some(), why.as_deref())
+        };
         let mut page = vec![kit.label(&format!("{}'s reading of the deck", self.name), false)];
         let Some(p) = s.priors.as_ref().filter(|p| !p.is_empty()) else {
             let what = if stand.ungrouped() { "cards' roles" } else { "groups" };

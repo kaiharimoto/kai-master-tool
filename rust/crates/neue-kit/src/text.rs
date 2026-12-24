@@ -144,6 +144,8 @@ pub struct Look {
     pub code: bool,
     /// Underlined.
     pub underline: bool,
+    /// In a colour other than the words about it: ink, within quiet ones.
+    pub colour: Option<Color>,
 }
 
 /// A run of words within others: the bytes it holds, how it is set, and what a press on it does.
@@ -344,6 +346,9 @@ impl Words {
         if look.underline {
             text.set_decoration_type(TextDecoration::UNDERLINE);
             text.set_decoration_color(self.colour);
+        }
+        if let Some(colour) = look.colour {
+            text.set_color(colour);
         }
         text
     }
