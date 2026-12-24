@@ -70,7 +70,8 @@ fn rows(page: PageId, touch: bool) -> Vec<Command> {
                 ]),
                 act("Order the boards", DeskAction::MapperOrder).also(&["sort", "most often", "shortest"]),
                 act("The weights and filters", DeskAction::MapperTune).also(&["weights", "filters", "fine-tune"]),
-                act("Compare with a change or another deck", DeskAction::MapperCompare)
+                // By simulated matches it is here; on the same hands it comes with the page.
+                Command::new(page.title(), "Compare with a change or another deck", crate::compare::open)
                     .also(&["compare", "versions", "better", "swap", "without"]),
             ]);
             rows
