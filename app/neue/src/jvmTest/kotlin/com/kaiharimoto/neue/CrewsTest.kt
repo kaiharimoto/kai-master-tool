@@ -1007,6 +1007,34 @@ class CrewsTest {
         assertEquals(asked.size * 1_000L, h.ai.crews.of(id).snapshot().spent.input.toLong(), "$asked")
     }
 
+    /** A run that cannot be written down as run never begins: it would begin again every minute, each a swarm that is paid for. */
+    @Test
+    fun aScheduleThatCannotBeKeptAsRunNeverBegins() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-kept", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val briefs = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = { Scout(briefs) }
+        val sched = h.ai.crews.schedules
+        val made = Schedule(id = "kept-" + UUID.randomUUID().toString().take(8), brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(made)))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(mapOf(made.id to Schedules.print(made))))
+        fun runs() = File(h.ai.files.root, "sessions").listFiles().orEmpty().count { it.name.startsWith("sched-${made.id}-") && it.name.endsWith(".json") }
+        // Its file cannot be written: what stands where the new one is put first is a folder.
+        val file = File(h.ai.files.root, Schedules.PATH)
+        val stands = File(file.parentFile, ".${file.name}.tmp").also { it.mkdirs() }
+        try {
+            repeat(3) { minute -> runCatching { sched.tick(10 * 60 * 60_000L + minute * 60_000L) } }
+            assertEquals(0, runs(), "nothing begins that cannot be kept as run")
+        } finally {
+            stands.deleteRecursively()
+        }
+        // It can be kept again: it runs, once.
+        repeat(2) { minute -> sched.tick(11 * 60 * 60_000L + minute * 60_000L) }
+        assertEquals(1, runs())
+        h.ai.files.write(Schedules.PATH, Schedules.write(emptyList()))
+    }
+
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */
     @Test
     fun aPhoneConfirmsOnlyTheScheduleItWasShown() = runBlocking {
