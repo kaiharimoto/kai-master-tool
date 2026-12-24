@@ -20,6 +20,7 @@ mod duel_words;
 mod edits;
 mod files;
 mod guide;
+pub mod helpers;
 pub(crate) mod learn;
 mod measure;
 mod memory;
@@ -236,6 +237,10 @@ pub struct Talk {
     pub face: Option<(String, i32)>,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
+    /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
+    pub consults: i32,
+    /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
+    pub video_key_asked: Arc<AtomicBool>,
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
     /// (`swarmWritesOnDesk`).
     pub desk_writes: Vec<String>,

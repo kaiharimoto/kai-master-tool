@@ -6,6 +6,7 @@ mod asking;
 pub mod cli_backend;
 pub mod crews;
 pub mod helper;
+pub mod helping;
 pub mod mcp_desk;
 pub mod memory_room;
 pub mod open_ai;
