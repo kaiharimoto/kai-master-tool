@@ -34,6 +34,8 @@ use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
+use neue_pages::present::holder::Presentations;
+use neue_pages::present::takes::Takes;
 use neue_pages::reader::shelf;
 use neue_pages::shell::PageId;
 use neue_pages::shootout::Shootouts;
@@ -166,7 +168,7 @@ impl Round {
         });
         self.settings(
             &format!("{KOTLIN}#neue.ui.json"),
-            &["/ai/enabled", "/ai/tiers", "/ai/connections/0/ceiling/write"],
+            &["/ai/enabled", "/ai/tiers", "/ai/connections/0/ceiling/write", "/world/open"],
         );
         let app = &mut self.host.app;
         let web = app.with(|webs: &mut Webs, _| webs.library().webs[0].id.clone());
@@ -209,7 +211,7 @@ impl Round {
         self.changes("ai/predictions.json", &["/version"]);
         self.tool(
             "deck_propose",
-            &format!(r#"{{"title":"A third","why":"Better (judgment).","evidence":["said by the person"],"ops":[{{"op":"add","card":"Example Lantern 20"}}]}}"#),
+            r#"{"title":"A third","why":"Better (judgment).","evidence":["said by the person"],"ops":[{"op":"add","card":"Example Lantern 20"}]}"#,
         );
         self.changes(&format!("ai/proposals/{DECK}.json"), &["/version"]);
         self.tool(
@@ -240,7 +242,7 @@ impl Round {
         let app = &mut self.host.app;
         app.with(|duels: &mut Duels, app| {
             duels.say(app, "Another made-up word");
-            duels.keep_ruling(Some(LANTERN), Some("Example Lantern 1".into()), "It stays.");
+            duels.keep_ruling(Some(LANTERN), Some("Example Lantern 1".into()), "It stays.").expect("kept");
             let used = FxPlayedUse { card: LANTERN, script: "another".into(), effect: "1".into() };
             duels.effects.play(&[used], true, NOW);
             assert!(duels.open_replay("duel-one", None));
@@ -321,6 +323,24 @@ impl Round {
         self.changes("world/made-up/log.jsonl", &["/9999"]);
     }
 
+    /// Present: a presentation and a take of it, each renamed.
+    fn the_slides(&mut self) {
+        self.host.app.go(PageId::Present, None);
+        self.host.app.with(|p: &mut Presentations, _| p.ensure_loaded());
+        self.until("the presentations", |host| host.app.held::<Presentations>().is_some_and(|p| !p.library.is_empty()));
+        self.host.app.with(|p: &mut Presentations, _| {
+            let one = p.library[0].clone();
+            p.open_it(&one);
+            p.rename("Another name");
+        });
+        self.changes("present/made-up.json", &["/name", "/updatedAt"]);
+        self.host.app.with(|t: &mut Takes, app| t.load(app, "made-up"));
+        self.until("the takes", |host| host.app.held::<Takes>().is_some_and(|t| !t.takes.is_empty()));
+        self.host.app.with(|t: &mut Takes, app| t.rename(app, "one", "Another name"));
+        self.until("the take kept", |host| host.app.held::<Takes>().is_some_and(|t| !t.busy()));
+        self.changes("present/made-up/takes/one/take.json", &["/name"]);
+    }
+
     fn the_device(&mut self, root: &DataRoot) {
         let mut matches = Matches::open(&Arc::new(root.clone()), || {});
         let mut session = None;
@@ -381,6 +401,7 @@ fn round(home: &Path, back: &Path, later: bool) {
     round.the_duel();
     round.the_effects();
     round.the_pages();
+    round.the_slides();
     round.the_device(&root);
     round.settled();
     // As the window closes.
@@ -396,6 +417,6 @@ fn round(home: &Path, back: &Path, later: bool) {
     for name in LEFT.iter().filter(|name| home.join(name).exists()) {
         fs::copy(home.join(name), back.join(name)).expect("copied");
     }
-    let lines: String = changed.iter().map(|(file, at)| format!("{file}\t{at}\n")).collect();
+    let lines: String = changed.iter().flat_map(|(file, at)| [file, "\t", at, "\n"]).collect();
     fs::write(format!("{}.changed.tsv", back.display()), lines).expect("written");
 }

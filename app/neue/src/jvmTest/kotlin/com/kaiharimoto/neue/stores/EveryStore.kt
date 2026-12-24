@@ -400,7 +400,7 @@ internal object EveryStore {
         doc("shootout/$DECK/alone.ablation.json", JudgeAblation.Log.serializer())
         doc("deckversions/$DECK/one.json", DeckVersion.serializer(), named = mapOf("print" to s("one")))
         doc("present/made-up.json", Presentation.serializer(), named = mapOf("Presentation.id" to s("made-up")))
-        doc("present/made-up/takes/one/take.json", Take.serializer(), named = mapOf("Take.id" to s("one")))
+        doc("present/made-up/takes/one/take.json", Take.serializer(), named = mapOf("Take.id" to s("one"), "Take.presentationId" to s("made-up")))
         doc("world/made-up/world.json", World.serializer(), named = mapOf("World.id" to s("made-up")))
         doc("world/made-up/desk.json", Desk.serializer(), named = mapOf("app" to s("files")))
         doc("world/made-up/log.jsonl", WorldEvent.serializer(), line = true)

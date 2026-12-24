@@ -29,7 +29,9 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
 - **Held to Kotlin's source**: `neue-lanes/tests/mapper_pins.rs` (1,077 lines of the 21 files outside `:core`) and
   `duel_words.rs`, which now reads every sentence of this slice too.
-- **Next.** Nothing of the slice: it is with its reviewer. Then the round trip of every store through the app itself (R8).
+- **Next.** Nothing of the slice: it is with its reviewer. The round trip of every store
+  through the app itself (R8) is done: `tools/rewrite/stores.sh`, and what came of it in `docs/release/DATA.md`. After it: Ai's
+  own code (`code_*`), then R6.7e's lab and exams beside `hunt/duel`'s.
 - **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
   `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
