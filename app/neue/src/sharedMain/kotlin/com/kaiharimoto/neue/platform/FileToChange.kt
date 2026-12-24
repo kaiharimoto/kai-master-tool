@@ -13,14 +13,14 @@ object FileToChange {
     /**
      * [f] as [decode] makes it; null when it is not there. [UnreadableFile], which names it [name], when it is there and cannot be
      * read, asked a few times since another program may hold it for a moment (Windows, a cloud's folder), or when [decode] makes
-     * nothing of it. Not on the frame thread: it may wait.
+     * nothing of it. On the frame thread [tries] is 1, since it waits between them.
      */
-    fun <T : Any> read(f: File, name: String, decode: (String) -> T?): T? {
-        for (again in 1..TRIES) {
+    fun <T : Any> read(f: File, name: String, decode: (String) -> T?, tries: Int = TRIES): T? {
+        for (again in 1..tries) {
             if (!f.exists()) return null
             val text = runCatching { f.readText() }.getOrNull()
             if (text != null) return decode(text) ?: throw UnreadableFile(name, again = false)
-            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
+            if (again < tries) Thread.sleep(TRY_AGAIN_MS)
         }
         throw UnreadableFile(name)
     }

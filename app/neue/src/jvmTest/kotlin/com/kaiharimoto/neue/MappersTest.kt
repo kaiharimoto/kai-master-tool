@@ -244,6 +244,26 @@ class MappersTest {
         assertEquals(listOf("{ not this version's", "{ not this version's"), files.map { it.readText() })
     }
 
+    /** Critic A's: two changes on their way when the file cannot be read: neither is shown as kept afterwards. */
+    @Test
+    fun twoChangesNeitherKeptAreNotShown() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val effects = dir()
+        val m = opened(effects)
+        withContext(Dispatchers.Main) { m.savePreset("Negates")?.join() }
+        val f = File(effects, MapperPaths.presets("pond"))
+        f.renameTo(File(f.path + ".aside"))
+        Files.createSymbolicLink(f.toPath(), nobodys.toPath())
+        withContext(Dispatchers.Main) {
+            val a = m.savePreset("One")
+            val b = m.savePreset("Two")
+            a?.join()
+            b?.join()
+            assertEquals(listOf("Negates"), m.presets.presets.map { it.name })
+        }
+    }
+
     @Test
     fun aLinePlayedAgainOpensOnTheDuelPageAndADeletedDecksFolderGoes() = runBlocking {
         val effects = dir()

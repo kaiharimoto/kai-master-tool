@@ -372,7 +372,7 @@ internal class AiMapper(private val h: NeueHolders) {
         val (query, problems) = MapperTools.query(i, BoardPreset(), ::card)
         val p = query.copy(id = same?.id ?: "", name = name, why = ToolArgs.string(i, "why").orEmpty())
         m.putAiPreset(p)?.join()
-        if (m.presets.presets.none { it.name.equals(name, ignoreCase = true) }) return fail(m.said ?: "The preset could not be kept.")
+        if (m.presets.presets.none { it.copy(id = "") == p.copy(id = "", by = BoardPreset.AI) }) return fail(m.said ?: "The preset could not be kept.")
         return ok("Kept “$name” as your preset and put it on page 10: ${MapperReport.query(p, nameOf)}." + problems.joinToString("") { "\n$it" }, "Kept a mapper preset: $name")
     }
 

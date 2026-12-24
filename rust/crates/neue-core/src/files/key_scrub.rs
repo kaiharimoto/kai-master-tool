@@ -127,7 +127,7 @@ fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
 }
 
-/// What a reader was given, quoted after its error: to its closing quote, or to its line's end where a cut took that.
+/// The number or word a reader quotes after its error, to its closing quote, or its line's end where a cut took that.
 fn literal(t: Text<'_>, at: usize) -> Option<Match> {
     let said = ["for input", "parse literal", "input string:"].iter().find_map(|w| any_case(t, at, w))?;
     let from = optional(t, said, ' ');
