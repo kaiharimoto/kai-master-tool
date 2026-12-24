@@ -8,10 +8,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::ai::crew::{run_profile, schedules};
+use neue_core::ai::remote::remote_feed;
+use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+use neue_core::ai::swarm::swarm_feed;
+use neue_core::kotlinx::{self, Config};
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
-use neue_pages::remote::{self, Desk, Now, Paired, Phone};
+use neue_pages::desk::{Button, Input};
+use neue_pages::remote::{self, Desk, Letters, Live, Now, Paired, Phone};
 use neue_pages::shell::PageId;
 
 const CODE: &str = "NMTR1:192.168.1.20:41000:00112233445566778899aabbccddeeff:ab";
@@ -307,6 +312,11 @@ struct Pocket {
     desk: Mutex<Option<(String, i64)>>,
     locked: Mutex<Option<String>>,
     ai: Mutex<String>,
+    live: Mutex<Live>,
+    letters: Mutex<Letters>,
+    sent: Mutex<Vec<(RemoteMessage, String)>>,
+    /// Why there is no line to the desk; empty for one that answers.
+    far: Mutex<String>,
     /// The desk answers once this is let go of.
     waits: Mutex<()>,
 }
@@ -340,6 +350,41 @@ impl Phone for Pocket {
 
     fn unpair(&self) {
         *held(&self.desk) = None;
+    }
+
+    fn live(&self) -> Live {
+        held(&self.live).clone()
+    }
+
+    fn watched(&self) {
+        held(&self.did).push("watched".into());
+    }
+
+    fn closed(&self) {
+        held(&self.did).push("closed".into());
+    }
+
+    fn connect(&self) {
+        held(&self.did).push("connect".into());
+        let mut live = held(&self.live);
+        if held(&self.far).is_empty() {
+            live.connected = true;
+        } else {
+            live.note = Some(held(&self.far).clone());
+        }
+    }
+
+    fn send(&self, message: &RemoteMessage, _: i64, asked: &str) {
+        held(&self.sent).push((message.clone(), asked.to_string()));
+        held(&self.live).note = Some("Done there.".into());
+    }
+
+    fn send_by_sync(&self, message: &RemoteMessage, _: i64, asked: &str) {
+        held(&self.sent).push((message.clone(), format!("by sync: {asked}")));
+    }
+
+    fn letters(&self) -> Letters {
+        held(&self.letters).clone()
     }
 }
 
@@ -427,4 +472,307 @@ fn a_phone_with_no_lock_or_with_ai_off_cannot_begin() {
     found(&mut window);
     window.click("settings:remote:unpair");
     assert!(held(&pocket.desk).is_none());
+}
+
+// ---- The phone's view of its desk ----
+
+const FEED: &str = r#"{
+  "deck":"d1","deckName":"A made-up deck",
+  "profiles":[{"name":"look-only","minutes":30},{"name":"study","minutes":45}],
+  "questions":[
+    {"conversation":"s1","id":"q1","who":"worker","title":"Read a made-up page?","detail":"made-up.example","print":"the desk's own word"},
+    {"conversation":"s1","id":"q2","who":"worker","title":"Another","detail":"cut","tooLong":true}],
+  "reviews":[{"conversation":"s1","n":"3","who":"worker","on":"the guide","words":"A made-up line.","summary":"1 line added","outside":true}],
+  "crews":[{"conversation":"s1","title":"Read the field","limit":"45 minutes","tasks":[
+     {"id":"t1","role":"scout","state":"done","report":"Nothing new."},
+     {"id":"t2","role":"worker","state":"running","progress":"reading"}]},
+    {"conversation":"s0","title":"Before","over":true,"tasks":[]}],
+  "schedules":[{"id":"n1","brief":"Old desk","rhythm":"every day","paused":false,"runsHere":true}]
+}"#;
+
+fn with_feed(text: &str) -> (Window, Arc<Pocket>) {
+    let (window, pocket) = a_phone();
+    *held(&pocket.desk) = Some(("192.168.1.20".into(), 0));
+    held(&pocket.live).feed = Some(remote_feed::decode(text).expect("a feed"));
+    (window, pocket)
+}
+
+/// The desk opened from Settings, and its line there.
+fn opened(window: &mut Window) {
+    found(window);
+    window.click("settings:remote:desk");
+    settled(window);
+}
+
+/// Every thread heard out.
+fn settled(window: &mut Window) {
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(5));
+        window.hands.dispatch(Input::Tick);
+    }
+}
+
+fn sent(window: &mut Window, pocket: &Pocket, press: &str) -> (String, String) {
+    window.click(press);
+    settled(window);
+    let mut all = std::mem::take(&mut *held(&pocket.sent));
+    assert_eq!(all.len(), 1, "{press}");
+    let (message, asked) = all.remove(0);
+    (remote_messages::encode(&message).expect("it writes"), asked)
+}
+
+#[test]
+fn the_desk_is_followed_from_the_phone() {
+    let (mut window, pocket) = with_feed(FEED);
+    opened(&mut window);
+    assert_eq!(*held(&pocket.did), ["watched", "connect"]);
+    assert!(says(&window, "Your desk") && says(&window, "Every yes asks you to unlock this phone first."));
+    for words in [
+        "Waiting for you",
+        "made-up.example",
+        "the guide \u{2014} 1 line added",
+        "worker \u{b7} it read outside the app",
+        "A made-up line.",
+        "Read the field",
+        "scout \u{b7} done",
+        "worker \u{b7} working \u{b7} reading",
+        "Nothing new.",
+        "Before \u{b7} over",
+        "On A made-up deck, the deck open on your desk.",
+        "Update Neue on your computer to act on this schedule from here.",
+        "Too long for the phone: open it on the desk.",
+    ] {
+        assert!(says(&window, words), "{words}");
+    }
+    assert!(!there(&window, "desk:yes:q2"), "what is not shown whole is not signed");
+    assert!(!there(&window, "desk:stop:s1/t1") && !there(&window, "desk:stop:s0") && !there(&window, "desk:pause:n1"));
+
+    // The print of a yes is worked out from what is on show, never the desk's word for it.
+    let feed = held(&pocket.live).feed.clone().expect("a feed");
+    let print = remote_messages::print_question(&feed.questions[0]);
+    let yes = format!(r#"{{"type":"answer","conversation":"s1","question":"q1","reply":"yes","print":"{print}"}}"#);
+    assert_eq!(sent(&mut window, &pocket, "desk:yes:q1"), (yes, "Read a made-up page?".into()));
+    assert!(says(&window, "Done there."));
+    let plain = |reply: &str| format!(r#"{{"type":"answer","conversation":"s1","question":"q1","reply":"{reply}"}}"#);
+    assert_eq!(sent(&mut window, &pocket, "desk:no:q1"), (plain("no"), String::new()));
+    assert_eq!(sent(&mut window, &pocket, "desk:assume:q1"), (plain("assume"), String::new()));
+    let print = remote_messages::print_change(&feed.reviews[0]);
+    let about = "the guide, 1 line added".to_string();
+    for (press, does) in [("desk:keep:s1/3", r#""keep":true"#), ("desk:undo:s1/3", r#""keep":false"#)] {
+        let review = format!(r#"{{"type":"review","conversation":"s1","change":"3",{does},"print":"{print}"}}"#);
+        assert_eq!(sent(&mut window, &pocket, press), (review, about.clone()));
+    }
+    for (press, kind) in [("desk:good:s1/3", "good"), ("desk:not-good:s1/3", "not_good")] {
+        let tap =
+            format!(r#"{{"type":"feedback","conversation":"s1","change":"3","kind":"{kind}","print":"{print}"}}"#);
+        assert_eq!(sent(&mut window, &pocket, press), (tap, about.clone()));
+    }
+    let stop = |task: &str| format!(r#"{{"type":"stop","conversation":"s1"{task}}}"#);
+    assert_eq!(sent(&mut window, &pocket, "desk:stop:s1/t2").0, stop(r#","task":"t2""#));
+    assert_eq!(sent(&mut window, &pocket, "desk:stop:s1").0, stop(""));
+
+    held(&pocket.did).clear();
+    window.click("desk:close");
+    assert_eq!(*held(&pocket.did), ["closed"]);
+    assert!(!says(&window, "Waiting for you"));
+}
+
+#[test]
+fn a_press_answers_what_was_drawn_and_one_at_a_time() {
+    let (mut window, pocket) = with_feed(FEED);
+    opened(&mut window);
+    let (x, y) = window.at("desk:yes:q1");
+    window.point((x, y));
+    // Another question comes to the same place as the press begins: it is not answered by a press meant for the first.
+    let other = FEED.replace("Read a made-up page?", "Spend a made-up fortune?").replace("\"q1\"", "\"q9\"");
+    held(&pocket.live).feed = remote_feed::decode(&other);
+    window.hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
+    window.hands.dispatch(Input::Released(x, y, Button::Primary));
+    settled(&mut window);
+    let answered: Vec<_> = held(&pocket.sent).drain(..).map(|(_, asked)| asked).collect();
+    assert!(!answered.iter().any(|asked| asked.contains("fortune")), "{answered:?}");
+    assert!(says(&window, "Spend a made-up fortune?"));
+
+    held(&pocket.live).busy = true;
+    settled(&mut window);
+    window.click("desk:no:q9");
+    settled(&mut window);
+    assert!(held(&pocket.sent).is_empty(), "nothing goes while a message is on its way");
+}
+
+#[test]
+fn a_swarm_is_started_from_the_phone() {
+    let (mut window, pocket) = with_feed(FEED);
+    opened(&mut window);
+    assert!(says(&window, "Say what to do."));
+    window.click("desk:start");
+    settled(&mut window);
+    assert!(held(&pocket.sent).is_empty());
+    window.click("desk:brief");
+    window.hands.dispatch(Input::Typed(" Read the field "));
+    assert!(!says(&window, "Say what to do."));
+    window.click("desk:minutes");
+    window.hands.dispatch(Input::Query("9x9999"));
+    assert!(says(&window, "Between 1 and 1440 minutes.") && says(&window, "9999"));
+    window.hands.dispatch(Input::Query("0"));
+    assert!(says(&window, "Between 1 and 1440 minutes."));
+    // Another profile brings its own minutes.
+    window.click("desk:profile");
+    window.click("menu:desk:profile:study");
+    assert!(says(&window, "45") && !says(&window, "Between 1 and"));
+    window.click("desk:inside");
+    let start = r#"{"type":"start","profile":"study","brief":"Read the field","minutes":45,"deck":"d1","deckName":"A made-up deck","insideOnly":true}"#;
+    assert_eq!(sent(&mut window, &pocket, "desk:start").0, start);
+    assert!(says(&window, "Say what to do."), "sent, it is not said twice");
+}
+
+#[test]
+fn a_schedule_is_shown_whole_before_it_is_signed() {
+    let profile = kotlinx::encode(&run_profile::preset("study", "ask", None, None), &Config::DEFAULT).expect("one");
+    let whole = format!(
+        r#"{{"id":"n1","brief":"Read the made-up field.","profile":{profile},"everyMinutes":1440,"desk":"x"}}"#
+    );
+    let feed = format!(
+        r#"{{"schedules":[{{"id":"n1","brief":"b","rhythm":"every day","paused":true,"runsHere":false,"schedule":{whole}}}]}}"#
+    );
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window);
+    let schedule = held(&pocket.live).feed.clone().expect("a feed").schedules.remove(0).schedule.expect("whole");
+    assert!(
+        says(&window, "every day \u{b7} paused \u{b7} not confirmed on the desk") && says(&window, "None running.")
+    );
+    assert!(says(&window, "Each run is a new conversation"), "its whole card");
+    let print = schedules::print(&schedule);
+    let does = |op: &str| format!(r#"{{"type":"schedule","id":"n1","op":"{op}","print":"{print}"}}"#);
+    assert_eq!(sent(&mut window, &pocket, "desk:confirm:n1"), (does("confirm"), schedules::card(&schedule)));
+    assert_eq!(sent(&mut window, &pocket, "desk:resume:n1"), (does("resume"), String::new()));
+}
+
+#[test]
+fn with_no_line_the_same_goes_through_sync() {
+    let (mut window, pocket) = with_feed(FEED);
+    let feed = held(&pocket.live).feed.take();
+    *held(&pocket.far) = "The desk did not answer.".into();
+    let said = (1..=4).map(|n| (n, format!("Answer {n}."))).collect();
+    *held(&pocket.letters) = Letters { feed, problem: None, said };
+    opened(&mut window);
+    assert!(says(&window, "The desk did not answer.") && says(&window, "Not reachable now: through sync instead."));
+    assert!(says(&window, "Letter 4: Answer 4.") && says(&window, "Letter 2:") && !says(&window, "Letter 1:"));
+    assert!(!says(&window, "live. Every yes"));
+    assert_eq!(sent(&mut window, &pocket, "desk:yes:q1").1, "by sync: Read a made-up page?");
+    // One its desk did not seal is not shown, and why is said.
+    *held(&pocket.letters) = Letters { problem: Some("Not your desk's.".into()), ..Letters::default() };
+    held(&pocket.live).busy = true;
+    settled(&mut window);
+    assert!(says(&window, "Not your desk's.") && !says(&window, "Waiting for you"));
+    held(&pocket.live).busy = false;
+    // Reached after all: the letters are put down.
+    held(&pocket.far).clear();
+    window.click("desk:again");
+    settled(&mut window);
+    assert!(
+        says(&window, "Waiting for the desk") && !says(&window, "Not your desk's.") && !there(&window, "desk:again")
+    );
+    // Put away by Back, the line is let go of all the same.
+    held(&pocket.did).clear();
+    window.hands.dispatch(Input::Key("escape", false, false, false));
+    assert_eq!(*held(&pocket.did), ["closed"]);
+}
+
+#[test]
+fn ai_off_opens_no_desk() {
+    let (mut window, pocket) = with_feed(FEED);
+    window.hands.app.update_settings(|s| s.ai.enabled = false);
+    found(&mut window);
+    assert!(!there(&window, "settings:remote:desk") && there(&window, "settings:remote:unpair"));
+    assert!(held(&pocket.did).is_empty());
+}
+
+const SWARM: &str = r#"{"swarm":{
+  "campaigns":[
+    {"id":"c1","name":"First","deck":"d1","state":"running","running":2,"queued":3,"waiting":4,"held":2,"spot":[7],"spend":"A made-up spend","counts":{"kept":5},"targets":[{"id":"play:1","words":"A made-up play"}]},
+    {"id":"c2","name":"Second","deck":"d2","state":"paused","counts":{}}],
+  "journal":[
+    {"campaign":"c1","n":7,"title":"Seven","outcome":"kept","by":"the advisor","sure":2,"reasons":["because"],"outside":true},
+    {"campaign":"c1","n":8,"title":"Eight","outcome":"held","by":"the advisor","reasons":["one","two","three"]},
+    {"campaign":"c1","n":9,"title":"Nine","outcome":"held","by":"the advisor","sameModel":true},
+    {"campaign":"c1","n":5,"title":"Five","outcome":"undone","by":"you","reversed":true},
+    {"campaign":"c2","n":1,"title":"Theirs","outcome":"held","by":"the advisor"}],
+  "drafts":[{"campaign":"c1","draft":"x","title":"A made-up chapter","outcome":"waiting"}],
+  "classes":[{"cls":"plays","words":"Plays are yours for now","paused":true},{"cls":"notes","words":"Notes","paused":false}],
+  "orders":["cheap"]}}"#;
+
+#[test]
+fn heavy_swarm_is_steered_from_the_phone() {
+    let (mut window, pocket) = with_feed(SWARM);
+    opened(&mut window);
+    let feed = held(&pocket.live).feed.clone().expect("a feed").swarm.expect("a swarm");
+    let (c, print) = (&feed.campaigns[0], swarm_feed::print_campaign(&feed.campaigns[0]));
+    assert!(says(&window, "First: running") && says(&window, "2 running \u{b7} 3 queued \u{b7} 4 drafts waiting"));
+    assert!(says(&window, "5 kept") && says(&window, "A made-up spend"));
+    let start = |op: &str| match op {
+        "start" => format!(r#"{{"type":"swarm-start","campaign":"c1","print":"{print}"}}"#),
+        op => format!(r#"{{"type":"swarm-start","campaign":"c1","op":"{op}","print":"{print}"}}"#),
+    };
+    assert_eq!(sent(&mut window, &pocket, "swarm:do:pause"), (start("pause"), "First".into()));
+    assert_eq!(sent(&mut window, &pocket, "swarm:do:stop"), (start("stop"), "First".into()));
+    let route = format!(r#"{{"type":"swarm-route","campaign":"c1","order":"cheap","print":"{print}"}}"#);
+    assert_eq!(sent(&mut window, &pocket, "swarm:order:cheap"), (route, String::new()));
+
+    window.click("swarm:tab:1");
+    assert!(says(&window, "Draft \u{b7} not kept \u{2014} A made-up chapter (waiting)"));
+    window.click("swarm:mark:3");
+    settled(&mut window);
+    assert!(held(&pocket.sent).is_empty(), "a mark is on something");
+    window.click("swarm:target:play:1");
+    window.click("swarm:words");
+    window.hands.dispatch(Input::Typed(" not so "));
+    let steer = format!(
+        r#"{{"type":"swarm-steer","campaign":"c1","deck":"d1","target":"play:1","mark":"WRONG","words":"not so","print":"{print}"}}"#
+    );
+    assert_eq!(sent(&mut window, &pocket, "swarm:mark:3"), (steer, "play:1".into()));
+    assert!(!says(&window, "not so"));
+
+    window.click("swarm:tab:2");
+    assert!(
+        says(&window, "Today's spot check")
+            && says(&window, "kept by the advisor \u{b7} read from outside \u{b7} sure 2/5")
+    );
+    assert!(!there(&window, "swarm:keep:5") && !there(&window, "swarm:agree:5"), "one reversed is done with");
+    let row = |n: i32| feed.journal.iter().find(|r| r.n == n).expect("it").clone();
+    window.click("swarm:why:7");
+    window.hands.dispatch(Input::Typed("made up"));
+    let reverse = |n: i32, rest: &str| {
+        let print = swarm_feed::print_row(&row(n));
+        let (before, after) = rest.split_once('|').expect("two");
+        format!(r#"{{"type":"swarm-reverse","campaign":"c1","n":{n},{before},"print":"{print}"{after}}}"#)
+    };
+    let undo = reverse(7, r#""to":"undo","why":"made up"|,"sampled":true"#);
+    assert_eq!(sent(&mut window, &pocket, "swarm:undo:7"), (undo, "Seven".into()));
+    let agree = reverse(7, r#""to":"agree"|,"sampled":true"#);
+    assert_eq!(sent(&mut window, &pocket, "swarm:agree:7"), (agree, "Seven".into()));
+    assert_eq!(sent(&mut window, &pocket, "swarm:keep:8"), (reverse(8, r#""to":"keep"|"#), "Eight".into()));
+    let class = swarm_feed::print_class(&feed.classes[0]);
+    let class = format!(r#"{{"type":"swarm-class","campaign":"c1","cls":"plays","op":"resume","print":"{class}"}}"#);
+    assert_eq!(sent(&mut window, &pocket, "swarm:class:plays"), (class, "Plays are yours for now".into()));
+    for (filter, there_is, is_not) in [(1, "Seven", "Nine"), (2, "Nine", "Seven"), (3, "Seven", "Eight")] {
+        window.click(&format!("swarm:filter:{filter}"));
+        assert!(says(&window, there_is) && !says(&window, is_not), "{filter}");
+    }
+
+    window.click("swarm:tab:3");
+    assert!(says(&window, "8. Eight") && !says(&window, "three") && !says(&window, "Theirs"));
+    let rows = [row(8), row(9)];
+    let batch = format!(
+        r#"{{"type":"swarm-reverse-batch","campaign":"c1","ns":[8,9],"to":"keep","print":"{}"}}"#,
+        swarm_feed::batch_print(&rows)
+    );
+    assert_eq!(sent(&mut window, &pocket, "swarm:batch:keep"), (batch, "8. Eight\n9. Nine".into()));
+    assert_eq!(c.spot, [7]);
+
+    window.click("swarm:campaign");
+    window.click("menu:swarm:campaign:c2");
+    assert!(says(&window, "1. Theirs"));
+    window.click("swarm:tab:0");
+    assert!(says(&window, "Second: paused") && there(&window, "swarm:do:start") && !there(&window, "swarm:do:pause"));
 }

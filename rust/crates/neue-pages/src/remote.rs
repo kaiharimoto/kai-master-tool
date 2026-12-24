@@ -4,9 +4,14 @@
 //!
 //! Ai turned off shuts the door at once, however it was turned off ([`follow`]).
 
+mod panel;
+mod swarm;
+
 use std::rc::Rc;
 use std::sync::Arc;
 
+use neue_core::ai::remote::remote_feed::RemoteFeed;
+use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::kotlin;
 
 use crate::library::now;
@@ -91,7 +96,32 @@ pub trait Desk: Send + Sync {
     fn set_through_door(&self, on: bool) -> Result<(), String>;
 }
 
-/// The phone's side (`PhoneRemote`), as Settings shows it.
+/// How the phone stands with its desk just now (`PhoneRemote`'s own state).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Live {
+    /// There is a line to it.
+    pub connected: bool,
+    /// A message is on its way: the prompt, the desk's answer.
+    pub busy: bool,
+    /// What went wrong last, or what the desk said it did.
+    pub note: Option<String>,
+    /// What it last showed.
+    pub feed: Option<RemoteFeed>,
+}
+
+/// What sync brought of the desk, for a phone with no line to it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Letters {
+    /// The desk as it last wrote.
+    pub feed: Option<RemoteFeed>,
+    /// Why what is there is not shown.
+    pub problem: Option<String>,
+    /// What it did with this phone's letters, by their numbers, the latest last.
+    pub said: Vec<(i64, String)>,
+}
+
+/// The phone's side (`PhoneRemote`), as Settings and its own page show it. [`Phone::pair`], [`Phone::connect`], both sends and
+/// [`Phone::letters`] wait for the network, the owner or the disk, and are never asked on the window's thread.
 pub trait Phone: Send + Sync {
     /// What Ai is called here from now on: the owner's prompt says it.
     fn called(&self, ai: &str);
@@ -109,6 +139,20 @@ pub trait Phone: Send + Sync {
     fn pair(&self, code: &str, name: &str, now: i64) -> Result<(), String>;
     /// `unpair()`.
     fn unpair(&self);
+    /// How it stands with its desk.
+    fn live(&self) -> Live;
+    /// `watched()`: its page is on the screen.
+    fn watched(&self);
+    /// `closed()`: it left it. The line stays only while the desk has something going.
+    fn closed(&self);
+    /// `connect()`: why it could not is in [`Live::note`].
+    fn connect(&self);
+    /// `send(m, now, asked)`: signed after the owner's yes to words that say `asked`. What came of it is in [`Live::note`].
+    fn send(&self, message: &RemoteMessage, now: i64, asked: &str);
+    /// `sendBySync(m, now, asked)`.
+    fn send_by_sync(&self, message: &RemoteMessage, now: i64, asked: &str);
+    /// `synced()` and `syncedReplies()`.
+    fn letters(&self) -> Letters;
 }
 
 /// What the desk's door last said of itself.
@@ -162,6 +206,8 @@ pub fn phone_by(app: &mut App, phone: Arc<dyn Phone>) {
     app.with(|remote: &mut Remote, _| remote.phone = Some(phone));
     follow(app);
 }
+
+pub(crate) use panel::open as open_desk;
 
 pub(crate) fn held(app: &App) -> Option<&Remote> {
     app.held::<Remote>()
