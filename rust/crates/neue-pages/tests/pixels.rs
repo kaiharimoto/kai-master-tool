@@ -235,11 +235,11 @@ fn every_page_element_and_outline_is_within_the_bound() {
 
 #[test]
 fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
-    let app = common::scene();
+    let app = common::studio_scene();
     let studio = studio(Shot::Plain);
     // The Main Deck's first two cards, two different pictures, swapped.
     let first = [400, 80, 512, 243];
-    let mut swapped = common::scene();
+    let mut swapped = common::studio_scene();
     swapped.builder.deck.main.swap(0, 1);
     assert_ne!(swapped.builder.deck.main[0], app.builder.deck.main[0]);
     let raster = page::compare_within(&studio, &drawn(&swapped), within(first)).expect("compared");
@@ -249,7 +249,7 @@ fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
     let chip = [192, 377, 206, 393];
     let right = page::compare_within(&studio, &drawn(&app), within(chip)).expect("compared");
     assert!(right.element_within_bound(), "the count as the studio draws it: {right:?}");
-    let mut counted = common::scene();
+    let mut counted = common::studio_scene();
     let first_pool = app.builder.results().0[0].id;
     let away = counted.builder.deck.side[0];
     assert!(app.builder.results().0.iter().take(10).all(|card| card.id != away), "{away:?} is on screen");

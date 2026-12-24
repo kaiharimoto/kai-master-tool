@@ -1,0 +1,77 @@
+//! Ai's panel beside what else the builder does: a narrow window's layers, a group drawn up, and the keys walking.
+
+mod common;
+
+use common::ai::{ai, draft, open};
+use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::drafting;
+
+/// A window whose side column gives way and comes out as a layer.
+const NARROW: (Form, (i32, i32), f32) = (Form::Desk, (1000, 900), 1.0);
+const WIDE: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
+
+fn does(w: &mut Window, action: DeskAction) {
+    w.hands.clock += 1_000;
+    w.hands.dispatch(Input::Chosen(action));
+    w.settled();
+}
+
+#[test]
+fn opened_on_a_narrow_window_it_comes_out_over_the_deck_with_the_same_press() {
+    let (mut w, _) = open(NARROW);
+    assert!(w.hands.app.builder.frame().expect("laid out").budget.column_layer, "too narrow for a side column");
+    assert!(w.hands.app.builder.column_out && w.has("ai:chat"), "{:?}", w.said());
+    does(&mut w, DeskAction::AiPanel);
+    assert!(!w.has("ai:chat"));
+    does(&mut w, DeskAction::AiPanel);
+    assert!(w.has("ai:chat"), "and again");
+}
+
+#[test]
+fn a_group_begun_while_it_is_open_has_its_fields_in_its_place() {
+    for size in [WIDE, NARROW] {
+        let (mut w, _) = open(size);
+        assert!(!w.has(drafting::DRAFT_NAME));
+        does(&mut w, DeskAction::NewGroup);
+        assert!(w.has(drafting::DRAFT_NAME) && w.has("ai:chat"), "{:?}", w.said());
+        // What is typed in its name is not the message's.
+        w.click(drafting::DRAFT_NAME);
+        w.typed("Lanterns");
+        assert_eq!(w.hands.app.builder.draft.as_ref().map(|d| d.name.as_str()), Some("Lanterns"));
+        w.key("enter");
+        assert!(w.hands.app.builder.groups.groups.groups.iter().any(|g| g.name == "Lanterns"));
+        assert!(!ai(&w).running(), "nothing was sent");
+        w.click("ai:chat");
+        assert_eq!(draft(&w), "");
+    }
+}
+
+#[test]
+fn the_groups_in_its_place_have_the_card_read_under_them() {
+    let (mut w, _) = open(WIDE);
+    let card = w.hands.app.builder.cards.cards()[0].clone();
+    w.click("card:main:0");
+    w.click("ai:groups");
+    assert!(w.has(drafting::NEW) && !w.has("ai:box"), "{:?}", w.said());
+    assert!(w.mentions(&card.name), "{:?}", w.said());
+    assert!(!w.says("Hide"), "there is no column to hide");
+    w.click("ai:chat");
+    assert!(w.has("ai:box") && !w.has(drafting::NEW));
+}
+
+#[test]
+fn enter_presses_what_tab_stands_on_and_not_the_message() {
+    let (mut w, made) = open(WIDE);
+    w.click("ai:box");
+    w.typed("Still being written");
+    w.key("tab");
+    let on = w.hands.shell.focused().expect("a control").to_string();
+    assert_ne!(on, "ai:box");
+    w.typed("x");
+    assert_eq!(draft(&w), "Still being written", "the box has let the keys go");
+    w.key("enter");
+    assert!(made.0.borrow().begun.len() <= usize::from(on == "ai:send"), "{on}");
+}

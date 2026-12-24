@@ -23,7 +23,7 @@ const DAY: i64 = 1_797_120_000_000;
 
 /// The scene with a deck of its own: twelve cards, one of them three times, two in the Extra Deck, and no Side Deck.
 fn app() -> App {
-    let mut app = common::scene();
+    let mut app = common::studio_scene();
     let id = |n: i32| CardId(900_000_000 + n);
     let main = vec![id(1), id(1), id(1), id(2), id(3), id(4), id(5), id(6), id(7), id(8), id(9), id(23)];
     app.builder.deck = Deck { main, extra: vec![id(41), id(42)], side: Vec::new() };
@@ -135,7 +135,7 @@ fn a_side_deck_stands_beside_the_extra_deck_and_the_longer_of_them_makes_the_roo
 
 #[test]
 fn the_groups_on_screen_are_the_pictures_and_none_when_they_are_not() {
-    let mut app = common::scene();
+    let mut app = common::studio_scene();
     app.update_settings(|s| s.foil = "off".into());
     let pieces = |app: &App, style| {
         let plan = shot::plan(&model(app, style));
@@ -253,7 +253,7 @@ fn the_name_the_files_name_and_the_groups_colours_are_the_builders() {
 
 #[test]
 fn the_groups_pieces_stand_a_gap_apart_and_fill_the_room_kept_for_them() {
-    let mut app = common::scene();
+    let mut app = common::studio_scene();
     app.builder.groups_on = true;
     app.builder.prefs.arrangement = Arrangement::AsIs;
     let u = 1600.0 / 1080.0;

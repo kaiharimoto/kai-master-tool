@@ -96,7 +96,7 @@ impl Shell {
             self.focus = Focus { on: Some(name.to_string()), led: true };
             return outcome;
         }
-        if !app.dialog_open() && self.field(app).is_some() {
+        if !app.dialog_open() && self.field(app).is_some() && !crate::ai::hands::lets_go(app) {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
         self.focus = Focus { on: Some(name.to_string()), led: true };

@@ -143,6 +143,8 @@ pub struct Preferences {
     pub folded: Vec<String>,
     /// The size of the whole interface, which grows what is in the panes and never the panes.
     pub scale: f32,
+    /// Ai's panel open, which stands in the side column's place but on a phone (`aiDocked`). Not the page's to change.
+    pub ai_open: bool,
 }
 
 impl Preferences {
@@ -175,6 +177,7 @@ impl Preferences {
             cards: phone::size_of(stored.phone_overview, &stored.phone_card_size),
             folded: stored.inspector_folded.clone(),
             scale: stored.scale,
+            ai_open: stored.ai.enabled && stored.ai.panel_open && stored.ai.connection().is_some(),
         }
     }
 
@@ -377,6 +380,8 @@ pub struct BuilderState {
     pub pool_out: bool,
     /// The side column, the same (`columnOut`).
     pub column_out: bool,
+    /// Whether Ai stood in the side column, and the width made that a layer, when that was last looked at.
+    pub(crate) ai_layer: (bool, bool),
     /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
     pub pool_cursor: usize,
     /// How far down the pool's results are scrolled (`rememberLazyGridState`).
@@ -548,6 +553,7 @@ impl BuilderState {
             search_asked: false,
             pool_out: false,
             column_out: false,
+            ai_layer: (false, false),
             pool_cursor: 0,
             pool_scroll: PoolScroll::default(),
             carry: None,
@@ -1128,7 +1134,7 @@ impl Frame {
                     Choices {
                         touch: form.touch(),
                         groups_on: state.groups_on,
-                        ai_docked: false,
+                        ai_docked: state.prefs.ai_open,
                         pool_hidden: !state.prefs.pool_visible,
                         column_hidden: !state.prefs.inspector_visible,
                     },
@@ -1193,7 +1199,14 @@ impl Frame {
 
 /// The page under its bar (`BuilderPage`), `width` × `height` pixels. What stands where in it is kept for the hands and for
 /// the bar ([`BuilderState::frame`]).
-pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, height): (i32, i32)) -> Node {
+/// `docked` draws Ai's panel at the size the side column is, while it stands there.
+pub(crate) fn body(
+    kit: &Kit,
+    state: &BuilderState,
+    faces: &Faces,
+    (width, height): (i32, i32),
+    docked: &dyn Fn((i32, i32)) -> Node,
+) -> Node {
     // An upright phone's dock keeps room for the pool's header as it was last laid out (`TallBuilder`'s `header`): it
     // is measured first, so the frame here and the one the window hits against are the same.
     if state.form == (Form::Phone { tall: true }) {
@@ -1205,7 +1218,7 @@ pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, heigh
     let frame = Rc::new(Frame::of(state, width, height, kit.density));
     *state.frame.borrow_mut() = Some(Rc::clone(&frame));
     let page = match state.form {
-        Form::Desk | Form::Tablet => panes(kit, state, faces, &frame),
+        Form::Desk | Form::Tablet => panes(kit, state, faces, &frame, docked),
         Form::Phone { tall: true } => upright(kit, state, faces, &frame),
         Form::Phone { tall: false } => lying(kit, state, faces, &frame),
     };
@@ -1253,7 +1266,7 @@ const COVERED: f32 = 0.3;
 const CARRIED_OVER: f32 = 0.55;
 
 /// The desk's page: the pool, the deck and the side column, a pane's gap apart.
-fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
+fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, docked: &dyn Fn((i32, i32)) -> Node) -> Node {
     let px = |dp: i32| physical(dp, frame.density, state.prefs.scale);
     let budget = frame.budget;
     let mut row = Vec::new();
@@ -1273,7 +1286,7 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
     }
     if budget.column > 0 {
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
-        let column = side_column(kit, state, faces, budget.holds, (px(budget.column), frame.height));
+        let column = side_column(kit, state, faces, budget.holds, (px(budget.column), frame.height), docked);
         row.push(column.with(Modifier::FillMaxHeight).outside(vec![Modifier::Width(px(budget.column))]));
     }
     let margin = px(pane_budget::MARGIN);
@@ -1287,7 +1300,7 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
     }
     if state.column_out && budget.column_layer {
         let width = px(budget.column_layer_width());
-        let column = side_column(kit, state, faces, budget.holds, (width, frame.height));
+        let column = side_column(kit, state, faces, budget.holds, (width, frame.height), docked);
         let left = frame.deck_left + frame.deck_width + margin - width - 2 * margin;
         layers.extend(panes::layer(kit, column, (left, width, frame.height), margin));
     }
@@ -1298,33 +1311,50 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
 }
 
 /// The side column (`SideColumn`), `width` pixels wide: what the width let it hold.
-fn side_column(kit: &Kit, state: &BuilderState, faces: &Faces, holds: Holds, (width, height): (i32, i32)) -> Node {
-    let groups = || panel::groups(kit, state, true).outside(vec![state.zen.quiet()]);
+fn side_column(
+    kit: &Kit,
+    state: &BuilderState,
+    faces: &Faces,
+    holds: Holds,
+    (width, height): (i32, i32),
+    docked: &dyn Fn((i32, i32)) -> Node,
+) -> Node {
     match holds {
-        // The Groups part on top, the twelve lines and a blank of `GROUPS_PART`, and the card under it.
-        Holds::GroupsAndCard => {
-            let groups = groups();
-            let part = kit.px(GROUPS_PART);
-            let mut parts = if state.form.touch() {
-                // A finger's rows need more room, as far as the card and its name leave it, and a line under them.
-                let most = part.max(height - kit.px(CARD_PART_LEAST));
-                let line = Node::space().with(Modifier::Height(kit.px(tokens().grid.line as f32)));
-                vec![groups.outside(vec![Modifier::HeightIn(0, most)]), line]
-            } else {
-                vec![
-                    Node::stack((Bias::START, Bias::START), vec![groups])
-                        .with(Modifier::FillMaxWidth)
-                        .with(Modifier::Height(part)),
-                ]
-            };
-            let card = inspector::card_part(kit, state, faces, width, false);
-            parts.push(card.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
-            Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
-        }
-        Holds::Groups => groups(),
+        Holds::GroupsAndCard => groups_and_card(kit, state, faces, (width, height), true),
+        Holds::Groups => panel::groups(kit, state, true).outside(vec![state.zen.quiet()]),
         Holds::Card => inspector::card_part(kit, state, faces, width, true),
-        Holds::Ai | Holds::None => Node::space(),
+        Holds::Ai => docked((width, height)),
+        Holds::None => Node::space(),
     }
+}
+
+/// The Groups part on top and the card under it (`BuilderGroupsAndCard`), in the side column, where a word hides it, and in
+/// Ai's open chat on the builder, where none does.
+pub(crate) fn groups_and_card(
+    kit: &Kit,
+    state: &BuilderState,
+    faces: &Faces,
+    (width, height): (i32, i32),
+    hide: bool,
+) -> Node {
+    let groups = panel::groups(kit, state, hide).outside(vec![state.zen.quiet()]);
+    // Twelve lines and a blank of `GROUPS_PART`.
+    let part = kit.px(GROUPS_PART);
+    let mut parts = if state.form.touch() {
+        // A finger's rows need more room, as far as the card and its name leave it, and a line under them.
+        let most = part.max(height - kit.px(CARD_PART_LEAST));
+        let line = Node::space().with(Modifier::Height(kit.px(tokens().grid.line as f32)));
+        vec![groups.outside(vec![Modifier::HeightIn(0, most)]), line]
+    } else {
+        vec![
+            Node::stack((Bias::START, Bias::START), vec![groups])
+                .with(Modifier::FillMaxWidth)
+                .with(Modifier::Height(part)),
+        ]
+    };
+    let card = inspector::card_part(kit, state, faces, width, false);
+    parts.push(card.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
+    Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
 }
 
 /// A row of tabs a finger's height (`DockTab`), `gap` apart and sharing the row: the one in use in Medium ink, the others

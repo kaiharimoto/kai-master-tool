@@ -9,6 +9,7 @@ use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
+use crate::ai;
 use crate::builder::{
     self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled,
 };
@@ -29,6 +30,8 @@ use crate::{drafting, library, lists, own_art, panel, panes, reader, rules, shot
 pub(super) struct Builder {
     /// The deck's name, while it is being typed.
     writing: Option<Writing>,
+    /// Whether a group was being drawn up when the page was last looked at.
+    drawing: bool,
 }
 
 /// What the bar's other actions are called.
@@ -70,6 +73,8 @@ impl Page for Builder {
     fn close(&mut self, app: &mut App) {
         self.leave(app);
         app.builder.tuck_away();
+        // Come back to, it is as it was first opened.
+        (self.drawing, app.builder.ai_layer) = (false, (false, false));
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
@@ -80,7 +85,8 @@ impl Page for Builder {
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
         });
-        builder::body(kit, &app.builder, &app.faces, (room.width, room.height))
+        let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
+        builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -117,7 +123,9 @@ impl Page for Builder {
 
     fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
         let carried = builder::carried(kit, &app.builder, &app.faces);
-        carried.into_iter().chain(viewer::draw(kit, app, window)).collect()
+        // Under a phone's Ai it is the window's to draw, over that.
+        let viewer = (!(app.builder.form.phone() && ai::hands::open(app))).then(|| viewer::draw(kit, app, window));
+        carried.into_iter().chain(viewer.flatten()).collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
@@ -249,6 +257,9 @@ impl Page for Builder {
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        // A group begun on the deck or by a key has its fields even with Ai open.
+        let drawing = app.builder.draft.is_some();
+        let turned = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing && ai::hands::show_groups(app);
         if let Some(writing) = &mut self.writing {
             // Another deck was opened meanwhile, or the search took the keys.
             match kept(&app.builder, &writing.name) {
@@ -260,8 +271,8 @@ impl Page for Builder {
                 self.leave(app);
             }
         }
-        let Some(frame) = app.builder.frame() else { return false };
-        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame })
+        let Some(frame) = app.builder.frame() else { return turned };
+        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame }) || turned
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {

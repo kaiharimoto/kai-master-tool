@@ -43,6 +43,7 @@
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
+pub mod ai;
 pub mod art_crop;
 pub mod backups;
 pub mod banlists;

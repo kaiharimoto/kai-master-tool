@@ -43,12 +43,15 @@ impl BuilderState {
         self.frame().map_or((false, false), |frame| (frame.budget.pool_layer, frame.budget.column_layer))
     }
 
-    /// A layer goes when the width brings its pane back beside the deck. Whether one went.
+    /// A layer goes when the width brings its pane back beside the deck, and comes as Ai is opened in it. Whether one did.
     pub(crate) fn follow_width(&mut self) -> bool {
         let (pool, column) = self.made_layers();
         let before = (self.pool_out, self.column_out);
         self.pool_out &= pool;
         self.column_out &= column;
+        // Ai asked for on a narrow window comes out over the deck with the same press.
+        let ai = (self.prefs.ai_open, column);
+        self.column_out |= std::mem::replace(&mut self.ai_layer, ai) != ai && ai == (true, true);
         before != (self.pool_out, self.column_out)
     }
 

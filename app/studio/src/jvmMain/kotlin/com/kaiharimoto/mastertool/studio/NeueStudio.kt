@@ -1802,6 +1802,8 @@ private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: St
         }
     }
     when (mode) {
+        // --ai=talk --ai-step=<file>: a conversation written in a file, for the Rust rewrite's pictures (`StudioTalk`).
+        "talk" -> StudioTalk.show(h, File(requireNotNull(step) { "--ai=talk needs --ai-step=<file>" }))
         // 2026-12: two messages queued while it works, read at its next step; the head says which model answered.
         "queue" -> {
             val now = System.currentTimeMillis()

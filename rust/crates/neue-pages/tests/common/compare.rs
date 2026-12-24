@@ -40,7 +40,10 @@ pub fn window(shot: &Shot) -> Vec<String> {
     }
     let asides = shot.aside();
     let edge = milli([size.0, size.1, size.0, size.1]);
-    let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
+    let shows = |r: &Read| {
+        let placed = shot.page != "ai" || !UNPLACED[..1].contains(&r.1.as_str());
+        r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1) && placed
+    };
     let within = |(property, words, b): Read| (property, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
     let read = |all: Vec<Read>| -> BTreeSet<Read> { all.into_iter().map(within).filter(shows).collect() };
     let semantics = semantics_in_order(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
@@ -88,8 +91,74 @@ pub fn window(shot: &Shot) -> Vec<String> {
     wrong.extend(
         words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
     );
+    let panel = asides.iter().map(|a| a[0]).filter(|left| *left > size.0 / 2).min().unwrap_or(0);
+    if shot.page == "ai" {
+        wrong.extend(bands(shot, &theirs, &with_aside(&theirs, &drawn, &asides), [panel, HEAD, size.0, size.1]));
+    }
     wrong
 }
+
+/// The hints of Ai's box, which Kotlin composes and does not place where they have no room: its tree has them all the same.
+const UNPLACED: [&str; 3] = [
+    "Enter queues it \u{b7} Esc stops",
+    "Tap Send to send \u{b7} Enter for a new line",
+    "Ai is answering \u{b7} Queue to add",
+];
+
+/// The same of Ai's panel alone, for a window whose page is not the studio's yet: a phone's is under the panel's own paper,
+/// and a tablet's beside it (R7.11). The panel's words are those from its head on, which both trees end with.
+pub fn panel(shot: &Shot) -> Vec<String> {
+    let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
+    let scene = shot.scene();
+    let size = scene.framed.size;
+    let drawn = scene.drawn();
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let png = drawn.encode().expect("a PNG");
+        std::fs::write(std::path::Path::new(&out).join(format!("{}.png", shot.name)), png).expect("written");
+    }
+    let asides = shot.aside();
+    let edge = milli([size.0, size.1, size.0, size.1]);
+    let own = |all: Vec<Read>| -> BTreeSet<Read> {
+        let from = all.iter().position(|r| r.0 == "ContentDescription" && r.1 == "Ai").expect("the panel's head");
+        let within = |(what, words, b): Read| (what, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
+        let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
+        let judged = |r: &Read| !asides.iter().any(|a| holds(milli(*a), r.2));
+        all.into_iter().skip(from).map(within).filter(shows).filter(judged).collect()
+    };
+    let file = folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name));
+    let (kotlin, rust) = (own(semantics_in_order(&file)), own(ours(&scene.framed.lay_out())));
+    let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
+    let unplaced = |r: &&Read| !UNPLACED.contains(&r.1.as_str());
+    let mut wrong: Vec<String> = kotlin.difference(&rust).filter(unplaced).map(|r| said("the studio has", r)).collect();
+    wrong.extend(rust.difference(&kotlin).map(|r| said("we have", r)));
+    let head = kotlin.iter().map(|r| r.2[0]).min().unwrap_or(0) / 1_000;
+    let area = [if shot.arg("form").is_some() { 0 } else { head as i32 }, 0, size.0, size.1];
+    // The window's bar stands over a tablet's page and over the panel beside it.
+    let area = if area[0] > 0 { [area[0], 48 * size.0 / 1_280, area[2], area[3]] } else { area };
+    let drawn = with_aside(&theirs, &drawn, &asides);
+    wrong.extend(past(&theirs, &drawn, area, true).map(|why| format!("{}: {why}", shot.name)));
+    wrong.extend(bands(shot, &theirs, &drawn, area));
+    let words = kotlin.iter().filter(|r| r.0 == "Text").filter(unplaced);
+    wrong.extend(
+        words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
+    );
+    wrong
+}
+
+/// A chart's marks and the words among them are drawn and never read, so each band of the panel a line tall is held as a word is.
+fn bands(shot: &Shot, theirs: &Picture, drawn: &Picture, [left, top, right, bottom]: [i32; 4]) -> Vec<String> {
+    if !shot.name.starts_with("charts") {
+        return Vec::new();
+    }
+    let tall = (LINE * shot.number("density", 1.0)) as usize;
+    let band = |y: i32| past(theirs, drawn, [left, y, right, (y + tall as i32).min(bottom)], false);
+    (top..bottom).step_by(tall).filter_map(band).map(|why| format!("{}: a band at {why}", shot.name)).collect()
+}
+
+/// Where the conversation begins on a desk, under the head and what teaches.
+const HEAD: i32 = 128;
+/// How tall a band is, in dp.
+const LINE: f32 = 20.0;
 
 /// Whether `outer` holds the whole of `inner`.
 fn holds(outer: [i64; 4], inner: [i64; 4]) -> bool {
