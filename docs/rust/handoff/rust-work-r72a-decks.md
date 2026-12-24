@@ -39,6 +39,11 @@ what came after 13a10ad6e.
 code stands (the lead). Merged in at 064fccfd2, with this branch's own taken out. What went to it: `tests/tools_learn.rs` and
 da13f55f6, below.
 
+**Merged with the lead's f0505c472.** `tests/tools_pins.rs` fails there, and is meant to: AiDeckTools, AiMemoryTools, AiFiles,
+CourseStudies, AiBrainTools, AiLearn and ReplayShelf changed in Kotlin (a file that cannot be read is no longer taken for an empty
+one: `files.known`, `overwrite`, `isUnread`). Porting that, then pinning, is for whoever holds R6.7c's tools. The guide's chapter
+is ported (`Evidence.forBook`). Not run on this merge: every parity lane, and the pages' tests but the tools' and the guide's edits.
+
 **Kept apart from Kotlin on purpose**, at critic A's word: a DuelingBook replay that a course of any deck holds out for its exam is
 never read through `course_search` or `course_open` (B654). Kotlin asks only the courses of the deck in view (`AiLearn.heldOut`).
 
