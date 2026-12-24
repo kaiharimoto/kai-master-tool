@@ -12,9 +12,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use neue_core::json::{self, Element};
 use neue_core::kotlin;
-use neue_core::operator::operator_files;
+use neue_core::operator::{decision_log, operator_files};
 use neue_profile::DataRoot;
 
 use crate::keys::Keys;
@@ -179,17 +178,20 @@ impl Files {
     ///
     /// # Errors
     ///
-    /// Something is there and its words cannot be read, or are no object where it is one of those (`.json`): what it holds is
-    /// not known.
-    pub fn deciding(&self, rel: &str) -> Result<Option<String>, String> {
-        let unread = || format!("{rel} is there and does not read");
+    /// Something is there and its words cannot be read, or `read` makes nothing of them: what it holds is not known, so `doing` is
+    /// the person's (`DecisionLaw.unread`).
+    pub fn deciding<T>(
+        &self,
+        rel: &str,
+        doing: &str,
+        read: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, String> {
+        let unread = || decision_log::unread(rel, doing).said();
         let Some(text) = self.text(rel) else {
             let there = fs::symlink_metadata(self.real.join(rel)).is_ok();
             return if there { Err(unread()) } else { Ok(None) };
         };
-        let whole = std::path::Path::new(rel).extension().is_none_or(|e| e != "json")
-            || matches!(json::parse(&text), Ok(Element::Object(_)));
-        if whole { Ok(Some(text)) } else { Err(unread()) }
+        read(&text).map(Some).ok_or_else(unread)
     }
 
     /// What `bytes` say, every key withheld.

@@ -7,7 +7,7 @@ use std::time::Instant;
 use neue_core::stored::generated::OperatorPrefs;
 use neue_host::Host;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::CrewWrites;
+use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_operator::window::{About, Window};
 use neue_pages::operator::{self, AtDesk};
 use neue_pages::shell::{App, Waker};
@@ -32,12 +32,12 @@ fn now() -> i64 {
 }
 
 /// The app's operator, on its own folder; none where it has none. Nothing is opened until [`Operator::follow`].
-/// `crews` keeps the crews' writes for the whole app.
+/// `crews` keeps the crews' writes for the whole app, and `runs` is the crews themselves.
 pub fn begin(
     app: &mut App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Secrets,
-    crews: Option<Arc<dyn CrewWrites>>,
+    (crews, runs): (Option<Arc<dyn CrewWrites>>, Option<Arc<dyn CrewRuns>>),
 ) -> Option<Operator> {
     let root = app.folder.clone()?;
     let waker = Waker::default();
@@ -57,6 +57,7 @@ pub fn begin(
         says: Arc::new(crashes::event),
         window: window.clone(),
         crews,
+        runs,
         changed: Box::new(move || shown.wake()),
     });
     operator::stands(app, Arc::clone(&center) as Arc<dyn AtDesk>);

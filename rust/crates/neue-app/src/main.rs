@@ -14,6 +14,7 @@ mod brains;
 mod crashes;
 mod crew_tools;
 mod crews;
+mod desk_crews;
 mod icon;
 mod keys;
 mod learning;
@@ -53,7 +54,7 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
-use neue_operator::desk::CrewWrites;
+use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
@@ -774,7 +775,9 @@ fn hosted(
         None
     };
     let (runs, writes) = reached.unzip();
-    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets, writes));
+    let at_desk = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
+    let begun = |secrets| operator::begin(&mut host.app, proxy, secrets, (writes, at_desk));
+    let operator = secrets.filter(|_| own).and_then(begun);
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();

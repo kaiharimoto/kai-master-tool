@@ -104,13 +104,14 @@ fn only_the_operator_makes_an_operator_run() {
 fn ais_code_never_reaches_the_operator() {
     // The operator's own crate, and the window that begins it, are the only ones that name it.
     let named = holding(&["neue-operator/src/", "neue-app/src/operator.rs"], &["neue_operator"]);
-    // But for the crews' writes, which the app hands it.
-    assert_eq!(named, ["neue-app/src/main.rs", "neue-app/src/remote.rs"]);
+    // But for the crews and their writes, which the app hands it.
+    assert_eq!(named, ["neue-app/src/desk_crews.rs", "neue-app/src/main.rs", "neue-app/src/remote.rs"]);
     let all = shipped();
     for file in named {
         let code = &all.iter().find(|(name, _)| *name == file).expect("it").1;
         let lines: Vec<&str> = code.lines().filter(|l| l.contains("neue_operator")).collect();
-        assert_eq!(lines, ["use neue_operator::desk::CrewWrites;"], "{file}");
+        assert_eq!(lines.len(), 1, "{file}");
+        assert!(lines[0].starts_with("use neue_operator::desk::"), "{file}: {}", lines[0]);
     }
     let ai: Vec<String> = holding(&[], &["operator_tools", "OperatorTools", "operator_server"])
         .into_iter()
@@ -123,6 +124,19 @@ fn ais_code_never_reaches_the_operator() {
         let takes = cargo.lines().any(|l| l.starts_with("neue-operator"));
         assert_eq!(takes, name == "neue-app", "{name}");
     }
+}
+
+/// The crews are worked by `desk_crew` alone, and never by a tool of Ai's: what it begins says that Claude began it.
+#[test]
+fn only_desk_crew_works_the_crews() {
+    let own = ["neue-operator/src/desk.rs", "neue-operator/src/center.rs", "neue-app/src/"];
+    assert_eq!(holding(&own, &["CrewRuns"]), ["neue-operator/src/operate/crew.rs"]);
+    let app = holding(&["neue-operator/"], &["CrewRuns"]);
+    assert_eq!(app, ["neue-app/src/desk_crews.rs", "neue-app/src/main.rs", "neue-app/src/operator.rs"]);
+    let all = shipped();
+    let crew = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/crew.rs").expect("it").1;
+    assert_eq!(crew.matches(".start(").count(), 1);
+    assert!(crew.contains("crews.start(&brief, &profile, operator_words::BY)"));
 }
 
 #[test]

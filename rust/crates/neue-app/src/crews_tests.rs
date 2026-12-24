@@ -16,13 +16,16 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::json::{self, Element};
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_net::live::Stop;
+use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine};
 use neue_pages::ai::setup::secret_name;
 use neue_pages::ai::{AiState, hands};
@@ -32,6 +35,7 @@ use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
 
 use super::Runs;
+use crate::desk_crews::AtDesk;
 use crate::talk;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
@@ -241,6 +245,23 @@ fn a_swarm_begins_under_its_profile_and_its_writes_wait_for_the_person() {
     let notes = String::from_utf8(room.root.read("ai/MEMORY.md").expect("kept")).expect("text");
     assert!(notes.contains("Lanterns hang in threes.") && !notes.contains("Paper burns."), "{notes}");
     assert_eq!(room.runs.undo(&talk.id, 2).err().as_deref(), Some("That write is decided already."));
+}
+
+/// The same begun by Claude at the desk for the person: its brief is Claude's words and never theirs, and it says who began it.
+#[test]
+fn a_swarm_claude_begins_is_said_to_be_claudes() {
+    let (mut room, _) = Room::new(|_| Says::Words("Looked."));
+    let desk = AtDesk(room.runs.clone());
+    let profile = run_profile::preset(run_profile::LOOK_ONLY, tool_tiers::ASK, None, None);
+    let start = begun(move || desk.start("Look at the lanterns", &profile, operator_words::BY));
+    let talk = room.answered();
+    assert_eq!(start.join().expect("ended").expect("begun"), talk.id);
+    let (first, desk) = (&talk.turns[0], AtDesk(room.runs.clone()));
+    assert!(first.text().contains("(A swarm run Claude started for the person (operator:claude), under 'look-only'"));
+    assert!(first.by == operator_words::BY && first.person_words().is_empty());
+    assert!(runs_profile(&room, &talk.id) && desk.has(&talk.id) && desk.working().is_empty());
+    assert!(desk.answer("no such row", true).is_none());
+    assert_eq!(desk.reverse("no-such", 1, JournalOutcome::Kept, ""), "No entry 1.");
 }
 
 fn runs_profile(room: &Room, id: &str) -> bool {

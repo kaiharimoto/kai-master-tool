@@ -1,24 +1,27 @@
-//! `desk_crew`: a crew's write kept or undone through the person's own review, and what a crew's run and Heavy Swarm's drafts
-//! will be asked. The app's crews and campaigns run, but not by Claude's hand yet: what would start, stop, take up or answer one
-//! is judged as far as it can be and then says so.
+//! `desk_crew`: a crew started, stopped, taken up again or answered in the person's name, a crew's write kept or undone, and
+//! Heavy Swarm's drafts decided, through the person's own functions ([`CrewRuns`], [`CrewWrites`]) and past every gate they pass.
 
-use neue_core::ai::crew::run_profile;
+use std::sync::Arc;
+
+use neue_core::ai::crew::crew_form::{self, Fields};
+use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::evidence::ledger;
-use neue_core::ai::swarm::campaign;
-use neue_core::ai::swarm::keep::draft::{HELD, KEPT, UNDONE};
-use neue_core::ai::swarm::keep::keep_journal;
-use neue_core::ai::tool_spec;
+use neue_core::ai::swarm::keep::draft;
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalOutcome};
+use neue_core::ai::swarm::{campaign, swarm_paths};
+use neue_core::ai::{operator_words, tool_spec, tool_tiers};
 use neue_core::json::Object;
+use neue_core::kotlin;
 use neue_core::operator::{decision_log, operator_codes, operator_keep};
+use neue_pages::ai::AiState;
+use neue_pages::webs::Webs;
 
 use super::{Operated, shell_refusal, trimmed};
-use crate::center::{Center, unknown};
-use crate::desk::CrewWrites;
+use crate::center::Center;
+use crate::desk::{CrewRuns, CrewWrites};
 
-const NO_CREWS: &str =
-    "Claude cannot do that to a crew from here yet: nothing was done. The person can, in Ai's panel.";
-const NO_SWARM: &str =
-    "Claude cannot decide a draft of Heavy Swarm from here yet: nothing was decided. The person can, in its journal.";
+const NO_CREWS: &str = "No crew runs in this app: nothing was done.";
+const NO_SWARM: &str = "Heavy Swarm does not run in this app: nothing was decided.";
 /// How a write kept unverified says so in its journal (`OperatorKeep`).
 const UNVERIFIED: &str = "read, not verified";
 
@@ -26,43 +29,122 @@ fn needs<'a>(input: &'a Object, key: &str, words: &str) -> Result<&'a str, Strin
     tool_spec::string(input, key).ok_or_else(|| words.to_string())
 }
 
+/// Where a crew's question, its answer or a run is the app's and none is here.
+fn runs(center: &Center) -> Result<Arc<dyn CrewRuns>, String> {
+    center.runs().ok_or_else(|| NO_CREWS.to_string())
+}
+
 impl Center {
     pub(super) fn crew(&self, input: &Object) -> Operated {
         let op = needs(input, "op", "op is required.")?;
         let conversation = |words: &str| needs(input, "conversation", words);
         match op {
-            "start" => {
-                needs(input, "brief", "start needs a brief.")?;
-                self.no_shell("A crew")?;
-                let preset = tool_spec::string(input, "preset").unwrap_or(run_profile::LOOK_ONLY);
-                if !run_profile::PRESETS.contains(&preset) {
-                    return Err(format!("No preset {preset}: {}.", run_profile::PRESETS.join(", ")));
-                }
-                Err(NO_CREWS.to_string())
-            }
+            "start" => self.start_crew(input),
             "stop" => {
-                conversation("stop needs a conversation.")?;
-                Err(NO_CREWS.to_string())
+                let c = conversation("stop needs a conversation.")?;
+                let crews = runs(self)?;
+                if !crews.has(c) {
+                    return Err(format!("No crew {c} is open in the app: nothing to stop."));
+                }
+                crews.stop(c);
+                Ok(format!("Stopping crew {c}."))
             }
             "open" => {
-                conversation("open needs a conversation.")?;
+                let c = conversation("open needs a conversation.")?;
                 self.no_shell("Taking a crew up again")?;
-                Err(NO_CREWS.to_string())
+                let crews = runs(self)?;
+                if crews.has(c) {
+                    return Ok(format!("Crew {c} is already open in the app."));
+                }
+                // Its log read back as the app left it, without changing the panel's conversation.
+                crews.restore(c);
+                Ok(format!(
+                    "Crew {c} taken up again: tasks the app closed under go on when its profile says so, else wait for resume. \
+                     desk_runs {c} brief:true shows them."
+                ))
             }
             "resume" => {
-                conversation("resume needs a conversation.")?;
-                needs(input, "task", "resume needs a task.")?;
+                let c = conversation("resume needs a conversation.")?;
+                let task = needs(input, "task", "resume needs a task.")?;
                 self.no_shell("Resuming a task")?;
-                Err(NO_CREWS.to_string())
+                runs(self)?.resume(c, task)?;
+                Ok(format!("Resumed {task} in {c}."))
             }
             "answer" => {
-                needs(input, "row", "answer needs a row.")?;
-                tool_spec::bool(input, "yes").ok_or("answer needs yes (true or false).")?;
-                Err(NO_CREWS.to_string())
+                let id = needs(input, "row", "answer needs a row.")?;
+                let yes = tool_spec::bool(input, "yes").ok_or("answer needs yes (true or false).")?;
+                let asked = runs(self)?.answer(id, yes).ok_or_else(|| format!("No question {id} in the tray."))?;
+                Ok(format!("Answered {} to {}: {}", if yes { "yes" } else { "no" }, asked.who, asked.title))
             }
             "keep" | "undo" | "hold" => self.decide(op, input),
             _ => Err(format!("No op {op}.")),
         }
+    }
+
+    /// A crew begun in the person's name, its profile read as their own Start reads its dialog: Study's scope is the deck open in
+    /// the builder and its web's notes, and Study with none open is refused.
+    fn start_crew(&self, input: &Object) -> Operated {
+        let brief = needs(input, "brief", "start needs a brief.")?.to_string();
+        self.no_shell("A crew")?;
+        let preset = tool_spec::string(input, "preset").unwrap_or(run_profile::LOOK_ONLY).to_string();
+        if !run_profile::PRESETS.contains(&preset.as_str()) {
+            return Err(format!("No preset {preset}: {}.", run_profile::PRESETS.join(", ")));
+        }
+        let crews = runs(self)?;
+        let usual = run_profile::preset(&preset, tool_tiers::ASK, None, None).budget.minutes;
+        let form = Fields {
+            brief: brief.clone(),
+            preset: preset.clone(),
+            kind: run_profile::CLOCK.to_string(),
+            minutes: tool_spec::int(input, "minutes").unwrap_or(usual).to_string(),
+            dollars: String::new(),
+            deck: None,
+            deck_web: None,
+            write_effects: tool_tiers::ASK.to_string(),
+            effects_cards: String::new(),
+            inside_only: tool_spec::bool(input, "inside_only") == Some(true),
+        };
+        let parts = tool_spec::strings(input, "parts");
+        let read = self.window().does(move |host| {
+            let app = &mut host.app;
+            let deck = app.builder.deck_id.clone();
+            let web =
+                app.held::<Webs>().and_then(|webs| webs.library().web_of(deck.as_deref())).map(|web| web.id.clone());
+            let study = form.preset == run_profile::STUDY;
+            let form = Fields { deck_web: web.filter(|_| deck.is_some()), deck, ..form };
+            let profile = crew_form::read(&form, false, false).map_err(|why| {
+                format!("Not started: {why}{}", if study { " Open the deck in the builder first." } else { "" })
+            })?;
+            let profile = RunProfile { parts, ..profile }.sanitised();
+            if app.with(|ai: &mut AiState, _| ai.running()) {
+                return Err("Ai is answering in the panel now: start the crew when it has finished.".to_string());
+            }
+            let named = |id: &str| {
+                let open = app.builder.deck_id.as_deref() == Some(id);
+                open.then(|| app.builder.name.clone())
+            };
+            let may = profile.may_change(&named);
+            Ok((profile, may))
+        });
+        let (profile, may) = read.map_err(super::late)??;
+        // A new crew's start opens a new conversation, which stops the one in view: never while a crew works.
+        let working = crews.working();
+        if !working.is_empty() {
+            return Err(format!(
+                "Not started: a crew is working ({}), and starting another would stop it. Wait for its end (desk_wait), or \
+                 stop it first.",
+                working.join(", ")
+            ));
+        }
+        // On this thread: it waits for the window.
+        let id = crews.start(&brief, &profile, operator_words::BY).map_err(|why| format!("Not started: {why}"))?;
+        let budget = profile.budget.words();
+        self.says(&format!("Claude at your desk started a crew ({preset}, {budget})"));
+        let reads = if profile.inside_only { " It reads nothing from outside the app." } else { "" };
+        Ok(format!(
+            "Started a crew under '{preset}' with a budget of {budget}, in conversation {id}; it may change {may}.{reads} \
+             desk_wait tells you when it ends."
+        ))
     }
 
     /// No run on a connection whose app has a shell of its own.
@@ -74,7 +156,7 @@ impl Center {
     fn decide(&self, op: &str, input: &Object) -> Operated {
         let n = tool_spec::int(input, "n").ok_or_else(|| format!("{op} needs n."))?;
         if let Some(campaign) = tool_spec::string(input, "campaign") {
-            return self.draft(op, campaign, n);
+            return self.draft(op, campaign, n, tool_spec::string(input, "why").unwrap_or_default());
         }
         if op == "hold" {
             return Err("hold is for a Heavy Swarm draft: it needs a campaign.".to_string());
@@ -118,21 +200,45 @@ impl Center {
         Ok(verdict.journal())
     }
 
-    /// A Heavy Swarm draft: the 30-day law over its journal, and then that no campaign is here to decide it.
-    fn draft(&self, op: &str, campaign: &str, n: i32) -> Operated {
+    /// A Heavy Swarm draft decided by the person's hand, said as Claude's: its gates run as they do for the person. One that read
+    /// from outside the app is kept only when the app has verified it and Claude has read it.
+    fn draft(&self, op: &str, campaign: &str, n: i32, why: &str) -> Operated {
         let to = match op {
-            "keep" => KEPT,
-            "hold" => HELD,
-            _ => UNDONE,
+            "keep" => JournalOutcome::Kept,
+            "hold" => JournalOutcome::Held,
+            _ => JournalOutcome::Undone,
         };
-        let at = format!("ai/swarm/{campaign}/journal.jsonl");
-        let all = keep_journal::read(self.files()?.deciding(&at).map_err(|why| unknown(&why))?.as_deref());
-        if let Some(entry) = all.iter().find(|e| e.n == n)
-            && let Some(why) = decision_log::swarm_refusal(&entry.draft, to, &decision_log::swarm(&all, &at), self.at())
-        {
-            return Err(why.said());
+        let files = self.files()?;
+        let at = format!("ai/{}", swarm_paths::journal(campaign));
+        let known =
+            |text: &str| Some(keep_journal::read(Some(text))).filter(|all| !all.is_empty() || kotlin::is_blank(text));
+        let all = files.deciding(&at, "deciding this draft", known)?.unwrap_or_default();
+        let entry = all.iter().find(|e| e.n == n).ok_or_else(|| format!("No entry {n}."))?;
+        let draft = files.text(&format!("ai/{}", swarm_paths::draft(campaign, &entry.draft)));
+        let draft = draft::read(draft.as_deref());
+        let mut why = why.to_string();
+        if let Some(d) = draft.as_ref().filter(|d| op == "keep" && d.outside_sourced()) {
+            let verdict = operator_keep::swarm_draft(d, &self.prints(&d.deck)?);
+            if !verdict.ok {
+                return Err(verdict.said());
+            }
+            let targets = [format!("campaign:{campaign}")];
+            if let Some(why) = operator_keep::read_first(&targets, entry.at, &self.calls_kept()) {
+                return Err(operator_codes::say(operator_codes::LAW, why));
+            }
+            let journal = verdict.journal();
+            let both = [why.as_str(), &journal].into_iter().filter(|w| !kotlin::is_blank(w));
+            why = both.collect::<Vec<_>>().join(" \u{2014} ");
         }
-        Err(NO_SWARM.to_string())
+        let decided = decision_log::swarm(&all, &at);
+        if let Some(law) = decision_log::swarm_refusal(&entry.draft, to.word(), &decided, self.at()) {
+            return Err(law.said());
+        }
+        // Where it read from is not known: never kept as one that read nothing from outside.
+        if op == "keep" && draft.is_none() {
+            return Err(format!("Not kept: the draft of entry {n} is gone, or could not be read just now."));
+        }
+        Ok(self.runs().ok_or(NO_SWARM)?.reverse(campaign, n, to, &why))
     }
 
     /// `targetsOf(op, input)`: what a crew's or a campaign's call touches: its crew, its campaign and the campaign's deck.

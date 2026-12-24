@@ -1,7 +1,9 @@
 //! `OperatorDesk`: what the operator's server reads of the app. [`crate::center::Center`] is the app's; a test gives its own.
 
 use neue_core::ai::crew::crew_review::CrewWrite;
+use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::json::Object;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::operator_inbox::InboxMessage;
@@ -32,6 +34,46 @@ pub trait CrewWrites: Send + Sync {
     ///
     /// Why it stays as it is.
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
+}
+
+/// A question of a crew's that waits for the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asks {
+    /// Who asks, to the person.
+    pub who: String,
+    /// What.
+    pub title: String,
+}
+
+/// The crews and Heavy Swarm's decisions as the person's own hand has them, for Claude at their desk alone: what it begins is
+/// begun in its name, and what it decides is written down as its word. Every one is asked on a thread of the server's; some wait
+/// for the window, so never inside [`crate::window::Window::does`].
+pub trait CrewRuns: Send + Sync {
+    /// The conversations whose crews have a task at work now.
+    fn working(&self) -> Vec<String>;
+    /// `has(conversation)`: whether its crew is open in the app.
+    fn has(&self, conversation: &str) -> bool;
+    /// `startCrew(brief, profile, by)`: the conversation it runs in.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing began, in words.
+    fn start(&self, brief: &str, profile: &RunProfile, by: &str) -> Result<String, String>;
+    /// Every agent of its crew stopped.
+    fn stop(&self, conversation: &str);
+    /// Its crew as the app left it, read again.
+    fn restore(&self, conversation: &str);
+    /// A task taken up again.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not.
+    fn resume(&self, conversation: &str, task: &str) -> Result<(), String>;
+    /// The question `row` answered, once; none where none waits by that name.
+    fn answer(&self, row: &str, yes: bool) -> Option<Asks>;
+    /// `reverse(campaign, n, to, OPERATOR, why)`: a draft kept, held or undone; its gates run as they do for the person. What came
+    /// of it, in words.
+    fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String;
 }
 
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.
