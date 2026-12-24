@@ -91,3 +91,5 @@ A backup restored now ends Ai's answer to the duel before it too (critic A's). `
 **24 December, 16:40 UTC.** At the lead's word, in Kotlin: B454 (`70287c2bb`), B728 (`20925f66a`), B729 (`abc817460`), each with a test that failed without its mend. `:neue` whole: 987, none failing. Not run: Android's compile, the lanes, the app. Rust is not looked at for the three; r78a's builder is told of B454 and B728.
 
 **24 December, 17:15 UTC.** B729 finished in `0a0a60529`, as critic A asked; `:neue` whole on it: 988, none failing. Read at `rust-work/r78a` `97123b954`, only what follows B447 to B450 and B453: it does as Kotlin does, `reload` among it; B434 and the fact-check were not read. B728 is not in Rust; B454 is, and its builder is told. B452's Rust half has no owner yet.
+
+**24 December, 18:30 UTC.** `docs/rust/LATER.md` is written, on the lead's word: what each stage left for later, looked up at `36217e16f` and at the tips of the branches still out. Read only, nothing run. Open rows leave the page as somebody takes them; a line that names a branch is to be looked up again once that branch is joined.
