@@ -2227,9 +2227,9 @@ fn the_terminal_s_lines_after_a_clear_are_as_tall_as_they_are() {
         world(&mut w, |x, _| (0..before).for_each(|i| x.line(LineKind::Out, format!("{i}"))));
         world(&mut w, |x, app| {
             if typed {
-                x.type_line(app, "clear")
+                x.type_line(app, "clear");
             } else {
-                x.clear_terminal()
+                x.clear_terminal();
             }
             (0..60).for_each(|i| x.line(LineKind::Out, format!("{i} {}", "many words ".repeat(60))));
         });
@@ -2242,7 +2242,7 @@ fn the_terminal_s_lines_after_a_clear_are_as_tall_as_they_are() {
 /// The terminal keeps two thousand lines: as the first go, each of the rest keeps its own height.
 #[test]
 fn the_terminal_s_lines_keep_their_height_as_the_first_ones_go() {
-    let tall = |i: usize| if i % 7 == 0 { "many words ".repeat(60) } else { format!("{i}") };
+    let tall = |i: usize| if i.is_multiple_of(7) { "many words ".repeat(60) } else { format!("{i}") };
     let end = |at_once: bool| {
         let mut w = desk();
         open(&mut w, &[BuiltInApp::Terminal]);
