@@ -148,7 +148,7 @@ const WORK: [Work; 23] = [
     (UNSAVED, |app| owes_deck(app) && !app.builder.prefs.auto_save),
 ];
 
-/// The studies themselves, which the panel's own do not begin yet.
+/// The studies themselves: the panel's own say what these said on the last tick.
 fn studies(app: &App) -> Option<&study::Studies> {
     app.held::<study::Studies>()
 }

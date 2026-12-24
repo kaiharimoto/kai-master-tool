@@ -17,7 +17,7 @@ use neue_host::Host;
 use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{sync, webs};
+use neue_pages::{study, sync, webs};
 use neue_profile::DataRoot;
 
 use crate::limits;
@@ -226,6 +226,10 @@ impl Asks {
                 Ask::KeepDocument { name, bytes } => {
                     self.given = String::new();
                     give(app, &name, kind(&name), &bytes);
+                    // Nobody tells what another app did with a course's copy.
+                    if study::copies(&host.app, &name) {
+                        study::copied(&mut host.app, None);
+                    }
                 }
                 Ask::ChooseTalk | Ask::ChooseArt | Ask::ChooseFindings | Ask::OpenGuide { .. } => {
                     host.app.missing(match &asked {
@@ -537,6 +541,7 @@ fn give(app: &AndroidApp, name: &str, mime: &str, bytes: &[u8]) {
 fn kind(name: &str) -> &'static str {
     match name.rsplit_once('.').map_or("", |(_, kind)| kind) {
         "pdf" => "application/pdf",
+        "html" => "text/html",
         _ => "application/zip",
     }
 }

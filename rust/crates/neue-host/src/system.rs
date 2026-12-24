@@ -12,7 +12,7 @@ use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::pasting;
-use neue_pages::{backups, imports, installers, sync, webs};
+use neue_pages::{backups, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -74,6 +74,9 @@ impl Opens {
         }
     }
 }
+
+/// What a course's copy says that was kept nowhere.
+const NOT_SAVED: &str = "Not saved.";
 
 /// What a file is saved for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,7 +214,14 @@ impl Host {
             | Ask::KeepDocument { .. }
             | Ask::KeepFile { .. }
             | Ask::Web { from: From::File, .. }
-                if self.dialog => {}
+                if self.dialog =>
+            {
+                if let Ask::KeepDocument { name, .. } = &asked
+                    && study::copies(&self.app, name)
+                {
+                    study::copied(&mut self.app, Some(NOT_SAVED.into()));
+                }
+            }
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
@@ -258,6 +268,7 @@ impl Host {
             }
             Ask::KeepDocument { name, bytes } => {
                 self.dialog = true;
+                self.copying = study::copies(&self.app, &name);
                 system.save(Saves::Document, &name, bytes);
             }
             Ask::KeepFile { name, from } => {
@@ -304,6 +315,10 @@ impl Host {
             Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
             Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                 self.export(&name, &bytes);
+                if study::copies(&self.app, &name) {
+                    // The note says where, or why not.
+                    study::copied(&mut self.app, None);
+                }
             }
             Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
             Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
@@ -381,6 +396,15 @@ impl Host {
         self.dialog = false;
         // Whoever closed it is there.
         self.app.ambient.input(self.now());
+        if std::mem::take(&mut self.copying) {
+            let said = match &answer {
+                Answer::Saved(_, name, Ok(())) => format!("Saved {name}"),
+                Answer::Saved(_, name, Err(_)) => format!("{name} could not be saved there"),
+                _ => NOT_SAVED.to_string(),
+            };
+            study::copied(&mut self.app, Some(said));
+            self.invalidate();
+        }
         match answer {
             Answer::Closed => return,
             Answer::Nowhere => self.app.note(

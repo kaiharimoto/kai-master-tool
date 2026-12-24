@@ -200,6 +200,27 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
   Kotlin runs it on the one chosen now, and reads the limits of the first.
 
+## R7.8i
+
+**Done**: a course is studied from its window, from its address to its copy.
+
+- **One study, two halves**: `neue-pages/src/study` does everything, and `ai/course/studies.rs` holds only what is drawn of it,
+  taken from there on each tick. A press asks the engine. The panel's own monitor, its repoint and its way of putting a replay on
+  the table are gone: the engine's are the only ones.
+- **The crews hold it** (`ai/crews/learns.rs`): a study and an exam take the deck's claims first, and wait in Kotlin's words. With
+  "Studies as swarms" on, a study is a crew's one task: its calls carry the agent, its rounds the crew's budget, and the crew's
+  Stop puts the course on hold where Pause only pauses it.
+- **It goes with Ai** (`study::goes_with_ai`): left going as the app closed, it goes on as it opens; Ai off stops it and shuts its
+  browser. Forget everything stops every course for good.
+- **The review** is Fine Tuning's own dialog, an entry at a time. While one is before the person the next waits.
+- **The copy** is asked where to go, and the strip says what became of it. Kotlin says "Saved: Saved name", and "Saved: name could
+  not be saved there" when it was not; here it is "Saved name" and the reason alone.
+- **A phone** has the engine too, with Kotlin's words for what only the desk does. An exam there says it is not here yet. Its few
+  lines in `neue-android` are not compiled: there is no Android SDK here.
+- A list of added replays that does not read is not written over, as an added one is put in it or taken out.
+- **Not here**: a video without captions is not heard (no voice model that listens yet), and a lesson of Fine Tuning is another
+  slice's.
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |

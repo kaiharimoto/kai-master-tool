@@ -220,6 +220,8 @@ pub struct Host {
     /// A desk's dialogs and clipboard, and whether one of its dialogs stands.
     system: Option<Box<dyn system::System>>,
     dialog: bool,
+    /// Whether it is where a course's copy goes.
+    copying: bool,
     /// What was last pressed on the companion, by its name on the page, for the window's log.
     pressed: Option<String>,
     /// Whether the window has the focus.
@@ -299,6 +301,7 @@ impl Host {
             asked: Vec::new(),
             system: None,
             dialog: false,
+            copying: false,
             pressed: None,
             focused: true,
             hidden: false,

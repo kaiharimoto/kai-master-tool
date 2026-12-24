@@ -1,6 +1,8 @@
 //! What a study reads beside what it writes, live, for the person to follow (`StudyMonitor.kt`): fed by every tool it calls, by
 //! the video it plays and by the model's words as they come. Kept for the run on screen; none of it is stored.
 
+use std::sync::Arc;
+
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::ai::tool_spec::{bool, int, string, strings};
 use neue_core::json::{Element, Object};
@@ -71,17 +73,19 @@ pub struct Seen {
     pub caption: String,
 }
 
-/// `StudyMonitor`.
+/// `StudyMonitor`. What it holds is shared by its copies: the window looks at one while the study goes on with its own.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Monitor {
     /// What is read.
-    pub reading: Option<Reading>,
+    pub reading: Option<Arc<Reading>>,
     /// The picture beside it.
-    pub picture: Option<Seen>,
+    pub picture: Option<Arc<Seen>>,
     /// What was written, the oldest first.
-    pub written: Vec<Written>,
+    pub written: Vec<Arc<Written>>,
     /// The model's words and thinking as they come, the latest part.
     pub thinking: String,
+    /// How many things have been read, and written: what is on show is followed by them, and never by how many are kept.
+    pub turned: (u64, u64),
 }
 
 /// `text.takeLast(n)`: the last `n` UTF-16 units.
@@ -93,12 +97,14 @@ fn last_units(text: &str, n: usize) -> String {
 impl Monitor {
     /// `reading(title, text, ref)`.
     pub fn reads(&mut self, title: &str, text: &str, place: &str, at: i64) {
-        self.reading = Some(Reading { title: title.into(), text: units(text, READ_CAP), place: place.into(), at });
+        let read = Reading { title: title.into(), text: units(text, READ_CAP), place: place.into(), at };
+        self.reading = Some(Arc::new(read));
+        self.turned.0 += 1;
     }
 
     /// `picture(jpeg, caption)`: decoded by whoever draws it.
     pub fn sees(&mut self, bytes: Vec<u8>, caption: &str) {
-        self.picture = Some(Seen { bytes, caption: caption.into() });
+        self.picture = Some(Arc::new(Seen { bytes, caption: caption.into() }));
     }
 
     /// `thought(delta)`.
@@ -114,7 +120,9 @@ impl Monitor {
     /// `note(…)`: something written that is no tool's.
     pub fn note(&mut self, kind: &str, place: &str, title: &str, text: &str, at: i64) {
         let text = units(text, SHOWN);
-        self.written.push(Written { kind: kind.into(), place: place.into(), title: title.into(), text, at });
+        let wrote = Written { kind: kind.into(), place: place.into(), title: title.into(), text, at };
+        self.written.push(Arc::new(wrote));
+        self.turned.1 += 1;
         let over = self.written.len().saturating_sub(WRITTEN_CAP);
         self.written.drain(..over);
     }

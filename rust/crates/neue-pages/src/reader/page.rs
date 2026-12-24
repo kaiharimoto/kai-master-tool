@@ -1,6 +1,7 @@
 //! The player's guide over the whole window (`BookReader.kt`, `ReaderPage`): what is open of it, what is pressed on it, and
 //! where in it the person is. How it is drawn is [`super::chrome`] and [`super::item`].
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -291,6 +292,25 @@ pub fn open(app: &mut App, deck: Option<&str>) {
     sync::open_guide(app, &id);
     let reader = Reader::new(app, id);
     app.open_dialog(reader);
+}
+
+/// The guide of `deck` closed, where it is open (`neue.reading = null`).
+pub fn put_away(app: &mut App, deck: &str) {
+    let its =
+        |app: &App| app.dialogs().any(|d| (d as &dyn Any).downcast_ref::<Reader>().is_some_and(|r| r.deck == deck));
+    if its(app) {
+        app.shut::<Reader>();
+        leaves(app);
+    }
+}
+
+/// What a guide leaves as it closes.
+fn leaves(app: &mut App) {
+    sync::close_guide(app);
+    exports::forget(app);
+    app.scrolls.remove(LIST);
+    app.scrolls.remove(SHEET);
+    app.scrolls.remove(CONTENTS);
 }
 
 /// `reminderPath(deckId)`.
@@ -1380,11 +1400,7 @@ impl Dialog for Reader {
     fn put_away(&mut self, app: &mut App) {
         let (deck, place) = (self.deck.clone(), self.place.borrow().clone());
         app.with(|books: &mut Books, _| books.places.insert(deck, place));
-        sync::close_guide(app);
-        exports::forget(app);
-        app.scrolls.remove(LIST);
-        app.scrolls.remove(SHEET);
-        app.scrolls.remove(CONTENTS);
+        leaves(app);
     }
 
     fn back(&mut self, app: &mut App) -> bool {

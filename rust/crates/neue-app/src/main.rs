@@ -856,6 +856,7 @@ fn reaching_out(
         // A course studied in the person's own browser, once they ask for it.
         let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
         neue_pages::study::opened_by(app, desk.clone());
+        neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
         neue_pages::lab::opened_by(app, desk);
         // A seminar the app closed on is kept now.

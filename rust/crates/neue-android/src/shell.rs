@@ -314,6 +314,10 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
         // Setting Ai up, its keys shut away as the others are.
         host.app.with(|ai: &mut neue_pages::ai::AiState, _| ai.reaches(Arc::new(ways::Setup), Some(secrets)));
+        // The courses studied on the desk: read, copied and pointed at a deck here, and studied there.
+        let says = |words: &str| crate::log::say(crate::log::ASK, words);
+        neue_pages::study::opened_by(&mut host.app, Arc::new(neue_pages::study::ways::Phone(says)));
+        neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
