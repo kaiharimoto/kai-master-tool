@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
@@ -44,6 +45,13 @@ fn world<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R 
     let done = w.hands.app.with(does);
     w.hands.lay_out();
     done
+}
+
+/// A clock that says a later moment each time it is asked. The walk goes by when each window was last in front, and two opened
+/// within one millisecond of the real clock would be as recent as each other.
+fn ticking() -> i64 {
+    static NOW: AtomicI64 = AtomicI64::new(5_000_000);
+    NOW.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Opened by their icons' keys, the last in front.
@@ -414,6 +422,7 @@ fn a_notice_stays_while_the_pointer_is_on_it_and_goes_in_its_time_without_it() {
 #[test]
 fn the_desk_s_keys_open_walk_and_place_the_windows() {
     let mut w = desk();
+    world(&mut w, |x, _| x.desk.clock = ticking);
     w.alt("1");
     w.alt("2");
     w.alt("3");
