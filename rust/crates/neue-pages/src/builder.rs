@@ -2292,6 +2292,34 @@ fn under_the_cards(
     under
 }
 
+/// How the cell at place `p` of the section `of` is laid over the others: in deep zen it floats, and while one group is seen
+/// alone, the cards of the others are faint.
+fn cell_layers(
+    state: &BuilderState,
+    faces: &Faces,
+    section: &Section,
+    (slot, of, p): (Slot, usize, usize),
+) -> Vec<Modifier> {
+    let zen = &state.zen;
+    let layer = zen.layer_of(zen::key(section.section, p));
+    let mut layers = Vec::new();
+    if layer > 0 {
+        layers.push(Modifier::Above(layer));
+    }
+    layers.push(zen.card_layer(faces.shared_lights(), slot, (of, p)));
+    if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
+        layers.push(Modifier::Alpha(COVERED));
+    }
+    layers
+}
+
+/// A card the pool cannot draw keeps its place and its passcode, quiet, and hears no press (B872).
+fn number_in_place(kit: &Kit, id: CardId, (width, height): (i32, i32)) -> Node {
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&id.0.to_string(), true)])
+        .with(Modifier::Width(width))
+        .with(Modifier::Height(height))
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2328,22 +2356,11 @@ fn section_pane(
         let right = (left + fit.card_width).round_ties_even() as i32;
         let bottom = (top + fit.card_height).round_ties_even() as i32;
         let slot = Slot::Deck(section.section, id.0, copy);
-        // In deep zen it floats as the cards do; and while one group is seen alone, the cards of the others are faint.
         let own = zen::key(section.section, p);
-        let mut layers = vec![zen.card_layer(faces.shared_lights(), slot, (of, p))];
-        let layer = zen.layer_of(own);
-        if layer > 0 {
-            highest = highest.max(layer);
-            layers.insert(0, Modifier::Above(layer));
-        }
-        if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
-            layers.push(Modifier::Alpha(COVERED));
-        }
+        highest = highest.max(zen.layer_of(own));
+        let layers = cell_layers(state, faces, section, (slot, of, p));
         let Some(card) = state.cards.by_id(*id) else {
-            // A card the pool cannot draw keeps its place and its passcode, quiet, and hears no press, as in Kotlin (B872).
-            let number = Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&id.0.to_string(), true)]);
-            let number = number.with(Modifier::Width(right - x)).with(Modifier::Height(bottom - y));
-            cells.push(number.outside(layers));
+            cells.push(number_in_place(kit, *id, (right - x, bottom - y)).outside(layers));
             at.push((x, y));
             continue;
         };
