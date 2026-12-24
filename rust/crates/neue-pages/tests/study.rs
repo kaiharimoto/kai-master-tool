@@ -1104,6 +1104,78 @@ fn a_press_left_over_never_begins_a_study_again_after_pause_or_stop() {
     }
 }
 
+/// Every file of the app's that is of the deck.
+fn of_the_deck(w: &Window) -> Vec<String> {
+    let all = files_of(&w.hands.app.folder.clone().expect("a folder"));
+    let ours = |path: &&String| path.contains("lantern-deck");
+    all.keys().filter(ours).cloned().collect()
+}
+
+/// A deck deleted ends the study of a course for it where it is: what was written of the deck goes with it, nothing is written
+/// after, and the course waits to be pointed at another (B342).
+#[test]
+fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
+    let (cards, given, _) = short(&[]);
+    let mut wrote = false;
+    for at in [1, 5, 12, 27, 29, 31] {
+        let (played, mut w) = begun(&cards, &given, Some(at));
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+        wrote |= !of_the_deck(&w).is_empty();
+        library::delete(&mut w.hands.app, "lantern-deck").expect("deleted");
+        assert_eq!(of_the_deck(&w), Vec::<String>::new(), "at once, cut at {at}");
+        // A press meanwhile begins nothing.
+        studies(&mut w, Studies::resume);
+        settle(&mut w, &played, "its end", |w| {
+            !runs(w) && studies(w, |s, _| s.shown().line) == "Its deck was deleted."
+        });
+        let steps = played.0.seen.lock().unwrap().log.len();
+        studies(&mut w, Studies::resume);
+        studies(&mut w, Studies::reopen);
+        for _ in 0..20 {
+            w.settled();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        assert!(!runs(&mut w) && played.0.seen.lock().unwrap().log.len() == steps, "it went on, cut at {at}");
+        assert_eq!(of_the_deck(&w), Vec::<String>::new(), "cut at {at}");
+        let c = course(&mut w);
+        assert_eq!((c.state, c.note.as_str(), c.reviewed), (CourseState::Blocked, "Its deck was deleted.", true));
+        let review = w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().clone());
+        assert!(review.is_none(), "its Undo would write the guide again");
+        // Pointed at another deck, it goes on for that one.
+        let deck = Deck { main: vec![cards.cards()[0].id], ..Deck::default() };
+        let (id, name) = ("other-deck".to_string(), "Other".to_string());
+        let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
+        decks::put(w.hands.app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+        assert_eq!(studies(&mut w, |s, _| s.repoint(&c.id, (&id, "Other"), std::slice::from_ref(&id))), None);
+        assert_eq!((course(&mut w).note, studies(&mut w, |s, _| s.shown().line)), (String::new(), String::new()));
+        played.0.seen.lock().unwrap().cut = None;
+        studies(&mut w, Studies::reopen);
+        studies(&mut w, Studies::resume);
+        settle(&mut w, &played, "it going on", |w| !runs(w) && course(w).state == CourseState::Done);
+        assert_eq!(of_the_deck(&w), Vec::<String>::new(), "cut at {at}");
+    }
+    assert!(wrote, "no cut fell after something of the deck was written");
+}
+
+/// Deleted while the app was closed, by another device: the study is not begun for it as the app opens.
+#[test]
+fn a_study_is_not_gone_on_with_for_a_deck_that_is_gone() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, Some(6));
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Studying);
+    decks::delete(w.hands.app.library.as_ref().unwrap(), "lantern-deck").expect("deleted");
+    let steps = played.0.seen.lock().unwrap().log.len();
+    studies(&mut w, Studies::reopen);
+    w.settled();
+    assert!(!runs(&mut w) && played.0.seen.lock().unwrap().log.len() == steps);
+    assert_eq!((course(&mut w).state, course(&mut w).note), (CourseState::Blocked, "Its deck was deleted.".into()));
+}
+
 /// No more pages a day than a person would read, whichever course reads them: it rests until tomorrow, and a Pause ends that.
 #[test]
 fn a_days_pages_spent_it_rests_until_tomorrow() {
