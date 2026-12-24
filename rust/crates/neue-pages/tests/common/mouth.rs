@@ -33,6 +33,10 @@ pub struct Kept {
     pub read: Vec<(String, f32)>,
     /// Over nought, it reads on.
     pub reads: usize,
+    /// How long it takes to shut its microphone once it is let go of, in milliseconds.
+    pub slow: u64,
+    /// How often it began to read with the microphone open.
+    pub heard_itself: usize,
     /// How often it was told to stop reading.
     pub hushes: usize,
     /// What came of the model so far, and how it ends.
@@ -135,6 +139,8 @@ impl Voice for Mouth {
                 a_moment();
             }
         }
+        let slow = self.kept().slow;
+        std::thread::sleep(Duration::from_millis(slow));
         self.kept().open -= 1;
     }
 
@@ -166,7 +172,11 @@ impl Voice for Mouth {
     }
 
     fn speak(&self, text: &str, rate: f32, wanted: &dyn Fn() -> bool) {
-        self.kept().read.push((text.to_string(), rate));
+        {
+            let mut kept = self.kept();
+            kept.read.push((text.to_string(), rate));
+            kept.heard_itself += usize::from(kept.open > 0);
+        }
         while self.kept().reads > 0 && wanted() {
             a_moment();
         }
