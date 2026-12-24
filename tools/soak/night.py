@@ -11,8 +11,9 @@ is read from the app's own log.
 round is 15, the crew has the third hour and the last hour is the one behind; a shorter one is the same made smaller. The app
 must be kept from the network by whoever runs this: its made-up library would be replaced by the real one.
 
-It fails when the app ends before it is asked to, when its log does not end in "closed", when a frame is drawn at rest, when
-memory climbs over the second half, and when the night was not one: no page turned, or no crew at work.
+It fails when the app ends before it is asked to, when its log misses a minute or does not end in "closed", when a frame is
+drawn at rest, when memory climbs, and when the night was not one: a page that was turned to and not shown, a round that drew
+nothing, a crew that hardly asked the model, or anything the app refused.
 """
 import datetime
 import json
@@ -34,14 +35,20 @@ HERE = pathlib.Path(__file__).resolve().parent
 SCENE = HERE.parents[1] / "fixtures" / "ui" / "builder"
 
 # The app's pages by their keys. World is never the one left on show: its clock is drawn as each minute begins.
-PAGES = [("1", False), ("2", False), ("3", False), ("4", False), ("5", False), ("6", False), ("7", False), ("8", False),
-         ("9", False), ("m", True)]
+PAGES = [("1", False, "Builder"), ("2", False, "Decks"), ("3", False, "Siding"), ("4", False, "Format"), ("5", False, "Prep"),
+         ("6", False, "Present"), ("7", False, "Duel"), ("8", False, "World"), ("9", False, "Shootout"), ("m", True, "Mapper")]
 WORLD = 7
 
 # What the reading holds a night to.
 # Private memory may rise this many MB over the second half, by a line through the minutes at rest, and this many in the last
 # part, when nothing at all is done (docs/PERFORMANCE.md §4 has what they were set from).
 RISE, IDLE = 30, 10
+# And while it is used: through the last minute of each round's rest alone, before the crew and again after it, this many MB an hour
+# where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
+USED, USED_LEAST = 12, 10
+# The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
+# crew is at work.
+DRAWN, ASKED = 100, 10
 # Seconds after the last touch before nothing may be drawn: the app is awake for a minute after it, a word of Claude's stands in
 # the bar for two, and the log's line counts the minute before it.
 AWAKE, SAID, COUNTED = 60, 120, 60
@@ -111,10 +118,12 @@ class Run:
         # A runner's own folder first: Windows' usual one is told by a short name (RUNNER~1), which is another path to the app.
         self.home = pathlib.Path(tempfile.mkdtemp(prefix="neue-night-", dir=os.environ.get("RUNNER_TEMP")))
         self.data = self.home / "data"
-        self.did = {"minutes": minutes, "began": time.time(), "rests": [], "crews": [], "turned": 0, "seen": [], "words": []}
+        self.did = {"minutes": minutes, "began": time.time(), "rests": [], "rounds": [], "crews": [], "refused": [],
+                    "words": []}
         door, model, token = free(), free(), secrets.token_urlsafe(32)
         self.env = {**os.environ, "NEUE_RS_DATA_DIR": str(self.data)}
-        self.model = subprocess.Popen([sys.executable, str(HERE / "model.py"), str(model)])
+        self.answers = self.home / "answers"
+        self.model = subprocess.Popen([sys.executable, str(HERE / "model.py"), str(model), "0.15", str(self.answers)])
         subprocess.run([night, str(SCENE), f"http://127.0.0.1:{model}/v1", str(door), token], env=self.env, check=True)
         self.desk = Desk(door, token)
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
@@ -150,13 +159,13 @@ class Run:
         except (OSError, KeyError, ValueError) as why:
             text, refused = str(why), True
         if refused and not quietly:
+            self.did["refused"].append(f"{name}: {text[:120]}")
             self.say(f"{name} was refused: {text[:200]}")
         return None if refused else text
 
     def turns(self, page):
-        key, shift = PAGES[page]
+        key, shift, _ = PAGES[page]
         self.hands.key(key, ctrl=True, shift=shift)
-        self.did["turned"] += 1
 
     def uses(self, seconds, first, leaves):
         """The pages turned for `seconds` from the one at `first`, each moved over, scrolled and searched; `leaves` on show."""
@@ -237,8 +246,9 @@ class Run:
             if work:
                 self.crew()
             leaves = [page for page in range(len(PAGES)) if page != WORLD][turn % (len(PAGES) - 1)]
+            used = self.now()
             self.uses(plan.busy, turn, leaves)
-            self.sees()
+            self.did["rounds"].append({"from": used, "to": self.now(), "left": PAGES[leaves][2], "seen": self.sees()})
             self.rests(min(began + plan.round, plan.last), work=work)
             turn += 1
         if self.up():
@@ -251,11 +261,10 @@ class Run:
             self.rests(plan.end, behind=True)
 
     def sees(self):
-        """What the app itself says it shows, so that a night in which no key arrived is not taken for one."""
-        said = self.asks("desk_status") or ""
-        page = re.search(r"(?im)^.*\bpage\b.*$", said)
-        self.did["seen"].append(page.group(0).strip()[:120] if page else "")
+        """The page the app itself says it shows, so that a night in which no key arrived is not taken for one."""
+        page = re.search(r"(?m)^Page in view: (.*)$", self.asks("desk_status") or "")
         self.touched = self.now()
+        return page.group(1).strip() if page else ""
 
     def ends(self):
         self.did["up"] = self.up()
@@ -271,6 +280,7 @@ class Run:
                 self.app.kill()
         self.did["code"] = self.app.wait()
         self.model.terminate()
+        self.did["answers"] = self.answers.stat().st_size if self.answers.exists() else 0
         # The app's own log and its crashes. Its folder's keys are the night's own, and stay behind all the same.
         for name in ("logs", "crashes"):
             if (self.data / name).is_dir():
@@ -285,7 +295,7 @@ MINUTE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory .*?\b(?:private|
 
 
 def minutes_of(out, began):
-    """The app's minute lines: seconds from the start, private MB, frames."""
+    """The app's minute lines: seconds from the start, private MB, and the frames, none where the line says none."""
     rows = []
     for name in ("neue.1.log", "neue.log"):
         log = out / "logs" / name
@@ -293,7 +303,7 @@ def minutes_of(out, began):
             found = MINUTE.match(line)
             if found:
                 at = datetime.datetime.strptime(found.group(1), "%Y-%m-%d %H:%M:%S").timestamp() - began
-                rows.append((at, int(found.group(2)), int(found.group(3) or 0)))
+                rows.append((at, int(found.group(2)), None if found.group(3) is None else int(found.group(3))))
     return rows
 
 
@@ -307,68 +317,126 @@ def climb(rows):
     return 3600 * sum((row[0] - x) * (row[1] - y) for row in rows) / over if over else None
 
 
+def rise(rows):
+    """What `climb` comes to from the first of the rows to the last, in MB."""
+    an_hour = climb(rows)
+    return None if an_hour is None else an_hour * (rows[-1][0] - rows[0][0]) / 3600
+
+
+def said(rows):
+    return "not known" if climb(rows) is None else f"{rise(rows):+.1f} MB ({climb(rows):+.1f} an hour)"
+
+
+def of_the_log(did, rows, lines):
+    """What the log itself says against the night: that it ended, and that it was written all along."""
+    if not did.get("up"):
+        yield "the app ended before it was asked to"
+    if not lines or "  closed " not in lines[-1]:
+        yield f"the log does not end in \"closed\": {lines[-1][:160] if lines else 'there is none'}"
+    times = [0, *(row[0] for row in rows), did["minutes"] * 60]
+    widest = max(range(1, len(times)), key=lambda i: times[i] - times[i - 1])
+    if times[widest] - times[widest - 1] > 150:
+        yield f"the log says nothing from {int(times[widest - 1]) // 60} to {int(times[widest]) // 60} min"
+    if len(rows) < did["minutes"] - 3:
+        yield f"the log has {len(rows)} minutes of {did['minutes']}"
+    without = sum(row[2] is None for row in rows)
+    if without:
+        yield f"{without} minutes do not say how many frames were drawn"
+
+
+def of_what_was_done(did, rows, plan):
+    """What makes it no night at all: pages that did not come, nothing drawn, no crew, something refused."""
+    rounds = did["rounds"]
+    if len(rounds) < plan.last // plan.round:
+        yield f"{len(rounds)} rounds of {plan.last // plan.round} were made"
+    astray = [f"{r['seen'] or 'nothing'} for {r['left']} at {int(r['to']) // 60} min" for r in rounds if r["seen"] != r["left"]]
+    if astray:
+        yield f"another page was shown than was turned to: {'; '.join(astray[:6])}"
+    for r in rounds:
+        # A line counts the minute before it.
+        drawn = [row[2] or 0 for row in rows if r["from"] + 30 <= row[0] <= r["to"] + 30]
+        if max(drawn, default=0) < DRAWN:
+            yield f"the round at {int(r['from']) // 60} min drew {max(drawn, default=0)} frames in its busiest minute"
+            break
+    if not did["crews"]:
+        yield "no crew was at work"
+    else:
+        least = int(did["ended"] - did["crews"][0]["at"]) // ASKED if "ended" in did else 1
+        if did["answers"] < least:
+            yield f"the crews asked the model {did['answers']} times, and a crew at work {least} at the least"
+    if not did.get("covered"):
+        yield "the last part was not behind another window"
+    if did["refused"]:
+        yield f"the app refused what was asked of it: {'; '.join(did['refused'][:4])}"
+
+
+def of_memory(used, second, behind):
+    """Where private memory climbs: each of the lines that are drawn through it, against its own bound."""
+    for name, rows in used:
+        if climb(rows) is not None and climb(rows) > USED and rise(rows) > USED_LEAST:
+            yield f"private memory climbs while it is used, {name} the crew: {said(rows)}, past {USED} an hour"
+    if climb(second) is None or climb(behind) is None:
+        yield "too few minutes at rest to draw a line through"
+        return
+    if rise(second) > RISE:
+        yield f"private memory climbs over the second half: {said(second)}, past {RISE} MB"
+    if rise(behind) > IDLE:
+        yield f"private memory climbs with nobody there: {said(behind)}, past {IDLE} MB"
+
+
 def read(out):
     """What a night kept in `out` came to: its lines in Markdown, and why it fails."""
     did = json.loads((out / "night.json").read_text())
     rows = minutes_of(out, did["began"])
-    wrong = []
     log = out / "logs" / "neue.log"
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else []
-    if not did.get("up"):
-        wrong.append("the app ended before it was asked to")
-    if not lines or "  closed " not in lines[-1]:
-        wrong.append(f"the log does not end in \"closed\": {lines[-1][:160] if lines else 'there is none'}")
     plan = Night(did["minutes"])
     # While a crew works its words are drawn; a while after it was stopped nothing is.
     ended = did.get("ended", plan.crew[1]) + 300
-    rests = [rest for rest in did["rests"] if rest["to"] <= plan.crew[0] or rest["from"] >= ended or not did["crews"]]
-    quiet = [(row, rest) for rest in rests for row in rows if rest["from"] <= row[0] <= rest["to"]]
+    before = [rest for rest in did["rests"] if rest["to"] <= plan.crew[0]]
+    after = [rest for rest in did["rests"] if rest["from"] >= ended]
+    quiet = [(row, rest) for rest in before + after for row in rows if rest["from"] <= row[0] <= rest["to"]]
     drew = [f"{row[2]} at {int(row[0]) // 60} min" + (", behind" if rest["behind"] else "") for row, rest in quiet if row[2]]
+
+    def ends(rests):
+        """The last minute of each rest."""
+        within = ([row for row in rows if rest["from"] <= row[0] <= rest["to"]] for rest in rests if not rest["behind"])
+        return [each[-1] for each in within if each]
+
+    # The first round fills what a page makes once.
+    used = [("before", ends(before)[1:]), ("after", ends(after))]
+    behind = [row for row, rest in quiet if rest["behind"]]
+    second = [row for row in ends(did["rests"]) if row[0] >= plan.end / 2] + behind
+
+    wrong = [*of_the_log(did, rows, lines), *of_what_was_done(did, rows, plan)]
     if drew:
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
-    if len(quiet) < 3 or not any(rest["behind"] for _, rest in quiet):
+    if len(quiet) < 3 or not behind:
         wrong.append(f"only {len(quiet)} minutes were at rest: too few to say")
-    # The last minute of every rest, from the middle of the night on, whatever else was going on.
-    ends = [([row for row in rows if rest["from"] <= row[0] <= rest["to"]] or [None])[-1] for rest in did["rests"]]
-    late = [row for row in ends if row and row[0] >= plan.end / 2]
-    behind = [row for row, rest in quiet if rest["behind"]]
-    second, last = climb(late + behind[:-1]), climb(behind)
-    rose, idle = (n and n * hours for n, hours in ((second, plan.end / 7200), (last, (plan.end - plan.last) / 3600)))
-    if second is None or last is None:
-        wrong.append("too few minutes at rest to draw a line through")
-    else:
-        if rose > RISE:
-            wrong.append(f"private memory climbs {second:.1f} MB an hour over the second half: {rose:.0f} MB, past {RISE}")
-        if idle > IDLE:
-            wrong.append(f"private memory climbs {last:.1f} MB an hour with nobody there: {idle:.0f} MB, past {IDLE}")
-    seen = {page for page in did["seen"] if page}
-    if did["turned"] < 5 or len(seen) < 3:
-        wrong.append(f"no night: {did['turned']} pages turned, and the app was seen on {len(seen)}")
-    if not did["crews"]:
-        wrong.append("no crew was at work")
-    if did.get("covered") is False:
-        wrong.append("the last part was not behind another window")
-    said = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}", "",
-            "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", "",
-            "| | |", "| --- | --- |"]
+    wrong += of_memory(used, second, behind)
+
+    text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}", "",
+            "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", ""]
+    if did["minutes"] < 300:
+        text += ["This was not a whole night: it shows that the night runs, and not that nothing leaks. A leak of 12 MB an hour is "
+                 f"{did['minutes'] / 5:.0f} MB in it.", ""]
+    text += ["| | |", "| --- | --- |"]
     if rows:
         tops = max(rows, key=lambda row: row[1])
-        half = [row[1] for row in rows if row[0] >= plan.end / 2]
-        said += [f"| Private memory, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |",
-                 f"| The same over the second half, least and most | {min(half)}, {max(half)} MB |" if half else ""]
-
-    def number(an_hour, whole):
-        return "not known" if an_hour is None else f"{whole:+.1f} MB ({an_hour:+.1f} an hour)"
-
-    said += [f"| Climb over the second half (at most {RISE} MB) | {number(second, rose)} |",
-             f"| Climb in the last part alone, behind (at most {IDLE} MB) | {number(last, idle)} |",
-             f"| Minutes at rest, and frames drawn in them | {len(quiet)}, {sum(row[2] for row, _ in quiet)} |",
-             f"| Frames in the busiest minute | {max((row[2] for row in rows), default=0)} |",
-             f"| Pages turned, crews begun | {did['turned']}, {len(did['crews'])} |", "",
+        text.append(f"| Private memory, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |")
+    text += [f"| Climb while used, {name} the crew (at most {USED} an hour) | {said(points)} |" for name, points in used]
+    if ends(before) and ends(after):
+        text.append(f"| What the crew's part left | {ends(after)[0][1] - ends(before)[-1][1]:+} MB |")
+    text += [f"| Climb over the second half (at most {RISE} MB) | {said(second)} |",
+             f"| Climb in the last part alone, behind (at most {IDLE} MB) | {said(behind)} |",
+             f"| Minutes at rest, and frames drawn in them | {len(quiet)}, {sum(row[2] or 0 for row, _ in quiet)} |",
+             f"| Frames in the busiest minute | {max((row[2] or 0 for row in rows), default=0)} |",
+             f"| Rounds, crews begun, the model's answers | {len(did['rounds'])}, {len(did['crews'])}, {did['answers']} |", "",
              "<details><summary>Every minute: private MB, frames</summary>", "", "```",
-             *(f"{int(at) // 60:4}  {held:5}  {frames:5}" for at, held, frames in rows), "```", "</details>"]
-    (out / "minutes.csv").write_text("seconds,privateMb,frames\n" + "".join(f"{int(a)},{b},{c}\n" for a, b, c in rows))
-    text = "\n".join(line for line in said if line is not None) + "\n"
+             *(f"{int(at) // 60:4}  {held:5}  {'?' if frames is None else frames:>5}" for at, held, frames in rows), "```", "</details>"]
+    kept = "".join(f"{int(at)},{held},{'' if frames is None else frames}\n" for at, held, frames in rows)
+    (out / "minutes.csv").write_text("seconds,privateMb,frames\n" + kept)
+    text = "\n".join(text) + "\n"
     (out / "summary.md").write_text(text, encoding="utf-8")
     return text, wrong
 

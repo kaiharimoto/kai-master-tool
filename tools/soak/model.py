@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A made-up model on this computer, for the crew of a night's soak (night.py): it answers as an OpenAI-compatible server does.
 
-    tools/soak/model.py <port> [seconds between two pieces of an answer]
+    tools/soak/model.py <port> [seconds between two pieces of an answer] [a file that grows by a byte for each whole answer]
 
 The one that leads the crew starts two agents, waits for them, and starts two more, six times over; an agent looks cards up a
 dozen times and reports. Every answer is streamed in pieces, as a real one is. It keeps nothing, and nothing leaves the machine.
@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18765
 PACE = float(sys.argv[2]) if len(sys.argv) > 2 else 0.15
+COUNT = sys.argv[3] if len(sys.argv) > 3 else None
 WORDS = "The line goes like this, and then it turns. "
 PIECES = 25
 ROUNDS = 6
@@ -85,6 +86,10 @@ class Answers(BaseHTTPRequestHandler):
             usage = {"prompt_tokens": 1000 + len(raw) // 4, "completion_tokens": 300}
             send({"delta": {}, "finish_reason": "tool_calls" if calls else "stop"}, usage=usage)
             self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            if COUNT:
+                with open(COUNT, "ab") as count:
+                    count.write(b".")
         except OSError:
             pass  # Whoever asked has gone: a crew stopped, or the app closed.
         self.close_connection = True
