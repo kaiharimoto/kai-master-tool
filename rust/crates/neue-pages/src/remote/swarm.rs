@@ -1,7 +1,7 @@
 //! Heavy Swarm on the phone (`SwarmPanel.kt`): one column and four tabs. **Now**: its state, its lanes, its spend, Pause and
 //! Stop. **Guide**: what waits as a draft, and the marks that steer. **Decisions**: the advisor's journal, today's spot check
 //! first. **Held**: what waits for the person, a batch at a time. Every decision is a signed message, its print worked out here
-//! from what is shown.
+//! from what is shown, and every press called by what it is on: its campaign, or its own print.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -45,7 +45,18 @@ pub(super) struct Swarm {
     filter: usize,
     target: String,
     words: String,
-    whys: HashMap<i32, String>,
+    /// By the decision's campaign and number.
+    whys: HashMap<String, String>,
+}
+
+/// A decision's place in its campaign, whatever became of it since.
+fn place(r: &Row) -> String {
+    format!("{}/{}", r.campaign, r.n)
+}
+
+/// What a press names in `c`; none for one that is on another campaign.
+fn within<'a>(c: &CampaignCard, at: &'a str) -> Option<&'a str> {
+    at.strip_prefix(c.id.as_str())?.strip_prefix('/')
 }
 
 /// A decision that can be answered: one that stands, and that was made.
@@ -123,16 +134,15 @@ impl Swarm {
         let target = |t: &swarm_feed::Target| {
             let style = ActionStyle { toggled: Some(self.target == t.id), ..ActionStyle::default() };
             let words = String::from_utf16_lossy(&t.words.encode_utf16().take(40).collect::<Vec<_>>());
-            pen.action(&format!("swarm:target:{}", t.id), &words, style, None)
+            pen.action(&format!("swarm:target:{}/{}", c.id, t.id), &words, style, None)
         };
         parts.push(pen.line(c.targets.iter().map(target).collect()));
         parts.push(pen.field(WORDS, "Your words", &self.words, "For Wrong or Question"));
         let known = c.targets.iter().any(|t| t.id == self.target);
         let why = (!known).then_some("Choose what it is on first");
-        let marks = MARKS
-            .iter()
-            .enumerate()
-            .map(|(at, (_, words))| pen.action(&format!("swarm:mark:{at}"), words, ActionStyle::default(), why));
+        let marks = MARKS.iter().enumerate().map(|(at, (_, words))| {
+            pen.action(&format!("swarm:mark:{}/{}/{at}", c.id, self.target), words, ActionStyle::default(), why)
+        });
         parts.push(pen.line(marks.collect()));
         parts
     }
@@ -167,7 +177,10 @@ impl Swarm {
         parts.extend(rest.map(|r| self.decision(pen, r)));
         for k in paused(c, f) {
             parts.push(pen.words(&k.words));
-            parts.push(pen.does(&format!("swarm:class:{}", k.cls), "Let the advisor decide these again"));
+            parts.push(pen.does(
+                &format!("swarm:class:{}/{}", c.id, swarm_feed::print_class(k)),
+                "Let the advisor decide these again",
+            ));
         }
         parts
     }
@@ -190,12 +203,14 @@ impl Swarm {
         let mut parts = vec![head, pen.words(&words)];
         parts.extend(r.reasons.iter().map(|why| pen.clipped(&format!("\u{2013} {why}"), 3, Role::Text, false)));
         if answerable(r) {
-            let why = self.whys.get(&r.n).map_or("", String::as_str);
-            parts.push(pen.field(&format!("{WHY}{}", r.n), "Why", why, "The advisor reads it next time"));
+            let at = swarm_feed::print_row(r);
+            let own = place(r);
+            let why = self.whys.get(&own).map_or("", String::as_str);
+            parts.push(pen.field(&format!("{WHY}{own}"), "Why", why, "The advisor reads it next time"));
             let (to, does) = if r.outcome == "kept" { ("undo", "Undo") } else { ("keep", "Keep") };
             parts.push(pen.line(vec![
-                pen.does(&format!("swarm:agree:{}", r.n), "Agree"),
-                pen.does(&format!("swarm:{to}:{}", r.n), does),
+                pen.does(&format!("swarm:agree:{at}"), "Agree"),
+                pen.does(&format!("swarm:{to}:{at}"), does),
             ]));
         }
         pen.item(parts)
@@ -220,16 +235,16 @@ impl Swarm {
         if name == WORDS {
             return Some(Writing::new(WORDS, &self.words, false));
         }
-        let n = name.strip_prefix(WHY)?.parse().ok()?;
-        Some(Writing::new(name, self.whys.get(&n).map_or("", String::as_str), false))
+        let of = name.strip_prefix(WHY)?;
+        Some(Writing::new(name, self.whys.get(of).map_or("", String::as_str), false))
     }
 
     /// The field called `name` says `said` now.
     pub fn wrote(&mut self, name: &str, said: &str) {
         if name == WORDS {
             self.words = said.to_string();
-        } else if let Some(n) = name.strip_prefix(WHY).and_then(|n| n.parse().ok()) {
-            self.whys.insert(n, said.to_string());
+        } else if let Some(of) = name.strip_prefix(WHY) {
+            self.whys.insert(of.to_string(), said.to_string());
         }
     }
 
@@ -241,7 +256,7 @@ impl Swarm {
         match what {
             "tab" => self.tab = index()?,
             "filter" => self.filter = index()?,
-            "target" => self.target = at.to_string(),
+            "target" => self.target = within(self.card(f)?, at)?.to_string(),
             _ if !busy => return self.asks(f, what, at),
             _ => {}
         }
@@ -251,10 +266,10 @@ impl Swarm {
     fn asks(&mut self, f: &SwarmFeed, what: &str, at: &str) -> Option<Asks> {
         let c = self.card(f)?;
         let (campaign, print) = (c.id.clone(), swarm_feed::print_campaign(c));
-        let index = || at.parse::<usize>().ok();
         let reverse = |to: &str| {
-            let r = f.journal.iter().find(|r| r.campaign == c.id && r.n.to_string() == at)?;
-            let why = self.whys.get(&r.n).filter(|_| to != "agree").map_or("", |why| kotlin::trim(why)).to_string();
+            let r = f.journal.iter().find(|r| r.campaign == c.id && swarm_feed::print_row(r) == at)?;
+            let why =
+                self.whys.get(&place(r)).filter(|_| to != "agree").map_or("", |why| kotlin::trim(why)).to_string();
             let (n, to, sampled) = (r.n, to.to_string(), c.spot.contains(&r.n));
             let print = swarm_feed::print_row(r);
             let message = SwarmReverse { campaign: c.id.clone(), n, to, why, print, approval: None, sampled };
@@ -262,17 +277,18 @@ impl Swarm {
         };
         match what {
             "do" => {
-                let start = SwarmStart { campaign, op: at.to_string(), print, approval: None };
+                let start = SwarmStart { campaign, op: within(c, at)?.to_string(), print, approval: None };
                 Some((RemoteMessage::SwarmStart(start), c.name.clone()))
             }
             "order" => {
-                let order = f.orders.iter().find(|order| *order == at)?.clone();
+                let order = f.orders.iter().find(|order| Some(order.as_str()) == within(c, at))?.clone();
                 let route = SwarmRoute { campaign, order, print, approval: None };
                 Some((RemoteMessage::SwarmRoute(route), String::new()))
             }
             "mark" => {
-                let target = c.targets.iter().find(|t| t.id == self.target)?.id.clone();
-                let (deck, mark) = (c.deck.clone(), MARKS.get(index()?)?.0.to_string());
+                let (on, mark) = within(c, at)?.rsplit_once('/')?;
+                let target = c.targets.iter().find(|t| t.id == on && t.id == self.target)?.id.clone();
+                let (deck, mark) = (c.deck.clone(), MARKS.get(mark.parse::<usize>().ok()?)?.0.to_string());
                 let target = kotlin::trim(&target).to_string();
                 let words = kotlin::trim(&std::mem::take(&mut self.words)).to_string();
                 let asked = target.clone();
@@ -281,7 +297,7 @@ impl Swarm {
             }
             "agree" | "undo" | "keep" => reverse(what),
             "class" => {
-                let k = paused(c, f).find(|k| k.cls == at)?;
+                let k = paused(c, f).find(|k| Some(swarm_feed::print_class(k).as_str()) == within(c, at))?;
                 let (cls, op, print) = (k.cls.clone(), "resume".to_string(), swarm_feed::print_class(k));
                 Some((
                     RemoteMessage::SwarmClass(SwarmClass { campaign, cls, op, print, approval: None }),
@@ -293,7 +309,12 @@ impl Swarm {
                 let ns: Vec<i32> = rows.iter().map(|r| r.n).collect();
                 let sampled = ns.iter().copied().filter(|n| c.spot.contains(n)).collect();
                 let titles: Vec<String> = rows.iter().map(|r| format!("{}. {}", r.n, r.title)).collect();
-                let (to, why, print) = (at.to_string(), String::new(), swarm_feed::batch_print(&rows));
+                let (to, all) = at.split_once(':')?;
+                let (to, why, print) = (to.to_string(), String::new(), swarm_feed::batch_print(&rows));
+                // Every row it began on, and no other.
+                if print != all {
+                    return None;
+                }
                 let batch = SwarmReverseBatch { campaign, ns, to, why, print, approval: None, sampled };
                 Some((RemoteMessage::SwarmReverseBatch(batch), titles.join("\n")))
             }
@@ -323,20 +344,21 @@ fn now(pen: &Pen<'_>, c: &CampaignCard, f: &SwarmFeed) -> Vec<Node> {
     }
     let counts: Vec<String> = c.counts.0.iter().map(|(of, n)| format!("{n} {of}")).collect();
     parts.push(pen.words(&counts.join(" \u{b7} ")));
+    let act = |op: &str| format!("swarm:do:{}/{op}", c.id);
     let mut does = Vec::new();
     match c.state.as_str() {
-        "running" => does.push(pen.does("swarm:do:pause", "Pause")),
-        "paused" => does.push(pen.does("swarm:do:start", "Go on")),
+        "running" => does.push(pen.does(&act("pause"), "Pause")),
+        "paused" => does.push(pen.does(&act("start"), "Go on")),
         _ => {}
     }
     if c.state != "stopped" {
-        does.push(pen.does("swarm:do:stop", "Stop"));
+        does.push(pen.does(&act("stop"), "Stop"));
     }
     parts.push(pen.line(does));
     if !f.orders.is_empty() {
         parts.push(pen.kit.label("Providers", false));
         parts.push(pen.quiet("An order saved on your desk: no connection or key is sent from here."));
-        let orders = f.orders.iter().map(|order| pen.does(&format!("swarm:order:{order}"), order));
+        let orders = f.orders.iter().map(|order| pen.does(&format!("swarm:order:{}/{order}", c.id), order));
         parts.push(pen.line(orders.collect()));
     }
     parts
@@ -354,9 +376,10 @@ fn waiting(pen: &Pen<'_>, c: &CampaignCard, f: &SwarmFeed) -> Vec<Node> {
         let whys = r.reasons.iter().take(2);
         parts.extend(whys.map(|why| pen.clipped(&format!("\u{2013} {why}"), 2, Role::Text, false)));
     }
+    let all = swarm_feed::batch_print(&held);
     parts.push(pen.line(vec![
-        pen.does("swarm:batch:keep", &format!("Keep these {}", held.len())),
-        pen.does("swarm:batch:undo", &format!("Undo these {}", held.len())),
+        pen.does(&format!("swarm:batch:keep:{all}"), &format!("Keep these {}", held.len())),
+        pen.does(&format!("swarm:batch:undo:{all}"), &format!("Undo these {}", held.len())),
     ]));
     parts
 }

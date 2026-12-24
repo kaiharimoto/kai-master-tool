@@ -53,12 +53,24 @@ pub struct Follows {
     pub notice: fn(&str, &str, &str),
 }
 
+/// Whether the app is kept alive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Awake {
+    /// Nothing was asked yet, and whoever was here before may have left it held.
+    #[default]
+    Unasked,
+    /// It is not.
+    No,
+    /// It is, asked for last at this time.
+    Since(Instant),
+}
+
 /// What the remote asks of the phone it runs on.
 struct Here {
     waker: Waker,
     follows: Follows,
-    /// When keeping the app alive was last asked for, while it is: letting go is asked at every turn, and done once.
-    held: Mutex<Option<Instant>>,
+    /// What was last asked: letting go is asked at every turn, and done once.
+    held: Mutex<Awake>,
     /// How often it is asked for again while it lasts.
     again: Duration,
 }
@@ -74,18 +86,26 @@ impl phone_remote::Phone for Here {
     fn keep_awake(&self, following: Option<(&str, &str)>) {
         // Asked for again while it lasts: its wake lock runs out, and the system may have stopped the service.
         let mut held = lock(&self.held);
-        let due = match following {
-            Some(_) => held.is_none_or(|last| last.elapsed() >= self.again),
-            None => held.is_some(),
+        let due = match (following, *held) {
+            (Some(_), Awake::Since(last)) => last.elapsed() >= self.again,
+            (Some(_), _) => true,
+            (None, last) => last != Awake::No,
         };
         if due {
-            *held = following.map(|_| Instant::now());
+            *held = if following.is_some() { Awake::Since(Instant::now()) } else { Awake::No };
             (self.follows.follow)(following);
         }
     }
 
     fn changed(&self) {
         self.waker.wake();
+    }
+}
+
+/// The app's window went, and the line with it: nothing is followed any more.
+impl Drop for Here {
+    fn drop(&mut self) {
+        phone_remote::Phone::keep_awake(self, None);
     }
 }
 
@@ -239,6 +259,7 @@ mod tests {
         assert_eq!(
             *lock(&SAID),
             [
+                "None".to_string(),
                 r#"Some(("Following", "a line"))"#.to_string(),
                 "None".into(),
                 format!("q:1: Your desk asks. {open}"),
@@ -253,6 +274,9 @@ mod tests {
             phone_remote::Phone::keep_awake(&here, Some(("Following", "a line")));
         }
         assert_eq!(lock(&SAID).len(), 3);
+        // The window gone, nothing is followed.
+        drop(here);
+        assert_eq!(lock(&SAID).last().map(String::as_str), Some("None"));
     }
 
     #[test]
