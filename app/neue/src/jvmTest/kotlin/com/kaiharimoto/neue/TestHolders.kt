@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.mastertool.core.data.Unread
 import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.cards.LimitationList
@@ -113,9 +114,14 @@ import kotlin.test.assertTrue
  */
 internal object TestHolders {
     /** [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). */
-    fun make(scope: CoroutineScope, updates: NeueUpdates? = null, webClient: (() -> KtorClient)? = null): NeueHolders {
+    fun make(
+        scope: CoroutineScope, updates: NeueUpdates? = null, webClient: (() -> KtorClient)? = null,
+        /** What the preference rows hold as the app is opened, by key, and where one that does not read is kept. */
+        stored: Map<String, String> = emptyMap(), unread: Unread = Unread.NOWHERE,
+    ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         val database = DatabaseFactory.create { driver }
+        stored.forEach { (key, text) -> database.preferenceQueries.upsert(key, text) }
         database.transaction {
             listOf(
                 Seed(14558127, "Ash Blossom & Joyous Spring", "Effect Monster", "effect", alts = listOf(14558128)),
@@ -141,7 +147,7 @@ internal object TestHolders {
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
             deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-            preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
+            preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread),
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = null
                 override suspend fun exportDeck(suggestedName: String, content: String) = false
