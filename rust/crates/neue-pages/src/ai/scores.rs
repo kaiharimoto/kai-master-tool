@@ -39,6 +39,32 @@ pub(super) fn history(kit: &Kit, reports: &[SessionReport]) -> Node {
     Node::space().outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(TALL)), draw])
 }
 
+/// `PuzzleScale`'s track: a line from none of the `of` puzzles to all, a tick and its number at each of `marks`, and `score` a
+/// square on it.
+pub(super) fn puzzles(kit: &Kit, marks: [usize; 3], of: usize, score: Option<usize>) -> Node {
+    let mut ticks = marks.to_vec();
+    ticks.dedup();
+    let draw = drawn(kit, move |pen, (width, _)| {
+        let at = |n: usize| width * n as f32 / of as f32;
+        let y = pen.dp(23.0);
+        for n in &ticks {
+            pen.number(&n.to_string(), at(*n), width);
+        }
+        let ink = pen.kit.colors.ink;
+        pen.line(ink, (0.0, y), (width, y));
+        for n in &ticks {
+            let x = at(*n).clamp(0.5, width - 0.5);
+            pen.line(ink, (x, y - pen.dp(4.0)), (x, y + pen.dp(4.0)));
+        }
+        if let Some(score) = score {
+            let side = pen.dp(6.0);
+            let x = at(score).clamp(side / 2.0, width - side / 2.0);
+            pen.rect((x - side / 2.0, y - side / 2.0, side, side), ink, None);
+        }
+    });
+    Node::space().outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(30.0)), draw])
+}
+
 /// `HistorySwatch`: the legend's square for the score at `k`.
 pub(super) fn swatch(kit: &Kit, k: usize) -> Node {
     let (side, fill) = (kit.px(8.0), fills(kit)[k % 3]);

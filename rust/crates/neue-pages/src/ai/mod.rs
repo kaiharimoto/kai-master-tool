@@ -26,6 +26,7 @@ pub mod setup;
 mod state;
 pub mod swarm;
 mod talk;
+mod trust;
 pub mod tune;
 mod voice;
 

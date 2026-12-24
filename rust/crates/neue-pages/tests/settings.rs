@@ -282,13 +282,8 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [
-        (SettingsTopic::Runs, 11),
-        (SettingsTopic::Sync, 1),
-        (SettingsTopic::Lounge, 9),
-        (SettingsTopic::Operator, 11),
-        (SettingsTopic::Site, 4),
-    ];
+    let whole =
+        [(SettingsTopic::Sync, 1), (SettingsTopic::Lounge, 9), (SettingsTopic::Operator, 11), (SettingsTopic::Site, 4)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
@@ -304,7 +299,8 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
         (SettingsTopic::Teaching, 6),
-        (SettingsTopic::Memory, 2),
+        (SettingsTopic::Memory, 1),
+        (SettingsTopic::Runs, 10),
     ];
     for (topic, many) in partly {
         turn(&mut window, topic);

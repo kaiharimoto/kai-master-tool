@@ -68,6 +68,13 @@ impl Pen<'_> {
         }
     }
 
+    /// A mark's number over it, in the kit's label, kept within `width`.
+    pub(super) fn number(&self, words: &str, at: f32, width: f32) {
+        let number = self.label(words, None);
+        let half = asked(&number) / 2.0;
+        number.paint(self.canvas, ((at - half).clamp(0.0, (width - 2.0 * half).max(0.0)), 0.0));
+    }
+
     pub(super) fn rect(&self, (left, top, width, height): Box4, colour: Color, stroke: Option<f32>) {
         let rect = skia_safe::Rect::from_xywh(left, top, width, height);
         self.canvas.draw_rect(rect, &paint(colour, stroke));

@@ -224,6 +224,7 @@ pub(super) fn listed(
         SettingsTopic::Permissions => sheet.permissions(),
         SettingsTopic::Teaching => sheet.teaching(),
         SettingsTopic::Memory => sheet.memory(),
+        SettingsTopic::Runs => sheet.runs(),
         SettingsTopic::Backups => sheet.backups(),
         SettingsTopic::Offline => sheet.offline(),
         SettingsTopic::Updates => sheet.updates(),

@@ -90,7 +90,7 @@ fn assistant(app: &App) -> Vec<Command> {
         does(format!("{name}: set up a connection"), |app| hands::set_up(app, false)),
         does(format!("{name}'s brain: read and edit what it knows"), hands::look_into),
         does(format!("{name}'s context: how full it is, and make room"), hands::open_context),
-        missing(format!("{name}'s test scores: questions with known answers"), "Ai's test scores").also(&[
+        does(format!("{name}'s test scores: questions with known answers"), hands::open_scores).also(&[
             "trust",
             "accuracy",
             "benchmark",
@@ -258,11 +258,9 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     );
     if hands::enabled(app) {
         let name = app.settings().ai.name.clone();
-        let missing =
-            |key: &str, label: String, what: &'static str| Row::new(key, label, move |app: &mut App| app.missing(what));
         rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
         rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
-        rows.push(missing("ai-scores", format!("{name}'s test scores"), "Ai's test scores").hint("Known answers"));
+        rows.push(Row::new("ai-scores", format!("{name}'s test scores"), hands::open_scores).hint("Known answers"));
     }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));
     rows.push(go("present", "Present", "Deck profiles as slides", PageId::Present));

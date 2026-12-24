@@ -219,6 +219,11 @@ fn study(talk: &Value, app: &mut App) {
     }
 }
 
+/// Time for what is read on a thread of its own.
+fn read_away() {
+    std::thread::sleep(std::time::Duration::from_millis(150));
+}
+
 /// What is open over it all.
 fn opens(talk: &Value, app: &mut App) {
     let open = word(talk, "open");
@@ -229,11 +234,26 @@ fn opens(talk: &Value, app: &mut App) {
                     [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
                 hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
             }
+            "brain" => {
+                let deck = app.builder.deck_id.clone().unwrap_or_default();
+                hands::open_brain(app, &of.replace("<deck>", &deck));
+                read_away();
+            }
             _ => demo::show(app, Some(of.parse().expect("a scene"))),
         }
     }
     match open.as_deref() {
         Some("about") => hands::learn_about(app),
+        Some("notes") => {
+            hands::open_notes(app, None);
+            read_away();
+        }
+        Some("profile") => {
+            hands::open_profile(app);
+            read_away();
+        }
+        Some("forget") => hands::ask_to_forget(app),
+        Some("voice") => hands::open_voice(app),
         Some("watch") => monitor::open(app),
         Some("crew") => {
             let of = |p: &Value| Proposal {

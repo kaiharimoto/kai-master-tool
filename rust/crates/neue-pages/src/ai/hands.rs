@@ -23,6 +23,7 @@ use super::run::{Answer, Asked};
 use super::setup;
 use super::state::{AiState, Place, Writing};
 use super::talk;
+use super::trust::Trust;
 use super::tune;
 use super::voice::Voice;
 use crate::shell::{App, Drawn, Field};
@@ -202,6 +203,17 @@ pub fn open_notes(app: &mut App, deck: Option<&str>) {
         Some(living) => app.open_dialog(living),
         None => app.note("Save the deck first to open its guide"),
     }
+}
+
+/// Test scores: how a connection does on questions with known answers.
+pub fn open_scores(app: &mut App) {
+    let trust = Trust::new(app);
+    app.open_dialog(trust);
+}
+
+/// What speaking to Ai needs, on a desk.
+pub fn open_voice(app: &mut App) {
+    app.open_dialog(Voice);
 }
 
 /// The report a Fine Tuning session ended with, as a document to keep: for the end of one (`EndReport`).

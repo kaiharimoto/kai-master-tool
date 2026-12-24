@@ -11,13 +11,14 @@ use neue_core::ai::providers::providers::{self, Provider};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
+use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 
-use super::{Sheet, Switch, at, set};
+use super::{Sheet, Switch, at, set, shows};
 use crate::ai::hands;
 use crate::menus::Ask;
 use crate::parts;
@@ -47,6 +48,8 @@ const BRAIN: &str = "settings:ai:brain";
 const VOICE: &str = "settings:ai:voice";
 const FOLDER: &str = "settings:ai:folder";
 const FORGET_ALL: &str = "settings:ai:forget-all";
+/// Test scores.
+const SCORES: &str = "settings:ai:scores";
 
 /// The most rows of choices stand in; more are a menu.
 const IN_A_ROW: usize = 5;
@@ -366,6 +369,26 @@ impl Sheet<'_> {
         );
     }
 
+    pub(super) fn runs(&mut self) {
+        let name = self.app.settings().ai.name.clone();
+        for label in catalog::rows(SettingsTopic::Runs) {
+            if !shows(self.app, SettingsTopic::Runs, label) {
+                continue;
+            }
+            if label != "Test scores" {
+                self.not_here(label, &about(label, &name));
+                continue;
+            }
+            let help = format!(
+                "How {name} scores on questions with known answers \u{2014} odds, rulings, decklists, card facts and duel \
+                 puzzles \u{2014} and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and \
+                 what a run costs."
+            );
+            let open = self.action(SCORES, "Open", ActionStyle { goes: true, ..ActionStyle::default() }, None);
+            self.row(label, &help, None, open);
+        }
+    }
+
     fn name(&mut self) {
         let (kit, now) = (self.kit, &self.app.settings().ai.name);
         let typed = self.naming.unwrap_or(now);
@@ -454,6 +477,31 @@ impl Sheet<'_> {
                 self.swarm(label);
             }
         }
+    }
+}
+
+/// What a setting of the runs' whose part is not here yet is for.
+fn about(label: &str, name: &str) -> String {
+    match label {
+        "Usage" => format!(
+            "What {name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app \
+             counted it \u{2014} an estimate, since the plan's own meter cannot be read yet."
+        ),
+        "Agents' models" => format!(
+            "Which model {name}'s agents run on \u{2014} scouts, workers and advisors, each on any connection you have set up. \
+             Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, \
+             so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows \
+             what each comes to."
+        ),
+        "Sleep" => format!(
+            "How Sleep with {name} runs: the minutes it may take, a spending cap at list prices, its connection and thinking, and \
+             whether it proposes merges and distils. Every change it proposes still waits for your Keep."
+        ),
+        "Schedules" => format!(
+            "Swarms {name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is \
+             open, each run a new conversation."
+        ),
+        _ => String::new(),
     }
 }
 
@@ -567,6 +615,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         EFFORTS => app.menu = Some(efforts_menu(app, drawn.under_choice(name))),
         QUICK => hands::open_settings(app),
         BRAIN => hands::look_into(app),
+        SCORES => hands::open_scores(app),
         VOICE => hands::open_brain(app, persona::FILE),
         // Its files are a folder of the app's own.
         FOLDER => app.asked.push(Ask::DataFolder),

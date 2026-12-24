@@ -1337,6 +1337,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "begin_anew",
         "neue-store/tests/secrets.rs asks it of a file as Kotlin writes it, and of ones that do not read",
     ),
+    // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
+    ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
+    ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
     // R7.8d, the documents Ai keeps.
     ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
     ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
