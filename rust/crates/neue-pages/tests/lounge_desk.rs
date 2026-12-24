@@ -465,7 +465,7 @@ fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
     // A friend's words come faster than the window looks: the door waits, and nothing is lost or piles up.
     let says = std::thread::spawn(move || {
         for n in 0..600 {
-            house.heard(1, lounge_wire::encode(&LoungeWire::Say(Say { text: format!("line {n}") })).unwrap());
+            house.heard(1, &lounge_wire::encode(&LoungeWire::Say(Say { text: format!("line {n}") })).unwrap());
         }
     });
     let mut worst = Duration::ZERO;
@@ -494,7 +494,7 @@ fn a_frame_hears_for_a_moment_and_no_longer() {
     t.window.hands.app.with(|center: &mut Center, _| center.clock = clock);
     let check = lounge_wire::encode(&LoungeWire::Check(lounge_wire::Check { text: "#main".into() })).unwrap();
     for _ in 0..32 {
-        door.house().heard(1, check.clone());
+        door.house().heard(1, &check);
     }
     let mut frames = Vec::new();
     while frames.iter().sum::<usize>() < 32 {

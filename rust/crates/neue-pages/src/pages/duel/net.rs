@@ -89,8 +89,9 @@ pub enum Role {
 enum Told {
     /// A guest at the door, or why no more will come.
     Guest(Result<(Socket, String), String>),
-    /// A message, or a link's end.
-    Message(Result<String, String>),
+    /// A message, read where it arrived: one of eight megabytes would hold the window. None for what is no message; or a
+    /// link's end.
+    Message(Result<Option<Box<Wire>>, String>),
     /// Whoever is on the link has had its time to say who it is.
     Late,
 }
@@ -260,7 +261,12 @@ impl Net {
     fn heard_from(&mut self, app: &App, socket: Socket) -> Result<(u64, Says), String> {
         let network = self.network.ok_or("There is no network here")?;
         let (number, mut tell) = self.teller(app);
-        let says = (network.talk)(socket, Box::new(move |message| tell(Told::Message(message))))?;
+        let says = (network.talk)(
+            socket,
+            Box::new(move |message| {
+                tell(Told::Message(message.map(|text| duel_wire::decode(&text).map(Box::new))));
+            }),
+        )?;
         Ok((number, says))
     }
 
@@ -1013,14 +1019,14 @@ impl Duels {
                         self.guest_arrived(app, came);
                     }
                 }
-                Told::Message(Ok(text)) if of_link => match duel_wire::decode(&text) {
-                    Some(wire) if self.net.guest() => self.guest_hears(wire),
+                Told::Message(Ok(wire)) if of_link => match wire {
+                    Some(wire) if self.net.guest() => self.guest_hears(*wire),
                     Some(wire) => self.host_hears(app, &wire),
                     // What is no message says nothing.
                     None => {}
                 },
-                Told::Message(Ok(text)) if of_door => {
-                    if let Some(wire) = duel_wire::decode(&text) {
+                Told::Message(Ok(wire)) if of_door => {
+                    if let Some(wire) = wire {
                         self.at_the_door(app, &wire);
                     }
                 }
