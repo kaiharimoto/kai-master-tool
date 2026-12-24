@@ -37,8 +37,19 @@ out of what it writes, so the port would read its own.
 never go in a report. A copied crash is the report, where Kotlin copies the whole trace.
 
 **A data folder that is away** (B550's cousin, at the first start). A folder taken over that is not there stops the start before
-the lock: it says which folder and to bring the drive back, and makes nothing (`start::is_there`). A system that leaves an empty
-folder where the drive was mounted cannot be told from somebody new when the data folder is that very place.
+the lock: it says which folder and to bring the drive back, and makes nothing (`start::is_there`). Where the data
+folder is itself the place a drive is mounted on, and the system leaves that place empty, the app opens as for somebody new.
+
+**Decided: that last case is not told apart.**
+
+- It is rare. On Windows a drive mounted in a folder is a link that stays when the drive goes, so reading it should fail and the start
+  stop (not tried on Windows). A Mac and a Linux desktop mount drives in a folder of the system's, and take it away with the drive. What is left is a Linux with a line in
+  `/etc/fstab` for the folder itself, made by hand. Neither app has a setting that names its folder.
+- Nothing at the first start can tell. Kotlin keeps no record of its folder anywhere outside it, and the preview's settings never knew it.
+- A mark beside the folder would tell from the second start on. It would be the one thing the app writes outside its folder, and it would
+  also stop somebody who emptied the folder to begin again.
+- Nothing is lost. The data is on the drive, untouched, and opens when the drive is back (`move_attacks.rs`). What was made in
+  between lies under the mount, where the system hides it. Kotlin does the same today.
 
 **Missing before the switch.** Rust has no reader for the ladder, the puzzles, and the Mapper's boards and suites, so `adopt`
 moves them unread (`STORES.md`, "none"). The diagnostics file has no Rust twin.

@@ -24,12 +24,12 @@
 | Builder | The Lounge by itself (`49a11f0f1`) with reviewer A; then R6.7e and the duel's mends | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | B334, B339 and B707 joined. B710, B712 and B714 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
 | Bug hunter | B445 joined. B446, then reads Ai's seat at the table and R6.7g | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | B550 and B551 are joined. A duel in play written over another computer's when a drive comes back; what a drive that is away does to a first start, with the installs' session | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| Bug hunter | B550, B551 and the duel left in play (B716) are joined. The Rust tests that fail on a Mac: first the ones that may be the app's own faults | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
 | improve-a | R7.8g's first part is joined. Reads `rust-work/r64b-studying` to `461a54242`; then what it owes the panel's builder, then the rest of R7.8g | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Passed the crews, the first start, the study's browser, B550, B551, `5fbc1bf25`, R7.10d and R7.8g's first part. The Ai hunter's B447 to B449 and the security session's next, for the Kotlin release after 1.3.4 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
 | Usability | R7.8f is built (`97d4de3fa`): Ai's face on the window, Chessy's ways in, three steps of the setup. On the newest base, then with reviewer B. The redesigns stand at `51d58dfd9` in its history | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
 | Release | The study's browser is joined, read by two. Two smaller mends in Kotlin for the release after | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | The first start, FFmpeg in every installer and the Rust release's workflow are joined. Tries the workflow and reads what it says | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Release | The first start, FFmpeg in every installer and the Rust release's workflow are joined. Reads the workflow's first trial; then the last Kotlin release's rules, for the next patch | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.
