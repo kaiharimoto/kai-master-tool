@@ -997,13 +997,13 @@ fn the_greeting_scrolls_where_a_soft_keyboard_leaves_it_no_room() {
         w.hands.app.ime = keyboard;
         w.settled();
         assert!((tall(face(&w)) - was).abs() < 1.0, "{form:?}: {was}, now {}", tall(face(&w)));
-        let list = "scroll:ai:greeting";
-        let most = w.hands.page.scroll(list).expect("its box").1;
+        let greets = "scroll:ai:greeting";
+        let most = w.hands.page.scroll(greets).expect("its box").1;
         assert!(most > 0, "{form:?}: it is taller than its room");
-        let [_, top, _, foot] = w.hands.page.whole(list).expect("its box");
+        let [_, top, _, foot] = w.hands.page.whole(greets).expect("its box");
         assert!(w.hands.page.whole("ai:demo").is_none_or(|r| r[3] > foot), "{form:?}: not on show yet");
         wheel(&mut w, 100.0);
-        assert_eq!(w.hands.page.scroll(list).expect("its box").0, most, "{form:?}: all the way");
+        assert_eq!(w.hands.page.scroll(greets).expect("its box").0, most, "{form:?}: all the way");
         let last = w.hands.page.whole("ai:demo").expect("what it can do");
         assert!(last[1] >= top && last[3] <= foot, "{form:?}: {last:?} in {top} to {foot}");
     }
