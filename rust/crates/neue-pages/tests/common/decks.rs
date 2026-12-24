@@ -218,6 +218,8 @@ impl Shot {
             }
             "solve" if self.page == "duel" => dialog(&[[656, 364, 1264, 764]], -24),
             "solve-phone" if self.page == "duel" => dialog(&[[0, 611, 1080, 1790]], -1),
+            "lounge" if self.page == "duel" => dialog(&[[656, 460, 1264, 670]], -24),
+            "lounge-open" | "lounge-open-dark" if self.page == "duel" => dialog(&[[560, 200, 1360, 930]], -24),
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
             // As [`setup`]: New duel at a table of two devices.
@@ -513,6 +515,9 @@ impl Shot {
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        if self.name.starts_with("lounge") {
+            super::lounge::studio(&mut framed.app, self.arg("lounge"));
+        }
         self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
@@ -540,6 +545,13 @@ impl Shot {
         // Before the duel, whose dice are thrown by the clock.
         self.built(&mut framed);
         self.duelled(&mut framed);
+        if self.arg("lounge").is_some() {
+            // The deck the studio brings one of is the scene's own.
+            library::save_builder(&mut framed.app).expect("the deck is saved");
+            framed.app.builder.toast = None;
+            neue_pages::lounge::open_desk(&mut framed.app);
+            framed.dispatch(Input::Tick);
+        }
         self.on_the_desk(&mut framed);
         self.in_the_app(&mut framed);
         self.set(&mut framed);

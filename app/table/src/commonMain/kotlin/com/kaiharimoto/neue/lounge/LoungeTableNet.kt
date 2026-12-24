@@ -46,7 +46,8 @@ class LoungeTableNet(
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
-    override val waitingFor: Int? get() = remoteWaiting
+    /** Nothing waits on someone watching, and nobody asks them. */
+    override val waitingFor: Int? get() = remoteWaiting.takeIf { seat != null }
 
     /** A watcher's choice: both hands, one seat's, or neither ([com.kaiharimoto.mastertool.core.duel.lounge.Viewer.PUBLIC]). */
     override var watchSight by mutableStateOf(setOf(0, 1))
@@ -60,7 +61,7 @@ class LoungeTableNet(
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
                 remoteWaiting = w.waitingFor
-                takeBackAsked = w.takeBackFrom?.takeIf { it != seat }
+                takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }
             }
             is Wire.Refused -> d.problem = w.reason
             is Wire.Rejected -> d.problem = w.reason

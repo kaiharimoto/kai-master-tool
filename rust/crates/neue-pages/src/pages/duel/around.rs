@@ -91,9 +91,7 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
         out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
     }
     if let Some(end) = duel_results::ending(v.state()) {
-        // Neither is offered to who watches a match of Ai's.
-        let after = !v.duels.networked() && !v.duels.spectating();
-        out.push((at, rails::over_bar(kit, after, v.state(), end, (across, height))));
+        out.push((at, rails::over_bar(kit, v.duels, v.state(), end, (across, height))));
     }
     out
 }

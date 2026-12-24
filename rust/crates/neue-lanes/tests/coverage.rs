@@ -1534,6 +1534,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    (
+        "ai/eval/mod.rs",
+        "new",
+        "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
+    ),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -2472,6 +2478,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
+    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",

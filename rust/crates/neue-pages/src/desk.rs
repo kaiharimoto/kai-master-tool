@@ -60,6 +60,8 @@ pub enum Input<'a> {
     Released(f32, f32, Button),
     /// The pointer left the window.
     Left,
+    /// The window lost the focus, and may never be told that a button came up: what it held goes back where it was.
+    Lost,
     /// A key went down: its name as the shortcut table names keys (`z`, `slash`, `delete`, `left`), and Ctrl (or
     /// Command), Shift and Alt.
     Key(&'a str, bool, bool, bool),
@@ -403,6 +405,11 @@ impl Desk {
                 let caption = self.caption.take().is_some();
                 let pointed = state.pointed.take().is_some();
                 Outcome { redraw: state.hovered.take().is_some() || caption || pointed, ..Outcome::default() }
+            }
+            Input::Lost => {
+                self.press = None;
+                let carried = state.carry.take().is_some();
+                Outcome { redraw: carried, handled: carried, ..Outcome::default() }
             }
             // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
             Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt) => {
