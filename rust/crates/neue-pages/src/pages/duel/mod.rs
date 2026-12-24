@@ -895,7 +895,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
-        let mut changed = log::follow(app, drawn, &mut self.read);
+        let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));

@@ -36,6 +36,8 @@ use crate::tools::{Host, Talk, Worked};
 pub(super) const FACE: &str = "ai:face";
 /// The face on the World's desktop, pressed.
 pub(crate) const IN_THE_WORLD: &str = "world:avatar";
+/// What the places of all of them are found by.
+const SPOTS: &str = "spot:face.";
 /// How long after one tap another makes two of them (Compose's `doubleTapTimeoutMillis`).
 const TWICE_MS: i64 = 300;
 /// How long a mouse is held for a long press (a desktop's `longPressTimeoutMillis`).
@@ -644,8 +646,9 @@ pub(crate) fn settle(app: &mut App, drawn: &Drawn<'_>) -> bool {
     }
     let first = app.held::<Faces>().is_none();
     app.with(|faces: &mut Faces, _| {
+        let spots = drawn.placed.wholes(SPOTS);
         for (at, face) in At::ALL.into_iter().zip(&mut faces.at) {
-            let stands = drawn.placed.whole(at.name());
+            let stands = spots.iter().find(|(name, _)| name == at.name()).map(|(_, r)| *r);
             faces.shown[at as usize] = stands.is_some();
             if let (Some(face), Some([x, y, right, foot])) = (face.get_mut(), stands) {
                 let (width, height) = ((right - x) as i32, (foot - y) as i32);

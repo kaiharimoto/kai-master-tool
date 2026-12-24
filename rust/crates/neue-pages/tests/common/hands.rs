@@ -68,7 +68,12 @@ impl Hands {
             };
             let scrolls = seen(&self.app);
             if !self.shell.settle(&mut self.app, &drawn) {
-                assert_eq!(seen(&self.app), scrolls, "a page scrolled is drawn again");
+                let mut now = seen(&self.app);
+                now.retain(|name, by| {
+                    let stands = drawn.placed.scroll(name).map(|(at, _)| at as f32);
+                    scrolls.get(name) != Some(by) && stands != Some(*by)
+                });
+                assert!(now.is_empty(), "a page scrolled is drawn again, unless it stood there: {now:?}");
                 break;
             }
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);

@@ -55,3 +55,12 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   (`phone::face_home`). For Chessy her emoticon, cut to a spot of 28 dp as Kotlin's is. Shootout's question has the mark too, and its
   picture `exam` is judged whole.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).
+- **What a move at the duel's table costs** (asked by the lead after 7.7 ms was read where 4 had been). The joins did not do it: the
+  same program, 240 moves in turn on one machine, reads the same at 3cd925f5a and 50cd9b009, and one unchanged program read 7.7 and
+  11.5 ms two hours apart. By instructions, which the machine's load does not move, they add 9 %, 5.5 of it the living face (drawn,
+  and looked for five times in the page). A move laid the whole page out twice, since the log went on to its new line only once it
+  had been laid out without it. A reader at its end is laid out at the new end now (`log::Kept::end`), and the faces are found in
+  one walk (`Placed::wholes`): 26 % fewer instructions, 12.4 ms to 9.3. `duel_page.rs` `a_move_lays_the_page_out_once_and_as_afresh`
+  holds it, pixel for pixel. What is left of a move is the duel's file written whole (LATER's row 7).
+- **The pointer over the deck at 4K** is the foil of the few cards that lean (93 %), so it goes by how large a card is drawn:
+  `foil_speed` draws at twice the size, `large` at one and a half.

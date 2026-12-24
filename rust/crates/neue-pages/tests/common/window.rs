@@ -246,7 +246,7 @@ impl Window {
 }
 
 /// What `paint` draws on white, a byte a channel.
-fn painted((width, height): (i32, i32), paint: impl FnOnce(&skia_safe::Canvas)) -> Vec<u8> {
+pub fn painted((width, height): (i32, i32), paint: impl FnOnce(&skia_safe::Canvas)) -> Vec<u8> {
     let (colour, alpha) = (skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul);
     let info = skia_safe::ImageInfo::new((width, height), colour, alpha, None);
     let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
