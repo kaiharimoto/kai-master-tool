@@ -5,7 +5,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -188,6 +188,8 @@ struct Told {
     logged: Mutex<Vec<String>>,
     feed: Mutex<String>,
     fails: AtomicBool,
+    /// How far the desk's clock has gone on by itself.
+    later: AtomicI64,
 }
 
 struct TheDesk(Arc<Told>);
@@ -222,7 +224,7 @@ impl Desk for TheDesk {
     }
 
     fn now(&self) -> i64 {
-        now()
+        now() + self.0.later.load(Ordering::SeqCst)
     }
 }
 
@@ -485,6 +487,30 @@ fn an_unpaired_phone_in_the_window_may_only_pair() {
     assert!(late.is_err() && one.devices().is_empty());
 }
 
+/// With no window open, or through the door's end though one is, a stranger is refused in the handshake: never asked who
+/// they are, and told nothing.
+#[test]
+fn a_stranger_gets_no_word_while_no_window_is_open() {
+    let one = Open::new();
+    let end = one.server.start_door_end().expect("an end");
+    let stranger = Phone::new(&one.print());
+    let hears = |port: u16| {
+        let began = Instant::now();
+        let socket = TcpStream::connect((HERE, port)).expect("there");
+        let heard = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
+            line.send("{}");
+            line.line()
+        });
+        assert!(began.elapsed() < Duration::from_secs(2), "at once");
+        heard
+    };
+    assert_eq!((hears(one.port()), hears(end)), (None, None));
+    one.window();
+    assert!(hears(one.port()).is_some_and(|said| said.starts_with("{\"refused\"")), "in a window it is told why");
+    assert_eq!(hears(end), None);
+    assert!(!one.logged().contains("an unpaired phone through the door"), "the handshake itself refused it");
+}
+
 /// A proof of another code, or over another's certificate, pairs nobody; a phone that says nothing closes no window.
 #[test]
 fn a_wrong_proof_pairs_nobody() {
@@ -543,6 +569,34 @@ fn a_revoked_phone_is_cut_off_live() {
     other.send(&encode(&stop()));
     assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#), "another's line stays");
     assert_eq!(one.devices().len(), 1);
+}
+
+/// Let go of with two lines, after another of its own had closed: both end.
+#[test]
+fn a_revoked_phones_every_line_is_cut_off() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    let gone = one.pair(&phone);
+    let mut lines: Vec<Raw> = (0..3).map(|_| Raw::new(&one, &phone)).collect();
+    for line in &mut lines {
+        line.nonce();
+    }
+    drop(lines.remove(1));
+    thread::sleep(Duration::from_millis(200));
+    one.server.revoke(&gone.fingerprint);
+    let began = Instant::now();
+    for line in &mut lines {
+        assert_eq!(line.read(), None);
+    }
+    assert!(began.elapsed() < Duration::from_secs(1), "at once, not when the desk next looks");
+}
+
+/// What the desk holds at once and how long it waits, as Kotlin has it.
+#[test]
+fn the_desks_limits_are_kotlins() {
+    use neue_net::remote_server::{DOOR_MOST_OPEN, FEED, HANDSHAKE, IDLE, MOST_OPEN, UNPROVED_PER_ADDRESS};
+    assert_eq!((MOST_OPEN, DOOR_MOST_OPEN, UNPROVED_PER_ADDRESS), (5, 4, 2));
+    assert_eq!((HANDSHAKE.as_secs(), IDLE.as_secs(), FEED.as_secs()), (10, 30 * 60, 2));
 }
 
 /// Let go of by its pin alone, while it is connected: nothing more is taken from it.
@@ -815,6 +869,9 @@ fn one_address_cannot_flood_the_door() {
     assert!(is_held(&neighbour), "another address keeps its place");
     let logged = one.logged();
     assert_eq!(logged.matches("too many connections at once").count(), 1, "said once a minute: {logged}");
+    one.desk.later.store(61_000, Ordering::SeqCst);
+    let _again = from(9, one.port());
+    eventually("said again, with how many since", || one.logged().contains("(38 in the last minute)"));
     let phone = Phone::new(&one.print());
     one.pair(&phone);
     Raw::new(&one, &phone).nonce();

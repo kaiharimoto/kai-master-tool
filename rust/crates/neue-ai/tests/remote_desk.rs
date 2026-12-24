@@ -1,6 +1,7 @@
 //! What a paired phone's messages do at the desk (`RemoteDesk`), and the desk's own switch for its remote (`RemoteDoor`).
 //! `RemoteAiOffTest` and `RemoteInsideOnlyTest` are transcribed by name; the crew itself, which runs on a model, waits for
 //! the app's crews, so what it is started with is held here. Every name, id and key is made up.
+#![allow(clippy::disallowed_types)] // Whether anything listens is asked by knocking.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -257,6 +258,7 @@ fn said(desk: &Desk, text: &str) -> Result<String, String> {
     RemoteDesk::new(desk, &Kept::default()).apply(&phone(), &m(text))
 }
 
+#[allow(clippy::unnecessary_wraps)] // Set beside `no`, for what a message comes to.
 fn yes(text: &str) -> Result<String, String> {
     Ok(text.to_string())
 }
