@@ -3,8 +3,8 @@
 //!
 //! It is made off the window's thread, from what the window knew as it began ([`Known`]).
 //!
-//! A guide whose person gave it a home page of its own (`GuideHome.enabled`) is not made here yet: `GuideHomePage` comes with
-//! the reader, and a page without it would not be the guide they made.
+//! A guide whose person gave it a home page of its own (`GuideHome.enabled`) is made with it (`reader/home_page.rs`), as the
+//! reader previews and exports it: its artwork's own files inside the page, and nothing that only this device has a use for.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -18,8 +18,10 @@ use neue_core::ai::report::book::book_pdf;
 use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
 use neue_core::ai::report::book::guide_card_links::GuideCardLinks;
 use neue_core::ai::report::book::guide_home::GuideHome;
+use neue_core::ai::report::book::guide_reading_html::Reading;
 use neue_core::ai::report::book::ink::Weight;
 use neue_core::ai::report::book::lookups::CardStats;
+use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardCategory, CardId};
 use neue_core::model::card_art;
@@ -28,18 +30,20 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::ydk::deck_exports::base64;
 use neue_kit::fonts::{FILES, FOR_BOOKS};
 use neue_profile::DataRoot;
+use neue_store::guide_art::{self, Files};
 use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::{
     AlphaType, ColorType, CubicResampler, EncodedImageFormat, Image, ImageInfo, Paint, Rect, SamplingOptions, encode,
     surfaces,
 };
 
+use crate::markers::{self, Palette};
+use crate::reader::exports::deck_fit;
+use crate::reader::fitted::FittedDeck;
+use crate::reader::home_page::{self, CARD_CSS, CARD_JS, Home};
+use crate::reader::page::saved_fitted;
 use crate::shell::App;
 use crate::{card_back, own_art, parts, reader};
-
-/// `cards.css` and `cards.js`: what a card's name opens on the page.
-const CARD_CSS: &str = include_str!("../../../../app/neue/src/commonMain/composeResources/files/guide/cards.css");
-const CARD_JS: &str = include_str!("../../../../app/neue/src/commonMain/composeResources/files/guide/cards.js");
 
 /// How wide a card's picture is, and the cover's.
 const CARD: i32 = 480;
@@ -47,10 +51,6 @@ const HERO: i32 = 600;
 /// How well a picture is kept, and the card back.
 const QUALITY: u32 = 82;
 const BACK: u32 = 85;
-
-/// Said where a guide has a home page of its own.
-pub const OWN_HOME: &str =
-    "This guide has a home page of its own, which this version cannot make yet. The app you have now can.";
 
 /// A picture's bytes by its address, kept or fetched; none where it is not to be had.
 pub type Pictures<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
@@ -67,6 +67,8 @@ pub struct Known {
     own: HashMap<i32, Vec<String>>,
     root: Option<DataRoot>,
     zone: fn(i64) -> i64,
+    /// The colours its groups are drawn in.
+    palette: &'static Palette,
 }
 
 impl Known {
@@ -89,12 +91,13 @@ impl Known {
             own: own_art::files(app),
             root: app.folder.clone(),
             zone: app.zone,
+            palette: markers::palette(&app.builder.prefs.group_palette),
         }
     }
 }
 
 /// The cards a page's deck list shows, by their names, a section at a time.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default)]
 pub struct Lists {
     /// The Main Deck.
     pub main: Vec<String>,
@@ -102,15 +105,22 @@ pub struct Lists {
     pub extra: Vec<String>,
     /// The Side Deck.
     pub side: Vec<String>,
+    /// The deck itself with its groups, for an overview of it in its groups.
+    fitted: Option<FittedDeck>,
 }
 
 impl Lists {
-    /// `deck`'s, of the cards `app` knows.
-    pub fn of(app: &App, deck: &Deck) -> Self {
+    /// Those of the deck `id` as it was saved, of the cards `app` knows.
+    pub fn of(app: &App, id: &str, deck: &Deck, extended: Option<&Object>) -> Self {
         let names = |ids: &[CardId]| {
             ids.iter().filter_map(|id| app.builder.cards.by_id(*id)).map(|card| card.name.clone()).collect()
         };
-        Lists { main: names(&deck.main), extra: names(&deck.extra), side: names(&deck.side) }
+        Lists {
+            main: names(&deck.main),
+            extra: names(&deck.extra),
+            side: names(&deck.side),
+            fitted: Some(saved_fitted(app, id, deck, extended)),
+        }
     }
 }
 
@@ -228,19 +238,22 @@ fn mentioned(book: &GuideBook, marks: BookMarks) -> Result<Vec<String>, String> 
 ///
 /// # Errors
 ///
-/// The guide has a home page of its own, or holds a part that cannot be written: in words.
-pub fn html(
+/// Its own home page cannot be made here (its artwork is not on this device), or it holds a part that cannot be written: in words.
+pub fn html<'a>(
     known: &Known,
     book: &GuideBook,
-    lists: &Lists,
+    lists: &'a Lists,
     notes: &BookNotes,
     now: i64,
     pictures: Pictures,
 ) -> Result<String, String> {
     // Kotlin makes the page as it did before where the home cannot be used.
-    if book.home.enabled && book.home.problem().is_none() {
-        return Err(OWN_HOME.to_string());
-    }
+    let own = book.home.enabled && book.home.problem().is_none();
+    let pack = match &known.root {
+        // Asked first: without its artwork nothing is fetched.
+        Some(root) if own && book.home.artwork == "custom" => guide_art::files(root, &book.home.asset_id)?,
+        _ => Files::new(),
+    };
     let shelf = Shelf { known, index: CardIndex::build(known.cards.clone()), pictures };
     let hero = book_pdf::hero(book);
     let made: RefCell<HashMap<String, String>> = RefCell::default();
@@ -287,14 +300,34 @@ pub fn html(
         })
     };
     let shared = guide_book::for_export(book, guide_book::kept);
+    let shared = if own { shared.with_ids() } else { shared };
     let others: Vec<String> = lists.main.iter().chain(&lists.extra).chain(&lists.side).cloned().collect();
     let links = GuideCardLinks::new(&shared, &others, &|name| shelf.named(name).cloned()).map_err(|e| e.to_string())?;
+    let back = card_back::picture().and_then(|image| address(&image, image.width(), BACK));
+    let some = |list: &'a Vec<String>| (!list.is_empty()).then_some(list.as_slice());
+    let decks = Decks { main: some(&lists.main), extra: some(&lists.extra), side: some(&lists.side) };
+    if own {
+        let fit = lists.fitted.as_ref();
+        let fit = fit.and_then(|fitted| deck_fit(book, &shelf.index, fitted, known.palette));
+        let image = |name: &str| guide_art::illustration_in(&pack, name);
+        let reading = Reading {
+            decks,
+            notes,
+            art: &art,
+            back: back.as_deref(),
+            marks,
+            kind: Some(Rc::new(kind)),
+            links: Some(&links),
+            image: &image,
+            fit: fit.as_ref(),
+        };
+        let cover = hero.as_deref().filter(|_| book.home.artwork == "cover").and_then(cover_art);
+        return home_page::render(book, &Home { reading, pack: &pack, cover, preview: false });
+    }
     let faces = reader::type_of_books();
     let [regular, medium] = FILES.map(|(_, bytes)| bytes);
     let [spare, spare_medium] = FOR_BOOKS;
-    let back = card_back::picture().and_then(|image| address(&image, image.width(), BACK));
     let updated = date(if book.updated_at > 0 { book.updated_at } else { now }, known.zone);
-    let some = |list: &'_ Vec<String>| (!list.is_empty()).then_some(());
     let page = Page {
         fonts: &[(Weight::Regular, regular), (Weight::Medium, medium)],
         fallback: &[(Weight::Regular, spare), (Weight::Medium, spare_medium)],
@@ -303,11 +336,7 @@ pub fn html(
         hero: &cover_art,
         back: back.as_deref(),
         updated: &updated,
-        decks: Decks {
-            main: some(&lists.main).map(|()| lists.main.as_slice()),
-            extra: some(&lists.extra).map(|()| lists.extra.as_slice()),
-            side: some(&lists.side).map(|()| lists.side.as_slice()),
-        },
+        decks,
         kind: Some(Rc::new(kind)),
         notes,
         marks,
