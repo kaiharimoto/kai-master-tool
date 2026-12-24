@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
@@ -17,12 +18,14 @@ use neue_core::ai::text::markdown_memo::MarkdownMemo;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
+use neue_store::secrets::Secrets;
 
 use super::cards::Names;
 use super::directory::{Directory, Listed};
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told};
+use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
@@ -115,6 +118,8 @@ pub(super) enum Writing {
     Name,
     /// The search behind More.
     Find,
+    /// One of the setup's.
+    Setup(Line),
 }
 
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
@@ -159,6 +164,13 @@ pub struct AiState {
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
+    /// The setup, and whether the panel shows it in the conversation's place.
+    pub(super) wizard: Wizard,
+    pub(super) wizard_open: bool,
+    /// What the setup reaches the machine and the network by.
+    pub(super) ways: Option<Arc<dyn Ways>>,
+    /// Where keys are kept; none where nothing is kept.
+    pub(super) secrets: Option<Secrets>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
     /// The connection it is answered on and its setting, as they were when it began.
@@ -337,6 +349,10 @@ impl AiState {
     /// The words the box holds and the pictures with them sent (`submit`): at once when Ai is idle, else queued, never dropped
     /// and never an interruption.
     pub(super) fn submit(app: &mut App) {
+        if app.settings().ai.connection().is_none() {
+            setup::open(app, false);
+            return;
+        }
         app.with(|ai: &mut AiState, app| {
             if !ai.running() {
                 ai.send(app);
@@ -361,7 +377,6 @@ impl AiState {
         }
         let prefs = &app.settings().ai;
         let Some(connection) = prefs.connection().cloned() else {
-            app.missing("Setting up a connection");
             return false;
         };
         let at = now();
@@ -474,7 +489,7 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
-            heard | ai.directory.hear()
+            heard | ai.directory.hear() | setup::hear(ai, app)
         })
     }
 

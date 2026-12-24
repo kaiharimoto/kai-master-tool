@@ -99,9 +99,17 @@ impl Default for Shell {
     }
 }
 
+/// Ai's first setup, which has the whole window while Ai is asked for and has no connection.
+fn first_setup(kit: &Kit, app: &App, window: (i32, i32)) -> Option<Node> {
+    crate::ai::hands::setting_up(app).then(|| crate::ai::setup::whole(kit, app, window))
+}
+
 /// What of Ai's stands over the page `on`: the whole panel on a phone, and a card an answer names, opened over whatever page is
 /// on show.
 fn ai_over(kit: &Kit, app: &App, on: PageId, window: (i32, i32)) -> Vec<Node> {
+    if !crate::ai::hands::open(app) {
+        return Vec::new();
+    }
     let phone = app.builder.form.phone();
     let place = panel::Place::Phone { builder: on == PageId::Builder };
     let panel = phone.then(|| panel::draw(kit, app, window, place));
@@ -304,12 +312,11 @@ impl Shell {
         }
         layers.extend(page.over(kit, app, (width, height)));
         layers.extend(zen::over(kit, app));
-        if ai {
-            layers.extend(ai_over(kit, app, page.id(), (width, height)));
-        }
+        layers.extend(ai_over(kit, app, page.id(), (width, height)));
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
+        layers.extend(first_setup(kit, app, (width, height)));
         let over_page = |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..));
         let every = || app.dialogs().enumerate();
         let middle = every().filter(|(_, dialog)| over_page(dialog.stands()));

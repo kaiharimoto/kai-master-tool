@@ -157,7 +157,7 @@ impl Panel<'_> {
 
     /// Whether the builder's groups are one press away.
     fn groups(&self) -> bool {
-        matches!(self.place, Place::Column | Place::Phone { builder: true })
+        !self.ai.wizard_open && matches!(self.place, Place::Column | Place::Phone { builder: true })
     }
 
     fn name(&self) -> &str {
@@ -184,6 +184,10 @@ impl Panel<'_> {
             let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
             let room = height - measure(&parts[0], within).bounds.height;
             parts.push(super::directory::draw(self.kit, self.app, self.ai, (self.width, room)).weighted(1.0, true));
+            return Node::column(0, Bias::START, parts);
+        }
+        if self.ai.wizard_open {
+            parts.push(super::setup::panel(self.kit, self.app, self.ai).weighted(1.0, true));
             return Node::column(0, Bias::START, parts);
         }
         // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside.
@@ -260,6 +264,7 @@ impl Panel<'_> {
         }];
         let over = |name: &str| self.ai.over.as_deref() == Some(name);
         match self.line() {
+            _ if self.ai.wizard_open => who.push(kit.label("Setting up", true)),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -269,11 +274,11 @@ impl Panel<'_> {
         }
         let mut row = vec![Node::row(self.unit(3), Bias::CENTER, who).weighted(1.0, true)];
         let configured = self.app.settings().ai.connection().is_some();
-        if configured && (!self.groups() || wide >= ROOMY) {
+        if configured && !self.ai.wizard_open && (!self.groups() || wide >= ROOMY) {
             row.extend(self.gauge());
         }
         // A crew and a seminar are the desk's alone.
-        if !self.phone() && !self.app.android && roomy {
+        if !self.ai.wizard_open && !self.phone() && !self.app.android && roomy {
             let opens = ActionStyle { opens: true, ..ActionStyle::default() };
             if configured {
                 let tip = "Start a swarm: agents working at once, within a budget you set";

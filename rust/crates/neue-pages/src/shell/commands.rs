@@ -87,7 +87,7 @@ fn assistant(app: &App) -> Vec<Command> {
         act(format!("{name}: speak to it"), DeskAction::AiVoice),
         act(format!("{name}: talk mode, a conversation out loud"), DeskAction::AiTalk),
         does(format!("{name}: new conversation"), hands::new_chat),
-        missing(format!("{name}: set up a connection"), "Setting up a connection"),
+        does(format!("{name}: set up a connection"), |app| hands::set_up(app, false)),
         missing(format!("{name}'s brain: read and edit what it knows"), "Ai's brain"),
         does(format!("{name}'s context: how full it is, and make room"), hands::open_context),
         missing(format!("{name}'s test scores: questions with known answers"), "Ai's test scores").also(&[

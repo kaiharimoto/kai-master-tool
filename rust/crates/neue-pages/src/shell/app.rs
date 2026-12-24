@@ -537,7 +537,7 @@ impl App {
 
     /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
     pub(super) fn under_ai(&self) -> bool {
-        self.builder.form.phone() && crate::ai::hands::open(self)
+        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

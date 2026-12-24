@@ -18,6 +18,7 @@ mod report;
 mod shown;
 mod system;
 mod talk;
+mod ways;
 mod zone;
 
 use std::sync::Arc;
@@ -29,6 +30,7 @@ use neue_host::fullscreen::FullScreen;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
@@ -227,9 +229,11 @@ impl App {
         if !self.measure() {
             return Outcome::default();
         }
+        let typing_a_key = secret_field(&self.host.app);
         let outcome = self.host.dispatch(input);
-        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal.
-        if self.trace && !matches!(input, Input::Moved(..) | Input::Tick) {
+        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
+        // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
+        if self.trace && !typing_a_key && !secret_field(&self.host.app) && !matches!(input, Input::Moved(..) | Input::Tick) {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
         }
         self.ask_frame();
@@ -416,7 +420,7 @@ impl App {
                 });
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
-                if self.trace {
+                if self.trace && !secret_field(&self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;

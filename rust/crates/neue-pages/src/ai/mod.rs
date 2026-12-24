@@ -13,6 +13,7 @@ pub mod queue;
 mod quick;
 pub mod rows;
 pub mod run;
+pub mod setup;
 mod state;
 mod talk;
 pub mod tune;

@@ -2,34 +2,38 @@
 //! ([`neue_ai::talk`]). The panel knows no provider and the conversation no page, so what turns one into the other is here.
 //!
 //! What is not here yet is said, and nothing stands in for it:
-//! - **Keys** have no store on this branch, so a provider that asks for one is refused before it is asked.
 //! - **The app's tools** are R6.7c's: none is offered, and each message says so, so that Ai promises nothing it cannot do.
 //! - **The command-line apps** reach the app through its tools' server, and wait for it with them.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_ai::anthropic::AnthropicBackend;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_ai::talk::{self, Desk, Talk, Talker, Work};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
-use neue_core::ai::agent_loop::{Thrown, ToolRunner};
+use neue_core::ai::agent_loop::{ModelBackend, Thrown, ToolRunner};
 use neue_core::ai::chat::{AiSession, Part, Role, ToolResult, ToolUse};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::persona;
 use neue_core::ai::prompt::prompt_builder::{self, Setup};
-use neue_core::ai::providers::providers::{self, ConnectKind, Provider, Wire};
+use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::queued::Queued;
-use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::ai::wire::unreachable;
+use neue_core::ai::withheld::WithheldBackend;
 use neue_core::kotlin;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told};
+use neue_pages::ai::setup::secret_name;
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+use super::ways;
 
 /// What this version cannot do yet, said in front of each message and never in the instructions: those are written once and
 /// kept, and would go on saying it after it had stopped being true. One begun in the Kotlin app names tools that are not here.
@@ -41,7 +45,11 @@ const MISSING: &str = "In this version of the app you have no tools, whatever yo
 pub fn answers(app: &mut App, root: DataRoot) {
     let clock = Arc::new(Here { ahead: app.zone });
     let talker = Talker::new(Talks::new(root.clone()), Traces::new(root.clone(), clock));
-    app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(Desktop { root, talker, talk: None })));
+    let secrets = Secrets::new(root.clone(), None);
+    app.with(|ai: &mut AiState, _| {
+        ai.reaches(Arc::new(ways::Here::new()), Some(secrets.clone()));
+        ai.runs_on(Box::new(Desktop { root, talker, secrets, talk: None }));
+    });
 }
 
 /// The desk's clock, and how far its day is ahead of UTC.
@@ -60,7 +68,7 @@ impl Clock for Here {
     }
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -68,6 +76,8 @@ fn now() -> i64 {
 struct Desktop {
     root: DataRoot,
     talker: Talker,
+    /// The person's keys.
+    secrets: Secrets,
     /// The conversation under way.
     talk: Option<Talk>,
 }
@@ -76,7 +86,7 @@ impl Run for Desktop {
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
         let Begin { mut session, connection, prefs, inbox, waker } = begin;
         let stop = Stop::new();
-        let model = model(&connection, &stop)?;
+        let model = model(&connection, &self.secrets, &stop)?;
         if session.system.is_empty() {
             // Written once, and never again for this conversation.
             session.system = self.instructions(&prefs.name);
@@ -88,7 +98,7 @@ impl Run for Desktop {
             session,
             connection,
             prefs,
-            model: Box::new(model),
+            model,
             stop,
             tools: Vec::new(),
             runner: Box::new(NoTools),
@@ -156,33 +166,41 @@ impl Desktop {
     }
 }
 
-/// `newBackend(connection)`: the model a connection reaches, or why it cannot be yet.
-fn model(connection: &AiConnection, stop: &Stop) -> Result<OpenAiBackend, String> {
+/// `newBackend(connection)`: the model a connection reaches, or why it cannot be yet. No key of the person's is ever in what it
+/// says back.
+fn model(connection: &AiConnection, secrets: &Secrets, stop: &Stop) -> Result<Box<dyn ModelBackend + Send>, String> {
     let provider = providers::by_id(Some(&connection.provider))
         .ok_or_else(|| format!("Unknown provider {}", connection.provider))?;
-    match (provider.wire, provider.kind) {
-        (Wire::OpenaiCompat, ConnectKind::Local) => {
-            let endpoint = endpoint(connection, provider)?;
-            Ok(OpenAiBackend::new(endpoint, stop.clone(), Box::new(now)))
+    let key = secrets.look(&secret_name(&connection.id))?.filter(|key| !kotlin::is_blank(key));
+    let missing = || format!("No key saved for {}.", provider.label);
+    let own = connection.base_url.as_deref();
+    let kept = secrets.clone();
+    let held: Box<dyn Fn() -> Vec<String> + Send> = Box::new(move || kept.values());
+    match provider.wire {
+        Wire::Anthropic => {
+            let key = key.ok_or_else(missing)?;
+            let backend = AnthropicBackend::new(&key, own, stop.clone(), Box::new(now));
+            Ok(Box::new(WithheldBackend::new(backend, held)))
         }
-        (Wire::ClaudeCli | Wire::CodexCli, _) => Err(later(&format!("Answering through {}", provider.label))),
-        _ => Err(later(&format!("Keeping a key for {}", provider.label))),
+        Wire::OpenaiCompat => {
+            if key.is_none() && provider.needs_key {
+                return Err(missing());
+            }
+            let base = own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
+            if !providers::plain_http_allowed(base) {
+                let host = unreachable::host(base);
+                return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
+            }
+            let endpoint = ways::endpoint(provider, key.as_deref().unwrap_or_default(), base);
+            let backend = OpenAiBackend::new(endpoint, stop.clone(), Box::new(now));
+            Ok(Box::new(WithheldBackend::new(backend, held)))
+        }
+        Wire::ClaudeCli | Wire::CodexCli => Err(later(&format!("Answering through {}", provider.label))),
     }
 }
 
 fn later(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
-}
-
-fn endpoint(connection: &AiConnection, provider: &Provider) -> Result<OpenAiEndpoint, String> {
-    let own = connection.base_url.as_deref().filter(|base| !kotlin::is_blank(base));
-    let base = own.or(provider.base_url).ok_or("No server address.")?;
-    if !providers::plain_http_allowed(base) {
-        let host = unreachable::host(base);
-        return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
-    }
-    let headers = provider.headers.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect();
-    Ok(OpenAiEndpoint { headers, sends_effort: provider.sends_effort, ..OpenAiEndpoint::new(base) })
 }
 
 /// The panel's queue as the conversation reads it.

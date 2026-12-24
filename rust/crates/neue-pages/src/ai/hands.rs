@@ -13,6 +13,7 @@ use super::panel;
 use super::quick::Quick;
 use super::rows::Entry;
 use super::run::{Answer, Asked};
+use super::setup;
 use super::state::{AiState, Place, Writing};
 use super::talk;
 use super::tune;
@@ -42,8 +43,11 @@ pub fn set_open(app: &mut App, wanted: bool) {
         return;
     }
     if wanted && app.settings().ai.connection().is_none() {
-        app.missing("Setting up a connection to Ai");
+        setup::open(app, false);
         return;
+    }
+    if !wanted {
+        setup::put_away(app);
     }
     app.update_settings(|s| s.ai.panel_open = wanted);
     app.with(|ai: &mut AiState, _| {
@@ -53,15 +57,31 @@ pub fn set_open(app: &mut App, wanted: bool) {
     });
 }
 
-/// Whether Back and Esc have something of the panel's to go back from: what is behind More, and on a phone the panel.
+/// Whether Ai's first setup has the whole window: it is asked for and has no connection yet.
+pub fn setting_up(app: &App) -> bool {
+    setup::first(app)
+}
+
+/// The setup opened, on the connections already made when there are any; `adding` one, on the ways to connect.
+pub fn set_up(app: &mut App, adding: bool) {
+    setup::open(app, adding);
+}
+
+/// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and on a phone the
+/// panel.
 pub fn goes_back(app: &App) -> bool {
-    open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
+    setting_up(app)
+        || open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
 }
 
 /// Goes back from it. Whether there was anything.
 pub fn back(app: &mut App) -> bool {
     if !goes_back(app) {
         return false;
+    }
+    if setting_up(app) {
+        setup::close(app);
+        return true;
     }
     let gone = app.with(|ai: &mut AiState, _| {
         let there = ai.history_open || ai.groups_shown;
@@ -133,7 +153,7 @@ pub fn toggle(app: &mut App) {
 
 /// What the panel's field that has the keys says; none while none of them has.
 pub fn field(app: &App) -> Option<&str> {
-    if !open(app) {
+    if !(open(app) || setting_up(app)) {
         return None;
     }
     let ai = app.held::<AiState>()?;
@@ -147,6 +167,7 @@ impl AiState {
             Writing::Name => &self.naming,
             Writing::Find => &self.directory.find,
             Writing::Own => &self.asks.as_ref()?.own,
+            Writing::Setup(line) => self.wizard.field(line),
         })
     }
 
@@ -156,6 +177,7 @@ impl AiState {
             Writing::Name => &mut self.naming,
             Writing::Find => &mut self.directory.find,
             Writing::Own => &mut self.asks.as_mut()?.own,
+            Writing::Setup(line) => self.wizard.field_mut(line),
         })
     }
 }
@@ -192,6 +214,7 @@ fn loud(name: Option<&str>) -> bool {
 
 /// After the window is laid out: a reader who let go at the conversation's end is followed on from it.
 pub fn settle(app: &mut App) {
+    setup::settle(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
@@ -215,9 +238,8 @@ pub fn lets_go(app: &mut App) -> bool {
 }
 
 fn rename(app: &mut App, name: &str) {
-    let name = neue_core::kotlin::trim(name).to_string();
-    if !name.is_empty() {
-        app.update_settings(|s| s.ai.name = name);
+    if !neue_core::kotlin::is_blank(name) {
+        setup::rename(app, name);
     }
 }
 
@@ -254,6 +276,9 @@ fn written(app: &mut App) {
             ai.directory.list.to(0);
             look(ai, app);
         }
+        if let Some(Writing::Setup(line)) = ai.writing {
+            setup::written(ai, app, line);
+        }
     });
 }
 
@@ -278,6 +303,7 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
             app.with(|ai: &mut AiState, _| ai.stop());
         }
         (Writing::Own, "enter") => answer(app),
+        (Writing::Setup(line), "enter") => setup::entered_key(app, line),
         (Writing::Name, "escape") => {
             app.with(|ai: &mut AiState, _| ai.writing = None);
         }
@@ -392,6 +418,8 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
                 ai.not_now.insert(id);
             }
         });
+    } else if name.starts_with(setup::OWN) {
+        setup::chose(app, drawn, name);
     } else if name.starts_with(talk::WRITE) {
         app.missing("Writing a card's effect");
     } else if name.starts_with(talk::APPLY) {
@@ -443,6 +471,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
         talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
         talk::ANSWER => answer(app),
+        talk::FIX => set_up(app, false),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {
                 ai.groups_shown = name == panel::GROUPS;
@@ -495,7 +524,6 @@ fn elsewhere(name: &str) -> Option<&'static str> {
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
         talk::DEMO => "Ai's show of what it can do",
-        talk::FIX => "Setting up a connection",
         _ => return None,
     })
 }
@@ -518,6 +546,11 @@ fn choose_row(app: &mut App, at: usize) {
         }),
         Some(Shown::Tool(tool)) if !tool.off => match tool.name.as_str() {
             "New conversation" => app.with(|ai: &mut AiState, _| ai.new_chat()),
+            directory::FROM_SETUP => {
+                setup::put_away(app);
+                app.with(|ai: &mut AiState, _| ai.back());
+            }
+            "Set up a connection" => set_up(app, false),
             "Close" => {
                 app.with(|ai: &mut AiState, _| ai.history_open = false);
                 set_open(app, false);

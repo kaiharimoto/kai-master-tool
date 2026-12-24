@@ -750,7 +750,10 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();
-    missing(&mut w, "ai:fix", "Setting up a connection");
+    // What is wrong with the connection is put right in the setup, which is on the ones already made.
+    w.click("ai:fix");
+    assert!(w.says("Your connections"));
+    w.click("ai:setup:close");
     w.click("ai:more");
     looked(&mut w, |w| rows(w).iter().any(|row| row == "Read the deck guide"));
     let at = rows(&w).iter().position(|row| row == "Read the deck guide").expect("it");

@@ -393,7 +393,11 @@ impl Dialog for Quick {
             USE => self.use_typed(app),
             KEY => app.missing("Watching a video with Gemini"),
             BRAIN => app.missing("Ai's brain"),
-            NEW => app.missing("Setting up a connection"),
+            NEW => {
+                self.keep_name(app);
+                super::hands::set_up(app, true);
+                return After::Closes;
+            }
             DONE => {
                 self.keep_name(app);
                 return After::Closes;
