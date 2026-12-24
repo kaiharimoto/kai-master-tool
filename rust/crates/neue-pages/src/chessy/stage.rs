@@ -75,11 +75,6 @@ pub fn asked(app: &mut App) {
     app.with(|takeover: &mut Takeovers, _| takeover.asked());
 }
 
-/// Whether a phone's chat is put away while she breaks in: whoever draws it leaves it out, and it is back with Ai.
-pub fn chat_away(app: &App) -> bool {
-    plays(app) && app.held::<Takeovers>().is_some_and(Takeovers::chat_away)
-}
-
 /// Whether the field that has the keys is to let them go, so that a finger's keyboard goes down and stays down; asked once.
 pub(crate) fn takes_the_keyboard(app: &mut App) -> bool {
     app.held::<Takeovers>().is_some() && app.with(|takeover: &mut Takeovers, _| takeover.takes_the_keyboard())

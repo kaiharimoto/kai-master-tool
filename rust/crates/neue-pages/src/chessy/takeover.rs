@@ -4,8 +4,8 @@
 //! plays. At its end the clock stops, and the question waits with nothing asked for but what the two faces want.
 //!
 //! What a person was typing is theirs: a desk's field keeps its words, its caret and the keys for afterwards, and a finger's
-//! keeps its words and lets the keyboard go down for good. On a phone the chat is put away while she breaks in, which is
-//! kept here and never in the settings, so an app closed in the middle opens as it was.
+//! keeps its words and lets the keyboard go down for good. On a phone the chat is put away while she breaks in, and is back
+//! with Ai; closed in the middle, the app opens without it, as Kotlin's does.
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -61,7 +61,7 @@ pub struct Takeovers {
     /// She breaks in at this moment, if nothing is asked before it.
     due: Option<i64>,
     /// On a phone, the chat put away for it, to come back when Ai does.
-    chat_away: bool,
+    chat_back: bool,
     /// The keyboard is to go down, a finger's.
     lets_go: bool,
     her: Option<LiveChessy>,
@@ -143,9 +143,11 @@ impl Takeovers {
         self.t
     }
 
-    /// Whether a phone's chat is put away for it.
-    pub fn chat_away(&self) -> bool {
-        self.chat_away
+    /// The chat, back as Ai is, where it was put away.
+    fn chat_returns(&mut self, app: &mut App) {
+        if std::mem::take(&mut self.chat_back) {
+            app.update_settings(|s| s.ai.panel_open = true);
+        }
     }
 
     fn now(&self, time: i64) -> f32 {
@@ -163,7 +165,8 @@ impl Takeovers {
         (self.t, self.last, self.due, self.lets_go) = (at, time, None, form.touch());
         // On a phone the chat covers the app: it is put away and the builder shown for her to break into.
         if form.phone() && app.settings().ai.panel_open {
-            self.chat_away = true;
+            self.chat_back = true;
+            app.update_settings(|s| s.ai.panel_open = false);
             app.go(PageId::Builder, None);
         }
     }
@@ -189,13 +192,14 @@ impl Takeovers {
     fn stops(&mut self) {
         self.track.stop();
         self.track = Track::default();
-        (self.run, self.her, self.face, self.chat_away) = (None, None, None, false);
+        (self.run, self.her, self.face) = (None, None, None);
         self.noise = OnceCell::new();
     }
 
     /// The question answered: Chessy stays as the assistant, or Ai comes back. Either way it has been seen.
     fn choose(&mut self, app: &mut App, keep: bool) {
         self.stops();
+        self.chat_returns(app);
         app.update_settings(|s| {
             s.ai.persona = if keep { "chessy" } else { "ai" }.to_string();
             s.ai.takeover = "seen".to_string();
@@ -265,7 +269,7 @@ impl Takeovers {
         self.last = time;
         let t = self.t;
         if t >= film::AI_ON {
-            self.chat_away = false;
+            self.chat_returns(app);
         }
         let stage = Stage::of(window, px);
         let mut again = before.to_bits() != t.to_bits();

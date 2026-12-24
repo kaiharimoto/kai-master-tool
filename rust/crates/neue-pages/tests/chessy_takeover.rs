@@ -408,23 +408,39 @@ fn she_breaks_in_a_moment_after_the_fifth_answer_once_and_never_on_one_being_giv
 }
 
 #[test]
-fn on_a_phone_the_chat_makes_way_and_is_back_with_ai_and_the_settings_never_know() {
-    let mut window = Window::phone(PageId::Decks);
-    window.hands.app.update_settings(|s| s.ai.panel_open = true);
-    let mut window = playing(window, 100);
-    assert_eq!(window.hands.shell.page(), PageId::Builder);
-    assert!(stage::chat_away(&window.hands.app));
-    // The app closed here opens as it was.
-    assert!(window.hands.app.settings().ai.panel_open);
-    assert_eq!(ai(&window).1, "none");
-    window.tap(SKIP);
-    window.settled();
-    assert!(!stage::chat_away(&window.hands.app));
-    let mut desk = Window::desk(PageId::Decks);
-    desk.hands.app.update_settings(|s| s.ai.panel_open = true);
-    let desk = playing(desk, 100);
-    assert_eq!(desk.hands.shell.page(), PageId::Decks);
-    assert!(!stage::chat_away(&desk.hands.app));
+fn on_a_phone_the_chat_makes_way_and_is_back_with_ai() {
+    let opened = |mut window: Window| {
+        window.hands.app.update_settings(|s| s.ai.panel_open = true);
+        window
+    };
+    let open = |window: &Window| window.hands.app.settings().ai.panel_open;
+    // Seen through to Ai's own return, and skipped to it.
+    for skips in [false, true] {
+        let mut window = playing(opened(Window::phone(PageId::Decks)), 100);
+        assert_eq!(window.hands.shell.page(), PageId::Builder);
+        assert!(!open(&window), "put away, and kept so as Kotlin keeps it");
+        assert_eq!(ai(&window).1, "none", "closed here, it has not been seen");
+        if skips {
+            window.tap(SKIP);
+            window.settled();
+        } else {
+            after(&mut window, 35_900);
+            assert!(!open(&window), "not before Ai is");
+            after(&mut window, 200);
+        }
+        assert!(open(&window), "skipped: {skips}");
+        after(&mut window, 9_000);
+        window.tap(KEEP);
+        window.settled();
+        assert!(open(&window) && !on(&window));
+    }
+    // A chat that was shut stays shut, and a desk's never moves.
+    let mut shut = playing(Window::phone(PageId::Decks), 100);
+    assert_eq!(shut.hands.shell.page(), PageId::Decks);
+    after(&mut shut, 36_500);
+    assert!(!open(&shut));
+    let desk = playing(opened(Window::desk(PageId::Decks)), 100);
+    assert!(open(&desk) && desk.hands.shell.page() == PageId::Decks);
 }
 
 /// `TakeoverRestTest`: up to its end it draws every frame, and from there the question waits with nothing asked for.
