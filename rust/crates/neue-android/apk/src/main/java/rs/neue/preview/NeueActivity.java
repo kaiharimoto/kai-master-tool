@@ -295,12 +295,6 @@ public final class NeueActivity extends GameActivity {
     }
 
     @Override
-    protected void onDestroy() {
-        PhoneKeys.gone(this);
-        super.onDestroy();
-    }
-
-    @Override
     protected void onPause() {
         if (tilt != null) {
             tilt.front(false);
@@ -316,6 +310,7 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     protected void onDestroy() {
+        PhoneKeys.gone(this);
         if (readers != null) {
             readers.removeAccessibilityStateChangeListener(reading);
         }
