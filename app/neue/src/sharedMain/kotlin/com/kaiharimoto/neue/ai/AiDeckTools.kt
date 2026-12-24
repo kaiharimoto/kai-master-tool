@@ -723,6 +723,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             state.load(p.deckId)
             withTimeoutOrNull(5_000) { snapshotFlow { state.deckId }.first { it == p.deckId } }
                 ?: return "“${target.entry.name}” did not open: nothing changed."
+            // Asked again: a second press may have waited for the same deck beside the first.
+            if (ai.proposalsMade.containsKey(p.id)) return "Applied already: nothing more was changed."
         }
         // Asked before the deck is touched: an Apply nothing remembers would be offered again.
         if (ai.files.unreadable(ProposalPaths.of(p.deckId))) return UnreadableFile(ProposalPaths.of(p.deckId)).message.orEmpty()
