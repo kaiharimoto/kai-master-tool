@@ -1,0 +1,11 @@
+[
+  {"name": "pane", "args": ["--page=world", "--save=true", "--effects=pane"]},
+  {"name": "pane-dark", "args": ["--page=world", "--save=true", "--effects=pane", "--theme=ink"]},
+  {"name": "pane-phone", "args": ["--page=world", "--save=true", "--effects=pane", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "result", "args": ["--page=world", "--save=true", "--effects=goldfish-result"]},
+  {"name": "result-line", "args": ["--page=world", "--save=true", "--effects=goldfish-result", "--goldfish-pick=line", "--look=material", "--material-motion=false"]},
+  {"name": "result-inert-dark", "args": ["--page=world", "--save=true", "--effects=goldfish-result", "--goldfish-pick=inert", "--theme=ink"]},
+  {"name": "result-phone", "args": ["--page=world", "--save=true", "--effects=goldfish-result", "--goldfish-pick=reached", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "target", "args": ["--page=world", "--save=true", "--effects=goldfish-target"]},
+  {"name": "target-phone", "args": ["--page=world", "--save=true", "--effects=goldfish-target", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+]

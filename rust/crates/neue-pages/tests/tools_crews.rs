@@ -14,10 +14,11 @@ use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Law, Operator, Reply, Study};
@@ -33,12 +34,22 @@ struct Double {
     spent: Option<String>,
     claims: Vec<Claim>,
     outside: Arc<Mutex<Vec<String>>>,
+    /// The one task that read it; every one when none is named.
+    whose: Option<&'static str>,
+    /// What cannot be kept: "snapshot", "read" or "wrote".
+    fails: Option<&'static str>,
+    /// What happens to the app while an agent waits for its answer.
+    moves: Option<fn(&mut App)>,
     /// Read from outside while the person is asked.
     meanwhile: bool,
     refuses: Option<String>,
 }
 
 impl Double {
+    fn kept(&self, what: &str) -> Result<(), String> {
+        if self.fails == Some(what) { Err(format!("The {what} was not kept.")) } else { Ok(()) }
+    }
+
     fn note(&self, words: String) {
         self.told.lock().unwrap().push(words);
     }
@@ -58,30 +69,48 @@ impl Crews for Double {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
         self.note(format!("asked by {} for {tool}: {title}", agent.label()));
         let (refuses, outside, meanwhile) = (self.refuses.clone(), self.outside.clone(), self.meanwhile);
-        Box::new(move |_| {
+        let moves = self.moves;
+        Box::new(move |app| {
+            if let Some(moves) = moves {
+                moves(app);
+            }
             if meanwhile {
                 outside.lock().unwrap().push("web_search x".into());
             }
             Poll::Ready(refuses.clone())
         })
     }
-    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
+        self.kept("snapshot")?;
         self.note(format!("snapshot of {tool}: {}", needs.join(", ")));
-        needs.iter().map(|n| (n.clone(), None)).collect()
+        Ok(needs.iter().map(|n| (n.clone(), None)).collect())
     }
-    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+    fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
+        if self.whose.is_some_and(|whose| whose != task) {
+            return Vec::new();
+        }
         self.outside.lock().unwrap().clone()
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) {
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
         self.note(format!("{crew}/{task} read {read:?}"));
+        self.kept("read")
     }
-    fn wrote(&mut self, _: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before, book: Option<&BookWrite>) {
+    fn wrote(
+        &mut self,
+        _: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
         let by = match by {
             Wrote::Agent(agent) => agent.task.clone(),
             Wrote::Root(conversation) => format!("the root of {conversation}"),
         };
         let book = book.map(|b| format!(", the book of {}", b.deck)).unwrap_or_default();
         self.note(format!("{by} wrote with {tool} ({summary}): {} files{book}", before.len()));
+        self.kept("wrote")
     }
 }
 
@@ -164,6 +193,27 @@ impl Under {
 
     /// A call by whoever `by` makes; what the person is asked is kept, and said yes to.
     fn call(&mut self, name: &str, input: &str, by: impl FnOnce() -> Caller + Send + 'static) -> ToolResult {
+        self.answered(name, input, by, |_| true)
+    }
+
+    /// The panel's call, `meanwhile` done to the app while the person is asked; then they say yes.
+    fn yes(&mut self, name: &str, input: &str, meanwhile: impl FnMut(&mut App)) -> ToolResult {
+        let mut meanwhile = meanwhile;
+        let said = |app: &mut App| {
+            meanwhile(app);
+            true
+        };
+        self.answered(name, input, Caller::default, said)
+    }
+
+    /// A call, each thing the person is asked kept and answered as `says` has it.
+    fn answered(
+        &mut self,
+        name: &str,
+        input: &str,
+        by: impl FnOnce() -> Caller + Send + 'static,
+        mut says: impl FnMut(&mut App) -> bool,
+    ) -> ToolResult {
         let made = ToolUse {
             id: "call".into(),
             name: name.into(),
@@ -179,9 +229,12 @@ impl Under {
             }
             let asked = &mut self.asked;
             self.w.hands.app.with(|h: &mut Host, app| {
-                if let Some((id, Asked::Confirm { title, .. })) = h.asking().map(|(id, asked)| (id, asked.clone())) {
-                    asked.push(title);
-                    h.say(app, id, Said::Confirmed(true));
+                if let Some((id, Asked::Confirm { title, detail, .. })) =
+                    h.asking().map(|(id, asked)| (id, asked.clone()))
+                {
+                    asked.push(format!("{title} {detail}"));
+                    let said = says(app);
+                    h.say(app, id, Said::Confirmed(said));
                 }
             });
         }
@@ -289,6 +342,32 @@ fn what_was_read_is_written_down() {
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
+}
+
+/// What the crews could not keep stops the call it was for: a write with no undo is not made, an answer whose taint is lost is not
+/// given, and a write the review will not show is said to be one.
+#[test]
+fn what_could_not_be_written_down_is_said() {
+    let add = r#"{"action":"add","scope":"guide","text":"x"}"#;
+    let failing =
+        |fails| under(Double { fails: Some(fails), claims: vec![claim("guide:deck-open")], ..profile(PROFILE) }).free();
+    for agents in [false, true] {
+        let calls = |u: &mut Under, name: &str, input: &str| {
+            if agents { u.call(name, input, worker()) } else { u.panel(name, input) }
+        };
+        let mut u = failing("snapshot");
+        let said = calls(&mut u, "memory", add);
+        assert_eq!((said.is_error, said.content.as_str()), (true, "memory failed: The snapshot was not kept."));
+        assert!(u.ran().is_empty());
+        let mut u = failing("read");
+        let said = calls(&mut u, "playbook_search", "{}");
+        let words = "playbook_search failed: what it read could not be written down. The read was not kept.";
+        assert_eq!((said.is_error, said.content.as_str()), (true, words));
+        let mut u = failing("wrote");
+        let said = calls(&mut u, "memory", add);
+        assert!(said.is_error && said.content.starts_with("memory was done, but could not be put"), "{}", said.content);
+        assert_eq!(u.ran().len(), 1);
+    }
 }
 
 /// Claude's law: what it says no to, and what it was told was done.
@@ -877,8 +956,11 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
         std::fs::remove_dir(&file).expect("let go");
         std::fs::rename(&aside, &file).expect("back");
     };
-    let refused =
-        |path: &str| format!("ai/{path} could not be read just now, so nothing is written over it. Try again.");
+    let refused = |path: &str| {
+        format!(
+            "{path} is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment."
+        )
+    };
     std::fs::create_dir_all(root.join("guides")).expect("a folder");
     let (guide, ledger) = ("guides/deck-1.md", "evidence/deck-1.json");
     std::fs::write(root.join(guide), kept).expect("a guide");
@@ -888,7 +970,9 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
     let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
     hold(guide);
     let said = u.panel("memory", add);
-    assert_eq!((said.is_error, said.content), (true, format!("memory failed: {}", refused(guide))));
+    assert_eq!((said.is_error, said.content), (true, refused(guide)));
+    let said = u.panel("memory_read", r#"{"scope":"guide"}"#);
+    assert_eq!((said.is_error, said.content), (true, format!("{} Never take it for empty.", refused(guide))));
     let_go(guide);
     assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), kept);
     let said = u.panel("memory", add);
@@ -906,4 +990,482 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
     let_go(ledger);
     assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), now);
     assert_ne!(whole.content, u.panel("brain_state", "{}").content);
+}
+
+/// The app's hook closes it for a break-down no tool is known to be inside, and runs before anything is caught: inside one it is
+/// told so, outside it is not. And a move of a card that stands nowhere is an answer, with nothing broken down at all.
+#[test]
+fn a_tool_breaks_down_inside_what_holds_it() {
+    let mut u = real(Double::default()).free();
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    u.w.hands.app.builder.deck = Deck { main: vec![CardId(1)], ..Deck::default() };
+    let heard: Arc<Mutex<Vec<(std::thread::ThreadId, bool)>>> = Arc::default();
+    let (told, here) = (heard.clone(), std::thread::current().id());
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        told.lock().unwrap().push((std::thread::current().id(), neue_pages::tools::held::is_held()));
+        before(info);
+    }));
+    let broke =
+        || heard.lock().unwrap().iter().filter(|(of, _)| *of == here).map(|(_, held)| *held).collect::<Vec<_>>();
+    let gone = r#"{"ops":[{"op":"move","card":"Lantern Keeper","to_section":"side"}]}"#;
+    let said = u.panel("edit_deck", gone);
+    let words = "edit_deck failed: Collection contains no element matching the predicate.";
+    assert_eq!((said.is_error, said.content.as_str()), (true, words));
+    let ops = r#"{"id":"p1","deckId":"deck-open","ops":[{"op":"move","card":"Lantern Keeper","toSection":"side"}]}"#;
+    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops));
+    assert_eq!(applied, "It could not be applied.");
+    assert_eq!(broke(), Vec::<bool>::new(), "none of it breaks down");
+    u.host(|h| h.join(Box::new(Falls)));
+    assert_eq!(u.panel("list_decks", "{}").content, "list_decks failed: it fell");
+    assert_eq!(broke(), [true]);
+    assert!(!neue_pages::tools::held::is_held());
+}
+
+/// A tool that breaks down.
+struct Falls;
+
+impl Group for Falls {
+    fn answer(&mut self, _: &mut Desk<'_>, name: &str, _: &Object) -> Option<Reply> {
+        assert!(name != "list_decks", "it fell");
+        None
+    }
+}
+
+/// B663: a deck of any size asked for took all the memory there is.
+#[test]
+fn a_hand_is_counted_from_a_deck_with_a_top() {
+    let mut u = real(Double::default()).free();
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    u.w.hands.app.builder.deck = Deck { main: vec![CardId(1); 3], ..Deck::default() };
+    let mut asks =
+        |size: i32| u.panel("hand_odds", &format!(r#"{{"condition":"Lantern Warden>=1","deck_size":{size}}}"#));
+    assert!(!asks(1_000).is_error);
+    for size in [1_001, i32::MAX] {
+        let said = asks(size);
+        assert_eq!((said.is_error, said.content.as_str()), (true, "deck_size goes to 1,000 cards."));
+    }
+}
+
+/// A line let go of between two of its steps is no longer being played: Esc on Duel is the table's again.
+#[test]
+fn a_line_let_go_of_is_not_playing() {
+    let mut u = real(Double::default()).free();
+    let deck = Deck { main: vec![CardId(1); 12], ..Deck::default() };
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-open", "One", &deck, None, "", 1).expect("saved");
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    let said = u.panel("duel_setup", r#"{"deck_id":"deck-open","solo":true}"#);
+    assert!(!said.is_error, "{}", said.content);
+    let plays = |u: &Under| u.w.hands.app.held::<Duels>().expect("the table").ai.playing();
+    let line = object(r#"{"ops":["say one","say two","say three"],"pace_ms":5000}"#);
+    let made = ToolUse { id: "a".into(), name: "duel_act".into(), input: line, extra: None, extra_from: String::new() };
+    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
+    u.w.settled();
+    assert!(plays(&u) && waiting.now().is_none());
+    drop(waiting);
+    u.w.settled();
+    assert!(!plays(&u));
+    let said = u.panel("duel_act", r#"{"ops":["say one","say two"],"pace_ms":0}"#);
+    assert!(!said.is_error && !plays(&u), "{}", said.content);
+}
+
+/// A yes that comes once whoever asked has gone begins nothing.
+#[test]
+fn a_yes_after_a_stop_begins_nothing() {
+    let mut u = under(Double::default());
+    u.w.hands.app.update_settings(|s| s.ai.tiers = stored(r#"{"write":"ask","outward":"ask","destructive":"ask"}"#));
+    let made = ToolUse {
+        id: "a".into(),
+        name: "delete_deck".into(),
+        input: object(r#"{"deck_id":"deck-open"}"#),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
+    u.w.settled();
+    let id = u.host(|h| h.asking().map(|(id, _)| id)).expect("asked");
+    drop(waiting);
+    u.w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
+    u.w.settled();
+    assert_eq!(u.ran(), Vec::<String>::new());
+}
+
+/// An answer that comes after a stop leaves nothing said to be at work (critic A's).
+#[test]
+fn a_late_answer_leaves_no_work_said() {
+    let mut u = real(Double::default()).free();
+    let made = ToolUse {
+        id: "a".into(),
+        name: "ask_user".into(),
+        input: object(r#"{"question":"Which one?","options":["One","Two"]}"#),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
+    u.w.settled();
+    let id = u.host(|h| h.asking().map(|(id, _)| id)).expect("asked");
+    drop(waiting);
+    u.w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
+    u.w.settled();
+    assert!(u.host(|h| h.talk.working.is_none()));
+}
+
+const ASKS: &str = r#"{"write":"ask","outward":"allow","destructive":"ask"}"#;
+
+fn tiers(app: &mut App, tiers: &str) {
+    app.update_settings(|s| s.ai.tiers = stored(tiers));
+}
+
+/// Claude's own call is the one its hand made: what a helper of it calls takes the ordinary path, tiers and all, and is no write
+/// of the crew whose conversation is on the panel.
+#[test]
+fn a_call_that_is_not_claudes_own_is_judged_as_any() {
+    let mut u = under(profile(PROFILE)).free();
+    tiers(&mut u.w.hands.app, r#"{"write":"off"}"#);
+    let write = r#"{"action":"add","scope":"guide","text":"x"}"#;
+    let said = u.call("memory", write, || claude(false));
+    assert!(said.is_error && u.ran().is_empty(), "{}", said.content);
+    assert!(!u.call("memory", write, || claude(true)).is_error);
+    tiers(&mut u.w.hands.app, FREE);
+    assert!(!u.call("memory", write, || claude(false)).is_error);
+    assert_eq!(u.told(), Vec::<String>::new(), "nothing for the crew's review");
+}
+
+/// What a task read is its own: an agent's never counts as the root's, nor the root's as an agent's.
+#[test]
+fn whose_reading_it_was() {
+    let read = |whose| Double {
+        outside: Arc::new(Mutex::new(vec!["web_search x".into()])),
+        whose: Some(whose),
+        claims: vec![claim("web:web-1")],
+        ..profile(PROFILE)
+    };
+    let mut able = role("worker");
+    able.tools.push("delete_web".into());
+    let delete = r#"{"web_id":"web-1"}"#;
+    for (whose, agents, roots) in [("t1", true, false), ("root", false, true)] {
+        let mut u = under(read(whose)).free();
+        let said = u.call("delete_web", delete, by(agent(able.clone(), "conv")));
+        assert_eq!(said.is_error, agents, "{whose}: {}", said.content);
+        assert_eq!(u.panel("set_setting", r#"{"key":"ai.name","value":"X"}"#).is_error, roots, "{whose}");
+    }
+}
+
+/// A profile judges a call by every tier it needs, the last as the first.
+#[test]
+fn a_profile_judges_every_tier() {
+    let shut = |tier: &str| {
+        let on = |t: &str| if t == tier { "off" } else { "allow" };
+        let of = ["write", "outward", "destructive"].map(|t| format!(r#""{t}":"{}""#, on(t)));
+        profile(&format!(r#"{{"scope":["*"],"tiers":{{{}}}}}"#, of.join(",")))
+    };
+    let import = r#"{"deck_number":1}"#;
+    let python = r#"{"code":"print(1)","lang":"py"}"#;
+    for (tier, name, input) in [
+        ("write", "import_ygopro_deck", import),
+        ("outward", "import_ygopro_deck", import),
+        ("write", "world_run", python),
+        ("outward", "world_run", python),
+    ] {
+        let mut u = under(shut(tier)).free();
+        let said = u.panel(name, input);
+        assert!(said.is_error && u.ran().is_empty(), "{name} without {tier}: {}", said.content);
+        assert!(!under(shut("destructive")).free().panel(name, input).is_error, "{name}");
+    }
+}
+
+/// A study run as a crew's task is held to the mode of the conversation that began its crew, as well as to its own.
+#[test]
+fn a_crews_study_keeps_to_the_crews_mode() {
+    let step = |mode: &str| {
+        let agent = Some(Agent { mode: mode.into(), ..agent(agent_role::student(), "conv") });
+        move || Caller { agent, study: Some(Study::default()), ..Caller::default() }
+    };
+    let mut u = under(Double::default()).free();
+    let look = r#"{"query":"x"}"#;
+    assert!(!u.call("web_search", look, step("chat")).is_error);
+    let said = u.call("web_search", look, step("principles"));
+    assert!(said.is_error && said.content.contains("closed in this session"), "{}", said.content);
+}
+
+/// A yes is to what was asked: judged again on the settings as they are when it comes, and on what is open then
+/// (`AiPermissionsTest`).
+#[test]
+fn a_yes_is_to_what_was_asked() {
+    let mut u = under(Double::default());
+    let rename = r#"{"name":"Second"}"#;
+    tiers(&mut u.w.hands.app, ASKS);
+    u.w.hands.app.builder.name = "First".into();
+    assert!(!u.yes("rename_deck", rename, |_| ()).is_error);
+    assert!(u.asked[0].contains(" The deck is \u{201c}First\u{201d}. You asked"), "{:?}", u.asked);
+    let off = u.yes("rename_deck", rename, |app| tiers(app, r#"{"write":"off"}"#));
+    assert!(off.is_error && off.content.contains("turned off"), "{}", off.content);
+    tiers(&mut u.w.hands.app, ASKS);
+    u.ran();
+    let moved = u.yes("rename_deck", rename, |app| app.builder.deck_id = Some("deck-other".into()));
+    assert!(moved.is_error && moved.content.starts_with("Another deck, web, world"), "{}", moved.content);
+    assert_eq!(u.ran(), Vec::<String>::new());
+    // The app's own actions are for whatever is open.
+    let moved = u.yes("run_action", r#"{"action":"GROUPS"}"#, |app| app.builder.deck_id = Some("deck-3".into()));
+    assert!(moved.is_error, "{}", moved.content);
+    // One not saved before that was saved meanwhile is the same deck.
+    u.w.hands.app.builder.deck_id = None;
+    let saved = u.yes("rename_deck", rename, |app| app.builder.deck_id = Some("deck-new".into()));
+    assert!(!saved.is_error, "{}", saved.content);
+    u.w.hands.app.builder.deck_id = None;
+    let other = u.yes("rename_deck", rename, |app| {
+        (app.builder.deck_id, app.builder.name) = (Some("deck-old".into()), "Old".into());
+    });
+    assert!(other.is_error, "{}", other.content);
+}
+
+/// The same in the areas that name no deck: the world open, and the duel.
+#[test]
+fn a_yes_in_one_world_is_not_done_in_another() {
+    let mut u = real(Double::default()).free();
+    let made = |u: &mut Under, title: &str| {
+        u.panel("world_new", &format!(r#"{{"title":"{title}"}}"#));
+        u.w.hands.app.held::<Worlds>().and_then(|w| w.open.clone()).expect("a world").id
+    };
+    let (first, other) = (made(&mut u, "First"), made(&mut u, "Other"));
+    let open = |app: &mut App, id: &str| assert!(app.with(|w: &mut Worlds, app| w.open_world(app, id)));
+    open(&mut u.w.hands.app, &first);
+    u.w.hands.app.update_settings(|s| (s.ai.tiers, s.ai.always_allow) = (stored(ASKS), false));
+    let write = r#"{"path":"a.js","text":"1"}"#;
+    let moved = u.yes("world_write", write, |app| open(app, &other));
+    assert!(moved.is_error && moved.content.contains("was opened"), "{}", moved.content);
+    assert!(!u.w.hands.app.held::<Worlds>().expect("the worlds").files.contains(&"a.js".to_string()));
+    let done = u.yes("world_write", write, |_| ());
+    assert!(!done.is_error, "{}", done.content);
+}
+
+/// An agent's note goes to the file its claim was judged on, whatever deck is opened while its crew's answer is waited for.
+#[test]
+fn a_pinned_note_waits_for_no_deck() {
+    let asks = r#"{"scope":["deck:deck-open"],"tiers":{"write":"ask","outward":"allow","destructive":"allow"}}"#;
+    let crews = Double {
+        claims: vec![claim("guide:deck-open")],
+        moves: Some(|app| app.builder.deck_id = Some("deck-far".into())),
+        ..profile(asks)
+    };
+    let mut u = under(crews).free();
+    let said = u.call("memory", r#"{"action":"add","scope":"guide","text":"x"}"#, worker());
+    assert!(!said.is_error && said.content.contains("guide:deck-open"), "{}", said.content);
+}
+
+/// `heldNow`: a limit the person lowers while a run goes on holds from then; one of a connection no longer kept stays as it was.
+#[test]
+fn a_limit_lowered_meanwhile_holds_from_then() {
+    let on = |ceiling: &str| -> AiConnection {
+        stored(&format!(r#"{{"id":"one","provider":"ollama","ceiling":{{"write":"{ceiling}"}}}}"#))
+    };
+    let write = r#"{"action":"add","scope":"user","text":"x"}"#;
+    let mut u = under(Double::default()).free();
+    u.host(|h| h.talk.run_connection = Some(on("allow")));
+    assert!(!u.panel("memory", write).is_error);
+    u.w.hands.app.update_settings(|s| s.ai.connections = vec![on("off")]);
+    let said = u.panel("memory", write);
+    assert!(said.is_error && said.content.contains("for this connection"), "{}", said.content);
+    // An agent on it too, and what is raised since raises nothing.
+    u.host(|h| h.talk.run_connection = None);
+    let mut able = role("scout");
+    able.tools.push("memory".into());
+    let agents = Agent { connection: Some(on("allow")), ..agent(able, "conv") };
+    assert!(u.call("memory", write, by(agents)).is_error);
+    u.host(|h| h.talk.run_connection = Some(on("off")));
+    u.w.hands.app.update_settings(|s| s.ai.connections = vec![on("allow")]);
+    assert!(u.panel("memory", write).is_error);
+}
+
+/// `KeptLists`: a check as of a day, where the outside is not allowed, reads the lists kept here and says so; asked about first
+/// where the person is to be asked; and one with none kept says that (`AiPermissionsTest`, `AgentsReachTest`).
+#[test]
+fn a_dated_check_reads_the_lists_kept() {
+    let old = r#"{"region":"TCG","lists":[{"region":"TCG","title":"January 2020 Lists (TCG)","start":"2020-01-20"}],"checked":1}"#;
+    let dated = |crews: Double| {
+        let mut u = real(crews).free();
+        u.w.hands.app.builder.cards = Arc::new(cards());
+        u.w.hands.app.builder.deck = Deck { main: vec![CardId(1)], ..Deck::default() };
+        let fetch = Arc::new(|_: &str| -> Result<String, _> { panic!("nothing may be asked for") });
+        neue_pages::banlists::fetched_by(&mut u.w.hands.app, fetch);
+        u.w.hands.app.with(|b: &mut neue_pages::banlists::Banlists, _| {
+            b.hold(Format::Tcg, neue_core::cards::banlist_store::decode(old).expect("lists"))
+        });
+        u
+    };
+    let check = r#"{"as_of":"2020-02-01"}"#;
+    let kept = |said: &ToolResult| {
+        assert!(!said.is_error && said.content.contains("kept on this device"), "{}", said.content);
+    };
+    let mut u = dated(Double::default());
+    tiers(&mut u.w.hands.app, r#"{"outward":"off"}"#);
+    kept(&u.panel("validate_deck", check));
+    kept(&u.panel("hand_odds", r#"{"as_of":"2020-02-01","cards":["Lantern Warden"]}"#));
+    let none = u.panel("validate_deck", r#"{"as_of":"2020-02-01","format":"OCG"}"#);
+    assert!(none.is_error && none.content.contains("not allowed here"), "{}", none.content);
+    assert!(u.asked.is_empty());
+    // Asked, and no.
+    tiers(&mut u.w.hands.app, r#"{"outward":"ask"}"#);
+    kept(&u.answered("validate_deck", check, Caller::default, |_| false));
+    assert!(u.asked.len() == 1 && u.asked[0].contains("reaches outside the app (validate_deck)"), "{:?}", u.asked);
+    // Turned off as they said yes.
+    kept(&u.yes("validate_deck", check, |app| tiers(app, r#"{"outward":"off"}"#)));
+    // A check of today asks nothing.
+    tiers(&mut u.w.hands.app, r#"{"outward":"ask"}"#);
+    assert!(!u.panel("validate_deck", "{}").is_error && u.asked.len() == 2, "{:?}", u.asked);
+    // An agent's crew answers for the person, and a crew's profile may be stricter than they are.
+    let scout = || by(agent(role("scout"), "conv"));
+    let mut u = dated(Double { refuses: Some("No.".into()), ..Double::default() });
+    tiers(&mut u.w.hands.app, r#"{"outward":"ask"}"#);
+    kept(&u.call("validate_deck", check, scout()));
+    assert!(u.asked.is_empty() && u.told()[0].starts_with("asked by t1"));
+    let mut u = dated(profile(r#"{"scope":["*"],"tiers":{"write":"allow","outward":"off","destructive":"allow"}}"#));
+    kept(&u.call("validate_deck", check, scout()));
+    kept(&u.panel("validate_deck", check));
+}
+
+/// What a program printed is outside words, however it ended; what it left in the world is read as such from then on; and a
+/// script's own is not (`whatAProgramPrintsIsReadFromOutside`, `whatAProgramLeftInAWorldIsReadFromOutside`).
+#[test]
+fn what_a_program_printed_came_from_outside() {
+    let mut u = real(Double::default()).free();
+    u.w.hands.app.update_settings(|s| s.world.python = true);
+    if !std::process::Command::new("python3").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    u.panel("world_new", r#"{"title":"Prints"}"#);
+    u.panel("world_write", r#"{"path":"b.txt","text":"ours"}"#);
+    u.panel("world_run", r#"{"code":"print(1)","lang":"js"}"#);
+    u.panel("world_read", r#"{"path":"b.txt"}"#);
+    assert_eq!(u.told(), Vec::<String>::new());
+    let ran = u.panel("world_run", r#"{"code":"print('a line')\nraise SystemExit(1)","lang":"py"}"#);
+    assert!(ran.is_error && ran.content.contains("a line"), "{}", ran.content);
+    assert!(u.told()[0].starts_with("conv/root read Outside(\"world_run"));
+    for (name, input) in [("world_read", r#"{"path":"b.txt"}"#), ("world_state", "{}")] {
+        u.call(name, input, by(agent(role("scout"), "conv")));
+        assert!(u.told()[0].starts_with(&format!("conv/t1 read Outside(\"{name}")), "{name}");
+    }
+    // A crew that reads nothing from outside reads nothing of it.
+    let inside = r#"{"scope":["*"],"insideOnly":true}"#;
+    u.host(|h| h.crews = Box::new(profile(inside)));
+    let shut = u.call("world_read", r#"{"path":"b.txt"}"#, by(agent(role("scout"), "conv")));
+    assert!(shut.is_error && shut.content.starts_with("This swarm was started"), "{}", shut.content);
+}
+
+/// `ReadOutside`: a world a task that read outside changed or made is marked for whoever reads it next, and no other.
+#[test]
+fn a_world_changed_after_reading_outside_is_marked() {
+    let read = || Double {
+        outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
+        whose: Some("root"),
+        ..Double::default()
+    };
+    let mut u = real(read()).free();
+    let look = |u: &mut Under, name: &str, input: &str| {
+        u.told();
+        u.call(name, input, by(agent(role("scout"), "conv")));
+        u.told().iter().any(|told| told.starts_with("conv/t1 read Outside"))
+    };
+    let new = |u: &mut Under| {
+        u.w.hands.app.with(|w: &mut Worlds, app| assert!(w.create(app, "Clean", None, "you")));
+    };
+    new(&mut u);
+    assert!(!look(&mut u, "world_state", "{}"));
+    u.panel("world_write", r#"{"path":"b.txt","text":"from a page"}"#);
+    assert!(look(&mut u, "world_state", "{}") && look(&mut u, "world_read", r#"{"path":"README.md"}"#));
+    new(&mut u);
+    assert!(!look(&mut u, "world_state", "{}"));
+    // One it made, before anything is put in it; and with none open, the list of them tells its title.
+    u.panel("world_new", r#"{"title":"A page's words"}"#);
+    assert!(look(&mut u, "world_state", "{}"));
+    u.w.hands.app.with(|w: &mut Worlds, _| w.open = None);
+    assert!(look(&mut u, "world_state", "{}"));
+    // A call that never came to its tool read nothing.
+    let refused = u.call("world_open", r#"{"address":"world://home"}"#, by(agent(role("scout"), "conv")));
+    assert!(refused.is_error && u.told().is_empty());
+}
+
+/// The effects' folder, as every world sees it.
+struct Effects;
+
+impl neue_pages::world::WorldMount for Effects {
+    fn prefix(&self) -> &'static str {
+        "lib/effects/"
+    }
+    fn dir(&self) -> &'static str {
+        "effects"
+    }
+    fn readable(&self, _: &str) -> bool {
+        true
+    }
+    fn writable(&self, _: &str) -> bool {
+        true
+    }
+    fn listed(&self, _: &App) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// What every world shares can be marked for none of them, so a crew's task that read outside does not write there.
+#[test]
+fn what_worlds_share_is_not_written_after_reading_outside() {
+    let read = |profiled: bool| Double {
+        outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
+        profile: profiled.then(|| stored(PROFILE)),
+        ..Double::default()
+    };
+    for profiled in [true, false] {
+        let mut u = real(read(profiled)).free();
+        u.panel("world_new", r#"{"title":"W"}"#);
+        u.w.hands.app.with(|w: &mut Worlds, _| w.mounts.push(Box::new(Effects)));
+        for path in ["lib/effects/_help.js", "./lib/effects/_help.js"] {
+            let said = u.panel("world_write", &format!(r#"{{"path":"{path}","text":"1"}}"#));
+            assert_eq!(said.content.contains("every world shares that folder"), profiled, "{path}: {}", said.content);
+        }
+    }
+}
+
+/// B427: what the person changed while they were asked stands, and the one key is set.
+#[test]
+fn a_setting_changed_while_they_were_asked_stands() {
+    let mut u = real(Double::default());
+    tiers(&mut u.w.hands.app, ASKS);
+    let off = r#"{"key":"ai.enabled","value":false}"#;
+    let said = u.yes("set_setting", off, |app| app.update_settings(|s| s.ai.name = "Kept".into()));
+    assert!(!said.is_error, "{}", said.content);
+    let ai = &u.w.hands.app.settings().ai;
+    assert_eq!((ai.enabled, ai.name.as_str()), (false, "Kept"));
+}
+
+/// B426: a deck that leaves by its web leaves nothing behind, and the builder does not stay on it.
+#[test]
+fn a_deck_that_leaves_by_its_web_leaves_nothing() {
+    for whole in [false, true] {
+        let mut u = real(Double::default()).free();
+        let app = &mut u.w.hands.app;
+        let web = app.with(|webs: &mut neue_pages::webs::Webs, app| webs.create(app, "Field"));
+        u.w.hands.app.builder.cards = Arc::new(cards());
+        let list = r#""main":["1 Lantern Warden"]"#;
+        u.panel("new_deck", &format!(r#"{{"name":"Stays",{list}}}"#));
+        let said =
+            u.panel("add_deck_to_web", &format!(r#"{{"web_id":"{web}","name":"Goes","text":"1 Lantern Warden"}}"#));
+        assert!(!said.is_error, "{}", said.content);
+        let app = &mut u.w.hands.app;
+        let deck = app.with(|w: &mut neue_pages::webs::Webs, _| {
+            w.library().by_id(Some(&web)).expect("it").entries[0].deck_id.clone()
+        });
+        assert!(neue_pages::library::load(app, &deck));
+        let guide = app.folder.as_ref().expect("a folder").file_path(&format!("ai/guides/{deck}.md")).expect("a place");
+        std::fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+        std::fs::write(&guide, "- A line").expect("written");
+        let said = if whole {
+            u.panel("delete_web", &format!(r#"{{"web_id":"{web}"}}"#))
+        } else {
+            u.panel("remove_from_web", &format!(r#"{{"web_id":"{web}","deck_id":"{deck}"}}"#))
+        };
+        assert!(!said.is_error, "{}", said.content);
+        assert!(!guide.exists(), "{whole}");
+        assert_eq!(u.w.hands.app.builder.name, "Stays", "{whole}");
+    }
 }

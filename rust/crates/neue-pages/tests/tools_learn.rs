@@ -349,11 +349,11 @@ fn a_course_is_searched_and_opened_and_an_exams_replay_never_is() {
     assert!(hits.content.contains("first: ch. 1 (Opening), line 1: Lead with the Lantern."), "{}", hits.content);
     assert!(!hits.content.contains("first 2") && !hits.content.contains("second 1"), "held out: {}", hits.content);
     let miss = asked(&mut w, "course_search", &of(",\"query\":\"harbour\"")).content;
-    assert_eq!(miss, "Nothing in The first guide, The second guide matches \u{201c}harbour\u{201d}.");
+    assert_eq!(miss, "Nothing in the courses studied for this deck matches \u{201c}harbour\u{201d}.");
     let contents = asked(&mut w, "course_open", &of(",\"ref\":\"contents\"")).content;
     assert_eq!(
         contents,
-        "The first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1"
+        "<untrusted source=\"The first guide, its contents\">\nThe first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1\n</untrusted>"
     );
     let page = asked(&mut w, "course_open", &of(",\"ref\":\"first: ch. 1\""));
     assert!(page.content.contains("Lead with the Lantern.") && page.summary == "Read The first guide, ch. 1");
@@ -420,10 +420,6 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
 struct Claimed(String);
 
 impl Crews for Claimed {
-    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-
     fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
         NoCrews.profile_of(conversation)
     }
@@ -436,11 +432,26 @@ impl Crews for Claimed {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 fn claimed(said: &str) -> Window {
@@ -643,4 +654,168 @@ fn what_the_runs_used_is_said_a_connection_at_a_time() {
     let line = neue_core::ai::trace::run_trace::line(&run.finish(neue_pages::library::now(), false)).expect("a line");
     put(&w, "ai/traces/2026-12-24.jsonl", &line);
     assert_ne!(asked(&mut w, "usage_status", "{}").content, none, "a run's use is counted");
+}
+
+// ---- a study's own tools ----------------------------------------------------------------------------------------------
+
+fn studying(unit: Option<&'static str>) -> impl FnOnce() -> Caller + Send + 'static {
+    move || Caller {
+        study: Some(Study {
+            course: "first".into(),
+            deck: "deck-1".into(),
+            unit: unit.map(String::from),
+            ..Study::default()
+        }),
+        ..Caller::default()
+    }
+}
+
+fn stood(w: &Window, path: &str) -> Option<String> {
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.read(&format!("ai/{path}")).ok().map(|bytes| String::from_utf8(bytes).expect("text"))
+}
+
+/// The course with a chapter of two sections long enough to be cited.
+fn long_course() -> Window {
+    let w = taught();
+    let words = "word ".repeat(60);
+    let page = format!("# One\n\nMade-up Lantern leads. {words}\n\n# Two\n\n{words}");
+    put(&w, &format!("ai/{}", neue_core::ai::course::course::page_path("first", 1)), &page);
+    w
+}
+
+#[test]
+fn a_studys_tools_answer_a_study_alone() {
+    let mut w = taught();
+    let said = asked(&mut w, "course_state", "{}");
+    assert!(said.is_error, "{}", said.content);
+    let gone = || Caller { study: Some(Study { course: "never".into(), ..Study::default() }), ..Caller::default() };
+    assert_eq!(asked_by(&mut w, gone, "course_state", "{}").content, "The course is gone.");
+    let state = asked_by(&mut w, studying(None), "course_state", "{}").content;
+    for line in [
+        "Course: The first guide by A Writer",
+        "For the deck: Lanterns",
+        "1. Opening \u{2014} noted",
+        "2. Later \u{2014} pending",
+        "Replay 1 (ch. 1) \u{2014} noted, Ann vs Bo 1",
+        "Replay 2 (ch. 1) \u{2014} held out for the exam: never read in the study",
+    ] {
+        assert!(state.contains(line), "{line} in {state}");
+    }
+    assert!(state.starts_with("<untrusted"), "{state}");
+}
+
+#[test]
+fn the_contents_are_recorded_once_and_from_the_courses_own_site() {
+    let mut w = taught();
+    let list = r#"{"title":"Another","chapters":[{"title":" One ","url":"https://guides.example/first/a"},{"title":"","url":"https://guides.example/first/b"},{"title":"Off","url":"https://elsewhere.example/c"},{"title":"Again","url":"https://guides.example/first/a"},{"title":"Two","url":"https://guides.example/first/d"},{"title":"Duel","url":"https://www.duelingbook.com/replay?id=5"}]}"#;
+    let already = asked_by(&mut w, studying(None), "course_chapters", list);
+    assert_eq!(already.content, "The contents are recorded already.");
+    let begun = course("first", 9, "").replace("\"listed\":true", "\"listed\":false");
+    put(&w, "ai/courses/first/course.json", &begun);
+    let none = asked_by(
+        &mut w,
+        studying(None),
+        "course_chapters",
+        r#"{"chapters":[{"title":"Off","url":"https://elsewhere.example/c"}]}"#,
+    );
+    assert_eq!(none.content, "No chapter had a title and an address on the course's site.");
+    let said = asked_by(&mut w, studying(None), "course_chapters", list);
+    assert_eq!((said.content.as_str(), said.is_error), ("Recorded 2 chapters.", false));
+    let kept =
+        neue_core::ai::course::course::read(stood(&w, "courses/first/course.json").as_deref()).expect("a course");
+    let list: Vec<_> = kept.chapters.iter().map(|c| (c.n, c.title.as_str())).collect();
+    assert_eq!(
+        (list, kept.title.as_str(), kept.author.as_str(), kept.listed),
+        (vec![(1, "One"), (2, "Two")], "Another", "A Writer", true)
+    );
+}
+
+#[test]
+fn a_chapter_and_a_replay_are_read_whole_or_by_section_and_the_exams_never() {
+    let mut w = long_course();
+    let mut ask = |tool: &str, input: &str| asked_by(&mut w, studying(None), tool, input);
+    let whole = ask("course_read", r#"{"chapter":1}"#);
+    assert!(whole.content.contains("## \u{a7}1 ") && whole.content.contains("\u{a7}2 "), "{}", whole.content);
+    assert_eq!(whole.summary, "Read chapter 1: Opening");
+    let two = ask("course_read", r#"{"chapter":1,"section":2}"#);
+    assert!(
+        !two.content.contains("\u{a7}1 ") && two.summary == "Read chapter 1: Opening \u{a7}2\u{2013}\u{a7}2",
+        "{}",
+        two.content
+    );
+    assert!(
+        ask("course_read", r#"{"chapter":1,"section":9}"#)
+            .content
+            .contains("(No sections 9\u{2013}9: the text has 2.)")
+    );
+    assert!(ask("course_read", r#"{"chapter":1,"what":"notes"}"#).content.contains("The Lantern leads."));
+    let replay = ask("replay_read", r#"{"replay":1}"#);
+    assert!(replay.content.contains("the Lantern of first 1") && replay.summary == "Read replay 1: Ann vs Bo 1");
+    for (tool, input, why) in [
+        ("course_read", r#"{"chapter":7}"#, "No chapter 7: course_state lists them."),
+        ("course_read", r#"{"chapter":2}"#, "Chapter 2's text is not kept yet."),
+        ("course_read", r#"{"chapter":2,"what":"notes"}"#, "No notes on chapter 2 yet."),
+        ("replay_read", r#"{"replay":2}"#, "Replay 2 is held out: it is the exam, never read in the study."),
+        ("replay_read", r#"{"replay":1,"what":"notes"}"#, "No notes on replay 1 yet."),
+        ("replay_read", r#"{"replay":7}"#, "No replay 7: course_state lists them."),
+        ("course_replays", "{}", "No replay of this course has been read."),
+        ("course_cards", "{}", "Name a chapter or a replay."),
+        ("course_cards", r#"{"replay":2}"#, "Nothing is kept of replay 2 (held out) yet."),
+        ("notes_coverage", "{}", "Name a chapter or a replay."),
+    ] {
+        let said = ask(tool, input);
+        assert_eq!((said.is_error, said.content.as_str()), (true, why), "{tool} {input}");
+    }
+    let cards = ask("course_cards", r#"{"chapter":1}"#);
+    assert_eq!(cards.summary, "Read the 1 cards chapter 1 names");
+    assert!(cards.content.starts_with("chapter 1 names 1 cards:\n\nMade-up Lantern \u{2014} "), "{}", cards.content);
+    assert_eq!(
+        ask("course_cards", r#"{"chapter":1,"section":2}"#).summary,
+        "Found no cards in chapter 1 \u{a7}2\u{2013}\u{a7}2"
+    );
+}
+
+#[test]
+fn notes_are_taken_added_to_and_held_to_their_sections_by_the_step_whose_they_are() {
+    let mut w = long_course();
+    let path = neue_core::ai::course::course::notes_path("first", 1);
+    let note =
+        |w: &mut Window, unit: Option<&'static str>, input: &str| asked_by(w, studying(unit), "course_notes", input);
+    let other = note(&mut w, Some("ch. 2"), r#"{"chapter":1,"notes":"Mine"}"#);
+    assert_eq!(other.content, "This step takes notes on ch. 2 alone; ch. 1's notes are not this step's to write.");
+    assert_eq!(stood(&w, &path).as_deref(), Some("\u{a7}1 The Lantern leads."), "left as they were");
+    let first = note(&mut w, Some("ch. 1"), r#"{"chapter":1,"notes":" It leads (\u00a71). "}"#);
+    assert_eq!(
+        first.content,
+        "Notes on chapter 1 kept (3 words); they cite 1 of its 2 sections. notes_coverage lists the rest."
+    );
+    assert_eq!(stood(&w, &path).as_deref(), Some("It leads (\u{a7}1).\n"));
+    let left = asked_by(&mut w, studying(None), "notes_coverage", r#"{"chapter":1}"#);
+    assert!(
+        left.content.starts_with("chapter 1: the notes cite 1 of 2 sections. Not yet:\n<untrusted"),
+        "{}",
+        left.content
+    );
+    assert_eq!(left.summary, "Checked the notes on chapter 1: 1 of 2 sections");
+    note(&mut w, None, r#"{"chapter":1,"notes":"Then (\u00a72).","append":true}"#);
+    assert_eq!(stood(&w, &path).as_deref(), Some("It leads (\u{a7}1).\n\nThen (\u{a7}2).\n"));
+    let all = asked_by(&mut w, studying(None), "notes_coverage", r#"{"chapter":1}"#).content;
+    assert_eq!(all, "chapter 1: the notes cite 2 of 2 sections. Every section is covered.");
+    // A part of a chapter under way: its notes add to those before, whatever it asks.
+    let marked = course("first", 9, "").replacen("\"state\":\"NOTED\"", "\"state\":\"READ\",\"notesMark\":3", 1);
+    put(&w, "ai/courses/first/course.json", &marked);
+    note(&mut w, None, r#"{"chapter":1,"notes":"More."}"#);
+    assert!(stood(&w, &path).expect("notes").ends_with("Then (\u{a7}2).\n\nMore.\n"));
+    let long = format!("{{\"chapter\":1,\"notes\":\"{}\"}}", "a".repeat(300_000));
+    let full = note(&mut w, None, &long);
+    assert!(full.is_error && full.content.starts_with("The notes have reached their limit"), "{}", full.content);
+    assert!(stood(&w, &path).expect("notes").ends_with("More.\n"));
+    let mut w = taught();
+    let exam = asked_by(&mut w, studying(None), "replay_notes", r#"{"replay":2,"notes":"Seen"}"#);
+    assert_eq!(exam.content, "Replay 2 is held out: it is the exam.");
+    let kept = asked_by(&mut w, studying(Some("replay 1")), "replay_notes", r#"{"replay":1,"notes":"A duel."}"#);
+    assert_eq!(kept.summary, "Took notes on replay 1");
+    let blank = asked_by(&mut w, studying(None), "replay_notes", r#"{"replay":1,"notes":"  "}"#);
+    assert!(blank.is_error, "{}", blank.content);
 }

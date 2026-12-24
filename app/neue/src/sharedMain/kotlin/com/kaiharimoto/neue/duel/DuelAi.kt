@@ -448,9 +448,8 @@ internal fun DuelAiDialog(h: NeueHolders) {
                         ComboWriteButton(h, combo, deckId) { duels.combosOpen = false }
                         Action("Delete", {
                             scope.launch {
-                                val next = book.copy(combos = book.combos - combo)
-                                duels.saveCombos(deckId, next)
-                                book = next
+                                val next = duels.changeCombos(deckId) { it.copy(combos = it.combos - combo) }
+                                if (next == null) neue.note = Note(DuelCombos.HELD) else book = next
                             }
                         })
                     }
@@ -468,8 +467,8 @@ internal fun DuelAiDialog(h: NeueHolders) {
                             if (steps.isEmpty()) { neue.note = Note("Nothing played this turn to record."); return@Action }
                             val combo = Combo("c${System.currentTimeMillis()}", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
                             scope.launch {
-                                val next = book.copy(combos = book.combos + combo)
-                                duels.saveCombos(deckId, next)
+                                val next = duels.changeCombos(deckId) { it.copy(combos = it.combos + combo) }
+                                if (next == null) { neue.note = Note(DuelCombos.HELD); return@launch }
                                 book = next
                                 name = ""
                                 neue.note = Note("Kept “${combo.name}”: ${steps.size} steps")

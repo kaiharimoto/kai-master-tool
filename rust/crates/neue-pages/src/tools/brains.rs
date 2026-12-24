@@ -183,17 +183,21 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
         }
     };
     let matchups: Vec<Play> = others.iter().filter(|p| p.kind == Kind::Matchup).cloned().collect();
-    let cards = app.builder.cards.cards().to_vec();
+    let pool = app.builder.cards.clone();
     let run = move |stop: &crate::work::Asked| {
-        let (kit, pool) = effects::kit(bench.root.as_ref(), cards);
-        let first = bench.measure(&others, &kit, &pool, stop);
+        let kit = effects::kit(bench.root.as_ref(), &pool);
+        let first = bench.measure(&others, &kit, &pool, stop)?;
         let followed = verifying.map(|ready| {
             ready.map(|lines| (lines.deck.fingerprint.clone(), learn::follow(lines, (&kit, &pool), stop)))
         });
-        (first, followed, bench.measure(&lines, &kit, &pool, stop))
+        Ok::<_, String>((first, followed, bench.measure(&lines, &kit, &pool, stop)?))
     };
     let deck = deck.to_string();
-    learn::away(app, "a brain checked", run, move |app, (first, followed, then)| {
+    learn::away(app, "a brain checked", run, move |app, ran| {
+        let (first, followed, then) = match ran {
+            Ok(ran) => ran,
+            Err(thrown) => return Reply::Threw(thrown),
+        };
         kept(app, &deck, said, &matchups, first, followed, then).map(|said| Answer::ok(said, did)).into()
     })
 }
@@ -229,7 +233,7 @@ fn kept(
     }
     if !found.records.is_empty() {
         let path = brain_checks::path(deck);
-        let had = brain_checks::read(files::read(app, &path).as_deref());
+        let had = brain_checks::read(files::known(app, &path)?.as_deref());
         let all = found.records.into_iter().fold(had, |all, r| brain_checks::put(&all, r));
         files::write(app, &path, &brain_checks::write(&all))?;
     }
@@ -283,7 +287,7 @@ fn looked_into(app: &mut App, name: &str, deck: &str, items: &[BrainItem], i: &O
     candidates.extend(miners::dead_ends(&hands, &named));
     candidates.extend(miners::shootout(&lifts));
     let (path, at) = (hypotheses::path(deck), now());
-    let judged = hypotheses::judge(&hypotheses::read(files::read(app, &path).as_deref()), &games, deck, at);
+    let judged = hypotheses::judge(&hypotheses::read(files::known(app, &path)?.as_deref()), &games, deck, at);
     if name == "brain_hypothesis" {
         let of = tool_spec::string(i, "candidate").map(kotlin::trim);
         let c = candidates.iter().find(|c| Some(c.id.as_str()) == of);

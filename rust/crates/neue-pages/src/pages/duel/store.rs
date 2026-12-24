@@ -23,6 +23,13 @@ pub enum Kept<T> {
     Unread,
 }
 
+impl<T> Kept<T> {
+    /// It is there, and is not one this version can read.
+    pub fn unread(&self) -> bool {
+        matches!(self, Kept::Unread)
+    }
+}
+
 /// A file of a folder: its name, how long it is, and when it was last written, in milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
@@ -41,7 +48,6 @@ pub struct Store {
     folder: &'static str,
 }
 
-/// Nothing is kept.
 impl Default for Store {
     fn default() -> Self {
         Store::new(None)
@@ -51,18 +57,22 @@ impl Default for Store {
 impl Store {
     /// The files in the app's folder.
     pub fn new(root: Option<DataRoot>) -> Self {
-        Store::of(root, FOLDER)
+        Store::under(root, FOLDER)
     }
 
-    /// The files in another folder of the app's.
-    pub(crate) fn of(root: Option<DataRoot>, folder: &'static str) -> Self {
+    /// The same of another folder of the app's.
+    pub fn under(root: Option<DataRoot>, folder: &'static str) -> Self {
         Store { root, folder }
+    }
+
+    fn path(&self, name: &str) -> String {
+        format!("{}/{name}", self.folder)
     }
 
     /// `read(name)`, made what it holds by `parse`.
     pub fn read<T>(&self, name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Kept<T> {
         let Some(root) = &self.root else { return Kept::None };
-        let file = format!("{}/{name}", self.folder);
+        let file = self.path(name);
         let there = root.file_path(&file).is_ok_and(|path| path.exists());
         if !there {
             return Kept::None;
@@ -74,7 +84,7 @@ impl Store {
     /// `write(name, text)`: why it could not be, when it could not.
     pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let file = format!("{}/{name}", self.folder);
+        let file = self.path(name);
         let folder = file.rsplit_once('/').map_or(self.folder, |(folder, _)| folder);
         root.create_dir(folder).map_err(|refusal| refusal.to_string())?;
         root.write(&file, text.as_bytes()).map_err(|refusal| refusal.to_string())
@@ -83,7 +93,7 @@ impl Store {
     /// `list(folder, ends)`: the files of a folder under the page's own whose names end so, in no order.
     pub fn list(&self, folder: &str, ends: &str) -> Vec<Found> {
         let Some(root) = &self.root else { return Vec::new() };
-        let folder = format!("{}/{folder}", self.folder);
+        let folder = self.path(folder);
         let names = root.list(&folder).unwrap_or_default().into_iter().filter(|name| name.ends_with(ends));
         let found = names.filter_map(|name| {
             let stat =
@@ -98,10 +108,20 @@ impl Store {
     /// `delete(name)`: a file taken away; why it could not be. One that is not there is.
     pub fn remove(&self, name: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let file = format!("{}/{name}", self.folder);
+        let file = self.path(name);
         if !root.file_path(&file).is_ok_and(|path| path.exists()) {
             return Ok(());
         }
         root.remove_file(&file).map_err(|refusal| refusal.to_string())
+    }
+
+    /// A folder of it taken away with everything in it; why the first thing that stayed did.
+    pub fn remove_all(&self, folder: &str) -> Result<(), String> {
+        let Some(root) = &self.root else { return Ok(()) };
+        let mut why = None;
+        for file in root.files(&self.path(folder)).map_err(|refusal| refusal.to_string())? {
+            why = why.or(root.remove_file(&file).err());
+        }
+        why.map_or(Ok(()), |refusal| Err(refusal.to_string()))
     }
 }

@@ -20,7 +20,9 @@ mod duel_words;
 mod edits;
 mod files;
 mod guide;
+pub mod held;
 pub(crate) mod learn;
+mod mapper;
 mod measure;
 mod memory;
 mod meta;
@@ -47,7 +49,6 @@ pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;
 
 use std::collections::VecDeque;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -80,6 +81,8 @@ pub struct Answer {
     pub is_error: bool,
     /// Pictures for a model that sees.
     pub pictures: Vec<Image>,
+    /// Whether it may hold words from outside the app though its tool reads none as a rule: what a program printed.
+    pub outside: bool,
 }
 
 impl Answer {
@@ -96,7 +99,7 @@ impl Answer {
     /// `fail(message)`.
     pub fn fail(message: impl Into<String>) -> Self {
         let message = message.into();
-        Answer { content: message.clone(), summary: message, is_error: true, pictures: Vec::new() }
+        Answer { content: message.clone(), summary: message, is_error: true, ..Answer::default() }
     }
 }
 
@@ -200,6 +203,19 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// How the policy let the call through: its alone to say, whatever it was made with.
+    pub within: Within,
+}
+
+/// What a call that was let through is held to as it runs (`KeptLists`, `ReadOutside`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Within {
+    /// The banlists are read as they are kept, and never asked for again: the call may not reach outside the app.
+    pub kept_lists: bool,
+    /// Whoever asks read from outside the app, so the world it changes is marked as holding such words.
+    pub read_outside: bool,
+    /// And it is one of a crew's, or its root under a profile.
+    pub in_crew: bool,
 }
 
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
@@ -481,6 +497,7 @@ impl Held for Host {
             Box::new(brains::Brains),
             Box::new(courses::Courses),
             Box::new(world::WorldTools),
+            Box::new(mapper::MapperTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
@@ -534,6 +551,8 @@ impl Host {
 
     /// The person's answer to the ask called `id`; to one that is gone, nothing.
     pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
+        // Whoever asked for it may have gone: a yes that comes after a stop begins nothing, and the panel says so.
+        self.withdraw();
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };
@@ -608,13 +627,16 @@ impl Host {
                             return;
                         }
                     },
-                    policy::Next::Ask(asked) => {
+                    policy::Next::Ask(asked, yes, no) => {
                         let id = self.ask(app, asked);
-                        let then = Box::new(|_: &mut Host, _: &mut App, _: &mut policy::Judged, said| {
+                        let then = Box::new(move |_: &mut Host, _: &mut App, _: &mut policy::Judged, said| {
                             if said == Said::Confirmed(true) {
-                                Step::Judge(policy::At::Allowed)
+                                Step::Judge(yes)
                             } else {
-                                Step::Over(Answer::fail(neue_core::ai::tool_tiers::DENIED))
+                                no.map_or_else(
+                                    || Step::Over(Answer::fail(neue_core::ai::tool_tiers::DENIED)),
+                                    Step::Judge,
+                                )
                             }
                         });
                         self.running.push(Running { judged, stage: Stage::Asks(id, then), to, gone });
@@ -644,8 +666,7 @@ impl Host {
                     }
                 }
                 Step::Over(answer) => {
-                    self.finish(app, &judged, &answer);
-                    let Answer { content, summary, is_error, pictures } = answer;
+                    let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
                     let _ = to.0.send(Some(result));
@@ -719,15 +740,10 @@ fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
 
 /// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.
 fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
-    match catch_unwind(AssertUnwindSafe(|| does(app))) {
-        Ok(step) => step,
-        Err(why) => {
-            app.mend();
-            let words = why.downcast_ref::<&str>().map(ToString::to_string);
-            let words = words.or_else(|| why.downcast_ref::<String>().cloned());
-            Step::Replied(Reply::Threw(words.unwrap_or_else(|| "it ended without a word".into())))
-        }
-    }
+    held::held(|| does(app)).unwrap_or_else(|words| {
+        app.mend();
+        Step::Replied(Reply::Threw(words))
+    })
 }
 
 /// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.

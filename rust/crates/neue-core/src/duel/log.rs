@@ -205,6 +205,21 @@ kotlinx_class! {
     }
 }
 
+impl Default for DuelRecord {
+    fn default() -> Self {
+        Self {
+            header: DuelHeader::default(),
+            entries: Vec::new(),
+            cursor: 0,
+            name: String::new(),
+            version: Self::VERSION,
+            parent: None,
+            parent_at: None,
+            saved: 0,
+        }
+    }
+}
+
 impl DuelRecord {
     /// `VERSION`.
     pub const VERSION: i32 = 1;

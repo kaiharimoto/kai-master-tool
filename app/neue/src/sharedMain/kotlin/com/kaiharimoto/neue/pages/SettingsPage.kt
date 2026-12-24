@@ -64,6 +64,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
+import com.kaiharimoto.neue.ai.orSaid
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.neue.ai.VoiceModelChoice
@@ -938,9 +939,9 @@ private fun RunSettings(ai: AiState, neue: NeueState) {
                         medium = waits,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (waits) Action("Confirm", { scope.launch { sched.confirmAgain(s.id) } })
-                        Action(if (s.paused) "Resume" else "Pause", { scope.launch { sched.pause(s.id, !s.paused) } })
-                        Action("Delete", { scope.launch { sched.delete(s.id) } })
+                        if (waits) Action("Confirm", { scope.launch { ai.orSaid { sched.confirmAgain(s.id) } } })
+                        Action(if (s.paused) "Resume" else "Pause", { scope.launch { ai.orSaid { sched.pause(s.id, !s.paused) } } })
+                        Action("Delete", { scope.launch { ai.orSaid { sched.delete(s.id) } } })
                     }
                 }
             }

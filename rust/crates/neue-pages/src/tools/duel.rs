@@ -5,6 +5,7 @@
 //! matches (`match_request`, `match_results`), which are the Mapper's page's. Each says so.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
@@ -38,8 +39,9 @@ use neue_core::duel::text::words;
 use neue_core::duel::verbs::name_of;
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use super::decks::stored;
@@ -253,7 +255,7 @@ fn log(d: &Duels, app: &App, i: &Object) -> Said {
 /// What a search is made from, on a thread of its own.
 struct Input {
     record: String,
-    cards: Vec<Card>,
+    pool: Arc<CardIndex>,
     root: Option<DataRoot>,
     seat: i32,
     knows: &'static str,
@@ -262,7 +264,7 @@ struct Input {
 impl Input {
     fn of(app: &App, g: &DuelGame, seat: i32, knows: &'static str) -> Self {
         let record = DuelCodec::encode(&g.record("", None, None, 0)).unwrap_or_default();
-        Input { record, cards: app.builder.cards.cards().to_vec(), root: app.folder.clone(), seat, knows }
+        Input { record, pool: app.builder.cards.clone(), root: app.folder.clone(), seat, knows }
     }
 
     fn game(&self) -> Result<DuelGame, String> {
@@ -300,14 +302,15 @@ fn solve(app: &mut App, i: &Object) -> Reply {
         Ok(Input::of(app, g, seat, knows(app)))
     });
     match begun {
-        Ok(input) => away(app, move |stop| solved(input, budget, stop)),
+        Ok(input) => away(app, move |stop| solved(&input, budget, stop)),
         Err(why) => Reply::from(Err(why)),
     }
 }
 
-fn solved(input: Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
+fn solved(input: &Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
     let (g, seat, knows) = (input.game()?, input.seat, input.knows);
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
+    let pool = &input.pool;
+    let kit = effects::kit(input.root.as_ref(), pool);
     let stop = stop.clone();
     let settings = Settings { budget, cancelled: Rc::new(move || stop.stopped()), ..Settings::default() };
     let Some(s) = turn_solve::solve(&g, seat, &kit, knows, settings, None) else {
@@ -374,21 +377,21 @@ fn search(app: &mut App, i: &Object) -> Reply {
                 (Prior::Interaction(_), _) => "the field's hand traps as last read".to_string(),
                 _ => "nothing (no field read and no deck named): their hidden cards do nothing".to_string(),
             };
-            away(app, move |stop| searched(input, &prior, &from, (Strength::of(&word), &version), stop))
+            away(app, move |stop| searched(&input, &prior, &from, (Strength::of(&word), &version), stop))
         }
         Err(why) => Reply::from(Err(why)),
     }
 }
 
 fn searched(
-    input: Input,
+    input: &Input,
     prior: &Prior,
     from: &str,
     (strength, version): (Strength, &SearchVersion),
     stop: &Stop,
 ) -> Result<Answer, String> {
     let (g, seat) = (input.game()?, input.seat);
-    let (kit, _) = effects::kit(input.root.as_ref(), input.cards);
+    let kit = effects::kit(input.root.as_ref(), &input.pool);
     let stop = stop.clone();
     let ask = regret::Ask {
         value: TurnValue::new(version.weights),
@@ -477,18 +480,17 @@ fn play_out(
     pace: i32,
     then: impl FnOnce(&Duels, &App, crate::pages::duel::with_ai::Played) -> Said + 'static,
 ) -> Reply {
-    duels(app, |d, _| (d.ai.playing, d.ai.stop) = (true, false));
+    let plays = duels(app, |d, _| d.ai.plays());
     let pace = Duration::from_millis(u64::try_from(pace.max(0)).unwrap_or(0));
     let mut playing = Lined { line, waits: None };
+    // The table's word that it is being played goes with this, however the line ends or is let go of.
+    let mut plays = Some(plays);
     let mut then = Some(then);
     let mut end = move |app: &mut App, played: Result<crate::pages::duel::with_ai::Played, Thrown>| -> Reply {
-        duels(app, |d, app| {
-            d.ai.playing = false;
-            match (played, then.take()) {
-                (Ok(played), Some(then)) => then(d, app, played).into(),
-                (Err(thrown), _) => Reply::Threw(thrown.what.to_string()),
-                (Ok(_), None) => Reply::Threw("it was over already".into()),
-            }
+        duels(app, |d, app| match (played, then.take()) {
+            (Ok(played), Some(then)) => then(d, app, played).into(),
+            (Err(thrown), _) => Reply::Threw(thrown.what.to_string()),
+            (Ok(_), None) => Reply::Threw("it was over already".into()),
         })
     };
     Reply::Waits(Box::new(move |app| {
@@ -501,7 +503,11 @@ fn play_out(
                 }
                 continue;
             }
-            match duels(app, |d, app| d.line_on(app, &mut playing.line)) {
+            let came = duels(app, |d, app| d.line_on(app, &mut playing.line));
+            if !matches!(came, Ok(None)) {
+                drop(plays.take());
+            }
+            match came {
                 Err(thrown) => return Poll::Ready(end(app, Err(thrown))),
                 Ok(Some(played)) => return Poll::Ready(end(app, Ok(played))),
                 Ok(None) if pace.is_zero() => {}
@@ -1018,7 +1024,7 @@ fn records(app: &App, i: &Object, ai: &str) -> Said {
     }
 }
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /// `recordLine(r)`: when, who against whom with which decks, who went first and how, who won and how, and the setting.
 fn line_of(app: &App, r: &DuelResult, ai: &str) -> String {

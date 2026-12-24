@@ -206,6 +206,22 @@ pub fn run(
     library: &BoardLibrary,
     set: &Settings,
 ) -> Result<Table, String> {
+    run_telling(main, extra, kit, library, set, &mut |_, _| {})
+}
+
+/// [`run`], told after each starter mapped in every order: how many are, of how many.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn run_telling(
+    main: &[i32],
+    extra: &[i32],
+    kit: &GoldfishKit,
+    library: &BoardLibrary,
+    set: &Settings,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Table, String> {
     let canon_main = canonical(main, kit);
     let plan = MapPlan::new(
         canon_main.clone(),
@@ -229,7 +245,12 @@ pub fn run(
             deals.push(MapDeal::new(s.clone(), set.first, set.seed.wrapping_add(i64::from(o)), fodders[i].clone()));
         }
     }
-    let dones = map_work::here(&plan, &deals, &set.cancelled, &mut |_| {});
+    let per = usize::try_from(orders).expect("a few orders");
+    let dones = map_work::here(&plan, &deals, &set.cancelled, &mut |n| {
+        if n % per == 0 {
+            progress(n / per, list.len());
+        }
+    });
     let run = set.run.unwrap_or_else(|| library.runs.wrapping_add(1));
     fold(&list, &fodders, &odds, orders, &dones, library, set.first, run, set.at)
 }

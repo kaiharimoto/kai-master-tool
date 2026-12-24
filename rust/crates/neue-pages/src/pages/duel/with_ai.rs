@@ -2,6 +2,8 @@
 //! a deck's combos, and its lines played out a step at a time (`DuelCombos.playOut`). Waking it for what a watch saw, and the
 //! person's moves waiting on its answer, come with Ai at the table (R7.8).
 
+use std::rc::{Rc, Weak};
+
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::ai::combos::{self, ComboBook, Playing};
@@ -32,12 +34,24 @@ pub struct WithAi {
     left: i32,
     pub(crate) opponent: Option<Opponent>,
     /// A line is being played out, a step at a time.
-    pub playing: bool,
+    playing: Weak<()>,
     /// The person asked that to stop.
     pub stop: bool,
 }
 
 impl WithAi {
+    /// A line begun: it is being played for as long as what this gives is kept, however the line ends or is let go of.
+    pub(crate) fn plays(&mut self) -> Rc<()> {
+        let held = Rc::new(());
+        (self.playing, self.stop) = (Rc::downgrade(&held), false);
+        held
+    }
+
+    /// Whether a line is being played out.
+    pub fn playing(&self) -> bool {
+        self.playing.strong_count() > 0
+    }
+
     /// A new duel: its watches go with the last one (`forgetTriggers`).
     pub(super) fn forget(&mut self) {
         self.watches = Vec::new();

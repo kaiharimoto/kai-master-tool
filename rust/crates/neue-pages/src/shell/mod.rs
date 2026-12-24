@@ -37,7 +37,7 @@ use neue_kit::tokens::tokens;
 pub use ambient::Ambient;
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
-pub use app::{App, Held, Work};
+pub use app::{App, Held, Tapped, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
@@ -53,7 +53,7 @@ use crate::builder::Form;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 use crate::operator;
-use crate::pages;
+use crate::{pages, viewer};
 use pointer::Hands;
 
 /// How often a page is settled before it is drawn, at most: what one moves, the pointer and the caret may stand by next.
@@ -325,6 +325,7 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        layers.extend(viewer::draw(kit, app, (width, height)));
         let clear = height - self::over(kit, app, height);
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
@@ -396,6 +397,8 @@ impl Shell {
                 let before = crate::tools::asked(app).then(|| deck(app));
                 outcome.redraw |= crate::tools::hear(app);
                 outcome.edited |= before.is_some_and(|before| before != deck(app));
+                // A line made again turns to the duel's page, whichever is on show.
+                outcome.redraw |= crate::mapper::follow(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.
@@ -610,6 +613,7 @@ mod tests {
                 PageId::Shootout,
                 PageId::Duel,
                 PageId::World,
+                PageId::Mapper,
                 PageId::Settings,
             ]
             .contains(&page);

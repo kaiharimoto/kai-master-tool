@@ -535,7 +535,9 @@ fn host(rest: &str) -> Option<&str> {
         return None;
     }
     if let Some(inside) = authority.strip_prefix('[') {
-        return Some(before(inside, ']')).filter(|inside| inside.contains(':'));
+        let (inside, after) = inside.split_once(']')?;
+        let port = after.is_empty() || after.strip_prefix(':').is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()));
+        return (port && inside.contains(':')).then_some(inside);
     }
     Some(before(authority, ':'))
 }

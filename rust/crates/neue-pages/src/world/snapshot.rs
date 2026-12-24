@@ -3,7 +3,6 @@
 //! read from the folder on that thread, when they are asked for.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::cards::banlists::BanlistHistory;
@@ -88,8 +87,15 @@ impl SharedPool {
 }
 
 /// The app read now for a script of the world whose files are in `files`.
-pub(super) fn take(app: &mut App, pool: &mut SharedPool, files: Option<String>, mounts: Vec<Mounted>) -> Host {
-    for region in [Format::Tcg, Format::Ocg] {
+pub(super) fn take(
+    app: &mut App,
+    pool: &mut SharedPool,
+    files: Option<String>,
+    mounts: Vec<Mounted>,
+    kept: bool,
+) -> Host {
+    // Where the outside is not allowed, a script reads the lists there are.
+    for region in [Format::Tcg, Format::Ocg].into_iter().filter(|_| !kept) {
         if region == app.builder.format || app.held::<Banlists>().is_some_and(|b| b.of(region).is_some()) {
             banlists::ask(app, region);
         }
@@ -273,7 +279,7 @@ impl WorldHost for WorldSnapshot {
 
 impl GoldfishHost for WorldSnapshot {
     fn trust(&self) -> FxTrust {
-        effects::trust(self.root.as_ref(), &Rc::new((*self.index).clone()))
+        effects::trust(self.root.as_ref(), &self.index)
     }
     fn doc(&self, deck: &str) -> GoldfishDoc {
         GoldfishDoc::decode(self.text(&format!("{FOLDER}/{}", goldfish_result::path(deck))).as_deref())

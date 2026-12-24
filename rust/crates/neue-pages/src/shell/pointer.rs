@@ -14,8 +14,8 @@ use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
 use super::{
-    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
-    turn,
+    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK, notes,
+    palette, turn,
 };
 use crate::builder::IMMERSIVE_TOP;
 use crate::chessy::stage;
@@ -372,6 +372,7 @@ impl Shell {
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
+            app.tapped = Tapped { down: time, up: time, at };
         }
         outcome
     }
@@ -428,6 +429,7 @@ impl Shell {
         if down.name.is_empty() || !over {
             return Outcome::taken();
         }
+        app.tapped.up = time;
         self.choose(app, drawn, &down.name, time)
     }
 
@@ -525,6 +527,7 @@ impl Shell {
                 self.hands.on.push(finger.id);
                 self.hands.tap.downs.push((finger.id, finger.time, at));
                 if self.hands.on.len() == 1 {
+                    app.tapped = Tapped { down: finger.time, up: finger.time, at };
                     outcome = self.touch(app, drawn, finger, time);
                     if !self.hands.page {
                         return outcome;
@@ -814,6 +817,7 @@ impl Shell {
             outcome = Outcome::taken();
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
                 app.builder.let_go_of_search();
+                app.tapped.up = finger.time;
                 outcome.with(self.choose(app, drawn, &down.name, finger.time));
                 // In a field the caret goes where the finger was.
                 let at = (finger.x, finger.y);
@@ -913,6 +917,7 @@ impl Shell {
             name if app.dialog_open() && !clear_of_veil(drawn, name) => {
                 app.with_dialog(|dialog, app| (dialog.chose_at(app, drawn, name), ()));
             }
+            name if viewer::chose(app, drawn, name) => app.builder.filling.let_go(),
             name => return self.shown_mut().chose(app, drawn, name),
         }
         Outcome::done()

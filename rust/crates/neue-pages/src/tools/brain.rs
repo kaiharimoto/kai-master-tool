@@ -61,7 +61,7 @@ impl BrainRead {
         let cards = &app.builder.cards;
         // The library of effects is read only when an entry turns on it.
         let kit: OnceCell<GoldfishKit> = OnceCell::new();
-        let kit = || kit.get_or_init(|| effects::kit(app.folder.as_ref(), cards.cards().to_vec()).0);
+        let kit = || kit.get_or_init(|| effects::kit(app.folder.as_ref(), cards));
         let asked: OnceCell<FxAsked> = OnceCell::new();
         let asked = || {
             asked.get_or_init(|| {

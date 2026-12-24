@@ -45,9 +45,10 @@ use neue_kit::tokens::{Look, tokens};
 use neue_operator::desk::CrewWrites;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
-use neue_pages::{backups, offline, start, updates};
+use neue_pages::{backups, effects, offline, start, updates};
 use neue_store::secrets::Secrets;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -388,6 +389,8 @@ impl App {
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    ///
+    /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     fn closing(&mut self) {
         // First: a room's duel kept as it shuts is owed like the rest.
         neue_pages::lounge::center::shut(&mut self.host.app);
@@ -395,6 +398,7 @@ impl App {
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        training::close(&self.host.app);
     }
 
     /// One of the window's events.
@@ -688,6 +692,8 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     // Both doors, each listening to nothing until the person opens it: the one for their paired phones, and the Lounge's,
     // which also carries a phone from outside to it while they have that on.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
@@ -714,6 +720,7 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
+    effects::start(app);
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());

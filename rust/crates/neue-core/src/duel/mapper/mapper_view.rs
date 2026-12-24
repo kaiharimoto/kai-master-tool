@@ -104,6 +104,9 @@ pub enum Order {
 }
 
 impl Order {
+    /// `entries`.
+    pub const ENTRIES: [Self; 3] = [Self::Asked, Self::Often, Self::Shortest];
+
     /// `words`.
     #[must_use]
     pub fn words(self) -> &'static str {

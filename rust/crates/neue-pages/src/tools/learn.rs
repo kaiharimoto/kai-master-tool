@@ -4,6 +4,8 @@
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
+use std::sync::Arc;
+
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
 use neue_core::ai::course::replay_library::{self, Entry};
@@ -21,7 +23,7 @@ use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
@@ -433,7 +435,7 @@ pub(super) type Followed = Vec<(String, Option<Ran>)>;
 
 /// What lines are followed with, on a thread of its own.
 pub(super) struct Lines {
-    pub cards: Vec<Card>,
+    pub pool: Arc<CardIndex>,
     pub root: Option<DataRoot>,
     pub deck: GoldfishDeck,
     pub plays: Vec<(String, Option<Play>)>,
@@ -460,7 +462,7 @@ pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
     Ok(Ok(Lines {
-        cards: app.builder.cards.cards().to_vec(),
+        pool: app.builder.cards.clone(),
         root: app.folder.clone(),
         deck: goldfish(app, deck, &d),
         plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
@@ -499,14 +501,15 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     if asked.len() > most {
         return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
     }
-    let mut lines = match lines(app, deck, asked) {
+    let lines = match lines(app, deck, asked) {
         Ok(Ok(lines)) => lines,
         Ok(Err(why)) => return no(why),
         Err(why) => return Reply::Threw(why),
     };
     let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
     let run = move |stop: &Stop| {
-        let (kit, pool) = effects::kit(lines.root.as_ref(), std::mem::take(&mut lines.cards));
+        let pool = lines.pool.clone();
+        let kit = effects::kit(lines.root.as_ref(), &pool);
         follow(lines, (&kit, &pool), stop)
     };
     away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran).into())
@@ -695,8 +698,8 @@ fn course_search(app: &App, deck: &str, i: &Object) -> Answer {
     let limit = tool_spec::int(i, "limit").unwrap_or(20);
     let hits = course_reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
     if hits.is_empty() {
-        let names = courses.iter().map(Course::label).collect::<Vec<_>>().join(", ");
-        return Answer::ok(format!("Nothing in {names} matches \u{201c}{query}\u{201d}."), "Searched the course");
+        let said = format!("Nothing in the courses studied for this deck matches \u{201c}{query}\u{201d}.");
+        return Answer::ok(said, "Searched the course");
     }
     let mut out = String::new();
     for hit in &hits {
@@ -719,7 +722,8 @@ fn contents(c: &Course) -> Answer {
     for r in studied {
         out += &format!("replay {} (ch. {}) {}\n", r.n, r.chapter, r.players);
     }
-    Answer::ok(kotlin::trim(&out), "Read the course's contents")
+    let of = format!("{}, its contents", c.label());
+    Answer::ok(untrusted::wrap(&of, kotlin::trim(&out)), "Read the course's contents")
 }
 
 fn course_open(app: &App, deck: &str, i: &Object) -> Answer {

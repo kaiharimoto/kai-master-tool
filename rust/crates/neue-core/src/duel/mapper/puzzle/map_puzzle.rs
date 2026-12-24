@@ -5,9 +5,12 @@
 //! Parity lane: `mapper-puzzle`.
 
 use crate::board::board_card::DuelPhase;
-use crate::duel::log::{DuelGame, DuelRecord};
+use crate::duel::ai::brief;
+use crate::duel::log::{DuelCodec, DuelGame, DuelRecord};
 use crate::duel::search::{battle_plan, turn_solve};
 use crate::kotlin;
+use crate::kotlinx::{self, Failure};
+use crate::kotlinx_class;
 
 use super::super::mapper_words::phase_label;
 use super::board_goal::BoardGoal;
@@ -15,43 +18,54 @@ use super::board_goal::BoardGoal;
 /// `MapPuzzle.VERSION`.
 pub const VERSION: i32 = 1;
 
-/// `PuzzleAnswer`: the last solve of a puzzle.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[allow(missing_docs)]
-pub struct PuzzleAnswer {
-    pub verdict: String,
-    pub line: Vec<String>,
-    pub read: String,
-    pub moves: i32,
-    pub positions: i32,
-    pub complete: bool,
-    pub effects: String,
-    pub at: i64,
+kotlinx_class! {
+    /// `PuzzleAnswer`: the last solve of a puzzle.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct PuzzleAnswer {
+        /// `verdict`.
+        "verdict" => pub verdict: String = String::new(),
+        /// `line`.
+        "line" => pub line: Vec<String> = Vec::new(),
+        /// `read`.
+        "read" => pub read: String = String::new(),
+        /// `moves`.
+        "moves" => pub moves: i32 = 0,
+        /// `positions`.
+        "positions" => pub positions: i32 = 0,
+        /// `complete`.
+        "complete" => pub complete: bool = false,
+        /// `effects`.
+        "effects" => pub effects: String = String::new(),
+        /// `at`.
+        "at" => pub at: i64 = 0,
+    }
 }
 
-/// `MapPuzzle`.
-#[derive(Debug, Clone)]
-pub struct MapPuzzle {
-    /// `version`.
-    pub version: i32,
-    /// `id`.
-    pub id: String,
-    /// `title`.
-    pub title: String,
-    /// `record`.
-    pub record: DuelRecord,
-    /// `seat`: the seat that solves.
-    pub seat: i32,
-    /// `knows`.
-    pub knows: String,
-    /// `goal`.
-    pub goal: BoardGoal,
-    /// `from`.
-    pub from: String,
-    /// `created`.
-    pub created: i64,
-    /// `answer`.
-    pub answer: Option<PuzzleAnswer>,
+kotlinx_class! {
+    /// `MapPuzzle`.
+    #[derive(Debug, Clone)]
+    pub struct MapPuzzle {
+        /// `version`.
+        "version" always => pub version: i32 = VERSION,
+        /// `id`.
+        "id" => pub id: String = String::new(),
+        /// `title`.
+        "title" => pub title: String = String::new(),
+        /// `record`.
+        "record" => pub record: DuelRecord = DuelRecord::default(),
+        /// `seat`: the seat that solves.
+        "seat" always => pub seat: i32 = 0,
+        /// `knows`.
+        "knows" always => pub knows: String = brief::SELF.to_string(),
+        /// `goal`.
+        "goal" always => pub goal: BoardGoal = BoardGoal::TheirLp(0),
+        /// `from`.
+        "from" => pub from: String = String::new(),
+        /// `created`.
+        "created" => pub created: i64 = 0,
+        /// `answer`.
+        "answer" => pub answer: Option<PuzzleAnswer> = None,
+    }
 }
 
 impl MapPuzzle {
@@ -67,6 +81,22 @@ pub const FOLDER: &str = "puzzles";
 
 /// `MapPuzzles.SEATS`: the seats a puzzle may be solved for.
 pub const SEATS: [i32; 2] = [0, 1];
+
+/// `MapPuzzles.encode(p)`: as the duel's own files are written.
+///
+/// # Errors
+///
+/// None in practice: the log writes.
+pub fn encode(p: &MapPuzzle) -> Result<String, Failure> {
+    kotlinx::encode(p, &DuelCodec::JSON)
+}
+
+/// `MapPuzzles.decode(text)`: none for a text that is no puzzle, one with a goal this build does not know, or one whose seat is
+/// none of a table's two.
+#[must_use]
+pub fn decode(text: &str) -> Option<MapPuzzle> {
+    kotlinx::decode::<MapPuzzle>(text, &DuelCodec::JSON).ok().filter(|p| SEATS.contains(&p.seat))
+}
 
 /// `MapPuzzles.safe(id)`: letters, digits, '-' and '_' kept, the rest '-'.
 #[must_use]

@@ -6,6 +6,8 @@
 //!
 //! Parity lanes: `search-value`, `mapper-run`.
 
+use crate::kotlin::java_hash_map::JavaHash;
+use crate::kotlinx_class;
 use std::collections::BTreeMap;
 
 use crate::duel::action::Place;
@@ -18,29 +20,31 @@ use crate::duel::effects::goldfish::end_board;
 use crate::duel::effects::goldfish::table_key::{push_int, push_list};
 use crate::duel::state::ZoneKind;
 
-/// `BoardCards`: what an end board holds, by card identity (canonical passcodes, sorted).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct BoardCards {
-    /// `monsters`: face-up monsters, the Extra Monster Zone the seat holds counted in.
-    pub monsters: Vec<i32>,
-    /// `setMonsters`: face-down monsters.
-    pub set_monsters: Vec<i32>,
-    /// `spells`: face-up Spells and Traps, and the Field Spell.
-    pub spells: Vec<i32>,
-    /// `set`: Set Spells and Traps.
-    pub set: Vec<i32>,
-    /// `hand`.
-    pub hand: Vec<i32>,
-    /// `gy`.
-    pub gy: Vec<i32>,
-    /// `banished`.
-    pub banished: Vec<i32>,
-    /// `under`: materials attached, by host, "host:material+material".
-    pub under: Vec<String>,
-    /// `lp`: life points left.
-    pub lp: i32,
-    /// `tokens`: the tokens on the field by name.
-    pub tokens: Vec<String>,
+kotlinx_class! {
+    /// `BoardCards`: what an end board holds, by card identity (canonical passcodes, sorted).
+    #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+    pub struct BoardCards {
+        /// `monsters`: face-up monsters, the Extra Monster Zone the seat holds counted in.
+        "monsters" => pub monsters: Vec<i32> = Vec::new(),
+        /// `setMonsters`: face-down monsters.
+        "setMonsters" => pub set_monsters: Vec<i32> = Vec::new(),
+        /// `spells`: face-up Spells and Traps, and the Field Spell.
+        "spells" => pub spells: Vec<i32> = Vec::new(),
+        /// `set`: Set Spells and Traps.
+        "set" => pub set: Vec<i32> = Vec::new(),
+        /// `hand`.
+        "hand" => pub hand: Vec<i32> = Vec::new(),
+        /// `gy`.
+        "gy" => pub gy: Vec<i32> = Vec::new(),
+        /// `banished`.
+        "banished" => pub banished: Vec<i32> = Vec::new(),
+        /// `under`: materials attached, by host, "host:material+material".
+        "under" => pub under: Vec<String> = Vec::new(),
+        /// `lp`: life points left.
+        "lp" => pub lp: i32 = 0,
+        /// `tokens`: the tokens on the field by name.
+        "tokens" => pub tokens: Vec<String> = Vec::new(),
+    }
 }
 
 impl BoardCards {
@@ -152,29 +156,51 @@ pub const MORE_IS_BETTER: [&str; 4] = ["interruptions", "negates", "removal", "h
 /// `BoardTraits.THROUGH`: a stress key's head is this and the key.
 pub const THROUGH: &str = "through:";
 
-/// `BoardTraits`: a seat's board counted.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub struct BoardTraits {
-    /// `interruptions`: answers the board holds on the other player's turn, one per once-per-turn group.
-    pub interruptions: i32,
-    /// `negates`: of them, the ones that negate.
-    pub negates: i32,
-    /// `removal`: of them, the ones that destroy, banish or return a card of theirs.
-    pub removal: i32,
-    /// `bodies`: face-up monsters.
-    pub bodies: i32,
-    /// `set`: Set Spells and Traps.
-    pub set: i32,
-    /// `hand`: cards left in hand.
-    pub hand: i32,
-    /// `gy`.
-    pub gy: i32,
-    /// `banished`.
-    pub banished: i32,
-    /// `handInterruptions`: effects in the hand that could answer on the other player's turn.
-    pub hand_interruptions: i32,
-    /// `through`: what the board's best line plays through, by an interruption set's key; absent is not tested.
-    pub through: BTreeMap<String, i32>,
+kotlinx_class! {
+    /// `BoardTraits`: a seat's board counted.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+    pub struct BoardTraits {
+        /// `interruptions`: answers the board holds on the other player's turn, one per once-per-turn group.
+        "interruptions" => pub interruptions: i32 = 0,
+        /// `negates`: of them, the ones that negate.
+        "negates" => pub negates: i32 = 0,
+        /// `removal`: of them, the ones that destroy, banish or return a card of theirs.
+        "removal" => pub removal: i32 = 0,
+        /// `bodies`: face-up monsters.
+        "bodies" => pub bodies: i32 = 0,
+        /// `set`: Set Spells and Traps.
+        "set" => pub set: i32 = 0,
+        /// `hand`: cards left in hand.
+        "hand" => pub hand: i32 = 0,
+        /// `gy`.
+        "gy" => pub gy: i32 = 0,
+        /// `banished`.
+        "banished" => pub banished: i32 = 0,
+        /// `handInterruptions`: effects in the hand that could answer on the other player's turn.
+        "handInterruptions" => pub hand_interruptions: i32 = 0,
+        /// `through`: what the board's best line plays through, by an interruption set's key; absent is not tested.
+        "through" => pub through: BTreeMap<String, i32> = BTreeMap::new(),
+    }
+}
+
+impl JavaHash for &BoardTraits {
+    /// The data class's own: each field's hash in turn, the map's the sum of its entries'.
+    fn java_hash(self) -> i32 {
+        let through = self.through.iter().fold(0_i32, |sum, (k, v)| sum.wrapping_add(k.as_str().java_hash() ^ v));
+        let fields = [
+            self.interruptions,
+            self.negates,
+            self.removal,
+            self.bodies,
+            self.set,
+            self.hand,
+            self.gy,
+            self.banished,
+            self.hand_interruptions,
+            through,
+        ];
+        fields.into_iter().fold(0_i32, |h, field| h.wrapping_mul(31).wrapping_add(field))
+    }
 }
 
 impl BoardTraits {

@@ -353,12 +353,10 @@ class Duels(val store: DuelStore) {
     }
 
     /** A span of the log kept as one of a deck's combos. */
-    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, done: (String) -> Unit) {
+    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val book = combos(deckId)
             val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            saveCombos(deckId, book.copy(combos = book.combos + combo))
-            done(name)
+            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
@@ -938,7 +936,7 @@ class Duels(val store: DuelStore) {
     fun deckOf(seat: Int): String? = combosPart.deckOf(seat)
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
-    suspend fun saveCombos(deckId: String, book: ComboBook) = combosPart.saveCombos(deckId, book)
+    suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)
     suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): PlayReport =
         combosPart.playOut(steps, seat, paceMs, viewer, guard)
 

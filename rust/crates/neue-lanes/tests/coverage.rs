@@ -742,6 +742,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/board_library.rs", "board_library"),
     ("duel/mapper/board_library.rs", "BoardLibrary"),
     ("duel/mapper/board_library.rs", "BoardEntry"),
+    ("duel/search/ladder/ladder.rs", "ladder"),
     ("duel/mapper/board_query.rs", "board_query"),
     ("duel/mapper/board_query.rs", "pareto"),
     ("duel/mapper/board_query.rs", "BoardPreset"),
@@ -765,6 +766,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/map_line.rs", "map_line"),
     ("duel/mapper/map_line.rs", "MapLine"),
     ("duel/mapper/map_line.rs", "MapStep"),
+    ("duel/mapper/map_replay.rs", "map_replay"),
+    ("duel/mapper/map_replay.rs", "Replay"),
     ("duel/mapper/map_work.rs", "map_work"),
     ("duel/mapper/map_work.rs", "MapPlan"),
     ("duel/mapper/mapper.rs", "mapper"),
@@ -773,6 +776,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/mapper_lines.rs", "mapper_lines"),
     ("duel/mapper/mapper_report.rs", "mapper_report"),
     ("duel/mapper/mapper_view.rs", "mapper_view"),
+    ("duel/mapper/mapper_view.rs", "Order"),
     ("duel/mapper/mapper_words.rs", "mapper_words"),
     ("duel/mapper/puzzle/board_goal.rs", "board_goal"),
     ("duel/mapper/puzzle/board_goal.rs", "BoardGoal"),
@@ -1482,6 +1486,20 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
+    ),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -2791,6 +2809,23 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "untested",
         "BoardLibrary::rebased, mapper::run and version_compare::run read a board without its stress results through it",
     ),
+    (
+        "duel/effects/fx_facts.rs",
+        "over",
+        "FxFacts::of_cards is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    (
+        "duel/effects/goldfish/kit.rs",
+        "shared",
+        "GoldfishKit::over is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    ("duel/mapper/board_library.rs", "revalidated_telling", "BoardLibrary::revalidated is it, never stopped"),
+    ("duel/mapper/compare/ablation.rs", "engine_telling", "ablation::engine is it, telling nobody"),
+    ("duel/mapper/compare/ratio_search.rs", "run_telling", "ratio_search::run is it, telling nobody"),
+    ("duel/mapper/compare/version_compare.rs", "run_telling", "version_compare::run is it, telling nobody"),
+    ("duel/mapper/mapper.rs", "run_telling", "mapper::run is it, telling nobody"),
+    ("duel/mapper/starter_table.rs", "run_telling", "starter_table::run is it, telling nobody"),
+    ("duel/mapper/stress/stress_run.rs", "run_telling", "stress_run::run is it, telling nobody"),
     ("duel/mapper/compare/paired.rs", "newcombe", "Paired::interval is it"),
     ("duel/mapper/compare/paired.rs", "mcnemar", "Paired::p_value is it"),
     ("duel/mapper/compare/ratio_search.rs", "change", "ratio_search::run makes every swap's variant through it"),
@@ -2936,6 +2971,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
+    (
+        "ai/tool_tiers.rs",
+        "runs_in",
+        "runs_python and the operator's tool_refusal read a path through it, which ai-tiers and operator-reach ask",
+    ),
     ("ai/trace/run_trace.rs", "feed", "Traced::event feeds every event of a traced run through it"),
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),

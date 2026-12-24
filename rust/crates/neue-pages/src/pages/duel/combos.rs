@@ -212,7 +212,7 @@ impl Duels {
 
     /// Whether a line is being played out, a combo's or Ai's (`playing`).
     pub(super) fn plays_out(&self) -> bool {
-        self.playing.is_some() || self.ai.playing
+        self.playing.is_some() || self.ai.playing()
     }
 
     /// The step that is due made, if one is. Whether anything was done.
@@ -247,7 +247,7 @@ impl Duels {
     /// Esc while a combo plays (`stopRequested`): what is made stays made, and the rest is let go.
     pub(super) fn stop_playing(&mut self) {
         // Ai's own line says itself where it stopped.
-        self.ai.stop = self.ai.playing;
+        self.ai.stop = self.ai.playing();
         let Some(out) = self.playing.clone() else { return };
         let head = format!("Stopped by the person after {} of {} steps:", out.done, out.steps.len());
         self.played_out(&out, &head);
