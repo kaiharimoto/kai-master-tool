@@ -39,7 +39,6 @@ const NOT_YET: &[&str] = &[
     "agent_cancel",
     "profile_propose",
     "schedule_run",
-    "tell_claude",
 ];
 
 fn input(text: &str) -> Object {

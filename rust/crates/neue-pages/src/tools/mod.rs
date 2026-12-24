@@ -12,6 +12,7 @@
 mod banlist;
 pub(crate) mod brain;
 pub(crate) mod brains;
+mod claude;
 pub mod code;
 pub mod crews;
 mod decks;
@@ -218,6 +219,9 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
+    /// code that starts that run and by nothing else.
+    pub claude_line: Option<String>,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.
@@ -654,6 +658,7 @@ impl Held for Host {
             Box::new(usage::Usage),
             Box::new(roles::Roles),
             Box::new(code::Code),
+            Box::new(claude::Claude),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.android;

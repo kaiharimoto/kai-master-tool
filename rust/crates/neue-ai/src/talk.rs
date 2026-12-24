@@ -108,6 +108,8 @@ pub struct Begin {
     pub rounds: Option<usize>,
     /// What it is to do.
     pub work: Work,
+    /// Whether it may send Claude at the desk a word: the panel's own run of a conversation Claude opened, and no other.
+    pub tells_claude: bool,
 }
 
 /// Why a run ended short.
@@ -587,10 +589,17 @@ pub fn pace(
     (effort.to_string(), steps + matchup)
 }
 
-/// The tools a conversation of `mode` is offered: what its mode closes and what the person turned off left out.
+/// The tools a conversation of `mode` is offered: what its mode closes and what the person turned off left out, and Ai's word to
+/// Claude but where the run `tells_claude`.
 #[must_use]
-pub fn offered(tools: &[ToolSpec], mode: &str, prefs: &AiPrefs, connection: &AiConnection) -> Vec<ToolSpec> {
-    let claudes = claude_tools::names();
+pub fn offered(
+    tools: &[ToolSpec],
+    mode: &str,
+    prefs: &AiPrefs,
+    connection: &AiConnection,
+    tells_claude: bool,
+) -> Vec<ToolSpec> {
+    let claudes = if tells_claude { Vec::new() } else { claude_tools::names() };
     let named = |names: &[String], spec: &ToolSpec| names.contains(&spec.name);
     let open: Vec<ToolSpec> = if mode == chat::MODE_DUEL {
         // At the table, the table's alone: the rest cost every round thousands of tokens.
@@ -615,8 +624,20 @@ impl Running {
 
     /// `respond(…)`'s job.
     fn answer(&self, begin: Begin) -> ControlFlow<()> {
-        let Begin { session, connection, prefs, mut model, tools, mut runner, desk, strength, rounds, work, .. } =
-            begin;
+        let Begin {
+            session,
+            connection,
+            prefs,
+            mut model,
+            tools,
+            mut runner,
+            desk,
+            strength,
+            rounds,
+            work,
+            tells_claude,
+            ..
+        } = begin;
         // A correction at the table looks and talks: it moves, peeks and watches nothing.
         let words_only = work == Work::Correction && session.mode == chat::MODE_DUEL;
         let budget = if model.runs_own_loop() { 0 } else { window(&connection) };
@@ -658,7 +679,7 @@ impl Running {
         }
         let ready = self.shared.heard().session.clone();
         let words = ai_tools::duel_words();
-        let mut open = offered(&tools, &session.mode, &prefs, &connection);
+        let mut open = offered(&tools, &session.mode, &prefs, &connection, tells_claude);
         open.retain(|t| !words_only || words.contains(&t.name));
         // A crew's root is offered what its profile lets it reach: nothing outward where that tier is off, nothing that brings
         // outside words in where it reads from inside alone. The host refuses the rest besides.

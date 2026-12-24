@@ -20,8 +20,10 @@ use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::ToolRunner;
+use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
+use neue_core::ai::claude_tools;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
@@ -30,6 +32,8 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::skills::built_in_skills;
 use neue_core::ai::skills::skills::{self, Skill};
+use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::operator::claude_channel;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
@@ -140,11 +144,21 @@ pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// The window's tools as the panel's conversation calls them, each wait ended with `stop`.
+/// The window's tools as a run calls them, each wait ended with `stop`.
 pub fn runner(calls: &Calls, stop: &Stop) -> Runner {
+    lined(calls, stop, None)
+}
+
+/// The same for the panel's own run, in the name of the conversation `line` when Claude opened it: nothing else gives a call that
+/// name, by which alone Ai's word to Claude is answered.
+fn lined(calls: &Calls, stop: &Stop, line: Option<String>) -> Runner {
     let stop = stop.clone();
     let until = move |end: Ends| Box::new(stop.also(end)) as Box<dyn std::any::Any>;
-    Runner { calls: calls.clone(), caller: Arc::new(Caller::default), until: Box::new(until) }
+    Runner {
+        calls: calls.clone(),
+        caller: Arc::new(move || Caller { claude_line: line.clone(), ..Caller::default() }),
+        until: Box::new(until),
+    }
 }
 
 /// The panel's run.
@@ -183,11 +197,12 @@ impl Run for Desktop {
         let Begin { mut session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker } = begin;
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
+        let line = claude_line(&session, &work, &tools);
         let served = if cli {
             // What this run is offered and no more: the window refuses the rest whatever is called.
-            let offered = talk::offered(&tools, &session.mode, &prefs, &connection);
-            let (calls, stop) = (calls.clone(), stop.clone());
-            let runners = Box::new(move || Box::new(runner(&calls, &stop)) as Box<dyn ToolRunner>);
+            let offered = talk::offered(&tools, &session.mode, &prefs, &connection, line.is_some());
+            let (calls, stop, line) = (calls.clone(), stop.clone(), line.clone());
+            let runners = Box::new(move || Box::new(lined(&calls, &stop, line.clone())) as Box<dyn ToolRunner>);
             let name = providers::by_id(Some(&connection.provider)).map_or("it", |p| p.label);
             let cannot = |why| format!("The app could not open its tools to {name}: {why}");
             Some(mcp_desk::own(&self.version, offered, runners).map_err(cannot)?)
@@ -203,7 +218,8 @@ impl Run for Desktop {
             }
         }
         told_of_tools(&mut session);
-        let tools_of = runner(&calls, &stop);
+        let tells_claude = line.is_some();
+        let tools_of = lined(&calls, &stop, line);
         let standing = Standing { calls, connection: connection.clone(), stop: stop.clone() };
         let work = match work {
             Work::Answer => talk::Work::Answer,
@@ -225,6 +241,7 @@ impl Run for Desktop {
             strength,
             rounds: None,
             work,
+            tells_claude,
         })?;
         // Refused before this, the tools' door has closed again with it.
         (self.talk, self.served) = (Some(talk), served);
@@ -398,6 +415,14 @@ impl Desktop {
             ..Setup::new(name, &soul, &lines(entries(MemoryKind::User)), &notes.lines(), &known, device)
         })
     }
+}
+
+/// `claudeLine(start)`: the conversation whose run this is, when it may send Claude a word: a reply in a chat that Claude opened,
+/// where the word is there at all, which is on a desk while Claude at the desk is on.
+pub(crate) fn claude_line(session: &AiSession, work: &Work, tools: &[ToolSpec]) -> Option<String> {
+    let here = work.speaks() && tools.iter().any(|tool| tool.name == claude_tools::TELL);
+    let its = ai_modes::tells_claude(&session.mode) && claude_channel::claude_opened(&session.turns);
+    (here && its).then(|| session.id.clone())
 }
 
 /// `AiState.PHASE`: the release phase of the tools and skills offered.

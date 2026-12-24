@@ -33,8 +33,6 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `CrewWrites`. Until R6.7d gives `Follows`, a playbook's write cannot be undone, and says so.
   - The phone's preview is seen by `desk_screenshot` and `desk_tree` with `window: phone`, and opened, turned and closed.
 - **Seams that wait**, and where each joins:
-  - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
-    read and `because` are here and work on whatever `channel.json` holds.
   - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
   - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
     line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
@@ -77,7 +75,6 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     own reader whether it reads.
   - Three tests of pins fail on the base too, none of them the operator's: `duel_pins` (`SearchSeat.kt`), `tools_pins` (`AiHost.kt`,
     `AiDuel.kt`), and `neue-kit`'s law, which still allows `foil.rs` a colour that it no longer has.
-  - Left of R6.8b: the channel between Claude and Ai, both ways. What it touches in `neue-app` moves to a crate of its own first.
   - The quit file, `<data>/operator/quit` (`neue-app/src/crashes.rs`): let go of as the app opens, written as the person quits, and
     not when the system stops the app or it starts itself again. Nothing reads it before Keep Neue running, which is this slice's too.
     Critic A said yes at `7f987c712`. To settle with the keeper, in both apps: on a Mac a logout or a shutdown ends the app as Quit
@@ -112,6 +109,19 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - An installer is kept as `neue-rs-<version>`: the preview's folder takes no file named as the shipping app's are. At the switch
     `kept_name` becomes `Unattended.keptName`.
   - **Not tried**: an install, a way back or a restart by hand on Windows or a Mac. That is for the packaged preview's own runs.
+- **The channel between Claude and Ai**, both ways:
+  - *Ai's word*: `neue-pages/src/tools/claude.rs` answers `tell_claude` for a call that carries `Caller::claude_line`, and only
+    `neue-runs/src/talk.rs` gives a run one: the panel's own reply in a chat Claude opened. A plan's command-line app gets it
+    through the tool server of that run alone.
+  - *The envelope*: `neue-pages/src/ai/claude.rs` stamps what the window knows, and `neue-operator/src/channel.rs` what is in
+    files (what was read outside, what was kept, what Ai's runs used), judges it and keeps it.
+  - *Claude's turn* (`operate/say.rs`): written, then its hold kept, then answered. An answer, a refused answer, a stop and an
+    app that closed in between each end the hold with something to read.
+  - Other than Kotlin: a run that cannot begin ends its turn's hold; an answer lets go of its own turn's hold and never of a
+    later one's; no key is kept in a word of Ai's. Mended to be as Kotlin's: a crew's first words from Claude are led as Claude's.
+  - Tests: `neue-runs/src/claude_tests.rs`, on the real window, crews and operator with a model of the test's own; the laws in
+    `neue-operator/tests/law.rs`. `OperatorTurnsTest`, `OperatorTurnHoldTest`, `OperatorChannelTest`, `OperatorChannelLawTest` and
+    `OperatorUnreadInboxTest` are whole, by name.
 - **Next**: what reviewer B finds; then the seams above, as what each waits for comes in.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:
