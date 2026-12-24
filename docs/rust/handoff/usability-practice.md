@@ -37,6 +37,9 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
 - **R7.11's screen reader** read by ear for the lead (f4137606a): `docs/usability/by-ear.md`, twelve findings with its builder, the walk in
   `docs/usability/patches/spoken_walk.rs`. The half does not hold yet: a test hand cannot be played by ear. Read the mends when they come.
+- **Android's kit:** kai has not been asked about Google's licence. This session took the NDK r27d from Google's site by hand on
+  23 December and linted `neue-android` with it (f9304091 and before); no SDK, no `sdkmanager`, nothing recorded as accepted. It is left
+  where it is and not used again until kai answers. No Android check has run here on anything after f9304091.
 - **Next:** the walk once more, for the tablet (the lead starts it); a newcomer with the guides'
   phone parts, which have a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
