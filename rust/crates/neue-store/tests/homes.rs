@@ -335,12 +335,34 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
         after.retain(|path, _| !path.starts_with(dir.path().join("backups")));
         assert_eq!(after, before, "nothing else changed");
 
-        // The app goes on and is started again: what is kept is still the data before its first change.
+        // Started again with nothing changed, it is the same copy.
+        let again = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").place;
+        assert_eq!(again, format!("{}1.3.0", adopt::KEPT));
+
+        // The app before this one is used again, then this one: that is kept too, and the first stays as it was.
         let app = Connection::open(&database).expect("opened");
         app.execute("UPDATE deckEntity SET name = 'Later'", []).expect("changed");
         drop(app);
-        assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").held), "Made up");
+        for _ in 0..2 {
+            let later = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+            assert_eq!((later.place, name_in(&later.held)), (format!("{}1.3.0-2", adopt::KEPT), "Later"));
+        }
+        assert_eq!(fs::read(&copy).expect("kept"), before[&database], "the first as it was");
+        assert_eq!(fs::read_dir(dir.path().join("backups")).expect("kept").count(), 2);
         assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.1", NOW).expect("kept").held), "Later");
+    }
+}
+
+#[test]
+fn a_deck_whose_payload_does_not_read_is_named() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let library = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    assert_eq!(neue_store::decks::unread(&library).expect("read"), Vec::<String>::new());
+    for (text, names) in [("{}", 0), (" ", 0), ("[]", 1), ("{\"groups\":", 1)] {
+        library.execute("UPDATE deckEntity SET extendedJson = ?", [text]).expect("written");
+        let named = neue_store::decks::unread(&library).expect("read");
+        assert_eq!(named.len(), names, "{text}");
+        assert!(named.iter().all(|name| name == "Made up"), "{named:?}");
     }
 }
 

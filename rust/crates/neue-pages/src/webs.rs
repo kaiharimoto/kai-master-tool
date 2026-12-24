@@ -190,6 +190,20 @@ impl Webs {
         self.commit(app, next);
     }
 
+    /// `adopt`: a web as another device last saved it, in place of this device's or beside the rest.
+    pub(crate) fn adopt(&mut self, app: &mut App, web: DeckWeb) {
+        let next = self.library.clone().with_web(web);
+        self.commit(app, next);
+    }
+
+    /// `forget`: a web another device deleted, gone here too. Its decks stay in the library.
+    pub(crate) fn forget(&mut self, app: &mut App, id: &str) {
+        if self.library.by_id(Some(id)).is_some() {
+            let next = self.library.clone().remove(id);
+            self.commit(app, next);
+        }
+    }
+
     /// `create`: a new web, opened.
     pub fn create(&mut self, app: &mut App, name: &str) -> String {
         let id = new_id();

@@ -21,6 +21,7 @@ mod pool;
 mod report;
 mod shown;
 mod system;
+mod ways;
 mod zone;
 
 use std::sync::Arc;
@@ -36,6 +37,7 @@ use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
+use neue_store::secrets::Secrets;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -483,6 +485,13 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
         }),
     );
     backups::opened(app);
+    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    if let Some(root) = app.folder.clone() {
+        let secrets = Secrets::new(root.clone(), None);
+        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets);
+    }
     start::offer(app, false);
     updates::check(app, false);
 }

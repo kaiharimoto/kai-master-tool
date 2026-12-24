@@ -27,6 +27,9 @@ final class Rust {
     /** Android's certificate verifier made ready for the preview's one way out; whether it is. */
     static native boolean initNet(Context context);
 
+    /** What Rust's threads ask of the system and wait for. */
+    static native void places(Places places);
+
     /** An exception nothing caught, kept in the crash journal. */
     static native void crashCaught(String trace, String thread, String headline);
 

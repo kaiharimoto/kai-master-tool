@@ -33,6 +33,7 @@ import com.kaiharimoto.mastertool.core.sync.WebDavStore
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val memory = SyncMemory(dir) { DamagedDatabase.names() }
+    private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -246,6 +247,8 @@ class SyncCenter(private val h: NeueHolders) {
             }
             running = true
             settleOpenDeck()
+            // What stands in its place here is not the person's, and against what was agreed it would read as their deletion.
+            if (UnreadDocuments.lost) throw SyncException("Something in your library does not read, and could not be set aside. Free some space, open the app again, then sync.")
             val presentVersion = withContext(Dispatchers.Main) {
                 h.flushPresent()
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }

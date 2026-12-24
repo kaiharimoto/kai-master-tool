@@ -19,6 +19,11 @@ thread_local! {
     static BACK: OnceCell<Option<Image>> = const { OnceCell::new() };
 }
 
+/// The picture, for a page to hold.
+pub(crate) fn raster() -> Option<Image> {
+    art()
+}
+
 fn art() -> Option<Image> {
     BACK.with(|kept| {
         kept.get_or_init(|| {

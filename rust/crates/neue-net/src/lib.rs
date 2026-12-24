@@ -3,13 +3,15 @@
 //! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), to GitHub for the preview's own
 //! releases ([`releases`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
-//! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
-//! person's cloud: sync is R6's, behind its own gate. An installer alone is asked of a host outside that list, where GitHub sends
-//! a request for one of the preview's own on to ([`releases::installer`]).
+//! [`HOSTS`] before a request is made, and nothing is ever sent but the request itself. An installer alone is asked of a
+//! host outside that list, where GitHub sends a request for one of the preview's own on to ([`releases::installer`]).
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out, a sync goes to the one place the person chose ([`places`]), and writes there only when no Kotlin app
+//! has used it (`neue_core::sync::own_place`); and a sign-in there comes back to this device alone ([`sign_in`]). Through none, two people on one network duel at a table ([`table`]).
 
+pub mod places;
 pub mod releases;
+pub mod sign_in;
 pub mod table;
 
 use std::io::Read;
@@ -79,19 +81,23 @@ pub fn allowed(url: &str) -> bool {
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .build();
         Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(tls())
             .max_redirects(0)
             .timeout_global(Some(Duration::from_mins(5)))
             .user_agent(USER_AGENT)
             .build()
             .into()
     })
+}
+
+/// HTTPS with rustls on aws-lc, judged by the system's own roots.
+fn tls() -> TlsConfig {
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build()
 }
 
 /// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.

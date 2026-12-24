@@ -122,6 +122,10 @@ impl System for Desk {
         self.wait(dialog, move |path| Answer::Opened(what, name_of(&path), read(&path, most)));
     }
 
+    fn folder(&mut self, title: &str) {
+        self.wait(AsyncFileDialog::new().set_title(title).pick_folder(), Answer::Folder);
+    }
+
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
         let dialog = AsyncFileDialog::new().set_title(what.title(name)).set_file_name(name).save_file();
         let offered = name.to_string();
@@ -151,6 +155,14 @@ impl System for Desk {
         match clipboard.get_image() {
             Ok(image) => Ok(Some(Pasted::Pixels(image.width, image.height, image.bytes.into_owned()))),
             Err(ContentNotAvailable) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
+    }
+
+    fn words(&mut self) -> Result<Option<String>, String> {
+        match self.clipboard()?.get_text() {
+            Ok(words) => Ok(Some(words)),
+            Err(arboard::Error::ContentNotAvailable) => Ok(None),
             Err(why) => Err(why.to_string()),
         }
     }

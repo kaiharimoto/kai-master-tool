@@ -29,8 +29,11 @@ impl Field {
         self.caret
     }
 
-    /// Words typed at the caret; a line break or a tab is not. Whether it changed.
+    /// Words typed at the caret, or pasted there, their lines in one; the Enter or Tab key's own character is not typed.
+    /// Whether it changed.
     pub fn typed(&mut self, words: &str) -> bool {
+        let one = words.replace('\n', " ");
+        let words = if words == "\n" { words } else { &one };
         if words.is_empty() || words.chars().any(char::is_control) {
             return false;
         }
@@ -120,6 +123,9 @@ mod tests {
 
     #[test]
     fn typing_and_the_editing_keys_go_at_the_caret() {
+        let mut pasted = Field::new("a");
+        assert!(pasted.typed(" b\nc") && !pasted.typed("\r") && !pasted.typed("\n"));
+        assert_eq!(pasted.text(), "a b c");
         let mut field = Field::new("card");
         assert!(field.typed("s") && !field.typed("\n") && !field.typed(""));
         assert_eq!((field.text(), field.caret()), ("cards", 5));

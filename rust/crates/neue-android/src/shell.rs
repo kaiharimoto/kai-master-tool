@@ -32,6 +32,7 @@ use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -47,7 +48,7 @@ use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
 };
 use crate::panics::Provoked;
-use crate::{crashes, keys, platform, text};
+use crate::{crashes, keys, platform, text, ways};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -257,6 +258,11 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     if let Some(root) = root {
         keep_match(host, root);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
+        // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
+        let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
+        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.

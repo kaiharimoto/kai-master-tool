@@ -33,3 +33,5 @@ mod log;
 mod platform;
 #[cfg(target_os = "android")]
 mod shell;
+#[cfg(target_os = "android")]
+mod ways;

@@ -16,6 +16,7 @@ use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
 use crate::desk::{Input, Outcome};
+use crate::menus::Ask;
 
 impl Shell {
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
@@ -35,6 +36,10 @@ impl Shell {
             }
             return self.run(app, drawn, row.action);
         }
+        if ctrl && !alt && key == "v" && self.field(app).is_some() {
+            app.asked.push(Ask::PasteWords);
+            return Outcome::taken();
+        }
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
         }
@@ -47,10 +52,10 @@ impl Shell {
                 return if runs { self.run(app, drawn, row.action) } else { Outcome::taken() };
             }
         }
+        // A field of its own had it above.
         let paste = ctrl && !alt && key == "v";
         let keyed = |dialog: &mut dyn Dialog, app: &mut App| {
-            // A field of its own has the paste.
-            if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
+            if paste { dialog.pastes(app) } else { dialog.key(app, key) }
         };
         if app.menu.is_none()
             && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, keyed(dialog, app)))

@@ -283,6 +283,18 @@ impl Shot {
         }
     }
 
+    /// What of the window only this app says, and is left out of what is read and of how much of it differs.
+    pub fn ours_alone(&self) -> Vec<[i32; 4]> {
+        match self.name.as_str() {
+            // Google Drive is offered in Kotlin only by a build with its registration, which the studio's is not. Here it
+            // stands among the choices, not to be chosen, and says that it comes.
+            "sync" | "sync-folder" | "sync-webdav" | "sync-webdav-dark" => vec![[1588, 136, 1700, 168]],
+            "sync-webdav-phone" => vec![[480, 980, 800, 1070]],
+            "start-sync" => vec![[1038, 256, 1140, 288]],
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
@@ -318,6 +330,8 @@ impl Shot {
         let mut app = super::scene();
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
+        // What the machine the studio drew on is called.
+        app.device = "vm".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
         let mut framed = Framed { app, shell: Shell::new(), size, density };

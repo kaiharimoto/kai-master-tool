@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
@@ -79,10 +80,12 @@ class MasterToolApplication : Application() {
             database = database,
             clock = System::currentTimeMillis,
             ioDispatcher = Dispatchers.IO,
+            unread = UnreadDocuments,
         )
         preferencesRepository = PreferencesRepository(
             database = database,
             ioDispatcher = Dispatchers.IO,
+            unread = UnreadDocuments,
         )
         updateChecker = UpdateChecker(
             api = GitHubReleaseApi(httpClient),
