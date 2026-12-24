@@ -188,6 +188,27 @@ class DeckGoneTest {
     }
 
     @Test
+    fun aDeckThatCameBackIsPublishedAsAnyOther() = runBlocking {
+        val h = TestHolders.make(scope)
+        val web = h.webs.create("Field")
+        val b = joined(h, web, "Deck B")
+        val there = Repository()
+        up("")
+        h.site.client = there::client
+        h.webs.remove(web.id, b)
+        until("the deck is gone") { h.deps.deckRepository.byId(b) == null }
+        delay(300)
+        // From a backup, say, with its guide, which the person puts up again.
+        h.deps.deckRepository.save(b, "Deck B", Deck(cards, emptyList(), emptyList()))
+        h.ai.files.write(GuideBook.path(b), GuideBook.write(GuideBook("The guide to B", chapters = listOf(GuideBook.Chapter(title = "First")))))
+        h.site.publish(b)
+        until("published") { h.site.state.deck == b && h.site.working == null }
+        delay(500)
+        assertEquals(b, h.site.state.deck, "taken down against the person's click")
+        assertEquals(1, there.pages.size)
+    }
+
+    @Test
     fun aDeckDeletedByAiGoesTheSameWay() = runBlocking {
         val h = TestHolders.make(scope)
         h.deps.deckRepository.save("mine", "Mine", Deck(cards, emptyList(), emptyList()))

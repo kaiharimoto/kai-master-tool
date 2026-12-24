@@ -182,7 +182,12 @@ class SitePublisher(private val h: NeueHolders) {
     }
 
     /** The person's yes: [deckId]'s guide goes up as it is now, in place of whatever was there. */
-    fun publish(deckId: String) = run("Publishing…") { publishNow(deckId) }
+    fun publish(deckId: String) {
+        if (working != null) return
+        // A deck that came back (from a backup, or another device) goes up as any other: this click is the later word.
+        gone -= deckId
+        run("Publishing…") { publishNow(deckId) }
+    }
 
     /** The person's Take down: the placeholder goes back up. */
     fun takeDown() = run("Taking it down…") { takeDownNow() }
