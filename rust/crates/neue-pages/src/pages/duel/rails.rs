@@ -240,6 +240,8 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
         vec![kit.section("Keys").weighted(1.0, true), action(kit, KEYS, word, ActionStyle::default(), Some(caption))],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
+    // Without a key to press, what keys do is nothing to hear.
+    let unheard = kit.touch.then(|| Modifier::Is(Box::new(Is::a(What::Words).called(""))));
     let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];
     if shown {
         let gap = kit.px(8.0);
@@ -263,7 +265,7 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
             kit.px(10.0),
         )]));
     }
-    Node::column(0, Bias::START, inside).outside(vec![Modifier::FillMaxWidth])
+    Node::column(0, Bias::START, inside).outside(unheard.into_iter().chain([Modifier::FillMaxWidth]).collect())
 }
 
 /// `ProposalBar`: the other seat asks to move on, for the turn player to answer.

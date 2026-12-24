@@ -34,6 +34,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::ai::usage;
 use crate::cursor;
 use crate::desk::{Button, Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
@@ -192,6 +193,7 @@ impl Settings {
             self.forms.let_go(app);
             self.forms = Forms::default();
         }
+        usage::forget(app);
         (self.topic, self.family) = (found.topic, found.topic.family());
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
@@ -228,9 +230,11 @@ impl Settings {
             return self.typed(app, input);
         }
         let typing = self.writing.is_some();
-        // In a field of the topic's own a stroke is a stroke (`typing.any`).
-        let strokes = typing || self.forms.field().is_some();
-        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !strokes));
+        // Down goes to what was found from the search alone.
+        let searching = self.writing.as_ref().is_some_and(|writing| writing.name == FIND);
+        // A slash is a letter of whatever is being written: a repository, a server's address.
+        let written = typing || self.forms.field().is_some();
+        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !written));
         if find {
             if !typing {
                 self.write(app);
@@ -243,7 +247,7 @@ impl Settings {
         let plain = !ctrl && !shift && !alt;
         let results = if self.searching() && !self.picking { self.results(app) } else { Vec::new() };
         match (key, self.at) {
-            ("down", _) if typing && plain && !results.is_empty() => self.stand(0),
+            ("down", _) if searching && plain && !results.is_empty() => self.stand(0),
             // The results' own keys, once one of them has them: Tab goes on and back, and Enter opens the one they are on.
             ("tab", Some(at)) if !ctrl && !alt => {
                 let to = if shift { at.checked_sub(1) } else { Some(at + 1).filter(|at| *at < results.len()) };
@@ -366,7 +370,9 @@ impl Page for Settings {
         if wide {
             self.picking = false;
         }
-        let answered = sync::settle(app, &mut self.forms);
+        // What the runs used is read once it is on show, and only then.
+        let used = !self.searching() && self.topic(app) == SettingsTopic::Runs && usage::settle(app);
+        let answered = sync::settle(app, &mut self.forms) | used;
         let Some(name) = self.bring.take() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
         bring(app, drawn, list, &name) | answered
@@ -422,6 +428,7 @@ impl Page for Settings {
             app.scrolls.remove(list);
         }
         rows::opened(app);
+        usage::forget(app);
     }
 }
 
@@ -484,6 +491,7 @@ fn lines(app: &App, topic: SettingsTopic, forms: &Forms) -> Vec<&'static Line> {
     match topic {
         SettingsTopic::Sync => sync::lines(app, forms),
         SettingsTopic::Site => site::lines(),
+        SettingsTopic::Teaching => vec![&rows::assistant::NAME],
         _ => Vec::new(),
     }
 }

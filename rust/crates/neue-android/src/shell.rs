@@ -288,7 +288,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
         neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
         // Nothing goes to the person's site but by their own click.
-        neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets);
+        neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
+        // Setting Ai up, its keys shut away as the others are.
+        host.app.with(|ai: &mut neue_pages::ai::AiState, _| ai.reaches(Arc::new(ways::Setup), Some(secrets)));
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
