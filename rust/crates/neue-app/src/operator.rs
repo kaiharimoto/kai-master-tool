@@ -31,7 +31,7 @@ fn now() -> i64 {
 }
 
 /// The app's operator, on its own folder; none where it has none. Nothing is opened until [`Operator::follow`].
-pub fn begin(app: &mut App, proxy: &EventLoopProxy<AppEvent>) -> Option<Operator> {
+pub fn begin(app: &mut App, proxy: &EventLoopProxy<AppEvent>, secrets: Secrets) -> Option<Operator> {
     let root = app.folder.clone()?;
     let waker = Waker::default();
     let proxy = Mutex::new(proxy.clone());
@@ -42,7 +42,7 @@ pub fn begin(app: &mut App, proxy: &EventLoopProxy<AppEvent>) -> Option<Operator
     let window = Window::new(waker);
     let shown = app.waker.clone();
     let center = Center::new(Outside {
-        secrets: Secrets::new(root.clone(), None),
+        secrets,
         root,
         version: VERSION.to_string(),
         now,

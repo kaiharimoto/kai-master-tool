@@ -5,7 +5,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -21,8 +21,10 @@ use neue_net::door_relay;
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::phone_link::{self, PhoneLink};
 use neue_net::remote_server::{self, Desk, RemoteServer};
+use rustls::client::ResolvesClientCert;
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, ServerConnection, StreamOwned, version};
+use rustls::sign::CertifiedKey;
+use rustls::{ClientConfig, ClientConnection, ServerConnection, SignatureScheme, StreamOwned, version};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
@@ -188,6 +190,11 @@ struct Told {
     logged: Mutex<Vec<String>>,
     feed: Mutex<String>,
     fails: AtomicBool,
+    full: AtomicBool,
+    /// Its phones are let go of as a message is judged.
+    goes: AtomicBool,
+    /// How far the desk's clock has gone on by itself.
+    later: AtomicI64,
 }
 
 struct TheDesk(Arc<Told>);
@@ -197,11 +204,18 @@ impl Desk for TheDesk {
         self.0.devices.lock().expect("mine").clone()
     }
 
-    fn save(&self, devices: &[RemoteDevice]) {
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
+        if self.0.full.load(Ordering::SeqCst) {
+            return Err("The disk is full.".into());
+        }
         *self.0.devices.lock().expect("mine") = devices.to_vec();
+        Ok(())
     }
 
     fn profiles(&self) -> Vec<String> {
+        if self.0.goes.load(Ordering::SeqCst) {
+            self.0.devices.lock().expect("mine").clear();
+        }
         vec!["look-only".into(), "study".into()]
     }
 
@@ -222,7 +236,7 @@ impl Desk for TheDesk {
     }
 
     fn now(&self) -> i64 {
-        now()
+        now() + self.0.later.load(Ordering::SeqCst)
     }
 }
 
@@ -432,6 +446,12 @@ fn a_phone_pairs_over_its_own_certificate_and_then_talks_signed() {
     assert!(logged.contains("Remote: A made-up phone: paired") && logged.contains("Remote: A made-up phone: accepted"));
     assert!(!logged.contains(&paired.approval_key) && !logged.contains(&paired.fingerprint), "never a key: {logged}");
     assert!(one.devices()[0].last_seen > 0);
+    // Each refusal is in the desk's log, in its own words; and only the phone that came is one that was seen.
+    assert_eq!(logged.matches("Remote: A made-up phone: refused (").count(), 3, "{logged}");
+    let stranger = Phone::new(&one.print());
+    let other = one.pair(&stranger);
+    Raw::new(&one, &phone).nonce();
+    assert_eq!(one.devices().iter().find(|d| d.fingerprint == other.fingerprint).expect("paired").last_seen, 0);
 }
 
 /// `aSignatureOverANonceTheDeskNeverIssuedIsRefused`, and one of another connection's, another key's, or an old time's.
@@ -485,6 +505,30 @@ fn an_unpaired_phone_in_the_window_may_only_pair() {
     assert!(late.is_err() && one.devices().is_empty());
 }
 
+/// With no window open, or through the door's end though one is, a stranger is refused in the handshake: never asked who
+/// they are, and told nothing.
+#[test]
+fn a_stranger_gets_no_word_while_no_window_is_open() {
+    let one = Open::new();
+    let end = one.server.start_door_end().expect("an end");
+    let stranger = Phone::new(&one.print());
+    let hears = |port: u16| {
+        let began = Instant::now();
+        let socket = TcpStream::connect((HERE, port)).expect("there");
+        let heard = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
+            line.send("{}");
+            line.line()
+        });
+        assert!(began.elapsed() < Duration::from_secs(2), "at once");
+        heard
+    };
+    assert_eq!((hears(one.port()), hears(end)), (None, None));
+    one.window();
+    assert!(hears(one.port()).is_some_and(|said| said.starts_with("{\"refused\"")), "in a window it is told why");
+    assert_eq!(hears(end), None);
+    assert!(!one.logged().contains("an unpaired phone through the door"), "the handshake itself refused it");
+}
+
 /// A proof of another code, or over another's certificate, pairs nobody; a phone that says nothing closes no window.
 #[test]
 fn a_wrong_proof_pairs_nobody() {
@@ -525,6 +569,22 @@ fn words_that_come_with_the_handshakes_end_are_heard() {
     assert_eq!(raw.line().as_deref(), Some(r#"{"paired":true}"#));
 }
 
+/// The longest feed a desk sends is read whole.
+#[test]
+fn the_longest_feed_is_shown() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let empty = feed(&[""]);
+    let name = "n".repeat(remote_feed::BYTES_MOST - empty.len());
+    *one.desk.feed.lock().expect("mine") = empty.replacen("\"\"", &format!("\"{name}\""), 1);
+    let (to, feeds) = std::sync::mpsc::channel();
+    let shows = Box::new(move |f: RemoteFeed| drop(to.send(f)));
+    let _line = PhoneLink::open("127.0.0.1", one.port(), &phone.tls, shows).expect("a line");
+    let got = feeds.recv_timeout(Duration::from_secs(10)).expect("a feed");
+    assert_eq!(got.profiles[0].name.len(), name.len());
+}
+
 /// `aRevokedPhoneIsCutOffLive`.
 #[test]
 fn a_revoked_phone_is_cut_off_live() {
@@ -535,7 +595,7 @@ fn a_revoked_phone_is_cut_off_live() {
     let (mut line, mut other) = (Raw::new(&one, &phone), Raw::new(&one, &stays));
     line.nonce();
     other.nonce();
-    one.server.revoke(&gone.fingerprint.to_uppercase());
+    one.server.revoke(&gone.fingerprint.to_uppercase()).expect("let go");
     let began = Instant::now();
     assert_eq!(line.read(), None, "its socket closed");
     assert!(began.elapsed() < Duration::from_secs(1));
@@ -543,6 +603,53 @@ fn a_revoked_phone_is_cut_off_live() {
     other.send(&encode(&stop()));
     assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#), "another's line stays");
     assert_eq!(one.devices().len(), 1);
+}
+
+/// What cannot be kept is never said to be: a phone is not paired, and one let go of is cut off though it may come back.
+#[test]
+fn a_desk_that_cannot_write_says_so() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.desk.full.store(true, Ordering::SeqCst);
+    let why = phone_link::pair(&one.window(), &phone.tls, "x", &print(&phone.who), &phone.approval_public());
+    assert!(why.expect_err("not paired").contains("could not keep this phone"));
+    assert!(one.devices().is_empty() && !one.logged().contains("paired\n"));
+    one.desk.full.store(false, Ordering::SeqCst);
+    let paired = one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    one.desk.full.store(true, Ordering::SeqCst);
+    assert_eq!(one.server.revoke(&paired.fingerprint), Err("The disk is full.".into()));
+    assert_eq!(line.read(), None, "cut off all the same");
+    assert!(one.logged().contains("it could not be unpaired"));
+}
+
+/// Let go of with two lines, after another of its own had closed: both end.
+#[test]
+fn a_revoked_phones_every_line_is_cut_off() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    let gone = one.pair(&phone);
+    let mut lines: Vec<Raw> = (0..3).map(|_| Raw::new(&one, &phone)).collect();
+    for line in &mut lines {
+        line.nonce();
+    }
+    drop(lines.remove(1));
+    thread::sleep(Duration::from_millis(200));
+    one.server.revoke(&gone.fingerprint).expect("let go");
+    let began = Instant::now();
+    for line in &mut lines {
+        assert_eq!(line.read(), None);
+    }
+    assert!(began.elapsed() < Duration::from_secs(1), "at once, not when the desk next looks");
+}
+
+/// What the desk holds at once and how long it waits, as Kotlin has it.
+#[test]
+fn the_desks_limits_are_kotlins() {
+    use neue_net::remote_server::{DOOR_MOST_OPEN, FEED, HANDSHAKE, IDLE, MOST_OPEN, UNPROVED_PER_ADDRESS};
+    assert_eq!((MOST_OPEN, DOOR_MOST_OPEN, UNPROVED_PER_ADDRESS), (5, 4, 2));
+    assert_eq!((HANDSHAKE.as_secs(), IDLE.as_secs(), FEED.as_secs()), (10, 30 * 60, 2));
 }
 
 /// Let go of by its pin alone, while it is connected: nothing more is taken from it.
@@ -556,6 +663,49 @@ fn a_phone_whose_pin_went_is_not_heard() {
     one.desk.devices.lock().expect("mine").clear();
     line.send(&encode(&stop()));
     assert_eq!((line.read(), one.applied()), (None, 0));
+
+    // Not even told that what it says does not read.
+    one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    one.desk.devices.lock().expect("mine").clear();
+    line.send("{");
+    assert_eq!(line.read(), None);
+    // Gone while its message was being judged: judged, and not done.
+    one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    one.desk.goes.store(true, Ordering::SeqCst);
+    line.send(&encode(&stop()));
+    assert_eq!((line.read(), one.applied()), (None, 0));
+}
+
+/// A certificate that brings another with it is no phone's of this app, though the first is pinned.
+#[test]
+fn a_chain_of_certificates_is_nobodys() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let mut two = (*phone.tls).clone();
+    two.client_auth_cert_resolver = Arc::new(Twice(phone.tls.client_auth_cert_resolver.clone()));
+    assert!(refused_at_the_door(&one, &Arc::new(two)));
+    assert!(!refused_at_the_door(&one, &phone.tls));
+}
+
+/// Shows its certificate twice.
+#[derive(Debug)]
+struct Twice(Arc<dyn ResolvesClientCert>);
+
+impl ResolvesClientCert for Twice {
+    fn resolve(&self, hints: &[&[u8]], schemes: &[SignatureScheme]) -> Option<Arc<CertifiedKey>> {
+        let own = self.0.resolve(hints, schemes)?;
+        let chain = [own.cert.clone(), own.cert.clone()].concat();
+        Some(Arc::new(CertifiedKey::new(chain, own.key.clone())))
+    }
+
+    fn has_certs(&self) -> bool {
+        true
+    }
 }
 
 /// `theDoorIsOnTheLanAlone`.
@@ -572,13 +722,27 @@ fn the_door_is_on_the_home_network_alone() {
     }
 }
 
+/// What the person chooses among is this computer's own, on a home network, each said with its network's name.
+#[test]
+fn the_desks_addresses_are_those_a_home_network_has() {
+    for (said, at) in remote_server::addresses() {
+        assert!(remote_server::lan(at) && !at.is_loopback(), "{said}");
+        let (name, after) = said.split_once(" · ").expect("a name first");
+        assert!(!name.is_empty() && !name.contains(':') && after == at.to_string(), "{said}");
+        assert!(std::net::TcpListener::bind((at, 0)).is_ok(), "{said} is this computer's");
+    }
+}
+
 /// `theDesksIdentityIsMadeOnceAndKept`.
 #[test]
 fn the_desks_identity_is_made_once_and_kept() {
     let kept = Mutex::new(std::collections::BTreeMap::new());
     let own = || {
-        let get = |key: &str| kept.lock().expect("mine").get(key).cloned();
-        let put = |key: &str, value: String| drop(kept.lock().expect("mine").insert(key.to_string(), value));
+        let get = |key: &str| Ok(kept.lock().expect("mine").get(key).cloned());
+        let put = |key: &str, value: String| {
+            kept.lock().expect("mine").insert(key.to_string(), value);
+            Ok(())
+        };
         Identity::kept(get, put, "A desk", now()).expect("one")
     };
     let first = own();
@@ -593,6 +757,11 @@ fn the_desks_identity_is_made_once_and_kept() {
         assert_ne!(print(&first), print(&next));
         assert_eq!(print(&next), print(&own()));
     }
+    // Keys that cannot be read just now are not none: nothing is made, and nothing is written.
+    let unread = Identity::kept(|_| Err("not now".into()), |_, _| panic!("written"), "A desk", now());
+    assert_eq!(unread.err().as_deref(), Some("not now"));
+    let unkept = Identity::kept(|_| Ok(None), |_, _| Err("full".into()), "A desk", now());
+    assert_eq!(unkept.err().as_deref(), Some("full"));
 }
 
 /// `aTls12PhoneIsHeardWithForwardSecrecyOnly`.
@@ -815,6 +984,9 @@ fn one_address_cannot_flood_the_door() {
     assert!(is_held(&neighbour), "another address keeps its place");
     let logged = one.logged();
     assert_eq!(logged.matches("too many connections at once").count(), 1, "said once a minute: {logged}");
+    one.desk.later.store(61_000, Ordering::SeqCst);
+    let _again = from(9, one.port());
+    eventually("said again, with how many since", || one.logged().contains("(38 in the last minute)"));
     let phone = Phone::new(&one.print());
     one.pair(&phone);
     Raw::new(&one, &phone).nonce();
@@ -950,7 +1122,11 @@ fn a_paired_phone_talks_signed_through_the_door_without_the_passcode() {
     eventually("shown", || feeds.lock().expect("mine").iter().any(|f| f.profiles[0].name.len() == long.len()));
     // What the door is told is a way through and nothing of the phone's.
     let asked = asked.lock().expect("mine").join("");
-    assert!(asked.starts_with("GET /remote HTTP/1.1\r\nHost: 127.0.0.1\r\n") && !asked.contains("Origin"), "{asked}");
+    assert!(asked.starts_with("GET /remote HTTP/1.1\r\nHost: 127.0.0.1:") && !asked.contains("Origin"), "{asked}");
+    for asks in ["Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Version: 13"] {
+        assert!(asked.contains(&format!("\r\n{asks}\r\n")), "{asked}");
+    }
+    assert!(!asked.contains(&identity::base64(&[0; 16])), "a key of its own");
     assert!(
         !asked.contains(&print(&phone.who))
             && !asked.contains(&one.print())
@@ -985,7 +1161,7 @@ fn the_door_changes_nothing_of_who_may_come_in() {
     assert!(through(&url, &Arc::new(elsewhere)).is_err());
     let mut link = through(&url, &phone.tls).expect("a line");
     assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
-    one.server.revoke(&gone.fingerprint);
+    one.server.revoke(&gone.fingerprint).expect("let go");
     let began = Instant::now();
     assert!(link.send(&stop(), now(), &mut sign).is_err() && began.elapsed() < Duration::from_secs(3), "cut off live");
     assert!(refused(&phone));

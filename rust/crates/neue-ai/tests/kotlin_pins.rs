@@ -264,6 +264,51 @@ const PINS: &[(&str, &[&str])] = &[
             "fun withoutItThePhonesStartIsAsItWas() = runBlocking",
         ],
     ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewSchedules.kt",
+        &[
+            "const val DESK_FILE = \"run/desk-id\"",
+            "fun runsHere(s: Schedule): Boolean = Schedules.confirmedHere(s, desk, confirmed)",
+            "val s = read().firstOrNull { it.id == id && it.desk == desk } ?: return@withLock \"That schedule is not this desk's.\"",
+            "if (Schedules.print(s) != print) return@withLock",
+            "DiagnosticLog.event(\"Schedule ${s.id} confirmed by the person, via remote: $device.\")",
+            "if (it.id == id) it.copy(paused = paused) else it",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewReviews.kt",
+        &[
+            "return@synchronized \"That write is decided already.\"",
+            "if (all.any { CrewReview.after(w, it) }) return@synchronized \"A later write to the same place waits: decide it first.\"",
+            "return@synchronized \"The playbook could not be read; nothing was undone.\"",
+            "CrewReview.write(CrewReview.decide(all, n, CrewWrite.UNDONE))",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/feedback/FeedbackStore.kt",
+        &[
+            "if (kind !in Feedback.KINDS || !Feedback.known(target)) return null",
+            "val t = Tap(UUID.randomUUID().toString(), System.currentTimeMillis(), target, kind, via.take(80))",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt",
+        &[
+            "addresses.size == 1 -> Words(\"On ${addresses.single().first}\")",
+            "{ it?.first ?: \"Choose the network your phone is on\" }",
+            "if (aiOn) Action(\"Open the door\", { problem = RemoteDoor.open(ai); open = RemoteDoor.open })",
+            "if (aiOn) Action(\"Pair a phone\", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } })",
+            "Action(\"Close the door\", { RemoteDoor.close(); open = false; code = null })",
+            "name = \"Also through your door\")",
+            "QrPicture(it, Modifier.size(180.dp))",
+            "Words(\"Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.\")",
+            "if (devices.isEmpty()) Words(\"No phone is paired.\")",
+            "else \"The assistant is off: the door is closed and nothing a phone sends is acted on",
+            "!aiOn -> Words(\"Turn the assistant on to pair this phone.\")",
+            "r.texts.firstOrNull { it.startsWith(\"NMTR1:\") }",
+            "if (!on) RemoteDoor.close()",
+        ],
+    ),
 ];
 
 #[test]

@@ -18,7 +18,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::{ROW, operator};
+use super::{ROW, operator, remote};
 use crate::desk::Outcome;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, diagnostics, offline, start, updates};
@@ -85,7 +85,7 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 4] = [TILT, MARKS, EFFECTS, operator::ON];
+const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, operator::ON, remote::THROUGH];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -530,7 +530,7 @@ impl Sheet<'_> {
     /// A topic whose part is not here at all: its settings by their names.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) {
+            if shows(self.app, topic, label) && !(label == "Remote" && self.remote()) {
                 self.not_here(label, "");
             }
         }
@@ -587,7 +587,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         }
         return Outcome::done();
     }
-    if operator::chose(app, drawn, name) {
+    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
@@ -660,6 +660,13 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    turned(app);
+}
+
+/// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
+pub(super) fn turned(app: &mut App) {
+    crate::remote::left(app);
+    crate::remote::reread(app);
 }
 
 #[cfg(test)]

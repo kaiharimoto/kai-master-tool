@@ -3,142 +3,26 @@
 //! conversation in a trace. Nobody is asked anything here.
 
 use std::collections::VecDeque;
-use std::ops::ControlFlow;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_ai::talk::{Begin, Desk, Inbox, Problem, Talk, Talker, Told, Work, offered, pace, window};
 use neue_ai::talks::Talks;
-use neue_ai::traces::{Clock, Traces};
-use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
-use neue_core::ai::chat::{
-    self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, ToolUse, Usage,
-};
+use neue_ai::traces::Traces;
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, Usage};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
-use neue_core::json::{Element, Object};
+use neue_core::json::Object;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_profile::{DataRoot, Scratch};
+use scripted::{Model, Round, Ticking, Tools, answer, call, calls, finished, gated, hangs, says, two, uncounted};
 
-type Emit<'a> = &'a mut dyn FnMut(BackendEvent) -> ControlFlow<()>;
-type Round = Box<dyn FnMut(&TurnRequest, &Stop, Emit) -> ControlFlow<()> + Send>;
-
-/// A model whose rounds are scripted, the last one again when they run out; it keeps what each request held.
-struct Model {
-    rounds: VecDeque<Round>,
-    asked: Arc<Mutex<Vec<TurnRequest>>>,
-    stop: Stop,
-    own_loop: bool,
-}
-
-impl ModelBackend for Model {
-    fn runs_own_loop(&self) -> bool {
-        self.own_loop
-    }
-
-    fn turn(
-        &mut self,
-        request: &TurnRequest,
-        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
-        emit: Emit,
-    ) -> ControlFlow<()> {
-        self.asked.lock().expect("asked").push(request.clone());
-        if let Some(inbox) = inbox {
-            inbox();
-        }
-        let mut round = self.rounds.pop_front().expect("a round");
-        let end = round(request, &self.stop, emit);
-        if self.rounds.is_empty() {
-            self.rounds.push_back(round);
-        }
-        end
-    }
-}
-
-fn says(event: impl Fn() -> BackendEvent + Send + 'static) -> Round {
-    Box::new(move |_, _, emit| emit(event()))
-}
-
-fn finished(stop: StopReason, parts: Vec<Part>) -> BackendEvent {
-    let usage = Usage { input: 10, output: 2, ..Usage::default() };
-    BackendEvent::Finished {
-        stop,
-        turn: Some(ChatTurn::new(Role::Assistant, parts, 0)),
-        usage: Some(usage),
-        text: String::new(),
-        served: "made-up-served".to_string(),
-    }
-}
-
-/// `round`, from a provider that counts nothing: how full its window is is then worked out here.
-fn uncounted(mut round: Round) -> Round {
-    Box::new(move |request, stop, emit| {
-        round(request, stop, &mut |event| match event {
-            BackendEvent::Finished { stop, turn, text, served, .. } => {
-                emit(BackendEvent::Finished { stop, turn, usage: None, text, served })
-            }
-            other => emit(other),
-        })
-    })
-}
-
-fn answer(words: &'static str) -> Round {
-    says(move || finished(StopReason::End, vec![Part::of_text(words)]))
-}
-
-fn call(id: &str) -> Part {
-    let mut input = Object::default();
-    input.put("expression", Element::string("1+1"));
-    let (extra, extra_from) = (None, String::new());
-    Part::ToolUse(ToolUse { id: id.to_string(), name: "calculate".to_string(), input, extra, extra_from })
-}
-
-fn calls(ids: &'static [&'static str]) -> Round {
-    says(move || finished(StopReason::ToolUse, ids.iter().map(|id| call(id)).collect()))
-}
-
-/// Waits to be stopped, as a provider that never answers does, having told what it was told to first.
-fn hangs(first: Vec<BackendEvent>) -> (Round, Receiver<()>) {
-    let (told, waiting) = channel();
-    let round: Round = Box::new(move |_, stop, emit| {
-        for event in &first {
-            emit(event.clone())?;
-        }
-        told.send(()).expect("told");
-        assert!(stop.wait(Duration::from_mins(1)), "nobody stopped it");
-        ControlFlow::Break(())
-    });
-    (round, waiting)
-}
-
-/// Waits for the word, then answers as `then` does.
-fn gated(mut then: Round) -> (Round, Sender<()>) {
-    let (open, gate) = channel();
-    let gate = Mutex::new(gate);
-    let round: Round = Box::new(move |request, stop, emit| {
-        gate.lock().expect("a gate").recv().expect("opened");
-        then(request, stop, emit)
-    });
-    (round, open)
-}
-
-type Runs = Box<dyn FnMut(&ToolUse) -> Result<ToolResult, Thrown> + Send>;
-
-struct Tools(Runs);
-
-impl ToolRunner for Tools {
-    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
-        (self.0)(call)
-    }
-}
-
-fn two() -> Tools {
-    Tools(Box::new(|call| Ok(ToolResult::new(&call.id, &call.name, "2"))))
-}
+mod scripted;
 
 #[derive(Default)]
 struct Queue(Mutex<VecDeque<Queued>>);
@@ -164,20 +48,6 @@ struct Guide(&'static str);
 impl Desk for Guide {
     fn standing(&self, _: &AiSession) -> String {
         self.0.to_string()
-    }
-}
-
-struct Ticking(Mutex<i64>);
-
-impl Clock for Ticking {
-    fn now(&self) -> i64 {
-        let mut now = self.0.lock().expect("a clock");
-        *now += 1;
-        *now
-    }
-
-    fn today(&self) -> String {
-        "2099-01-02".to_string()
     }
 }
 
@@ -366,6 +236,7 @@ fn a_stop_leaves_the_queue_and_asks_nobody_again() {
     room.queue.put("second thought");
     let left = talk.stop().expect("it ran");
     assert_eq!(left.turns.len(), 1, "nothing was said yet");
+    waiting.recv_timeout(Duration::from_secs(5)).expect("the provider is told too: nobody pays for words nobody reads");
     thread::sleep(Duration::from_millis(100));
     assert_eq!((room.queue.left(), room.asked().len(), talk.next()), (2, 1, None));
 }
@@ -618,7 +489,8 @@ fn a_summary_is_made_a_piece_at_a_time_and_never_with_a_hole_in_it() {
     let told = to_the_end((talk, wakes));
     let next = last(&told);
     assert_eq!(next.summary, "Two. Made-up guide.");
-    assert!(next.summarized > 0 && next.context == 0 && next.turns == session.turns);
+    assert_eq!(next.summarized, 20, "all but the last quarter of it");
+    assert!(next.context == 0 && next.turns == session.turns);
     let asked = room.asked();
     assert!(asked.len() > 1 && asked.iter().all(|r| r.effort == "low" && r.tools.is_empty() && r.history.len() == 1));
     let ask = asked[0].history[0].text();
@@ -736,13 +608,24 @@ fn a_picture_is_sent_whole_and_never_kept_in_the_conversation() {
     room.root.create_dir("ai/images/made-up").expect("made");
     room.root.write("ai/images/made-up/a.png", b"foob").expect("written");
     let mut session = asking("Look");
-    for file in ["images/made-up/a.png", "images/made-up/gone.png"] {
+    room.root.write("ai/MEMORY.md", b"foob").expect("written");
+    for file in [
+        "images/made-up/a.png",
+        "images/made-up/gone.png",
+        "MEMORY.md",
+        "images/../MEMORY.md",
+        "images",
+        "images/",
+        "/images/made-up/a.png",
+        "sessions/made-up-talk.json",
+    ] {
         let picture = Image { file: file.into(), mime: "image/png".into(), width: 1, height: 1, data: None };
         session.turns[0].parts.push(Part::Image(picture));
     }
     let told = room.all(&session, vec![answer("Seen.")]);
     let sent: Vec<_> = room.asked()[0].history[0].images().into_iter().map(|i| i.data.clone()).collect();
-    assert_eq!(sent, [Some("Zm9vYg==".to_string()), None]);
+    assert_eq!(sent[0].as_deref(), Some("Zm9vYg=="));
+    assert!(sent.len() == 8 && sent[1..].iter().all(Option::is_none), "{sent:?}");
     assert!(last(&told).turns[0].images().iter().all(|i| i.data.is_none()));
     room.talker.talks().settle();
     assert!(
@@ -830,4 +713,251 @@ fn conversations_are_kept_listed_and_deleted() {
     assert_eq!(again.stored("talk 4"), None);
     assert!(room.root.read("ai/images/talk_4/a.png").is_err(), "its pictures went with it");
     assert_eq!(talks.summaries().len(), 4);
+}
+
+/// A provider may use an id again in a later round: a call that was stopped is not given the earlier one's answer.
+#[test]
+fn a_stopped_call_is_not_given_an_earlier_ones_answer() {
+    let room = Room::new();
+    let (reached, waiting) = channel();
+    let (let_go, late) = channel::<()>();
+    let mut ran = 0;
+    let tools = Tools(Box::new(move |call| {
+        ran += 1;
+        if ran == 2 {
+            reached.send(()).expect("told");
+            let _ = late.recv();
+        }
+        Ok(ToolResult::new(&call.id, &call.name, "2"))
+    }));
+    let (talk, _wakes) = room.begin_with(&asking("Go"), vec![calls(&["call_0"])], tools, Work::Answer);
+    waiting.recv().expect("running");
+    let left = talk.stop().expect("it ran");
+    let results: Vec<ToolResult> = left.turns.iter().flat_map(ChatTurn::tool_results).cloned().collect();
+    assert_eq!((results.len(), results[0].content.as_str()), (2, "2"));
+    assert!(results[1].content.starts_with("Interrupted while it ran") && results[1].is_error, "{results:?}");
+    drop(let_go);
+}
+
+#[test]
+fn a_conversation_under_way_is_changed_by_its_run_alone() {
+    let room = Room::new();
+    let (first, open) = gated(answer("Done."));
+    let (talk, wakes) = room.begin(&asking("Go"), vec![first]);
+    assert!(talk.change(|s| s.title = "Made-up title".to_string()));
+    assert_eq!(room.kept("made-up-talk").title, "Made-up title", "at once");
+    open.send(()).expect("opened");
+    let mut told = until((&talk, &wakes), |t| matches!(t, Told::Over { .. }));
+    assert_eq!(last(&told).title, "Made-up title", "and its next save does not write over it");
+    assert_eq!(room.kept("made-up-talk").title, "Made-up title");
+    assert!(!talk.change(|s| s.title.clear()), "over");
+    told.clear();
+    assert_eq!((talk.next(), room.kept("made-up-talk").title.as_str()), (None, "Made-up title"));
+}
+
+/// What a request says beside its words: how the person left the web, and the session a command-line app goes on with.
+#[test]
+fn a_request_says_what_the_person_allows_and_where_it_goes_on() {
+    let mut room = Room::new();
+    let mut session = asking("Go");
+    session.resume = Some("made-up-session".to_string());
+    for (outward, wanted) in [("allow", true), ("ask", false), ("off", false)] {
+        room.prefs.tiers.outward = outward.to_string();
+        room.all(&session, vec![answer("Done.")]);
+        let asked = room.asked();
+        let asked = asked.last().expect("asked");
+        assert_eq!((asked.server_web, asked.resume.as_deref()), (wanted, Some("made-up-session")), "{outward}");
+    }
+}
+
+/// One that runs its own loop keeps its own history: it is never summarised here, its count is of a whole run and says
+/// nothing of the window, and a line of what it did before the person's words came in stands with the answer after them.
+#[test]
+fn a_command_line_apps_own_loop_is_left_to_it() {
+    let mut room = Room::new();
+    room.own_loop = true;
+    room.connection.window = Some(100);
+    let did: Round = Box::new(|_, _, emit| {
+        emit(BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() })?;
+        let queued = [Queued { text: "Shorter".to_string() }];
+        emit(BackendEvent::Delivered(neue_core::ai::queued::turn(&queued, 5)))?;
+        emit(finished(StopReason::End, vec![Part::of_text("Here.")]))
+    });
+    let session = long(4, 400);
+    let told = room.all(&session, vec![did]);
+    let next = last(&told);
+    assert_eq!((room.asked().len(), next.summarized, next.context), (1, 0, 0));
+    assert_eq!(next.usage.input, 10);
+    let answer = next.turns.last().expect("an answer");
+    assert!(matches!(&answer.parts[0], Part::Activity(a) if a.summary == "newts"), "{answer:?}");
+    assert!(next.turns[next.turns.len() - 2].has_queued());
+}
+
+/// A summary begins the count of the window anew, or the next message would be summarised again; and it is priced where the
+/// conversation's rounds are.
+#[test]
+fn a_summary_is_counted_and_the_window_begins_anew() {
+    let mut room = Room::new();
+    room.connection.window = Some(6_000);
+    room.connection.model = "claude-opus-5-5".to_string();
+    let mut session = long(12, 200);
+    session.context = 5_900;
+    session.usage = Usage { input: 1, cost_usd: Some(1.0), ..Usage::default() };
+    let (second, waiting) = hangs(Vec::new());
+    let (talk, wakes) = room.begin(&session, vec![answer("Made-up summary."), second]);
+    waiting.recv().expect("asked");
+    let left = talk.stop().expect("it ran");
+    drop(wakes);
+    assert_eq!((left.context, left.summary.as_str(), room.asked().len()), (0, "Made-up summary.", 2));
+    let spent = left.usage.cost_usd.expect("priced");
+    assert!(spent > 1.0 && spent < 1.01, "{spent}");
+    // What the provider counted, and the newest turns since: not the whole of it again.
+    let counted = Room::new();
+    let mut small = session.clone();
+    small.context = 100;
+    let mut connection = room.connection.clone();
+    connection.window = Some(6_000);
+    let counted = Room { connection, ..counted };
+    let told = counted.all(&small, vec![answer("Done.")]);
+    assert_eq!((last(&told).summarized, counted.asked().len()), (0, 1));
+    // How full it is afterwards is what the provider counts, and the next message is asked at once.
+    let told = room.all(&left, vec![answer("Done.")]);
+    assert_eq!((last(&told).context, room.asked().len()), (10, 3));
+}
+
+#[test]
+fn a_try_that_failed_leaves_no_thought() {
+    let room = Room::new();
+    let thinks = |thought: &'static str, then: BackendEvent| -> Round {
+        Box::new(move |_, _, emit| {
+            emit(BackendEvent::ReasoningDelta(thought.to_string()))?;
+            emit(then.clone())
+        })
+    };
+    let busy = BackendEvent::Failed { message: "Busy".to_string(), auth: false, retryable: true };
+    let done = finished(StopReason::End, vec![Part::of_text("Here.")]);
+    let told = room.all(&asking("Go"), vec![thinks("Once.", busy), thinks("Twice.", done)]);
+    let Part::Reasoning(thought) = &last(&told).turns[1].parts[0] else { panic!("{told:?}") };
+    assert_eq!(thought.text, "Twice.");
+}
+
+/// What Ai may not read back it is not given, what is deleted leaves nothing, and a file another device wrote is read again.
+#[test]
+fn conversations_are_listed_as_they_are_on_the_disk() {
+    let room = Room::new();
+    let talks = room.talker.talks();
+    let mut seat = asking("Mine alone");
+    seat.id = "made-up-seat".to_string();
+    seat.mode = chat::MODE_MATCH.to_string();
+    let mut other = asking("Hello");
+    other.title = "Deck A".to_string();
+    talks.save(&seat);
+    talks.save(&other);
+    talks.settle();
+    assert_eq!(talks.for_ai().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["made-up-talk"]);
+    let titles = || talks.summaries().into_iter().filter(|s| s.id == "made-up-talk").map(|s| s.title).next();
+    assert_eq!((talks.summaries().len(), titles().as_deref()), (2, Some("Deck A")));
+    // As sync writes it: another title, as long as the one before.
+    let file = "ai/sessions/made-up-talk.json";
+    let text = String::from_utf8(room.root.read(file).expect("kept")).expect("words");
+    thread::sleep(Duration::from_millis(50));
+    room.root.write(file, text.replace("Deck A", "Deck B").as_bytes()).expect("written");
+    assert_eq!(titles().as_deref(), Some("Deck B"));
+    for folder in ["images", "crews"] {
+        room.root.create_dir(&format!("ai/{folder}/made-up-talk")).expect("made");
+        room.root.write(&format!("ai/{folder}/made-up-talk/a.txt"), b"x").expect("written");
+        room.root.create_dir(&format!("ai/{folder}/made-up-seat")).expect("made");
+        room.root.write(&format!("ai/{folder}/made-up-seat/a.txt"), b"x").expect("written");
+    }
+    talks.delete("made-up-talk");
+    talks.settle();
+    for folder in ["images", "crews"] {
+        assert_eq!(
+            room.root.files(&format!("ai/{folder}")).expect("read"),
+            [format!("ai/{folder}/made-up-seat/a.txt")]
+        );
+    }
+    assert_eq!((titles(), talks.stored("made-up-talk")), (None, None));
+}
+
+#[test]
+fn old_traces_go_and_this_launchs_are_bounded() {
+    let room = Room::new();
+    room.root.create_dir("ai/traces").expect("made");
+    for day in ["2098-11-01", "2099-01-01"] {
+        room.root.write(&format!("ai/traces/{day}.jsonl"), b"x\n").expect("written");
+    }
+    let traces = room.talker.traces();
+    for n in 0..205 {
+        // One let go of without its end was stopped, and is written all the same.
+        let tracing = traces.begin("chat", &format!("s{n}"), &room.connection);
+        if n % 2 == 0 { tracing.end(false) } else { drop(tracing) }
+    }
+    let mut left = room.root.list("ai/traces").expect("there");
+    left.sort();
+    assert_eq!(left, ["2099-01-01.jsonl", "2099-01-02.jsonl"]);
+    let recent = traces.recent();
+    assert_eq!((recent.len(), recent[0].session.as_str(), recent[199].session.as_str()), (200, "s5", "s204"));
+    assert_eq!((recent[0].end.as_str(), recent[199].end.as_str()), ("stopped", "done"));
+    assert_eq!(traces.read(14).len(), 205, "the day's file has them all");
+}
+
+/// The red team's R11: at the table a correction is a word to the player.
+#[test]
+fn a_correction_at_the_table_moves_nothing() {
+    let mut room = Room::new();
+    room.tools = ["duel_state", "duel_act", "ask_user"]
+        .map(|name| ToolSpec::new(name, "", Object::default(), ToolGroup::App))
+        .to_vec();
+    let acts = || -> Round {
+        says(|| {
+            let Part::ToolUse(mut one) = call("c1") else { unreachable!() };
+            one.name = "mcp__neue__duel_act".to_string();
+            finished(StopReason::ToolUse, vec![Part::ToolUse(one)])
+        })
+    };
+    let ran = Arc::new(Mutex::new(0));
+    let said = |mode: &str, work: Work| {
+        let mut session = asking("Go");
+        session.mode = mode.to_string();
+        let ran = ran.clone();
+        let tools = Tools(Box::new(move |call| {
+            *ran.lock().expect("ran") += 1;
+            Ok(ToolResult::new(&call.id, &call.name, "Moved."))
+        }));
+        let told = to_the_end(room.begin_with(&session, vec![acts(), answer("**Correction:** once.")], tools, work));
+        let asked = room.asked();
+        let offered: Vec<String> = asked[asked.len() - 2].tools.iter().map(|t| t.name.clone()).collect();
+        (offered, last(&told).turns[2].tool_results()[0].content.clone())
+    };
+    let (offered, result) = said(chat::MODE_DUEL, Work::Correction);
+    assert_eq!(offered, ["duel_state", "ask_user"]);
+    assert_eq!(result, "A correction is a word to the player: it moves, peeks and watches nothing on the table.");
+    assert_eq!(*ran.lock().expect("ran"), 0);
+    assert_eq!(
+        said(chat::MODE_DUEL, Work::Answer),
+        (vec!["duel_state".into(), "duel_act".into(), "ask_user".into()], "Moved.".into())
+    );
+    assert_eq!(said(chat::MODE_CHAT, Work::Correction).1, "Moved.");
+}
+
+/// A picture is a file of the pictures' own folder, though a link in it leads elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_link_among_the_pictures_leads_nowhere_else() {
+    let room = Room::new();
+    room.root.create_dir("ai/images/made-up").expect("made");
+    room.root.write("ai/MEMORY.md", b"foob").expect("written");
+    room.root.write("ai/images/made-up/a.png", b"foob").expect("written");
+    let at = room.root.file_path("ai/images/made-up").expect("a folder");
+    std::os::unix::fs::symlink("../../MEMORY.md", at.join("b.png")).expect("a link");
+    std::os::unix::fs::symlink("a.png", at.join("c.png")).expect("a link");
+    let mut session = asking("Look");
+    for file in ["images/made-up/b.png", "images/made-up/c.png"] {
+        let picture = Image { file: file.into(), mime: "image/png".into(), width: 1, height: 1, data: None };
+        session.turns[0].parts.push(Part::Image(picture));
+    }
+    room.all(&session, vec![answer("Seen.")]);
+    let sent: Vec<_> = room.asked()[0].history[0].images().into_iter().map(|i| i.data.is_some()).collect();
+    assert_eq!(sent, [false, true]);
 }

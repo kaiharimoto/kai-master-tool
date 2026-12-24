@@ -57,6 +57,24 @@ internal fun CrashReport(trace: String, onContinue: () -> Unit) {
     }
 }
 
+/**
+ * What stands in the window's place while another program holds the library's file (B156): the app opens by itself once it
+ * lets go. Nothing of the app is up behind it, or what a person changed there would be written over what was never read.
+ */
+@Composable
+internal fun LibraryHeld(folder: String) {
+    val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
+    Column(Modifier.fillMaxSize().background(Color.White).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BasicText("Another program is using your library.", style = sans.copy(fontSize = 20.sp))
+        BasicText(
+            "Neue Master Tool opens by itself as soon as it lets go. It may be a backup, a cloud folder or a virus scanner " +
+                "reading the file, or a program somebody opened it in. Nothing of yours is lost, and nothing is changed while you wait.",
+            style = sans,
+        )
+        SelectionContainer { BasicText(folder, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)) }
+    }
+}
+
 /** A verb in words, as the kit's actions are, with no frame. */
 @Composable
 internal fun PlainButton(label: String, style: TextStyle, onClick: () -> Unit) {

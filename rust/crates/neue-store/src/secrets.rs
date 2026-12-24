@@ -112,8 +112,17 @@ impl Secrets {
     /// `get(key)`: its value; none where there is none, or where the file cannot be read.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<String> {
+        self.look(key).unwrap_or_default()
+    }
+
+    /// `get(key)`, for one that would be made anew where there is none.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be read: whether there is one is not known.
+    pub fn look(&self, key: &str) -> Result<Option<String>, String> {
         let _turn = self.0.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        self.read().ok()?.into_iter().rev().find(|(k, _)| k == key).map(|(_, value)| value)
+        Ok(self.read()?.into_iter().rev().find(|(k, _)| k == key).map(|(_, value)| value))
     }
 
     /// `put(key, value)`.

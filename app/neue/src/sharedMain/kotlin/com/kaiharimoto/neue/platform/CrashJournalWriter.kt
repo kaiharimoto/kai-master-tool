@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
@@ -50,14 +51,14 @@ object CrashJournalWriter {
     /** A crash the app caught ([error]) kept, beside `crash.txt`. */
     fun caught(data: File, error: Throwable, version: String, system: String, session: String, log: List<String>) {
         runCatching {
-            val trace = error.stackTraceToString()
+            val trace = KeyScrub.whole(error.stackTraceToString())
             val print = CrashFingerprint.ofTrace(trace)
             val (page, running) = CrashScene.read()
             write(
                 data,
                 CrashEntry(
                     kind = CrashEntry.CAUGHT, at = System.currentTimeMillis(), version = version, system = system, session = session,
-                    thread = Thread.currentThread().name, headline = "${error::class.qualifiedName}: ${error.message.orEmpty()}".take(500),
+                    thread = Thread.currentThread().name, headline = KeyScrub.whole("${error::class.qualifiedName}: ${error.message.orEmpty()}").take(500),
                     trace = trace, fingerprint = print.key, id = print.id, page = page, running = running,
                     log = log.takeLast(CrashJournal.LOG_LINES),
                 ),

@@ -117,6 +117,7 @@ internal object ParitySyncCloud {
                 "label" -> s.label
                 "list" -> s.list(c[1])
                 "stamps" -> s.stamps(c[1])
+                "lengths" -> s.lengths(c[1])
                 "read" -> s.read(c[1])?.let(::text)
                 "write" -> { s.write(c[1], bytes(c[2])); null }
                 "delete" -> { s.delete(c[1]); null }
@@ -171,6 +172,9 @@ internal object ParitySyncCloud {
         ask("a folder listed with other marks", listOf(answer(own.dropLast(1), own + "a.json", tag = "href"), answer("https://cloud.test", "https://cloud.test/", "x.json", "/", "", tag = "D:href"), 207 to "<HREF>/a</HREF><d:href></d:href><a:href>/b/c</b:href>"), listOf("list", "/devices/"), listOf("list", "devices"), listOf("list", "blobs"))
         ask("a folder listed with an escape that is none", listOf(answer(own, "$own%zz.json"), answer("$own%C3%A9+%e2.json")), listOf("list", "devices"), listOf("list", "devices"))
         ask("a folder that is not there, and what else is said", listOf(404 to "", 401 to "", 403 to "", 507 to "", 500 to "", 301 to "", null), *Array(7) { listOf("list", "devices") })
+        val long = "<d:multistatus><d:response><d:href>$own</d:href><d:getcontentlength>9</d:getcontentlength></d:response><d:response><d:href>${own}a.json</d:href><d:getcontentlength> 12 </d:getcontentlength></d:response>" +
+            "<d:response><d:href>${own}b.json</d:href><d:getcontentlength/></d:response><d:response><d:href>${own}c.json</d:href><D:getcontentlength xmlns:D=\"DAV:\">7</D:getcontentlength></d:response><d:response><d:href>${own}d.json</d:href><getcontentlength>99999999999999999999</getcontentlength></d:response></d:multistatus>"
+        ask("how long each file is", listOf(207 to long), listOf("lengths", "devices"), listOf("list", "devices"), listOf("lengths", "devices"), listOf("lengths", "/devices/"), listOf("lengths", "blobs"))
         ask("files read", listOf(200 to "hex:00ff", 404 to "", 403 to "", 401 to ""), listOf("read", "blobs/ab"), listOf("read", "blobs/cd"), listOf("read", "devices/a b\u00e9%?#.json"), listOf("read", "x"))
         val made = listOf(201 to "", 405 to "", 301 to "")
         ask("a file written, its folders made once", made + listOf(201 to "", 204 to ""), listOf("write", "blobs/a", "hex:00ff"), listOf("write", "devices/a;b.json", "{}"))

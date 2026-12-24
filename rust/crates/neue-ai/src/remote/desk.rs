@@ -32,10 +32,12 @@ pub const START_MINUTES: i32 = 30;
 /// `RemoteDesk.LAST_MINUTES`: the minutes the person last gave each preset here. This desk's alone.
 pub const LAST_MINUTES: &str = "run/start-minutes.json";
 
+/// Said to a phone whose start comes while Ai answers something.
+pub const BUSY: &str = "The desk is answering something now; try again when it is done.";
+
 const SWARM_OFF: &str = "Heavy Swarm is off on the desk: turn it on there.";
 const CHANGE_MOVED: &str = "That change is not the one your phone showed: open the review again.";
 const CAMPAIGN_MOVED: &str = "That campaign is not as your phone showed it: open it again.";
-const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
 
 /// A crew as the panel holds it.
 #[derive(Debug, Clone)]
@@ -92,7 +94,11 @@ pub trait App: Send + Sync {
     fn schedules(&self) -> Vec<(Schedule, bool)>;
 
     /// `CrewSchedules.pause(id, paused)`.
-    fn pause(&self, schedule: &str, paused: bool);
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn pause(&self, schedule: &str, paused: bool) -> Result<(), String>;
 
     /// `CrewSchedules.confirmFromRemote(id, print, device)`.
     ///
@@ -104,8 +110,8 @@ pub trait App: Send + Sync {
     /// The deck open in the builder, when it is a saved one.
     fn deck(&self) -> Option<OpenDeck>;
 
-    /// The person's own address (the Lounge's), while phones may come through it.
-    fn address(&self) -> Option<String>;
+    /// The person's own address (the Lounge's); empty for none.
+    fn address(&self) -> String;
 
     /// `Crews.stop(conversation)`.
     fn stop(&self, conversation: &str);
@@ -113,14 +119,22 @@ pub trait App: Send + Sync {
     /// `Crews.cancel(conversation, task)`.
     fn cancel(&self, conversation: &str, task: &str);
 
-    /// `AiState.startCrew(brief, profile)`; false, and nothing started, while Ai answers something.
-    fn start(&self, brief: &str, profile: &RunProfile) -> bool;
+    /// `AiState.startCrew(brief, profile)`.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was started: [`BUSY`] while Ai answers something, or why it cannot be.
+    fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String>;
 
     /// `CrewReviews.of(conversation)`.
     fn reviews(&self, conversation: &str) -> Vec<CrewWrite>;
 
     /// `CrewReviews.keep(conversation, n)`.
-    fn keep(&self, conversation: &str, n: i32);
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn keep(&self, conversation: &str, n: i32) -> Result<(), String>;
 
     /// `CrewReviews.undo(conversation, n)`.
     ///
@@ -205,6 +219,7 @@ pub enum Go {
 pub struct RemoteDesk<'a> {
     app: &'a dyn App,
     files: &'a dyn Files,
+    through: bool,
 }
 
 /// `RemoteDesk.profiles`: the ones the desk's own start dialog offers.
@@ -216,7 +231,7 @@ pub fn profiles() -> Vec<String> {
 /// `RemoteDesk.lastMinutes(ai)`.
 #[must_use]
 pub fn last_minutes(files: &dyn Files) -> Map<String, i32> {
-    files.read(LAST_MINUTES).and_then(|text| kotlinx::decode(&text, &JSON).ok()).unwrap_or_default()
+    files.read(LAST_MINUTES).and_then(|text| kotlinx::decode(&text, &Config::DEFAULT).ok()).unwrap_or_default()
 }
 
 /// `RemoteDesk.remember(ai, profile)`: a profile's minutes kept as the phone's next, when its budget is a clock.
@@ -230,7 +245,8 @@ pub fn remember(files: &dyn Files, profile: &RunProfile) {
         None => all.0.push((profile.name.clone(), profile.budget.minutes)),
     }
     if let Ok(text) = kotlinx::encode(&all, &Config::DEFAULT) {
-        files.write(LAST_MINUTES, Some(&text));
+        // Only what the phone offers first next time.
+        let _ = files.write(LAST_MINUTES, Some(&text));
     }
 }
 
@@ -284,7 +300,14 @@ impl<'a> RemoteDesk<'a> {
     /// The desk of `app`, its own files with it.
     #[must_use]
     pub fn new(app: &'a dyn App, files: &'a dyn Files) -> Self {
-        Self { app, files }
+        Self { app, files, through: false }
+    }
+
+    /// Whether phones may come through the person's own door too (`RemoteDoor.doorEnd != null`), whose address they are told
+    /// then and not otherwise.
+    #[must_use]
+    pub fn through(self, through: bool) -> Self {
+        Self { through, ..self }
     }
 
     /// `feed()`: the desk now, as the phone is shown it.
@@ -319,7 +342,7 @@ impl<'a> RemoteDesk<'a> {
                     name,
                 })
                 .collect(),
-            door: self.app.address().and_then(|at| door_throttle::url(&at)).unwrap_or_default(),
+            door: self.through.then(|| door_throttle::url(&self.app.address())).flatten().unwrap_or_default(),
             deck: deck.as_ref().map(|d| d.id.clone()).unwrap_or_default(),
             deck_name: deck.map(|d| d.name).unwrap_or_default(),
             swarm: self.app.swarm().and_then(|s| fitted(&s.shown())),
@@ -361,7 +384,7 @@ impl<'a> RemoteDesk<'a> {
             RemoteMessage::Review(m) => {
                 let w = self.shown(&m.conversation, &m.change, &m.print, true)?;
                 if m.keep {
-                    app.keep(&m.conversation, w.n);
+                    app.keep(&m.conversation, w.n)?;
                     return Ok("Kept.".to_string());
                 }
                 app.undo(&m.conversation, w.n).map(|()| "Undone.".to_string())
@@ -376,11 +399,11 @@ impl<'a> RemoteDesk<'a> {
             }
             RemoteMessage::Schedule(m) => match m.op.as_str() {
                 "pause" => {
-                    app.pause(&m.id, true);
+                    app.pause(&m.id, true)?;
                     Ok("Paused.".to_string())
                 }
                 "resume" => {
-                    app.pause(&m.id, false);
+                    app.pause(&m.id, false)?;
                     Ok("Resumed.".to_string())
                 }
                 _ => {
@@ -418,9 +441,7 @@ impl<'a> RemoteDesk<'a> {
             inside_only: m.inside_only,
         };
         let profile = crew_form::read(&fields, false, false)?;
-        if !self.app.start(&m.brief, &profile) {
-            return Err("The desk is answering something now; try again when it is done.".to_string());
-        }
+        self.app.start(&m.brief, &profile)?;
         let inside = if profile.inside_only { ", reading nothing from outside the app." } else { "." };
         Ok(format!("Started under '{}', for {} minutes{inside}", m.profile, m.minutes))
     }

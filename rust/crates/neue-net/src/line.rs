@@ -288,6 +288,8 @@ impl Heard {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn lines(words: &[u8], most: usize) -> (Vec<String>, bool) {
@@ -313,5 +315,83 @@ mod tests {
         assert_eq!(lines("😀\n".as_bytes(), 1), (vec![], true));
         // The most is each line's own.
         assert_eq!(lines(b"1234\n1234\n", 4).0.len(), 2);
+    }
+
+    /// A socket whose reads are troubled when it is told so: broken for good, or only interrupted, once.
+    struct Troubled(TcpStream, Arc<Mutex<Option<io::ErrorKind>>>);
+
+    impl Carries for Troubled {
+        fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
+            let mut trouble = self.1.lock().expect("mine");
+            match *trouble {
+                Some(io::ErrorKind::Interrupted) => {
+                    *trouble = None;
+                    Err(io::ErrorKind::Interrupted.into())
+                }
+                Some(kind) => Err(kind.into()),
+                None => Carries::read(&self.0, into, within),
+            }
+        }
+
+        fn write(&self, from: &[u8], within: Duration) -> io::Result<usize> {
+            Carries::write(&self.0, from, within)
+        }
+
+        fn shut(&self) {
+            Carries::shut(&self.0);
+        }
+    }
+
+    /// A phone's line and its desk's, the phone's troubled as it is told.
+    fn both() -> (Line, Line, Arc<Mutex<Option<io::ErrorKind>>>) {
+        let who = |name| Arc::new(crate::identity::Identity::make(name, 0).expect("made"));
+        let (desk, phone) = (who("A desk"), who("A phone"));
+        let print = crate::identity::fingerprint(crate::identity::Signs::certificate(&*desk));
+        let server = crate::identity::desk_end(desk, Box::new(|_| true), Box::new(|| false)).expect("a desk");
+        let client = Arc::new(crate::identity::phone_end(phone, &print).expect("a phone"));
+        let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let at = door.local_addr().expect("its address");
+        let until = Instant::now() + Duration::from_secs(10);
+        let answers = std::thread::spawn(move || {
+            let (socket, _) = door.accept().expect("a phone");
+            let tls = rustls::ServerConnection::new(Arc::new(server)).expect("an end");
+            Line::begin(Box::new(socket), Connection::Server(tls), until).expect("shaken")
+        });
+        let trouble = Arc::new(Mutex::new(Some(io::ErrorKind::Interrupted)));
+        let socket = Troubled(TcpStream::connect(at).expect("there"), Arc::clone(&trouble));
+        let nobody = rustls::pki_types::ServerName::from(at.ip());
+        let tls = rustls::ClientConnection::new(client, nobody).expect("an end");
+        let phone = Line::begin(Box::new(socket), Connection::Client(tls), until).expect("shaken, though interrupted");
+        (phone, answers.join().expect("shaken"), trouble)
+    }
+
+    #[test]
+    fn a_line_that_breaks_ends_at_once_and_one_interrupted_goes_on() {
+        let (phone, desk, trouble) = both();
+        let mut heard = Heard::default();
+        let soon = || Instant::now() + Duration::from_secs(5);
+        desk.say("one").expect("said");
+        *trouble.lock().expect("mine") = Some(io::ErrorKind::Interrupted);
+        assert_eq!(phone.next(&mut heard, 8, soon()), Next::Line("one".into()));
+        *trouble.lock().expect("mine") = Some(io::ErrorKind::ConnectionReset);
+        let began = Instant::now();
+        assert_eq!(phone.next(&mut heard, 8, soon()), Next::Broken);
+        assert!(began.elapsed() < Duration::from_secs(1));
+        assert_eq!(phone.next(&mut heard, 8, soon()), Next::Broken, "and stays so");
+    }
+
+    #[test]
+    fn a_line_closed_with_a_word_ends_and_one_cut_off_is_broken() {
+        let soon = || Instant::now() + Duration::from_secs(5);
+        let (phone, desk, trouble) = both();
+        *trouble.lock().expect("mine") = None;
+        desk.say("last").expect("said");
+        desk.close();
+        let mut heard = Heard::default();
+        assert_eq!(phone.next(&mut heard, 8, soon()), Next::Line("last".into()));
+        assert_eq!(phone.next(&mut heard, 8, soon()), Next::End);
+        let (phone, desk, _) = both();
+        desk.under.shut();
+        assert_eq!(phone.next(&mut Heard::default(), 8, soon()), Next::Broken);
     }
 }

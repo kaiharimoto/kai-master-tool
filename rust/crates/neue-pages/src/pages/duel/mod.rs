@@ -55,6 +55,8 @@ pub mod store;
 mod table;
 mod wiring;
 
+pub(crate) use library::ai_name;
+
 use duels::{Drawer, Duels};
 use glide::Glides;
 use hands::{Hands, Who};

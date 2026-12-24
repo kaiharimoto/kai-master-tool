@@ -991,6 +991,7 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     root.append("decks/lines.txt", b"two\n").expect("added to");
     assert_eq!(root.read("decks/lines.txt").expect("read"), b"one\ntwo\n");
     assert_eq!(root.size("decks/lines.txt").expect("there"), 8);
+    assert_eq!(root.stamp("decks/lines.txt").expect("there").0, 8);
     root.remove_file("decks/lines.txt").expect("removed");
     assert!(root.size("decks/lines.txt").is_err());
     assert!(root.append("nowhere/lines.txt", b"x").is_err(), "a folder that is not there is not made");

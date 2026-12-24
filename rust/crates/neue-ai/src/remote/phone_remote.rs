@@ -186,10 +186,9 @@ impl PhoneRemote {
         (plan == ApprovalKeyPlan::Refuse).then(|| why.unwrap_or(approval_key_plan::NO_LOCK))
     }
 
-    fn keep(&self, desk: &Desk) {
-        if let Ok(words) = kotlinx::encode(desk, &JSON) {
-            self.0.files.write(PATH, Some(&words));
-        }
+    fn keep(&self, desk: &Desk) -> Result<(), String> {
+        let words = kotlinx::encode(desk, &JSON).map_err(|why| why.what)?;
+        self.0.files.write(PATH, Some(&words))
     }
 
     /// `heard(f)`: a feed of the line whose turn was `turn`: told of while nobody watches, and the line kept only while something goes.
@@ -210,7 +209,8 @@ impl PhoneRemote {
             (told, moved)
         };
         if let Some(desk) = moved {
-            self.keep(&desk);
+            // The desk says where its door is again at the next line.
+            let _ = self.keep(&desk);
         }
         for notice in &told {
             self.0.phone.notice(notice);
@@ -264,20 +264,18 @@ impl PhoneRemote {
             let public = self.0.keys.approval_public().ok_or(NO_KEYS)?;
             let print = identity::fingerprint(who.certificate());
             let tls = identity::phone_end(who, &code.desk_fingerprint).map_err(|_| NO_KEYS.to_string())?;
-            phone_link::pair(&code, &Arc::new(tls), name, &print, &public)
+            phone_link::pair(&code, &Arc::new(tls), name, &print, &public)?;
+            let (address, port, fingerprint) = (code.address.clone(), code.port, code.desk_fingerprint.clone());
+            let desk = Desk { address, port, fingerprint, paired_at: now, door: String::new() };
+            self.keep(&desk).map(|()| desk)
         })();
-        if let Err(why) = paired {
-            self.0.keys.forget();
-            return Err(why);
-        }
-        let desk = Desk {
-            address: code.address,
-            port: code.port,
-            fingerprint: code.desk_fingerprint,
-            paired_at: now,
-            door: String::new(),
+        let desk = match paired {
+            Ok(desk) => desk,
+            Err(why) => {
+                self.0.keys.forget();
+                return Err(why);
+            }
         };
-        self.keep(&desk);
         self.change(|s| s.seen.desk = Some(desk));
         Ok(())
     }
@@ -290,8 +288,8 @@ impl PhoneRemote {
     /// Why it is not, in words, which are the page's note too.
     pub fn connect(&self) -> Result<(), String> {
         let desk = self.seen().desk.ok_or(NOT_PAIRED)?;
-        self.disconnect();
-        let turn = self.state().turn;
+        // The turn is this call's own: of two at once, only the later keeps its line.
+        let turn = self.let_go();
         let shown = || -> Shown {
             let own = Arc::downgrade(&self.0);
             Box::new(move |feed| {
@@ -328,7 +326,11 @@ impl PhoneRemote {
             }
             Err(why) => {
                 let why = unreachable(&why);
-                self.note(Some(why.clone()));
+                self.change(|s| {
+                    if s.turn == turn {
+                        s.seen.note = Some(why.clone());
+                    }
+                });
                 Err(why)
             }
         }
@@ -336,16 +338,22 @@ impl PhoneRemote {
 
     /// `disconnect()`: at once, though a message is on the line.
     pub fn disconnect(&self) {
-        let (link, closes) = self.change(|s| {
+        self.let_go();
+    }
+
+    /// The line let go of, and the turn that begins with it. It is closed outside the state's lock, which the page waits for.
+    fn let_go(&self) -> u64 {
+        let (turn, link, closes) = self.change(|s| {
             s.turn += 1;
             (s.seen.connected, s.following) = (false, false);
-            (s.link.take(), s.closes.take())
+            (s.turn, s.link.take(), s.closes.take())
         });
         if let Some(closes) = closes {
             closes.close();
         }
         drop(link);
         self.0.phone.keep_awake(None);
+        turn
     }
 
     /// `send(m, now, asked)`: `message` sent, and whether the desk did it. When it grants something the owner's prompt shows
@@ -372,7 +380,8 @@ impl PhoneRemote {
             signed
         });
         let broken = sent.is_err() && !declined;
-        if broken {
+        // The line this went over, and never one opened since, as Kotlin's might.
+        if broken && self.state().turn == turn {
             self.disconnect();
         }
         self.change(|s| {
@@ -438,7 +447,8 @@ impl PhoneRemote {
 
     fn letter(&self, print: &str, message: &RemoteMessage, now: i64, asked: &str) -> Result<(), String> {
         let files = &self.0.files;
-        let last = files.read(remote_mail::SEQ).and_then(|n| kotlin::to_long_or_null(kotlin::trim(&n))).unwrap_or(0);
+        let last = super::kept(&**files, remote_mail::SEQ)?;
+        let last = last.and_then(|n| kotlin::to_long_or_null(kotlin::trim(&n))).unwrap_or(0);
         let seq = last.wrapping_add(1);
         let text = remote_messages::encode(message).map_err(|why| format!("{why:?}"))?;
         let words = remote_messages::words(message, &(self.0.name)(), asked);
@@ -454,11 +464,11 @@ impl PhoneRemote {
         };
         let letter = remote_mail::write(&letter).map_err(|why| format!("{why:?}"))?;
         // Its number first: one spent on a letter that was never written is only a number.
-        files.write(remote_mail::SEQ, Some(&seq.to_string()));
-        files.write(&remote_mail::path(print, seq), Some(&letter));
+        files.write(remote_mail::SEQ, Some(&seq.to_string()))?;
+        files.write(&remote_mail::path(print, seq), Some(&letter))?;
         // What the desk answered is done with: its letters go.
         for reply in self.synced_replies().iter().filter(|r| r.seq < seq) {
-            files.write(&remote_mail::path(print, reply.seq), None);
+            let _ = files.write(&remote_mail::path(print, reply.seq), None);
         }
         Ok(())
     }
@@ -467,7 +477,8 @@ impl PhoneRemote {
     pub fn unpair(&self) {
         self.disconnect();
         self.0.keys.forget();
-        self.0.files.write(PATH, None);
+        // Without its keys a desk that stayed in its file opens nothing.
+        let _ = self.0.files.write(PATH, None);
         self.change(|s| (s.seen.desk, s.seen.feed) = (None, None));
     }
 }

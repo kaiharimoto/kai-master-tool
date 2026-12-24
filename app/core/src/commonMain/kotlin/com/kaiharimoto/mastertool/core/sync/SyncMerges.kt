@@ -142,11 +142,21 @@ object SyncMerges {
         val baseIds = b?.entries?.map { it.id }?.toHashSet().orEmpty()
         val mineById = m.entries.associateBy { it.id }
         val theirsById = t.entries.associateBy { it.id }
-        // Sleep's forwards (W.3) from both sides: an id merged away on one device is never an entry again on any.
-        val forwards = t.forwards + m.forwards
+        // Sleep's forwards (W.3), each three ways, as the guide's are ([brainMarks]): a merge undone on one device stays undone.
+        val forwards = (t.forwards.keys + m.forwards.keys).mapNotNull { k ->
+            val (bv, mv, tv) = Triple(b?.forwards?.get(k), m.forwards[k], t.forwards[k])
+            (if (mv == tv || tv == bv) mv else if (mv == bv) tv else listOfNotNull(mv, tv).max())?.let { k to it }
+        }.toMap(LinkedHashMap())
+        // Two devices that merged the same entries, each into another of them: the first by its id is the one that stays.
+        val stays = HashSet<String>()
+        while (true) {
+            val first = forwards.keys.mapNotNull { round(forwards, it) }.minOrNull() ?: break
+            forwards.remove(first)
+            stays += first
+        }
         val withForwards = Playbook(m.deckId, forwards = forwards)
         val baseById = b?.entries?.associateBy { it.id }.orEmpty()
-        val gone = baseIds.filter { it !in mineById || it !in theirsById }.toHashSet()
+        val gone = baseIds.filter { (it !in mineById || it !in theirsById) && it !in stays }.toHashSet()
         // An entry the other side merged away, edited here since: the edit follows the forward to its successor.
         val followed = (m.entries + t.entries).filter { it.id in forwards && baseById[it.id] != it }
         val out = ArrayList<Play>()
@@ -166,6 +176,14 @@ object SyncMerges {
         }
         val merged = Playbook(m.deckId.ifBlank { t.deckId }, out, maxOf(m.next, t.next, b?.next ?: 0), forwards)
         return PlaybookCodec.write(merged).encodeToByteArray()
+    }
+
+    /** Where [forwards] followed from [id] come round to it again: the first by id of that circle; null when they end, or it is not on one. */
+    private fun round(forwards: Map<String, String>, id: String): String? {
+        val seen = LinkedHashSet<String>()
+        var at = id
+        while (seen.add(at)) at = forwards[at] ?: return null
+        return if (at == id) seen.min() else null
     }
 
     /**
