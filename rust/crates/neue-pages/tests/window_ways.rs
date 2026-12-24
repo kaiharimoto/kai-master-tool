@@ -158,7 +158,7 @@ fn the_palette_finds_a_row_by_any_word_it_also_answers_to_and_offers_what_is_not
     {
         let mut h = desk();
         key(&mut h, "k", true);
-        h.dispatch(Input::Typed(query));
+        h.typed(query);
         let said = words(&h);
         for row in finds {
             assert!(said.iter().any(|w| w == row), "{query} does not find {row}: {said:?}");
@@ -261,7 +261,7 @@ fn a_menu_opened_near_the_window_s_foot_stands_on_it_whole() {
 fn a_field_takes_no_control_character_even_among_letters() {
     let mut h = desk();
     key(&mut h, "k", true);
-    h.dispatch(Input::Typed("dec"));
+    h.typed("dec");
     h.dispatch(Input::Typed("k\u{8}"));
     h.dispatch(Input::Typed(""));
     assert_eq!(h.shell.field(&h.app), Some("dec"));

@@ -96,6 +96,7 @@ mod sync_cloud;
 mod sync_engine;
 mod takes;
 mod train;
+mod voice;
 mod world_avatar;
 mod world_desk;
 mod world_pages;
@@ -140,6 +141,7 @@ pub const SETS: &[&[Mutant]] = &[
     guide::MUTANTS,
     lab::MUTANTS,
     seminar::MUTANTS,
+    voice::MUTANTS,
     guide_layout::MUTANTS,
     phone::MUTANTS,
     duel_words::MUTANTS,
@@ -1072,10 +1074,10 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlin-chars",
-        file: TABLES,
-        from: "(0x0041, 0x0061)",
-        to: "(0x0041, 0x0041)",
-        what: "A lowered to itself",
+        file: KOTLIN,
+        from: "return u16::from(ascii.to_ascii_lowercase());",
+        to: "return u16::from(ascii);",
+        what: "an ASCII capital lowered to itself",
     },
     Mutant {
         lane: "kotlin-chars",

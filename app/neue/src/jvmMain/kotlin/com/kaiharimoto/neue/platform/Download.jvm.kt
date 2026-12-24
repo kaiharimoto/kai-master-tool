@@ -11,7 +11,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
-import kotlin.system.exitProcess
 
 private val client: HttpClient by lazy {
     HttpClient.newBuilder()
@@ -67,7 +66,7 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
             Unattended.windowsManual(installer.absolutePath, exe, ProcessHandle.current().pid(), DeskLaunch.updateLog().absolutePath, DeskLaunch.quitPath()),
         )
         ProcessBuilder("cmd", "/c", script.absolutePath).start()
-        exitProcess(0)
+        DeskLaunch.leave()
     }
     DesktopOs.MAC -> {
         // In place (Phase 4): a script swaps the bundle once this process is
@@ -92,7 +91,7 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .start()
-            exitProcess(0)
+            DeskLaunch.leave()
         }
         ProcessBuilder("open", installer.absolutePath).start()
         "Drag Neue Master Tool into Applications to replace this one, then reopen it"

@@ -401,3 +401,20 @@ fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
     host.closing();
     assert_eq!(on_disk(&mut host), "print(2);");
 }
+
+/// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.
+#[test]
+fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
+    for auto in [true, false] {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = auto;
+        let was = host.app.builder.deck.clone();
+        let mut changed = was.clone();
+        changed.main.pop().expect("a card");
+        (host.app.builder.deck, host.app.builder.dirty) = (changed.clone(), true);
+        host.closing();
+        let now = open(&root).app.builder.deck;
+        assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
+    }
+}

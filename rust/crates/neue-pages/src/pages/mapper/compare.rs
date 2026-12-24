@@ -28,7 +28,7 @@ use crate::mapper::series::{self, Field, Series, refusal};
 use crate::pages::duel::duels::Duels;
 use crate::pages::sheet::{PLAIN, PRIMARY};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Field, PageId};
+use crate::shell::{After, App, Dialog, PageId};
 use crate::webs::{self, Webs};
 
 const CLOSE: &str = "compare:close";
@@ -392,7 +392,7 @@ impl Dialog for Compare {
         self.wrote(&Input::Query(words))
     }
 
-    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+    fn edits(&mut self, change: &mut dyn FnMut(&mut crate::shell::Field)) -> bool {
         parts::edits(&mut self.writing, change)
     }
 

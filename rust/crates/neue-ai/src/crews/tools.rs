@@ -4,7 +4,7 @@
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskView};
-use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::web::untrusted;
 use neue_core::ai::{crew_tools, tool_spec};
@@ -86,6 +86,12 @@ fn report(t: &TaskView) -> String {
     out
 }
 
+/// One message as it is read, its sender's words in an envelope.
+fn message(e: &CrewEntry) -> String {
+    let words = format!("{} from {}: {}", e.kind, e.from, e.text);
+    untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
+}
+
 fn roles() -> String {
     let said = |r: &AgentRole| {
         let mut tools = r.tools.clone();
@@ -158,11 +164,8 @@ impl Crews {
                 if got.is_empty() {
                     ok("No new messages.", "No new messages")
                 } else {
-                    let said = got.iter().map(|e| {
-                        let words = format!("{} from {}: {}", e.kind, e.from, e.text);
-                        untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
-                    });
-                    ok(said.collect::<Vec<_>>().join("\n\n"), format!("{} new messages", got.len()))
+                    let said: Vec<String> = got.iter().map(message).collect();
+                    ok(said.join("\n\n"), format!("{} new messages", got.len()))
                 }
             }
             "agent_status" => status(&self.of(conversation).snapshot(), &tool_spec::strings(input, "ids")),
@@ -236,10 +239,12 @@ impl Crews {
         let Ok(got) = crew.wait(&ids, all, i64::from(seconds) * 1000, Some(me), stop) else {
             return fail("The wait was stopped.");
         };
-        // What the reports say is in this answer: read.
-        let _ = crew.inbox(me);
+        // What the reports say is in this answer: read. A note is in no report, so it is handed over beside them (B442).
+        let inbox = crew.inbox(me);
+        let notes = inbox.iter().filter(|e| e.kind == crew_log::NOTE).map(message);
         let ended = got.iter().filter(|t| t.state.ended()).count();
-        ok(got.iter().map(report).collect::<Vec<_>>().join("\n\n"), format!("{ended} of {} agents ended", got.len()))
+        let said: Vec<String> = got.iter().map(report).chain(notes).collect();
+        ok(said.join("\n\n"), format!("{ended} of {} agents ended", got.len()))
     }
 
     fn send_tool(&self, conversation: &str, me: &str, input: &Object) -> Answer {

@@ -31,7 +31,7 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
 use neue_pages::shootout::Shootouts;
 use neue_pages::world::Worlds;
-use neue_pages::{backups, deck_files, lounge, site, sync, updates};
+use neue_pages::{backups, deck_files, lounge, present, site, sync, updates};
 use neue_profile::DataRoot;
 
 use crate::crash;
@@ -112,7 +112,7 @@ type Work = (&'static str, fn(&App) -> bool);
 
 /// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 19] = [
+const WORK: [Work; 20] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
     ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
@@ -127,6 +127,7 @@ const WORK: [Work; 19] = [
     ("simulated matches", |app| app.held::<Series>().is_some_and(|s| s.playing().is_some())),
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
     ("the Lounge is open", lounge::center::is_open),
+    ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),
     ("your site being updated", site::busy),
