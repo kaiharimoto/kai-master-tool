@@ -25,6 +25,7 @@ use neue_core::companion::session::{LifeChange, Player};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::fx_trust::FxPlayedUse;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
+use neue_core::duel::lounge::lounge_wire::{self, DeckGet, DeckSave, Hi, LoungeWire};
 use neue_core::duel::mapper::board_library;
 use neue_core::duel::mapper::stress::stress_suite::StressSet;
 use neue_core::json::{self, Element};
@@ -43,6 +44,7 @@ use neue_pages::ai::swarm::journal;
 use neue_pages::desk::{Button, Input};
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::effects::{Effects, Tab};
+use neue_pages::lounge::host::{Around, LoungeHost};
 use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::pages::duel::duels::Duels;
@@ -66,7 +68,7 @@ use neue_store::secrets::Secrets;
 #[path = "every_store/stands.rs"]
 mod stands;
 
-use stands::{Browses, GitHub, Hears};
+use stands::{Browses, GitHub, Hears, NoCards};
 
 /// The Kotlin app's database, by its own name.
 const KOTLIN: &str = "kai_master_tool.db";
@@ -392,6 +394,24 @@ impl Round {
         assert!(self.read(&format!("ai/seminars/{DECK}/one.json")).contains("Two lanterns."));
     }
 
+    /// A friend who had been to the Lounge comes back by their token: they are who they were, their deck is there, and one more is
+    /// kept beside it.
+    fn the_lounge(root: &DataRoot) {
+        let mut host = LoungeHost::new(Some(root.clone()), || 7);
+        let around = Around { now: NOW, catalog: &NoCards, cards: None, rules: None, mark: 0 };
+        let token = Some("not-a-token".to_string());
+        host.hear(1, LoungeWire::Hi(Hi { proto: lounge_wire::PROTO, nick: "Made up".into(), token }), &around);
+        host.hear(1, LoungeWire::DeckGet(DeckGet { id: "one".into() }), &around);
+        let text = format!("#main\n{LANTERN}\n#extra\n!side\n");
+        host.hear(1, LoungeWire::DeckSave(DeckSave { id: None, name: "Two".into(), text, library: None }), &around);
+        let heard: Vec<LoungeWire> = host.told().into_iter().filter_map(|(_, wire)| wire).collect();
+        assert!(heard.iter().any(|w| matches!(w, LoungeWire::Welcome(w) if w.you == "friend1")), "{heard:?}");
+        assert!(heard.iter().any(|w| matches!(w, LoungeWire::Deck(_))), "{heard:?}");
+        assert_eq!(root.files("lounge/decks/friend1").expect("the decks").len(), 2);
+        host.close(&around);
+        assert!(host.unsaid.is_empty(), "{:?}", host.unsaid);
+    }
+
     /// The guide opened, marked up, and put up again.
     fn the_guide(&mut self, root: &DataRoot) {
         let app = &mut self.host.app;
@@ -620,6 +640,7 @@ fn round(home: &Path, back: &Path, later: bool) {
     round.the_talk(&root);
     round.the_learning(&root);
     round.the_kept();
+    Round::the_lounge(&root);
     round.the_guide(&root);
     round.the_duel();
     round.the_effects();

@@ -92,6 +92,7 @@ import com.kaiharimoto.mastertool.core.shootout.store.ShootoutLog
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPriors
 import com.kaiharimoto.mastertool.core.shootout.teach.JudgeAblation
 import com.kaiharimoto.mastertool.core.site.SiteState
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.core.world.World
@@ -223,6 +224,7 @@ internal object EveryStore {
             database(root, later)
             by["kai_master_tool.db"] = "DeckRepository, and the core's serializers for its documents"
             words()
+            UnderWay.write { path, text -> put(path, text, "the core's own codec") }
             ai()
             duel()
             pages()
@@ -437,8 +439,9 @@ internal object EveryStore {
         CompanionFile(File(root, "companion/match.json")).write(match)
         by["companion/match.json"] = "CompanionFile"
         doc("lounge/ai-spend.json", AiSpend.serializer())
-        doc("lounge/decks/made-up/one.json", LoungeDecks.Kept.serializer())
-        put("lounge/members.json", """[{"id":"made-up","nick":"Made up","token":"not-a-token"${if (later) ",\"$UNKNOWN\":\"kept\"" else ""}}]""", "by hand, in the app's own shape")
+        // A friend who may come back by the token their browser kept, of which the file has the hash alone.
+        doc("lounge/decks/friend1/one.json", LoungeDecks.Kept.serializer(), named = mapOf("id" to s("one"), "text" to s("#main\n$CARD\n#extra\n!side\n")))
+        put("lounge/members.json", """[{"id":"friend1","nick":"Made up","token":"${Sha256.hex("not-a-token".encodeToByteArray())}"${if (later) ",\"$UNKNOWN\":\"kept\"" else ""}}]""", "by hand, in the app's own shape")
         // A repository as a person writes one, so that it can be put up again (a stand-in answers for GitHub).
         doc("site/site.json", SiteState.serializer(), named = mapOf("repo" to s("rowan/reeds"), "branch" to s("main"), "address" to s("reeds.example")))
     }

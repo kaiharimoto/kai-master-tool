@@ -35,5 +35,8 @@ export NEUE_STORES_HOME="$at/home"
 [ "$only" = no ] || exit 0
 export NEUE_STORES_BACK="$at/back"
 (cd "$root/rust" && cargo test -p neue-app --test every_store)
+# What Kotlin was in the middle of, gone on with on the folder the app just left: the crews' work, then the messages.
+(cd "$root/rust" && cargo test -p neue-ai --test swarm what_kotlin_left)
+(cd "$root/rust" && cargo test -p neue-operator --test center what_kotlin_left)
 "$root/tools/rewrite/neue-tests.sh" '*EveryStoreTest.whatTheRustAppLeftIsAllThereAndReads'
 cat "$at/back.said.tsv"

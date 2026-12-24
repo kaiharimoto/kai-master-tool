@@ -8,6 +8,7 @@ use neue_core::ai::course::page_snapshot::PageImage;
 use neue_core::ai::course::transcript::Line;
 use neue_core::ai::course::web_surface::{Fault, Judge, Loaded, Received, Video, WebSurface};
 use neue_core::ai::seminar::seminar_listening::Raw;
+use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_pages::seminars::ways::{Ear, Microphone};
 use neue_pages::site::Reach;
@@ -169,4 +170,13 @@ impl WebSurface for Page {
         true
     }
     fn close(&mut self) {}
+}
+
+/// A table that is told of no card.
+pub struct NoCards;
+
+impl DuelCatalog for NoCards {
+    fn info(&self, _: i32) -> Option<DuelCardInfo> {
+        None
+    }
 }

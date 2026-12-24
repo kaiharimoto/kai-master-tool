@@ -106,7 +106,7 @@ ai/courses/*/ | A course studied: its plan, pages, notes, replays and pictures |
   core/ai/course/Course.kt : */course.json */notes/*.md */pages/*.md */pages/*.page.json */replay-notes/*.md */replays/*.json */replays/*.md
   neue/ai/course/CourseStudies.kt : *.jpg /wrote.json course.json
   neue/operator/OperatorHost.kt : ai/courses/*/course.json course.json
-ai/courses/pace.txt | How fast the study reads pages | none
+ai/courses/pace.txt | How fast the study reads pages | opened | neue-pages/src/study/engine.rs :: courses/pace.txt
   neue/ai/course/CourseStudies.kt : courses/pace.txt
 ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/course/replays.rs :: replay_library::index
   core/ai/course/ReplayLibrary.kt : */*.json */*.md */library.json
@@ -128,7 +128,7 @@ ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | 
   neue/operator/OperatorHost.kt : ai/swarm/*/campaign.json campaign.json gates.jsonl journal.jsonl
   neue/operator/OperatorDecisions.kt : */journal.jsonl ai/swarm/*/journal.jsonl journal.jsonl
   neue/ai/swarm/SwarmScheduler.kt : /ratings.json
-ai/swarm/desk.lock | Held by the one app that runs campaigns | none
+ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
   neue/ai/swarm/SwarmCampaigns.kt : */desk.lock
 ai/run/ | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
   core/ai/crew/Schedules.kt : run/confirmed.json
@@ -266,7 +266,7 @@ sync/state.json, seen.json, place.txt | What this device last sent and took | op
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE
-lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | none
+lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | opened | neue-pages/src/lounge/host.rs :: members.json
   neue/lounge/LoungeCenter.kt : @"lounge"
   neue/lounge/LoungeHost.kt : *.json members.json
   neue/lounge/NeueLoungeAi.kt : ai-spend.json
@@ -315,7 +315,7 @@ updates/neue-master-tool-* | The installers kept to go back with, and their scri
   neue/update/NeueUpdates.kt : @Unattended.UPDATES
 updates/class-archive.json, class-archive-off | The JVM's archive of the app: nothing the Rust app has | device
   neue/platform/ClassArchiveCare.kt : @"updates" @ClassArchive.OFF_FILE class-archive.json
-operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | none
+operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | opened | neue-operator/src/inbox.rs :: AI_FILE
   core/operator/OperatorLog.kt : log.jsonl
   core/operator/OperatorInbox.kt : channel.json inbox.jsonl readers.json
   core/operator/OperatorLock.kt : delivered.json

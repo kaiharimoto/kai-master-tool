@@ -82,9 +82,10 @@ scribbled on, and none is then taken for a file that was read.
 `tools/rewrite/stores.sh <folder>` goes the whole way round, with made-up data and no Android SDK. The Kotlin app writes a folder
 with one of every store on [the list](STORES.md), every field of each filled, and some with a key no version knows. The Rust
 app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
-folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-app/tests/every_store.rs`.
+folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-app/tests/every_store.rs`; the work Kotlin was in the middle of (`UnderWay.kt`) is gone on with by
+`what_kotlin_left_…` in `neue-ai/tests/swarm.rs` and `neue-operator/tests/center.rs`.
 
-**On 24 December 2026 nothing was lost.** Of 149 files and database rows, 93 were left as they were, byte for byte, 54
+**On 24 December 2026 nothing was lost.** Of 166 files and database rows, 95 were left as they were, byte for byte, 69
 were changed and the 2 of a replay taken out were gone. No file was renamed, and Kotlin read every other one again.
 
 | Store | What was done to it | A later version's key |
@@ -113,7 +114,7 @@ last Kotlin release before it must not add one.
 
 ### A sync that goes on over the switch
 
-`tools/rewrite/stores.sh --sync <folder>`, 24 December 2026, made-up data. A desk with one of every store and a tablet synced in a
+`tools/rewrite/stores.sh --sync <folder>`, last on 24 December 2026, made-up data. A desk with one of every store and a tablet synced in a
 folder with the Kotlin app. The Rust app opened the desk's folder, synced, added a card, deleted a deck, added a line to a note
 the tablet had written, and synced again. Then Kotlin synced the tablet, and the desk with Kotlin put back on it.
 
@@ -161,7 +162,7 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | `ai/courses/*/notes`, `pages`, `pace.txt` | **Done** for the day's count of pages, which goes on. A chapter read adds its page and its notes: not tried |
 | `ai/replays/library.json` | **Done.** A replay added from its page, and one taken out with its words |
 | `ai/seminars/*/*.json` | **Done.** Its sound written out: what was done in it, its clock and its duels stay. Neither app renames one |
-| `ai/brain/*/` (Sleep) | One kept and one put back, from a night Kotlin wrote down |
+| `ai/brain/*/` (Sleep) | **Done.** From a night Kotlin wrote down, the change it had kept put back and the other kept |
 | `ai/brain/*/hypotheses.json` | **Done** for one judged again by the games there are. One more stated waits for a pattern to state it of |
 | `ai/code/*/`, `admitted.json` | **Done.** A package written beside Kotlin's and refused here: Kotlin's records stay |
 | `ai/brain/*/playbook-series.json` | A series ends and is added. No writer yet |
@@ -170,16 +171,16 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 
 | Store | What the test does |
 | --- | --- |
-| `ai/crews/*/log.jsonl`, `wrote.json` | **Done** for a write that waits, kept. A crew cut off by the switch folded and gone on with, and a write undone, are not |
+| `ai/crews/*/log.jsonl`, `wrote.json` | **Done.** A write that waits is kept, and one taken back. A crew Kotlin was cut off in goes on, and its scout ends with a report |
 | `ai/crewhistory/*/*.json` | A second crew ends beside the first |
 | `ai/schedules.json`, `ai/run/confirmed.json` | **Done** for one turned off. One confirmed under Kotlin is not asked about again: not tried |
 | `ai/run/routes-seen.json` | A new route is said once, and an old one not again |
-| `ai/swarm/*/` but the journal | A campaign goes on from its log, and a draft that waits is decided |
+| `ai/swarm/*/` but the journal | **Done.** A campaign goes on from its log with the unit that was at work queued again, and a draft held for the person is kept by them |
 | `ai/remote/devices.json`, `mail-seq.txt` | A paired phone is still paired, and the next letter takes the next number. No writer of the number yet |
 | `ai/evals/*.json` | A set run again stands beside the earlier run. No writer yet |
 | `lab/kept.jsonl`, `log.jsonl` | A trial kept, after those there. No trial runs in the Rust app yet |
-| `lounge/` | A friend sits down at a kept seat with the deck left there. No writer yet |
-| `operator/` | A call adds to the log, and an unread message is still unread |
+| `lounge/` | **Done.** A friend is known again by the token their browser kept, with the deck they left. A seat itself is held in memory alone, in both apps |
+| `operator/` | **Done.** A call adds to the log, a message of Ai's nobody had read is unread still, and the next is numbered after it |
 
 **Last: the duel, the Mapper and what is read from the network**
 
