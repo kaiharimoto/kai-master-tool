@@ -1438,10 +1438,11 @@ fn a_file_of_suggestions_that_cannot_be_read_just_now_is_left_and_said() {
     // What the reader holds stays on show, and nothing is made of a file it could not read.
     shelf::changed(&mut reading.hands.app);
     reading.settle();
-    assert!(reading.says("Pass 1"));
+    assert!(reading.says("Pass 1"), "{:?}", reading.said());
     reading.click("suggest:new");
     assert_eq!(kept(&reading), [0xff, 0xfe]);
-    assert!(reading.says("could not be read just now"));
+    let said = reading.said();
+    assert!(said.iter().any(|words| words.contains("could not be read just now")), "{said:?}");
     // Readable again, the same press is taken.
     put(&reading, &before);
     reading.click("suggest:new");
