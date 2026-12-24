@@ -346,7 +346,7 @@ fn begins(line: &str) -> bool {
         return false;
     }
     let content = said.get("message").and_then(Element::as_object).and_then(|m| m.get("content"));
-    let Some(Element::Array(content)) = content else { return true };
+    let Some(Element::Array(content)) = content else { return false };
     !content.iter().filter_map(Element::as_object).filter(|block| is(block, "text")).any(
         |block| matches!(block.get("text"), Some(Element::Primitive { content, .. }) if claude::looks_like_auth(content)),
     )
@@ -391,6 +391,29 @@ impl ModelBackend for CliBackend {
         match self.answer(request, inbox, emit) {
             Some(end) => emit(end),
             None => ControlFlow::Break(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::begins;
+
+    #[test]
+    fn only_the_models_answer_begins_one() {
+        let says = |content: &str| format!(r#"{{"type":"assistant","message":{{"content":{content}}}}}"#);
+        assert!(begins(r#"{"type":"stream_event","event":{"type":"message_start"}}"#));
+        assert!(begins(&says(r#"[{"type":"text","text":"Noted."}]"#)));
+        assert!(begins(&says(r#"[{"type":"tool_use","name":"made_up","input":{}}]"#)));
+        for not in [
+            says(r#"[{"type":"text","text":"Please run /login"}]"#),
+            says(r#""words""#),
+            r#"{"type":"assistant"}"#.to_string(),
+            r#"{"type":"system","subtype":"init"}"#.to_string(),
+            r#"{"type":"result","result":"Noted."}"#.to_string(),
+            "no event".to_string(),
+        ] {
+            assert!(!begins(&not), "{not}");
         }
     }
 }
