@@ -1,7 +1,7 @@
 //! `FFmpeg`, run as a program beside the app and spoken to over pipes: the files bytedeco builds and Kotlin's app ships, LGPL
 //! v3, never a build with the GPL's parts in it. Whoever wants another puts it in this one's place.
 //!
-//! It opens a desk's cameras (`CameraInput`, `Capture.jvm.kt`): `DirectShow` on Windows, `AVFoundation` on a Mac and
+//! It writes a take's video and reads the camera's file of a take Kotlin's app recorded ([`crate::video`]), and opens a desk's cameras (`CameraInput`, `Capture.jvm.kt`): `DirectShow` on Windows, `AVFoundation` on a Mac and
 //! `Video4Linux` on Linux, and hands each picture over as a JPEG.
 
 use std::collections::VecDeque;
@@ -24,7 +24,7 @@ const OPENS: Duration = Duration::from_secs(5);
 /// How long the cameras are given to be listed.
 const LISTS: Duration = Duration::from_secs(10);
 /// How often a wait looks up.
-const LOOKS: Duration = Duration::from_millis(50);
+pub(crate) const LOOKS: Duration = Duration::from_millis(50);
 /// How much of what it says is kept.
 const LINES: usize = 200;
 
@@ -42,7 +42,7 @@ impl Program {
         (path.is_absolute() && path.is_file()).then_some(Self { path })
     }
 
-    fn command(&self) -> Command {
+    pub(crate) fn command(&self) -> Command {
         let mut command = Command::new(&self.path);
         command.args(["-hide_banner", "-nostdin"]).stdin(Stdio::null());
         #[cfg(windows)]
@@ -160,8 +160,8 @@ fn source(first: Vec<u8>, pictures: Receiver<Vec<u8>>, mut running: Running) -> 
 }
 
 /// The program at work. Dropped, it is ended, and what it held is let go of.
-struct Running {
-    child: Child,
+pub(crate) struct Running {
+    pub(crate) child: Child,
     said: Arc<Mutex<VecDeque<String>>>,
     listener: Option<std::thread::JoinHandle<()>>,
 }
@@ -174,7 +174,7 @@ impl Drop for Running {
 }
 
 impl Running {
-    fn new(mut command: Command) -> io::Result<Self> {
+    pub(crate) fn new(mut command: Command) -> io::Result<Self> {
         let mut child = command.stderr(Stdio::piped()).spawn()?;
         let (said, errors) = (Arc::new(Mutex::new(VecDeque::new())), child.stderr.take());
         let mut running = Self { child, said: Arc::clone(&said), listener: None };
@@ -198,7 +198,7 @@ impl Running {
     }
 
     /// Whether it ended by itself within `most`, or stopped being waited for.
-    fn ended(&mut self, most: Duration, wanted: &dyn Fn() -> bool) -> io::Result<bool> {
+    pub(crate) fn ended(&mut self, most: Duration, wanted: &dyn Fn() -> bool) -> io::Result<bool> {
         let until = Instant::now() + most;
         while self.child.try_wait()?.is_none() {
             if Instant::now() >= until || !wanted() {
@@ -219,7 +219,7 @@ impl Running {
     }
 
     /// Why it ended: the first thing it said, without who in it said so.
-    fn why(&mut self) -> String {
+    pub(crate) fn why(&mut self) -> String {
         // Its pictures are over, so it is ending: it is not left to linger.
         let _ = self.ended(Duration::from_secs(1), &|| true);
         let _ = self.child.kill();
@@ -231,7 +231,7 @@ impl Running {
     }
 
     /// Its pictures as they come, two kept waiting at the most.
-    fn pictures(&mut self) -> io::Result<Receiver<Vec<u8>>> {
+    pub(crate) fn pictures(&mut self) -> io::Result<Receiver<Vec<u8>>> {
         let from = self.child.stdout.take().ok_or_else(|| io::Error::other("it has nothing to read from"))?;
         let (to, pictures) = sync_channel(2);
         let read = move || {

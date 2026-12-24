@@ -15,6 +15,7 @@ pub mod present;
 pub mod shootout;
 pub mod sweep;
 pub mod table;
+pub mod takes;
 pub mod window;
 
 use std::collections::BTreeSet;

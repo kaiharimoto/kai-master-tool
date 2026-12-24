@@ -11,6 +11,7 @@ use std::sync::Arc;
 use neue_core::present::play::builds::ElementState;
 use neue_core::present::play::present_show::{CompiledShow, Cursor};
 use neue_core::present::present_model::{Element, Presentation, Slide, Transition};
+use neue_core::present::record::take::TakeState;
 
 use super::holder::Presentations;
 
@@ -167,6 +168,20 @@ impl Playing {
         let gone = self.overview_since.map_or(1.0, |since| (time - since).max(0) as f32 / OVERVIEW_MS as f32);
         let e = eased(gone);
         if self.overview { e } else { 1.0 - e }
+    }
+
+    /// As the presenter stood at a moment of a take.
+    pub fn replay(&mut self, state: &TakeState) {
+        /// So long ago that everything it began is done, and no sum of it runs over.
+        const LONG_AGO: i64 = i64::MIN / 8;
+        (self.cursor, self.from, self.backward) = (state.cursor, state.from, state.back);
+        // The slide the take began on is already in: its builds were run before, or in the count-in.
+        self.since = if state.from.is_none() && state.since == 0 { LONG_AGO } else { state.since };
+        self.overview = state.overview;
+        self.overview_since = (state.overview || state.overview_since != 0).then_some(state.overview_since);
+        self.blank = state.blank.as_deref().map(|blank| if blank == "W" { Blank::White } else { Blank::Black });
+        (self.laser, self.laser_at) = (state.laser.is_some(), state.laser);
+        self.ink.clone_from(&state.ink);
     }
 
     /// How long the builds wait for the slide: they begin once most of it is in (`transitionLead`).

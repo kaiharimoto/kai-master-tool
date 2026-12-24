@@ -7,6 +7,7 @@ use neue_core::present::record::camera_names;
 use crate::camera::{Camera, Woken};
 use crate::microphone::{Ears, Microphone};
 use crate::program::Program;
+use crate::video::{Cutting, Studio};
 
 /// The camera and the microphone for recording a take. Each of these takes as long as it takes, and is called away from the
 /// window's thread; one no longer `wanted` ends within a tenth of a second or so.
@@ -34,6 +35,11 @@ pub trait Capture: Send + Sync {
     ///
     /// Why it could not be begun.
     fn microphone(&self, name: Option<&str>, woken: Woken) -> Result<Microphone, String>;
+
+    /// What makes a take's video here, where something does (`TakeVideo.canRender`).
+    fn studio(&self) -> Option<Arc<dyn Studio>> {
+        None
+    }
 }
 
 /// A desk's: its cameras through `FFmpeg` beside the app, and its microphones.
@@ -72,5 +78,9 @@ impl Capture for Desk {
 
     fn microphone(&self, name: Option<&str>, woken: Woken) -> Result<Microphone, String> {
         Microphone::new(self.ears.listen(name), woken).map_err(|why| why.to_string())
+    }
+
+    fn studio(&self) -> Option<Arc<dyn Studio>> {
+        self.program.clone().map(|program| Arc::new(Cutting { os: self.os, program }) as Arc<dyn Studio>)
     }
 }

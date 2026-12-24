@@ -821,7 +821,7 @@ pub fn drawable((wide, high): (i32, i32)) -> bool {
 }
 
 /// A picture's pixels, whole.
-fn decoded(bytes: &[u8]) -> Option<Image> {
+pub(super) fn decoded(bytes: &[u8]) -> Option<Image> {
     Image::from_encoded(Data::new_copy(bytes))?.make_raster_image(None, None)
 }
 

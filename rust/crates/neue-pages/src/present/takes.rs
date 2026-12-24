@@ -11,16 +11,19 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use neue_core::kotlin;
+use neue_core::model::card::CardId;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::record::take::Take;
 use neue_core::present::record::take_clock::TakeClock;
 use neue_core::present::record::take_log::{PresenterView, TakeLog};
-use neue_core::present::record::{chapters, take_paths};
+use neue_core::present::record::{chapters, encoder_pick, take_paths};
 use neue_core::stored::generated::RecordPrefs;
+use neue_kit::tokens::tokens;
 use neue_takes::camera::{Camera, Moment, Woken};
 use neue_takes::capture::Capture;
 use neue_takes::microphone::Microphone;
@@ -29,6 +32,7 @@ use neue_takes::store::Store;
 use skia_safe::{Data, Image};
 
 use super::holder::Presentations;
+use super::render::{self, Given, Order, Progress, Props, Told};
 use super::show::{Blank, Playing};
 use crate::library::now;
 use crate::menus::Ask;
@@ -117,6 +121,8 @@ enum Done {
     CutOff(Vec<(Take, String)>),
     /// A take kept, or not and why: its last word, once its files are closed.
     Kept(Result<Box<(Take, Files)>, String>, bool),
+    /// What a take's folder holds now.
+    Measured(String, Files),
     /// Words to be put on the clipboard, and what is said then.
     Copied(String, &'static str),
     /// The cameras there are, or why they cannot be said.
@@ -177,6 +183,67 @@ impl Devices {
     }
 }
 
+/// `RenderTask`: a take's video on its way.
+pub struct Rendering {
+    /// The take, as it was when it began.
+    pub take: Take,
+    /// How far it is.
+    pub progress: Progress,
+    /// The cards it waits for, each with the printing it is shown as.
+    wants: Vec<(i32, i32)>,
+    /// How many of their pictures are still to come; none before they are looked at.
+    lacks: Option<usize>,
+    props: Sender<Given>,
+    work: Work<Told>,
+}
+
+impl Rendering {
+    /// One on its way that nothing comes of, `progress` far: a picture of it.
+    pub fn standing(app: &App, take: Take, progress: Progress) -> Result<Self, String> {
+        let work = Work::begin("a render", app.waker.clone(), |asked, _| {
+            while !asked.stopped() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        })?;
+        Ok(Rendering { take, progress, wants: Vec::new(), lacks: None, props: channel().0, work })
+    }
+
+    /// Asked to stop; what is waited for on a thread, until nothing of it is written any more.
+    fn over(self) -> impl FnOnce() + Send + 'static {
+        self.work.stop();
+        let work = self.work;
+        move || while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
+    }
+}
+
+impl Rendering {
+    /// The cards it waits for given, once all their pictures are here or it is `enough`; those still to come are asked for. Whether
+    /// the window is to be drawn, which asks for them.
+    fn gives(&mut self, app: &mut App, enough: bool) -> bool {
+        let Some(lacked) = self.lacks else { return false };
+        let worn: HashMap<i32, i32> = self.wants.iter().map(|(_, print)| (*print, app.faces.worn(*print))).collect();
+        let art: HashMap<i32, Option<Image>> = worn.values().map(|worn| (*worn, app.faces.original(*worn))).collect();
+        let lacks =
+            |(id, picture): (&i32, &Option<Image>)| (picture.is_none() && !app.faces.failed(*id)).then_some(*id);
+        let mut missing: Vec<i32> = art.iter().filter_map(lacks).collect();
+        missing.sort_unstable();
+        if !missing.is_empty() && !enough {
+            self.lacks = Some(missing.len());
+            if missing.len() < lacked {
+                let _ = self.props.send(Given::More);
+            }
+            app.faces.also(missing);
+            return lacked == usize::MAX;
+        }
+        app.faces.also(Vec::new());
+        let known = |(id, _): &(i32, i32)| Some((*id, app.builder.cards.by_id(CardId(*id))?.clone()));
+        let cards = self.wants.iter().filter_map(known).collect();
+        let _ = self.props.send(Given::All(Box::new(Props { cards, art: art.into_iter().collect(), worn })));
+        self.lacks = None;
+        false
+    }
+}
+
 /// `TakeLibrary`.
 pub struct Takes {
     capture: Option<Arc<dyn Capture>>,
@@ -190,6 +257,8 @@ pub struct Takes {
     pub shown_for: Option<String>,
     /// The one being recorded.
     pub recording: Option<Recording>,
+    /// The video on its way.
+    pub rendering: Option<Rendering>,
     /// The camera open.
     pub camera: Option<Arc<Camera>>,
     /// Why it did not open, in words.
@@ -219,6 +288,7 @@ impl Held for Takes {
             files: HashMap::new(),
             shown_for: None,
             recording: None,
+            rendering: None,
             camera: None,
             camera_problem: None,
             camera_name: None,
@@ -402,7 +472,12 @@ impl Takes {
         let Some(store) = self.store.clone() else { return };
         let Some(at) = self.takes.iter().position(|take| take.id == id) else { return };
         let take = self.takes.remove(at);
+        // Its video on its way is stopped first: a folder something is written in does not go.
+        let over = self.rendering.take_if(|own| own.take.id == id).map(Rendering::over);
         self.begin(app, "takes: delete", move || {
+            if let Some(over) = over {
+                over();
+            }
             let gone = store.delete(&take.presentation_id, &take.id);
             gone.err().map(|why| Done::Failed(format!("{} could not be deleted. {why}", take.name)))
         });
@@ -414,8 +489,127 @@ impl Takes {
         if self.shown_for.as_ref() == Some(&id) {
             self.takes.clear();
         }
+        let over = self.rendering.take_if(|own| own.take.presentation_id == id).map(Rendering::over);
         self.begin(app, "takes: delete all", move || {
+            if let Some(over) = over {
+                over();
+            }
             store.delete_all(&id).err().map(|why| Done::Failed(format!("Its takes could not be deleted. {why}")))
+        });
+    }
+
+    // ---- the video -----------------------------------------------------------------------------------------------------
+
+    /// `render(take)`: the video of the take called `id`, `size` pixels large.
+    pub fn render(&mut self, app: &mut App, id: &str, size: (i32, i32)) {
+        if let Some(own) = &self.rendering {
+            app.note(format!("One take renders at a time: {} is rendering", own.take.name));
+            return;
+        }
+        let Some(take) = self.takes.iter().find(|take| take.id == id).cloned() else { return };
+        let studio = self.capture.as_ref().and_then(|capture| capture.studio());
+        let (Some(studio), Some(store)) = (studio, self.store.clone()) else {
+            app.note("Rendering is not on this device");
+            return;
+        };
+        let files = app.with(|present: &mut Presentations, _| present.files().clone());
+        let ((look, high), (props, given)) = (app.look(), channel());
+        let colours = *tokens().colors(look, high);
+        let order = Order { take: take.clone(), store, studio, files, colours, size, props: given };
+        let drawn =
+            Work::begin("a take's render", app.waker.clone(), move |asked, tell| render::draws(&order, asked, tell));
+        match drawn {
+            Ok(work) => {
+                let progress = Progress { stage: "Getting the art and the camera ready".into(), ..Progress::default() };
+                self.rendering = Some(Rendering { take, progress, wants: Vec::new(), lacks: None, props, work });
+            }
+            Err(why) => app.note(format!("{} could not be rendered: {why}", take.name)),
+        }
+    }
+
+    /// `cancelRender()`.
+    pub fn cancel_render(&mut self, app: &mut App) {
+        let Some(own) = self.rendering.take() else { return };
+        app.faces.also(Vec::new());
+        app.note(format!("Rendering {} stopped", own.take.name));
+        let over = own.over();
+        self.begin(app, "takes: a render stops", move || {
+            over();
+            None
+        });
+    }
+
+    fn follow_render(&mut self, app: &mut App, notes: &mut Vec<Note>) -> bool {
+        let mut changed = false;
+        while let Some(came) = self.rendering.as_ref().and_then(|own| own.work.next()) {
+            changed = true;
+            let Some(own) = &mut self.rendering else { break };
+            let failed = match came {
+                Came::Found(Told::Far(progress)) => {
+                    let preview = progress.preview.or(own.progress.preview.take());
+                    own.progress = Progress { preview, ..progress };
+                    continue;
+                }
+                Came::Found(Told::Wants(cards)) => {
+                    (own.wants, own.lacks) = (cards, Some(usize::MAX));
+                    continue;
+                }
+                Came::Found(Told::Enough) => {
+                    own.gives(app, true);
+                    continue;
+                }
+                Came::Found(Told::Done(name, codec)) => {
+                    let take = own.take.clone();
+                    self.rendering = None;
+                    self.rendered(app, &take, &name, codec, notes);
+                    continue;
+                }
+                Came::Found(Told::Failed(why)) | Came::Died(why) => Some(why),
+                Came::Over => None,
+            };
+            let name = own.take.name.clone();
+            self.rendering = None;
+            app.faces.also(Vec::new());
+            let why = failed.unwrap_or_else(|| "it ended early".into());
+            notes.push(Note::new(format!("{name} could not be rendered: {why}")).lasting(12_000));
+        }
+        if let Some(own) = &mut self.rendering {
+            changed |= own.gives(app, false);
+        }
+        changed
+    }
+
+    /// `finish`: the take says which its video is, and the one before goes: a take keeps one.
+    fn rendered(&mut self, app: &App, was: &Take, name: &str, codec: &str, notes: &mut Vec<Note>) {
+        let Some(store) = self.store.clone() else { return };
+        // It may have been named otherwise meanwhile.
+        let take = self.takes.iter().find(|take| take.id == was.id).unwrap_or(was).clone();
+        let old = store.video(&take).filter(|old| old != name);
+        let take = Take {
+            rendered: Some(name.to_string()),
+            rendered_codec: Some(codec.to_string()),
+            rendered_at: now(),
+            ..take
+        };
+        self.put(take.clone());
+        let path = store.place(&take.presentation_id, &take.id, name);
+        let words = format!(
+            "{} is a video: {}, {}",
+            take.name,
+            take_paths::length(take.duration_ms),
+            encoder_pick::describe(codec)
+        );
+        let plays = move |app: &mut App| app.asked.extend(path.clone().map(Ask::Show));
+        notes.push(Note::new(words).with("Play", plays).lasting(12_000));
+        self.begin(app, "takes: rendered", move || {
+            if let Err(why) = store.write(&take) {
+                return Some(Done::Failed(format!("{} could not be saved. {why}", take.name)));
+            }
+            if let Some(old) = old.and_then(|old| store.place(&take.presentation_id, &take.id, &old).ok()) {
+                let _ = std::fs::remove_file(old);
+            }
+            let files = Files::of(&store, &take);
+            Some(Done::Measured(take.id, files))
         });
     }
 
@@ -811,10 +1005,10 @@ pub fn length(app: &App) -> i64 {
 /// What the threads did taken in, and a take under way taken on: the window asks after every input and every tick. Whether
 /// anything drawn changed.
 pub fn follow(app: &mut App) -> bool {
-    if app
-        .held::<Takes>()
-        .is_none_or(|t| t.recording.is_none() && t.busy.is_empty() && t.opening.is_none() && t.devices.is_none())
-    {
+    if app.held::<Takes>().is_none_or(|t| {
+        let rests = t.busy.is_empty() && t.opening.is_none() && t.devices.is_none();
+        rests && t.recording.is_none() && t.rendering.is_none()
+    }) {
         return false;
     }
     let (changed, notes) = app.with(|takes: &mut Takes, app| {
@@ -823,7 +1017,8 @@ pub fn follow(app: &mut App) -> bool {
         let did = takes.follow_threads(app, &mut notes);
         let taken = takes.follow_recording(app, &mut notes);
         let chosen = follow_devices(takes, app);
-        (opened || did || taken || chosen, notes)
+        let drew = takes.follow_render(app, &mut notes);
+        (opened || did || taken || chosen || drew, notes)
     });
     let spoke = !notes.is_empty();
     for note in notes {
@@ -879,6 +1074,7 @@ impl Takes {
                 };
                 notes.push(shows(words, take.presentation_id.clone()));
             }
+            Done::Measured(id, files) => _ = self.files.insert(id, files),
             Done::Copied(text, said) => app.asked.push(Ask::Copy { text, said: said.into() }),
             Done::Cameras(names) => {
                 if let Some(devices) = &mut self.devices {
@@ -990,6 +1186,10 @@ pub fn closing(app: &mut App) {
     }
     stop(app, false);
     app.with(|takes: &mut Takes, _| {
+        // A video that is not whole is none.
+        if let Some(over) = takes.rendering.take().map(Rendering::over) {
+            over();
+        }
         for work in std::mem::take(&mut takes.busy) {
             while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
         }

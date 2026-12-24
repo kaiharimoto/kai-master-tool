@@ -9,7 +9,6 @@ use common::decks::shots_of;
 
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let wrong: Vec<String> =
-        shots_of("takes").iter().filter(|s| s.name != "rendering").flat_map(compare::window).collect();
+    let wrong: Vec<String> = shots_of("takes").iter().flat_map(compare::window).collect();
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }

@@ -9,6 +9,7 @@ pub mod module_data;
 pub mod out;
 pub mod paint;
 pub mod pictures;
+pub mod render;
 pub mod service;
 pub mod show;
 pub mod stand;

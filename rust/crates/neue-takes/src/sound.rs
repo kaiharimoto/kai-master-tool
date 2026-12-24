@@ -59,6 +59,8 @@ pub struct Reader {
     file: File,
     rate: i32,
     channels: i32,
+    /// Where its samples begin.
+    start: u64,
     /// How many samples there are left, of every channel.
     left: i64,
     given: i64,
@@ -73,8 +75,9 @@ impl Reader {
         (&mut file).take(HEAD).read_to_end(&mut head)?;
         let info = wav::read(&head, length).map_err(|_| io::Error::other("the sound's header does not read"))?;
         let Some(info) = info else { return Ok(None) };
-        file.seek(SeekFrom::Start(u64::try_from(info.data_start).map_err(io::Error::other)?))?;
-        Ok(Some(Self { file, rate: info.rate, channels: info.channels, left: info.data_bytes / 2, given: 0 }))
+        let start = u64::try_from(info.data_start).map_err(io::Error::other)?;
+        file.seek(SeekFrom::Start(start))?;
+        Ok(Some(Self { file, rate: info.rate, channels: info.channels, start, left: info.data_bytes / 2, given: 0 }))
     }
 
     /// Samples a second.
@@ -87,6 +90,12 @@ impl Reader {
     #[must_use]
     pub fn channels(&self) -> i32 {
         self.channels
+    }
+
+    /// Where in the file its samples begin, and how many of each channel have not been handed out.
+    #[must_use]
+    pub fn samples(&self) -> (u64, i64) {
+        (self.start, self.left / i64::from(self.channels.max(1)))
     }
 
     /// `take(through)`: the samples up to `through`, of each channel, not handed out yet; silence past the file's end.

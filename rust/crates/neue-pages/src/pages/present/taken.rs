@@ -1,9 +1,15 @@
 //! The takes of the presentation open (`TakesDialog`): each with its length and when it was recorded, and what can be done with it.
 
+use std::rc::Rc;
+
 use neue_core::companion::cards;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::present::record::take::{Take, TakeEvent};
 use neue_core::present::record::{encoder_pick, take_paths};
+
+use neue_kit::kit::Kit;
+use neue_kit::layout::{Bias, Modifier, Node, kotlin_round};
+use neue_kit::tokens::tokens;
 
 use super::ask::Ask as Question;
 use super::asked::{self, Asked, Asks, Foot, Kept};
@@ -11,7 +17,9 @@ use super::form::{Form, Hold, Voice, Wide, Word};
 use super::{devices, recording};
 use crate::menus::Ask;
 use crate::present::holder::Presentations;
-use crate::present::takes::Takes;
+use crate::present::paint::looks;
+use crate::present::render;
+use crate::present::takes::{Rendering, Takes};
 use crate::shell::{After, App, PageId};
 
 const CANNOT: &str = "Recording is not on this device";
@@ -109,7 +117,8 @@ fn delete(app: &mut App, take: &Take) {
 fn details(take: &Take, takes: &Takes, zone: fn(i64) -> i64) -> String {
     let files = takes.files.get(&take.id);
     let size = files.map(|files| files.size).filter(|size| *size > 0);
-    let video = files.and_then(|files| files.video.as_ref()).map(|name| {
+    let renders = takes.rendering.as_ref().is_some_and(|own| own.take.id == take.id);
+    let video = files.and_then(|files| files.video.as_ref()).filter(|_| !renders).map(|name| {
         let kind = name.rsplit('.').next().unwrap_or_default();
         format!("video: {}", take.rendered_codec.as_deref().map_or(kind, |codec| encoder_pick::describe(codec)))
     });
@@ -119,9 +128,39 @@ fn details(take: &Take, takes: &Takes, zone: fn(i64) -> i64) -> String {
         Some(if take.audio.is_some() { "sound" } else { "no sound" }.to_string()),
         Some(format!("{} clicks", take.events.iter().filter(|event| event.kind == TakeEvent::GO).count())),
         size.map(|size| take_paths::size(i64::try_from(size).unwrap_or(i64::MAX))),
-        Some(video.unwrap_or_else(|| "not rendered yet".to_string())),
+        Some(video.unwrap_or_else(|| if renders { "rendering" } else { "not rendered yet" }.to_string())),
     ];
     said.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ")
+}
+
+/// `RenderPanel`: the frame just made, how far it is, how long it goes on, and Stop.
+fn rendering(form: &mut Form, own: &Rendering) -> Vec<Hold> {
+    let far = own.progress.clone();
+    let panel = move |kit: &Kit, _: &App, width: i32| {
+        let gap = kit.px(tokens().grid.gutter as f32);
+        // Under half the row on a phone, so the words keep their room.
+        let wide = kotlin_round(width as f32 * 0.45);
+        let size = vec![Modifier::Width(wide), Modifier::Height(kotlin_round(wide as f32 * 9.0 / 16.0))];
+        let picture = if let Some(picture) = &far.preview {
+            let film = Modifier::Draw(looks::film(picture.clone(), false));
+            Node::space().outside(size.into_iter().chain([film]).collect())
+        } else {
+            let words = kit.words("The first frame\u{2026}", false, true);
+            Node::stack((Bias::CENTER, Bias::CENTER), vec![words]).outside(size)
+        };
+        let whole =
+            (far.total > 0 && far.done > 0).then(|| format!("{} %", i64::from(far.done) * 100 / i64::from(far.total)));
+        let mut said = vec![kit.working(&far.stage, whole.as_deref())];
+        if let Some(left) = far.left {
+            let words = format!("{} of {} frames \u{b7} about {} left", far.done, far.total, take_paths::length(left));
+            said.push(kit.words(&words, false, true));
+        }
+        Node::row(gap, Bias::CENTER, vec![picture, Node::column(0, Bias::START, said).weighted(1.0, true)])
+            .with(Modifier::Width(width))
+    };
+    let stop = form.word("Stop rendering", |app| app.with(|takes: &mut Takes, app| takes.cancel_render(app)));
+    let name = Hold::Say(format!("Rendering {}", own.take.name), Voice::Medium);
+    vec![name, Hold::Drawn(Rc::new(panel)), Hold::Flow(vec![stop])]
 }
 
 impl Taken {
@@ -159,8 +198,10 @@ impl Taken {
             words.push(form.word("Play", play));
         }
         let short = (take.duration_ms < 1_000).then_some("Nothing of this take was kept");
-        let render = form.word(if has { "Render again" } else { "Render" }, |app| app.missing("Rendering a take"));
-        words.push(render.first(!has).unless(short));
+        let off = short.or(takes.rendering.is_some().then_some("One take renders at a time"));
+        let of = id();
+        let render = move |app: &mut App| app.with(|takes: &mut Takes, app| takes.render(app, &of, render::FULL));
+        words.push(form.word(if has { "Render again" } else { "Render" }, render).first(!has).unless(off));
         if has {
             let of = id();
             let copy = move |app: &mut App| {
@@ -213,6 +254,10 @@ impl Asks for Taken {
         let Some(takes) = app.held::<Takes>() else { return form };
         if !takes.can() {
             form.alone(vec![Hold::Say(CANNOT.into(), Voice::Quiet)]);
+        }
+        if let Some(own) = &takes.rendering {
+            let holds = rendering(&mut form, own);
+            form.alone(holds);
         }
         let own = takes.takes.iter().filter(|take| take.presentation_id == self.of.0);
         for take in own.clone() {

@@ -176,6 +176,10 @@ impl Shot {
             }
             // The page behind stands as the show's end left it, its list of slides scrolled on.
             "takes" | "takes-dark" => Some(vec![still([576, 400, 1344, 680])]),
+            // But for the picture of the frame just made, which the studio's own render had come to.
+            "rendering" => {
+                Some(vec![still([576, 275, 1344, 439]), still([924, 439, 1344, 621]), still([576, 621, 1344, 805])])
+            }
             "takes-lying" => Some(vec![still([192, 124, 2208, 972])]),
             "setup" if self.page == "takes" => Some(vec![still([656, 72, 1264, 1008])]),
             "setup-lying" => Some(vec![still([402, 36, 1998, 1044])]),

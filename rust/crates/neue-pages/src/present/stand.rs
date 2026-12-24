@@ -73,6 +73,27 @@ impl<'a> Cards<'a> {
     }
 }
 
+/// Which printing the card `id` is shown as: by its passcode where the presentation chose one. One of the person's own pictures is
+/// theirs to choose, and is worn as they have it now.
+pub(super) fn printed(arts: &[(i32, i32)], id: i32) -> i32 {
+    arts.iter().find(|(of, choice)| *of == id && *choice > 0).map_or(id, |(_, choice)| *choice)
+}
+
+/// `card`'s face from the canvas's corner, as a slide shows it.
+pub(super) fn face(
+    canvas: &Canvas,
+    (kit, faces): (&Kit, &faces::Faces),
+    card: &Card,
+    (arts, place): (&[(i32, i32)], Place),
+    (width, height): (i32, i32),
+) {
+    let print = printed(arts, card.id.0);
+    let chosen = (print != card.id.0).then(|| Card { id: CardId(print), ..card.clone() });
+    let slot = Slot::Slide(place as u8, print);
+    let face = faces::face(kit, faces, slot, chosen.as_ref().unwrap_or(card), width, height, Shown::default());
+    measure(&face, Constraints::fixed(width, height)).paint(canvas);
+}
+
 impl Shows for Cards<'_> {
     fn picture(&self, name: &str) -> Option<Image> {
         let picture = self.present.picture(name);
@@ -88,17 +109,11 @@ impl Shows for Cards<'_> {
 
     fn card(&self, canvas: &Canvas, id: i32, (width, height): (i32, i32)) {
         let Some(card) = self.app.builder.cards.by_id(CardId(id)) else { return };
-        // A printing by its passcode; one of the person's own pictures is theirs to choose, and is worn as they have it now.
-        let printed = self.arts.iter().find(|(of, choice)| *of == id && *choice > 0).map(|(_, choice)| *choice);
-        let chosen = printed.map(|print| Card { id: CardId(print), ..card.clone() });
-        let (card, id) = chosen.as_ref().map_or((card, id), |card| (card, card.id.0));
-        let worn = self.app.faces.worn(id);
+        let worn = self.app.faces.worn(printed(self.arts, id));
         if !self.app.faces.has(worn) && !self.app.faces.failed(worn) {
             self.waiting.set(true);
         }
-        let slot = Slot::Slide(self.place as u8, id);
-        let face = faces::face(self.kit, &self.app.faces, slot, card, width, height, Shown::default());
-        measure(&face, Constraints::fixed(width, height)).paint(canvas);
+        face(canvas, (self.kit, &self.app.faces), card, (self.arts, self.place), (width, height));
     }
 }
 

@@ -19,8 +19,9 @@ use neue_core::present::stage::webcam_layout::{Box, WebcamZone};
 use neue_core::present::themes;
 use neue_pages::desk::Input;
 use neue_pages::present::holder::{Presentations, Tab};
+use neue_pages::present::render::Progress;
 use neue_pages::present::service::Source;
-use neue_pages::present::takes::{self, Phase, Takes};
+use neue_pages::present::takes::{self, Phase, Rendering, Takes};
 use neue_takes::camera::{Camera, Next, Woken};
 use neue_takes::capture::Capture;
 use neue_takes::microphone::{self, Microphone};
@@ -305,6 +306,16 @@ fn take(shot: &Shot, framed: &mut Framed, what: &str, slides: &[String]) {
         settle(framed);
         framed.run(DeskAction::PresentTakes);
         until(framed, "read", |takes| !takes.busy() && !takes.takes.is_empty());
+        if what == "rendering" {
+            // As far as the studio's had come by its picture.
+            let stage = "Drawing and encoding \u{b7} VP9 MP4".to_string();
+            let progress = Progress { done: 106, total: 176, stage, left: Some(4_000), preview: None };
+            framed.app.with(|takes: &mut Takes, app| {
+                let own = Rendering::standing(app, takes.takes[0].clone(), progress);
+                takes.rendering = Some(own.expect("begun"));
+            });
+            settle(framed);
+        }
         return;
     }
     let now = Arc::new(AtomicI64::new(0));

@@ -12,6 +12,9 @@ use neue_core::present::record::take::{self, Take};
 use neue_core::present::record::{take_paths, wav};
 use neue_profile::DataRoot;
 
+/// What a take's video is called until it is whole.
+pub const HALF: &str = "rendering.mp4";
+
 /// The takes of a data folder. Every clone is the same store.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -150,6 +153,10 @@ impl Store {
         const OFFERED: &str = "offered";
         let mut cut = Vec::new();
         for presentation in self.root.list("present").unwrap_or_default() {
+            for id in self.root.list(&Self::all(&presentation)).unwrap_or_default() {
+                // Nor is a video it was in the middle of one.
+                let _ = self.root.remove_file(&format!("{}/{HALF}", Self::folder(&presentation, &id)));
+            }
             for take in self.of(&presentation).into_iter().filter(|take| !take.finished && take.rendered.is_none()) {
                 let mark = format!("{}/{OFFERED}", Self::folder(&presentation, &take.id));
                 if self.root.size(&mark).is_err() && self.root.write(&mark, b"").is_ok() {
