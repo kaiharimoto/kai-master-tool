@@ -1,0 +1,657 @@
+//! What the policy asks of the crews and writes down for them (`AiHost.run`, `dispatch`, `CrewReviews`): under a double that
+//! remembers all it is told, over tools that only say what reached them, so that nothing but the policy is judged here.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::task::Poll;
+
+use common::window::Window;
+use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
+use neue_core::ai::crew::agent_role::{self, AgentRole};
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::json::{self, Element, Object, parse};
+use neue_core::kotlinx::{self, Config, Typed};
+use neue_core::model::deck::Deck;
+use neue_core::stored::generated::AiConnection;
+use neue_pages::shell::{App, PageId};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
+use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Law, Operator, Reply, Study};
+
+type Told = Arc<Mutex<Vec<String>>>;
+
+/// The crews of a test: what they are said to be, and all that they were told.
+#[derive(Default, Clone)]
+struct Double {
+    told: Told,
+    profile: Option<RunProfile>,
+    spent: Option<String>,
+    claims: Vec<Claim>,
+    outside: Arc<Mutex<Vec<String>>>,
+    /// Read from outside while the person is asked.
+    meanwhile: bool,
+    refuses: Option<String>,
+}
+
+impl Double {
+    fn note(&self, words: String) {
+        self.told.lock().unwrap().push(words);
+    }
+}
+
+impl Crews for Double {
+    fn profile_of(&self, _: &str) -> Option<RunProfile> {
+        self.profile.clone()
+    }
+    fn before_root_tool(&mut self, _: &str) -> Waits<Option<String>> {
+        let spent = self.spent.clone();
+        Box::new(move |_| Poll::Ready(spent.clone()))
+    }
+    fn claims_of(&self, _: &Agent) -> Vec<Claim> {
+        self.claims.clone()
+    }
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
+        self.note(format!("asked by {} for {tool}: {title}", agent.label()));
+        let (refuses, outside, meanwhile) = (self.refuses.clone(), self.outside.clone(), self.meanwhile);
+        Box::new(move |_| {
+            if meanwhile {
+                outside.lock().unwrap().push("web_search x".into());
+            }
+            Poll::Ready(refuses.clone())
+        })
+    }
+    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Before {
+        self.note(format!("snapshot of {tool}: {}", needs.join(", ")));
+        needs.iter().map(|n| (n.clone(), None)).collect()
+    }
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+        self.outside.lock().unwrap().clone()
+    }
+    fn read(&mut self, crew: &str, task: &str, read: &Read) {
+        self.note(format!("{crew}/{task} read {read:?}"));
+    }
+    fn wrote(&mut self, _: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before, book: Option<&BookWrite>) {
+        let by = match by {
+            Wrote::Agent(agent) => agent.task.clone(),
+            Wrote::Root(conversation) => format!("the root of {conversation}"),
+        };
+        let book = book.map(|b| format!(", the book of {}", b.deck)).unwrap_or_default();
+        self.note(format!("{by} wrote with {tool} ({summary}): {} files{book}", before.len()));
+    }
+}
+
+/// Tools that say what reached them, and fail when they are asked to.
+struct Says(Told);
+
+impl Group for Says {
+    fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
+        if i.get("query").and_then(Element::content) == Some("fail") {
+            return Some(Answer::fail("It failed.").into());
+        }
+        let nothing = i.get("query").and_then(Element::content) == Some("nothing");
+        let who = (desk.caller.agent.is_some(), desk.caller.study.is_some(), desk.caller.operator.is_some());
+        self.0.lock().unwrap().push(format!("{} | {who:?}", desk.talk.working.clone().unwrap_or_default()));
+        let said = json::to_text(&Element::Object(i.clone()));
+        Some(Answer::ok(said, if nothing { "No results".to_string() } else { format!("Did {name}") }).into())
+    }
+}
+
+fn stored<T: Typed>(text: &str) -> T {
+    kotlinx::decode(text, &Config::DEFAULT).expect("stored")
+}
+
+fn object(text: &str) -> Object {
+    match parse(text).expect("JSON") {
+        Element::Object(o) => o,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A window whose crews are `crews`, whose tools only speak, and whose panel holds the conversation "conv".
+struct Under {
+    w: Window,
+    told: Told,
+    ran: Told,
+    asked: Vec<String>,
+}
+
+fn under(crews: Double) -> Under {
+    let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    w.hands.app.builder.deck_id = Some("deck-open".into());
+    let (told, ran) = (crews.told.clone(), Told::default());
+    let says = Says(ran.clone());
+    w.hands.app.with(|h: &mut Host, _| {
+        h.crews = Box::new(crews);
+        h.join(Box::new(says));
+        h.talk.session = Some(AiSession::new("conv"));
+    });
+    Under { w, told, ran, asked: Vec::new() }
+}
+
+/// Everything allowed without a question.
+const FREE: &str = r#"{"write":"allow","outward":"allow","destructive":"allow"}"#;
+const PROFILE: &str = r#"{"scope":["*"],"tiers":{"write":"allow","outward":"allow","destructive":"allow"}}"#;
+
+impl Under {
+    fn free(mut self) -> Self {
+        self.w.hands.app.update_settings(|s| (s.ai.tiers, s.ai.always_allow) = (stored(FREE), true));
+        self
+    }
+
+    fn mode(mut self, mode: &str, deck: Option<&str>) -> Self {
+        let deck = deck.map(String::from);
+        self.host(|h| {
+            let s = h.talk.session.as_mut().expect("one");
+            (s.mode, s.deck_id) = (mode.into(), deck);
+        });
+        self
+    }
+
+    fn host<R>(&mut self, with: impl FnOnce(&mut Host) -> R) -> R {
+        self.w.hands.app.with(|h: &mut Host, _| with(h))
+    }
+
+    /// A call by whoever `by` makes; what the person is asked is kept, and said yes to.
+    fn call(&mut self, name: &str, input: &str, by: impl FnOnce() -> Caller + Send + 'static) -> ToolResult {
+        let made = ToolUse {
+            id: "call".into(),
+            name: name.into(),
+            input: object(input),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let waiting = self.host(|h| h.calls()).ask(made, by);
+        for _ in 0..2_000 {
+            self.w.settled();
+            if let Some(result) = waiting.now() {
+                return result;
+            }
+            let asked = &mut self.asked;
+            self.w.hands.app.with(|h: &mut Host, app| {
+                if let Some((id, Asked::Confirm { title, .. })) = h.asking().map(|(id, asked)| (id, asked.clone())) {
+                    asked.push(title);
+                    h.say(app, id, Said::Confirmed(true));
+                }
+            });
+        }
+        panic!("{name} never came back")
+    }
+
+    fn panel(&mut self, name: &str, input: &str) -> ToolResult {
+        self.call(name, input, Caller::default)
+    }
+
+    fn told(&self) -> Vec<String> {
+        std::mem::take(&mut *self.told.lock().unwrap())
+    }
+
+    fn ran(&self) -> Vec<String> {
+        std::mem::take(&mut *self.ran.lock().unwrap())
+    }
+}
+
+fn role(name: &str) -> AgentRole {
+    agent_role::named(Some(name)).expect("a role")
+}
+
+fn agent(role: AgentRole, crew: &str) -> Agent {
+    Agent { crew: crew.into(), task: "t1".into(), role, mode: "chat".into(), connection: None, turns: Vec::new() }
+}
+
+fn by(agent: Agent) -> impl FnOnce() -> Caller + Send + 'static {
+    move || Caller { agent: Some(agent), ..Caller::default() }
+}
+
+fn worker() -> impl FnOnce() -> Caller + Send + 'static {
+    by(agent(role("worker"), "conv"))
+}
+
+fn claim(resource: &str) -> Claim {
+    Claim { resource: resource.into(), write: true }
+}
+
+fn profile(text: &str) -> Double {
+    Double { profile: Some(stored(text)), ..Double::default() }
+}
+
+/// `wroteRoot`: under a profile the panel's own writes go to its crew's review, a proof and a failure never; without one nothing does.
+#[test]
+fn a_profiled_crews_root_is_reviewed() {
+    let mut u = under(profile(PROFILE)).free();
+    u.panel("memory", r#"{"action":"add","scope":"guide","text":"x"}"#);
+    assert_eq!(
+        u.told(),
+        ["snapshot of memory: guide:deck-open", "the root of conv wrote with memory (Did memory): 1 files"]
+    );
+    u.panel("memory", r#"{"action":"add","scope":"deck","text":"x"}"#);
+    assert_eq!(u.told()[0], "snapshot of memory: notes:deck-open");
+    u.panel("memory", r#"{"action":"add","scope":"user","text":"x"}"#);
+    assert_eq!(u.told()[0], "snapshot of memory: user");
+    u.panel("reader_guide", r#"{"action":"set_front","title":"x"}"#);
+    assert_eq!(
+        u.told(),
+        [
+            "snapshot of reader_guide: deck:deck-open",
+            "conv/root read Knowledge",
+            "the root of conv wrote with reader_guide (Did reader_guide): 1 files, the book of deck-open"
+        ]
+    );
+    // What only reads, what only proves and what touches nothing that is reviewed are not.
+    for (name, input) in
+        [("list_decks", "{}"), ("brain_check", r#"{"ids":["p:line-1"]}"#), ("todo_write", r#"{"todos":[]}"#)]
+    {
+        u.panel(name, input);
+        assert_eq!(u.told(), Vec::<String>::new(), "{name}");
+    }
+    let mut plain = under(Double::default()).free();
+    plain.panel("memory", r#"{"action":"add","scope":"guide","text":"x"}"#);
+    assert_eq!(plain.told(), Vec::<String>::new());
+}
+
+/// `taint`, `inherit` and `launder`: what was read outside, the reports of agents and what Ai knows; never of a call that failed,
+/// nor of Claude's own.
+#[test]
+fn what_was_read_is_written_down() {
+    let mut u = under(profile(PROFILE)).free();
+    u.panel("web_search", r#"{"query":"x"}"#);
+    assert!(u.told()[0].starts_with("conv/root read Outside(\"web_search"));
+    u.panel("web_search", r#"{"query":"fail"}"#);
+    assert_eq!(u.told(), Vec::<String>::new());
+    for name in ["agent_wait", "agent_inbox"] {
+        let mut asks = role("scout");
+        asks.tools.push(name.into());
+        let said = u.call(name, "{}", by(agent(asks, "conv")));
+        assert_eq!((said.is_error, u.told()), (false, vec!["conv/t1 read Reports".to_string()]), "{}", said.content);
+    }
+    let said = u.panel("consult", r#"{"question":"x"}"#);
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(u.told(), ["conv/root read Reports"]);
+    u.panel("playbook_search", "{}");
+    assert_eq!(u.told(), ["conv/root read Knowledge"]);
+    u.call("web_search", r#"{"query":"x"}"#, by(agent(role("scout"), "conv")));
+    u.call("playbook_search", "{}", by(agent(role("scout"), "conv")));
+    let told = u.told();
+    assert!(
+        told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == "conv/t1 read Knowledge",
+        "{told:?}"
+    );
+    u.call("web_search", r#"{"query":"x"}"#, || claude(false));
+    u.call("web_search", r#"{"query":"x"}"#, || claude(true));
+    assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
+}
+
+struct Free;
+
+impl Law for Free {
+    fn change(&self, _: &App, _: Option<&str>, _: (&Deck, &Deck)) -> Option<String> {
+        None
+    }
+    fn deleting(&self, _: &App, _: &str) -> Option<String> {
+        None
+    }
+    fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
+        None
+    }
+    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+}
+
+fn claude(own: bool) -> Caller {
+    let operator = Operator { own, turns: Vec::new(), law: std::rc::Rc::new(Free) };
+    Caller { operator: Some(operator), ..Caller::default() }
+}
+
+/// `OperatorRun`: Claude's own call is the person's: no question, no profile, no budget and no mode; its words are checked all the
+/// same, and it is neither an agent's nor a study's.
+#[test]
+fn claudes_own_call_is_the_persons() {
+    let shut = Double { spent: Some("Spent.".into()), ..profile(r#"{"insideOnly":true}"#) };
+    let mut u = under(shut).mode("match", None);
+    let mine = || Caller { agent: Some(agent(role("scout"), "conv")), study: Some(Study::default()), ..claude(true) };
+    let done = u.call("delete_deck", r#"{"deck_id":"deck-1"}"#, mine);
+    assert!(!done.is_error && u.asked.is_empty(), "{}", done.content);
+    assert_eq!(u.ran(), [" | (false, false, true)"]);
+    let broken = u.call("web_search", r#"{"__unreadable_arguments":"{"}"#, mine);
+    assert_eq!(broken.content, "The input for web_search was not JSON.");
+    let odd = u.call("web_search", r#"{"nonsense":1}"#, mine);
+    assert!(odd.is_error && u.ran().is_empty() && u.told().is_empty(), "{}", odd.content);
+}
+
+/// `OpenAiStream.BROKEN_ARGS`: arguments cut short reach no tool, whoever sent them.
+#[test]
+fn a_call_cut_short_reaches_no_tool() {
+    let mut u = under(Double::default()).free();
+    let cut = r#"{"__unreadable_arguments":"{\"query\":"}"#;
+    let said = "The input for web_search arrived cut short or was not JSON. Send it again, whole.";
+    assert_eq!(u.panel("web_search", cut).content, said);
+    assert_eq!(u.call("web_search", cut, by(agent(role("scout"), "conv"))).content, said);
+    assert_eq!(
+        u.call("web_search", cut, || Caller { study: Some(Study::default()), ..Caller::default() }).content,
+        said
+    );
+    assert!(u.ran().is_empty());
+}
+
+/// `beforeRootTool`: a crew's root whose budget is spent uses no more tools, and is told to write its answer.
+#[test]
+fn a_root_whose_budget_is_spent_uses_no_tool() {
+    let mut u = under(Double { spent: Some("The budget is spent.".into()), ..Double::default() }).free();
+    let told = u.panel("list_decks", "{}");
+    assert_eq!(
+        (told.is_error, told.content.as_str()),
+        (true, "The budget is spent. Write your answer now, with what the swarm found: no more tools.")
+    );
+    // A step of a study is not the root's.
+    let step = || Caller { study: Some(Study::default()), ..Caller::default() };
+    assert!(!u.call("list_decks", "{}", step).is_error);
+}
+
+/// `outsideRefusal`: what can neither wait nor be taken back is refused to a task that read outside, under a profile alone, and
+/// asked again as it is about to run.
+#[test]
+fn nothing_that_cannot_be_taken_back_after_reading_outside() {
+    let read = |profiled: bool, outside: &[&str]| {
+        let outside = Arc::new(Mutex::new(outside.iter().map(ToString::to_string).collect()));
+        Double { outside, profile: profiled.then(|| stored(PROFILE)), ..Double::default() }
+    };
+    let delete = r#"{"deck_id":"deck-1"}"#;
+    let refused = |r: &ToolResult| {
+        r.is_error && r.content.starts_with("Not done: this task") && r.content.contains("delete_deck")
+    };
+    let mut u = under(read(true, &["web_search x"])).free();
+    let told = u.panel("delete_deck", delete);
+    assert!(refused(&told), "{}", told.content);
+    assert!(!u.panel("memory", r#"{"action":"add","scope":"agent","text":"x"}"#).is_error, "that waits for a Keep");
+    assert!(!under(read(true, &[])).free().panel("delete_deck", delete).is_error);
+    assert!(!under(read(false, &["web_search x"])).free().panel("delete_deck", delete).is_error);
+    // Read while the yes was waited for.
+    let mut deletes = role("worker");
+    deletes.tools.push("delete_web".into());
+    let asks = r#"{"scope":["*"],"tiers":{"write":"allow","outward":"allow","destructive":"ask"}}"#;
+    let meanwhile = |meanwhile| Double { meanwhile, claims: vec![claim("web:web-1")], ..profile(asks) };
+    let mut u = under(meanwhile(true)).free();
+    let told = u.call("delete_web", r#"{"web_id":"web-1"}"#, by(agent(deletes.clone(), "conv")));
+    assert!(told.is_error && told.content.starts_with("Not done") && u.ran().is_empty(), "{}", told.content);
+    let mut u = under(meanwhile(false)).free();
+    let told = u.call("delete_web", r#"{"web_id":"web-1"}"#, by(agent(deletes, "conv")));
+    assert!(!told.is_error, "{}", told.content);
+}
+
+/// `ClaimScope`: an agent's screen, claims, packages and pins.
+#[test]
+fn an_agent_keeps_to_its_role_and_claims() {
+    let with = |claims: &[&str]| Double { claims: claims.iter().map(|c| claim(c)).collect(), ..Double::default() };
+    let mut u = under(with(&["guide:deck-open"])).free();
+    let mut moves = role("worker");
+    moves.tools.push("navigate".into());
+    let screen = u.call("navigate", r#"{"page":"PREP"}"#, by(agent(moves.clone(), "conv")));
+    assert_eq!(
+        screen.content,
+        "navigate moves the screen, which is the conversation's alone: an agent works without it."
+    );
+    let guide = u.call("memory", r#"{"action":"add","scope":"guide","text":"x"}"#, worker());
+    assert!(guide.content.contains(r#""_target":"guide:deck-open""#), "{}", guide.content);
+    assert_eq!(u.told(), ["snapshot of memory: guide:deck-open", "t1 wrote with memory (Did memory): 1 files"]);
+    let playbook = r#"{"op":"remove","id":"line-1"}"#;
+    let unclaimed = u.call("playbook_write", playbook, worker());
+    assert!(unclaimed.is_error && u.told().is_empty(), "{}", unclaimed.content);
+    // One that names no deck, or "open", is given the one it is judged on.
+    let mut u = under(with(&["playbook:deck-open", "playbook:deck-far"])).free();
+    for (deck, given) in [
+        ("", "deck-open"),
+        (r#","deck_id":"open""#, "deck-open"),
+        (r#","deck_id":" ""#, "deck-open"),
+        (r#","deck_id":"deck-far""#, "deck-far"),
+    ] {
+        let said = u.call("playbook_write", &format!(r#"{{"op":"remove","id":"line-1"{deck}}}"#), worker());
+        assert!(said.content.contains(&format!(r#""deck_id":"{given}""#)), "{deck}: {}", said.content);
+        assert!(!said.content.contains("_target"));
+    }
+    // A Heavy Swarm unit's writes are drafts: no claim, no snapshot, and the playbook's alone.
+    let mut u = under(Double::default()).free();
+    assert!(!u.call("playbook_write", playbook, by(agent(role("worker"), "swarm-1"))).is_error);
+    assert_eq!(u.told(), Vec::<String>::new());
+    let other =
+        u.call("memory", r#"{"action":"add","scope":"guide","text":"x"}"#, by(agent(role("worker"), "swarm-1")));
+    assert!(other.content.starts_with("memory is not drafted in a Heavy Swarm unit"), "{}", other.content);
+}
+
+/// `AgentRecipe`: an agent of Ai's code runs the packages its recipe names, of the open deck.
+#[test]
+fn an_agent_of_ais_code_runs_its_own_packages() {
+    let of = |name: &str, packages: &[&str]| AgentRole {
+        name: name.into(),
+        tools: vec!["code_run".into()],
+        packages: packages.iter().map(ToString::to_string).collect(),
+        ..role("scout")
+    };
+    let mut u = under(Double::default()).free();
+    let named = of(&format!("{}counts", neue_core::ai::code::agent_recipe::PREFIX), &["odds", "Bricks"]);
+    let mut run = |role: &AgentRole, input: &str| u.call("code_run", input, by(agent(role.clone(), "conv")));
+    assert!(!run(&named, r#"{"name":" odds "}"#).is_error);
+    assert!(!run(&named, r#"{"name":"Bricks","deck_id":"open"}"#).is_error);
+    assert!(!run(&named, r#"{"name":"Bricks","deck_id":""}"#).is_error);
+    assert!(!run(&named, r#"{"name":"Bricks","deck_id":"deck-open"}"#).is_error);
+    assert_eq!(
+        run(&named, r#"{"name":"others"}"#).content,
+        "This agent runs only the packages its recipe names: Bricks, odds."
+    );
+    assert_eq!(
+        run(&of(&named.name, &[]), r#"{"name":"odds"}"#).content,
+        "This agent runs only the packages its recipe names: none."
+    );
+    assert_eq!(
+        run(&named, r#"{"name":"odds","deck_id":"deck-far"}"#).content,
+        "This agent runs the open deck's packages only."
+    );
+    assert!(!run(&of("scout", &[]), r#"{"name":"others","deck_id":"deck-far"}"#).is_error, "it is no recipe's");
+}
+
+/// `RunProfile`: never looser than the person, stricter where it says so, but never in the way of a proof; asked as the crew says.
+#[test]
+fn a_profile_only_tightens() {
+    let deck = || Double { claims: vec![claim("playbook:deck-open")], ..Double::default() };
+    let write = r#"{"op":"remove","id":"line-1"}"#;
+    let off = r#"{"scope":["*"],"tiers":{"write":"off","outward":"off","destructive":"off"}}"#;
+    let mut u = under(Double { profile: Some(stored(off)), ..deck() }).free();
+    assert!(u.call("playbook_write", write, worker()).is_error);
+    assert!(u.panel("web_search", r#"{"query":"x"}"#).is_error && u.ran().is_empty());
+    assert!(
+        !u.call("playbook_check", r#"{"ids":["line-1"]}"#, worker()).is_error,
+        "a proof is never a profile's to block"
+    );
+    // An agent asks its crew, with no card on the panel.
+    let ask = r#"{"scope":["*"],"tiers":{"write":"ask","outward":"allow","destructive":"allow"}}"#;
+    let mut u = under(Double { profile: Some(stored(ask)), refuses: Some("Not now.".into()), ..deck() }).free();
+    assert_eq!(u.call("playbook_write", write, worker()).content, "Not now.");
+    let told = u.told();
+    assert!(
+        told[0].starts_with("asked by t1, a worker for playbook_write") && told.len() == 1 && u.asked.is_empty(),
+        "{told:?}"
+    );
+    // The panel is asked itself.
+    assert!(!u.panel("playbook_write", write).is_error);
+    assert_eq!(u.asked.len(), 1);
+    // What a crew leaves to the person, and nothing from outside.
+    let mut u = under(profile(PROFILE)).free();
+    for (name, input, says) in [
+        (
+            "edit_deck",
+            r#"{"ops":[{"op":"add","card":"x"}]}"#,
+            "Under a swarm a change to a deck's cards is the person's",
+        ),
+        ("undo", "{}", "Under a swarm, undo is the person's"),
+        ("run_action", r#"{"action":"UNDO"}"#, "Under a swarm, run_action is the person's"),
+    ] {
+        let told = u.panel(name, input);
+        assert!(told.is_error && told.content.starts_with(says), "{}", told.content);
+    }
+    let inside =
+        r#"{"scope":["*"],"insideOnly":true,"tiers":{"write":"allow","outward":"allow","destructive":"allow"}}"#;
+    let mut u = under(profile(inside)).free();
+    assert!(u.panel("web_search", r#"{"query":"x"}"#).content.starts_with("This swarm was started to read nothing"));
+    assert!(!u.panel("list_decks", "{}").is_error);
+}
+
+/// `scopeTargets`: a write is held to the profile's scope by what it touches: the pinned file, the study's deck and course, the
+/// deck a run writes the guide of, the web's notes.
+#[test]
+fn a_profiles_scope_is_held_by_what_a_write_touches() {
+    let on = |scope: &str| Double {
+        claims: vec![claim("guide:deck-open"), claim("guide:deck-far")],
+        ..profile(&format!(
+            r#"{{"scope":["{scope}"],"tiers":{{"write":"allow","outward":"allow","destructive":"allow"}}}}"#
+        ))
+    };
+    let guide = r#"{"action":"add","scope":"guide","text":"x"}"#;
+    let notes = r#"{"action":"add","scope":"deck","text":"x"}"#;
+    for (scope, within) in [("deck:deck-open", true), ("deck:deck-far", false)] {
+        let mut u = under(on(scope)).free();
+        for input in [guide, notes] {
+            assert_eq!(!u.panel("memory", input).is_error, within, "{scope} {input}");
+        }
+        assert_eq!(!u.call("memory", guide, worker()).is_error, within, "an agent on {scope}");
+        assert_eq!(!u.panel("playbook_write", r#"{"op":"remove","id":"line-1"}"#).is_error, within, "{scope}");
+        // A run of Fine Tuning writes the guide of its own deck, whatever is open.
+        let mut u = under(on(scope)).free().mode("tune", Some("deck-far"));
+        assert_eq!(!u.panel("memory", guide).is_error, !within, "tuned, {scope}");
+        // Outside those modes only the tools of the guide follow the conversation's deck.
+        let study = |deck: &str| {
+            let study = Study { deck: deck.into(), course: "course-1".into(), ..Study::default() };
+            let agent = Some(agent(role("worker"), "conv"));
+            move || Caller { agent, study: Some(study), ..Caller::default() }
+        };
+        let mut u = under(on(scope)).free();
+        assert_eq!(!u.call("memory", guide, study("deck-open")).is_error, within, "studied, {scope}");
+        assert_eq!(!u.call("memory", notes, study("deck-open")).is_error, within, "studied, {scope}");
+        assert_eq!(!u.call("memory", guide, study("deck-far")).is_error, !within, "studied, {scope}");
+    }
+    let mut u = under(on("course:course-1")).free();
+    let step = |course: &str| {
+        let study = Study { deck: "deck-open".into(), course: course.into(), ..Study::default() };
+        let agent = Some(Agent { mode: "course".into(), ..agent(role("worker"), "conv") });
+        move || Caller { agent, study: Some(study), ..Caller::default() }
+    };
+    let written = r#"{"chapter":1,"notes":"- One."}"#;
+    let own = u.call("course_notes", written, step("course-1"));
+    let other = u.call("course_notes", written, step("course-2"));
+    assert!(!own.is_error && other.is_error, "{} / {}", own.content, other.content);
+}
+
+/// `judgedOn`: a call is judged on the connection its run began on, no looser than its agent's own.
+#[test]
+fn a_call_is_judged_on_both_connections() {
+    let on = |id: &str, ceiling: &str| -> AiConnection {
+        stored(&format!(r#"{{"id":"{id}","provider":"ollama","ceiling":{ceiling}}}"#))
+    };
+    let open = r#"{"write":"allow","outward":"allow","destructive":"allow"}"#;
+    let all = || Double { claims: vec![claim("playbook:deck-open"), claim("web:web-1")], ..Double::default() };
+    let calls = [
+        ("write", "playbook_write", r#"{"op":"remove","id":"line-1"}"#),
+        ("outward", "web_search", r#"{"query":"x"}"#),
+        ("destructive", "delete_web", r#"{"web_id":"web-1"}"#),
+    ];
+    for (tier, name, input) in calls {
+        let shut = format!(r#"{{"{tier}":"off"}}"#);
+        for (mine, theirs, may) in [(open, open, true), (shut.as_str(), open, false), (open, shut.as_str(), false)] {
+            let mut u = under(all()).free();
+            u.host(|h| h.talk.run_connection = Some(on("one", mine)));
+            let mut able = role("worker");
+            able.tools.extend(["delete_web".into(), "web_search".into()]);
+            let caller = Agent { connection: Some(on("two", theirs)), ..agent(able, "conv") };
+            let told = u.call(name, input, by(caller));
+            assert_eq!(!told.is_error, may, "{tier} {mine} {theirs}: {}", told.content);
+        }
+    }
+}
+
+/// `dispatch`: a study's step asks before it deletes, unless everything is always allowed, and nothing else.
+#[test]
+fn a_study_asks_only_before_it_deletes() {
+    let step = || Caller { study: Some(Study { deck: "deck-open".into(), ..Study::default() }), ..Caller::default() };
+    let mut u = under(profile(r#"{"insideOnly":true}"#));
+    u.w.hands.app.update_settings(|s| s.ai.tiers = stored(r#"{"write":"off","outward":"off"}"#));
+    assert!(!u.call("memory", r#"{"action":"add","scope":"guide","text":"x"}"#, step).is_error, "it runs for no crew");
+    assert!(u.asked.is_empty());
+    assert!(!u.call("delete_web", r#"{"web_id":"web-1"}"#, step).is_error);
+    assert_eq!(u.asked.len(), 1);
+    u.w.hands.app.update_settings(|s| s.ai.always_allow = true);
+    assert!(!u.call("delete_web", r#"{"web_id":"web-1"}"#, step).is_error);
+    assert_eq!(u.asked.len(), 1);
+    // A study shows nothing of itself on the panel, and what it does is not the root's to answer for.
+    assert_eq!(u.told(), Vec::<String>::new());
+    assert!(u.ran().iter().all(|ran| ran == " | (false, true, false)"));
+}
+
+/// A schedule shows its own whole card: the policy asks nothing before it.
+#[test]
+fn a_schedule_is_asked_about_once() {
+    let mut u = under(Double::default());
+    u.w.hands.app.update_settings(|s| s.ai.tiers = stored(r#"{"write":"ask","outward":"ask"}"#));
+    let input = r#"{"name":"n","prompt":"p","at":"2031-01-01T08:00"}"#;
+    u.panel("schedule_run", input);
+    assert!(u.asked.is_empty(), "{:?}", u.asked);
+    u.panel("memory", r#"{"action":"add","scope":"agent","text":"x"}"#);
+    assert_eq!(u.asked.len(), 1);
+}
+
+/// `describe`: what the panel says a tool is doing, while it does it; what it found, and what a loop of its own did.
+#[test]
+fn the_panel_is_told_what_runs() {
+    let mut u = under(Double::default()).free();
+    for (name, input, says) in [
+        ("search_cards", r#"{"query":"nix"}"#, "Searching cards for \u{201c}nix\u{201d}"),
+        ("search_cards", "{}", "Searching cards"),
+        ("new_deck", r#"{"name":"Mine","main":[]}"#, "Building Mine"),
+        ("resolve_cards", r#"{"cards":[]}"#, "Reading the cards off the picture"),
+        ("watch_video", r#"{"url":"https://example.org"}"#, "Watching the video with Gemini"),
+        ("context_status", "{}", "Checking how full its memory is"),
+        ("banlist", r#"{"date":"2025-05-01"}"#, "Reading the banlist of 2025-05-01"),
+        ("banlist", "{}", "Reading the banlist"),
+        ("recall", r#"{"query":"nix"}"#, "Remembering \u{201c}nix\u{201d}"),
+        ("present_state", "{}", "Reading the presentation"),
+        ("present_edit", r#"{"ops":[]}"#, "Building the slides"),
+        ("present_view", r#"{"slide":2}"#, "Looking at slide 2"),
+        ("edit_deck", r#"{"ops":[]}"#, "Editing the deck"),
+        ("list_decks", "{}", "List decks"),
+        ("get_deck", "{}", "Get deck"),
+    ] {
+        let said = u.panel(name, input);
+        assert!(!said.is_error, "{name}: {}", said.content);
+        assert_eq!(u.ran(), [format!("{says} | (false, false, false)")], "{name}");
+        assert!(u.host(|h| h.talk.working.is_none() && h.talk.tool.is_none()));
+    }
+    let found = |u: &mut Under, name: &str, input: &str| {
+        u.host(|h| h.talk.found = false);
+        u.panel(name, input);
+        u.host(|h| h.talk.found)
+    };
+    assert!(found(&mut u, "search_cards", "{}") && found(&mut u, "web_search", r#"{"query":"x"}"#));
+    assert!(
+        !found(&mut u, "web_search", r#"{"query":"nothing"}"#) && !found(&mut u, "web_search", r#"{"query":"fail"}"#)
+    );
+    assert!(!found(&mut u, "get_deck", "{}"));
+    // A loop of its own has its rounds beside the reply; a plan's app does not.
+    assert_eq!(u.host(|h| h.talk.activity.len()), 0);
+    u.host(|h| h.talk.own_loop = true);
+    u.panel("list_decks", "{}");
+    u.panel("web_search", r#"{"query":"fail"}"#);
+    let did: Vec<_> =
+        u.host(|h| h.talk.activity.iter().map(|a| (a.name.clone(), a.summary.clone(), a.is_error)).collect());
+    assert_eq!(
+        did,
+        [("list_decks".into(), "Did list_decks".into(), false), ("web_search".into(), "It failed.".into(), true)]
+    );
+}
+
+/// On Prep the web in view is the event's field, so a deck's notes are that web's; elsewhere the deck's own.
+#[test]
+fn the_notes_in_view_follow_the_page() {
+    let mut u = under(profile(PROFILE)).free();
+    let web = u.w.hands.app.with(|webs: &mut neue_pages::webs::Webs, app| webs.create(app, "Field"));
+    u.w.go(PageId::Format);
+    u.panel("memory", r#"{"action":"add","scope":"web","text":"x"}"#);
+    let told = u.told();
+    assert!(told[0] == format!("snapshot of memory: web:{web}"), "{told:?}");
+}
