@@ -47,11 +47,10 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 
 **In hand, by the lead's word:** reviews. No more designs until they have caught up.
 - R7.14, the app's own health: **yes**, at `0b936bc1e` on `rust-work/r68a`, for its own files. The branch holds other slices too, and `coverage` failed there on the operator's.
-- R7.7b, Present's page (`rust-work/r712`): **not yet**. Read it as `9fab575e6` with `bed7a50aa`, `e2f8a4d64` and `f28b3de5d`. Ten faults sent, nine mended. A yes waits for: the tournament module's
-  events newest first (`module.rs`, `open`); tests for six of the eighteen planted mistakes that got through (hidden slides exported, a title that ends the offline page's script, notes lost on
-  leaving the page, a show on a hidden slide, an export and its pictures, slides kept without theirs); and `a_picture_dropped_…`, which failed 1 of 22 runs on a loaded machine. All else passes on
-  Linux; the workspace's other tests were not run on that branch. `paint/` was not read: it is held to Kotlin's pictures.
-- No Android SDK is on this machine. By the lead's word, no `:neue` tests here until kai has answered about its licence.
+- R7.7b, Present's page (`rust-work/r712`): **yes**, at `e7d7cd706`. Clippy passes and so do the workspace's tests, 1,705 of them, without the three slow parity tests. Not read: `paint/`,
+  the small dialogs (cards, colour, picture, reasons) and the rest of the props panel. `e55e68c4d` after it fails `coverage`; `738893d85` mends that, and its Undo in the words is read and right.
+  The rest of that commit is R7.7d's recording, not read here. Of 29 planted mistakes, 12 of the first 13 were caught; the others were still running, and the builder is told of any that get through.
+- No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
 **Owed:**
 - When R7.13 (`GoalDialog`, `neue-pages/src/questions.rs`) is on the lead's branch: join it, put `look::HOW` and `look::LOOKS_AT` under the dialog's condition, and test
