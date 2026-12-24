@@ -61,6 +61,7 @@ use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
@@ -1214,6 +1215,7 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        self.keep_duel();
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
         self.keep_settings();
@@ -1225,9 +1227,17 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        self.keep_duel();
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
         self.keep_settings();
+    }
+
+    /// The duel's last move in its file, waited for.
+    fn keep_duel(&mut self) {
+        if self.app.held::<Duels>().is_some() && !self.app.with(|duels: &mut Duels, _| duels.close()) {
+            (self.say)("the duel in play was not kept as it stands");
+        }
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,

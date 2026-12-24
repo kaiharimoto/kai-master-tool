@@ -52,6 +52,7 @@ use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
+use super::saves::{LONGEST, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -287,6 +288,8 @@ pub struct Duels {
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
     pub(super) store: Store,
+    /// The duel in play on its way to its file.
+    saves: Saves,
     /// The files that are there and cannot be read, which are never written.
     unread: Vec<&'static str>,
     /// What of that is still to be said.
@@ -308,6 +311,7 @@ impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
     fn make(app: &App) -> Self {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
+        duels.saves = Saves::new(app.builder.away.clone());
         duels.effects = Effects::new(app.folder.clone());
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
@@ -353,6 +357,8 @@ impl Duels {
     /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
     pub(crate) fn beside_anothers(&mut self) -> bool {
         let Some(own) = &self.game else { return false };
+        // A move not written yet is not to land on the other's duel before that is kept.
+        let owed = self.saves.hold();
         let (id, played) = (own.header.id.clone(), own.entries.len());
         match self.store.read(CURRENT, DuelCodec::decode) {
             Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
@@ -367,6 +373,9 @@ impl Duels {
             }
             Kept::Unread if !self.unread.contains(&CURRENT) => self.leave(CURRENT, "The duel left in play"),
             _ => {}
+        }
+        if owed {
+            self.save();
         }
         true
     }
@@ -438,6 +447,7 @@ impl Duels {
             known: RefCell::default(),
             origin: None,
             store,
+            saves: Saves::default(),
             unread: Vec::new(),
             unsaid: Vec::new(),
             clock: now,
@@ -456,6 +466,7 @@ impl Duels {
     /// A duel with another person across the network goes on as it stands: the other device is playing it, and only what is
     /// beside it, the rulings, the results and the replays, is read again.
     pub fn reload(&mut self, app: &App) {
+        self.saves.hold();
         self.other_duel(false);
         let ends = self.ai.ends.take();
         // What is being watched goes on: it is no part of what was written.
@@ -1161,18 +1172,35 @@ impl Duels {
         pinged.collect()
     }
 
-    /// The duel in play written to its file. One this version could not read is never written over.
+    /// The duel in play written to its file, away from the window ([`Saves`]). One this version could not read is never written
+    /// over.
     pub(super) fn save(&mut self) {
         let Some(g) = &self.game else { return };
         if self.unread.contains(&CURRENT) {
             return;
         }
-        let parent = self.origin.as_ref().map(|(id, _)| id.as_str());
-        let record = g.record("", parent, self.origin.as_ref().map(|(_, at)| *at), 0);
-        let written = DuelCodec::encode(&record).map_err(|_| "its log does not write".to_string());
-        if let Err(why) = written.and_then(|text| self.store.write(CURRENT, &text)) {
+        self.saves.keep(&self.store, g, self.origin.as_ref());
+        self.hear_the_saves();
+    }
+
+    /// Why the duel in play could not be kept, said once.
+    pub(super) fn hear_the_saves(&mut self) {
+        if let Some(why) = self.saves.refused() {
             self.unsaid.push(format!("The duel could not be kept: {why}"));
         }
+    }
+
+    /// The app is closing, or its files are about to be written by something else: the duel's last move is in its file before
+    /// this returns, one that was refused tried once more, or five seconds have gone. Whether it is there.
+    pub fn close(&mut self) -> bool {
+        if !self.saves.settle(LONGEST) {
+            return false;
+        }
+        if self.saves.owed() {
+            self.save();
+            self.saves.settle(LONGEST);
+        }
+        !self.saves.owed()
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
