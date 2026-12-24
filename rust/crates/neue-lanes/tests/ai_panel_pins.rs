@@ -33,6 +33,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (v == null) problem = \"Stopped before every deal was played: no verdict, and none is ever made from part of a run.\"",
             "h.ai.files.write(path(deck), \"${v.words}\\n${p.words}\\n\")",
             "const val GAMES_A_MATCH = 2.5",
+            "if (done == null && planned(deck).getOrThrow() != p) error(CHANGED)",
+            "private const val CHANGED = \"the deck, its web, its playbook or its last run changed since this was prepared. Prepare it again.\"",
             "const val SECONDS_A_GAME = 7.0",
         ],
     ),

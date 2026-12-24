@@ -154,6 +154,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for the first cards, and for each tick of the rooms' clock while the Lounge is open",
     ),
     (
+        "neue-pages/src/lounge/speaker.rs",
+        1,
+        "for the window's answer to a tool Ai calls at a room's table, until it comes or its cue is over",
+    ),
+    (
         "neue-pages/src/pages/duel/matches.rs",
         2,
         "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
@@ -271,6 +276,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "a seminar's duel is on the table, and the page is to turn to it",
     ),
+    ("wake(", "neue-pages/src/ai/state.rs", 1, "an answer that Claude's desk asked for was stopped, and is to be told"),
     (
         "wake(",
         "neue-pages/src/art_library.rs",

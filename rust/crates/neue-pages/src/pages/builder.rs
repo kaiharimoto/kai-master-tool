@@ -1,6 +1,7 @@
 //! The builder (`BuilderPage.kt`, `BuilderBar.kt`) as the window's first page: what [`crate::builder`] draws and
 //! [`crate::desk`] does, through the seam, and its part of the bar.
 
+use crate::effects::asks;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -15,7 +16,6 @@ use crate::builder::{
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
-use crate::effects::coverage;
 use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
@@ -186,7 +186,7 @@ impl Page for Builder {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
-            coverage::WRITE => coverage::not_written(app),
+            _ if asks::chose(app, name) => {}
             name if name == drafting::DRAFT_NAME || name.starts_with(drafting::NAME) => {
                 app.builder.let_go_of_search();
                 self.writing = kept(&app.builder, name).map(|says| Writing::new(name, &says, false));

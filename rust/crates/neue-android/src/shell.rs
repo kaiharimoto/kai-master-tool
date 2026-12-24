@@ -1341,7 +1341,8 @@ impl Shell {
                 }
             }
         }
-        parts.extend(spoken::on(page).into_iter().map(|(name, r)| {
+        let answer = neue_pages::ai::notice::last_answer(&self.host.app).and_then(|line| spoken::answer(page, &line));
+        parts.extend(spoken::on(page).into_iter().chain(answer).map(|(name, r)| {
             let [l, t, r, b] = r.map(|at| at as i32);
             format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top)
         }));
