@@ -521,7 +521,7 @@ class Worlds(val dir: File) {
             !code.isNullOrBlank() -> code
             else -> error("Give a path to run, or code.")
         }
-        val language = safe?.let { WorldPaths.lang(it) ?: error("$it is not code: .js or .py") } ?: (lang ?: WorldPaths.LANG_JS)
+        val language = path?.let { WorldPaths.runsIn(it) ?: error("$safe is not code: .js or .py") } ?: (lang ?: WorldPaths.LANG_JS)
         val limit = seconds.coerceIn(1, 120)
         val label = safe ?: "snippet.$language"
         if (by == WorldEvent.AI) desk.arrive(BuiltInApp.TERMINAL.ref, AiDoes.Run(label))

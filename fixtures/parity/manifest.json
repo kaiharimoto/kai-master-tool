@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"5501c2e468e14b86d2e753101560ca0dc8760151","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"1b22cf28bb2cea405c7f032495861db121bc67c5","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -31,7 +31,7 @@
 "ai-sleep":{"file":"ai-sleep.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain.sleep: Sleep, SleepFind, SleepGate, SleepOps, SleepProbes, SleepRecheck, Sleeper, SleepAnswers, SleepBrief, SleepProfile (capReached, words, refusal), SleepSuggest, SleepWords; core.ai.web.Untrusted, core.duel.ai.DuelGuide.playbook","cases":203,"sha256":"0c74d63bd8b5bd24e31cb28ea7a09299e371714ed25a71f23886723a64dc8111"},
 "ai-spend":{"file":"ai-spend.json","kotlin":"com.kaiharimoto.mastertool.core.ai.usage: Spend, PlanUsage","cases":28,"sha256":"1effac70b86a2370be700de7cd7b9a933a563b6f6a732437f9f0127f2121b6ec"},
 "ai-text":{"file":"ai-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.text.*","cases":133,"sha256":"9875f218f5cfcdc0d227fc17c081c499b699319259a63ba5b68754b1be7776ce"},
-"ai-tiers":{"file":"ai-tiers.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ToolTiers, AiModes, SchemaBuilder, ToolArgs","cases":442,"sha256":"00057264a50e80cc95d1a758b9f074a20456a8b21e291ec44a4c38c994d6a1bc"},
+"ai-tiers":{"file":"ai-tiers.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ToolTiers, AiModes, SchemaBuilder, ToolArgs","cases":446,"sha256":"f7ad9c90f967805b1d71c3fe67911bc4e780e21ec0d9738fe14f28f5bf9a68e0"},
 "ai-trace":{"file":"ai-trace.json","kotlin":"com.kaiharimoto.mastertool.core.ai.trace.RunTrace, RunTracer, TraceBook, TraceWords, traced; providers.Prices","cases":241,"sha256":"24f7afae98611f5647eaa52eab601a2ec4af70e1c1cb4a1a95bb9ff6dab40296"},
 "ai-trials":{"file":"ai-trials.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: AdvisorTrial, CrewTrial","cases":67,"sha256":"16409fc8f8c00987e69cdcf432dcdf1ab2774552c14ae7829285d1b9ab1d6a31"},
 "ai-trust":{"file":"ai-trust.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval.TrustWords","cases":807,"sha256":"e9dd3b5eebfa8c9066d94ed50db7bedbe382a09e45f2927b2683dafcd6f359a0"},
