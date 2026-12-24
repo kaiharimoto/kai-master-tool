@@ -54,7 +54,7 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
-use crate::{crashes, keys, platform, remote_keys, takes, text, voice, ways};
+use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -1105,8 +1105,21 @@ impl Shell {
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut parts = Vec::new();
         for prefix in [
-            "field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:", "c:", "s:", "shell:", "prep:",
+            "field:",
+            "dock:",
+            "action:",
+            "menu:",
+            "pool",
+            "wheel:",
+            "pane:",
+            "card:",
+            "c:",
+            "s:",
+            "shell:",
+            "prep:",
             "place:",
+            "present:",
+            "presentnew:",
         ] {
             let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
             let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
@@ -1122,6 +1135,10 @@ impl Shell {
                 }
             }
         }
+        parts.extend(spoken::on(page).into_iter().map(|(name, r)| {
+            let [l, t, r, b] = r.map(|at| at as i32);
+            format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top)
+        }));
         // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
         let state = &self.host.app.builder;
         let (results, _) = state.results();
