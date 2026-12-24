@@ -189,7 +189,8 @@ fn unpack(bytes: &[u8], wanted: &dyn Fn(&str) -> bool) -> Said<Files> {
         let entry = archive.by_index(i).map_err(broken)?;
         let told = (entry.crc32(), entry.size());
         holds(agrees(bytes, entry.header_start(), entry.name_raw(), told), COMPLETE)?;
-        let name = entry.name().strip_suffix('/').unwrap_or(entry.name()).to_string();
+        let name = entry.name().map_err(broken)?.into_owned();
+        let name = name.strip_suffix('/').unwrap_or(&name).to_string();
         let once = names.insert(kotlin::lowercase(&name));
         holds(once, "Too many files or repeated names in the art pack.")?;
         let segments = (1..=512).contains(&kotlin::length(&name)) && name.split('/').all(valid_segment);
