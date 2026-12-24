@@ -61,12 +61,11 @@ fn stored<T: Typed>(text: &str) -> T {
     kotlinx::decode(text, &SESSION_JSON).unwrap_or_else(|why| panic!("{why:?} in {text}"))
 }
 
-/// A moment, and how long something took, said the same on every run.
+/// A moment said the same on every run, and how long something took left out: what took no time at all is stored without it.
 fn same(raw: &str) -> String {
     let mut out = String::new();
-    for (i, part) in raw.split("\"ms\":").enumerate() {
-        let rest = part.trim_start_matches(|c: char| c.is_ascii_digit());
-        out += &if i == 0 { part.to_string() } else { format!("\"ms\":0{rest}") };
+    for (i, part) in raw.split(",\"ms\":").enumerate() {
+        out += if i == 0 { part } else { part.trim_start_matches(|c: char| c.is_ascii_digit()) };
     }
     let mut said = String::new();
     for (i, part) in out.split("\"at\":").enumerate() {

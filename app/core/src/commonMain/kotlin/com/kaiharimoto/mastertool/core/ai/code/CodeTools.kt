@@ -109,6 +109,14 @@ object CodeTools {
 
     fun writeAdmitted(m: Map<String, Admission>): String = json.encodeToString(mapSer, m)
 
-    /** The admission that holds for [packageFile] on this device: one recorded for its exact text, and passed. */
-    fun admittedHere(records: Map<String, Admission>, packageFile: String): Admission? = records[hash(packageFile)]?.takeIf { it.passed }
+    /**
+     * The admission that holds for [packageFile] on this device: one recorded for its exact text, and passed; and not one made
+     * on nothing before that was refused ([Admit.onNothing]), whose package `code_admit` judges again.
+     */
+    fun admittedHere(records: Map<String, Admission>, packageFile: String): Admission? =
+        records[hash(packageFile)]?.takeIf { it.passed && !Admit.onNothing(it, CodeCodec.read(packageFile)?.kind) }
+
+    /** Whether a number [packageFile] answers may prove anything on this device: admitted here, and its own number checked. */
+    fun vouchesHere(records: Map<String, Admission>, packageFile: String): Boolean =
+        admittedHere(records, packageFile)?.let(Admit::vouches) == true
 }

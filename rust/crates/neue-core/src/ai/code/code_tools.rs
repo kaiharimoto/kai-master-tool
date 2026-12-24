@@ -9,7 +9,7 @@ use crate::kotlin;
 use crate::kotlinx::{self, Config, Map};
 use crate::sync::sha256;
 
-use super::admission::Admission;
+use super::admission::{self, Admission};
 use super::code_package;
 
 /// `CodeTools.json`.
@@ -128,9 +128,20 @@ pub fn write_admitted(m: &Map<String, Admission>) -> String {
     kotlinx::encode(m, &JSON).unwrap_or_default()
 }
 
-/// `CodeTools.admittedHere(records, packageFile)`: the admission recorded for its exact text, and passed.
+/// `CodeTools.admittedHere(records, packageFile)`: the admission recorded for its exact text, and passed; and not one made on
+/// nothing before that was refused ([`admission::on_nothing`]), whose package `code_admit` judges again.
 #[must_use]
 pub fn admitted_here<'a>(records: &'a Map<String, Admission>, package_file: &str) -> Option<&'a Admission> {
     let key = hash(package_file);
-    records.0.iter().find(|(k, _)| *k == key).map(|(_, a)| a).filter(|a| a.passed())
+    records.0.iter().find(|(k, _)| *k == key).map(|(_, a)| a).filter(|a| {
+        let kind = || code_package::read(Some(package_file)).map(|p| p.kind);
+        a.passed() && !admission::on_nothing(a, kind().as_deref())
+    })
+}
+
+/// `CodeTools.vouchesHere(records, packageFile)`: whether a number it answers may prove anything on this device: admitted here,
+/// and its own number checked.
+#[must_use]
+pub fn vouches_here(records: &Map<String, Admission>, package_file: &str) -> bool {
+    admitted_here(records, package_file).is_some_and(admission::vouches)
 }

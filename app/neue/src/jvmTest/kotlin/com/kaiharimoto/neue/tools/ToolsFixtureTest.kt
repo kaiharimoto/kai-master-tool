@@ -79,6 +79,9 @@ class ToolsFixtureTest {
     fun whatTheOthersLetBy() = held("closers") { play(DeckToolScenes.cards, CloserScenes.scenes, whole) }
 
     @Test
+    fun aisOwnCode() = held("code") { play(DeckToolScenes.cards, CodeToolScenes.scenes, whole) }
+
+    @Test
     fun theWorld() = held("world") { play(DeckToolScenes.cards, WorldToolScenes.scenes, whole) }
 
     @Test

@@ -658,6 +658,40 @@ fn a_seat_with_no_saved_deck_reads_nothing_kept() {
     assert_eq!(said[0].content, "Your seat plays no saved deck, so there is nothing kept of it to read.");
 }
 
+/// B728: what is kept out of Ai's words in the log is what it holds in the duel in play, and not in a replay opened over it,
+/// where the same words would name the card.
+#[test]
+fn a_replay_opened_over_the_table_gives_away_no_card_ai_holds() {
+    let said: Arc<Mutex<&'static str>> = Arc::default();
+    let its = said.clone();
+    let (mut room, _) = table(move |_| Says::Words(*its.lock().expect("held")));
+    // A duel in which none of its cards is anybody's, kept; then the one it sits at.
+    let mut header = another("kept");
+    header.seats[1].main = header.seats[0].main.clone();
+    room.host.app.with(|d: &mut Duels, app| {
+        d.start(app, &header);
+        d.save_replay(app, "Kept");
+        d.start(app, &another("second"));
+    });
+    let s = duels(&room).state().cloned().expect("a duel");
+    let held = s.card(s.seat(1).expect("a seat").hand[0]).expect("a card").code - code(1, 0);
+    let name = format!("{ITS} {held}");
+    *said.lock().expect("held") = Box::leak(format!("I keep {name} for later.").into_boxed_str());
+    key(&mut room, "y", false);
+    idle(&mut room);
+    room.host.app.with(|d: &mut Duels, _| {
+        let id = d.library.replays.first().expect("a replay").id.clone();
+        assert!(d.open_replay(&id, None));
+    });
+    let shown = room.until("the log to say it", |room| {
+        room.host.dispatch(Input::Tick);
+        room.host.invalidate();
+        room.host.lay_out();
+        Some(format!("{:?}", room.host.tell())).filter(|shown| shown.contains("for later."))
+    });
+    assert!(!shown.contains(&name), "it names the card");
+}
+
 /// B454: a course studied while the panel is on the duel's conversation keeps the tools of a study, and the table its own.
 #[test]
 fn a_study_keeps_its_tools_while_the_panel_is_on_the_duel() {

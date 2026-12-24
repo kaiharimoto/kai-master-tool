@@ -152,7 +152,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::log and neue_pages::ai::at_table (Ai's words in the duel's log)",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelLog.kt",
         &[
-            "val secret = remember(game.state, aiSeat, duels.catalog) { Secrets.names(game.state, 1 - aiSeat, aiSeat, duels.catalog) }",
+            "val spokenOf = (duels.game ?: game).state",
+            "val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.names(spokenOf, 1 - aiSeat, aiSeat, duels.catalog) }",
             "if (talk.isEmpty()) table else (table + talk).sortedBy { it.at }",
             "Action(\"Thinking\", { h.updateDuelPrefs { it.copy(aiThinking = !thinking) } }, toggled = thinking, caption = if (thinking) \"Hide its thinking\" else \"Show its thinking\")",
             "Action(\"New topic\", { duels.newTopic() }, caption = \"Start a new conversation with ${ai?.name}\")",
@@ -240,5 +241,5 @@ fn the_kotlin_lines_ai_at_the_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 137, "pinned lines were lost: {held}");
+    assert!(held >= 138, "pinned lines were lost: {held}");
 }
