@@ -717,6 +717,7 @@ impl Duel {
             }
             bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
             bar::FULL => app.run(DeskAction::Immersive),
+            _ if room::chose_who_hears(duels, name) => {}
             _ if match_bar::chose(app, duels, name) => {}
             around::TEST => setup::test_hand(app, duels),
             _ => return false,

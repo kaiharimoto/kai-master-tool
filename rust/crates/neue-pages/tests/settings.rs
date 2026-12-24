@@ -304,10 +304,10 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (topic, said(&window))
     });
     assert_eq!(found, partly);
-    // What Ai may spend at the rooms' tables stands at the foot of a long page.
+    // A long page, whole.
     let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
     turn(&mut tall, SettingsTopic::Lounge);
-    assert_eq!(said(&tall), 1, "Lounge hosting");
+    assert_eq!(said(&tall), 0, "Lounge hosting");
 }
 
 #[test]

@@ -59,6 +59,9 @@ interface LoungeAiPlayers {
 
 /** A room's conversation with Ai, as [LoungeHost] asks it things. */
 interface LoungeTalker {
+    /** Tokens the question under way has read and written so far: one cut off by its time still counts them. */
+    val spentInAsk: Long
+
     /**
      * [cue] asked, its tools answered by [tools]: Ai's answer (null when it said nothing), and what it cost. [saying] is
      * handed the answer's words so far as they are written, for the room to read live.
