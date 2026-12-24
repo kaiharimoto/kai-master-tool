@@ -50,7 +50,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words say what this version does: it reads and changes nothing.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
-- **Where it stands, 24 December, 07:00 UTC**:
+- **Where it stands, 24 December, 06:08 UTC**:
   - R6.7b's newest (`ae7c670e7`) and the lead's (`faa9c6d61`) are merged in. Everything here is read and passed by critic A but
     a restart held up by an open Lounge and by a running sync (`guard.rs`, with a test of each), which goes with R6.7b's branch.
   - Three tests fail that are R6.7b's own, whose session is told: `duel_link` (a guest's take-back refused), `settings` (sync is
