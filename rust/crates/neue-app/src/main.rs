@@ -810,13 +810,21 @@ fn main() -> std::process::ExitCode {
     if let [flag, folder] = args.as_slice()
         && flag == "--copy-check"
     {
-        return copy_check(folder);
+        return said(neue_store::check::verdict(std::path::Path::new(folder)));
+    }
+    // The move and the way back, tried on such a copy (`docs/rust/R8.md`).
+    if let [flag, folder] = args.as_slice()
+        && flag == "--move-check"
+    {
+        return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
         _ => {
-            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
+            eprintln!(
+                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            );
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -904,9 +912,9 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     });
 }
 
-/// The copy check on `folder`, its lines printed, passing or not.
-fn copy_check(folder: &str) -> std::process::ExitCode {
-    match neue_store::check::verdict(std::path::Path::new(folder)) {
+/// What a check on a folder said, its lines printed, passing or not.
+fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
+    match verdict {
         Ok(said) => {
             for line in said {
                 println!("{line}");
