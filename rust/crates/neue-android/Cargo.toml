@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # The app itself, and not the preview (neue-core's edition).
-switched = ["neue-core/switched"]
+switched = ["neue-core/switched", "neue-profile/switched"]
 
 [dependencies]
 neue-ai = { workspace = true }

@@ -35,6 +35,11 @@
 //! application id and every id under `com.kaiharimoto.` or `info.kaiharimoto.`), it may not be inside or hold the Kotlin
 //! APK's folders, and the preview's folder is a folder of its own inside it, made, marked and inspected as on a desk.
 //!
+//! **The app itself** (the `switched` feature, `docs/rust/R8.md`) takes the Kotlin app's place and opens the Kotlin app's own folder,
+//! where Kotlin decides it is and nowhere else. `neue_store::start` keeps a copy of what is there before a byte of it is written.
+//! Only the release and the switch's trial are built with it (`cargo xtask`'s packaging test), and a test build refuses the folder
+//! whatever it is built with.
+//!
 //! There is no network in this crate or in any crate of the workspace before the stage that builds sync:
 //! `cargo xtask deps` refuses a network package in the dependency graph, and `clippy.toml` refuses `std::net`.
 //! "Cloud writes disabled" is a property of the build, not a setting.
@@ -284,38 +289,38 @@ pub enum Refusal {
     },
 }
 
+/// Whose folder a refusal speaks of.
+const WHOSE: &str = if cfg!(feature = "switched") { "Neue Master Tool" } else { "the preview" };
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unsupported => write!(f, "the Rust preview keeps no files on this system yet"),
-            Self::Unknown { what } => write!(f, "the preview's data folder cannot be decided: {what}"),
-            Self::Malformed { path, why } => write!(f, "{path:?} cannot be the preview's data folder: {why}"),
+            Self::Unsupported => write!(f, "{WHOSE} keeps no files on this system yet"),
+            Self::Unknown { what } => write!(f, "{WHOSE}'s data folder cannot be decided: {what}"),
+            Self::Malformed { path, why } => write!(f, "{path:?} cannot be {WHOSE}'s data folder: {why}"),
             Self::ProductionName { path, part } => {
                 write!(
                     f,
-                    "{path:?} cannot be the preview's data folder: {part:?} is named for the Kotlin app, whose files the preview never touches"
+                    "{path:?} cannot be {WHOSE}'s data folder: {part:?} is named for the Kotlin app, whose files the preview never touches"
                 )
             }
             Self::ProductionRoot { path, root, relation: Relation::Within } => {
-                write!(f, "{path:?} cannot be the preview's data folder: it is in {root:?}, which the Kotlin app uses")
+                write!(f, "{path:?} cannot be {WHOSE}'s data folder: it is in {root:?}, which the Kotlin app uses")
             }
             Self::ProductionRoot { path, root, relation: Relation::Holds } => {
-                write!(f, "{path:?} cannot be the preview's data folder: it holds {root:?}, which the Kotlin app uses")
+                write!(f, "{path:?} cannot be {WHOSE}'s data folder: it holds {root:?}, which the Kotlin app uses")
             }
             Self::Fingerprint { path, file } => {
-                write!(
-                    f,
-                    "{path:?} cannot be the preview's data folder: it holds {file:?}, which the Kotlin app writes"
-                )
+                write!(f, "{path:?} cannot be {WHOSE}'s data folder: it holds {file:?}, which the Kotlin app writes")
             }
             Self::NotOurs { path } => {
                 write!(
                     f,
-                    "{path:?} cannot be the preview's data folder: it holds files and no {MARKER}, so it is somebody else's"
+                    "{path:?} cannot be {WHOSE}'s data folder: it holds files and no {MARKER}, so it is somebody else's"
                 )
             }
-            Self::Outside { path } => write!(f, "{path:?} would leave the preview's data folder"),
-            Self::Io { path, error } => write!(f, "the preview's data folder {path:?} cannot be used: {error}"),
+            Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
+            Self::Io { path, error } => write!(f, "{WHOSE}'s data folder {path:?} cannot be used: {error}"),
         }
     }
 }
@@ -466,6 +471,11 @@ fn roots_for_home(env: &Env, home: &Lexical) -> Result<Vec<Lexical>, Refusal> {
 /// Checks 2 and 3 of the module's list, on a path already read.
 fn allowed(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     named(path)?;
+    clear_of(path, roots)
+}
+
+/// Check 3 alone, for a folder taken over, which is named for the Kotlin app because it was its own.
+fn clear_of(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     for root in roots {
         if path.is_within(root) {
             return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within });
@@ -543,6 +553,70 @@ pub fn plan(env: &Env) -> Result<Lexical, Refusal> {
     Ok(candidate)
 }
 
+/// The home folder the JVM would have, which `Platform.dataDir` starts from: on Linux the password entry's, where it names one, and
+/// not `HOME`.
+fn jvms_home(env: &Env) -> Result<Lexical, Refusal> {
+    let entry = env.other_homes.iter().find(|home| env.os == Os::Linux && home.len() > 1);
+    entry.map_or_else(|| env.home(), |home| Lexical::read(env.os, home))
+}
+
+/// The Kotlin app's data folder below `home`, where no variable names another.
+fn kotlins_below(os: Os, home: &Lexical) -> Lexical {
+    let parts: &[&str] = match os {
+        Os::Windows => &["AppData", "Roaming", "NeueMasterTool"],
+        Os::Mac => &["Library", "Application Support", "NeueMasterTool"],
+        Os::Linux => &[".local", "share", "neue-master-tool"],
+    };
+    parts.iter().fold(home.clone(), |path, part| path.child(part))
+}
+
+/// The one folder the Kotlin app keeps its data in for `env`, exactly as `Platform.dataDir` decides it.
+fn kotlins_folder(env: &Env) -> Result<Lexical, Refusal> {
+    let named = match env.os {
+        Os::Windows => env.appdata.text("APPDATA")?.map(|base| (base, "APPDATA", "NeueMasterTool")),
+        Os::Mac => None,
+        Os::Linux => env.xdg_data_home.text("XDG_DATA_HOME")?.map(|base| (base, "XDG_DATA_HOME", "neue-master-tool")),
+    };
+    match named {
+        Some((base, name, folder)) => Ok(as_kotlin_joins(env, base, name)?.child(folder)),
+        None => Ok(kotlins_below(env.os, &jvms_home(env)?)),
+    }
+}
+
+/// Makes the Kotlin app's folder for somebody new. Where something is there already nothing is made, a link to a folder that is
+/// away included: that folder went with its drive, and an empty one in its place would look like every deck lost.
+fn make_for_somebody_new(env: &Env, folder: &Lexical) -> Result<(), Refusal> {
+    let there = |folder: &Lexical| fs::symlink_metadata(folder.text()).is_ok();
+    if there(folder) {
+        return Ok(());
+    }
+    // Data under another home than this start's is somebody's, who would find an empty app.
+    let homes = env.other_homes.iter().filter_map(|home| Lexical::read(env.os, home).ok()).chain([env.home()?]);
+    if let Some(other) = homes.map(|home| kotlins_below(env.os, &home)).find(|other| there(other)) {
+        return Err(Refusal::Unknown {
+            what: format!(
+                "there is one at {:?}, and this start would make an empty one at {:?}",
+                other.text(),
+                folder.text()
+            ),
+        });
+    }
+    let mut missing = vec![folder.clone()];
+    let mut above = folder.parent();
+    while let Some(folder) = above.filter(|folder| !there(folder)) {
+        above = folder.parent();
+        missing.push(folder);
+    }
+    for folder in missing.iter().rev() {
+        let path = PathBuf::from(folder.text());
+        match make_private(&path) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(io(&path, &error)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// The Kotlin APK's application id (`app/androidApp`), whose folders on Android are the Kotlin app's.
 pub const KOTLIN_APK: &str = "com.kaiharimoto.mastertool";
 
@@ -602,6 +676,17 @@ fn android_roots(path: &Lexical) -> Vec<Lexical> {
         texts.push(format!("/data/user/{number}/{KOTLIN_APK}"));
     }
     texts.iter().filter_map(|text| Lexical::read(Os::Linux, text).ok()).collect()
+}
+
+/// The Kotlin APK's own files folder and the one beside it where Android keeps its library, by the path's text alone: `files` as the
+/// system names it (`Context.getFilesDir`), and only under [`KOTLIN_APK`].
+#[cfg(any(test, target_os = "android"))]
+fn android_taken(files: &str) -> Result<(Lexical, Lexical), Refusal> {
+    let path = Lexical::read(Os::Linux, files)?;
+    android_shape(&path, 0)?;
+    let refused = || Refusal::Malformed { path: path.text(), why: "it is not Neue Master Tool's own files folder" };
+    let own = path.parent().filter(|own| own.parts().last().is_some_and(|id| id == KOTLIN_APK)).ok_or_else(refused)?;
+    Ok((path.clone(), own.child("databases")))
 }
 
 /// Whether `relative` is the Kotlin app's library or lies beside it under its name: its journals, and one set aside as damaged.
@@ -927,10 +1012,51 @@ impl Drop for Scratch {
 }
 
 impl DataRoot {
-    /// The preview's data folder for this process's environment: decided, checked by every rule of this crate, made
-    /// and marked.
+    /// The data folder for this process's environment. The preview's own: decided, checked by every rule of this crate, made
+    /// and marked. In the build that takes the Kotlin app's place (the `switched` feature, which the release alone is built with)
+    /// it is the Kotlin app's, and no variable chooses another.
+    ///
+    /// # Errors
+    ///
+    /// The folder cannot be known, or a rule refuses it. In a test build the Kotlin app's always is.
     pub fn open() -> Result<Self, Refusal> {
-        Self::open_in(&Env::of_process()?)
+        let env = Env::of_process()?;
+        if cfg!(feature = "switched") { Self::open_kotlins_in(&env) } else { Self::open_in(&env) }
+    }
+
+    /// The Kotlin app's data folder for `env`, taken over (`docs/rust/R8.md`): where Kotlin decides it is, made only for somebody
+    /// new, and nothing else in it touched. A folder that is away opens, and [`DataRoot::list_top`] says that it is
+    /// (`neue_store::start::is_there`).
+    pub(crate) fn open_kotlins_in(env: &Env) -> Result<Self, Refusal> {
+        if Os::host() != Some(env.os) {
+            return Err(Refusal::Unsupported);
+        }
+        let folder = kotlins_folder(env)?;
+        let path = PathBuf::from(folder.text());
+        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch_folder(env.os, &resolved(env.os, &path)?)? {
+            return Err(Refusal::Outside { path: folder.text() });
+        }
+        make_for_somebody_new(env, &folder)?;
+        let real = resolved(env.os, &path)?;
+        let mut others = with_real(env.os, production_roots(env)?)?;
+        let mine = identity(&path);
+        others.retain(|root| {
+            *root != folder && *root != real && (mine.is_none() || identity(Path::new(&root.text())) != mine)
+        });
+        Self::taken_over(real, others)
+    }
+
+    /// The folder `real`, taken over, beside the Kotlin app's `others`.
+    fn taken_over(real: Lexical, others: Vec<Lexical>) -> Result<Self, Refusal> {
+        let path = PathBuf::from(real.text());
+        if fs::metadata(&path).is_ok_and(|metadata| !metadata.is_dir()) {
+            return Err(Refusal::Malformed { path: real.text(), why: "it is a file, not a folder" });
+        }
+        if let Some(root) = others.iter().find(|root| real.is_within(root)) {
+            return Err(Refusal::ProductionRoot { path: real.text(), root: root.text(), relation: Relation::Within });
+        }
+        let identified = identities(&others);
+        Ok(Self { path, real, roots: others, identified, taken: true, library: None })
     }
 
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
@@ -1007,13 +1133,41 @@ impl DataRoot {
     ///
     /// The folder is not an app's own files folder, it is named for the Kotlin app or is inside or holds the Kotlin
     /// APK's folders, it holds files that are not the preview's, or the file system will not say.
+    ///
+    /// In the build that takes the Kotlin app's place it is `files` itself, the Kotlin APK's, with its library in `databases`.
     #[cfg(target_os = "android")]
     pub fn open_android(files: &Path) -> Result<Self, Refusal> {
         let text =
             files.to_str().ok_or_else(|| Refusal::Unknown { what: "the app's folder is not text".to_string() })?;
+        if cfg!(feature = "switched") {
+            return Self::open_kotlins_apk(text);
+        }
         let planned = android_plan(text)?;
         let roots = android_roots(&planned);
         Self::open_planned(Os::Linux, &planned, roots, |real| android_shape(real, 1))
+    }
+
+    /// The Kotlin APK's own data, taken over: `files` as the system names it, and the library in the folder beside it.
+    #[cfg(any(test, target_os = "android"))]
+    pub(crate) fn open_kotlins_apk(files: &str) -> Result<Self, Refusal> {
+        let (files, databases) = android_taken(files)?;
+        let open = |folder: &Lexical, name: &str| {
+            let real = resolved(Os::Linux, Path::new(&folder.text()))?;
+            // By its real path too it is the Kotlin APK's, and the one of its two folders it was named as.
+            let own = real.parent().ok_or_else(|| Refusal::Outside { path: real.text() })?;
+            android_taken(&own.child("files").text())?;
+            if own.child(name) != real {
+                return Err(Refusal::Outside { path: real.text() });
+            }
+            Self::taken_over(real, Vec::new())
+        };
+        let folder = open(&files, "files")?;
+        let made = PathBuf::from(databases.text());
+        match make_private(&made) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(io(&made, &error)),
+            _ => {}
+        }
+        Ok(Self { library: Some(Box::new(open(&databases, "databases")?)), ..folder })
     }
 
     /// The checks, the making and the marking of `planned`, a folder already decided for `os`, against the Kotlin app's
@@ -1157,7 +1311,7 @@ impl DataRoot {
         if !real.is_within_exact(&self.real) || self.real.is_within_exact(&real) {
             return Err(outside());
         }
-        allowed(&real, &self.roots)?;
+        if self.taken { clear_of(&real, &self.roots) } else { allowed(&real, &self.roots) }?;
         identified_or_above(&real, &self.identified)?;
         if one_of_several_names(&path) {
             return Err(outside());
