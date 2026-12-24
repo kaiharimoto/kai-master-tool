@@ -1425,6 +1425,30 @@ fn a_file_of_suggestions_spoilt_while_the_reader_is_open_is_never_written_over()
 }
 
 #[test]
+fn a_file_of_suggestions_that_cannot_be_read_just_now_is_left_and_said() {
+    let mut reading = marking(Reading::desk());
+    reading.click("suggest:new");
+    let whole = format!("ai/{}", book_suggestions::path(&reading.deck));
+    let kept = |reading: &Reading| reading.hands.app.folder.as_ref().expect("a folder").read(&whole).expect("a file");
+    let before = kept(&reading);
+    let put = |reading: &Reading, bytes: &[u8]| {
+        reading.hands.app.folder.as_ref().expect("a folder").write(&whole, bytes).expect("written");
+    };
+    put(&reading, &[0xff, 0xfe]);
+    // What the reader holds stays on show, and nothing is made of a file it could not read.
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    assert!(reading.says("Pass 1"));
+    reading.click("suggest:new");
+    assert_eq!(kept(&reading), [0xff, 0xfe]);
+    assert!(reading.says("could not be read just now"));
+    // Readable again, the same press is taken.
+    put(&reading, &before);
+    reading.click("suggest:new");
+    assert_eq!(reading.suggestions().passes.len(), 2);
+}
+
+#[test]
 fn a_suggestion_that_arrives_meanwhile_is_kept_beside_the_person_s_next() {
     let mut reading = marking(Reading::desk());
     reading.click("suggest:new");

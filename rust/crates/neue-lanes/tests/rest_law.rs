@@ -14,26 +14,51 @@ use std::path::{Path, PathBuf};
 const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/desk.rs", "a press until it is a hold"),
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
+    ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
     ("neue-pages/src/pages/builder.rs", "the desk's"),
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
     ("neue-pages/src/pages/prep/mod.rs", "the drill's"),
+    (
+        "neue-pages/src/pages/settings/mod.rs",
+        "the seconds a code to pair a phone by has left, until it is over or put away",
+    ),
+    ("neue-pages/src/pages/world/mod.rs", "its clock as a minute begins, a run's seconds while it goes on, the desk's"),
+    (
+        "neue-pages/src/reader/page.rs",
+        "a glide to a passage, and the pointer at rest on a link until its preview opens",
+    ),
+    ("neue-pages/src/shell/dialog.rs", "none, unless the dialog says"),
     ("neue-pages/src/shell/mod.rs", "the page's and a note's, and what moves by itself only while somebody is there"),
     ("neue-pages/src/shell/page.rs", "none, unless the page says"),
+    (
+        "neue-pages/src/world/desk.rs",
+        "a desk to keep, a toast to put away, a window that waits for Ai, Ai's walk to its end",
+    ),
 ];
 
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
+    ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
+    ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
+    ("neue-net/src/door.rs", 1, "a moment, after a connection the system would not hand over"),
+    ("neue-net/src/live.rs", 1, "between a request that failed and its next try, until it is stopped"),
+    ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),
+    ("neue-net/src/remote_server.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
+    ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
+    ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
 ];
 
 /// The words of a wait by the clock, however they are brought in.
@@ -51,17 +76,23 @@ const WAITS: &[&str] = &[
 /// The files that ask the window for a frame, that send its loop an event, and that wake it for a page: how many times, and
 /// what for.
 const ASKS: &[(&str, &str, usize, &str)] = &[
-    ("request_redraw(", "neue-app/src/main.rs", 1, "when something drawn changed, and somebody can see it"),
+    (
+        "request_redraw(",
+        "neue-app/src/main.rs",
+        2,
+        "when something drawn changed, and somebody can see it; the window beside it, when the phone in it turns",
+    ),
     ("request_redraw(", "neue-app/src/report.rs", 1, "the crash report's own window, when its page changed"),
     (
         "send_event(",
         "neue-app/src/main.rs",
-        7,
-        "the pool, a picture, a dialog, a minute, a stop, a wake, the Mac's menu",
+        8,
+        "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu",
     ),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     ("wake(", "neue-android/src/handed.rs", 4, "the system handed something over"),
     ("wake(", "neue-android/src/platform.rs", 7, "the system handed something over"),
+    ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
@@ -69,13 +100,14 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
     ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
     ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
-    ("wake(", "neue-pages/src/updates.rs", 1, "GitHub answered"),
+    ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
 ];
 
 /// The crates that are the app; a lane, a test and the build's own tools never run with a window open.
 const APP: &[&str] = &[
+    "neue-ai",
     "neue-android",
     "neue-app",
     "neue-core",
@@ -84,6 +116,7 @@ const APP: &[&str] = &[
     "neue-net",
     "neue-pages",
     "neue-profile",
+    "neue-script",
     "neue-store",
 ];
 
