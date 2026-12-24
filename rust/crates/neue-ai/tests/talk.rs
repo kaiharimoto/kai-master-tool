@@ -108,6 +108,7 @@ impl Room {
             strength: "strong".to_string(),
             rounds: None,
             work,
+            tells_claude: false,
         };
         (self.talker.begin(begin).expect("begun"), wakes)
     }
@@ -672,7 +673,7 @@ fn what_is_offered_is_what_the_mode_and_the_person_leave_open() {
         .map(|name| ToolSpec::new(name, "", Object::default(), ToolGroup::App))
         .to_vec();
     let names = |mode: &str, prefs: &AiPrefs| -> Vec<String> {
-        offered(&tools, mode, prefs, &room.connection).into_iter().map(|t| t.name).collect()
+        offered(&tools, mode, prefs, &room.connection, false).into_iter().map(|t| t.name).collect()
     };
     let chat = names(chat::MODE_CHAT, &room.prefs);
     assert!(chat.contains(&"edit_deck".to_string()) && !chat.contains(&"tell_claude".to_string()), "{chat:?}");

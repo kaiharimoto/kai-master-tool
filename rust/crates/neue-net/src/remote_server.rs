@@ -628,3 +628,85 @@ fn talk(its: &Its, device: &RemoteDevice, key: &str, line: &Line) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+
+    use super::*;
+    use crate::identity::Identity;
+
+    struct Nobody;
+
+    impl Desk for Nobody {
+        fn devices(&self) -> Vec<RemoteDevice> {
+            Vec::new()
+        }
+
+        fn save(&self, _: &[RemoteDevice]) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn profiles(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn apply(&self, _: &RemoteDevice, _: &RemoteMessage) -> Result<String, String> {
+            Err("nobody".into())
+        }
+
+        fn log(&self, _: &str) {}
+
+        fn feed(&self) -> String {
+            String::new()
+        }
+
+        fn now(&self) -> i64 {
+            1_000
+        }
+    }
+
+    fn server() -> RemoteServer {
+        RemoteServer::new(Arc::new(Identity::make("A desk", 1_000).expect("made")), Box::new(Nobody))
+    }
+
+    /// Let go of, nothing the desk asked a phone to sign is good any more, on any of its connections; another phone's is.
+    #[test]
+    fn a_phone_let_go_leaves_no_nonce_behind() {
+        let server = server();
+        let (gone, stays) = ("ab".repeat(32), "cd".repeat(32));
+        let keys = [(&gone, 1), (&gone, 2), (&stays, 3)].map(|(print, n)| remote_approval::connection(print, n));
+        let issued = keys.clone().map(|key| server.0.state().nonces.issue(&key, 1_000, |_| key.clone().into_bytes()));
+        server.revoke(&gone.to_uppercase()).expect("let go");
+        let good = [0, 1, 2].map(|i| server.0.state().nonces.consume(&keys[i], &issued[i], 1_001));
+        assert_eq!(good, [false, false, true]);
+    }
+
+    /// Whoever was at the door as it closed is not let in after: no place, no thread, and the line ends.
+    #[test]
+    fn one_who_came_as_it_closed_is_let_go_of() {
+        let server = server();
+        let its = Arc::clone(&server.0);
+        let config = identity::desk_end(Arc::clone(&its.who), Box::new(|_| true), Box::new(|| true)).expect("a desk");
+        let config = Arc::new(config);
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let comes = || {
+            let phone = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
+            phone.set_read_timeout(Some(Duration::from_secs(5))).expect("a time");
+            let (socket, from) = door.accept().expect("one");
+            admit(&its, &config, socket, from.ip(), End::Lan);
+            phone
+        };
+        let _open = comes();
+        let held = || {
+            let state = its.state();
+            (state.lan.size(), state.sockets.len())
+        };
+        assert_eq!(held(), (1, 1), "open, it has a place");
+        server.close();
+        let mut late = comes();
+        assert_eq!(held().1, 0, "it has none");
+        assert_eq!(late.read(&mut [0]).expect("ended, not left waiting"), 0);
+        assert!(server.port().is_none() && server.open_window(IpAddr::V4(Ipv4Addr::LOCALHOST)).is_err());
+    }
+}

@@ -131,7 +131,7 @@ impl Sheet<'_> {
         let name = |c: i32| self.name(c);
         let mut head = vec![self.label(if e.id.is_none() { "New end board" } else { "Edit end board" })];
         if e.by == "ai" {
-            let ai = &self.app.settings().ai.name;
+            let ai = self.app.assistant();
             head.push(self.quiet(&format!("{ai} named this one. Saved here, it is yours.")));
         }
         head.push(self.field(NAME_FIELD, &d.name, None, &d.suggested_name(&name), Modifier::FillMaxWidth));

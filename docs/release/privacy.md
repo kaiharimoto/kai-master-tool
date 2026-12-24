@@ -35,7 +35,7 @@ The Rust preview has none of these yet but the duel on one network and the tourn
 | Talking to the app | Desktop: nothing, once Hugging Face has given the speech model. Android: the phone's own speech service, which may send the sound to its maker | The sound, on Android |
 | Studying a course | The course's own site, in a browser on the person's computer, under their login. DuelingBook for a replay linked there | What a visitor sends |
 | Sync | The folder, WebDAV server or Google Drive the person chose | Decks, webs, Prep, settings, Ai's notes and conversations, own pictures. **Not encrypted by the app**: whoever can open that place can read them |
-| A guide saved as HTML or PDF | Wherever the person puts it | The guide, **with their own highlights and notes in it** |
+| A guide saved as HTML or PDF | Wherever the person puts it | The guide. Their own highlights and notes only where they turn on **Include my highlights and notes**, which is off each time |
 | A duel on one network | The other player's device | The moves and what that seat may see. Not encrypted |
 | The Lounge | Friends' browsers, through Cloudflare when a tunnel is set up | What each seat may see. The host's computer keeps friends' nicknames, decks and duels |
 | Your site | The person's own GitHub repository | The guide they publish |

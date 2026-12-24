@@ -1514,6 +1514,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // What of the data folder Android lends to its Files app.
+    ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     // R6.7c, the numbers a round of training is asked for with.
     ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.

@@ -113,6 +113,15 @@ impl Center {
         Ok("Restarting: this build closes now and opens again. Claude at your desk comes back with it.".to_string())
     }
 
+    /// How the last update ended, told once (`tellLaunch`).
+    pub(crate) fn tells_update(&self, told: &[String]) {
+        let Some(last) = unattended::last(self.read_file(unattended::LOG).as_deref()) else { return };
+        let key = format!("update:{}:{}", last.word, last.version);
+        if !told.contains(&key) {
+            self.tell(operator_inbox::UPDATE, &last.line, &[key]);
+        }
+    }
+
     /// How the last update ended, by its log.
     fn last_update(&self) -> String {
         let last = unattended::last(self.read_file(unattended::LOG).as_deref());

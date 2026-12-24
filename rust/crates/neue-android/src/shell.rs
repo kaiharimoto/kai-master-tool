@@ -201,6 +201,9 @@ pub fn run(app: &AndroidApp) {
     if let Some(said) = &loaded.said {
         say(START, said);
     }
+    if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
+        return stopped(app, why);
+    }
     let state = &loaded.app.builder;
     say(
         START,
@@ -285,6 +288,17 @@ struct Waited {
     in_sight: bool,
 }
 
+/// The app does not open over data that could not be: with nothing in it, it would look like every deck lost. The person is told
+/// why, by the system's own window, and closing that closes the app. The preview opens, and says that it keeps nothing.
+fn stopped(app: &AndroidApp, why: &str) {
+    crate::asks::ask(app, crate::asks::what::STOPPED, why, "");
+    let mut gone = false;
+    while !gone {
+        app.poll_events(Some(IDLE), |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
+    }
+    say(LIFE, "android_main ends: the data was not opened");
+}
+
 /// The app's data as the shell begins with it.
 struct Opened {
     /// The folder, or why it is not opened.
@@ -307,6 +321,11 @@ fn opened(app: &AndroidApp) -> Option<Opened> {
         Ok(root) => say(START, &format!("data folder {}", root.describe())),
         Err(why) => say(START, &format!("data folder refused: {why}")),
     }
+    // A library that will not open stops the app before anything of the first start is written.
+    let root = root.and_then(|root| match neue_store::start::opens(&root) {
+        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        _ => Ok(root),
+    });
     let mut waited = Waited::default();
     let mut began = Began::AsEver;
     let root = match root {
@@ -394,6 +413,7 @@ const TELLS: System = System {
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     host.app.unmetered = platform::unmetered;
+    neue_pages::feel::played_by(crate::asks::feel);
     neue_runs::logs_to(|words| say(AI, words));
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
@@ -411,6 +431,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // The camera, the microphone and the encoder a take is made with.
     takes::phone().woken_by(platform::wake);
     neue_pages::present::takes::recorded_with(&mut host.app, Arc::new(takes::device()));
+    // The seminars recorded on a desk, to be read here: a phone records none.
+    let here = neue_pages::seminars::here::Here::new(&mut host.app, |_| {});
+    neue_pages::seminars::opened_by(&mut host.app, Arc::new(here));
     if let Some(root) = root {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.
@@ -420,7 +443,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
-        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone()) {
+            say(START, &said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
         // The models of two seats that play each other, their conversations kept in the preview's folder.
@@ -429,10 +454,14 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         // as the others are.
         let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);
         let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake), login: None };
-        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets, &place);
-        // The courses studied on the desk: read, copied and pointed at a deck here, and studied there.
+        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets.clone(), &place);
+        // The courses studied on the desk: read, copied and pointed at a deck here, and their exams sat; studied there.
+        let apart = neue_runs::apart::Apart::new((**root).clone(), secrets.clone(), env!("CARGO_PKG_VERSION"), false);
         let says = |words: &str| crate::log::say(crate::log::ASK, words);
-        neue_pages::study::opened_by(&mut host.app, Arc::new(neue_pages::study::ways::Phone(says)));
+        neue_pages::study::opened_by(
+            &mut host.app,
+            Arc::new(neue_pages::study::ways::Phone { says, models: Box::new(move |wanted| apart.model(wanted)) }),
+        );
         neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read

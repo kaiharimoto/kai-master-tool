@@ -143,10 +143,15 @@ object AiDocs {
         }
     }
 
-    suspend fun deliverBook(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val bytes = runCatching {
-            bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
-        }.getOrElse {
+    /** Whether a file of [book] has any of the person's highlights or notes to ask about. */
+    fun hasMarks(h: NeueHolders, deckId: String, book: GuideBook): Boolean = notesOf(h, deckId).onExport(GuideBook.forExport(book))
+
+    /** The guide as its PDF is saved: the person's highlights and notes are in it only where they asked for them ([marks]). */
+    internal suspend fun bookFile(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean): ByteArray =
+        bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forExport(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
+
+    suspend fun deliverBook(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId), marks: Boolean = false) {
+        val bytes = runCatching { bookFile(h, deckId, book, deck, marks) }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
@@ -221,7 +226,7 @@ object AiDocs {
     suspend fun guidePoster(home: com.kaiharimoto.mastertool.core.ai.report.book.GuideHome): ByteArray =
         withContext(Dispatchers.IO) { GuideArtwork.poster(home.assetId) }
 
-    /** Local interactive edition. A preview carries the editable finish in a companion page.
+    /** Local interactive edition, for the person's own eyes, so their highlights and notes are on it. A preview carries the editable finish in a companion page.
      * A shared HTML export stays a single file, with no editor links or private preview state. */
     suspend fun openGuideHome(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, tuner: Boolean = false) {
         val home = book.home
@@ -237,12 +242,15 @@ object AiDocs {
         presentGuideHome(html, finish, tuner)
     }
 
-    suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val text = runCatching {
-            val shared = SwarmBook.shared(book)
-            val list = guideHtmlDeck(h, deckId, shared, deck)
-            bookHtml(h, shared, list.main, notesOf(h, deckId), list.extra, list.side, fit = list.fit)
-        }.getOrElse {
+    /** The guide as its page is saved, by the same rule as [bookFile]. */
+    internal suspend fun bookPage(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean): String {
+        val shared = SwarmBook.shared(book)
+        val list = guideHtmlDeck(h, deckId, shared, deck)
+        return bookHtml(h, shared, list.main, notesOf(h, deckId).forExport(marks), list.extra, list.side, fit = list.fit)
+    }
+
+    suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId), marks: Boolean = false) {
+        val text = runCatching { bookPage(h, deckId, book, deck, marks) }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
@@ -298,7 +306,7 @@ object AiDocs {
     /** The person's marks on [deckId]'s book (H.6), read from beside it. */
     private fun notesOf(h: NeueHolders, deckId: String): BookNotes = BookNotes.read(h.ai.files.read(BookNotes.path(deckId)))
 
-    /** The book as its own file, JSON: what another copy of the app, or anything else, can read. */
+    /** The book as its own file, JSON, with none of the person's marks: they are kept in a file of their own. What another copy of the app, or anything else, can read. */
     suspend fun deliverBookJson(h: NeueHolders, book: GuideBook) {
         val bytes = GuideBook.write(SwarmBook.shared(book)).encodeToByteArray()
         deliverFile("${safe(book.title)} · player's guide.json", "application/json", bytes)?.let { h.neue.note = Note(it) }

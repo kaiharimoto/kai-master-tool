@@ -145,7 +145,8 @@ pub enum Ask {
         /// Whether the tuner is the one opened.
         tuner: bool,
     },
-    /// The app's own folder shown in the system's file manager (`Platform.openFolder`): a desk's alone.
+    /// The app's own folder shown in the system's file manager (`Platform.openFolder`); on a phone or tablet the Files
+    /// app, which it is lent to.
     DataFolder,
     /// An address opened in the system's browser (`Platform.browse`).
     Browse(String),

@@ -10,6 +10,7 @@
 //! - What the app must give is [`ways`]; without it nothing is recorded.
 
 pub mod files;
+pub mod here;
 mod listen;
 mod record;
 pub mod wave;
@@ -32,8 +33,9 @@ use neue_core::duel::text::words;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
+use neue_sound::mic::{Hold, Owner};
 
-pub use files::{Entry, Files};
+pub use files::Files;
 use listen::{Told, Wanted};
 use record::{Heard, Line, Sound};
 use ways::{Ear, Ways};
@@ -74,6 +76,8 @@ struct Live {
     deck: String,
     sound: Option<Work<Heard>>,
     line: Arc<Line>,
+    /// The microphone is the seminar's for as long as this is kept (`micHold`).
+    _hold: Option<Hold>,
     /// Its microphone is open, and where on its clock the sound begins is known.
     open: bool,
     /// When its working copy was last written.
@@ -114,11 +118,10 @@ pub struct Seminars {
     /// The seminars an app before this one closed on, being recovered.
     keeping: Option<Work<()>>,
     reading: Option<(Work<Told>, Listening)>,
-    listing: Option<Work<Vec<Entry>>>,
     /// `soundTrouble`: why the seminar has no sound, once it has none.
     pub trouble: Option<&'static str>,
-    /// `entries`: every kept seminar, the newest first, as [`Seminars::refresh`] last read them.
-    pub entries: Vec<Entry>,
+    /// Counted up as anything kept changes, for whoever lists them to read them again.
+    pub changed: u64,
 }
 
 impl std::fmt::Debug for Seminars {
@@ -222,11 +225,7 @@ impl Seminars {
     }
 
     fn busy(&self) -> bool {
-        self.live.is_some()
-            || !self.ending.is_empty()
-            || self.keeping.is_some()
-            || self.reading.is_some()
-            || self.listing.is_some()
+        self.live.is_some() || !self.ending.is_empty() || self.keeping.is_some() || self.reading.is_some()
     }
 
     /// `canRecord`: the desk alone.
@@ -260,9 +259,11 @@ impl Seminars {
         let line = Arc::new(Line::default());
         let (its, of) = (Arc::clone(&line), (deck.clone(), id.clone()));
         let (microphone, kept) = (app.settings().record.microphone.clone(), Arc::clone(&files));
+        // Whoever listened stops, and whoever would is told that a seminar records.
+        let (hold, turn) = app.with(|sound: &mut crate::sound::Sound, _| sound.keep(Owner::Seminar)).ok().unzip();
         let sound = Work::begin("a seminar's sound", app.waker.clone(), move |asked, tell| {
             let (deck, id) = (&of.0, &of.1);
-            Sound { files: &kept, line: &its, deck, id, microphone: microphone.as_deref() }.records(asked, tell);
+            Sound { files: &kept, line: &its, deck, id, microphone: microphone.as_deref() }.records(turn, asked, tell);
         });
         self.trouble = None;
         if sound.is_err() {
@@ -278,7 +279,19 @@ impl Seminars {
         };
         let (watch, sound) = (SeminarDuelWatch::default(), sound.ok());
         files.event(&format!("A seminar began ({id})"));
-        self.live = Some(Live { recorder, id, deck, sound, line, open: false, saved: now, seen, watch, watched: None });
+        self.live = Some(Live {
+            recorder,
+            id,
+            deck,
+            sound,
+            line,
+            _hold: hold,
+            open: false,
+            saved: now,
+            seen,
+            watch,
+            watched: None,
+        });
         self.looks(app);
     }
 
@@ -329,6 +342,7 @@ impl Seminars {
     fn forgets(&mut self, deck: &str) {
         let Some(files) = &self.files else { return };
         files.forget(deck, None);
+        self.changed += 1;
         if self.listening().is_some_and(|at| at.deck == deck) {
             self.reading = None;
         }
@@ -387,20 +401,15 @@ impl Seminars {
             };
             if self.ending[at].sound.as_ref().is_none_or(over) {
                 let ended = self.ending.remove(at);
+                self.changed += 1;
                 self.ended(app, &ended);
                 drawn = true;
             }
         }
         if self.keeping.as_ref().is_some_and(|work| matches!(work.next(), Some(Came::Over))) {
             self.keeping = None;
-        }
-        while let Some(came) = self.listing.as_ref().and_then(Work::next) {
-            if let Came::Found(entries) = came {
-                self.entries = entries;
-                drawn = true;
-            } else {
-                self.listing = None;
-            }
+            self.changed += 1;
+            drawn = true;
         }
         drawn | self.hears_reading(app)
     }
@@ -508,7 +517,10 @@ impl Seminars {
                 }
                 Came::Found(Told::Not(why)) => app.note(why),
                 Came::Died(why) => app.note(format!("The seminar could not be written out: {why}")),
-                Came::Over => self.reading = None,
+                Came::Over => {
+                    self.reading = None;
+                    self.changed += 1;
+                }
             }
         }
         drawn
@@ -516,14 +528,17 @@ impl Seminars {
 
     // ---- the list ---------------------------------------------------------------
 
-    /// `refresh()`: the list read again from the disk, what no seminar owns swept first.
-    pub fn refresh(&mut self, app: &App) {
-        let Some(files) = self.files.clone() else { return };
-        let reads = Work::begin("seminars listed", app.waker.clone(), move |_, tell| {
-            files.sweep();
-            tell.say(files.all());
-        });
-        self.listing = reads.ok();
+    /// Whether sound is written out here, with the model the person chose.
+    pub fn ear(&self, app: &App) -> Ear {
+        self.files.as_ref().map_or(Ear::None, |files| files.ways.ear(&app.settings().ai.voice_model))
+    }
+
+    /// Whether something of this one is still being written: it is recording, its sound is being kept, or it is written out.
+    pub fn works_on(&self, deck: &str, id: &str) -> bool {
+        self.live.as_ref().is_some_and(|live| live.id == id)
+            || self.ending.iter().any(|ending| ending.seminar.id == id)
+            || self.files.as_ref().is_some_and(|files| files.is_converting(deck, id))
+            || self.listening().is_some_and(|at| at.id == id)
     }
 
     /// `delete(s, soundOnly)`: a seminar deleted on this device, and unless `sound_only` its text, which every device lets go of.
@@ -538,23 +553,31 @@ impl Seminars {
         if let Some((work, _)) = self.reading.take_if(|(_, at)| at.id == id) {
             ends(&work);
         }
-        files.delete(deck, id, sound_only);
-        app.note(if sound_only { "The seminar's sound is deleted; its text is kept" } else { "Seminar deleted" });
-        self.refresh(app);
+        let gone = files.delete(deck, id, sound_only);
+        app.note(match (gone, sound_only) {
+            (false, _) => "The seminar could not be deleted",
+            (true, true) => "The seminar's sound is deleted; its text is kept",
+            (true, false) => "Seminar deleted",
+        });
+        self.changed += 1;
     }
 
     /// `openDuel(s, duelId)`: a duel the seminar played, opened on the Duel page as a replay that is not saved.
-    pub fn open_duel(&self, app: &mut App, s: &Seminar, duel: &str) {
+    /// Whether it was.
+    pub fn open_duel(&self, app: &mut App, s: &Seminar, duel: &str) -> bool {
         let read = self.files.as_ref().and_then(|files| files.root.read(&seminar::duel(&s.deck, &s.id, duel)).ok());
         let record = read.and_then(|bytes| String::from_utf8(bytes).ok()).and_then(|text| DuelCodec::decode(&text));
         let Some(game) = record.and_then(|record| DuelGame::of(&record).ok()) else {
-            return app.note("That duel is not kept on this computer");
+            app.note("That duel is not kept on this computer");
+            return false;
         };
         let of = if kotlin::is_blank(&s.deck_name) { "a deck" } else { &s.deck_name };
         let name = format!("Seminar \u{b7} {of}");
-        if app.with(|duels: &mut Duels, _| duels.open_game(&name, &game)) {
+        let opened = app.with(|duels: &mut Duels, _| duels.open_game(&name, &game));
+        if opened {
             app.go(PageId::Duel, None);
         }
+        opened
     }
 
     // ---- what the person does ---------------------------------------------------

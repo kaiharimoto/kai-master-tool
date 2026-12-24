@@ -215,7 +215,7 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **The review** is Fine Tuning's own dialog, an entry at a time. While one is before the person the next waits.
 - **The copy** is asked where to go, and the strip says what became of it. Kotlin says "Saved: Saved name", and "Saved: name could
   not be saved there" when it was not; here it is "Saved name" and the reason alone.
-- **A phone** has the engine too, with Kotlin's words for what only the desk does. An exam there says it is not here yet. Its few
+- **A phone** has the engine too, with Kotlin's words for what only the desk does, and sits exams (`neue-runs/src/apart.rs`). Its few
   lines in `neue-android` are not compiled: there is no Android SDK here.
 - A list of added replays that does not read is not written over, as an added one is put in it or taken out.
 - **The study's test moves its clock through a video**: Kotlin's app waits a real second each turn of one (`VideoPlay.kt`), so a

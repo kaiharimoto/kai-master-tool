@@ -306,6 +306,9 @@ impl Held for Duels {
     fn make(app: &App) -> Self {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
         duels.effects = Effects::new(app.folder.clone());
+        if let Some(ear) = super::ear::of(app) {
+            duels.voice.given(ear);
+        }
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
