@@ -102,7 +102,8 @@ const CLIENT_USER: [&str; 1] = ["neue-net"];
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
 
 /// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
-const DRAWING: [&str; 6] = ["neue-android", "neue-app", "neue-host", "neue-kit", "neue-operator", "neue-pages"];
+const DRAWING: [&str; 7] =
+    ["neue-android", "neue-app", "neue-guest", "neue-host", "neue-kit", "neue-operator", "neue-pages"];
 
 /// The Android app's own packages (`docs/rust/R5.md`): `GameActivity`'s glue, the NDK's bindings and EGL's contexts.
 /// Allowed only as [`ANDROID_REACH`] and [`ANDROID_USER`] say.

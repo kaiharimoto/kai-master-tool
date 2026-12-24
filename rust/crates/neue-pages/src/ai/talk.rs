@@ -74,6 +74,8 @@ enum Item<'a> {
     Asks,
     Problem,
     Notice,
+    /// The box for a key videos are watched with.
+    Video,
 }
 
 /// What the conversation is drawn with.
@@ -283,6 +285,9 @@ impl Talk<'_> {
         if ai.notice.is_some() && !ai.running() {
             out.push(Item::Notice);
         }
+        if ai.video.is_some() && !ai.running() {
+            out.push(Item::Video);
+        }
         out
     }
 
@@ -357,6 +362,10 @@ impl Talk<'_> {
                 self.apart(self.unit(2), parts)
             }),
             Item::Notice => ai.notice.as_ref().map_or_else(Node::space, |words| self.did(words, false)),
+            Item::Video => ai.video.as_ref().map_or_else(Node::space, |card| {
+                let caret = (ai.writing == Some(Writing::Video)).then(|| card.field.caret());
+                self.apart(self.unit(2), card.draw(kit, self.app, caret))
+            }),
         }
     }
 

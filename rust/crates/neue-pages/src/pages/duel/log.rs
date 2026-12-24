@@ -259,7 +259,12 @@ fn guests(duels: &Duels) -> bool {
 fn sent(duels: &Duels) -> Vec<Line> {
     let mut out = Vec::new();
     let mut turn = 0;
+    // A room's own words stand among the moves, by when each was said.
+    let mut said = duels.net.room.as_ref().map_or(&[][..], |room| room.said()).iter().peekable();
     for l in &duels.net.lines {
+        while let Some((_, words)) = said.next_if(|(at, _)| *at < l.at) {
+            out.push(Line::Said(words.clone()));
+        }
         if l.turn != turn {
             turn = l.turn;
             out.push(Line::Turn(format!("Turn {turn}")));
@@ -271,6 +276,7 @@ fn sent(duels: &Duels) -> Vec<Line> {
             Line::Done { text: l.text.clone(), mine, struck: false, entry: None }
         });
     }
+    out.extend(said.map(|(_, words)| Line::Said(words.clone())));
     out
 }
 
@@ -421,7 +427,11 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
         return;
     }
     let Some(line) = text.strip_prefix('/') else {
-        duels.say(app, &text);
+        if duels.says_to_room(&text) {
+            duels.chat = String::new();
+        } else {
+            duels.say(app, &text);
+        }
         *writing = Writing::new(SAY, &duels.chat, false);
         return;
     };

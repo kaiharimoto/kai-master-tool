@@ -219,6 +219,8 @@ impl Shot {
             }
             "solve" if self.page == "duel" => dialog(&[[656, 364, 1264, 764]], -24),
             "solve-phone" if self.page == "duel" => dialog(&[[0, 611, 1080, 1790]], -1),
+            "lounge" if self.page == "duel" => dialog(&[[656, 460, 1264, 670]], -24),
+            "lounge-open" | "lounge-open-dark" if self.page == "duel" => dialog(&[[560, 200, 1360, 930]], -24),
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
             // As [`setup`]: New duel at a table of two devices.
@@ -293,7 +295,7 @@ impl Shot {
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
             "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
             _ if self.page == "world" => {
-                self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
+                self.taskbar_clock().into_iter().chain(self.moments()).chain(self.pages()).collect()
             }
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
@@ -301,57 +303,16 @@ impl Shot {
         }
     }
 
-    /// Lines of a document, or of what was found, with a medium word in them, and a combo's line on a board: they are set as an
-    /// answer of Ai's sets them, which is not here yet (R7.8b).
-    fn mixed_lines(&self) -> Vec<[i32; 4]> {
-        // The taskbar's clock and the face beside it, which is Ai's: with Ai on they stand further in.
-        const CLOCK: [i32; 4] = [1636, 1046, 1676, 1070];
-        const FACE: [i32; 4] = [1690, 1040, 1730, 1076];
-        let across = |top: i32, foot: i32| [0, top, self.number("width", 1920.0) as i32, foot];
+    /// What stands otherwise each time one of the World's is made: with Ai on its taskbar's clock and the face beside it, which
+    /// stand further in, a phone's face, and when the last run was, with how many milliseconds it took.
+    fn moments(&self) -> Vec<[i32; 4]> {
         match self.name.as_str() {
-            "app-lines" => vec![across(328, 360)],
-            "app-lines-phone" => vec![across(990, 1090)],
-            "library" | "library-dark" | "library-material" | "library-window" => vec![across(414, 480)],
-            // Ai's still mark by its name and by the line under them, and an answer with medium and slanted words in it.
-            "thoughts" | "thoughts-dark" => {
-                vec![
-                    [714, 234, 736, 253],
-                    [714, 494, 736, 513],
-                    [716, 520, 1210, 562],
-                    [726, 998, 750, 1021],
-                    CLOCK,
-                    FACE,
-                ]
+            "thoughts" | "thoughts-dark" | "thoughts-window" => {
+                vec![[1636, 1046, 1676, 1070], [1690, 1040, 1730, 1076]]
             }
-            "thoughts-window" => {
-                vec![
-                    [254, 258, 276, 277],
-                    [254, 518, 276, 537],
-                    [255, 544, 750, 586],
-                    [266, 884, 288, 906],
-                    CLOCK,
-                    FACE,
-                ]
-            }
-            "thoughts-tablet" => {
-                vec![
-                    [780, 540, 816, 572],
-                    [780, 1140, 816, 1172],
-                    [782, 1190, 1900, 1284],
-                    [804, 1404, 844, 1450],
-                    [1986, 1530, 2068, 1574],
-                    [2108, 1520, 2172, 1584],
-                ]
-            }
-            "thoughts-phone" => {
-                vec![[38, 654, 82, 696], [38, 1380, 82, 1420], [38, 1440, 1050, 1604], [780, 25, 880, 124]]
-            }
-            // When the last run was, and how many milliseconds it took.
+            "thoughts-tablet" => vec![[1986, 1530, 2068, 1574], [2108, 1520, 2172, 1584]],
+            "thoughts-phone" => vec![[780, 25, 880, 124]],
             "study" | "study-dark" => vec![[272, 826, 1690, 848]],
-            "library-tablet" => vec![across(940, 1050)],
-            "library-phone" => vec![across(1360, 1420)],
-            "library-search" => vec![across(204, 420)],
-            "library-search-phone" => vec![across(480, 1300)],
             _ => Vec::new(),
         }
     }
@@ -543,6 +504,9 @@ impl Shot {
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        if self.name.starts_with("lounge") {
+            super::lounge::studio(&mut framed.app, self.arg("lounge"));
+        }
         self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
@@ -570,6 +534,13 @@ impl Shot {
         // Before the duel, whose dice are thrown by the clock.
         self.built(&mut framed);
         self.duelled(&mut framed);
+        if self.arg("lounge").is_some() {
+            // The deck the studio brings one of is the scene's own.
+            library::save_builder(&mut framed.app).expect("the deck is saved");
+            framed.app.builder.toast = None;
+            neue_pages::lounge::open_desk(&mut framed.app);
+            framed.dispatch(Input::Tick);
+        }
         self.on_the_desk(&mut framed);
         self.in_the_app(&mut framed);
         self.set(&mut framed);

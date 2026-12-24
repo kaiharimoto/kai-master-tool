@@ -286,6 +286,29 @@ fn a_change_applied_is_on_the_builder_once_and_says_what_the_games_since_say() {
     assert_eq!(kept()["proposals"].as_array().map(Vec::len), Some(1));
 }
 
+/// Made on the builder, but its book cannot be written: it stands as applied, and a second press cannot make it twice.
+#[test]
+fn a_change_made_that_could_not_be_kept_is_not_offered_again() {
+    let (mut w, _) = open(DESK);
+    w.keep("lanterns", "Lanterns", &[0, 0, 1], None);
+    let card = w.hands.app.builder.cards.cards()[2].name.clone();
+    let p =
+        json!({"id": "p", "deckId": "lanterns", "title": "One more", "ops": [{"op": "add", "card": card, "count": 1}]});
+    let turns = json!([told("deck_propose", &format!("Proposal card: {p}"))]);
+    put(&mut w, &turns, &json!({}));
+    // A file where the books' folder is to be.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai").expect("made");
+    root.write("ai/proposals", b"in the way").expect("written");
+    w.click("ai:apply:0");
+    assert_eq!(w.hands.app.builder.deck.main.len(), 4);
+    assert!(w.mentions("Applied, but the proposal could not be kept") && !w.has("ai:apply:0"), "{:?}", w.said());
+    show(&mut w, long(1));
+    put(&mut w, &turns, &json!({}));
+    w.settled();
+    assert!(!w.has("ai:apply:0") && !w.has("ai:decline:0"), "{:?}", w.said());
+}
+
 /// One applied on another device since its card was drawn is not made again by a press on the old card.
 #[test]
 fn a_change_decided_elsewhere_is_not_made_again() {

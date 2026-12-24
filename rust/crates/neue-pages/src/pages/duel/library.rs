@@ -34,6 +34,9 @@ struct Library {
 
 /// Opens it, once, over the duel whose holder is `duels`.
 pub(super) fn open(app: &mut App, duels: &mut Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if app.top_dialog().is_some_and(titled) {
         return;

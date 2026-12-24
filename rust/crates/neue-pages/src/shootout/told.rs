@@ -12,8 +12,9 @@ use neue_core::shootout::bench::shootout_reasons::ReasonCounts;
 use neue_core::shootout::bench::{shootout_patterns, shootout_results_words, shootout_trust, shootout_trust_words};
 use neue_core::shootout::teach::priors_brief;
 
-use super::Shootouts;
 use super::worker::Table;
+use super::{Matchup, Shootouts};
+use crate::shell::App;
 
 /// An answer on its way: its words, or that it cannot be read and why; or what broke down. Let go of with nothing said where the
 /// deck could not be read at all.
@@ -128,8 +129,20 @@ impl Shootouts {
         })
     }
 
-    /// `rubricTarget()`: the deck and the opponent the rubric on the page is of, by their ids; none before the deck is read.
-    pub(crate) fn rubric_of(&self, app: &crate::shell::App) -> Option<(String, Option<String>)> {
-        self.target(app)
+    /// `rubricTarget()`: the matchup a rubric is written for: an interview's while it is on screen, whatever the page turned to
+    /// meanwhile, else the page's; none before the deck is read.
+    /// `on`: the interview on screen, by its conversation's id.
+    pub(crate) fn rubric_target(&self, app: &App, on: Option<&str>) -> Option<Matchup> {
+        let interviewed = self.interviewing.as_ref().filter(|(id, _)| on == Some(id.as_str()));
+        interviewed.map(|(_, of)| of.clone()).or_else(|| {
+            let (deck, opponent) = self.target(app)?;
+            let opponent_name = self.opponent_name().map(String::from);
+            Some(Matchup { deck, deck_name: self.deck_name.clone(), opponent, opponent_name })
+        })
+    }
+
+    /// The rubric of the interview begun last, as a review of what Ai learned names it (`reviewPath`).
+    pub(crate) fn interviewed(&self) -> Option<String> {
+        self.interviewing.as_ref().map(|(_, of)| format!("../{}", of.path()))
     }
 }

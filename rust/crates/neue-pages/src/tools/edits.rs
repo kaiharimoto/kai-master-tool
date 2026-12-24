@@ -92,12 +92,19 @@ fn save(app: &mut App) -> Result<String, String> {
 
 /// What is on the builder and not kept, kept before another deck takes its place.
 fn keep_open(app: &mut App) -> Result<(), String> {
-    let state = &app.builder;
-    if state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0) {
-        save(app)?;
+    let owed = app.builder.dirty;
+    if !library::keep_standing(app) {
+        return Err(NOT_KEPT.into());
+    }
+    if owed {
+        library::reread(app);
+        follow(app);
     }
     Ok(())
 }
+
+/// What Ai is told when the open deck could not be saved, so its new one was not put in its place.
+const NOT_KEPT: &str = "The deck open on the builder has changes that could not be saved, so nothing was put in its place. Tell the person.";
 
 fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     app.go(PageId::Builder, None);
@@ -552,35 +559,49 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     Ok(Answer::ok(content, format!("Proposed \u{201c}{}\u{201d}", p.title)))
 }
 
+/// What came of a proposal's Apply.
+pub struct Decided {
+    /// Whether the deck on the builder was changed.
+    pub made: bool,
+    /// What the card says of it.
+    pub said: String,
+}
+
+impl Decided {
+    fn not(said: impl Into<String>) -> Self {
+        Self { made: false, said: said.into() }
+    }
+}
+
 /// `applyProposal`: the person's Apply on a proposal's card: its deck opened on the builder if it is not, the ops made as one
 /// step of undo, and the proposal kept as applied with the print it made. What the card says of it.
-pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
+pub fn apply_proposal(app: &mut App, p: &Proposal) -> Decided {
     // Asked before the deck is touched: an Apply nothing remembers would be offered again.
     if let Err(why) = files::known(app, &proposals::path(&p.deck_id)) {
-        return why;
+        return Decided::not(why);
     }
     if app.builder.deck_id.as_deref() != Some(&p.deck_id) {
         let Ok(Some(target)) = stored(app, &p.deck_id) else {
-            return "That deck is no longer kept: nothing changed.".into();
+            return Decided::not("That deck is no longer kept: nothing changed.");
         };
         // Another deck open with unsaved changes is never thrown away for a proposal.
         if app.builder.dirty {
-            return format!(
+            return Decided::not(format!(
                 "\u{201c}{}\u{201d} has unsaved changes on the builder: save them first, then Apply.",
                 app.builder.name
-            );
+            ));
         }
         if !library::load(app, &p.deck_id) {
-            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name);
+            return Decided::not(format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name));
         }
     }
     let before = app.builder.deck.clone();
     let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
     let Ok(a) = apply_ops(&app.builder, &before, &ops.iter().collect::<Vec<_>>()) else {
-        return "It could not be applied.".into();
+        return Decided::not("It could not be applied.");
     };
     if a.done.is_empty() {
-        return format!("Nothing changed: {}", a.problems.join(" "));
+        return Decided::not(format!("Nothing changed: {}", a.problems.join(" ")));
     }
     app.builder.set_cards(a.deck.clone(), &format!("{}: {}. Save to keep it.", p.title, first_three(&a.done)));
     app.go(PageId::Builder, None);
@@ -594,10 +615,10 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
     };
     let kept = keep_proposal(app, &applied);
     if let Err(why) = files::or_say(app, &proposals::path(&p.deck_id), kept) {
-        return format!("Applied, but the proposal could not be kept: {why}");
+        return Decided { made: true, said: format!("Applied, but the proposal could not be kept: {why}") };
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
-    format!("Applied: {}{problems}", a.done.join("; "))
+    Decided { made: true, said: format!("Applied: {}{problems}", a.done.join("; ")) }
 }
 
 fn op_of(o: &ProposalOp) -> Object {

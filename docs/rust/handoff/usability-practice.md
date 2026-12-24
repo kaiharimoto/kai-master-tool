@@ -49,9 +49,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **R7.11's screen reader holds at 431080b57**, on the page's own words and with no real reader run; the lead is told.
 - **R7.11's screen reader** read by ear for the lead (f4137606a): `docs/usability/by-ear.md`, twelve findings with its builder, the walk in
   `docs/usability/patches/spoken_walk.rs`. What was found first; the line above is newer.
-- **Android's kit:** kai has not been asked about Google's licence. This session took the NDK r27d from Google's site by hand on
-  23 December and linted `neue-android` with it (f9304091 and before); no SDK, no `sdkmanager`, nothing recorded as accepted. It is left
-  where it is and not used again until kai answers. No Android check has run here on anything after f9304091.
+- **Android's kit:** the NDK r27d stands here; kai accepted Google's licence for the cloud sessions on 24 December (`docs/harness/DECISIONS.md`).
 - **Next:** the walk once more, for the tablet (the lead starts it); a newcomer with the guides'
   phone parts, which have a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
@@ -68,6 +66,29 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `trial-phone`, `trial-against-phone`, `trust-phone`, `setup-first-phone`, and every `…-lying`).
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
   the machine. New duel always offers the Builder's deck.
+
+## R7.8f: Ai's face on the window, Chessy's ways in, Settings' rows, the setup's steps
+
+**For the record in `docs/rust/R7.md`** (reviewer B copies it):
+
+- **The face** (`ai/face.rs`, one `Faces` for the window): the bar's live badge, the strip on the message box's edge with its status (`FaceStrip`), the greeting of an
+  empty conversation, and the mark beside the name in each place Kotlin draws `AiName` or `AiMark` but the World's own, which stay.
+  Its expression follows the run and each tool as `MoodTracker` says. Tap, double tap, hold and the hand that stays are Kotlin's.
+- **Rest:** a face asks for its next step alone and is painted, never laid out again; it sleeps as the avatar's rig says. `rest_law.rs` has its
+  entry and `neue-host/tests/rest.rs` puts it to sleep and counts nothing drawn after. No budget is raised.
+- **Chessy:** `/chessy`, `/ai`, `/catmode`, `/takeover`, the fifth reply, a press held on her face (the petting mode), her name that glitches
+  (`chessy/glitch.rs`), her copies beside what a tool works on, and her sounds through `neue-sound`. Only the
+  person's own words are taken for thanks.
+- **Settings:** Who answers, Cat mode, Takeover and Petting sounds work.
+- **The setup:** Ai, Ai World and the camera with Kotlin's own choices. All three say they came with **0.4.0**: change that word in `start.rs`
+  if the first release that has them is numbered otherwise.
+- **Pins:** `neue-lanes/tests/face_pins.rs`. **Tests:** `neue-pages/tests/ai_presence.rs`, and more in `start`, `settings`, `chessy_room`. The pictures
+  that set Ai's mark aside as "another's to draw" are judged whole now; only a live face, which is another moment's, is set aside.
+- **Files of the panel touched:** `ai/{state,panel,talk,hands,demo,mod,quick,living,tune}.rs`; and `app.assistant()` in some fifty places that
+  said the name themselves, so that Chessy is called Chessy.
+- **Left out:** the face for listening and speaking (`hearing: false, aloud: false` in `ai/face.rs`: give it `hearing::microphone(app)` and
+  `hearing::aloud(app)` when R7.12 is in); "Checking its answer" in the strip; the setup's steps for offline art, voice, seminars and the Lounge.
+- **To know:** the window has no damaged part, so each step of a face paints the whole of it.
 
 ## For kai: a card dropped in the Spell & Trap row
 

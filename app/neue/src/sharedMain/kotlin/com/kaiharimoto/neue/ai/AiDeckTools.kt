@@ -35,7 +35,6 @@ import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.operator.OperatorPatch
 import com.kaiharimoto.mastertool.core.operator.SettingChange
 import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
-import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
@@ -901,7 +900,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
      */
     private suspend fun operatorSetting(changes: Map<String, Pair<String?, String>>): String? {
         if (changes.isEmpty() || !OperatorDeckLaw.operating()) return null
-        return DecisionLaw.settings(changes.keys, { changes[it]?.first }, h.operator.settingDecisions(), System.currentTimeMillis())?.said
+        return h.operator.settingsRefusal(changes.keys) { changes[it]?.first }?.said
     }
 
     private suspend fun kept(changes: Map<String, Pair<String?, String>>) {

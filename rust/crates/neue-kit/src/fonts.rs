@@ -84,7 +84,9 @@ impl Fonts {
         let manager = FontMgr::custom_empty().unwrap_or_default();
         let mut provider = TypefaceFontProvider::new();
         let mut faces = BTreeMap::new();
-        for (file, bytes) in FILES.into_iter().chain(FOR_CODE) {
+        // A friend's page in a browser writes no code, so it is not sent the cuts for it (docs/rust/LOUNGE-PAGE.md).
+        let for_code = if cfg!(target_family = "wasm") { &[][..] } else { &FOR_CODE[..] };
+        for (file, bytes) in FILES.iter().chain(for_code).copied() {
             let face = manager.new_from_data(bytes, None).ok_or_else(|| format!("{file}: not a font"))?;
             provider.register_typeface(face.clone(), file);
             faces.insert(file, face);
