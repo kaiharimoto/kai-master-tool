@@ -690,7 +690,11 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
      * camera app's intent throw.
      */
     private suspend fun photo(): PickedFile? {
-        if (!permission(android.Manifest.permission.CAMERA)) return null
+        if (!permission(android.Manifest.permission.CAMERA)) {
+            // Android asks no more once it was refused for good: without a word, Photo would do nothing at all (B791).
+            holders?.neue?.note = com.kaiharimoto.neue.Note("The camera could not be opened. Allow it in the app's settings")
+            return null
+        }
         val file = java.io.File(cacheDir, "shared/photo-${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
         val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         pendingPhoto?.complete(false)
