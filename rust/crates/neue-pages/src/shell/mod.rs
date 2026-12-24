@@ -545,6 +545,7 @@ impl Shell {
                 outcome.redraw |= crate::art_library::hear(app, time);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
+                outcome.redraw |= crate::ai::recheck::hear(app);
                 outcome.redraw |= crate::playbook_series::hear(app);
                 outcome.redraw |= crate::seminars::hear(app);
                 // A run ends whatever page is on show.

@@ -1,5 +1,21 @@
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
+## R7.8j, the lab from its window
+
+- **Settings** says what runs and what was said last, and stops it (`pages/settings/lab.rs`). The trials are read by the lab's own hands now
+  (`lab/shown.rs`), away from the window and again whenever it does or says another thing.
+- **The pick** (`ai/lab/pick.rs`) goes through `Labs::pick`, which refuses picks that are there and do not read. **Open both side by side** makes the two
+  pages as the reader makes a guide's (`reader::exports::beside`) and has the system open `lab/pick/<trial>-<pair>/index.html`. **Keep** and **Undo** put a
+  chapter in the guide and take it out, under the book's lock; why not is said in the dialog.
+- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and is **not served yet**: the operating half is on
+  `rust-work/r68a`, which this base has not got. Three lines join it in `neue-operator/src/operate/mod.rs`: `names::LAB` in `served()`; in `once`,
+  `names::LAB => { let input = input.clone(); self.in_window(move |host| neue_pages::lab::desk::run(&mut host.app, &input)) }`; and that file's name in
+  `lab_law.rs`'s allowed list only if it names the lab in another way.
+- **`recheckGuide`** is `ai/recheck.rs`. Stale numbers are marked as Ai begins to answer with their deck open, and as the exam gives the guide to its model.
+  Whoever brings the guide into a conversation (`guideBlock`, not here yet) takes `recheck::read`. Two things are stricter than Kotlin's: what comes is
+  written on the ledger as it is by then, and not at all where the deck changed meanwhile. The reader says nothing while it works, as in Kotlin.
+- **Kotlin's own**: a contradicted entry's note quotes the first line with a number in it, which for `hand_odds` is the heading ("3 in 40") and not the odds.
+
 ## The foil's drawing (R7.11's), 24 December
 
 Measured, mended and in `docs/release/SLOW.md`. The cards kept (`light.rs`, `Kept`) go by paintings and not layouts, at most 64 MB; an upright card is read back out
@@ -111,6 +127,25 @@ as Kotlin's does; that is a fault of both, left as it is.
 - **Not tried on a machine.** Windows', the Mac's and TalkBack's readers; the APK.
 - **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
   (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
+
+## The lab after its review by improve-a (24 December)
+
+- **Keep never leaves a guide with no way back (B731).** What it said before is written down first, then the guide. A line half written is
+  cut off again (`DataRoot::cut`). Kotlin's mend, with the same words, is `b5c793ebf` on `improve/a`: once it is on the base, `Labs.kt`'s
+  pins want bringing up to date.
+- **The books that open are the pair asked about.** A pair asked for takes the place of one still being made, and a pick lets its pair's go.
+  Kotlin opens every pair asked for, one after the other.
+- **One `guideEntries`**: `recheck::read` and `said`; `told.rs` had one of its own, which never asked a number again.
+- **Not held by a test**: a guide changed between the read and the write, and the right book's pictures.
+
+## B169: a guide's file without the person's marks (24 December)
+
+- **In both apps**: `BookNotes.onFile` says whether a file would have any, `forFile(asked)` what it carries. The switch is `ExportMarks` in
+  Guide tools, off each time it opens. Ticks and graded hands go with it, but alone do not bring it out.
+- **The only way out is Guide tools.** The Library, Decks and Export's menu save no guide. The JSON holds no mark and no writing style, so it
+  is as it was; it does hold planned chapters, which the PDF and the HTML leave out.
+- **Open guide** still shows the marks: it is the person's own look, in their own browser.
+- **Held by** `GuideFileMarksTest`, `BookNotesTest`, `guide_marks.rs`, `reader.rs`, and two new pictures of the reader (`tools-marked`).
 
 ## For `R7.md`
 

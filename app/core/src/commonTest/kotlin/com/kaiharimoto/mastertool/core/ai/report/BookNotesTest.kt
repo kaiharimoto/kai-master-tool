@@ -45,6 +45,19 @@ class BookNotesTest {
     }
 
     @Test
+    fun aFileCarriesNoneOfThemUnlessAskedAndIsAskedAboutOnlyWhereItHasAny() {
+        val n = BookNotes().note(first, "Keep this", 1).highlight(second, true, 2)
+        assertEquals(BookNotes(), n.forFile(false))
+        assertEquals(n, n.forFile(true))
+        assertTrue(BookNotes().note(first, "Keep this", 1).onFile(book) && BookNotes().highlight(second, true, 2).onFile(book))
+        assertTrue(BookNotes().note("$first/frame/2", "On its second frame", 1).onFile(book))
+        // Nothing to ask of a tick alone, of a part a rewrite took out, or of a chapter that never leaves the app.
+        assertTrue(!BookNotes().onFile(book) && !BookNotes().tick(first, 0, true, 1).onFile(book))
+        assertTrue(!BookNotes().note("gone/block", "Keep this", 1).onFile(book))
+        assertTrue(!n.onFile(GuideBook.forExport(book.copy(chapters = book.chapters.map { it.copy(id = "swarm-${it.id}") }))))
+    }
+
+    @Test
     fun aiReadsTheMarksWithWhereTheyAreAndTheFileReadsForgivingly() {
         val n = BookNotes().note(first, "Ask about Welcome Labrynth", 1).highlight(second, true, 2)
         val words = BookNotes.words(n, book)

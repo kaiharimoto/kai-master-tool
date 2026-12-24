@@ -6438,7 +6438,10 @@ The [guide checks](guide/FORMAT.md#13-checking-guide-changes) cover both HTML pa
 the pointer passes, always on a touch screen and once a block is marked). A highlight is an ink bar in the margin beside the
 block; a note a box under it in your words. Kept beside the book as `guides/<deck>.notes.json` (synced, backed up, copied
 and deleted with the deck), keyed by the block's stable id, so a mark survives the book being rewritten around it; a mark
-whose block a rewrite took out waits at the book's end until you remove it. The PDF bars and boxes them too, and the HTML.
+whose block a rewrite took out waits at the book's end until you remove it. A guide saved as a PDF or as HTML leaves them out,
+unless **Include my highlights and notes** is turned on in Guide tools: a switch shown where there are any, off each time it
+opens (B169). The PDF then bars and boxes them, and so does the HTML. The slides, the JSON and the published page never carry
+them; **Open guide**, your own look at the page, does.
 Ai reads them with the outline and each chapter (`reader_guide`), and never writes them.
 
 **Review Center.** Guide → More → Review Center opens the private evidence queue. See [the review

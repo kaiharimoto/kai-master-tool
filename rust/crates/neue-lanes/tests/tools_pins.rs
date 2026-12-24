@@ -38,6 +38,9 @@ const PINS: &[(&str, &str, &str)] = &[
         "lab/Labs.kt",
         "2c13e2530e19ce9a78d8a42697c1949c60712dfa4dba883ef63118b54822050f",
     ),
+    ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
+    ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),
+    ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
     ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
     ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
     ("neue-ai scores", "AiEval.kt", "c90fb43bc9f82bd63651b2302dfcdeb0ca0146c85d89018b3dd6e5590900c496"),
@@ -125,7 +128,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",
         "AiCodeTools.kt",
-        "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083",
+        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "14f2261b22b441249a85778a1d381332878631859be610e88bbff0b617f6843f"),

@@ -31,9 +31,9 @@ use neue_core::model::card_identity;
 use super::duels::Duels;
 use super::library::ai_name;
 use super::search_seat::SEARCH;
-use crate::ai::{AiState, Cued, Guide, hands};
+use crate::ai::{AiState, Cued, Guide, hands, recheck};
 use crate::shell::App;
-use crate::tools::{brain, files, learn, told};
+use crate::tools::{brain, files, learn};
 
 /// The words the person hands Ai at the table without typing them (`Cue`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -452,7 +452,7 @@ fn by_state(app: &App, book: &Playbook, then: impl FnOnce(&ByState<'_>) -> Strin
 
 /// `tableGuide(guideForPrompt(deck))`: the guide as the table reads it, its most useful entries within the table's room.
 pub(crate) fn table_guide(app: &App, deck: &str) -> String {
-    let entries = told::entries(app, deck);
+    let entries = recheck::said(app, deck);
     if entries.is_empty() {
         return String::new();
     }
@@ -470,6 +470,7 @@ pub(crate) fn table_guide(app: &App, deck: &str) -> String {
 fn guide_block(app: &mut App, decks: &[Known]) -> String {
     let blocks = decks.iter().map(|(id, name, theirs)| {
         let guide = table_guide(app, id);
+        recheck::marked(app, id);
         // A file that does not read has nothing to tell; what keeps it says so.
         let combos = app.with(|duels: &mut Duels, _| duels.combos(id)).unwrap_or_default().combos;
         duel_guide::block(name, &guide, &combos, *theirs, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET)
