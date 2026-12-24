@@ -105,7 +105,7 @@ fn show_in_pool(app: &mut App, i: &Object) -> Answer {
         app.update_settings(|s| s.pool_visible = true);
     }
     if tool_spec::bool(i, "clear") == Some(true) {
-        app.builder.query.clear();
+        app.builder.query = String::new();
         app.builder.set_filter(CardFilter::NONE);
         return Answer::ok("The pool shows every card.", "Cleared the pool's search");
     }

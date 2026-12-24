@@ -566,7 +566,7 @@ pub(super) fn describe(name: &str, input: &Object) -> String {
             format!("Looking at slide {}", slide.trim_matches('"'))
         }
         // A tool's name is small ASCII letters.
-        name => format!("{}{}", name[..1].to_ascii_uppercase(), name[1..].replace('_', " ")),
+        name => format!("{}{}", kotlin::uppercase(&name[..1]), name[1..].replace('_', " ")),
     }
 }
 
