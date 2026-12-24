@@ -4,12 +4,11 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::takes::{Table, table};
+use common::takes::{Table, brought, fixture, table};
 use neue_core::kotlin::random::Random;
 use neue_core::present::edit::present_edits::{self, Beginning};
 use neue_core::present::present_model::Presentation;
@@ -23,9 +22,8 @@ use neue_pages::present::holder::Presentations;
 use neue_pages::present::service::Source;
 use neue_pages::present::takes::{self, Takes};
 use neue_takes::frames::{Reader, Track};
-use neue_takes::program::Program;
 use neue_takes::store::{HALF, Store};
-use neue_takes::video::{Cutting, Film, Shape, Studio, Video};
+use neue_takes::video::{Film, Shape, Studio, Video};
 use skia_safe::{AlphaType, ColorType, ImageInfo};
 
 /// A studio that keeps what it is handed, and goes wrong as it is told to.
@@ -540,58 +538,6 @@ fn a_take_that_says_what_no_build_of_ours_does_is_drawn_all_the_same() {
     assert_eq!(frames, 60, "{:?}", t.window.said());
 }
 
-/// `TakeRenderTest`, whole: a real MP4 out of a take just recorded, read back.
-/// `NEUE_FFMPEG=<its folder> cargo test -p neue-pages --test present_render -- --ignored`.
-#[test]
-#[ignore = "it needs FFmpeg beside it"]
-fn a_take_renders_into_a_real_video() {
-    let folder = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("NEUE_FFMPEG names its folder"));
-    let mut t = table(true);
-    let program = Program::at(&folder).expect("there");
-    *t.devices.studio.lock().expect("free") = Some(Arc::new(Cutting { os: encoder_pick::LINUX, program }));
-    let take = t.taken(3_000, &[1_200]);
-    let began = std::time::Instant::now();
-    t.press("Render");
-    t.until("begun", |t| t.says("Rendering Take 1"));
-    t.until("whole", |t| t.takes().rendering.is_none() && !t.takes().busy());
-    println!("{:?} {:?}", began.elapsed(), t.window.said());
-    let video = t.place(&take, "Take 1.mp4");
-    let read = Command::new(folder.join("ffprobe"))
-        .args(["-v", "error", "-count_frames", "-show_entries"])
-        .args([
-            "stream=codec_name,codec_type,width,height,nb_read_frames,sample_rate,duration:format=duration,format_name",
-        ])
-        .args(["-of", "default=nw=1"])
-        .arg(&video)
-        .output()
-        .expect("read");
-    println!("{} {}", String::from_utf8_lossy(&read.stdout), String::from_utf8_lossy(&read.stderr));
-    if let Some(out) = std::env::var_os("NEUE_RECORD_OUT") {
-        std::fs::copy(video, PathBuf::from(out).join("ours.mp4")).expect("kept");
-    }
-}
-
-/// `fixtures/takes/`: `kotlin/`, which Kotlin's app recorded, and `rust/`, which `TakeFixtureTest` renders there.
-fn fixture(whose: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/takes").join(whose)
-}
-
-/// Kotlin's take put beside those of the presentation open, and the dialog on them.
-fn brought(t: &mut Table) -> Take {
-    let of = common::takes::present(&t.window).open().expect("open").id.clone();
-    let take = Take::new("t-kotlin", &of);
-    let store = t.store();
-    let folder = store.folder_of(&take).expect("a place");
-    std::fs::create_dir_all(&folder).expect("made");
-    for file in std::fs::read_dir(fixture("kotlin")).expect("Kotlin's take").flatten() {
-        std::fs::copy(file.path(), folder.join(file.file_name())).expect("copied");
-    }
-    t.window.click("present:bar:ways");
-    t.window.click("menu:ways:takes");
-    t.until("read", |t| t.says("Take 1"));
-    store.of(&of).remove(0)
-}
-
 #[test]
 fn a_take_kotlin_recorded_is_listed_here() {
     let mut t = table(true);
@@ -601,26 +547,6 @@ fn a_take_kotlin_recorded_is_listed_here() {
     assert_eq!(t.store().frozen(&take).expect("reads").slides.len(), 2);
     let sound = neue_takes::sound::Reader::open(&t.place(&take, Take::AUDIO)).expect("reads").expect("a WAV");
     assert_eq!((sound.rate(), sound.channels(), sound.samples().1), (8_000, 1, 8_000));
-}
-
-/// The same with `FFmpeg`: its camera, a Matroska file, stands in the video from the moment it began.
-#[test]
-#[ignore = "it needs FFmpeg beside it"]
-fn a_take_kotlin_recorded_renders_here() {
-    let folder = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("NEUE_FFMPEG names its folder"));
-    let mut t = table(true);
-    let program = Program::at(&folder).expect("there");
-    let take = brought(&mut t);
-    let mut film = program.film(&t.store(), &take, &|| true).expect("read").expect("a camera");
-    let begins: Vec<i64> =
-        (0..30).map(|n| n * 1_000 / 30).filter(|at| film.advance_to(*at, &|| true).expect("read").is_some()).collect();
-    // A Matroska file's moments are whole milliseconds, rounded, and a frame's are cut: one picture in three stands a frame late, and
-    // the next takes its place there. Kotlin's own render has them so.
-    assert_eq!((begins.len(), begins[0]), (16, 200), "{begins:?}");
-    *t.devices.studio.lock().expect("free") = Some(Arc::new(Cutting { os: encoder_pick::LINUX, program }));
-    t.press("Render");
-    rendered(&mut t);
-    assert!(t.says("Take 1 is a video: 0:01, VP9 MP4"), "{:?}", t.window.said());
 }
 
 /// The take of ours that Kotlin's test renders, recorded again with `NEUE_TAKES_WRITE=1`, and held to read as it did.

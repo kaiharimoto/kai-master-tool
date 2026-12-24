@@ -154,7 +154,7 @@ impl Quick {
         let ai = &app.settings().ai;
         let (typed, window) = said(ai.connection());
         Quick {
-            name: ai.name.clone(),
+            name: app.assistant().to_string(),
             on: (typed.clone(), window.clone()),
             typed,
             window,
@@ -167,7 +167,7 @@ impl Quick {
     /// The name kept as it is left; one of nothing leaves it as it was.
     fn keep_name(&self, app: &mut App) {
         let name = kotlin::trim(&self.name).to_string();
-        if !name.is_empty() && name != app.settings().ai.name {
+        if !name.is_empty() && name != app.assistant() {
             super::hands::rename(app, &name);
         }
     }
@@ -335,7 +335,7 @@ fn voice(kit: &Kit, app: &App) -> Vec<Node> {
 
 impl Dialog for Quick {
     fn title(&self, app: &App) -> String {
-        format!("{} \u{b7} settings", app.settings().ai.name)
+        format!("{} \u{b7} settings", app.assistant())
     }
 
     fn describes(&self, _: &App) -> Option<String> {

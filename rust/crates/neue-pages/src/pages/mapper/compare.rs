@@ -1,7 +1,9 @@
 //! "Compare with…" (`MapperCompare.kt`, `SeriesPanel.kt`): a change or another saved deck put to the deck as it is, on the same
 //! hands or by simulated matches against the field of its web; and the answer, each changed hand openable both ways.
 
+use crate::effects::asks;
 use neue_core::ai::evidence::ledger;
+use neue_core::duel::effects::fx_asks::PANE;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::hands;
 use neue_core::duel::effects::goldfish::kit::{BLANK, GoldfishKit};
@@ -21,7 +23,7 @@ use neue_kit::tokens::tokens;
 
 use super::{Sheet, going, holder};
 use crate::desk::Input;
-use crate::effects::{self, Effects, coverage};
+use crate::effects::{self, Effects};
 use crate::mapper::Mappers;
 use crate::mapper::runs::Compared;
 use crate::mapper::series::{self, Field, Series, refusal};
@@ -47,7 +49,6 @@ const OTHER: &str = "compare:other:";
 const DEPTH: &str = "compare:depth:";
 const PAIRS: &str = "compare:pairs:";
 const PLAY: &str = "compare:play";
-const WRITE: &str = "compare:write";
 const ALL: &str = "compare:all";
 const AS_IS: &str = "compare:as-is:";
 const WITH: &str = "compare:with:";
@@ -202,9 +203,9 @@ impl Compare {
     }
 
     /// What the comparison's cards that are not written keep it from, in words.
-    fn unwritten(&self, app: &App, kit: &GoldfishKit) -> Option<(String, usize)> {
+    fn unwritten(&self, app: &App, kit: &GoldfishKit) -> Option<(String, Vec<i32>)> {
         let guard = self.check(app, kit).filter(|g| !g.unwritten.is_empty())?;
-        Some((compare_words::refused(&guard, &|c| name(app, c)), guard.unwritten.len()))
+        Some((compare_words::refused(&guard, &|c| name(app, c)), guard.unwritten))
     }
 
     fn found<'a>(&self, app: &'a App) -> Vec<&'a Card> {
@@ -359,7 +360,7 @@ impl Dialog for Compare {
             STOP => app.with(|m: &mut Mappers, _| m.stop()),
             STOP_MATCHES => app.with(|s: &mut Series, _| s.stop()),
             PLAY => self.play(app),
-            WRITE => coverage::not_written(app),
+            _ if asks::chose(app, name) => {}
             ALL => self.all = !self.all,
             NOT_INTO => self.into = None,
             CARD_FIELD => self.writing = Some(Writing::new(CARD_FIELD, &self.typed, false)),
@@ -457,9 +458,10 @@ impl Sheet<'_> {
         self.flush(self.flow((0.0, 0.0), picks.map(one).collect()))
     }
 
-    /// The card it is about not written: the ask, in the words of [`coverage::write_these`].
-    fn write_these(&self, n: usize) -> Node {
-        coverage::write_these(self.kit, n, WRITE)
+    /// The cards it cannot play as they are not written, and the way to have them written.
+    fn write_these(&self, cards: &[i32]) -> Node {
+        let what = format!("the cards a comparison of {} needs", self.app.builder.name);
+        asks::node(self.kit, self.app, (PANE, cards, &what))
     }
 
     fn compare_form(&self, x: &Compare) -> Node {
@@ -492,8 +494,8 @@ impl Sheet<'_> {
         }
         if x.matches {
             form.push(self.series_setup(x, &kit));
-            if let Some((_, n)) = x.unwritten(app, &kit) {
-                form.push(self.write_these(n));
+            if let Some((_, cards)) = x.unwritten(app, &kit) {
+                form.push(self.write_these(&cards));
             }
             return self.form(form);
         }
@@ -521,7 +523,7 @@ impl Sheet<'_> {
         let words = compare_words::refused(guard, &|c| name(self.app, c));
         let mut parts = vec![self.medium(&words, None)];
         if !guard.unwritten.is_empty() {
-            parts.push(self.write_these(guard.unwritten.len()));
+            parts.push(self.write_these(&guard.unwritten));
         }
         self.column(0.0, parts)
     }

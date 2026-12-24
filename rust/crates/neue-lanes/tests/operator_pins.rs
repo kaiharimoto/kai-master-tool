@@ -12,6 +12,35 @@ use std::path::PathBuf;
 /// A Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &[&str])] = &[
     (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiClaudeTools.kt",
+        &[
+            r#"if (ctx[CrewRun] != null || ctx[StudyRun] != null) return fail("Only the conversation Claude opened messages Claude: say it in your report.")"#,
+            r#"val line = ctx[ClaudeLine] ?: return fail("Only a conversation Claude opened, in its own run, messages Claude.")"#,
+            "AiDesk.canRunCli && h.neue.prefs.operator.on && AiModes.tellsClaude(start.mode) && ChannelThread.claudeOpened(start.turns)",
+            "val taint = crews.reviews.forClaude(conversation)",
+            "val changes = keptWork(session)",
+            "val ran = runCatching { traces.readKnown(7).getOrThrow() }",
+            "Spend.window(ran.getOrDefault(emptyList()), now, span).usage.let { it.read + it.output }",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiClaudeTurns.kt",
+        &[
+            "return sendTurn(words, OperatorWords.BY, start = false)",
+            "if (running || s.turns.lastOrNull()?.by != OperatorWords.BY) return false",
+            "val asked = s.turns.indexOfLast { it.role == Role.USER && !it.isToolResults && it.text.isNotBlank() }",
+            r#"answer.isEmpty() && stopped -> "(Stopped before it answered.)""#,
+            "private const val REPLY_HEAD = 480",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTraces.kt",
+        &[
+            ".flatMap { f -> TraceBook.readStrict(f.readText()) }",
+            "ended + live.values.map { it.live() }.filter { it.id !in ids }",
+        ],
+    ),
+    (
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorServer.kt",
         &[
             "DoorThrottle(perAddress = 600, total = 600, open = 16, openPerAddress = 16)",
@@ -378,6 +407,48 @@ const TESTS: &[(&str, &[&str])] = &[
             "theMeasuresReadOnlyWhatTheAppsCodeWrote",
         ],
     ),
+    ("OperatorUnreadInboxTest", &["whatActsWaitsUntilItReads"]),
+    (
+        "OperatorChannelLawTest",
+        &[
+            "aisWordNamesNoActionToolOrArgument",
+            "theEnvelopeIsTheCodes",
+            "theOperatorNeverSpeaksIntoAisConversationAsThePerson",
+            "everyOperateToolHasItsPlaceUnderTheLock",
+            "onlyAChatTellsClaudeAndOnlyTheRunsStarterSaysSo",
+        ],
+    ),
+    (
+        "OperatorChannelTest",
+        &[
+            "nobodyListeningMeansItIsNeverOffered",
+            "onlyTheRunThatCarriesTheLineSpeaks",
+            "aisWordArrivesInAnEnvelopeCodeStamped",
+            "theLockHoldsEveryExceptionAndChangeWhateverAMessageIsAbout",
+            "claudesTurnIsJudgedOnEveryMessageKeptAsItsAnswerWouldBe",
+            "spendThatCannotBeReadPausesAndARunUnderWayCounts",
+            "anOperateCallSaysWhatItWasReadAfter",
+            "aRefusedCallHandsOverWhatIsUnreadAsClaudesRead",
+        ],
+    ),
+    (
+        "OperatorTurnsTest",
+        &[
+            "claudesTurnIsClaudesAndItsAnswerComesBack",
+            "oneSpeakerAtATimeAndThePanelIsNeverSwitched",
+            "thePersonSpeakingClosesClaudesThread",
+            "aThreadClosesAtItsHops",
+        ],
+    ),
+    (
+        "OperatorTurnHoldTest",
+        &[
+            "aTurnHoldsFromItsAcceptanceUntilItsAnswerIsRead",
+            "aRefusedAnswerStillHoldsUntilTheCodesEndIsRead",
+            "tellClaudeIsAnsweredOnlyInsideItsOwnLine",
+            "realReadsAndWhatIsNotKnownAreTwoValues",
+        ],
+    ),
     (
         "OperatorKeptTest",
         &[
@@ -442,7 +513,10 @@ fn every_kotlin_test_of_it_is_here_by_its_name() {
     // The tunnel is both doors', with its tests; and what the app does at its start is the app's.
     let ours: String = own
         .map(|entry| entry.path())
-        .chain([crates.join("neue-net/tests/tunnel.rs"), crates.join("neue-app/src/launch/tests.rs")])
+        .chain(
+            ["neue-net/tests/tunnel.rs", "neue-app/src/launch/tests.rs", "neue-runs/src/claude_tests.rs"]
+                .map(|f| crates.join(f)),
+        )
         .filter_map(|path| fs::read_to_string(path).ok())
         .collect();
     for (file, names) in TESTS {

@@ -65,6 +65,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
+use neue_pages::present::takes;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
@@ -934,14 +935,17 @@ impl Host {
         if let Some(id) = alone
             && !self.app.faces.has_whole(id.0)
             && !self.app.faces.failed(whole(id.0))
-            && (self.app.unmetered)()
+            && (self.app.faces.whole_kept(id.0) || self.app.on_free_network())
             && let Some(url) = self.app.builder.cards.by_id(id).and_then(|card| card.image_url.as_ref())
             && pictures.may_ask(url)
         {
             wanted.push((whole(id.0), url.clone()));
         }
-        // So is the one whose frame is kept round the person's own art, whichever of its artworks that is.
-        if let Some(passcode) = self.app.faces.wanted_whole() {
+        // So is one shown full screen, which waits as well; and the one whose frame is kept round the person's own art,
+        // which does not (`ArtCropDialog.kt`: `library.ensure`). Whichever of its artworks that is.
+        if let Some(passcode) = self.app.faces.wanted_whole()
+            && (!self.app.faces.whole_waits() || self.app.faces.whole_kept(passcode) || self.app.on_free_network())
+        {
             let card =
                 self.app.builder.cards.by_id(CardId(passcode)).map(|c| card_art::show(c, Some(CardId(passcode))));
             if let Some(url) = card.and_then(|c| c.image_url).filter(|url| pictures.may_ask(url)) {
@@ -1394,6 +1398,10 @@ impl Host {
     /// for, and a save that is owed is made. When the window should look again, the earliest of all of them; none while
     /// nothing moves and nothing is owed.
     pub fn tick(&mut self) -> Option<Instant> {
+        // Out of sight a camera and a microphone are let go of whatever stands over the page.
+        if takes::leaves_in(&self.app) == Some(0) && takes::follow(&mut self.app) {
+            self.invalidate();
+        }
         if self.app.introduce() {
             self.follow();
             self.invalidate();
@@ -1452,7 +1460,10 @@ impl Host {
             self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
         let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
+        let leaves = takes::leaves_in(&self.app)
+            .map(|left| Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or(0)));
         tick.into_iter()
+            .chain(leaves)
             .chain(step)
             .chain(due)
             .chain(self.save_at)

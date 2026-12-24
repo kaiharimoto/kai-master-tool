@@ -12,6 +12,11 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    (
+        "neue-pages/src/ai/face.rs",
+        "the assistant's faces that are laid out, each its next step while somebody is there; then once, to fall asleep, and \
+         until each has settled; and a hand on the face at the box, until it is answered",
+    ),
     ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
     ("neue-pages/src/ai/seminar/bar.rs", "the seconds of a seminar the person records, until it is stopped or paused"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
@@ -149,6 +154,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for the first cards, and for each tick of the rooms' clock while the Lounge is open",
     ),
     (
+        "neue-pages/src/lounge/speaker.rs",
+        1,
+        "for the window's answer to a tool Ai calls at a room's table, until it comes or its cue is over",
+    ),
+    (
         "neue-pages/src/pages/duel/matches.rs",
         2,
         "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
@@ -266,6 +276,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "a seminar's duel is on the table, and the page is to turn to it",
     ),
+    ("wake(", "neue-pages/src/ai/state.rs", 1, "an answer that Claude's desk asked for was stopped, and is to be told"),
     (
         "wake(",
         "neue-pages/src/art_library.rs",

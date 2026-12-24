@@ -279,13 +279,15 @@ the calls it makes. What only a device says: that the Files app shows it, opens 
 
 # The Lounge's page over its limit (the same branch, by the lead's order of 24 December)
 
-`a7d8cf092` stands on `5c349adf5` by itself; the merge after it joins that base to this branch.
-- **What had come in**: `Shell::input` minded Ai at the table (`at_table::mind`) for every window, and that led to `tools::Host` and
-  every group of tools, so to the World, the Mapper, Shootout, Present and SQLite. Lesser ways in: the answer to a question
-  (`ai::joined::answers`), `mapper::follow`, the original pictures, a review, the search seat, a turn solved, a puzzle, Prep's log.
-- **What was done**: each asks `GUESTS_ALONE` where it begins, and `Duels::ai_at_table` is never so for a guest. Sent: 8,636,275
-  bytes before, 4,256,516 after, 4,328,378 with this branch's hearing and seminars. The limit is as it was.
-- **The test**: `neue-lanes/tests/guest_law.rs` reads the source. A function the shell calls by its path in `input`, `act`, `hears`,
-  `follow` or `settle` begins with the guard or is named there with why; so do the named doors at the table. It does not see a
-  method, nor what a page of the table's newly draws: the size in CI still says that.
+`a7d8cf092` stood on `5c349adf5` and is joined; `fd630d6eb` stands on `b44d8b3ed`, where the page was over again. Sent, in bytes:
+8,636,275 on the first and 4,256,516 mended; 8,518,629 on the second and 4,332,135 mended. The limit is as it was.
+- **What let it in, each alone enough**: Ai at the table minded at every input (`at_table::mind`); a right-click on Ai's face
+  (`hands::menu` to `open_brain`, whose dialogs open all the others); *Write its effect* on a card at the table
+  (`effects::asks::chose`). Each leads to `tools::Host`, and that to the World, the Mapper, Shootout and Present.
+- **The test**: `neue-lanes/tests/guest_law.rs` reads the source. What the window calls at every input, its own methods gone through
+  too, and every call that `shell/` and `pages/duel/` make by a path of Ai's or a workshop's, begins with the guard or is named there
+  with what shuts it. It does not see a method of another's, nor a type made by its name: the size in CI still says that.
+- **To find the next one**: build with names (`LOUNGE-PAGE.md`). Direct calls are not enough, for a dialog is reached by its table of
+  methods; read those out of the data section too, and ask which one function alone lets in the most.
+- A friend is not shown *Write its effect*: what draws it is read in `App::follow_rules`, which is shut to them.
 - `tools/lounge/walk-rust.sh` passed here on the smaller page. `LOUNGE-PAGE.md` is the lead's, and does not name these parts yet.

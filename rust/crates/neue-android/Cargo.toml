@@ -62,6 +62,13 @@ neue-net = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 
+# What the phone draws with GL held to what the desk draws without (`tests/paths.rs`): GL there is Mesa's own, in software.
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dev-dependencies]
+glutin = { version = "=0.32.3", default-features = false, features = ["egl"] }
+neue-core = { workspace = true }
+serde_json = { workspace = true }
+skia-safe = { workspace = true, features = ["gl"] }
+
 # The workspace's lints but one: unsafe code is denied here, not forbidden, because an Android app has doors only FFI
 # opens (`android_main` and the JNI functions GameActivity's Java side calls are named for the linker, and EGL's
 # surfaces are made through it). Each is allowed where it stands, in `platform.rs` alone, with its reason.

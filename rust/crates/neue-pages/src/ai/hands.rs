@@ -1,10 +1,12 @@
 //! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
+use crate::effects::asks;
 use neue_core::ai::chat::Role;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
 use super::answer::CARD;
@@ -14,6 +16,7 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::face;
 use super::hearing;
 use super::in_world;
 use super::joined;
@@ -42,6 +45,8 @@ use crate::shell::{App, Drawn, Field};
 pub const OWN: &str = "ai:";
 /// The badge in the window's bar, which opens the panel and puts it away.
 pub const BADGE: &str = "ai:badge";
+/// The same at the head of the duel's log.
+pub const LOG: &str = "ai:badge:log";
 /// How far one press of the panel's edge may take it is the settings' own to hold (`AiPrefs.sanitised`).
 pub const EDGE: &str = panel::EDGE;
 
@@ -98,6 +103,9 @@ pub fn setting_up(app: &App) -> bool {
 
 /// The setup opened, on the connections already made when there are any; `adding` one, on the ways to connect.
 pub fn set_up(app: &mut App, adding: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     setup::open(app, adding);
 }
 
@@ -176,6 +184,16 @@ pub fn say(app: &mut App, words: &str) {
     AiState::submit(app);
 }
 
+/// `words` begun in the box, for the person to go on with.
+pub(crate) fn drafts(app: &mut App, words: &str) {
+    if open(app) {
+        app.with(|ai: &mut AiState, _| {
+            ai.draft = Field::new(words);
+            ai.writing = Some(Writing::Box);
+        });
+    }
+}
+
 /// A conversation begun afresh, in the panel.
 pub fn new_chat(app: &mut App) {
     set_open(app, true);
@@ -222,6 +240,9 @@ pub fn open_more(app: &mut App) {
 
 /// Fine Tuning's ways in beside the panel, from anywhere, on `mode` when one is asked for.
 pub fn teach(app: &mut App, mode: Option<&'static str>) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     set_open(app, true);
     if open(app) {
         tune::ask(app, mode);
@@ -244,6 +265,9 @@ pub fn open_settings(app: &mut App) {
 
 /// Its brain, opened on the file at `path` of its folder.
 pub fn open_brain(app: &mut App, path: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let brain = Memory::new(app, path);
     app.open_dialog(brain);
 }
@@ -259,8 +283,23 @@ pub fn look_into(app: &mut App) {
     open_brain(app, MemoryKind::User.file());
 }
 
+/// A right-click on the badge, or a finger held on it: its brain, or it put away again.
+pub(crate) fn menu(app: &mut App, name: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    let badge = [BADGE, LOG].contains(&name);
+    if badge {
+        look_into(app);
+    }
+    badge
+}
+
 /// How `deck` plays, as Ai was taught it, or the deck on the builder.
 pub fn open_notes(app: &mut App, deck: Option<&str>) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     match Living::deck(app, deck) {
         Some(living) => app.open_dialog(living),
         None => app.note("Save the deck first to open its guide"),
@@ -363,6 +402,9 @@ impl AiState {
 
 /// The panel's edge dragged `dp` to the left, which widens it (`PanelEdge`).
 pub fn widen(app: &mut App, dp: f32) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if dp != 0.0 {
         app.update_settings(|s| s.ai.panel_width += dp * s.scale);
     }
@@ -385,6 +427,9 @@ pub fn pointed(app: &mut App, name: Option<&str>) -> bool {
 
 /// The card of an answer's that is called `name`, its art or its name, read in the side column while the pointer is on it.
 pub fn reads(app: &App, name: &str) -> Option<CardId> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     let id = name.strip_prefix(CARD).or_else(|| name.strip_prefix(talk::CHIP))?.parse().ok().map(CardId)?;
     app.builder.cards.by_id(id).map(|card| card.id)
 }
@@ -549,6 +594,9 @@ fn look(ai: &mut AiState, app: &App) {
 
 /// Whether the keys are in the message's own box, which may be several lines: Enter sends it, and Shift with it begins another.
 pub fn in_the_box(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Box))
 }
 
@@ -611,6 +659,9 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
 
 /// What was chosen and typed in answer to a question, given (`Answer`).
 pub(crate) fn answer(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return };
     let own = neue_core::kotlin::trim(ask.own.text());
     let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
@@ -621,6 +672,9 @@ pub(crate) fn answer(app: &mut App) {
 }
 
 pub(crate) fn choose_option(app: &mut App, at: usize) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let only = app.with(|ai: &mut AiState, _| {
         let ask = ai.asks.as_mut()?;
         let Asked::Question { options, multiple, .. } = &ask.what else { return None };
@@ -701,8 +755,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         write_in(app, Writing::Video);
     } else if name.starts_with(video_key::OWN) {
         video_key::pressed(app, name);
-    } else if name.starts_with(talk::WRITE) {
-        app.missing("Writing a card's effect");
+    } else if let Some(at) = number(talk::WRITE) {
+        let offer = app.with(|ai: &mut AiState, _| match ai.rows().get(at) {
+            Some(Entry::Request(offer)) => Some(offer.clone()),
+            _ => None,
+        });
+        if let Some(offer) = offer {
+            asks::go(app, &offer, fx_asks::CHAT);
+        }
     } else if let Some(at) = number(talk::APPLY) {
         proposed::apply(app, at);
     } else {
@@ -734,7 +794,9 @@ fn fold(app: &mut App, at: &str) {
 
 fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
     match name {
-        BADGE => toggle(app),
+        BADGE | LOG => toggle(app),
+        // Its hands look on for themselves (`face::hand`).
+        face::FACE => {}
         panel::BOX => write_in(app, Writing::Box),
         talk::OWN => write_in(app, Writing::Own),
         directory::FIND => write_in(app, Writing::Find),
@@ -848,6 +910,24 @@ fn choose_row(app: &mut App, at: usize) {
         },
         _ => {}
     }
+}
+
+/// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more
+/// leaves the one on screen.
+pub fn open_kept(app: &mut App, id: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    let kept = app.folder.clone().and_then(|root| directory::load(&root, id));
+    app.with(|ai: &mut AiState, _| {
+        if let Some(session) = kept.filter(|_| !ai.running()) {
+            ai.problem = None;
+            ai.show(Some(session));
+            ai.come_back();
+            ai.history_open = false;
+        }
+    });
+    set_open(app, true);
 }
 
 impl AiState {

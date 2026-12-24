@@ -67,6 +67,9 @@ mod tests {
             wxs.contains(&format!("Name=\"{}\"", between(&kotlin, "menuGroup = \"", "\""))),
             "the Start menu's folder"
         );
+        // Two would be two icons under one number, and Windows' linker refuses the program.
+        let linked = read("rust/crates/neue-app/build.rs").matches("rustc-link-arg-bins").count();
+        assert_eq!(linked, 1, "the program's icon and version, linked once");
         for shortcut in ["DesktopShortcut", "MenuShortcut"] {
             assert_eq!(between(&wxs, &format!("Shortcut Id=\"{shortcut}\" Name=\""), "\""), name);
         }

@@ -90,6 +90,14 @@ pub enum Work {
     Fresh,
 }
 
+impl Work {
+    /// Whether what comes of it is a reply in the conversation.
+    #[must_use]
+    pub fn speaks(&self) -> bool {
+        matches!(self, Work::Answer | Work::Correction)
+    }
+}
+
 /// The messages the person sent while the run works (`AgentLoop`'s inbox).
 pub trait Inbox: Send + Sync {
     /// Those that may be read at this step, taken off the queue: from the front, up to the first with pictures. Called from

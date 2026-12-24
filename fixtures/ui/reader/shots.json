@@ -673,6 +673,33 @@
   ]
  },
  {
+  "name": "tools-marked",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-marks=<repo>/fixtures/ui/reader/notes.json",
+   "--mouse=left@0.9781,0.0222"
+  ]
+ },
+ {
+  "name": "tools-marked-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-marks=<repo>/fixtures/ui/reader/notes.json",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375"
+  ]
+ },
+ {
   "name": "update",
   "args": [
    "--page=builder",

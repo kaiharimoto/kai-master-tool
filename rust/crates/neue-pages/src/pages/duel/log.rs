@@ -31,9 +31,8 @@ use super::rails::turn_tally;
 use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
-use crate::ai::hands;
+use crate::ai::{face, hands};
 use crate::parts::{Writing, written};
-use crate::shell::bar::badge;
 use crate::shell::{App, Drawn};
 
 /// The box the lines scroll in, and what is pressed in the rail.
@@ -211,6 +210,8 @@ pub(super) enum Line {
     Noted(String),
     /// What was said across the table.
     Said(String),
+    /// What Ai answered in a Lounge room.
+    Answered(String),
     /// A line of Ai's.
     Ai(Said),
 }
@@ -322,10 +323,21 @@ fn sent(duels: &Duels) -> Vec<Line> {
     let mut out = Vec::new();
     let mut turn = 0;
     // A room's own words stand among the moves, by when each was said.
-    let mut said = duels.net.room.as_ref().map_or(&[][..], |room| room.said()).iter().peekable();
+    // And its talk with Ai: what is asked and what is answered.
+    let room = duels.net.room.as_ref();
+    let talk = room.and_then(|room| room.talk());
+    let mut said: Vec<(i64, Line)> =
+        room.map_or(&[][..], |room| room.said()).iter().map(|(at, words)| (*at, Line::Said(words.clone()))).collect();
+    said.extend(
+        talk.into_iter()
+            .flat_map(|talk| &talk.lines)
+            .map(|(at, ai, words)| (*at, if *ai { Line::Answered(words.clone()) } else { Line::Said(words.clone()) })),
+    );
+    said.sort_by_key(|(at, _)| *at);
+    let mut said = said.into_iter().peekable();
     for l in &duels.net.lines {
-        while let Some((_, words)) = said.next_if(|(at, _)| *at < l.at) {
-            out.push(Line::Said(words.clone()));
+        while let Some((_, line)) = said.next_if(|(at, _)| *at < l.at) {
+            out.push(line);
         }
         if l.turn != turn {
             turn = l.turn;
@@ -338,7 +350,12 @@ fn sent(duels: &Duels) -> Vec<Line> {
             Line::Done { text: l.text.clone(), mine, struck: false, entry: None }
         });
     }
-    out.extend(said.map(|(_, words)| Line::Said(words.clone())));
+    out.extend(said.map(|(_, line)| line));
+    // While it answers and has written nothing yet, a line in its place; then its words as they come.
+    out.extend(
+        talk.filter(|talk| talk.thinking)
+            .map(|talk| Line::Answered(if talk.writing.is_empty() { "\u{2026}".into() } else { talk.writing.clone() })),
+    );
     out
 }
 
@@ -362,7 +379,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // Combos are played at the person's own table, never into a match being watched; and a friend in a browser has none.
     let mut ends = Vec::new();
     ends.extend((!watching && !v.app.guest).then(|| action(kit, COMBOS, "Combos", opens, None)));
-    ends.extend(hands::enabled(v.app).then(|| badge(kit, v.app, BADGE)));
+    ends.extend(hands::enabled(v.app).then(|| face::badge(kit, v.app, face::At::Log, BADGE, hands::LOG)));
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
@@ -400,13 +417,21 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);
     let online = "Say something \u{b7} / for a command \u{b7} Enter";
-    let empty = if v.duels.ai_at_table(v.app) {
-        format!("Say something to {} \u{b7} / for a command \u{b7} Enter", ai_name(v.app))
-    } else {
-        if v.duels.networked() { online } else { "Say something \u{b7} Enter" }.to_string()
+    let to = |name: &str| format!("Say something to {name} \u{b7} / for a command \u{b7} Enter");
+    let empty = match () {
+        () if v.duels.ai_in_room() => to("Ai"),
+        () if v.duels.ai_at_table(v.app) => to(ai_name(v.app)),
+        () if v.duels.networked() => online.to_string(),
+        () => "Say something \u{b7} Enter".to_string(),
     };
     let field = kit.dense_typed(said, &empty, caret);
     let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
+    // Kotlin's own window says it too, unless the person's own Ai is there to be asked.
+    let has_none = v.duels.in_room() && !v.duels.ai_in_room();
+    if has_none && (v.app.guest || !v.app.settings().ai.enabled) {
+        let words = kit.words("Ai is not in this room: kai can let it in from the room's page", false, true);
+        inside.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, kit.px(6.0), x, 0)]));
+    }
     if !watching {
         inside.push(field);
     }
@@ -430,6 +455,11 @@ fn row(v: &View<'_>, line: &Line, width: i32) -> Node {
     match line {
         Line::Turn(text) => spaced(kit.label(text, false), 12.0, 2.0),
         Line::Said(text) => spaced(kit.words(text, false, false), 2.0, 2.0),
+        // Its name over its words, so they read apart from the table's lines.
+        Line::Answered(text) => {
+            let parts = vec![kit.label("Ai", true), kit.words(text, false, false)];
+            spaced(Node::column(kit.px(2.0), Bias::START, parts), 6.0, 6.0)
+        }
         Line::Ai(_) if crate::GUESTS_ALONE => Node::space(),
         Line::Ai(said) => {
             let around = match said {
@@ -500,13 +530,13 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
                 format!("{ai} may respond: your move waits")
             };
             let tip = format!("Go on without {ai}'s answer");
-            vec![ais::mark(kit, ai), says(&waits, false), button(CUE, "Don't wait", false, &tip, answer)]
+            vec![ais::mark(kit, app), says(&waits, false), button(CUE, "Don't wait", false, &tip, answer)]
         }
         AiCue::Busy => {
             let doing = app.held::<AiState>().and_then(ais::doing).unwrap_or_else(|| format!("{ai} is thinking"));
             let stops = key_of(DeskAction::Dismiss);
             let tip = format!("Stop {ai} where it is");
-            vec![ais::mark(kit, ai), says(&doing, false), button(CUE, "Stop", false, &tip, stops.as_deref())]
+            vec![ais::mark(kit, app), says(&doing, false), button(CUE, "Stop", false, &tip, stops.as_deref())]
         }
         AiCue::Done => {
             let tip = format!("Tell {ai} you have responded");
@@ -607,7 +637,7 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
         return;
     }
     let Some(line) = text.strip_prefix('/') else {
-        if duels.says_to_room(&text) {
+        if duels.asks_ai_of_room(&text) || duels.says_to_room(&text) {
             duels.chat = String::new();
         } else if duels.ai_at_table(app) {
             // Said to Ai too, where it sits here: while it answers, it is read when it finishes.

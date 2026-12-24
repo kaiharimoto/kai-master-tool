@@ -15,7 +15,7 @@ use glutin::context::{
 use glutin::display::{Display, GlDisplay};
 use glutin::surface::{GlSurface, Surface as EglSurface, WindowSurface};
 use skia_safe::gpu::gl::{Format, FramebufferInfo, Interface};
-use skia_safe::gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts};
+use skia_safe::gpu::{self, ContextOptions, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts};
 use skia_safe::{ColorType, Surface};
 
 use crate::platform;
@@ -73,7 +73,9 @@ impl Gl {
         let context = not_current.make_current(&surface).map_err(|e| format!("make current: {e}"))?;
         let load = |name: &str| CString::new(name).map_or(std::ptr::null(), |name| display.get_proc_address(&name));
         let interface = Interface::new_load_with(load).ok_or("Skia's GL interface")?;
-        let skia = direct_contexts::make_gl(interface, None).ok_or("Skia's GL context")?;
+        let mut options = ContextOptions::default();
+        options.disable_tessellation_path_renderer = !crate::TESSELLATES;
+        let skia = direct_contexts::make_gl(interface, Some(&options)).ok_or("Skia's GL context")?;
         let framebuffer = FramebufferInfo { fboid: 0, format: Format::RGBA8.into(), ..Default::default() };
         let said = format!(
             "{}; renderer {}; config samples {} stencil {} alpha {}",

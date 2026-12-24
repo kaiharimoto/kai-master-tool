@@ -29,7 +29,7 @@ impl Sheet<'_> {
                 let help = format!(
                     "Talk through a deck and play it while the app records what you do and say, for {} to learn from. {} records \
                      or stops; {} marks a moment that matters. The text travels with your decks; the sound stays on this computer.",
-                    self.app.settings().ai.name,
+                    self.app.assistant(),
                     or(chord(DeskAction::SeminarRecord), "the palette"),
                     or(chord(DeskAction::SeminarMark), "Mark on its bar"),
                 );

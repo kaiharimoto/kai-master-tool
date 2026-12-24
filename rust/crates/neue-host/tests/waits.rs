@@ -1,7 +1,6 @@
 //! What the memory guard waits for before it starts the app again ([`neue_host::guard::waits_for`]): each of it tried while it
 //! goes on, over the line and with nobody there, and the list held to Kotlin's (`perf/AppWork.kt`).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -925,40 +924,8 @@ fn nothing_that_goes_on_is_cut_short() {
 
 // ---- held to Kotlin's list ---------------------------------------------------------------------------------------------
 
-/// What shows that something of Kotlin's is not here yet: the file says so to the person, with these words.
-type Said = (&'static str, &'static str);
-
-/// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
-/// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Said); 0] = [];
-
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
-/// Every source file of the crates a window is made of, by its path.
-fn sources() -> BTreeMap<PathBuf, String> {
-    read(
-        ["neue-pages/src", "neue-host/src", "neue-app/src", "neue-runs/src"].iter().map(|f| crates().join(f)).collect(),
-        "rs",
-    )
-}
-
-/// Every file of a kind under `folders`.
-fn read(mut folders: Vec<PathBuf>, kind: &str) -> BTreeMap<PathBuf, String> {
-    let mut all = BTreeMap::new();
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).expect("a folder of sources") {
-            let path = entry.expect("a file").path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|e| e == kind) {
-                let text = std::fs::read_to_string(&path).expect("words");
-                all.insert(path, text);
-            }
-        }
-    }
-    all
 }
 
 /// Kotlin's words for each, up to the first thing put into them.
@@ -971,27 +938,9 @@ fn kotlins() -> Vec<String> {
     words
 }
 
+/// Something new that a restart would cut short is a line in `guard.rs` and its beginning in [`BEGUN`].
 #[test]
-fn the_list_is_kotlins_but_for_what_is_not_here_yet() {
+fn the_list_is_kotlins_whole() {
     let here: Vec<&str> = waits_for().collect();
-    let kotlin = kotlins();
-    let waited: Vec<&String> = kotlin.iter().filter(|k| !NOT_HERE.iter().any(|(name, _)| name == k)).collect();
-    assert_eq!(here, waited, "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
-    let excepted: Vec<&str> = NOT_HERE.iter().map(|(name, _)| *name).collect();
-    let known: Vec<&String> = kotlin.iter().filter(|k| excepted.contains(&k.as_str())).collect();
-    assert_eq!(excepted, known, "what is excepted is of Kotlin's list, in its order");
-}
-
-#[test]
-fn what_is_excepted_is_still_not_here() {
-    let sources = sources();
-    for (name, (file, words)) in NOT_HERE {
-        let path = crates().join("neue-pages/src").join(file);
-        let came =
-            sources.get(&path).is_none_or(|text| !text.contains(words)).then(|| format!("{file} no longer says it"));
-        assert_eq!(
-            came, None,
-            "\u{201c}{name}\u{201d} is here: give it its line in guard.rs and its beginning in BEGUN"
-        );
-    }
+    assert_eq!(here, kotlins(), "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
 }

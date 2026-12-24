@@ -139,11 +139,17 @@ pub fn keep(root: &DataRoot, session: &str, of: &Attached) -> Result<Sent, Strin
 
 /// Whether a picture given to the window now is Ai's: its panel is open on a conversation, and nothing stands over the page.
 pub fn takes(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     hands::talking(app) && !app.dialog_open() && app.desk.viewing.is_none()
 }
 
 /// `attach(file)`: a picture made ready for the next message. One too many is said, and so is what is no picture.
 pub fn attach(app: &mut App, name: &str, bytes: &[u8]) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let waker = app.waker.clone();
     let (name, bytes) = (name.to_string(), bytes.to_vec());
     let said = app.with(|ai: &mut AiState, _| {
@@ -196,7 +202,7 @@ pub(super) fn hear(app: &mut App) -> bool {
         (any, no_picture)
     });
     if no_picture {
-        app.note(format!("That is not a picture {} can read", app.settings().ai.name));
+        app.note(format!("That is not a picture {} can read", app.assistant()));
     }
     any
 }
