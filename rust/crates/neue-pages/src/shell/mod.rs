@@ -10,6 +10,7 @@ mod app;
 mod bar;
 mod commands;
 mod dialog;
+mod editing;
 mod field;
 mod help;
 mod keys;
@@ -24,29 +25,35 @@ mod waker;
 use std::cell::Cell;
 
 use neue_core::input::desk_menu_bar::ActionEcho;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
+use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
+pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
+pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
-pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
+pub use page::{Bar, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
-pub(crate) use pointer::SWIPE;
+pub(crate) use pointer::{SWIPE, WALL};
 pub use waker::Waker;
 
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::pages;
 use pointer::Hands;
+
+/// How often a page is settled before it is drawn, at most: what one moves, the pointer and the caret may stand by next.
+pub const SETTLES: usize = 3;
 
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
 /// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
@@ -55,6 +62,8 @@ const PLACE: &str = "shell:place";
 const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
 const WORK: &str = "shell:work";
+/// The least of a page a soft keyboard leaves, dp.
+const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
@@ -82,7 +91,15 @@ pub struct Shell {
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
+    /// The keys down on rows that last as long as they are held, and what each started (`holding`).
+    holding: Vec<(String, DeskAction)>,
     hands: Hands,
+    /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
+    caret: Vec<CaretIn>,
+    /// The last press in a field.
+    pressing: Option<editing::Pressing>,
+    /// The field last brought into sight, and how much of the window the soft keyboard had then.
+    followed: Option<(String, i32)>,
 }
 
 impl Default for Shell {
@@ -101,7 +118,11 @@ impl Shell {
             held: false,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
+            holding: Vec::new(),
             hands: Hands::default(),
+            caret: Vec::new(),
+            pressing: None,
+            followed: None,
         }
     }
 
@@ -140,10 +161,14 @@ impl Shell {
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
+            app.desk.leave(&mut app.builder);
         }
         self.on = page;
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
+        }
+        if from != to && page == PageId::Builder {
+            app.desk.point(self.hands.pointer);
         }
     }
 
@@ -155,6 +180,11 @@ impl Shell {
             (None, Some(dialog)) => dialog.field(),
             (None, None) => self.shown().field(app),
         }
+    }
+
+    /// Whether the page's field that has the keys may be several lines, where Enter begins another.
+    pub fn many_lines(&self) -> bool {
+        self.shown().many_lines()
     }
 
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
@@ -213,6 +243,11 @@ impl Shell {
             Form::Desk if app.index_stands() => kit.px(grid.rail as f32),
             _ => 0,
         };
+        // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
+        // keeps its height, or every card of the deck would jump.
+        let ime = if page.typing().is_some() { self::over(kit, app, height - top) } else { 0 };
+        let tabs = below;
+        let below = below.max(ime);
         let room = Room { left: beside, top, width: width - beside, height: height - top - below };
         let index = |tall: i32| match form {
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
@@ -224,7 +259,13 @@ impl Shell {
         let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
         let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
         let middle = if beside > 0 {
-            let row = Node::row(0, Bias::START, vec![index(room.height), body.weighted(1.0, true)]);
+            // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
+            let tall = height - top - tabs;
+            let index = index(tall).outside(vec![Modifier::Height(tall)]);
+            let row = Node::place(
+                vec![(0, 0), (beside, 0)],
+                vec![index, body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)])],
+            );
             row.with(Modifier::FillMaxWidth)
         } else {
             body
@@ -236,7 +277,9 @@ impl Shell {
         } else {
             column.insert(0, bar);
         }
-        if below > 0 {
+        if ime > 0 {
+            column.push(Node::space().with(Modifier::Height(ime)));
+        } else if below > 0 {
             column.push(rail::tabs(kit, self.on));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
@@ -259,15 +302,17 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        let clear = height - self::over(kit, app, height);
         for (at, dialog) in standing(Stands::Whole) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+        let over_page = |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..));
+        for (at, dialog) in app.dialogs().enumerate().filter(|(_, dialog)| over_page(dialog.stands())) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
-        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
+        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        layers.extend(notes::draw(kit, app, below as f32 / kit.density));
+        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         if layers.len() == 1 {
             return layers.remove(0);
         }
@@ -282,6 +327,9 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
+        // drawn, found by the search before, and one still looked for changes nothing under it.
+        let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
         let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
@@ -294,23 +342,33 @@ impl Shell {
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::LetGo(key) => self.let_go(app, key),
             Input::Chosen(action) => self.chosen(app, drawn, action, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),
             Input::Holding(held) => {
                 app.holding = held;
-                Outcome::default()
+                self.shown_mut().input(app, drawn, input, time)
             }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.tick(app, time))) == Some(true);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::reader::exports::hear(app);
+                // A run ends whatever page is on show.
+                outcome.redraw |= crate::world::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
         };
         self.follow(app, drawn, &mut outcome);
-        outcome.redraw |= notes::tick(app, time);
+        outcome.redraw |= notes::tick(app, time) | searched;
+        // What a dialog turns by itself holds still under the pointer.
+        let pointer = self.pointer().filter(|_| !app.builder.form.touch());
+        let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
+        let rested = on.is_some_and(|(press, _)| press.name != VEIL);
+        outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -344,7 +402,54 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        self.shown_mut().settle(app, drawn) || caption || dressed
+        // The whole field first, then the line its caret is on where it is taller than what the page shows.
+        let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
+        let over = app.settle_dialogs(drawn);
+        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over
+    }
+
+    /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
+    /// so the wheel may look elsewhere. Whether it scrolled.
+    fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let boxes = drawn.placed.caret_in();
+        if boxes == self.caret {
+            return false;
+        }
+        self.caret.clone_from(&boxes);
+        // Each box outside brings into sight what the ones inside it have moved.
+        let (mut moved, mut followed) = (0, false);
+        for CaretIn { name, top, foot, room } in boxes {
+            let at = app.scrolled(&name);
+            let to = CaretIn { name: String::new(), top: top - moved, foot: foot - moved, room }.follows(at);
+            if to != at {
+                app.scrolls.insert(name, to as f32);
+                (moved, followed) = (moved + to - at, true);
+            }
+        }
+        followed
+    }
+
+    /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys and when the
+    /// keyboard comes; never after, so the page may be read away from it. Whether that moved anything.
+    fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let typing = self.shown().typing().filter(|_| app.builder.form.touch() && !app.covered());
+        let now = typing.map(|name| (name.to_string(), app.ime));
+        if now == self.followed {
+            return false;
+        }
+        self.followed.clone_from(&now);
+        let Some((name, _)) = now else { return false };
+        let Some(field) = drawn.placed.whole(&name) else { return false };
+        // The box whose rows it is one of, however far they are scrolled.
+        let holds = |list: &str| {
+            let (Some(r), Some((at, most))) = (drawn.placed.whole(list), drawn.placed.scroll(list)) else {
+                return false;
+            };
+            let (top, foot) = (r[1] - at as f32, r[3] + (most - at) as f32);
+            field[0] >= r[0] && field[2] <= r[2] && field[1] >= top && field[3] <= foot
+        };
+        let lists = drawn.placed.targets("scroll:").into_iter().map(|(list, _)| list);
+        lists.filter(|list| !pointer::flat(list) && holds(list)).any(|list| bring(app, drawn, &list, &name))
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -352,8 +457,48 @@ impl Shell {
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
+        let dialog = app.top_dialog().and_then(|dialog| dialog.ambient(app));
+        let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        let over = app.top_dialog().and_then(Dialog::wakes);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+}
+
+/// How much of the last `tall` pixels of the window the soft keyboard takes: all it stands over, but for a field's room left at
+/// the top. A tablet's lying down takes more than half.
+fn over(kit: &Kit, app: &App, tall: i32) -> i32 {
+    app.ime.clamp(0, (tall - kit.px(CLEAR)).max(0))
+}
+
+/// What is called `name` scrolled into sight in the box `list`, by as little as shows it whole (`bringIntoView`). Whether
+/// that moved it.
+pub(crate) fn bring(app: &mut App, drawn: &Drawn<'_>, list: &str, name: &str) -> bool {
+    let placed = drawn.placed;
+    let Some((_, most)) = placed.scroll(list) else { return false };
+    let (Some(seen), Some(row)) = (placed.whole(list), placed.whole(name)) else { return false };
+    let was = app.scrolled(list);
+    let by = match () {
+        () if row[1] < seen[1] => row[1] - seen[1],
+        () if row[3] > seen[3] => (row[3] - seen[3]).min(row[1] - seen[1]),
+        () => return false,
+    };
+    let to = (was as f32 + by).clamp(0.0, most as f32);
+    app.scrolls.insert(list.to_string(), to);
+    app.scrolled(list) != was
+}
+
+/// Whether a key may act on the cards found, rather than write the search: a chord, and the keys that move and choose.
+fn acts(input: Input<'_>) -> bool {
+    const KEYS: [&str; 12] =
+        ["enter", "escape", "tab", "delete", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"];
+    match input {
+        Input::Key(key, ctrl, _, alt) | Input::Again(key, ctrl, _, alt) => ctrl || alt || KEYS.contains(&key),
+        Input::Chosen(_) => true,
+        _ => false,
     }
 }
 
@@ -404,6 +549,7 @@ mod tests {
                 PageId::Prep,
                 PageId::Shootout,
                 PageId::Duel,
+                PageId::World,
                 PageId::Settings,
             ]
             .contains(&page);

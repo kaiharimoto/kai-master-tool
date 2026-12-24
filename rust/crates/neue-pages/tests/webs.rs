@@ -10,7 +10,7 @@ use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, Turn};
 use neue_core::web::web_codec;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
@@ -81,6 +81,43 @@ fn the_page_lists_the_web_s_decks_with_whose_they_are_and_their_shares() {
     says(&window, &counts);
 }
 
+/// Whether a caret is drawn in sight of the box called `name`.
+fn caret_in_sight(window: &Window, name: &str) -> bool {
+    let caret = window.hands.page.caret_in().into_iter().next().expect("a caret");
+    let at = window.hands.app.scrolled(name);
+    assert_eq!(caret.name, name);
+    caret.top >= at && caret.foot <= at + caret.room
+}
+
+#[test]
+fn a_long_note_is_scrolled_to_what_is_being_written_and_the_wheel_may_look_elsewhere() {
+    const SCROLL: &str = "scroll:format:notes";
+    for query in [false, true] {
+        let mut window = Window::desk(PageId::Format);
+        window.click("format:notes");
+        let words = "Everyone sides the same three cards. ".repeat(60);
+        // A key at a time, and as an input method hands over all of it.
+        window.hands.dispatch(if query { Input::Query(&words) } else { Input::Typed(&words) });
+        assert!(caret_in_sight(&window, SCROLL), "the end, where the caret is");
+        let foot = window.hands.app.scrolled(SCROLL);
+        let (_, most) = window.hands.page.scroll("format:notes").expect("a box that scrolls");
+        assert_eq!(foot, most, "the whole of the last line");
+        // A line up is in sight still, and moves nothing.
+        window.key("up");
+        assert_eq!(window.hands.app.scrolled(SCROLL), foot);
+        window.key("home");
+        assert!(caret_in_sight(&window, SCROLL) && window.hands.app.scrolled(SCROLL) == 0, "and its start");
+        window.key("end");
+        assert_eq!(window.hands.app.scrolled(SCROLL), foot);
+        let at = window.at("format:notes");
+        window.point(at);
+        let up = Wheel { notches: -1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(up));
+        window.settled();
+        assert!(window.hands.app.scrolled(SCROLL) < foot, "the wheel is not undone");
+    }
+}
+
 #[test]
 fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_typed() {
     let mut window = format();
@@ -97,8 +134,17 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     assert!(window.web().notes.ends_with("full of Saddles.\nBring dice."), "{}", window.web().notes);
     // Escape lets go of the field and nothing else.
     window.key("escape");
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    assert!(kept.webs[0].notes.ends_with("Bring dice."), "written as it is let go of");
     window.typed("x");
     assert!(window.web().notes.ends_with("dice."));
+    // Nor is it left for later when the page is.
+    window.click("format:notes");
+    window.typed(" And water.");
+    window.go(PageId::Decks);
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    assert!(kept.webs[0].notes.ends_with("And water."), "written as the page is left");
+    window.go(PageId::Format);
     // And a press elsewhere.
     window.click("format:name");
     window.click_at((1_900.0, 1_070.0), Button::Primary);
@@ -354,7 +400,9 @@ fn the_matchups_say_what_is_written_and_open_the_siding_editor_on_one() {
     says(&window, &format!("{written} of 8 plans written"));
     says(&window, "Not sided yet");
     says(&window, "30% of the field");
-    // The other of the person's decks has a matchups' table of its own.
+    // The other of the person's decks has a matchups' table of its own, and no deck of anybody else's has.
+    let own = |at: usize| window.has(&format!("format:own:{}", ids[at]));
+    assert_eq!([0, 1, 2, 3, 4].map(own), [true, false, false, true, false]);
     window.click(&format!("format:own:{}", ids[3]));
     says(&window, "0 of 8 plans written");
     assert!(!window.has(&format!("format:side:{}", ids[3])), "not against itself");

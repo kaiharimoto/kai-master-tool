@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 mod categories;
+pub(crate) mod floats;
 pub mod hypot;
 pub mod java_hash_map;
 pub mod random;
@@ -74,10 +75,19 @@ pub fn is_digit(unit: u16) -> bool {
     digit(unit).is_some()
 }
 
+/// The unit as one of the first 128, where no table need be asked.
+fn ascii(unit: u16) -> Option<u8> {
+    u8::try_from(unit).ok().filter(u8::is_ascii)
+}
+
 /// `Char.isLetterOrDigit()`: a letter or a decimal digit of any script, as JDK 21 knows them. Not
 /// `char::is_alphanumeric`, whose Unicode is newer and which also counts numerals that are not digits (`Ⅻ`).
 #[must_use]
 pub fn is_letter_or_digit(unit: u16) -> bool {
+    // A search reads every card's text a letter at a time, and nearly all of them are these.
+    if let Some(ascii) = ascii(unit) {
+        return ascii.is_ascii_alphanumeric();
+    }
     let after = tables::LETTER_OR_DIGIT.partition_point(|(first, _)| *first <= unit);
     after.checked_sub(1).and_then(|i| tables::LETTER_OR_DIGIT.get(i)).is_some_and(|(_, last)| unit <= *last)
 }
@@ -125,6 +135,9 @@ fn mapped(table: &[(u16, u16)], unit: u16) -> u16 {
 /// longer keeps a one-unit answer (`İ` is `i`); half of a pair keeps itself.
 #[must_use]
 pub fn lowercase_char(unit: u16) -> u16 {
+    if let Some(ascii) = ascii(unit) {
+        return u16::from(ascii.to_ascii_lowercase());
+    }
     mapped(&tables::LOWER, unit)
 }
 
@@ -306,6 +319,20 @@ pub fn trim_indent(text: &str) -> String {
         .enumerate()
         .filter(|(i, l)| !((*i == 0 || *i == last) && is_blank(l)))
         .map(|(_, l)| l.chars().skip(common).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `String.trimMargin()`: each line cut to what follows its first `|` when nothing but white space stands before that, and
+/// left as it is otherwise; a blank first or last line dropped; joined with `\n`.
+#[must_use]
+pub fn trim_margin(text: &str) -> String {
+    let all = lines(text);
+    let last = all.len() - 1;
+    all.iter()
+        .enumerate()
+        .filter(|(at, line)| !((*at == 0 || *at == last) && is_blank(line)))
+        .map(|(_, line)| trim_start(line).strip_prefix('|').unwrap_or(line))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -820,6 +847,16 @@ fn java_decimal(negative: bool, scientific: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_first_128_answer_without_a_table_as_the_tables_do() {
+        for unit in 0..128u16 {
+            let after = super::tables::LETTER_OR_DIGIT.partition_point(|(first, _)| *first <= unit);
+            let listed = after.checked_sub(1).is_some_and(|i| unit <= super::tables::LETTER_OR_DIGIT[i].1);
+            assert_eq!(super::is_letter_or_digit(unit), listed, "{unit}");
+            assert_eq!(super::lowercase_char(unit), super::mapped(&super::tables::LOWER, unit), "{unit}");
+        }
+    }
+
     use super::*;
 
     #[test]

@@ -90,9 +90,9 @@ const NETWORK: [&str; 34] = [
 /// as [`NETWORKED`] says.
 const CLIENT: [&str; 2] = ["rustls", "ureq"];
 
-/// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and the apps, the desktop's and
-/// Android's (`docs/rust/R5.md`, R5.2), through `neue-net`.
-const NETWORKED: [&str; 3] = ["neue-android", "neue-app", "neue-net"];
+/// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and through it the apps, the desktop's
+/// and Android's (`docs/rust/R5.md`, R5.2), and Ai's connections (R6.7b).
+const NETWORKED: [&str; 4] = ["neue-ai", "neue-android", "neue-app", "neue-net"];
 
 /// The one crate that may use [`CLIENT`] itself: every request goes through its host list.
 const CLIENT_USER: [&str; 1] = ["neue-net"];
@@ -256,7 +256,7 @@ const PLACEMENTS: [Placement; 3] = [
         packages: &CLIENT,
         reach: &NETWORKED,
         direct: &CLIENT_USER,
-        what: "the network client, which only neue-net may use and only it and the app may reach",
+        what: "the network client, which only neue-net may use and only it, the apps and Ai's connections may reach",
     },
     Placement {
         packages: &ANDROID,

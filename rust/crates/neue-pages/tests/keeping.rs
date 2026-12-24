@@ -14,6 +14,7 @@ use neue_pages::shell::{Held, Notes, PageId};
 use neue_pages::updates;
 use neue_pages::webs::Webs;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -665,4 +666,75 @@ fn a_phones_menu_asks_and_then_opens_what_was_found() {
     window.tap("menu:more:updates");
     assert!(window.says("Neue (Rust preview) 0.5.0"));
     assert_eq!(*asks.lock().expect("a count"), 1, "nobody is asked for what is known");
+}
+
+/// A newer version whose installer can be fetched and checked, and the bytes it is.
+fn with_installer(sound: bool) -> (Update, Vec<u8>) {
+    use sha2::{Digest, Sha256};
+    let bytes = vec![7; 100_000];
+    let mut digest = String::new();
+    for byte in Sha256::digest(&bytes) {
+        digest.push_str(&format!("{byte:02x}"));
+    }
+    let installer = ReleaseAsset {
+        name: "neue-rs-preview-0.5.0.msi".into(),
+        url: "https://example.invalid/0.5.0.msi".into(),
+        size_bytes: 100_000,
+        digest: sound.then(|| format!("sha256:{digest}")),
+    };
+    (Update { installer: Some(installer), ..newer("0.5.0", "One line.") }, bytes)
+}
+
+#[test]
+fn a_newer_version_is_downloaded_checked_and_opened() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    let (update, bytes) = with_installer(true);
+    let cut = Arc::new(AtomicBool::new(true));
+    let (gate, waits) = std::sync::mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    let cut_off = Arc::clone(&cut);
+    updates::installers_by(
+        &mut window.hands.app,
+        Arc::new(move |_, from, on_piece| {
+            let from = usize::try_from(from).expect("small");
+            let end = if cut_off.load(Ordering::SeqCst) { 40_000 } else { bytes.len() };
+            on_piece(from as u64, &bytes[from..end])?;
+            waits.lock().expect("the gate").recv().expect("let go on");
+            if end < bytes.len() { Err("the connection was lost".into()) } else { Ok(()) }
+        }),
+    );
+    updates::offer(&mut window.hands.app, update);
+    window.settled();
+    assert!(window.mentions("You have 0.4.0. The installer downloads and opens."));
+
+    // Cut off: said, and nothing is opened.
+    window.click("update:install");
+    waited(&mut window, |window| updates::coming(&window.hands.app) == Some(40));
+    window.settled();
+    assert!(window.says("Downloading 40%"));
+    window.click("update:install");
+    gate.send(()).expect("sent");
+    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+    assert_eq!(note(&window), "The update was not downloaded: the connection was lost.");
+    assert!(window.asked().is_empty());
+
+    // Again: gone on with from where it was, and opened once it is whole.
+    cut.store(false, Ordering::SeqCst);
+    window.click("update:install");
+    gate.send(()).expect("sent");
+    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+    assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
+}
+
+#[test]
+fn an_installer_that_cannot_be_checked_is_not_downloaded() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    updates::installers_by(&mut window.hands.app, Arc::new(|_, _, _| panic!("asked for")));
+    updates::offer(&mut window.hands.app, with_installer(false).0);
+    window.settled();
+    assert!(window.mentions("Its page has the installer."));
+    assert!(!window.has("update:install") && window.has("update:page"));
 }
