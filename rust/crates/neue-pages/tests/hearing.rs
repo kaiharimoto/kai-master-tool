@@ -564,3 +564,27 @@ fn what_is_typed_while_it_listens_is_kept() {
     assert_eq!(draft(&w), "by hand said aloud");
     assert!(made.0.borrow().begun.is_empty());
 }
+
+/// B348: talk mode begun without the model waits for a yes. Not now, or Escape, leaves nothing on.
+#[test]
+fn talk_mode_is_not_left_on_where_the_model_is_not_wanted() {
+    for by_key in [true, false] {
+        let (mut w, _, mouth) = desk();
+        mouth.kept().lacks = true;
+        w.click(TALK);
+        if by_key {
+            w.key("escape");
+        } else {
+            w.click("ai:voice:later");
+        }
+        w.settled();
+        assert!(!w.has(DOWNLOAD) && !hearing::talking(&w.hands.app) && w.says("Talk"), "{by_key}");
+        // A yes goes on with it.
+        w.click(TALK);
+        w.click(DOWNLOAD);
+        assert!(hearing::talking(&w.hands.app));
+        mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+        until(&mut w, "listened to", |_| listens(&mouth, 1));
+        assert!(w.says("Talk mode \u{b7} listening"));
+    }
+}

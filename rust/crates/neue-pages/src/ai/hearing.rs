@@ -266,7 +266,9 @@ fn listen(app: &mut App, sends: bool) {
         return deaf(app, "A seminar is recording: the microphone is its until it stops");
     }
     if needs {
-        return ask_model(app, false);
+        // Talk mode waits for the yes: any other way out of the dialog leaves nothing on that nobody listens for (B348).
+        let talks = app.with(|h: &mut Hearing, _| std::mem::take(&mut h.talk));
+        return asks_model(app, false, talks);
     }
     app.with(|h: &mut Hearing, app| h.hush(app));
     let ask = Ask { model: wanted, hints: likely(app), command: false };
@@ -350,9 +352,23 @@ pub(super) fn off(app: &mut App) {
 
 /// `askVoiceModel(forDuel)`: the model asked for, for Ai's voice or the table's commands.
 pub(crate) fn ask_model(app: &mut App, for_duel: bool) {
+    asks_model(app, for_duel, false);
+}
+
+fn asks_model(app: &mut App, for_duel: bool, talks: bool) {
     if !fetching(app) {
-        app.open_dialog(Voice { for_duel });
+        app.open_dialog(Voice { for_duel, talks });
+    } else if talks {
+        app.with(|h: &mut Hearing, _| h.talk = true);
     }
+}
+
+/// The dialog's yes: the model fetched, and talk mode on again where it was talk mode that asked.
+pub(super) fn agreed(app: &mut App, for_duel: bool, talks: bool) {
+    if talks {
+        app.with(|h: &mut Hearing, _| h.talk = true);
+    }
+    fetch(app, for_duel);
 }
 
 /// `downloadVoiceModel()`: the speech model fetched. Once it is here the microphone opens, or, for the table, it is made
