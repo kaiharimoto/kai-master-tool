@@ -727,6 +727,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     internal val acrossTheTable: Boolean
         get() = h.duel.game?.state?.solo == false && h.duel.role == null && neue.prefs.duel.aiKnowledge != DuelBrief.FULL
 
+    /** The same, in the duel's own conversation: what is asked in another is the person's to have answered whole. */
+    internal val playsAcross: Boolean get() = ai.session?.mode == AiSession.MODE_DUEL && acrossTheTable
+
     /**
      * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
      * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom

@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -32,6 +34,10 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Ai's answer is to the duel it was asked on, and to no other begun meanwhile. */
 class AiOnItsOwnDuelTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Nothing of these apps works on under the tests after them. */
+    @AfterTest
+    fun over() = scope.cancel()
 
     private fun Duels.deal(id: String, seed: Long) = start(DuelHeader(id, seed, listOf(SeatSetup("Sam", List(40) { 1 }), SeatSetup("Ai", List(40) { 2 }))))
 
@@ -108,6 +114,20 @@ class AiOnItsOwnDuelTest {
         h.idle()
         assertEquals(hand, h.duel.game!!.state.seats[1].hand.size)
         assertTrue(h.duel.aiSession == null && h.duel.aiRead == null && h.duel.aiAskedTurn == -1)
+    }
+
+    /** So is the one a restored backup holds. */
+    @Test
+    fun aRestoredDuelIsAnotherDuel() = runBlocking {
+        val h = ready(CompletableDeferred())
+        withContext(Dispatchers.Main) {
+            h.duel.deal("r1", 3)
+            askAiToPlay(h)
+            assertTrue(h.ai.running)
+            h.duel.reload()
+            assertTrue(!h.ai.running, "its answer was to the one before")
+            assertEquals(-1, h.duel.aiAskedTurn)
+        }
     }
 
     /** What Ai answers elsewhere, in the panel, goes on whatever is dealt. */

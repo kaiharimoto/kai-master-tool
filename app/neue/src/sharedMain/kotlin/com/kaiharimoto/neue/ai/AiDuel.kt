@@ -322,8 +322,14 @@ internal class AiDuel(private val h: NeueHolders) {
         val seat = if (prefs.aiKnowledge == DuelBrief.FULL) asked else aiSeat()
         val action = ToolArgs.string(i, "action")
         if (action == "run" && seat != aiSeat() && !prefs.aiBothSeats) return fail("You run combos for your own seat; ask the person to play theirs.")
-        val deckId = ToolArgs.string(i, "deck_id") ?: g?.header?.seats?.getOrNull(if (g.state.solo) 0 else seat)?.deckId
-            ?: h.builder.deckId.takeUnless { h.ai.host.acrossTheTable }
+        val own = g?.header?.seats?.getOrNull(if (g.state.solo) 0 else seat)?.deckId
+        if (h.ai.host.playsAcross) {
+            // Across the table from the person, its own deck's alone (B450): another's could be the very deck it plays
+            // against, and every other id is answered alike, or the answer would tell which that is.
+            if (ToolArgs.string(i, "deck_id").let { it != null && it != own }) return fail("At this table the combos you read and keep are your own seat's deck's: omit deck_id.")
+            if (own == null) return fail("Your seat plays no saved deck, so it has no combos here.")
+        }
+        val deckId = ToolArgs.string(i, "deck_id") ?: own ?: h.builder.deckId
             ?: return fail("Which deck? Give deck_id — the deck must be saved in the library.")
         val book = duels.combos(deckId)
         return when (ToolArgs.string(i, "action")) {
