@@ -3,15 +3,19 @@ package com.kaiharimoto.neue.update
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.NeueUpdate
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.core.update.NeueUpdateStatus
+import com.kaiharimoto.mastertool.core.update.NewBuild
 import com.kaiharimoto.mastertool.core.update.Release
 import com.kaiharimoto.mastertool.core.update.ReleaseAsset
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.downloadDir
 import com.kaiharimoto.neue.platform.handOffInstaller
 import com.kaiharimoto.neue.platform.httpDownload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,6 +63,9 @@ class NeueUpdates(
         } else if (result == NeueUpdateStatus.UpToDate) {
             available = null
             status = "Up to date"
+        } else if (result is NeueUpdateStatus.CannotRun) {
+            available = null
+            status = result.words
         }
         return result
     }
@@ -83,6 +90,11 @@ class NeueUpdates(
                     available = null
                     status = "Up to date"
                     if (userInitiated) message = "Up to date"
+                }
+                is NeueUpdateStatus.CannotRun -> {
+                    available = null
+                    status = result.words
+                    if (userInitiated) message = result.words
                 }
                 is NeueUpdateStatus.Failed -> {
                     status = "Could not check · ${result.message}"
@@ -126,7 +138,7 @@ class NeueUpdates(
             downloading = true
             progress = null
             val file = runCatching {
-                withContext(Dispatchers.IO) { download(asset, File(downloadDir, asset.name)) }
+                withContext(Dispatchers.IO) { keepOwn(update.versionName); download(asset, File(downloadDir, asset.name)) }
             }.getOrElse { error ->
                 downloading = false
                 message = "Download failed: ${error.message}"
@@ -135,6 +147,29 @@ class NeueUpdates(
             downloading = false
             runCatching { handOffInstaller(file)?.let { message = it } }.onFailure { message = "Could not start the installer: ${it.message}" }
         }
+    }
+
+    /**
+     * The installer of the version running now, kept in `<data>/updates/` before the step onto the new build ([NewBuild]): what a
+     * person goes back with. None on Android, which never installs an older version over a newer one. Where it cannot be kept
+     * the update stops here.
+     */
+    internal suspend fun keepOwn(
+        versionName: String,
+        current: String = Platform.version,
+        os: DesktopOs = Platform.os,
+        folder: File = File(Platform.dataDir, Unattended.UPDATES),
+    ) {
+        if (os == DesktopOs.ANDROID || !NewBuild.begins(current, versionName)) return
+        val kept = File(folder, Unattended.keptName(current, os.extension))
+        if (kept.isFile) return
+        val why = runCatching {
+            val mine = installerOf(current).getOrThrow() ?: error("GitHub has none for this computer")
+            if (!folder.isDirectory && !folder.mkdirs()) error("no folder at $folder")
+            download(mine, kept)
+        }.exceptionOrNull() ?: return
+        if (why is CancellationException) throw why
+        error("the installer of $current could not be kept to go back to (${why.message})")
     }
 
     /** Nothing takes [target]'s place but the very bytes GitHub published. */

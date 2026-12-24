@@ -76,11 +76,17 @@ object NeueReleaseTrack {
             ?.removePrefix(TAG_PREFIX)
             ?.takeIf { AppVersion.parse(it) != AppVersion.UNKNOWN }
 
-    /** The newest release on the track strictly newer than [currentVersion], or null. */
-    fun newest(releases: List<Release>, currentVersion: String, os: DesktopOs, arch: CpuArch? = null): NeueUpdate? =
+    /** The newest release on the track strictly newer than [currentVersion] and of a version that [runs] here, or null. */
+    fun newest(
+        releases: List<Release>,
+        currentVersion: String,
+        os: DesktopOs,
+        arch: CpuArch? = null,
+        runs: (String) -> Boolean = { true },
+    ): NeueUpdate? =
         releases
             .mapNotNull { release -> versionOf(release.tagName)?.let { it to release } }
-            .filter { (version, _) -> AppVersion.isNewer(currentVersion, version) }
+            .filter { (version, _) -> AppVersion.isNewer(currentVersion, version) && runs(version) }
             .maxWithOrNull { a, b -> AppVersion.parse(a.first).compareTo(AppVersion.parse(b.first)) }
             ?.let { (version, release) ->
                 NeueUpdate(
@@ -127,6 +133,9 @@ object NeueReleaseTrack {
 sealed interface NeueUpdateStatus {
     data object UpToDate : NeueUpdateStatus
     data class Available(val update: NeueUpdate) : NeueUpdateStatus
+
+    /** A newer version is out, and this device cannot run it ([NewBuild]): [words] stand in place of the offer. */
+    data class CannotRun(val versionName: String, val words: String) : NeueUpdateStatus
     data class Failed(val message: String) : NeueUpdateStatus
 }
 
@@ -137,23 +146,32 @@ class NeueUpdateChecker(
     private val arch: CpuArch? = null,
     /** Every release read, with its notes (Phase K): kept on the desk for the crash journal's "fixed in vX". */
     private val onReleases: (List<Release>) -> Unit = {},
+    /** This device, for what the new build asks of it ([NewBuild]). */
+    private val device: Device = Device(os),
 ) {
+    /** [update] as it is offered, or why this device cannot have it. */
+    private fun offered(update: NeueUpdate?): NeueUpdateStatus {
+        if (update == null) return NeueUpdateStatus.UpToDate
+        val needs = NewBuild.missing(update.versionName, device) ?: return NeueUpdateStatus.Available(update)
+        return NeueUpdateStatus.CannotRun(update.versionName, NewBuild.words(update.versionName, needs, currentVersionName, os))
+    }
+
     suspend fun check(): NeueUpdateStatus {
         if (os == DesktopOs.ANDROID) {
             val latest = api.latestRelease().getOrElse { error ->
                 return NeueUpdateStatus.Failed(error.message ?: "Could not reach GitHub")
             }
-            return NeueReleaseTrack.apkUpdate(latest, currentVersionName)
-                ?.let { NeueUpdateStatus.Available(it) }
-                ?: NeueUpdateStatus.UpToDate
+            return offered(NeueReleaseTrack.apkUpdate(latest, currentVersionName))
         }
         val releases = api.releases().getOrElse { error ->
             return NeueUpdateStatus.Failed(error.message ?: "Could not reach GitHub")
         }
         runCatching { onReleases(releases) }
-        return NeueReleaseTrack.newest(releases, currentVersionName, os, arch)
-            ?.let { NeueUpdateStatus.Available(it) }
-            ?: NeueUpdateStatus.UpToDate
+        // The newest this device can run, and only where there is none the one it cannot.
+        return offered(
+            NeueReleaseTrack.newest(releases, currentVersionName, os, arch) { NewBuild.missing(it, device) == null }
+                ?: NeueReleaseTrack.newest(releases, currentVersionName, os, arch),
+        )
     }
 
     /**
