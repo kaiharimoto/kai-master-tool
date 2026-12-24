@@ -1,13 +1,13 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 14:40 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 15:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Next, in order**
 
 1. **r78a**, Ai's own seat at the table (`rust-work/r78a`, session_01Sk61mTtQ4MgHdkcRg1rL2t): only what its builder pushes after
    `e1e57594d`: hunt/ai's three musts and the tests for the sixteen planted mistakes that got past.
-2. **R7.2c**, every card's full-size picture (`rust-work/r72a-decks`, at `7da3ca28e` and never the branch's tip): read, three faults
-   found and rightly mended. Its Android half was not compiled by its builder.
+2. **R7.2c** has my yes at `080231a2e` (`rust-work/r72a-decks`, never the branch's tip), its Android half compiled. A test of a full
+   disk ending the threads can follow.
 3. **The Lounge** is joined at `5108f95ca`. "Combos" on a friend's page is with its builder (session_01Sk61mSGfhQgR9PgMRTFBx3).
 
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
