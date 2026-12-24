@@ -588,3 +588,29 @@ fn talk_mode_is_not_left_on_where_the_model_is_not_wanted() {
         assert!(w.says("Talk mode \u{b7} listening"));
     }
 }
+
+/// B348's last corner: talk mode begun while the model comes for the table listens once it is here.
+#[test]
+fn talk_mode_begun_as_the_model_comes_for_the_table_listens_once_it_is_here() {
+    for talks in [true, false] {
+        let (mut t, mouth) = table();
+        let w = &mut t.window;
+        connected(&mut w.hands.app);
+        mouth.kept().lacks = true;
+        w.hands.dispatch(M);
+        w.hands.dispatch(Input::LetGo(Some("m")));
+        w.settled();
+        w.click(DOWNLOAD);
+        assert!(hearing::fetching(&w.hands.app));
+        if talks {
+            does(w, DeskAction::AiTalk);
+            assert!(hearing::talking(&w.hands.app));
+        }
+        mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+        until(w, "here", |w| !hearing::fetching(&w.hands.app));
+        if talks {
+            until(w, "listened to", |_| listens(&mouth, 1));
+        }
+        assert_eq!(mouth.kept().asks.len(), usize::from(talks));
+    }
+}
