@@ -572,6 +572,9 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
+            // Files alone: a picture dragged in from a web browser as its address (Kotlin's `droppedLink`) never comes here.
+            // winit 0.30 takes a drop only as file paths: `CF_HDROP` on Windows, `NSFilenamesPboardType` on the Mac, and
+            // `file://` addresses under X11. Such a picture is copied and pasted, or saved and dropped, until it hands links on.
             WindowEvent::HoveredFile(_) => self.dropping(true),
             WindowEvent::HoveredFileCancelled => self.dropping(false),
             WindowEvent::DroppedFile(path) => self.dropped(&path),

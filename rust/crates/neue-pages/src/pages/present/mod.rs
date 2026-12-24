@@ -23,6 +23,7 @@ mod props;
 mod reasons;
 mod recording;
 mod review;
+mod scrub;
 mod show;
 mod sorter;
 mod taken;
