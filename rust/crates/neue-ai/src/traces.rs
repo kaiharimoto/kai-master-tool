@@ -107,6 +107,35 @@ impl Traces {
         texts.flat_map(|bytes| run_trace::read(&String::from_utf8_lossy(&bytes))).collect()
     }
 
+    /// `readKnown(days)`: the same for whoever must not take what does not read for nothing: every run of those days, and those
+    /// under way, each counted once.
+    ///
+    /// # Errors
+    ///
+    /// The folder is there and cannot be listed, or a file of it does not read: what the runs used is not known.
+    pub fn read_known(&self, days: usize) -> Result<Vec<RunTrace>, String> {
+        // Before the files: one that ends meanwhile is in both, and is counted by its file.
+        let live = self.live();
+        let root = &self.0.root;
+        let mut files = match root.list(FOLDER) {
+            Ok(files) => files,
+            Err(why) => match root.file_path(FOLDER).map(std::fs::symlink_metadata) {
+                Ok(Err(gone)) if gone.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                _ => return Err(why.to_string()),
+            },
+        };
+        files.retain(|name| name.strip_suffix(".jsonl").is_some());
+        files.sort();
+        let mut all = Vec::new();
+        for name in &files[files.len().saturating_sub(days)..] {
+            let bytes = root.read(&format!("{FOLDER}/{name}")).map_err(|why| why.to_string())?;
+            all.extend(run_trace::read_strict(&String::from_utf8_lossy(&bytes))?);
+        }
+        let under_way: Vec<RunTrace> = live.into_iter().filter(|run| !all.iter().any(|t| t.id == run.id)).collect();
+        all.extend(under_way);
+        Ok(all)
+    }
+
     fn keep(&self, trace: RunTrace) {
         let today = self.0.clock.today();
         let mut held = self.held();

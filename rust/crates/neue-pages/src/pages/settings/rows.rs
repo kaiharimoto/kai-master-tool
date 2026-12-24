@@ -188,6 +188,14 @@ const WHEN: &[When] = &[
     (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
     (SettingsTopic::Diagnostics, &["Phone preview"], |app| desk(app) && !app.previewing()),
     (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], desk),
+    (SettingsTopic::Operator, &["Keep Neue running"], |app| {
+        crate::operator::desk(app).is_some_and(|d| d.keeps_running())
+    }),
+    (
+        SettingsTopic::Operator,
+        &["Through your door", "Hostname", "Only Claude's servers", "Can Claude reach it?", "On claude.ai"],
+        |app| crate::operator::desk(app).is_none_or(|desk| desk.tunnels()),
+    ),
 ];
 
 fn desk(app: &App) -> bool {

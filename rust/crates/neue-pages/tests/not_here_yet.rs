@@ -27,8 +27,6 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/pages/present/new.rs", "Building a presentation with {ai}"),
     ("neue-pages/src/pages/present/props/theme.rs", "&what"),
     ("neue-pages/src/pages/settings/lounge.rs", "Ai at the tables"),
-    ("neue-pages/src/pages/settings/operator.rs", "Keep Neue running"),
-    ("neue-pages/src/pages/settings/operator.rs", "label, help"),
     ("neue-pages/src/pages/settings/rows.rs", ""),
     ("neue-pages/src/pages/settings/rows.rs", "Drawing"),
     ("neue-pages/src/pages/settings/rows.rs", "Memory at rest"),

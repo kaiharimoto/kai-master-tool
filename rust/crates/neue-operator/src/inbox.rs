@@ -5,7 +5,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::kotlin;
-use neue_core::operator::operator_inbox::{AI_FILE, FILE, FILE_LIMIT, InboxFiles, InboxMessage, KEEP, OperatorInbox};
+use neue_core::operator::claude_channel::ChannelVerdict;
+use neue_core::operator::operator_inbox::{
+    AI_FILE, FILE, FILE_LIMIT, InboxFiles, InboxMessage, Judged, KEEP, OperatorInbox,
+};
 use neue_core::operator::operator_log::FOLDER;
 use neue_profile::DataRoot;
 
@@ -151,6 +154,39 @@ impl Inbox {
         let posted = self.of(|kept| Some(kept.post(kind, words, about, "", now)));
         self.posted.notify_all();
         posted.unwrap_or(Ok(None))
+    }
+
+    /// `postAi(draft, judge)`: a word of Ai's, judged on every message kept, and whoever waits is woken.
+    ///
+    /// # Errors
+    ///
+    /// It is not one of Ai's, or the inbox does not read.
+    pub fn post_ai(
+        &self,
+        draft: InboxMessage,
+        judge: impl FnOnce(&[InboxMessage], i64) -> ChannelVerdict,
+        now: i64,
+    ) -> Result<Judged, String> {
+        let judged = match self.held().as_mut() {
+            Some(kept) => kept.post_ai(draft, judge, now),
+            None => return Err(self.unread().unwrap_or_else(|| "try again".to_string())),
+        };
+        self.posted.notify_all();
+        judged
+    }
+
+    /// `holdTurn(conversation, turnAt, taint)`; none where the inbox does not read, and then nothing holds.
+    pub fn hold_turn(&self, conversation: &str, turn_at: i64, taint: &[String], now: i64) -> Option<InboxMessage> {
+        let held = self.of(|kept| Some(kept.hold_turn(conversation, turn_at, taint, now)));
+        self.posted.notify_all();
+        held
+    }
+
+    /// `endTurn(conversation, turnAt, words)`; none where the inbox does not read.
+    pub fn end_turn(&self, conversation: &str, turn_at: i64, words: &str, now: i64) -> Option<InboxMessage> {
+        let ended = self.of(|kept| Some(kept.end_turn(conversation, turn_at, words, now)));
+        self.posted.notify_all();
+        ended
     }
 
     /// `after(cursor, limit)`.

@@ -11,6 +11,8 @@ pub mod apart;
 mod brains;
 #[cfg(test)]
 mod checks_tests;
+#[cfg(test)]
+mod claude_tests;
 mod crew_tools;
 pub mod crews;
 #[cfg(not(target_os = "android"))]

@@ -117,7 +117,7 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
 /// The window, with nothing shown: what it is told is done on its ticks.
 pub struct Room {
     pub host: Host,
-    runs: Arc<Runs>,
+    pub runs: Arc<Runs>,
     pub root: DataRoot,
     _folder: Scratch,
 }
