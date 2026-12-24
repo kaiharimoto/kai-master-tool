@@ -18,7 +18,7 @@ expect object LoungeDoor {
     val door: String?
 
     /** Opens the door for [host]; the problem in words, or null when it is open. */
-    fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> String?, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String?
+    fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> Result<String?>, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String?
 
     fun close()
 

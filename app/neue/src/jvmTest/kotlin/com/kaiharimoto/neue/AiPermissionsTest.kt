@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue
 
 import com.anthropic.models.messages.ToolUnion
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -10,19 +11,29 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.cards.BanlistDoc
+import com.kaiharimoto.mastertool.core.cards.LimitationList
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.select.Proposal
 import com.kaiharimoto.mastertool.core.shootout.store.StoredTrial
 import com.kaiharimoto.neue.ai.AnthropicBackend
 import com.kaiharimoto.neue.ai.delegate
 import com.kaiharimoto.neue.ai.heldOutProblem
 import com.kaiharimoto.neue.ai.judgeProblem
+import com.kaiharimoto.neue.world.WorldPython
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -186,6 +197,107 @@ class AiPermissionsTest {
         assertEquals(2, allowed.count { !it.isTool() }, "web_search and web_fetch on Anthropic's side")
         assertTrue(allowed.none { it.isTool() && it.asTool().name() in setOf("web_search", "web_fetch") })
         backend.close()
+    }
+
+    /** [name] called, and the person's yes given once [meanwhile] has happened; with what the card said. */
+    private suspend fun NeueHolders.yes(name: String, vararg args: Pair<String, Any?>, meanwhile: suspend () -> Unit): Pair<Part.ToolResult, String> = coroutineScope {
+        val call = async(Dispatchers.Default) { tool(name, *args) }
+        withTimeout(10_000) { while (ai.confirm == null) delay(10) }
+        val card = ai.confirm!!
+        withContext(Dispatchers.Main) { meanwhile() }
+        card.reply(true)
+        withTimeout(10_000) { call.await() } to card.detail
+    }
+
+    private fun NeueHolders.tiers(t: TierPrefs) = neue.update { it.copy(ai = it.ai.copy(tiers = t)) }
+
+    @Test
+    fun runActionNeverStartsARecording() = runBlocking {
+        val h = TestHolders.make(scope)
+        listOf("PRESENT_RECORD", "SEMINAR_RECORD").forEach { a ->
+            val r = h.tool("run_action", "action" to a)
+            assertTrue(r.isError && "the person's own" in r.content && "recording" in r.content, r.content)
+        }
+    }
+
+    @Test
+    fun whatThePersonChangedWhileTheyWereAskedStands() = runBlocking {
+        val h = TestHolders.make(scope)
+        val (off, _) = h.yes("set_setting", "key" to "ai.enabled", "value" to false) { h.tiers(TierPrefs(outward = TierPrefs.OFF)) }
+        assertFalse(off.isError, off.content)
+        assertFalse(h.neue.prefs.ai.enabled)
+        assertEquals(TierPrefs.OFF, h.neue.prefs.ai.tiers.outward)
+    }
+
+    @Test
+    fun aYesIsToWhatWasAsked() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.tool("new_deck", "name" to "First", "main" to listOf("3 Raigeki"))
+        withTimeout(5_000) { while (h.builder.deckId == null) delay(20) }
+        // A plain yes is one, and the card names the deck.
+        h.tiers(TierPrefs(write = TierPrefs.ASK))
+        val (plain, card) = h.yes("rename_deck", "name" to "Second") {}
+        assertFalse(plain.isError, plain.content)
+        assertTrue("“First”" in card, card)
+        assertEquals("Second", h.builder.deckName)
+        // Changes turned off while the person was asked: nothing changes.
+        val (off, _) = h.yes("rename_deck", "name" to "Third") { h.tiers(TierPrefs(write = TierPrefs.OFF)) }
+        assertTrue(ToolTiers.refused(off.content), off.content)
+        assertEquals("Second", h.builder.deckName)
+        // Another deck opened meanwhile: the yes was to the one before.
+        h.tiers(TierPrefs(write = TierPrefs.ASK))
+        val (moved, _) = h.yes("rename_deck", "name" to "Fourth") {
+            h.builder.newDeck()
+            // The one before is saved first.
+            withTimeout(5_000) { while (h.builder.deckId != null) delay(20) }
+        }
+        assertTrue(moved.isError && "Another deck" in moved.content, moved.content)
+        assertFalse(h.builder.deckName == "Fourth")
+    }
+
+    @Test
+    fun aDatedCheckReadsTheKeptListsWhereTheOutsideIsNotAllowed() = runBlocking {
+        val h = TestHolders.make(scope)
+        val index = CardIndex.build(listOf(Card(CardId(900_000_001), "Lantern Keeper", "Effect Monster", "effect")))
+        h.builder.adoptIndex(index)
+        h.tool("new_deck", "name" to "Dated", "main" to listOf("3 Lantern Keeper"))
+        // Kept, and long out of date: one that may reach outside would read them again.
+        h.banlists.use(Format.TCG, BanlistDoc(region = Format.TCG, lists = listOf(LimitationList(Format.TCG, "January 2020 Lists (TCG)", "2020-01-20")), checked = 1))
+        h.tiers(TierPrefs(outward = TierPrefs.OFF))
+        for ((tool, args) in listOf("validate_deck" to arrayOf("as_of" to "2020-02-01"), "hand_odds" to arrayOf("as_of" to "2020-02-01", "cards" to listOf("Lantern Keeper")))) {
+            val r = withTimeout(10_000) { h.tool(tool, *args) }
+            assertFalse(r.isError, r.content)
+            assertTrue("kept on this device" in r.content, r.content)
+        }
+        // Asked first: a no reads the ones kept too.
+        h.tiers(TierPrefs(outward = TierPrefs.ASK))
+        val asked = coroutineScope {
+            val call = async(Dispatchers.Default) { h.tool("validate_deck", "as_of" to "2020-02-01") }
+            withTimeout(10_000) { while (h.ai.confirm == null) delay(10) }
+            h.ai.confirm!!.reply(false)
+            withTimeout(10_000) { call.await() }
+        }
+        assertTrue("kept on this device" in asked.content, asked.content)
+        // None kept: said, never read.
+        h.tiers(TierPrefs(outward = TierPrefs.OFF))
+        val none = withTimeout(10_000) { h.tool("validate_deck", "format" to "OCG", "as_of" to "2020-02-01") }
+        assertTrue(none.isError && "not allowed here" in none.content, none.content)
+    }
+
+    @Test
+    fun whatAProgramPrintsIsReadFromOutside() = runBlocking {
+        if (WorldPython.find("") == null) return@runBlocking
+        val h = TestHolders.make(scope)
+        h.neue.update { it.copy(world = it.world.copy(python = true)) }
+        withContext(Dispatchers.Main) { h.ai.session = AiSession("s-print", connection = "c") }
+        fun read() = h.ai.crews.reviews.outsideOf("s-print", CrewEntry.ROOT)
+        h.tool("world_new", "title" to "Prints")
+        h.tool("world_run", "code" to "print(1)", "lang" to "js")
+        assertTrue(read().isEmpty(), read().toString())
+        // It printed, then ended badly: what it printed was read all the same.
+        val ran = h.tool("world_run", "code" to "print('a line')\nraise SystemExit(1)", "lang" to "py")
+        assertTrue(ran.isError && "a line" in ran.content, ran.content)
+        assertTrue(read().any { "world_run" in it }, read().toString())
     }
 
     @Test

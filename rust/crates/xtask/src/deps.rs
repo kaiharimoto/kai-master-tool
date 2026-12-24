@@ -385,7 +385,7 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
 /// The systems the preview is built for: the graph is judged as each builds it, so a package only another target pulls
 /// in (winit's browser support brings an async runtime for WebAssembly) is not counted against a desktop. Android's two
 /// (`docs/rust/R5.md`): a device, and an emulator on an x86-64 machine.
-const TARGETS: [&str; 6] = [
+pub(crate) const TARGETS: [&str; 6] = [
     "x86_64-unknown-linux-gnu",
     "x86_64-pc-windows-msvc",
     "aarch64-apple-darwin",
@@ -394,24 +394,27 @@ const TARGETS: [&str; 6] = [
     "x86_64-linux-android",
 ];
 
+/// `cargo metadata`'s answer for the locked graph as `target` builds it.
+pub(crate) fn metadata(target: &str) -> Result<Value, String> {
+    let output = Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path"])
+        .arg(repository().join("rust/Cargo.toml"))
+        .output()
+        .map_err(|e| format!("cargo metadata did not start: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("cargo metadata failed for {target}:\n{}", String::from_utf8_lossy(&output.stderr)));
+    }
+    serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata is not JSON: {e}"))
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     Args::read("deps", args, &[])?;
-    let manifest = repository().join("rust/Cargo.toml");
     let mut wrong = Vec::new();
     let mut packages = 0;
     let mut built = 0;
     let mut by_licence: BTreeMap<String, usize> = BTreeMap::new();
     for target in TARGETS {
-        let output = Command::new(env!("CARGO"))
-            .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path"])
-            .arg(&manifest)
-            .output()
-            .map_err(|e| format!("cargo metadata did not start: {e}"))?;
-        if !output.status.success() {
-            return Err(format!("cargo metadata failed for {target}:\n{}", String::from_utf8_lossy(&output.stderr)));
-        }
-        let metadata: Value =
-            serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata is not JSON: {e}"))?;
+        let metadata = metadata(target)?;
         match judge(&metadata) {
             Ok(graph) => {
                 println!("dependencies for {target}: {} packages", graph.packages);

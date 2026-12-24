@@ -134,7 +134,9 @@ internal class DuelNet(private val d: Duels) : TableNet {
         if (link != null) { runCatching { socket.close() }; return }
         linkFrom = socket.inetAddress?.hostAddress.orEmpty()
         greeted = false
-        val l = DuelLink(socket, ::hostHears) { _ ->
+        lateinit var l: DuelLink
+        l = DuelLink(socket, ::hostHears) { _ ->
+            if (link !== l) return@DuelLink
             link = null
             if (greeted) says("${peer ?: "The other player"} left. They can join again with the same code.")
             greeted = false
@@ -222,7 +224,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 sendUpdate()
             }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.TakeBack -> if (w.ask) {
-                takeBackAsked = 1
+                if (d.game?.let(::guests) == true) takeBackAsked = 1
             } else if (w.yes) {
                 // Honoured only as the answer to the host's own ask (1.0.85: before, any yes undid the host).
                 if (hostAskedTakeBack) { hostAskedTakeBack = false; takeBack(0) }
