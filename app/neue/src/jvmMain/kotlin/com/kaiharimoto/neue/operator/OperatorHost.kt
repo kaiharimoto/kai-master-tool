@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.operator.RunHours
 import com.kaiharimoto.mastertool.core.operator.PairedMeasures
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.crew.CrewFold
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
@@ -97,9 +98,23 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     /**
      * Each of the app's secret values, wherever it appears, withheld (law 5's last line of defence). Applied to a file's whole
-     * text before anything else reads it — grep, tail, offset, a page's edge — so none of them can be an oracle on a key.
+     * text before anything else reads it — grep, tail, offset, a page's edge — so none of them can be an oracle on a key. By
+     * the app's one rule for it ([Withheld.keys]), a block of lines at a time: a file may be 32 MB.
      */
-    private fun scrub(text: String): String = desk.secrets().filter { it.length >= MIN_SECRET }.fold(text) { t, s -> t.replace(s, WITHHELD) }
+    private fun scrub(text: String): String {
+        val secrets = desk.secrets()
+        if (text.length <= BLOCK) return Withheld.keys(text, secrets)
+        // A value of more than one line may lie over a block's edge.
+        val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, WITHHELD) }
+        return buildString(whole.length) {
+            var at = 0
+            while (at < whole.length) {
+                val till = if (whole.length - at <= BLOCK) whole.length else (whole.lastIndexOf('\n', at + BLOCK) + 1).takeIf { it > at } ?: (at + BLOCK)
+                append(Withheld.keys(whole.substring(at, till), secrets))
+                at = till
+            }
+        }
+    }
 
     // ---- files ------------------------------------------------------------------------------------------------------
 
@@ -283,6 +298,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private class CrewRun(val conversation: String, val file: File, val started: Long, val snapshot: CrewSnapshot)
 
+    /** Read with the keys out: what is shown of a crew's words is cut short in many places, and half a key is one no more. */
     private fun crewRuns(conversation: String? = null): List<CrewRun> {
         val crews = File(ai(), CrewLog.FOLDER)
         val live = desk.liveCrews()
@@ -291,7 +307,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             val logs = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.name.startsWith("log") }
             val newest = logs.maxOfOrNull { stampOf(it) }
             logs.map { f ->
-                val entries = runCatching { CrewLog.read(f.readText()) }.getOrDefault(emptyList())
+                val entries = runCatching { CrewLog.read(scrub(f.readText())) }.getOrDefault(emptyList())
                 // Only the newest run of a crew the app runs now is live; an older file's unended task stopped with its launch.
                 CrewRun(dir.name, f, stampOf(f), CrewFold.fold(entries, live = dir.name in live && stampOf(f) == newest))
             }
@@ -606,7 +622,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     /** A study's state off its file's plain fields, whatever the build that wrote it. */
     private fun studyLine(f: File): String = runCatching {
-        val o = Json.parseToJsonElement(f.readText()).jsonObject
+        val o = Json.parseToJsonElement(scrub(f.readText())).jsonObject
         val words = o.entries.filter { (_, v) -> v is JsonPrimitive && v.content.length < 120 }.take(12)
             .joinToString(" · ") { (k, v) -> "$k ${(v as JsonPrimitive).content}" }
         "$words · touched ${when0(f.lastModified())}"
@@ -702,9 +718,10 @@ class OperatorHost(private val desk: OperatorDesk) {
         /** Pictures kept for compare_to. */
         const val SHOTS_KEPT = 6
 
-        const val WITHHELD = "[a key, withheld]"
-        /** Shorter values are words, not keys: "on", "ai". */
-        private const val MIN_SECRET = 8
+        const val WITHHELD = Withheld.KEY
+
+        /** How much of a text is gone over for keys at a time, in characters. */
+        private const val BLOCK = 256 * 1024
         private const val MAX_TEXT = 32L * 1024 * 1024
         private const val TAIL_READ = 4L * 1024 * 1024
         private const val MAX_PICTURE = 40L * 1024 * 1024
