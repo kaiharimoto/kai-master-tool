@@ -391,6 +391,6 @@ Expected: hunt/duel's next hash.
 Should: name "Refused: " in `KNOWN` instead of stripping it everywhere, blank numbers with a unit only where they vary, forbid `hands::`
 whole in the law test but for `setting_up`.
 
-**release-prep/security `72b1e98d6`** (Android's keys file): yes, once CI compiles the Android half. Two shoulds are with its author.
+**release-prep/security `72b1e98d6` and `c58cfef92`** (Android's keys file): yes, once CI compiles the Android half. The second was read, not run.
 
 Expected: hunt/duel's next hash, then r62-book's move of the data.
