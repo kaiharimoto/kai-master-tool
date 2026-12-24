@@ -122,6 +122,7 @@ impl Run for Silent {
     fn clear_results(&mut self, _: i32) -> bool {
         false
     }
+    fn forget(&mut self) {}
     fn reads_queue(&self) -> bool {
         true
     }
