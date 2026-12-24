@@ -861,6 +861,25 @@ fn an_empty_token_kept_is_none() {
     assert!(!b.kept[TOKEN].is_empty());
 }
 
+/// Nothing on a friend's page offers what is the app's own: not a press over the log, and not a key.
+#[test]
+fn a_friend_is_offered_none_of_the_apps_own_dialogs() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    for page in [&mut b, &mut w] {
+        assert!(page.says("Log") && !page.has("duel:combos"), "{:?}", page.said());
+        let was = page.said();
+        page.hands.dispatch(Input::Key("n", true, true, false));
+        page.hands.dispatch(Input::Key("s", false, false, true));
+        page.hands.lay_out();
+        assert!(!page.hands.app.dialog_open() && page.hands.app.notes.said().is_none(), "{:?}", page.said());
+        assert_eq!(page.said(), was);
+    }
+}
+
 /// What is said in a room is that room's, and a code is taken only when it is one and can be sent.
 #[test]
 fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {

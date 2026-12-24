@@ -118,6 +118,11 @@ pub(super) fn ask(app: &mut App, what: What) {
     app.open_dialog(Exporting);
 }
 
+/// Whether something is being written out.
+pub(crate) fn under_way(app: &App) -> bool {
+    app.held::<Out>().is_some_and(|out| out.0.is_some())
+}
+
 /// A job begun, which says what it is at.
 pub(super) fn job(app: &mut App, begin: impl FnOnce(&mut Presentations, &App)) {
     app.with(|present: &mut Presentations, app| begin(present, app));

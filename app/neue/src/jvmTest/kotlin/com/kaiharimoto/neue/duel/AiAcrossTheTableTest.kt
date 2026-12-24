@@ -136,4 +136,32 @@ class AiAcrossTheTableTest {
         assertTrue(unsaved.isError && "Light the way" !in unsaved.content, unsaved.content)
         assertTrue("Light the way" in with(DuelBrief.FULL, "deck-other").combos("deck_id" to "deck-lanterns").content)
     }
+
+    private suspend fun NeueHolders.asks(tool: String, vararg more: Pair<String, String>): Part.ToolResult = withContext(Dispatchers.Main) {
+        ai.host.run(Part.ToolUse("r1", tool, JsonObject(more.associate { (k, v) -> k to JsonPrimitive(v) })))
+    }
+
+    /** B453: what is kept of the person's deck, and its odds, are no more Ai's to read there than its combos. */
+    @Test
+    fun itReadsItsOwnDeckAlone() = runBlocking {
+        suspend fun with(knowledge: String, own: String?): NeueHolders = table(knowledge).also { h ->
+            withContext(Dispatchers.Main) {
+                h.duel.start(DuelHeader("e3", 3, listOf(SeatSetup("Sam", lanterns, deckId = "deck-lanterns"), SeatSetup("Ai", List(40) { 3 }, deckId = own))))
+            }
+            withContext(Dispatchers.Main) { askAiToPlay(h) }
+            withTimeout(20_000) { while (h.ai.running) delay(20) }
+        }
+        val h = with(DuelBrief.SELF, "deck-other")
+        val tools = listOf("playbook_search" to "query", "playbook_gaps" to "deck_id", "course_search" to "query", "course_open" to "ref", "hand_odds" to "condition")
+        for ((tool, needs) in tools) {
+            val others = listOf("deck-lanterns", "deck-copy", "deck-gone").map { h.asks(tool, needs to "x", "deck_id" to it) }
+            assertTrue(others.all { it.isError && "your own seat's deck alone" in it.content && it.content == others.first().content }, "$tool: ${others.map { it.content }}")
+            assertFalse("your own seat's deck alone" in h.asks(tool, needs to "x", "deck_id" to "deck-other").content, tool)
+        }
+        // Nothing named: its own seat's deck, never the one the builder has open.
+        val odds = h.asks("hand_odds", "condition" to "Ungrouped>=1").content
+        assertTrue("Quiet Harbour" in odds && "Lantern Parade" !in odds, odds)
+        assertTrue(with(DuelBrief.SELF, null).asks("hand_odds", "condition" to "Ungrouped>=1").isError)
+        assertTrue("Lantern Parade" in with(DuelBrief.FULL, "deck-other").asks("hand_odds", "condition" to "Ungrouped>=1", "deck_id" to "deck-lanterns").content)
+    }
 }

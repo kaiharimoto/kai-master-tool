@@ -648,10 +648,17 @@ mod tests {
     #[test]
     fn a_note_is_as_tall_as_kotlin_s() {
         // Kotlin's `drawNote`, asked of its words at four fits: a title over what is said, and what is said alone.
+        // Windows measures a font that does not ask for its typographic heights by those it keeps for Windows, and so does Kotlin's
+        // Skia there: Bebas is 1,300 thousandths tall by them, and 1,200 elsewhere.
+        let arena = if cfg!(target_os = "windows") {
+            [(261, 83), (236, 75), (164, 52), (83, 30)]
+        } else {
+            [(254, 83), (230, 75), (161, 52), (81, 30)]
+        };
         let kotlin = [
             (themes::PAPER, [(314, 83), (282, 75), (198, 52), (98, 30)]),
             (themes::NEUE, [(315, 83), (283, 75), (198, 52), (99, 30)]),
-            (themes::ARENA, [(254, 83), (230, 75), (161, 52), (81, 30)]),
+            (themes::ARENA, arena),
         ];
         for (theme, heights) in kotlin {
             with(theme, |set| {

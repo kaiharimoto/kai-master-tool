@@ -1,3 +1,5 @@
+**Never join this branch by its tip: it keeps an older tree. R7.2c is taken by its commit, which this note's last part is about.**
+
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 
 **Done.** The reader over the window, custom homes as words and pictures, marks, the editors, Editor Suggestions, Update guide
@@ -15,7 +17,7 @@ All that the lead and reviewer A sent is mended, each with a test; the last word
 - Files and pages are made on a thread (`exports.rs`, `work.rs`) from `Goods`, a copy of what they need. What is under way is let
   go of when the reader closes, as Kotlin's scope is. The copy holds the frame 13 to 24 ms with a pool of 13,500 cards (reviewer A).
 - A file or page first waits for the pictures it draws (`faces.need`, asked for by `Host::ask_pictures`), and a card nobody has a
-  picture of is drawn without. They are the small renders: Kotlin's full originals come with the art library's slice.
+  picture of is drawn without.
 - Pictures: 71 shots in `fixtures/ui/reader/shots.json`. The lead drew Kotlin's 68 (`68404a71e`), and `tests/reader_shots.rs`
   lays each beside ours, every word and the whole window. Three stay undrawn (`at-lookup`, `at-term`, `at-checklist`), for
   Kotlin's refusal of a lookup names a printed card there. Set aside: the ground under the note in `cover-material`, by a few
@@ -35,20 +37,29 @@ A card set face down shows its front in the reader, for Kotlin measures its back
 noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
 what came after 13a10ad6e.
 
-**In hand: R6.7c from the end of its table** (`docs/rust/handoff/rust-work-r67c.md`), `rust-work/r67c` merged in at 9751d7518.
+# R7.2c, every card's full-size picture
 
-| Tools | State |
-| --- | --- |
-| `seminar_search`, `seminar_read` (`AiSeminarTools`) | answered (`tools/seminars.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin** |
-| `playbook_search`, `_read`, `_write`, `_gaps`, `course_search`, `course_open`, `replay_library` (`AiLearn`) | answered (`tools/learn.rs`, `tests/tools_learn.rs`); **not yet held to Kotlin**. `playbook_check` waits for the effects' library and the Mapper (R7.5); Heavy Swarm's units for their campaigns, and are refused as Kotlin refuses one with none running |
-| `brain_state`, `brain_search`, `brain_read` (`AiBrainTools`), `usage_status` (`AiUsageTools`) | answered (`tools/brained.rs`, `tools/usage.rs`); **not yet held to Kotlin**. `brain_check` and `brain_measure` wait for the effects, the Mapper's page and the duels' records, the insights with them; a crew's budget for the crews (R6.7d) |
-| The study's own course tools, the rest of the brain, code, sleep, usage, crews, schedules, a word to Claude, videos | not begun |
+**Done.** The library itself (`neue-pages/src/art_library.rs`: which first, the pace, what is kept, failures, resuming), cards
+drawn from it (`faces.rs`, `sharp`), "High-resolution art" and "Ready for offline" in Settings, the setup's Offline art, how far it is in
+the bar and the index, the deck's picture and a guide's files made from the originals, and *Full screen* from the card viewer.
 
-This session cannot write a fixture (no Android SDK), so the session on `rust-work/r67c` runs the writer. In `ToolsFixtureTest.kt`:
-`@Test fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }` and
-`@Test fun whatADeckIsLearnedWith() = held("learn") { play(DeckToolScenes.cards, LearnToolScenes.scenes, whole) }` and
-`@Test fun aDecksBrain() = held("brain") { play(DeckToolScenes.cards, BrainToolScenes.scenes, whole) }`; then hold all three in
-`tests/tools.rs` with `held("seminars")`, `held("learn")` and `held("brain")`. The Kotlin scenes were never compiled here.
+**What to know before touching it**
 
-**Kept apart from Kotlin on purpose**, at critic A's word: a DuelingBook replay that a course of any deck holds out for its exam is
-never read through `course_search` or `course_open`. Kotlin asks only the courses of the deck in view (`AiLearn.heldOut`).
+- The app hands over its ways (`Ways`: may this address be asked, the picture, is the network free); a test hands over a made-up
+  server. `Host::opens_art` opens it, for the preview's own window alone: a scene has none, so no reference picture changes.
+- It is kept in the preview's own folder, `card-art-hd/<passcode>.jpg`, the names Kotlin gives them. Nothing opens Kotlin's.
+- A face asks for a decode as it is drawn (`Faces::sharp`); `settle` hands what the frame asked for to the library, whose own
+  thread decodes, and the window's tick (`art_library::hear`) puts what came. The decodes hold 160 MB at most, beside those on screen.
+- `faces.need` (a guide's files) and `faces.pose` (the deck's picture) wait for the whole original or for it to be nowhere.
+  The deck's picture waits 20 seconds for all of its cards; Kotlin waits as long for each, eight at a time.
+- Nobody there, the window is not told; the first tick of whoever comes back says all of it.
+- On Android it waits for a network that costs nothing (`Places.free`), looked at every half minute while the window ticks.
+
+**Kept apart from Kotlin on purpose**
+
+- One that failed is held by the thread that asked for it until its wait is over. In Kotlin another thread may ask for it at once.
+- What is on screen is known before the first picture is taken. Kotlin begins with the pool's first cards.
+- A card drawn large has its original fetched though the setting is off, or the network costs; Kotlin puts it in the queue, which waits.
+
+**Not seen.** The Android part is written and has not been compiled: this session has no SDK. No real server was asked, the disk
+was never full (what the system says of it is held by a test), and nothing was run on Windows or a Mac.

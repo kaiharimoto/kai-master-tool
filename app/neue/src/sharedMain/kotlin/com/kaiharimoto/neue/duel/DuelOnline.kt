@@ -25,6 +25,7 @@ import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdsKey
 import com.kaiharimoto.neue.qr.QrMatrix
 import com.kaiharimoto.neue.qr.QrPicture
 import com.kaiharimoto.neue.theme.NuGrid
@@ -59,9 +60,9 @@ internal fun OnlineSetup(h: NeueHolders, duels: Duels, hosting: Boolean, mine: (
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
                     // The code is one figure (§6.19); the QR is content, black on white, with no frame of its own.
                     val matrix = remember(shared) { QrMatrix.of(PairCode.qr(shared)) }
-                    if (matrix != null) QrPicture(matrix, Modifier.size(120.dp))
+                    if (matrix != null) QrPicture(matrix, Modifier.size(120.dp).holdsKey(shared))
                     Column {
-                        Title(shared)
+                        Title(shared, Modifier.holdsKey(shared))
                         Words("Read it out, or show the QR. The other player joins from New duel › Join, on the same Wi-Fi.", quiet = true)
                         duels.netStatus?.let { Words(it) }
                     }
