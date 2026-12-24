@@ -36,7 +36,8 @@ pub(super) struct VideoKey {
     typed: String,
     shown: bool,
     said: Option<String>,
-    trying: Option<Work<Result<String, String>>>,
+    /// The key being tried, and its trying: the key tried is the one that is kept.
+    trying: Option<(String, Work<Result<String, String>>)>,
 }
 
 /// Nothing of the key is ever printed.
@@ -104,6 +105,10 @@ impl VideoKey {
 
     /// What the field says now, with no space about it.
     pub fn typed(&mut self, key: String) {
+        if key != self.typed {
+            // What was being tried is not what the field says any more.
+            self.trying = None;
+        }
         self.typed = key;
         self.said = None;
     }
@@ -115,6 +120,7 @@ impl VideoKey {
             SAVE => self.save(app),
             FREE => app.asked.push(Ask::Browse(PAGE.to_string())),
             REMOVE => {
+                self.trying = None;
                 let gone = secrets(app).map_or(Ok(()), |own| own.remove(KEPT));
                 self.said = Some(gone.map_or_else(|why| format!("Not removed: {why}"), |()| "Removed.".to_string()));
             }
@@ -140,16 +146,17 @@ impl VideoKey {
             return;
         };
         let key = self.typed.clone();
-        match Work::begin("ai-video-key", app.waker.clone(), move |_, tell| tell.say(ways.watches(&key))) {
-            Ok(work) => (self.trying, self.said) = (Some(work), None),
+        let tried = key.clone();
+        match Work::begin("ai-video-key", app.waker.clone(), move |_, tell| tell.say(ways.watches(&tried))) {
+            Ok(work) => (self.trying, self.said) = (Some((key, work)), None),
             Err(why) => self.said = Some(why),
         }
     }
 
     /// What came of trying it. Whether any of it is drawn, and whether the key is kept now.
     pub fn hear(&mut self, app: &App) -> (bool, bool) {
-        let Some(came) = self.trying.as_ref().and_then(Work::next) else { return (false, false) };
-        self.trying = None;
+        let Some(came) = self.trying.as_ref().and_then(|(_, work)| work.next()) else { return (false, false) };
+        let Some((key, _)) = self.trying.take() else { return (false, false) };
         let tried = match came {
             Came::Found(tried) => tried,
             Came::Died(why) => Err(why),
@@ -157,7 +164,7 @@ impl VideoKey {
         };
         let kept = tried.and_then(|model| {
             let own = secrets(app).ok_or_else(|| "there is nowhere to keep it".to_string())?;
-            own.put(KEPT, &self.typed).map_err(|why| {
+            own.put(KEPT, &key).map_err(|why| {
                 if own.lost() {
                     "the keys saved on this device can no longer be opened. Set up a connection, and the setup offers to \
                      start them anew"
@@ -173,7 +180,7 @@ impl VideoKey {
             Ok(model) => format!("Saved: videos will be watched with {model}."),
             Err(why) => {
                 let mut held = secrets(app).map(Secrets::values).unwrap_or_default();
-                held.push(self.typed.clone());
+                held.push(key);
                 format!("Not saved: {}", withheld::from(&why, &held))
             }
         });

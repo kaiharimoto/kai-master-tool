@@ -29,6 +29,17 @@
 - **After reviewer A's first reading**: a name given in the middle of a conversation goes to Ai with the next message, once. Both key fields are the shared
   one drawn as dots: Ctrl C and Ctrl X give nothing out, whether the letters are shown or not, and a press among the dots is at that letter (Sync's
   password had the same fault, and is mended with them). Ai's name in Settings is one of that page's own fields now.
+- **After the second reading** (the reviewer of R7.8d, nine findings):
+  - Forget everything lets go what still waits to be kept (`Run::forget`), so a conversation stopped for it does not come back, and takes this
+    desk's schedules out of the list every device shares. Kotlin also stops crews and course studies and ends work in the background: whoever brings
+    those (R6.7d, R7.8c) calls their own ends from `AiState::forgets`.
+  - The key for videos that is kept is the one that was tried: changing the field, or Remove, ends the trying.
+  - In the setup a changed key, address, program or model ends the check under way. A key given for one host is let go, and it is said, when the
+    address becomes another's; one given before any address was there waits for the first. One saved with a service is not used for another. Kotlin sends it on.
+  - What the person changes above the first entry of a memory is kept though the file was written meanwhile (`memory.rs`, `merged`): on purpose,
+    where Kotlin's `MemoryReview.merge` lets it go. The core's port and its lane stay as Kotlin's.
+  - Letters typed in Ai's panel are its own on every page, whatever the page's keys do. Ctrl V pastes into every field for a key, as dots.
+  - The brain's words are as tall as what is left of a phone lying down, where Kotlin's are never under 140 dp and the caret goes out of sight.
 - **From the lead's newer Kotlin**: words in the brain that cannot be saved stop whoever leaves them once, and the second time they are let go.
 - **One store of keys for the whole desktop app**: the setup, sync and the site had two on one file.
 - **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
@@ -116,6 +127,7 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
   line. Tests press each control as a window does. Small mistakes planted over every file of it, and tests written for what got through.
 - **Differences from Kotlin.** A saved key is never put back in a field, and removing one is a word of its own. A connection whose key cannot be kept is
   not made. When a device has lost what its keys were shut with, the setup says so and starts them anew on the person's press alone.
+  A key given for one address is let go, and said, when the address becomes another's. A change above a memory's first entry is never lost.
 - **Found by the comparison.** The brain's document stood 8 dp too high, its rows were too narrow, and a key card was a pixel short.
 - **Left for later**: what needs the app's tools (the interview about you, asking Test scores' questions, `AiPermissionsTest`, the videos' box in the
   conversation), Sleep, talk mode, and Android's own store for keys.

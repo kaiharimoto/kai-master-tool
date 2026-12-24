@@ -13,7 +13,8 @@ use common::window::Window;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use neue_pages::ai::AiState;
-use neue_pages::ai::setup::{Ran, Ways, secret_name};
+use neue_pages::ai::hands;
+use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::shell::PageId;
@@ -217,6 +218,17 @@ fn how_hard_it_thinks_and_whom_it_may_ask_are_offered_where_the_model_can_be_tol
     pick(&mut w, &stronger);
     assert_eq!(prefs(&w).connections[0].advisor, stronger);
     assert!(w.mentions(&stronger));
+    // It is of the one in use, and of no other.
+    set(&mut w, |ai| {
+        ai.connections.push(claude("two", "claude-sonnet-5"));
+        ai.active = Some("two".into());
+    });
+    press(&mut w, "settings:ai:advisor");
+    pick(&mut w, &stronger);
+    press(&mut w, "settings:ai:advisor");
+    pick(&mut w, "None");
+    let advisors: Vec<&str> = prefs(&w).connections.iter().map(|c| c.advisor.as_str()).collect();
+    assert_eq!(advisors, [stronger.as_str(), ""]);
     // One of no more than five is a row.
     set(&mut w, |ai| {
         ai.connections = vec![AiConnection { provider: "openai".into(), ..connection("one") }];
@@ -289,6 +301,19 @@ fn a_connection_s_own_limit_only_makes_a_tier_stricter_and_says_so() {
     pick(&mut w, "Read only");
     assert_eq!(prefs(&w).connections[0].ceiling, of("off", "off", "off"));
     assert_eq!(notes(&w).len(), 3);
+    // It is of the one in use, wherever that stands among them, and of no other.
+    set(&mut w, |ai| {
+        ai.connections.push(connection("two"));
+        ai.active = Some("two".into());
+    });
+    press(&mut w, "settings:ai:limit");
+    pick(&mut w, "No web");
+    let limits: Vec<TierCeiling> = prefs(&w).connections.iter().map(|c| c.ceiling.clone()).collect();
+    assert_eq!(limits, [of("off", "off", "off"), of("allow", "off", "allow")]);
+    set(&mut w, |ai| {
+        ai.connections.truncate(1);
+        ai.active = Some("one".into());
+    });
     set(&mut w, |ai| ai.connections[0].ceiling = of("ask", "off", "allow"));
     assert!(w.mentions("Custom"));
     set(&mut w, |ai| ai.connections.clear());
@@ -454,4 +479,21 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
     );
     set(&mut w, |ai| ai.connections.clear());
     used(&mut w, "No connection is set up.");
+}
+
+#[test]
+fn switched_off_ai_leaves_no_key_in_its_setup() {
+    let (mut w, _) = on(SettingsTopic::Connections);
+    hands::set_up(&mut w.hands.app, true);
+    w.settled();
+    for step in ["ai:setup:kind:1", "ai:setup:provider:0", "ai:setup:field:2"] {
+        press(&mut w, step);
+    }
+    w.typed("sk-made-up");
+    w.settled();
+    assert!(ai(&w).setup_has_key() && w.mentions("\u{2022}"), "{:?}", w.said());
+    press(&mut w, "settings:ai:on:off");
+    assert!(!ai(&w).setup_has_key() && !secret_field(&w.hands.app));
+    press(&mut w, "settings:ai:on:on");
+    assert!(!w.mentions("\u{2022}"), "{:?}", w.said());
 }

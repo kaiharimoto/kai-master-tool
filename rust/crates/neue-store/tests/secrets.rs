@@ -91,8 +91,10 @@ fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
     let (dir, root) = root();
     // Where the folder should be there is something the system will not look into.
     std::fs::write(dir.path().join("data/secrets"), "in the way").expect("written");
-    let why = Secrets::new(root, None).put("a", "one").expect_err("refused");
+    let secrets = Secrets::new(root, None);
+    let why = secrets.put("a", "one").expect_err("refused");
     assert!(why.starts_with("The keys file could not be read."), "{why}");
+    assert!(secrets.look("a").is_err(), "not known, which is not none");
 }
 
 /// Opens nothing any more, and says so.

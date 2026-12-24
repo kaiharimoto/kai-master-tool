@@ -10,8 +10,9 @@ mod read;
 use std::cell::Cell;
 use std::collections::HashMap;
 
+use neue_core::ai::crew::schedules;
 use neue_core::ai::deck_learning;
-use neue_core::ai::memory::ai_memory::MemoryKind;
+use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
 use neue_core::kotlin;
@@ -55,11 +56,11 @@ const FILES: &str = "scroll:dialog:memory:files";
 const READING: &str = "scroll:dialog:memory:reading";
 const WRITING: &str = "scroll:dialog:memory:writing";
 
-/// How wide the files are beside the one read, and how tall that is at most and at least, in dp.
+/// How wide the files are beside the one read, and how tall that is at most, in dp.
 const LIST_WIDE: f32 = 260.0;
 const LIST_TALL: f32 = 520.0;
 const LIST_OVER: f32 = 180.0;
-const PANE: (f32, f32) = (140.0, 460.0);
+const PANE: f32 = 460.0;
 /// Under this many dp the files stand over the one read.
 const BESIDE: f32 = 600.0;
 
@@ -94,8 +95,19 @@ pub(super) fn to_disk(root: &DataRoot, path: &str, text: &str) -> Result<(), Str
 pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
     let entries = path.strip_suffix(".md").is_some() && !skills::is_path(path);
-    let next = if entries { memory_review::merge(loaded, now.as_deref(), text) } else { text.to_string() };
+    let next = if entries { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     to_disk(root, path, &next)
+}
+
+/// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
+/// Kotlin's lets it go when the file was written meanwhile.
+fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
+    let next = memory_review::merge(loaded, now, text);
+    let above = |text: &str| ai_memory::parse(text).preamble;
+    if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
+        return next;
+    }
+    MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
 }
 
 /// The dialog.
@@ -449,7 +461,8 @@ impl Memory {
         let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(width, 0) };
         let gap = kit.px(10.0);
         let taken: i32 = parts.iter().map(|part| measure(part, within).bounds.height + gap).sum();
-        let tall = (height - taken).clamp(kit.px(PANE.0), kit.px(PANE.1));
+        // Kotlin's is never under 140 dp, and its foot, with the caret, is out of sight on a phone lying down.
+        let tall = (height - taken).min(kit.px(PANE)).max(kit.px(tokens().grid.line as f32));
         let size = (width, tall);
         parts.push(match (&self.brain, &self.file, &self.unread) {
             (Some(brain), ..) => brain.draw(kit, app, size),
@@ -641,6 +654,8 @@ impl Dialog for Memory {
 /// Whether everything Ai remembers is to go (`Forget everything`): asked, and said what goes with it.
 pub(super) struct Forgetting;
 
+/// This desk's own id in Ai's folder (`CrewSchedules.DESK_FILE`).
+const DESK: &str = "run/desk-id";
 const KEEP: &str = "ai:forget:cancel";
 const FORGET: &str = "ai:forget:everything";
 
@@ -688,19 +703,30 @@ impl Dialog for Forgetting {
     }
 }
 
-/// `forgetEverything`: what runs is stopped, and every file of its memory, its skills and its conversations deleted. How many
-/// would not go.
+/// `forgetEverything`: what runs is stopped and what waits to be kept let go, this desk's schedules are taken out of the
+/// synced list, and every file of its memory, its skills and its conversations is deleted. How many would not go.
 fn forget_everything(app: &mut App) -> usize {
-    app.with(|ai: &mut AiState, _| {
-        ai.stop();
-        ai.show(None);
-    });
+    app.with(|ai: &mut AiState, _| ai.forgets());
     let Some(root) = app.folder.clone() else { return 0 };
+    // Before `run/` is emptied, and with it this desk's id.
+    let unkept = usize::from(forget_schedules(&root).is_err());
     let own = [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()];
     let own = own.iter().map(|file| format!("{FOLDER}/{file}"));
     let mut files: Vec<String> = own.filter(|file| root.file_path(file).is_ok_and(|at| at.exists())).collect();
     for folder in deck_learning::FORGOTTEN {
         files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
     }
-    files.iter().filter(|file| root.remove_file(file).is_err()).count()
+    unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+}
+
+/// `CrewSchedules.forgetHere()`: the schedules made on this desk gone from the list every device keeps, and every other desk's
+/// left in it, or a sync would delete them everywhere.
+fn forget_schedules(root: &DataRoot) -> Result<(), String> {
+    let desk = on_disk(root, DESK)?.unwrap_or_default();
+    let all = schedules::read(on_disk(root, schedules::PATH)?.as_deref());
+    let left = schedules::forget(&all, kotlin::trim(&desk));
+    if left == all {
+        return Ok(());
+    }
+    to_disk(root, schedules::PATH, &schedules::write(&left).map_err(|why| why.what)?)
 }

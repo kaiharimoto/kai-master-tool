@@ -136,6 +136,13 @@ impl Run for Desktop {
         })
     }
 
+    /// What waits is let go, and what is being written now is waited for: its file is there to be deleted then.
+    fn forget(&mut self) {
+        let talks = self.talker.talks();
+        talks.forget_saves();
+        talks.settle();
+    }
+
     fn clear_results(&mut self, turn: i32) -> bool {
         self.talk.as_ref().is_some_and(|talk| {
             talk.change(|session| {
