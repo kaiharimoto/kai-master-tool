@@ -14,7 +14,9 @@ use common::table::{Table, onto, zone};
 use common::window::Window;
 use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
 use neue_core::duel::lounge::lounge_auth;
-use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, Say, Sit, Table as TableWire};
+use neue_core::duel::lounge::lounge_wire::{
+    self, Create, Enter, LoungeWire, Ready, RoomSet, Say, Sit, Table as TableWire,
+};
 use neue_core::duel::net::duel_wire::{Intent, Wire};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
@@ -622,4 +624,47 @@ fn ai_is_let_into_a_room_and_sat_across_from_the_person() {
     assert_eq!(script.count(), 0, "it is asked nothing before it has a move");
     // It throws its own dice, and plays its turn from a thread of its own.
     until(&mut t, "Ai's dice", |t| t.state().opening.as_ref().is_some_and(|o| !o.waits_on(1)));
+}
+
+/// `LoungeTableAi`: what is typed in the log of a room Ai is let into goes to it alone, to the room or, as chosen, to nobody
+/// else, and what it answers stands there under its name.
+#[test]
+fn the_log_of_a_room_talks_to_ai() {
+    let (mut t, _door, mira, _kim) = dealt();
+    let script = connected(&mut t.window.hands.app);
+    roll(&mut t, &mira);
+    let part = |t: &Table, words: &str| t.window.said().iter().any(|said| said.contains(words));
+    let types = |t: &mut Table, words: &str| {
+        t.click("duel:say");
+        t.window.hands.dispatch(Input::Typed(words));
+        t.window.hands.dispatch(Input::Key("enter", false, false, false));
+        t.still();
+    };
+    // Before it is let in, the words are the players' own.
+    assert!(!t.window.has("duel:hears:0"));
+    types(&mut t, "Good luck");
+    assert_eq!(script.count(), 0);
+    let room = client(&t).room().unwrap().id.clone();
+    t.window.hands.app.with(|client: &mut Client, _| {
+        let set =
+            RoomSet { room, ai: Some(true), public_only: None, best_of: None, legal_only: None, ai_strength: None };
+        client.ask(LoungeWire::RoomSet(set));
+    });
+    tick(&mut t);
+    mira.told();
+    assert!(part(&t, "Say something to Ai") && t.window.says("Everyone") && t.window.says("Just me"));
+    types(&mut t, "What is on the field?");
+    until(&mut t, "its answer", |t| part(t, "Heard: kai asks: What is on the field?"));
+    assert!(t.window.says("kai: What is on the field?"));
+    let talk = |friend: &Friend| {
+        let last =
+            friend.told().0.into_iter().rev().find_map(|w| if let LoungeWire::Talk(t) = w { Some(t) } else { None });
+        last.map(|talk| talk.entries.iter().map(|e| e.text.clone()).collect::<Vec<_>>()).unwrap_or_default()
+    };
+    assert_eq!(talk(&mira).len(), 2, "the room hears both");
+    t.click("duel:hears:1");
+    types(&mut t, "And my hand?");
+    until(&mut t, "its answer", |t| part(t, "(to you) Heard: kai asks: And my hand?"));
+    assert!(t.window.says("kai (just Ai): And my hand?"));
+    assert!(talk(&mira).iter().all(|text| !text.contains("my hand")), "nobody else hears of it");
 }

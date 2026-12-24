@@ -7,6 +7,7 @@ use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, 
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room};
 
 use crate::pages::duel::duels::Duels;
+use crate::pages::duel::room::Talk;
 use crate::shell::App;
 
 /// `SAID`: the lobby's and a room's words kept on screen.
@@ -43,8 +44,6 @@ pub struct Client {
     pub ai_thinking: bool,
     /// Its answer as far as it is written.
     pub ai_streaming: String,
-    /// What is typed to Ai goes to this member alone, answered with their seat's eyes.
-    pub ask_privately: bool,
     /// What was refused, until it is put away.
     pub problem: Option<String>,
     /// Turned away for good, and why.
@@ -148,6 +147,7 @@ impl Client {
     /// The room's name, its words and what follows its duel, for the table's bar and log.
     fn room_is(&self, duels: &mut Duels) {
         let Some(room) = self.room() else { return };
+        duels.room_talks(room.ai.then(|| Talk::of(&self.talk, self.ai_thinking, &self.ai_streaming)));
         let in_match = room.score.as_ref().is_some_and(|m| m.best_of > 1 && !m.over());
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         duels.room_is(&room.name, said, (!in_match).then_some(AFTER));
