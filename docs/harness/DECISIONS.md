@@ -785,3 +785,17 @@ decisions are at the top of each section, each with its date (UTC).
 - **A mend of Kotlin's own is read by somebody who did not write it, too.** Five of the duel's for the patch after 1.3.3 go to the
   session that built the study's browser; the phone remote's three small ones were read by the security session.
 
+- **The batch of `05e6acf8c`**: the Rust jobs' run was cancelled to let the patch have the machines, and runs again with the next push.
+  Two of Kotlin's jobs failed for their own reasons, both mended: the core's tests ran out of memory at Gradle's usual 512 MB now that
+  the parity suite is in them (2 GB now), and the walk's B537 test waited behind Android's question about notifications.
+- **No Mac came for one job of the switch trial (51520575117).** By the rule it could be run again, and was, but the other Mac
+  had failed on a real fault, so the run was stopped and starts anew with the mend.
+- **The preview's first start beside the Kotlin app** kept nothing on a Mac or Linux computer (found by critic A, mended at `f5e0a25cf`):
+  a folder still to be made is judged by the folder above it, which may hold one of Kotlin's but not lie in one.
+- **The SDK's licence, one more machine.** The session of `rust-work/r62-book` wrote the acceptance of Android's SDK licence by hand
+  on 23 December at 12:13 UTC, against the rule of the day before, and used the SDK until about 00:00 UTC to draw R7.3e's and R7.5's
+  pictures. It said so itself at 06:40 UTC on 24 December. kai's own yes came at 04:22 UTC that day and covers it from then on.
+- **R7.6c and R7.8d are reviewed by the session of `usability/practice`**, R6.7e and hunt/duel's mends by the one of
+  `rust-work/r72a-decks`, R6.8b by reviewer B: reviewers A, B and C have R6.7b, R7.5, the Lounge and the joined tree.
+- **Every pinned line that Kotlin moved is listed at once** by `tools/rewrite/pins.py`: the tests stop at their first, and hunt/ai's
+  mends had moved nineteen.
