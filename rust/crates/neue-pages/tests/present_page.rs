@@ -892,6 +892,24 @@ fn a_module_says_what_it_lacks_and_makes_its_slides_after_this_one() {
 }
 
 #[test]
+fn a_tournaments_report_begins_with_the_newest_event() {
+    let mut window = edited(Form::Desk, (1920, 1400), 1.0);
+    let days = [("a", "2026-03-01"), ("b", "2026-05-09"), ("c", "2026-05-09"), ("d", "2025-12-31")];
+    let events = days.map(|(id, date)| {
+        let text = format!(r#"{{"id":"{id}","name":"Made-up {id}","date":"{date}"}}"#);
+        neue_core::kotlinx::constant::<neue_core::stored::generated::PrepEvent>(&text)
+    });
+    let doc: neue_core::stored::generated::PrepDoc = neue_core::kotlinx::constant("{}");
+    window.prepare(neue_core::stored::generated::PrepDoc { events: events.to_vec(), ..doc });
+    insert(&mut window, 8, Some("modules:TOURNAMENT"));
+    window.click(&asked(&window, "Made-up b \u{b7} 2026-05-09\u{2026}"));
+    // Two of one day stand as they were made.
+    let of = |(id, date)| format!("Made-up {id} \u{b7} {date}");
+    assert_eq!(window.menu(), [days[1], days[2], days[0], days[3]].map(of));
+    assert_eq!(window.chosen(), [of(days[1])]);
+}
+
+#[test]
 fn a_profile_slide_is_seen_before_it_is_added() {
     let mut window = edited(Form::Desk, (1920, 1400), 1.0);
     insert(&mut window, 2, Some("layouts:profile"));
