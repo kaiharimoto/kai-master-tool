@@ -93,10 +93,76 @@ they are left as they are, and every change lasts only while it is open. Kotlin 
 them instead. It cannot happen on the day of the switch if the Rust app knows every setting of the last Kotlin release, so the
 last Kotlin release before it must not add one.
 
-**Not changed in this round**, only opened over and found as they were: conversations, reports, exams, courses, seminars, crews,
-schedules, the lab, Sleep's files, Ai's code, kept replays, finished duels, combos, reviews, series, the ladder, the starter table and the
-training, earlier deck versions, sync's memory, the site, banlists, the field and crash reports. Whether each has a
-test of its own that changes a file of Kotlin's was not looked into. Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
+### What was only opened over
+
+The other 107 were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
+can change one and leave it whole. Below, each kind somebody would miss and what a test must do before that is shown. All of
+them go into the same round: Kotlin writes the file with every field filled, the Rust app changes it as its page does, and
+Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes the file, so there is nothing to test.
+
+**First: conversations, sync and the site**
+
+| Store | What the test does |
+| --- | --- |
+| `ai/sessions/*.json` | Says one thing in a kept conversation to a scripted model, renames it, and finds every earlier turn, tool call and picture still in it |
+| `ai/images/*/` | Attaches a second picture; the first is still the one its turn names |
+| `ai/traces/*.jsonl` | The same run adds its lines after those there, and none is rewritten |
+| `ai/predictions.json`, by a duel's end | A duel ends and the chance given on it is scored, the others left |
+| `sync/state.json`, `place.txt` | Syncs twice with a made-up folder Kotlin synced with: nothing is sent or deleted that did not change |
+| The synced folder itself | Kotlin syncs after the Rust app, with a deck changed on each side: both changes are kept |
+| `sync/seen.json` | A file another version wrote is read as seen, and asked about once |
+| `site/site.json` | The guide's words change and the page is put up again on a stand-in for GitHub, to the same repository and file |
+| `ai/guides/*.suggestions.json` | A suggestion added, one withdrawn; the answers and comments under the others stay |
+| `guide-art/*.zip` | A cover of the person's replaced, the rest of the pack kept |
+
+**Second: what a deck has been taught**
+
+| Store | What the test does |
+| --- | --- |
+| `ai/reports/*.json` | A Fine Tuning run ends with a report; the earlier ones stay in the file |
+| `ai/exams/*.json` and `*.sitting.json` | A sitting half answered goes on from its next question. No writer yet |
+| `ai/courses/*/course.json` | Paused and gone on with; the steps done stay done |
+| `ai/courses/*/notes`, `pages`, `pace.txt` | A chapter read adds its page and its notes. No writer yet |
+| `ai/replays/library.json` | A replay added, and one taken out with its words |
+| `ai/seminars/*/*.json` | A seminar renamed and a passage changed; its clock and its duels stay |
+| `ai/brain/*/` (Sleep) | One kept and one put back, from a night Kotlin wrote down |
+| `ai/brain/*/hypotheses.json` | One more stated; a game logged after it is counted, and none from before |
+| `ai/code/*/`, `admitted.json` | A new version beside Kotlin's. What Kotlin let in on this device is still let in, by the same hash |
+| `ai/brain/*/playbook-series.json` | A series ends and is added. No writer yet |
+
+**Third: work under way**
+
+| Store | What the test does |
+| --- | --- |
+| `ai/crews/*/log.jsonl`, `wrote.json` | A crew cut off by the switch is folded and gone on with; a write that waits is kept, and one undone |
+| `ai/crewhistory/*/*.json` | A second crew ends beside the first |
+| `ai/schedules.json`, `ai/run/confirmed.json` | One turned off; one confirmed under Kotlin is not asked about again |
+| `ai/run/routes-seen.json` | A new route is said once, and an old one not again |
+| `ai/swarm/*/` but the journal | A campaign goes on from its log, and a draft that waits is decided |
+| `ai/remote/devices.json`, `mail-seq.txt` | A paired phone is still paired, and the next letter takes the next number. No writer of the number yet |
+| `ai/evals/*.json` | A set run again stands beside the earlier run. No writer yet |
+| `lab/kept.jsonl`, `log.jsonl` | A trial kept, after those there. No trial runs in the Rust app yet |
+| `lounge/` | A friend sits down at a kept seat with the deck left there. No writer yet |
+| `operator/` | A call adds to the log, and an unread message is still unread |
+
+**Last: the duel, the Mapper and what is read from the network**
+
+| Store | What the test does |
+| --- | --- |
+| `duel/replays/*.json`, `records/*.json` | A replay is named and a step cut; a duel ends and is counted with Kotlin's |
+| `duel/combos/*.json` | A combo recorded beside the first |
+| `duel/coach/*.json` | A replay reviewed half way is gone on with |
+| `duel/series/*.json`, `ladder.json`, `search/value-*.json` | A game more in each; the version in use stays the one in use. No writer yet for the ladder |
+| `duel/lines.txt` | A line typed, the older ones still offered |
+| `effects/mapper/*/starters.json`, `train/` | A round goes on from Kotlin's checkpoint; the network in use stays |
+| `shootout/*/versus/`, `*.priors.json`, `*.ablation.json` | A pair judged, a line of the reading changed, a comparison run again |
+| `deckversions/*/` | An older version put back, and compared |
+| `banlists/`, `field/latest.json` | A newer list fetched from a stand-in; the older days stay |
+| `crashes/*.json` | A second crash of the same kind is counted with the first |
+
+Not listed: pictures and downloads, which come back by themselves, and this device's locks and scripts. Many of these have a
+test in Rust that writes and reads its own file. Those do not count here, because Kotlin has not read what they leave.
+Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
 
 ## Still open
 
