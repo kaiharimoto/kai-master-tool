@@ -17,6 +17,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::ai::{hearing, voice};
 use crate::desk::Input;
 use crate::legality;
 use crate::menus::Ask;
@@ -24,6 +25,7 @@ use crate::pages::SyncStep;
 use crate::parts::{self, Writing, Wrote};
 use crate::rules;
 use crate::shell::{After, App, Dialog, Field, PageId, Stands};
+use crate::sound::Sound;
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -35,6 +37,8 @@ const BACK: &str = "start:back";
 const SKIP: &str = "start:skip";
 const NEXT: &str = "start:next";
 const PAST: &str = "start:past";
+const FETCH: &str = "start:fetch";
+const TYPES: &str = "start:types";
 const IMPORT: &str = "start:import";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
@@ -51,7 +55,7 @@ const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
-        StartStep::Sync => Some("0.4.0"),
+        StartStep::Sync | StartStep::Voice => Some("0.4.0"),
         _ => None,
     }
 }
@@ -72,7 +76,7 @@ fn state(app: &App) -> StartState {
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
         art_settled: !settings.hd_art,
-        voice_ready: hand_held,
+        voice_ready: hand_held || app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app))),
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
         record_ready: settings.record.chosen,
@@ -358,6 +362,7 @@ impl Sheet<'_> {
             }
             // As wide as the step's own column.
             StartStep::Sync => self.setup.sync.draw(self.kit, self.app, self.px(600.0)),
+            StartStep::Voice => self.speech(),
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -365,6 +370,21 @@ impl Sheet<'_> {
                 self.column(16.0, said)
             }
         }
+    }
+
+    /// Command mode, by typing and by voice, and the speech model it is spoken with.
+    fn speech(&self) -> Node {
+        let mut parts = self.told(StartStep::Voice);
+        parts.push(self.ink(
+            "Your words are written out on this computer, never sent anywhere. That needs a speech model, downloaded once.",
+        ));
+        parts.push(voice::choice(self.kit, self.app));
+        parts.push(self.actions(vec![
+            self.action(FETCH, &voice::download(self.app), false),
+            self.action(TYPES, "Typing is enough", false),
+        ]));
+        parts.push(self.quiet("Fast is quickest for short commands. Holding M without the model asks again."));
+        self.column(16.0, parts)
     }
 
     fn look(&self) -> Node {
@@ -517,14 +537,18 @@ impl Dialog for Setup {
                     self.sync = SyncStep::default();
                     self.at = self.at.saturating_sub(1);
                 }
-                SKIP | NEXT => return self.next(app),
+                SKIP | NEXT | TYPES => return self.next(app),
                 PAST => {
                     self.past = true;
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                FETCH => {
+                    hearing::fetch(app, true);
+                    return self.next(app);
+                }
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
-                _ => {}
+                _ => _ = voice::chose(app, name),
             }
         }
         After::Stays

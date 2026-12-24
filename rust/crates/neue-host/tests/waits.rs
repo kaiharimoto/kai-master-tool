@@ -6,11 +6,13 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::present::record::take::Take;
@@ -27,7 +29,7 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, hands, hearing};
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
@@ -38,10 +40,14 @@ use neue_pages::present::takes::{self, Rendering, Takes};
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::site::{self, Reach};
+use neue_pages::sound::sound_over;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
 use neue_pages::{backups, updates};
 use neue_profile::DataRoot;
+use neue_sound::mic::Turn;
+use neue_sound::speaker::NoSpeaker;
+use neue_sound::{Ask, Heard, Voice};
 use neue_store::secrets::Secrets;
 use neue_takes::camera::{Camera, Woken};
 use neue_takes::capture::Capture;
@@ -312,6 +318,108 @@ impl Capture for Slides {
     }
 }
 
+/// A voice that hears `says` where there is anything, and else nothing until it is let go of; it reads, and fetches its model
+/// where it `lacks` one, for as long as it is wanted.
+struct Speaks {
+    says: Option<&'static str>,
+    lacks: bool,
+}
+
+fn a_moment() {
+    std::thread::sleep(std::time::Duration::from_millis(1));
+}
+
+impl Voice for Speaks {
+    fn can_listen(&self) -> bool {
+        true
+    }
+    fn uses_models(&self) -> bool {
+        true
+    }
+    fn needs_model(&self, _: VoiceModel) -> bool {
+        self.lacks
+    }
+    fn download(&self, _: VoiceModel, goes_on: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
+        while goes_on(0) {
+            a_moment();
+        }
+        Err("Stopped.".to_string())
+    }
+    fn listen(&self, _: &Ask, turn: Turn, hears: &mut dyn FnMut(Heard)) {
+        if let Some(words) = self.says {
+            return hears(Heard::Final(words.to_string()));
+        }
+        while !turn.asked().gone() {
+            a_moment();
+        }
+    }
+    fn prewarm(&self, _: VoiceModel) {}
+    fn can_speak(&self) -> bool {
+        true
+    }
+    fn speak(&self, _: &str, _: f32, wanted: &dyn Fn() -> bool) {
+        while wanted() {
+            a_moment();
+        }
+    }
+    fn stop_speaking(&self) {}
+    fn close(&self) {}
+}
+
+/// A run whose answer is there at once.
+#[derive(Default)]
+struct Quick(Vec<Told>);
+
+impl Run for Quick {
+    fn begin(&mut self, begin: Begin) -> Result<(), String> {
+        let mut session = begin.session;
+        session.turns.push(ChatTurn::assistant("An answer.", 0));
+        self.0 = vec![Told::Over { problem: None, out_of_steps: false }, Told::Session(Box::new(session))];
+        Ok(())
+    }
+    fn next(&mut self) -> Option<Told> {
+        self.0.pop()
+    }
+    fn answer(&mut self, _: u64, _: Answer) {}
+    fn stop(&mut self) -> Option<AiSession> {
+        None
+    }
+    fn clear_results(&mut self, _: i32) -> bool {
+        false
+    }
+    fn forget(&mut self) {}
+    fn reads_queue(&self) -> bool {
+        true
+    }
+}
+
+/// Ai's panel with a connection, a quick answer and a voice, and `action` chosen.
+fn speaks(desk: &mut Desk, voice: Speaks, action: DeskAction) {
+    let app = desk.app();
+    app.update_settings(|s| {
+        s.ai.connections = vec![
+            kotlinx::decode(r#"{"id":"one","provider":"local","model":"a-model"}"#, &SESSION_JSON)
+                .expect("a connection"),
+        ];
+        s.ai.active = Some("one".into());
+    });
+    app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(Quick::default())));
+    sound_over(app, Arc::new(voice), Arc::new(NoSpeaker));
+    desk.host.dispatch(Input::Chosen(action));
+}
+
+fn reads_aloud(desk: &mut Desk) {
+    speaks(desk, Speaks { says: Some("One?"), lacks: false }, DeskAction::AiTalk);
+    for _ in 0..2_000 {
+        desk.host.dispatch(Input::Tick);
+        if hearing::aloud(desk.app()) {
+            return;
+        }
+        a_moment();
+    }
+    panic!("never read aloud");
+}
+
 fn records(desk: &mut Desk) {
     takes::recorded_with(desk.app(), Arc::new(Slides));
     desk.app().with(|present: &mut Presentations, _| {
@@ -335,11 +443,19 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 17] = [
+const BEGUN: [(&str, Begins); 21] = [
     ("Ai is answering in the panel", answers),
     // The study and its exam are not here yet, and the panel shows these two already.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
+    ("the microphone is open", |desk| speaks(desk, Speaks { says: None, lacks: false }, DeskAction::AiVoice)),
+    // Asked whether the speech model may be fetched, before anything listens.
+    ("talk mode", |desk| speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiTalk)),
+    ("Ai is speaking aloud", reads_aloud),
+    ("the speech model is downloading", |desk| {
+        speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiVoice);
+        desk.press("ai:voice:download");
+    }),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -380,9 +496,12 @@ fn nothing_that_goes_on_is_cut_short() {
         let mut desk = Desk::new();
         assert!(blockers(desk.app()).is_empty(), "{name}: nothing goes on");
         begins(&mut desk);
-        assert_eq!(blockers(desk.app()), [name]);
+        // An answer is read aloud in talk mode alone.
+        let with = (name == "Ai is speaking aloud").then_some("talk mode");
+        let going: Vec<&str> = with.into_iter().chain([name]).collect();
+        assert_eq!(blockers(desk.app()), going);
         assert!(!desk.left_alone(), "{name}: it would be lost");
-        assert!(desk.log().contains(&format!("not restarted: {name}")), "{name}: {}", desk.log());
+        assert!(desk.log().contains(&format!("not restarted: {}", going.join(", "))), "{name}: {}", desk.log());
         tried.push(name);
     }
     tried.dedup();
@@ -412,13 +531,9 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 18] = [
+const NOT_HERE: [(&str, Not); 14] = [
     ("swarm ", Not::Said("ai/crew/start.rs", r#"app.missing("A swarm")"#)),
     ("Heavy Swarm: ", Not::Said("ai/swarm/start.rs", r#"app.missing("A campaign of Heavy Swarm")"#)),
-    ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
-    ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
-    ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
-    ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
     ("Ai's test scores", Not::Said("ai/trust.rs", r#"app.missing("Asking a model the questions")"#)),
     ("a trial of the lab", Not::Named("Labs.kt")),
     ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),

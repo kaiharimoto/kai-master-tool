@@ -15,6 +15,7 @@ pub mod frame;
 pub mod gestures;
 pub mod hands;
 pub mod matched;
+pub mod mouth;
 pub mod nobody;
 pub mod present;
 pub mod shootout;

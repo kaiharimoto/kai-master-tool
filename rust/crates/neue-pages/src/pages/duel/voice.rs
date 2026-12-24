@@ -1,8 +1,9 @@
 //! Commands spoken (`DuelVoice.kt`, and `spotHeard` of `Spotlight.kt`): M held, or the word beside the command line, and what
 //! was said is read as a line, shown before it is made, and read back. What hears and what speaks is the platform's, behind
-//! [`Speech`]: this version has none yet (R7.8), and says so where one is asked for.
+//! [`Speech`]: [`super::ear`] where the device has a voice, and none in a scene, which says so where one is asked for.
 
 use neue_core::ai::voice::hints;
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::text::Eyes;
 use neue_core::duel::text::answer;
@@ -12,6 +13,7 @@ use neue_core::duel::voice::duel_speech::{self, Spoken};
 use neue_core::kotlin;
 
 use super::duels::Duels;
+use crate::ai::hearing;
 use crate::shell::App;
 
 /// What is asked for where there is no voice, as the note says it.
@@ -50,14 +52,30 @@ pub trait Speech {
     /// Whether there is a microphone (`Voice.canListen`).
     fn hears(&self) -> bool;
 
+    /// A microphone may have come or gone since [`Speech::hears`] was asked.
+    fn looks_again(&mut self) {}
+
     /// Whether it can say anything aloud (`Voice.canSpeak`).
     fn speaks(&self) -> bool {
         true
     }
 
     /// Listens, for the listening numbered `turn`, in place of whatever it was hearing or writing out; `hints` are words
-    /// likely to be said.
-    fn listen(&mut self, turn: u64, hints: &str);
+    /// likely to be said, and `model` writes them out where the platform needs one.
+    fn listen(&mut self, turn: u64, hints: &str, model: VoiceModel);
+
+    /// Why nobody can listen now, though there is a microphone: a seminar keeps it.
+    fn kept(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Whether `model` is to be fetched first (`Voice.needsModel`).
+    fn needs(&self, _model: VoiceModel) -> bool {
+        false
+    }
+
+    /// `model` made ready before the first command (`prewarm`).
+    fn warms(&mut self, _model: VoiceModel) {}
 
     /// Let go of: what was said is written out now. It may be told so again.
     fn stop(&mut self);
@@ -165,7 +183,7 @@ impl Voice {
 
 impl Duels {
     /// `press()`: the key went down, or a finger on the word: it listens until it is let go of.
-    pub fn voice_press(&mut self, app: &App) {
+    pub fn voice_press(&mut self, app: &mut App) {
         if self.voice.held {
             return;
         }
@@ -173,9 +191,22 @@ impl Duels {
             self.later = Some(SPEAKING);
             return;
         }
+        if let Some(speech) = &mut self.voice.speech {
+            speech.looks_again();
+        }
         if !self.voice.hears() {
             return self.voice_failed("No microphone could be found");
         }
+        let model = hearing::model(app);
+        if let Some(why) = self.voice.speech.as_ref().and_then(|s| s.kept()) {
+            return self.voice_failed(why);
+        }
+        if self.voice.speech.as_ref().is_some_and(|s| s.needs(model)) {
+            // Fetched once, after asking, in the table's words.
+            return hearing::ask_model(app, true);
+        }
+        // Talk mode would listen again over this, and what Ai reads aloud would be heard.
+        hearing::mic_taken(app);
         let hints = self.voice_hints(app);
         self.open_spotlight("", Mode::Listening);
         let boxed = self.spot.open.is_some();
@@ -187,7 +218,15 @@ impl Duels {
         if let Some(speech) = &mut voice.speech {
             // What the duel was saying would be heard.
             speech.hush();
-            speech.listen(voice.turn, &hints);
+            speech.listen(voice.turn, &hints, model);
+        }
+    }
+
+    /// `prewarm()`: the page opened, with a voice set up: the model is read in before the first command.
+    pub(super) fn warm_the_voice(&mut self, app: &App) {
+        let model = hearing::model(app);
+        if let Some(speech) = self.voice.speech.as_mut().filter(|s| !s.needs(model)) {
+            speech.warms(model);
         }
     }
 
@@ -203,7 +242,7 @@ impl Duels {
     }
 
     /// `toggle()`: from the palette or a menu, where there is no letting go: a press, and the next one sends.
-    pub fn voice_toggle(&mut self, app: &App) {
+    pub fn voice_toggle(&mut self, app: &mut App) {
         if self.voice.held || self.voice.phase == Phase::Listening {
             self.voice_release();
         } else {

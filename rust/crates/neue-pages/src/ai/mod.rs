@@ -13,6 +13,7 @@ mod directory;
 pub mod eval_pictures;
 mod feedback;
 pub mod hands;
+pub mod hearing;
 pub mod lab;
 mod lazy;
 mod living;
@@ -36,7 +37,7 @@ mod trust;
 pub mod tune;
 pub(crate) mod usage;
 pub mod video_key;
-mod voice;
+pub(crate) mod voice;
 
 pub use state::{AiState, Standing};
 pub use talk::{SCROLL, marked};

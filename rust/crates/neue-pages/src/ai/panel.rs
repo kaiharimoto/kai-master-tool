@@ -11,6 +11,7 @@ use neue_core::ai::crew_tools;
 use neue_core::ai::providers::{model_names, providers};
 use neue_core::ai::schedule_tools;
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -20,10 +21,11 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::Sheet;
+use super::hearing::Hearing;
 use super::pictures;
 use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
-use crate::shell::App;
+use crate::shell::{App, keys};
 
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
@@ -385,6 +387,15 @@ impl Panel<'_> {
     /// What it is doing, beside its face (`FaceStrip`); none at rest.
     fn status(&self) -> Option<String> {
         let (ai, live) = (self.ai, &self.ai.live);
+        let heard = self.hearing().and_then(|h| match () {
+            () if h.hears() => Some("Listening"),
+            () if h.writes() => Some("Writing down what you said"),
+            () if h.aloud() => Some("Speaking"),
+            () => None,
+        });
+        if heard.is_some() {
+            return heard.map(Into::into);
+        }
         if ai.asks.is_some() {
             return Some("Waiting on you".into());
         }
@@ -501,14 +512,8 @@ impl Panel<'_> {
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")
             .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
-        let speak = Press::new(SPEAK).tip(&format!("Speak to {}", self.name()), None);
-        let aloud = "Talk mode: a conversation out loud \u{2014} speak, hear the answer, speak again";
         let plain = ActionStyle::default();
-        let mut row = vec![
-            kit.action("Picture", plain).pressing(picture),
-            kit.action("Speak", plain).pressing(speak),
-            kit.action("Talk", plain).pressing(Press::new(TALK).tip(aloud, None)),
-        ];
+        let mut row = vec![kit.action("Picture", plain).pressing(picture), self.speak(), self.talk()];
         if self.app.android {
             let photo = Press::new(PHOTO).tip(&format!("Take a photo for {} to see", self.name()), None);
             row.push(kit.action("Photo", ActionStyle { opens: true, ..plain }).pressing(photo));
@@ -536,7 +541,9 @@ impl Panel<'_> {
         let taken: i32 = row.iter().map(|node| measure(node, most).bounds.width + between).sum();
         let room = self.width - 2 * self.gutter() - taken;
         let hint = self.hint();
-        let hint = if kit.width_of(&hint, Role::Label) <= room {
+        let hint = if let Some(line) = self.hears() {
+            line
+        } else if kit.width_of(&hint, Role::Label) <= room {
             Node::stack((Bias::END, Bias::CENTER), vec![kit.label(&hint, true)]).with(Modifier::FillMaxWidth)
         } else {
             Node::space()
@@ -546,6 +553,51 @@ impl Panel<'_> {
         let around = self.gutter();
         Node::column(self.unit(2), Bias::START, parts)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(around, around, around, around)])
+    }
+
+    /// What is heard of the person, and said to them.
+    fn hearing(&self) -> Option<&Hearing> {
+        self.app.held::<Hearing>()
+    }
+
+    /// The word that opens the microphone, and shuts it.
+    fn speak(&self) -> Node {
+        let on = self.hearing().is_some_and(Hearing::hears);
+        let busy = on || self.hearing().is_some_and(Hearing::writes);
+        let talks = self.hearing().is_some_and(Hearing::talks);
+        let off = talks || self.hearing().is_some_and(|h| h.fetched().is_some());
+        let why = if talks { "Talk mode is listening" } else { "The speech model is downloading" };
+        let tip = if on { "Stop listening".to_string() } else { format!("Speak to {}", self.name()) };
+        let style = ActionStyle { toggled: busy.then_some(true), disabled: off, ..ActionStyle::default() };
+        let press = Press::new(SPEAK).tip(&tip, keys(DeskAction::AiVoice).as_deref()).unless(off, Some(why));
+        self.kit.action(if on { "Stop" } else { "Speak" }, style).pressing(press)
+    }
+
+    /// The word that begins talk mode, and ends it.
+    fn talk(&self) -> Node {
+        let on = self.hearing().is_some_and(Hearing::talks);
+        let begins = "Talk mode: a conversation out loud \u{2014} speak, hear the answer, speak again";
+        let style = ActionStyle { toggled: on.then_some(true), ..ActionStyle::default() };
+        let press = Press::new(TALK).tip(if on { "End talk mode" } else { begins }, None);
+        self.kit.action(if on { "End talk" } else { "Talk" }, style).pressing(press)
+    }
+
+    /// What stands in the hint's place while it listens (`VoiceMeter`), fetches the speech model or talks.
+    fn hears(&self) -> Option<Node> {
+        let (kit, h) = (self.kit, self.hearing()?);
+        if h.hears() {
+            let words = if h.talks() { "Talk mode \u{b7} listening" } else { "Listening \u{b7} pause to finish" };
+            return Some(kit.working(words, Some(&format!("{}%", h.percent()))));
+        }
+        if let Some(here) = h.fetched() {
+            return Some(kit.label(&format!("Downloading the speech model \u{b7} {here}%"), true));
+        }
+        let words = if h.aloud() {
+            "Talk mode \u{b7} speaking \u{b7} End talk ends it"
+        } else {
+            "Talk mode \u{b7} End talk ends it"
+        };
+        h.talks().then(|| kit.label(words, true))
     }
 
     /// What Enter does, on what the words are written with: a soft keyboard's breaks the line.

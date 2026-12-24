@@ -13,11 +13,13 @@ use neue_kit::press::Press;
 use neue_kit::text::Caret;
 
 use super::context::{form, labelled};
+use super::hearing;
 use super::offered::Offered;
 use super::video_key::{self, VideoKey};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::sound::Sound;
 
 const DONE: &str = "ai:quick:done";
 const BRAIN: &str = "ai:quick:brain";
@@ -316,14 +318,17 @@ fn voice(kit: &Kit, app: &App) -> Vec<Node> {
         let about = SPEECH.iter().find(|(id, ..)| *id == ai.voice_model).map_or("", |(.., about)| about);
         let holds = vec![row(kit, Asks::Speech, ai, None), kit.words(about, false, false)];
         let model = labelled(kit, "Speech model", holds);
-        let note = kit.words("Downloaded the first time you speak.", false, true);
-        parts.push(Node::column(0, Bias::START, vec![model, note]));
+        let needs = !app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app)));
+        let note = needs.then(|| kit.words("Downloaded the first time you speak.", false, true));
+        parts.push(Node::column(0, Bias::START, std::iter::once(model).chain(note).collect()));
     }
     let mut talk = vec![row(kit, Asks::Aloud, ai, None)];
     if ai.speak_replies == "talk" {
         talk.push(row(kit, Asks::Rate, ai, None));
     }
-    talk.push(kit.words("This computer has no voice to speak with, so answers stay on screen.", false, true));
+    if !app.held::<Sound>().is_some_and(Sound::can_speak) {
+        talk.push(kit.words("This computer has no voice to speak with, so answers stay on screen.", false, true));
+    }
     parts.push(labelled(kit, "Talk mode", talk));
     parts
 }

@@ -24,7 +24,8 @@ rustc-demangle = "0.1"
 skia-safe = { workspace = true }
 
 [dev-dependencies]
-# A take under way, for what the memory guard does then.
+# Somebody speaking to Ai, and a take under way, for what the memory guard does then.
+neue-sound = { workspace = true }
 neue-takes = { workspace = true }
 # A library that takes no more decks, for what the memory guard does then.
 rusqlite = { workspace = true }

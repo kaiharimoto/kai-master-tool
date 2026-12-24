@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_pages::pages::duel::voice::{Heard, Speech};
 
 use super::table::Table;
@@ -36,7 +37,7 @@ impl Speech for Voice {
         !self.0.borrow().dumb
     }
 
-    fn listen(&mut self, turn: u64, hints: &str) {
+    fn listen(&mut self, turn: u64, hints: &str, _: VoiceModel) {
         let mut told = self.0.borrow_mut();
         (told.turn, told.hints) = (turn, hints.to_string());
         told.listens += 1;

@@ -13,6 +13,7 @@ use super::course::{self, Studies};
 use super::crew;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::hearing;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
 use super::panel;
@@ -27,7 +28,6 @@ use super::state::{AiState, Place, Writing};
 use super::talk;
 use super::trust::Trust;
 use super::tune;
-use super::voice::Voice;
 use crate::menus::Ask;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
@@ -88,6 +88,7 @@ pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
         app.with(|ai: &mut AiState, _| ai.stop());
+        hearing::off(app);
     }
     app.update_settings(|s| s.ai.enabled = on);
 }
@@ -229,7 +230,7 @@ pub fn open_scores_on(app: &mut App, out: &[usize]) {
 
 /// What speaking to Ai needs, on a desk.
 pub fn open_voice(app: &mut App) {
-    app.open_dialog(Voice);
+    hearing::ask_model(app, false);
 }
 
 /// The report a Fine Tuning session ended with, as a document to keep: for the end of one (`EndReport`).
@@ -351,9 +352,11 @@ pub fn hear(app: &mut App) -> bool {
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    // After the run, whose answer talk mode reads.
+    let spoken = hearing::hear(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
-    campaigns || lab || run || courses || pictures
+    campaigns || lab || run || spoken || courses || pictures
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -629,7 +632,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
                 ai.writing = None;
             });
         }
-        panel::SPEAK | panel::TALK if !app.android => app.open_dialog(Voice),
+        panel::SPEAK => hearing::toggle(app),
+        panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
@@ -669,8 +673,6 @@ fn delete(ai: &mut AiState, app: &mut App) {
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
         panel::FINISH => "Fine Tuning",
-        panel::SPEAK => "Speaking to Ai",
-        panel::TALK => "Talk mode",
         _ => return None,
     })
 }

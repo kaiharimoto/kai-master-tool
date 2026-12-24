@@ -1,0 +1,336 @@
+//! Speaking to Ai (`AiVoice.kt`): the microphone at the box, talk mode, an answer read aloud, the speech model fetched, and the
+//! one microphone shared with the table, over a voice of the tests' own.
+
+mod common;
+
+use common::ai::{Made, ai, connected, draft, long, open, show};
+use common::mouth::{Mouth, until};
+use common::table::Table;
+use common::window::Window;
+use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::voice::voice_model::VoiceModel;
+use neue_core::duel::text::spotlight::Mode;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_pages::ai::hearing;
+use neue_pages::ai::run::{Problem, Told};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::shell::PageId;
+use neue_sound::Heard;
+
+const DESK: (Form, (i32, i32), f32) = (Form::Desk, (2560, 1440), 1.0);
+const SPEAK: &str = "ai:speak";
+const TALK: &str = "ai:talk";
+const DOWNLOAD: &str = "ai:voice:download";
+const M: Input<'static> = Input::Key("m", false, false, false);
+
+/// The panel with a connection, a run of nobody's and a voice.
+fn desk() -> (Window, Made, Mouth) {
+    let (mut w, made) = open(DESK);
+    w.hands.app.update_settings(|s| s.ai.panel_width = 720.0);
+    let mouth = Mouth::given(&mut w.hands.app);
+    w.settled();
+    (w, made, mouth)
+}
+
+fn notice(w: &Window, words: &str) -> bool {
+    w.mentions(words)
+}
+
+/// Whether somebody is listened to, the thread's own word for it.
+fn listens(mouth: &Mouth, times: usize) -> bool {
+    let kept = mouth.kept();
+    kept.asks.len() == times && kept.open == 1
+}
+
+/// An action chosen, as from a menu: a moment after the one before, which would else be the same press heard twice.
+fn does(w: &mut Window, action: DeskAction) {
+    w.hands.clock += 1_000;
+    w.hands.dispatch(Input::Chosen(action));
+}
+
+/// The run's answer, landed.
+fn lands(made: &Made, words: &str) {
+    let mut session = made.0.borrow().begun.last().expect("begun").session.clone();
+    session.turns.push(ChatTurn::assistant(words, 0));
+    let mut kept = made.0.borrow_mut();
+    kept.tells.push_back(Told::Session(Box::new(session)));
+    kept.tells.push_back(Told::Over { problem: None, out_of_steps: false });
+}
+
+#[test]
+fn what_is_said_goes_into_the_box_after_what_is_there_and_is_not_sent() {
+    let (mut w, made, mouth) = desk();
+    w.click("ai:box");
+    w.typed("Look at this  ");
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    assert!(w.says("Stop") && w.says("Listening \u{b7} pause to finish") && w.mentions("  listening"));
+    assert!(hearing::microphone(&w.hands.app) && !hearing::talking(&w.hands.app));
+    assert!(!mouth.kept().asks[0].command);
+    mouth.hears(Heard::Level(0.05));
+    until(&mut w, "a level", |w| w.says("30%"));
+    mouth.hears(Heard::Level(1.0));
+    until(&mut w, "the most", |w| w.says("100%"));
+    mouth.hears(Heard::Partial("and what".into()));
+    until(&mut w, "words so far", |w| draft(w) == "Look at this and what");
+    mouth.hears(Heard::Transcribing);
+    until(&mut w, "written out", |w| w.mentions("writing down what you said"));
+    assert!(w.says("Speak") && hearing::microphone(&w.hands.app), "it is not over yet");
+    mouth.hears(Heard::Final(" and what of that? ".into()));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    assert_eq!(draft(&w), "Look at this and what of that?");
+    assert!(made.0.borrow().begun.is_empty(), "to be read over first");
+    w.typed("!");
+    assert_eq!(draft(&w), "Look at this and what of that?!", "the keys are the box's");
+    assert!(w.says("Enter sends"));
+}
+
+#[test]
+fn pressed_again_it_stops_and_what_was_said_is_written_out() {
+    let (mut w, _, mouth) = desk();
+    mouth.kept().said = "as far as this".into();
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    w.click(SPEAK);
+    until(&mut w, "written", |w| draft(w) == "as far as this");
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    // Nothing said is said so, in a note.
+    w.click(SPEAK);
+    mouth.hears(Heard::Failed("Nothing was said.".into()));
+    until(&mut w, "said so", |w| w.says("Nothing was said"));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    // With no microphone at all, too.
+    mouth.kept().deaf = true;
+    w.click(SPEAK);
+    w.settled();
+    assert!(w.says("No microphone could be found") && !hearing::microphone(&w.hands.app));
+}
+
+#[test]
+fn talk_mode_sends_reads_the_answer_and_listens_again_until_it_is_ended() {
+    let (mut w, made, mouth) = desk();
+    mouth.kept().reads = 1;
+    w.click(TALK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    assert!(w.says("End talk") && w.says("Talk mode \u{b7} listening"));
+    assert_eq!(w.why_not(SPEAK).as_deref(), Some("Talk mode is listening"));
+    mouth.hears(Heard::Final("What do I side in?".into()));
+    until(&mut w, "sent", |_| made.0.borrow().begun.len() == 1);
+    assert_eq!(draft(&w), "");
+    until(&mut w, "said to go on", |w| w.says("Talk mode \u{b7} End talk ends it"));
+    assert_eq!(made.0.borrow().begun[0].session.turns.last().expect("a turn").text(), "What do I side in?");
+    lands(&made, "Two **Marsh Choir**.");
+    until(&mut w, "read aloud", |_| mouth.kept().read.len() == 1);
+    assert_eq!(mouth.kept().read[0].0, "Two Marsh Choir.", "as it is spoken, not as it is set");
+    assert!(w.says("Talk mode \u{b7} speaking \u{b7} End talk ends it") && w.mentions("  speaking"));
+    assert!(hearing::aloud(&w.hands.app) && listens_no_more(&mouth), "it never hears itself");
+    mouth.kept().reads = 0;
+    until(&mut w, "listened to again", |_| listens(&mouth, 2));
+    assert!(!hearing::aloud(&w.hands.app));
+    w.click(TALK);
+    assert!(w.says("Talk") && !hearing::talking(&w.hands.app));
+    until(&mut w, "shut", |w| !hearing::microphone(&w.hands.app));
+    assert_eq!(mouth.kept().asks.len(), 2, "and it listens no more");
+}
+
+fn listens_no_more(mouth: &Mouth) -> bool {
+    mouth.kept().open == 0
+}
+
+#[test]
+fn an_answer_is_not_read_where_nothing_speaks_or_it_is_not_wanted() {
+    let (mut w, made, mouth) = desk();
+    mouth.kept().dumb = true;
+    show(&mut w, long(1));
+    w.click(TALK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    assert!(notice(&w, "This computer has no voice to speak with, so replies stay on screen."));
+    mouth.hears(Heard::Final("One".into()));
+    until(&mut w, "sent", |_| made.0.borrow().begun.len() == 1);
+    lands(&made, "An answer.");
+    until(&mut w, "listened to again", |_| listens(&mouth, 2));
+    w.click(TALK);
+    until(&mut w, "shut", |w| !hearing::microphone(&w.hands.app));
+    // One who asked for none is not told of it.
+    mouth.kept().dumb = false;
+    w.hands.app.update_settings(|s| s.ai.speak_replies = "never".into());
+    let begun = made.0.borrow().begun.len();
+    if begun == 2 {
+        lands(&made, "What was said as it ended.");
+    }
+    w.click(TALK);
+    until(&mut w, "listened to", |_| listens(&mouth, 3));
+    assert!(!notice(&w, "This computer has no voice"));
+    assert!(mouth.kept().read.is_empty(), "{:?}", mouth.kept().read);
+}
+
+#[test]
+fn what_stops_the_answer_ends_talk_mode() {
+    for stopped in [true, false] {
+        let (mut w, made, mouth) = desk();
+        w.click(TALK);
+        until(&mut w, "listened to", |_| listens(&mouth, 1));
+        mouth.hears(Heard::Final("One".into()));
+        until(&mut w, "sent", |_| made.0.borrow().begun.len() == 1);
+        if stopped {
+            w.click("ai:stop");
+        } else {
+            let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
+            made.0.borrow_mut().tells.push_back(Told::Over { problem, out_of_steps: false });
+        }
+        until(&mut w, "ended", |w| !hearing::talking(&w.hands.app));
+        let kept = mouth.kept();
+        assert_eq!((kept.asks.len(), kept.read.len()), (1, 0));
+    }
+    // One that never began ends it too, and nothing said ends it with why.
+    let (mut w, made, mouth) = desk();
+    made.0.borrow_mut().refuses = Some("No model there.".into());
+    w.click(TALK);
+    mouth.hears(Heard::Final("One".into()));
+    until(&mut w, "ended", |w| !hearing::talking(&w.hands.app));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    w.click(TALK);
+    mouth.hears(Heard::Failed("Nothing was said.".into()));
+    until(&mut w, "ended", |w| notice(w, "Talk mode ended: nothing was said."));
+    assert!(!hearing::talking(&w.hands.app));
+}
+
+#[test]
+fn an_answer_from_before_talk_mode_is_not_read() {
+    let (mut w, made, mouth) = desk();
+    w.click("ai:box");
+    w.typed("One");
+    w.key("enter");
+    lands(&made, "An answer nobody asked to hear.");
+    until(&mut w, "landed", |w| !ai(w).running());
+    w.click(TALK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    assert!(mouth.kept().read.is_empty());
+}
+
+#[test]
+fn the_model_is_asked_for_and_fetched_once_and_then_it_listens() {
+    let (mut w, _, mouth) = desk();
+    mouth.kept().lacks = true;
+    w.click(SPEAK);
+    assert!(w.says("Voice on this computer") && w.says("Download 147 MB") && mouth.kept().asks.is_empty());
+    w.click("ai:voice:model:2");
+    assert!(w.says("Download 487 MB") && w.mentions("downloaded once (487 MB)"));
+    w.click("ai:voice:later");
+    assert!(!w.has(DOWNLOAD) && mouth.kept().fetched.is_empty(), "not without a yes");
+    w.click(SPEAK);
+    w.click(DOWNLOAD);
+    assert!(!w.has(DOWNLOAD) && hearing::fetching(&w.hands.app));
+    assert_eq!(w.why_not(SPEAK).as_deref(), Some("The speech model is downloading"));
+    mouth.kept().pieces.push_back(Ok(VoiceModel::SmallEn.bytes() / 2 + 1));
+    until(&mut w, "half", |w| w.says("Downloading the speech model \u{b7} 50%"));
+    mouth.kept().pieces.push_back(Ok(VoiceModel::SmallEn.bytes()));
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    assert!(!hearing::fetching(&w.hands.app));
+    let kept = mouth.kept();
+    assert_eq!((kept.fetched.as_slice(), kept.asks[0].model), (&[VoiceModel::SmallEn][..], VoiceModel::SmallEn));
+}
+
+#[test]
+fn a_model_that_could_not_be_fetched_is_said_and_ends_talk_mode() {
+    let (mut w, _, mouth) = desk();
+    mouth.kept().lacks = true;
+    w.click(TALK);
+    w.click(DOWNLOAD);
+    assert!(hearing::talking(&w.hands.app));
+    mouth.kept().pieces.push_back(Err("it came damaged".into()));
+    until(&mut w, "said so", |w| w.says("The speech model could not be downloaded: it came damaged"));
+    assert!(!hearing::talking(&w.hands.app) && !hearing::fetching(&w.hands.app) && mouth.kept().asks.is_empty());
+}
+
+#[test]
+fn the_keys_open_the_panel_and_do_the_same() {
+    let (mut w, _, mouth) = desk();
+    w.hands.app.update_settings(|s| s.ai.panel_open = false);
+    w.settled();
+    assert!(!w.has(SPEAK));
+    does(&mut w, DeskAction::AiVoice);
+    until(&mut w, "listened to", |w| w.has(SPEAK) && listens(&mouth, 1));
+    does(&mut w, DeskAction::AiVoice);
+    until(&mut w, "shut", |w| !hearing::microphone(&w.hands.app));
+    does(&mut w, DeskAction::AiTalk);
+    until(&mut w, "listened to", |_| listens(&mouth, 2));
+    assert!(hearing::talking(&w.hands.app));
+    // Off, nothing of it is left, and the keys are nothing.
+    neue_pages::ai::hands::enable(&mut w.hands.app, false);
+    until(&mut w, "shut", |_| listens_no_more(&mouth));
+    assert!(!hearing::talking(&w.hands.app) && !hearing::microphone(&w.hands.app));
+    does(&mut w, DeskAction::AiVoice);
+    does(&mut w, DeskAction::AiTalk);
+    w.settled();
+    assert!(!hearing::microphone(&w.hands.app) && !hearing::talking(&w.hands.app));
+}
+
+/// The table with the same voice, given before it is first opened.
+fn table() -> (Table, Mouth) {
+    let mut w = Window::bare(Form::Desk, (2560, 1440), 1.0);
+    let mouth = Mouth::given(&mut w.hands.app);
+    (Table::over(w).begun(), mouth)
+}
+
+#[test]
+fn a_command_is_heard_by_the_same_microphone_and_ends_talk_mode() {
+    let (mut t, mouth) = table();
+    let w = &mut t.window;
+    // The model was read in as the page opened.
+    until(w, "made ready", |_| !mouth.kept().warmed.is_empty());
+    connected(&mut w.hands.app);
+    hearing_talks(w, &mouth);
+    // The keys are the box's, where a plain M is a letter.
+    w.hands.dispatch(Input::Key("m", false, false, true));
+    until(w, "listened to for the table", |_| mouth.kept().asks.len() == 2);
+    assert!(mouth.kept().asks[1].command && !hearing::talking(&w.hands.app));
+    mouth.hears(Heard::Level(0.05));
+    until(w, "a level", |w| w.says("30 %"));
+    mouth.kept().said = "end turn".into();
+    w.hands.dispatch(Input::LetGo(Some("m")));
+    until(w, "understood", |w| {
+        let duels = w.hands.app.held::<neue_pages::pages::duel::duels::Duels>().expect("a table");
+        duels.spot.open.as_ref().is_some_and(|open| open.mode == Mode::Heard)
+    });
+    assert!(!hearing::microphone(&w.hands.app));
+}
+
+/// Talk mode begun by its key, and listening.
+fn hearing_talks(w: &mut Window, mouth: &Mouth) {
+    does(w, DeskAction::AiTalk);
+    until(w, "listened to", |_| mouth.kept().asks.len() == 1);
+    assert!(hearing::talking(&w.hands.app));
+}
+
+#[test]
+fn the_table_asks_for_the_model_in_its_own_words_and_does_not_listen_once_it_is_here() {
+    let (mut t, mouth) = table();
+    let w = &mut t.window;
+    mouth.kept().lacks = true;
+    mouth.kept().warmed.clear();
+    w.hands.dispatch(M);
+    w.settled();
+    assert!(w.says("Speak your moves") && w.mentions("Fast is quickest for short commands."));
+    w.click(DOWNLOAD);
+    mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+    until(w, "ready", |w| w.says("Voice is ready. Hold M, or the microphone, to speak a command"));
+    until(w, "read in", |_| mouth.kept().warmed == [VoiceModel::BaseEn]);
+    assert!(mouth.kept().asks.is_empty(), "the key was let go of long ago");
+}
+
+#[test]
+fn quick_settings_say_what_this_computer_has() {
+    let (mut w, _, mouth) = desk();
+    show(&mut w, long(1));
+    neue_pages::ai::hands::open_settings(&mut w.hands.app);
+    w.settled();
+    let (model, voice) = ("Downloaded the first time you speak.", "This computer has no voice to speak with");
+    assert!(!w.mentions(model) && !w.mentions(voice));
+    mouth.kept().lacks = true;
+    mouth.kept().dumb = true;
+    w.settled();
+    assert!(w.mentions(model) && w.mentions(voice));
+    assert_eq!(w.hands.shell.page(), PageId::Builder);
+}

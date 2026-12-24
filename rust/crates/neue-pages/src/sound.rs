@@ -15,7 +15,8 @@ use neue_sound::{Ask, Heard, Voice};
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 
-/// What this device hears and sounds with.
+/// What this device hears and sounds with. A copy is the same one: whoever listens by it is told of whoever listens by the other.
+#[derive(Clone)]
 pub struct Sound {
     voice: Option<Arc<dyn Voice>>,
     speaker: Arc<dyn Speaker>,
@@ -125,6 +126,16 @@ impl Sound {
         self.voice.as_ref().is_some_and(|voice| voice.needs_model(model))
     }
 
+    /// Whether what is said is written out here as things stand: by the system, or with `model`, which is here.
+    pub fn writes_out(&self, model: VoiceModel) -> bool {
+        self.voice.as_ref().is_some_and(|voice| !voice.uses_models() || !voice.needs_model(model))
+    }
+
+    /// Whether this device has a voice at all: a scene and most tests have none.
+    pub fn is_here(&self) -> bool {
+        self.voice.is_some()
+    }
+
     /// `Voice.canSpeak`.
     pub fn can_speak(&self) -> bool {
         self.voice.as_ref().is_some_and(|voice| voice.can_speak())
@@ -161,7 +172,7 @@ impl Sound {
             let mut told = 0;
             let done = voice.download(model, &mut |bytes| {
                 // A bar of a hundredth's steps: not every piece wakes the window.
-                if bytes - told >= model.bytes() / 100 {
+                if bytes.saturating_sub(told) >= model.bytes() / 100 {
                     told = bytes;
                     tell.say(Ok(bytes));
                 }

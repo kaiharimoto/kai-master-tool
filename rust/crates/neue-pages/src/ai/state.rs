@@ -133,6 +133,8 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
 pub struct AiState {
+    /// How many runs are over, for talk mode to follow ([`super::hearing`]).
+    pub(super) ends: Ends,
     session: Option<AiSession>,
     rows: Rc<Vec<Entry>>,
     /// Whether it holds proposals whose books were not looked in since it was put on screen.
@@ -204,6 +206,13 @@ pub struct AiState {
     pub(super) heights: Heights,
     /// What of the panel's the pointer is on, by its name.
     pub(super) over: Option<String>,
+}
+
+/// How many runs came to their answer, and how many ended short: stopped, gone wrong, or never begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Ends {
+    pub landed: u64,
+    pub short: u64,
 }
 
 impl Held for AiState {
@@ -409,7 +418,7 @@ impl AiState {
     }
 
     /// What the box holds, sent (`send`). Whether it was.
-    fn send(&mut self, app: &mut App) -> bool {
+    pub(super) fn send(&mut self, app: &mut App) -> bool {
         let words = kotlin::trim(self.draft.text()).to_string();
         if (words.is_empty() && self.attached.is_empty()) || self.running() {
             return false;
@@ -467,13 +476,17 @@ impl AiState {
                 self.queue.reads(true);
                 self.answering = Some(id);
             }
-            Err(message) => self.problem = Some(Problem { message, auth: self.run.is_some() }),
+            Err(message) => {
+                self.ends.short += 1;
+                self.problem = Some(Problem { message, auth: self.run.is_some() });
+            }
         }
     }
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
         let Some(id) = self.answering.take() else { return };
+        self.ends.short += 1;
         let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
@@ -497,6 +510,11 @@ impl AiState {
                 self.writing = Some(Writing::Box);
             }
         }
+    }
+
+    /// The keys are the box's.
+    pub(super) fn writes_in_box(&mut self) {
+        self.writing = Some(Writing::Box);
     }
 
     /// `words` into the box, after what is typed there already.
@@ -567,6 +585,7 @@ impl AiState {
             Told::Over { problem, .. } => {
                 self.answering = None;
                 let failed = problem.is_some();
+                *if failed { &mut self.ends.short } else { &mut self.ends.landed } += 1;
                 self.problem = problem;
                 self.over();
                 if failed { self.queue_to_box() } else { self.send_next(app) }

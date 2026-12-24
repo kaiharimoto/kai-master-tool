@@ -352,15 +352,21 @@ pub fn connection(id: &str) -> AiConnection {
 /// A window with a connection made, Ai put away, and what answers it.
 pub fn window((form, size, density): (Form, (i32, i32), f32)) -> (Window, Made) {
     let mut w = Window::bare(form, size, density);
+    let made = connected(&mut w.hands.app);
+    w.settled();
+    (w, made)
+}
+
+/// A connection, and a run of nobody's to answer on it.
+pub fn connected(app: &mut App) -> Made {
     let made = Made::default();
-    w.hands.app.update_settings(|s| {
+    app.update_settings(|s| {
         s.ai.connections = vec![connection("one")];
         s.ai.active = Some("one".into());
     });
     let run = made.clone();
-    w.hands.app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(run)));
-    w.settled();
-    (w, made)
+    app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(run)));
+    made
 }
 
 /// The same with the panel open and its box ready.
