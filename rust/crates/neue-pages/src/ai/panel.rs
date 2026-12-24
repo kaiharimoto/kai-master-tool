@@ -191,7 +191,8 @@ impl Panel<'_> {
         if configured && !typing {
             parts.push(self.tools());
         }
-        let compose = self.composer(typing);
+        // The demo has no box to write in.
+        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let taken: i32 = parts.iter().chain([&compose]).map(|part| measure(part, most).bounds.height).sum();
         let sheet = Sheet {
@@ -203,7 +204,8 @@ impl Panel<'_> {
             phone: self.app.builder.form.phone(),
         };
         let room = (height - taken).max(0);
-        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width }.draw(room);
+        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width };
+        let talk = self.ai.demo.as_ref().map_or_else(|| talk.draw(room), |demo| talk.demo(demo));
         let talk = Node::stack((Bias::START, Bias::START), vec![talk]);
         parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
         parts.push(compose);

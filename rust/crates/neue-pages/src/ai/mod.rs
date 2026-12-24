@@ -5,6 +5,7 @@ pub mod answer;
 pub mod cards;
 pub mod chart;
 mod context;
+pub mod demo;
 mod directory;
 pub mod hands;
 mod lazy;

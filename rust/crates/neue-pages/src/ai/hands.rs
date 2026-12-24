@@ -8,6 +8,7 @@ use neue_core::model::card::CardId;
 
 use super::answer::CARD;
 use super::context::Context;
+use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::panel;
 use super::quick::Quick;
@@ -48,7 +49,10 @@ pub fn set_open(app: &mut App, wanted: bool) {
     app.update_settings(|s| s.ai.panel_open = wanted);
     app.with(|ai: &mut AiState, _| {
         ai.groups_shown = false;
-        ai.writing = wanted.then_some(Writing::Box);
+        ai.writing = None;
+        if wanted {
+            ai.writes();
+        }
         ai.come_back();
     });
 }
@@ -200,6 +204,16 @@ pub fn settle(app: &mut App) {
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
     app.held::<AiState>().is_some() && AiState::hear(app)
+}
+
+/// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
+pub fn plays(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+    app.held::<AiState>().is_some() && open(app) && demo::plays(app, drawn, time)
+}
+
+/// When it next does; none while nothing plays, or the panel is put away.
+pub fn wakes(app: &App) -> Option<i64> {
+    demo::due(app).filter(|_| open(app))
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
@@ -443,6 +457,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
         talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
         talk::ANSWER => answer(app),
+        talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {
                 ai.groups_shown = name == panel::GROUPS;
@@ -463,6 +478,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
+        _ if demo::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);
@@ -494,7 +510,6 @@ fn elsewhere(name: &str) -> Option<&'static str> {
         panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
-        talk::DEMO => "Ai's show of what it can do",
         talk::FIX => "Setting up a connection",
         _ => return None,
     })
@@ -541,7 +556,7 @@ impl AiState {
         } else {
             self.come_back();
             self.history_open = false;
-            self.writing = Some(Writing::Box);
+            self.writes();
         }
     }
 
