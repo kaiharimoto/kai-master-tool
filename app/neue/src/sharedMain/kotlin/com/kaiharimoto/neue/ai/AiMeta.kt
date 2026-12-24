@@ -508,7 +508,12 @@ internal class AiMeta(private val h: NeueHolders, private val ai: AiState) {
         val asked = ToolArgs.string(i, "strategy")?.trim()?.takeIf { it.isNotEmpty() }
         val (cluster, alike) = if (asked != null) {
             val c = clusters.firstOrNull { it.name.equals(asked, ignoreCase = true) } ?: clusters.firstOrNull { it.name.contains(asked, ignoreCase = true) }
-                ?: return fail("No strategy called “$asked” in this field. They are: ${clusters.joinToString { it.name }}.")
+                ?: return MetaAnswer(
+                    // The names are what people called their decks: outside text.
+                    "No strategy called “$asked” in this field. They are:\n" + Untrusted.wrap("$SOURCE field", clusters.joinToString { it.name }),
+                    "No strategy called “$asked” in this field",
+                    isError = true,
+                )
             c to null
         } else {
             StrategyRatios.closest(clusters, deck, index::byId)?.let { it.first to it.second } ?: return fail("No strategy to compare with.")
