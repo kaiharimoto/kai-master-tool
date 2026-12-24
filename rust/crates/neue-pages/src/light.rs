@@ -66,6 +66,51 @@ pub(crate) struct Key {
     pub size: (i32, i32),
     pub light: Option<(u32, u32)>,
     pub shine: crate::foil::Shine,
+    pub lies: Lies,
+}
+
+/// How a face lies on what it is drawn on, but for how many whole pixels along: how it is turned and scaled, and the part of a
+/// pixel it is off the grid by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Lies([u32; 6]);
+
+impl Lies {
+    /// Of what `matrix` draws from the corner `at`, and the whole pixel that corner lies in.
+    pub(crate) fn of(matrix: &skia_safe::Matrix, at: At) -> (Lies, (i32, i32)) {
+        let corner = matrix.map_point(at);
+        let whole = (corner.x.floor(), corner.y.floor());
+        let part = [corner.x - whole.0, corner.y - whole.1];
+        let turned = [matrix.scale_x(), matrix.skew_x(), matrix.skew_y(), matrix.scale_y()];
+        let [a, b, c, d] = turned.map(f32::to_bits);
+        (Lies([a, b, c, d, part[0].to_bits(), part[1].to_bits()]), (whole.0 as i32, whole.1 as i32))
+    }
+}
+
+/// A face as it came out, and where its corner is from the whole pixel its card's lies in.
+pub(crate) type Drawn = (Image, (i32, i32));
+
+/// The faces kept, as many bytes of them: three times what the builder shows on a screen of 3840 by 2160. One that is on the
+/// page is never let go of.
+const FACE_BYTES: usize = 64 * 1024 * 1024;
+/// How many paintings one that is no longer on the page is kept for.
+const FACE_PAINTS: u64 = 600;
+
+/// The faces kept, one a card: what each was drawn from, and the painting it was last put down in.
+#[derive(Default)]
+struct Kept {
+    faces: Vec<(Slot, Key, Drawn, u64)>,
+    bytes: usize,
+}
+
+fn bytes((image, _): &Drawn) -> usize {
+    image.image_info().compute_min_byte_size()
+}
+
+impl Kept {
+    fn retain(&mut self, stays: impl Fn(&Slot, u64) -> bool) {
+        self.faces.retain(|(slot, _, _, used)| stays(slot, *used));
+        self.bytes = self.faces.iter().map(|(_, _, drawn, _)| bytes(drawn)).sum();
+    }
 }
 
 /// How many frames the foil of a card that floats is drawn from the sheet it was last shaded on: the light on it is that far
@@ -116,10 +161,9 @@ pub struct Lights {
     /// The light each card's lean catches, for the ones that lean ([`Lights::leans`]).
     leans: RefCell<Vec<(Slot, At)>>,
     repaint: Cell<bool>,
-    /// How many times the page was laid out.
-    laid: Cell<u64>,
-    /// The faces kept: whose, what each was drawn from, and in which layout it was last put down.
-    faces: RefCell<Vec<(Slot, Key, Image, u64)>>,
+    /// How many times the page was painted.
+    paintings: Cell<u64>,
+    faces: RefCell<Kept>,
     /// The sheets of the cards afloat.
     sheets: RefCell<Vec<Sheet>>,
     masks: RefCell<Masks>,
@@ -138,12 +182,9 @@ struct Masks {
 }
 
 impl Lights {
-    /// The page laid out anew: a face not painted since the one before is let go.
+    /// The page laid out anew. The faces kept stay: it is laid out several times between two paintings.
     pub(crate) fn laid_out(&self) {
         self.stale.set(true);
-        let laid = self.laid.get() + 1;
-        self.laid.set(laid);
-        self.faces.borrow_mut().retain(|(.., used)| *used + 2 >= laid);
         self.follows.set(false);
         self.leans.replace(Vec::new());
     }
@@ -151,6 +192,11 @@ impl Lights {
     /// The page is painted on `canvas` from here on, as it stands there.
     pub fn paints(&self, canvas: &skia_safe::Canvas) {
         *self.page.borrow_mut() = canvas.local_to_device_as_3x3();
+        let now = self.paintings.get() + 1;
+        self.paintings.set(now);
+        if now.is_multiple_of(FACE_PAINTS / 10) {
+            self.faces.borrow_mut().retain(|_, used| used + FACE_PAINTS >= now);
+        }
     }
 
     /// A foiled card painted at `bounds`, `seen` of it within what clips it, in the layer `at` on what the page is painted on.
@@ -360,18 +406,27 @@ impl Lights {
     }
 
     /// The face kept for `slot`, when it was drawn from `key`.
-    pub(crate) fn kept(&self, slot: Slot, key: &Key) -> Option<Image> {
-        let mut faces = self.faces.borrow_mut();
-        let (_, was, image, used) = faces.iter_mut().find(|(other, ..)| *other == slot)?;
-        *used = self.laid.get();
-        (was == key).then(|| image.clone())
+    pub(crate) fn kept(&self, slot: Slot, key: &Key) -> Option<Drawn> {
+        let mut kept = self.faces.borrow_mut();
+        let (_, _, drawn, used) = kept.faces.iter_mut().find(|(other, was, ..)| *other == slot && was == key)?;
+        *used = self.paintings.get();
+        Some(drawn.clone())
     }
 
-    /// `image` kept for `slot`, drawn from `key`.
-    pub(crate) fn keep(&self, slot: Slot, key: Key, image: Image) {
-        let mut faces = self.faces.borrow_mut();
-        faces.retain(|(other, ..)| *other != slot);
-        faces.push((slot, key, image, self.laid.get()));
+    /// `drawn` kept for `slot`, drawn from `key`, in place of what was; past [`FACE_BYTES`], the ones that left the page longest
+    /// ago are let go.
+    pub(crate) fn keep(&self, slot: Slot, key: Key, drawn: Drawn) {
+        let now = self.paintings.get();
+        let mut kept = self.faces.borrow_mut();
+        kept.retain(|other, _| *other != slot);
+        kept.bytes += bytes(&drawn);
+        kept.faces.push((slot, key, drawn, now));
+        while kept.bytes > FACE_BYTES {
+            let old = kept.faces.iter().enumerate().min_by_key(|(_, (.., used))| *used);
+            let Some((old, _)) = old.filter(|(_, (.., used))| used + 1 < now) else { break };
+            let (_, _, gone, _) = kept.faces.remove(old);
+            kept.bytes -= bytes(&gone);
+        }
     }
 
     /// The name read off the picture `passcode` at `width` (`NameMasks.read`): `read` the first time, then as it was.
@@ -421,7 +476,14 @@ mod tests {
     }
 
     fn key(picture: u32) -> Key {
-        Key { picture, ground: None, size: (100, 146), light: None, shine: crate::foil::Shine::default() }
+        Key {
+            picture,
+            ground: None,
+            size: (100, 146),
+            light: None,
+            shine: crate::foil::Shine::default(),
+            lies: Lies::default(),
+        }
     }
 
     fn image() -> Image {
@@ -506,11 +568,48 @@ mod tests {
     #[test]
     fn a_face_is_kept_for_its_own_slot_and_what_it_was_drawn_from() {
         let lights = lights();
+        let image = || (image(), (0, 0));
         lights.keep(ONE, key(7), image());
         lights.keep(TWO, key(7), image());
         assert!(lights.kept(ONE, &key(7)).is_some() && lights.kept(ONE, &key(8)).is_none());
         lights.keep(ONE, key(8), image());
         assert!(lights.kept(ONE, &key(8)).is_some() && lights.kept(TWO, &key(7)).is_some());
-        assert_eq!(lights.faces.borrow().len(), 2, "one a slot");
+        assert_eq!(lights.faces.borrow().faces.len(), 2, "one a slot");
+        assert_eq!(lights.faces.borrow().bytes, 32);
+    }
+
+    #[test]
+    fn a_face_outlives_the_layouts_between_two_paintings_and_one_long_gone_does_not_outlive_its_page() {
+        let lights = lights();
+        let mut surface = skia_safe::surfaces::raster_n32_premul((2, 2)).expect("a surface");
+        lights.keep(ONE, key(7), (image(), (0, 0)));
+        for _ in 0..9 {
+            lights.laid_out();
+        }
+        assert!(lights.kept(ONE, &key(7)).is_some());
+        lights.keep(TWO, key(7), (image(), (0, 0)));
+        for _ in 0..FACE_PAINTS + FACE_PAINTS / 10 {
+            lights.paints(surface.canvas());
+            assert!(lights.kept(ONE, &key(7)).is_some());
+        }
+        assert!(lights.kept(TWO, &key(7)).is_none());
+    }
+
+    #[test]
+    fn past_their_bytes_the_faces_off_the_page_are_let_go_and_never_one_on_it() {
+        let lights = lights();
+        let mut surface = skia_safe::surfaces::raster_n32_premul((2, 2)).expect("a surface");
+        // Four megabytes each: sixteen are what is kept.
+        let large = skia_safe::surfaces::raster_n32_premul((1024, 1024)).expect("a surface").image_snapshot();
+        for card in 0..40 {
+            lights.keep(Slot::Pool(card), key(7), (large.clone(), (0, 0)));
+        }
+        assert_eq!(lights.faces.borrow().faces.len(), 40, "all on the page");
+        for card in 40..44 {
+            lights.paints(surface.canvas());
+            lights.keep(Slot::Pool(card), key(7), (large.clone(), (0, 0)));
+        }
+        let kept: Vec<Slot> = lights.faces.borrow().faces.iter().map(|(slot, ..)| *slot).collect();
+        assert_eq!(kept, (28..44).map(Slot::Pool).collect::<Vec<_>>());
     }
 }

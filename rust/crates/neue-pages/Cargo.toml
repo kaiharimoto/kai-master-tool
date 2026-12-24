@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-kit = { workspace = true }
+# The foil, worked out where no graphics chip runs its shader.
+neue-foil = { workspace = true }
 # The library's own connection, which pages read and write through ([`shell::App::library`]).
 neue-store = { workspace = true }
 # The preview's own folder, where a deck's versions are kept ([`shell::App::folder`]): every path in it is checked.

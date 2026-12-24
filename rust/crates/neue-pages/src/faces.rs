@@ -17,13 +17,13 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
-    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle,
-    SamplingOptions, images, surfaces,
+    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, RoundOut,
+    SamplingOptions, surfaces,
 };
 
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
-use crate::light::{Foil, Key, Lights};
+use crate::light::{Foil, Key, Lies, Lights};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -635,8 +635,8 @@ struct Foiled {
 }
 
 impl Foiled {
-    /// The card over `bounds`: `print` and the foil on it, under the light on it now. One whose light stands still is kept as
-    /// it came out, pixel for pixel, and is only put down again; on a screen's own processor there is nothing to save by it.
+    /// The card over `bounds`: `print` and the foil on it, under the light on it now. One whose light stands still is drawn once
+    /// on a sheet of its own, as it lies on the screen, and put down from it after; a graphics chip has nothing to save by it.
     fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, print: impl Fn(&skia_safe::Canvas, Rect)) {
         let place = skia_rect(bounds);
         let mut seen = canvas.local_clip_bounds().unwrap_or_default();
@@ -645,35 +645,63 @@ impl Foiled {
         }
         let matrix = canvas.local_to_device_as_3x3();
         self.lights.painted(self.slot, place, seen, &matrix);
-        let ground = || self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
-        let Some(picture) = self.picture else { return ground() };
+        let Some(picture) = self.picture else {
+            self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
+            return;
+        };
         let (light, still) = self.lights.on(self.slot, self.eased);
-        let size = (bounds.width, bounds.height);
+        let raster = canvas.peek_pixels().is_some();
+        let (lies, corner) = Lies::of(&matrix, (place.left, place.top));
         let key = Key {
             picture,
             ground: self.ground,
-            size,
+            size: (bounds.width, bounds.height),
             light: light.map(|(x, y)| (x.to_bits(), y.to_bits())),
             shine: self.shine,
+            lies,
         };
-        // One in a layer that scales or turns it is drawn in that layer.
-        let square = still && matrix.is_translate() && canvas.peek_pixels().is_some();
-        if let Some(image) = square.then(|| self.lights.kept(self.slot, &key)).flatten() {
-            canvas.draw_image(&image, (place.left, place.top), None);
+        if !(raster && still && !matrix.has_perspective()) || seen.is_empty() {
+            self.stamped(canvas, bounds, (light, &key, raster), print);
             return;
         }
-        ground();
+        let kept = self.lights.kept(self.slot, &key).or_else(|| {
+            let mut on = matrix;
+            on.post_translate((-corner.0 as f32, -corner.1 as f32));
+            let within: skia_safe::IRect = on.map_rect(place).0.round_out();
+            let mut surface = surfaces::raster_n32_premul(within.size())?;
+            surface.canvas().translate((-within.left, -within.top)).concat(&on);
+            self.stamped(surface.canvas(), bounds, (light, &key, raster), &print);
+            let sheet = (surface.image_snapshot(), (within.left, within.top));
+            self.lights.keep(self.slot, key, sheet.clone());
+            Some(sheet)
+        });
+        let Some((sheet, at)) = kept else { return };
+        canvas.save();
+        canvas.reset_matrix();
+        canvas.draw_image(&sheet, (corner.0 + at.0, corner.1 + at.1), None);
+        canvas.restore();
+    }
+
+    /// The card drawn where the canvas is: the faint ink, `print` and the foil over it.
+    fn stamped(
+        &self,
+        canvas: &skia_safe::Canvas,
+        bounds: Rect,
+        (light, key, raster): (Option<(f32, f32)>, &Key, bool),
+        print: impl Fn(&skia_safe::Canvas, Rect),
+    ) {
+        self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
         within(canvas, bounds, || {
             print(canvas, bounds);
-            canvas.translate((place.left, place.top));
+            canvas.translate((bounds.x as f32, bounds.y as f32));
+            let size = key.size;
             let named = (self.shine, self.name.as_deref());
             let stamp = |canvas: &skia_safe::Canvas| {
                 foil::stamp(canvas, (size.0 as f32, size.1 as f32), light, self.frame.as_ref(), named);
             };
             // A graphics processor shades a deck of them in no time.
             let deck = matches!(self.slot, Slot::Deck(..));
-            let turn =
-                if deck && canvas.peek_pixels().is_some() { self.lights.afloat(self.slot, &key) } else { Foil::Here };
+            let turn = if deck && raster { self.lights.afloat(self.slot, key) } else { Foil::Here };
             let sheet = match turn {
                 Foil::Here => None,
                 Foil::Kept(sheet) => Some(sheet),
@@ -692,17 +720,6 @@ impl Foiled {
                 None => stamp(canvas),
             }
         });
-        if square && seen == place {
-            let at = matrix.map_origin();
-            let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
-            let row = info.min_row_bytes();
-            let mut pixels = vec![0; info.compute_byte_size(row)];
-            if canvas.read_pixels(&info, &mut pixels, row, (bounds.x + at.x as i32, bounds.y + at.y as i32))
-                && let Some(image) = images::raster_from_data(&info, Data::new_copy(&pixels), row)
-            {
-                self.lights.keep(self.slot, key, image);
-            }
-        }
     }
 }
 
