@@ -243,6 +243,7 @@ class CrewReviews(private val ai: AiState) {
             // The book is read again under its own lock: a chapter anyone wrote meanwhile stays. The reader's marks and the
             // person's suggestions are kept by block id beside it, and are not touched.
             CrewWrite.BOOK -> BookLocks.with(w.resource.substringAfter(':')) {
+                // One that could not be read is said and left as it is (B523).
                 runCatching { ai.files.known(w.path) }.mapCatching { CrewReview.undoBook(w, it, System.currentTimeMillis()).getOrThrow() }.fold({ t ->
                     ai.files.putBack(w.path, t)
                     null
