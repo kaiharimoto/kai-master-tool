@@ -171,6 +171,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/pages/duel/dice.rs", &["no boxes or lines"]),
     // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
     ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
+    // The Mapper's charts (`MapperCharts.kt`, content): the map's squares and the training's curves, in ink.
+    ("../neue-pages/src/pages/mapper/charts.rs", &["no boxes or lines"]),
     // The World's icons (`IconPaint.kt`, content): core's shapes in ink, and the letters of an app Ai made in JetBrains Mono.
     ("../neue-pages/src/pages/world/icons.rs", &["no boxes or lines", "one family"]),
     // What Ai pins to a world's boards (`WorldPaint.kt`, content on kai's word): its charts, webs and tables, with colour.

@@ -117,6 +117,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiVideo.kt",
         "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
     ),
+    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",

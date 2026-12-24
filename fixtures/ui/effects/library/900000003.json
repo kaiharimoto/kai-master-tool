@@ -1,0 +1,1 @@
+{"card":900000003,"vocab":1,"name":"Made-up Kettle","text":"b01dffea2d97","effects":[{"id":"e1","kind":"IGNITION","from":["MONSTER_ZONE"],"does":[{"op":{"t":"destroy","pick":{"ref":"nobody"}}}]}],"source":"b3d1bc7c73c1"}

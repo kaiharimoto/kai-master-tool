@@ -91,6 +91,8 @@ pub enum Slot {
     Hand(usize, usize, i32),
     /// A card to compare, by passcode.
     Pick(i32),
+    /// A card of an end board, or of a deck shown small, by passcode and how wide it is drawn, in dp.
+    Zone(i32, i32),
     /// A card in a guide's picture: which picture, and which of its cards.
     Guide(u32, usize),
     /// A card on a slide of Present: where the slide stands, and its passcode.

@@ -190,7 +190,7 @@ fn plain(id: &str) -> bool {
 impl LoungeHost {
     /// A Lounge nobody is in, with the members and decks kept in the app's folder.
     pub fn new(root: Option<DataRoot>, chance: fn() -> u64) -> Self {
-        let files = Store::of(root, "lounge");
+        let files = Store::under(root, "lounge");
         let (known, unread) = match files.read(MEMBERS, read_known) {
             Kept::None => (Vec::new(), false),
             Kept::Read(known) => (known, false),

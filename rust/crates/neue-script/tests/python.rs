@@ -71,7 +71,13 @@ fn a_program_that_only_talks_like_a_python_is_none_and_is_ended() {
     let dir = path(&folder);
     let program = |name: &str, body: &str| {
         let at = dir.join(name);
-        std::fs::write(&at, format!("#!/bin/sh\n{body}\n")).expect("written");
+        // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+        let written = std::process::Command::new("sh")
+            .args(["-c", "printf '%s\\n' '#!/bin/sh' \"$1\" > \"$0\""])
+            .arg(&at)
+            .arg(body)
+            .status();
+        assert!(written.is_ok_and(|end| end.success()));
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).expect("it may run");
         at.to_str().expect("text").to_string()
     };

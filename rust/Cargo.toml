@@ -29,6 +29,7 @@ neue-net = { path = "crates/neue-net" }
 neue-operator = { path = "crates/neue-operator" }
 neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
+neue-prior = { path = "crates/neue-prior" }
 neue-profile = { path = "crates/neue-profile" }
 neue-script = { path = "crates/neue-script" }
 neue-sound = { path = "crates/neue-sound" }

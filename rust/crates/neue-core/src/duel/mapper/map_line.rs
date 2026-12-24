@@ -1,5 +1,5 @@
 //! `core/duel/mapper/MapLine.kt`: a line kept in the board library, the deal it starts from and its moves with their
-//! answers, by uid. Making a line again on the Duel page (`MapReplay`) is R7's, with the page.
+//! answers, by uid. Making a line again (`MapReplay`) is `map_replay.rs`.
 //!
 //! Parity lanes: `mapper-run`, `mapper-library`.
 
@@ -7,25 +7,28 @@ use crate::board::board_card::DuelPhase;
 use crate::duel::effects::fx_engine::FxMove;
 use crate::duel::effects::goldfish::goldfish_search::LineStep;
 use crate::duel::effects::goldfish::table_key::push_list;
+use crate::kotlinx_class;
 
 use super::map_deal::MapDeal;
 use super::map_search::End;
 
-/// `MapStep`: one move of a kept line; `kind` a, n, s, p, f, x or r.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct MapStep {
-    /// `seat`.
-    pub seat: i32,
-    /// `kind`.
-    pub kind: String,
-    /// `uid`.
-    pub uid: i32,
-    /// `what`: the effect's id, the procedure's index as text, or the phase's name.
-    pub what: String,
-    /// `answers`.
-    pub answers: Vec<Vec<i32>>,
-    /// `card`: the card the move is about, canonical.
-    pub card: Option<i32>,
+kotlinx_class! {
+    /// `MapStep`: one move of a kept line; `kind` a, n, s, p, f, x or r.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    pub struct MapStep {
+        /// `seat`.
+        "seat" => pub seat: i32 = 0,
+        /// `kind`.
+        "kind" => pub kind: String,
+        /// `uid`.
+        "uid" => pub uid: i32 = 0,
+        /// `what`: the effect's id, the procedure's index as text, or the phase's name.
+        "what" => pub what: String = String::new(),
+        /// `answers`.
+        "answers" => pub answers: Vec<Vec<i32>> = Vec::new(),
+        /// `card`: the card the move is about, canonical.
+        "card" => pub card: Option<i32> = None,
+    }
 }
 
 impl MapStep {
@@ -66,18 +69,20 @@ impl MapStep {
     }
 }
 
-/// `MapLine`: a kept line, its deal, its steps, the cards Set at the turn's end (uids) and the deck's print it was
-/// found on.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct MapLine {
-    /// `deal`.
-    pub deal: MapDeal,
-    /// `steps`.
-    pub steps: Vec<MapStep>,
-    /// `sets`.
-    pub sets: Vec<i32>,
-    /// `deck`.
-    pub deck: String,
+kotlinx_class! {
+    /// `MapLine`: a kept line, its deal, its steps, the cards Set at the turn's end (uids) and the deck's print it was
+    /// found on.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    pub struct MapLine {
+        /// `deal`.
+        "deal" => pub deal: MapDeal,
+        /// `steps`.
+        "steps" => pub steps: Vec<MapStep>,
+        /// `sets`.
+        "sets" => pub sets: Vec<i32> = Vec::new(),
+        /// `deck`.
+        "deck" => pub deck: String = String::new(),
+    }
 }
 
 impl MapLine {

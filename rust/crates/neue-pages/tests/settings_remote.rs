@@ -1013,6 +1013,10 @@ fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_th
     sync::sync_now(&mut window.hands.app);
     rests(&mut window);
     assert_eq!(door.done(), ["letters"]);
+    // And the letters are taken in after that one too, and after each there is.
+    sync::sync_now(&mut window.hands.app);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
 }
 
 #[test]

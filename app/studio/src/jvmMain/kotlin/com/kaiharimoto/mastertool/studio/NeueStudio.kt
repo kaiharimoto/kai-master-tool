@@ -1176,7 +1176,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"]?.takeIf { it == "true" || it == "move" || File(it).isFile }, map["reader-marks"]) }
+            studioAiOf(h, map, clock)
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -2523,6 +2523,45 @@ private fun studioDuelMoves(h: com.kaiharimoto.neue.NeueHolders, asked: String) 
     d.bottom = 1
     d.run("bp")
     d.bottom = 0
+}
+
+/** `--ai=<mode>` with what goes with it, out of the shot's own method, which the JVM holds to 64 KB. */
+private suspend fun studioAiOf(h: NeueHolders, map: Map<String, String>, clock: FrameClock) {
+    map["ai"]?.let { mode ->
+        val suggest = map["reader-suggest"]?.takeIf { it == "true" || it == "move" || File(it).isFile }
+        studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], suggest, map["reader-marks"])
+    }
+    // --recovered=<folder>: the originals sync kept of the guide open (book.json, notes.json), as a sync leaves them.
+    map["recovered"]?.let { studioRecovered(h, File(it), clock) }
+}
+
+/** Originals in their own folder and one real sync with an empty place, which is what makes the reader offer them. */
+private suspend fun studioRecovered(h: NeueHolders, from: File, clock: FrameClock) {
+    val deckId = h.builder.deckId ?: "studio-lab"
+    for (kind in listOf("book", "notes")) {
+        val text = File(from, "$kind.json").readText()
+        val hash = com.kaiharimoto.mastertool.core.sync.Sha256.hex(text)
+        val leaf = GuideBook.path(deckId).substringAfterLast('/').removeSuffix("book.json") + "$kind.json"
+        h.ai.files.write("guide-recovery/$leaf/$hash.json", text)
+    }
+    val place = java.nio.file.Files.createTempDirectory("neue-studio-sync").toFile()
+    h.sync.update { it.copy(service = com.kaiharimoto.mastertool.core.sync.SyncPrefs.FOLDER, folder = place.path, auto = false) }
+    // Read by the app as it opens, and by nothing in a shot; a sync waits for all three.
+    h.neue.update { it.copy(touchIntroSeen = true) }
+    if (!h.neue.ready) h.neue.start()
+    if (!h.webs.loaded) h.webs.load()
+    if (!h.prep.loaded) h.prep.load()
+    h.sync.syncNow()
+    var looks = 0
+    while (h.sync.guideRecoveries(deckId).size < 2 && looks++ < 60) {
+        // The sync waits for what the window reads as it opens.
+        clock.run(1)
+        delay(100)
+    }
+    println("[neue-studio] ${h.sync.guideRecoveries(deckId).size} recovered copies; ${h.sync.problem ?: "synced"}")
+    h.neue.note = null
+    // Written since, so no time of day is said.
+    h.ai.bookChanged()
 }
 
 /**

@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `mapper-compare`.
 
+use crate::duel::mapper::map_work::Crew;
 use std::rc::Rc;
 
 use crate::duel::effects::goldfish::deck::GoldfishDeck;
@@ -243,6 +244,8 @@ pub struct Settings {
     pub budget: i32,
     /// `stop`.
     pub stop: Rc<dyn Fn() -> bool>,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 /// `run(deck, swaps, ask, kit, cache, …)`: the deck against each swap on the same hands; a swap the guard refuses is
@@ -255,6 +258,20 @@ pub fn run(
     kit: &GoldfishKit,
     cache: &mut MapCache,
     set: &Settings,
+) -> Search {
+    run_telling(deck, swaps, ask, kit, cache, set, &mut |_, _, _| {})
+}
+
+/// [`run`], told each swap as it is done: how many are, of how many.
+#[must_use]
+pub fn run_telling(
+    deck: &GoldfishDeck,
+    swaps: &[Swap],
+    ask: &CompareAsk,
+    kit: &GoldfishKit,
+    cache: &mut MapCache,
+    set: &Settings,
+    done: &mut dyn FnMut(&Step, usize, usize),
 ) -> Search {
     let base = GoldfishDeck {
         main: deck.main.iter().map(|c| kit.canonical(*c)).collect(),
@@ -285,6 +302,7 @@ pub fn run(
                     budget: set.budget,
                     recheck: 1,
                     sequential: false,
+                    crew: set.crew.clone(),
                     against: set.against.clone(),
                     ..CompareSetup::new(base.clone(), b, ask.clone())
                 };
@@ -301,6 +319,7 @@ pub fn run(
         };
         let stop_here = step.comparison.as_ref().is_some_and(|c| c.stopped);
         steps.push(step);
+        done(&steps[steps.len() - 1], steps.len(), swaps.len());
         if stop_here {
             stopped = true;
             break;

@@ -27,6 +27,7 @@ use crate::present::paint::words::Setting;
 use crate::present::service::{self, Live};
 use crate::present::type_check;
 use crate::shell::{App, Held};
+use crate::sync;
 use crate::work::{Came, Work};
 
 /// What a check found.
@@ -419,9 +420,16 @@ impl Review {
             let go = form.word(&label, go).goes();
             form.alone(vec![Hold::Flow(vec![go])]);
         }
-        let copy = form.word("Export travel copy", |app| export::ask(app, export::What::Travel)).opens();
-        let place = "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy.";
-        form.alone(vec![medium("On another device"), say(place), Hold::Flow(vec![copy])]);
+        let here = app.held::<Presentations>().filter(|present| present.saving());
+        let here = here.map(|present| present.save_problem.as_deref().unwrap_or("Saving here\u{2026}"));
+        let place = sync::presentation_status(app, p, here);
+        let mut ways = Vec::new();
+        if sync::on(app) {
+            let runs = sync::running(app).then_some("A sync is under way");
+            ways.push(form.word("Sync now", sync::sync_now).unless(runs));
+        }
+        ways.push(form.word("Export travel copy", |app| export::ask(app, export::What::Travel)).opens());
+        form.alone(vec![medium("On another device"), say(&place), Hold::Flow(ways)]);
         let mut lines = vec![medium("Before presenting")];
         match found.map(|found| &found.findings) {
             None => lines.push(say("Checking slides")),

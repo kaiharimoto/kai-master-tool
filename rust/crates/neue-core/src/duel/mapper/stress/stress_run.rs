@@ -90,6 +90,28 @@ pub fn run(
     seed: i64,
     stop: &Rc<dyn Fn() -> bool>,
 ) -> (BoardLibrary, Report) {
+    run_telling(library, starters, deck, set, kit, boards, budget, seed, stop, &mut |_, _| {})
+}
+
+/// [`run`], told after each board and each starter: how many are done, of how many.
+///
+/// # Panics
+///
+/// As [`run`].
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[must_use]
+pub fn run_telling(
+    library: &BoardLibrary,
+    starters: &[Row],
+    deck: &GoldfishDeck,
+    set: &StressSet,
+    kit: &GoldfishKit,
+    boards: &[String],
+    budget: i32,
+    seed: i64,
+    stop: &Rc<dyn Fn() -> bool>,
+    progress: &mut dyn FnMut(usize, usize),
+) -> (BoardLibrary, Report) {
     let gone = missing(set, kit);
     if !gone.is_empty() {
         let report = Report {
@@ -104,6 +126,8 @@ pub fn run(
         };
         return (library.clone(), report);
     }
+    let total = boards.len() + starters.len();
+    let mut done = 0;
     let mut lib = library.clone();
     let (mut tested, mut settled, mut moves, mut stopped) = (0, 0, 0_i64, false);
     let settings = || stress_search::Settings { budget, cancelled: stop.clone(), ..stress_search::Settings::default() };
@@ -113,10 +137,11 @@ pub fn run(
             stopped = true;
             break;
         }
-        let Some(entry) = library.by_key(key) else { continue };
-        if entry.stale || entry.lines.is_empty() {
+        done += 1;
+        let Some(entry) = library.by_key(key).filter(|e| !e.stale && !e.lines.is_empty()) else {
+            progress(done, total);
             continue;
-        }
+        };
         let mut outcomes = Vec::new();
         for line in &entry.lines {
             let at = if let Some(i) = searches.iter().position(|(d, _)| *d == line.deal) {
@@ -145,6 +170,7 @@ pub fn run(
                 lib = lib.through(key, &set.key(), best);
             }
         }
+        progress(done, total);
     }
     let mut hands: Vec<Hand> = Vec::new();
     for row in starters {
@@ -162,6 +188,8 @@ pub fn run(
         let r = search.test(&t, &fodder, ceiling);
         moves += i64::from(r.moves);
         hands.push(Hand { starter: row.cards.clone(), fodder: row.fodder.clone(), result: r });
+        done += 1;
+        progress(done, total);
     }
     let report =
         Report { set: set.key(), hands, boards: boards.len(), tested, settled, moves, stopped, missing: Vec::new() };

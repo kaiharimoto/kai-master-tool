@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
@@ -19,12 +20,23 @@ use neue_core::ai::eval::eval_sets;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::effects::fx_codec::FxCodec;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
+use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::mapper::train::trainer::Found;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
+use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::matches::series::series_compare::SeriesOpponent;
+use neue_core::duel::search::ladder::bench;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::present::record::take::Take;
+use neue_core::search::card_index::CardIndex;
 use neue_core::site::site_publish;
 use neue_core::stored::generated::AiConnection;
 use neue_core::sync::http::{Answer as Back, Http, Request, Unreached};
@@ -42,8 +54,13 @@ use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
+use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::effects::{Effects, goldfish_deck};
 use neue_pages::lab::Labs;
 use neue_pages::lounge::center::{self, Center};
+use neue_pages::mapper::Mappers;
+use neue_pages::mapper::series::{Field, Series};
+use neue_pages::mapper::training::Training;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
@@ -103,6 +120,16 @@ impl Desk {
         let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
         self.host.dispatch(Input::Released(x, y, Button::Primary));
+    }
+
+    /// The window hears a tick, as a thread that found something wakes it, until `done`.
+    fn until(&mut self, done: impl Fn(&App) -> bool) {
+        let begun = Instant::now();
+        while !done(&self.host.app) {
+            assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+            self.host.dispatch(Input::Tick);
+        }
     }
 
     /// Something a thread waits at for as long as the desk stands.
@@ -235,6 +262,54 @@ fn answers(desk: &mut Desk) {
     desk.press("ai:box");
     desk.host.dispatch(Input::Typed("Look."));
     desk.press("ai:send");
+}
+
+/// The ladder's first deck open, a card of it written, and whatever thread is called `thread` waiting at its first word.
+fn written(desk: &mut Desk, thread: &'static str) -> i32 {
+    let opened = &bench::decks()[0];
+    let script = fx_ref::all_scripts().into_iter().find(|s| opened.main.contains(&s.card)).expect("one of them");
+    desk.root.create_dir("effects").expect("a folder");
+    desk.root.write(&format!("effects/{}.json", script.card), FxCodec::encode(&script).as_bytes()).expect("written");
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let b = &mut desk.app().builder;
+    b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
+    b.deck = Deck { main: ids(&opened.main), extra: ids(&opened.extra), ..Deck::default() };
+    desk.app().with(|_: &mut Effects, _| ());
+    desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some(thread) {
+            gate.wait();
+        }
+    });
+    script.card
+}
+
+fn maps(desk: &mut Desk) {
+    written(desk, "the Mapper");
+    let opened = goldfish_deck(desk.app());
+    desk.app().with(|m: &mut Mappers, app| m.open(app, opened.id.as_deref()));
+    desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
+    desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &opened, true), "{:?}", m.said));
+}
+
+fn deals(desk: &mut Desk) {
+    let card = written(desk, "the goldfish");
+    let opened = goldfish_deck(desk.app());
+    let draft = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(card));
+    let target = draft.board("t1", "made-up", "person", 5, &|_| "One of them".into());
+    let setup = GoldfishSetup { hands: 5, ..GoldfishSetup::new(opened, target) };
+    desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup), "{:?}", g.refusal));
+}
+
+fn plays_versions(desk: &mut Desk) {
+    written(desk, "simulated series");
+    let opened = desk.app().builder.deck.clone();
+    let of = |id: &str| SeriesDeck { id: id.into(), name: id.into(), deck: opened.clone(), ..SeriesDeck::default() };
+    let other = SeriesOpponent { deck: of("theirs"), share: 1.0, ..SeriesOpponent::default() };
+    let field = Field { web: None, opponents: vec![other], coverage: Vec::new() };
+    let versions = [of("one"), of("two")];
+    desk.app().with(|s: &mut Series, app| assert!(s.start(app, versions, "a cut", &field, 1).is_some()));
 }
 
 fn reviews(desk: &mut Desk) {
@@ -576,7 +651,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 25] = [
+const BEGUN: [(&str, Begins); 29] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -585,6 +660,15 @@ const BEGUN: [(&str, Begins); 25] = [
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
     ("Ai's test scores", asks_the_questions),
     ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
+    ("a Gameplay Mapper run", maps),
+    // A round itself needs the person's Python: this is one made up for a picture, and it goes on as a real one does.
+    ("the Mapper's training", |desk| {
+        desk.app().with(|t: &mut Training, app| {
+            let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
+            t.demo(app, python, true);
+        });
+    }),
+    ("a goldfish run", deals),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -607,6 +691,7 @@ const BEGUN: [(&str, Begins); 25] = [
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
     ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
+    ("simulated matches", plays_versions),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
@@ -665,15 +750,11 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 10] = [
+const NOT_HERE: [(&str, Not); 6] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
     ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
-    ("the Mapper's training", Not::Named("MapperTraining.kt")),
-    ("a goldfish run", Not::Named("GoldfishRuns.kt")),
-    ("simulated matches", Not::Named("Series.kt")),
     ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
     ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
 ];
