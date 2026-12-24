@@ -175,6 +175,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "DeskAction.DUEL_ZONE_EMZ_LEFT to 6,",
         ],
     ),
+    (
+        "neue_core::duel::turn_start::FOR_AI (what every cue tells Ai while the table draws)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/TurnStart.kt",
+        &[
+            "\"The table draws for each turn's player at this table: after End Turn it draws one card for the player whose turn begins \" +",
+            "\"(never on turn 1) and leaves the turn in the Draw Phase. On your turn your draw is done for you \u{2014} never `draw` for it \u{2014} \" +",
+            "\"and you move on through the Standby Phase to Main Phase 1 yourself, as a player does.\"",
+        ],
+    ),
 ];
 
 #[test]
@@ -193,5 +202,5 @@ fn the_kotlin_lines_ai_at_the_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 119, "pinned lines were lost: {held}");
+    assert!(held >= 122, "pinned lines were lost: {held}");
 }

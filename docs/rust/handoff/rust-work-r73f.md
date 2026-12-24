@@ -31,7 +31,7 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   at the end of each input. A cue under way is waited for; one more is queued. Seats of Ai against Ai have keys and their guides.
 - **The panel's run with the app's tools** is `neue-pages/src/tools/` and `neue-app/src/talk.rs`; Stop closes a run's calls at the
   press (`Calls::ends`), so a tool or a "yes" that lands after it does nothing. Its proof is `neue-app`'s `tools_tests` and
-  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (119 lines held to Kotlin).
+  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (122 lines held to Kotlin).
 - **Left out on purpose:** `recheckGuide` (`AiTuning.kt:164`), which reruns the goldfish and Ai's code proofs: a stale number stays
   marked stale and is never read as checked (`tools/told.rs`).
 - **For whichever of this and r712 joins second:** `on_the_page` owes `situation`'s line for Present ("Presentation open: …").

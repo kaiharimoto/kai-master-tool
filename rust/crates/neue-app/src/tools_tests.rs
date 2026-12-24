@@ -9,13 +9,14 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::asked::Said;
-use neue_core::ai::chat::{AiSession, MODE_DUEL, MODE_MATCH, MODE_PRINCIPLES, Part, Role, ToolResult};
+use neue_core::ai::chat::{AiSession, MODE_DUEL, MODE_MATCH, MODE_PRINCIPLES, Part, Role, ToolResult, ToolUse};
 use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
+use neue_core::json;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, TierCeiling, TierPrefs};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
-use neue_pages::tools::{Host as Tools, read_by};
+use neue_pages::tools::{Caller, Host as Tools, read_by};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 
@@ -273,6 +274,41 @@ fn slow_web(room: &mut Room) -> (Arc<AtomicBool>, Sender<()>) {
     };
     read_by(&mut room.host.app, Arc::new(page));
     (reads, go)
+}
+
+/// The moment after the press of Stop and before the run's own thread has heard of it, held open: a "yes" then is nobody's, a
+/// call sent then is not begun, and another run's calls are answered as ever.
+#[test]
+fn from_the_press_of_stop_none_of_a_runs_calls_go_on() {
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    tiers(&mut room, ASK, ALLOW, ALLOW);
+    let all = room.host.app.with(|tools: &mut Tools, _| tools.calls());
+    let (stopped, other) = (all.of_a_run(), all.of_a_run());
+    let note = |id: &str| ToolUse {
+        id: id.into(),
+        name: "memory".into(),
+        input: json::parse(r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#)
+            .expect("json")
+            .as_object()
+            .expect("an object")
+            .clone(),
+        extra: None,
+        extra_from: String::new(),
+    };
+    // Neither is let go of by whoever asked: only the press has been.
+    let _asks = stopped.ask(note("first"), Caller::default);
+    let id = room.until("the question", waits);
+    stopped.ends();
+    let _late = stopped.ask(note("second"), Caller::default);
+    room.host.app.with(|tools: &mut Tools, app| tools.say(app, id, Said::Confirmed(true)));
+    for _ in 0..5 {
+        room.host.dispatch(Input::Tick);
+    }
+    assert!(waits(&mut room).is_none() && notes(&room).is_empty(), "{}", notes(&room));
+    let _goes = other.ask(note("third"), Caller::default);
+    let id = room.until("the other's question", waits);
+    room.host.app.with(|tools: &mut Tools, app| tools.say(app, id, Said::Confirmed(true)));
+    room.until("its note", |room| (!notes(room).is_empty()).then_some(()));
 }
 
 /// Stopped while a tool runs, while the person is asked whether to, while they are asked something, and before the second of

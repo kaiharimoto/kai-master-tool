@@ -333,6 +333,42 @@ fn a_question_at_the_table_is_answered_by_a_digit() {
     assert!(said[0].content.contains("Yes, it was"), "{said:?}");
 }
 
+/// The person's words in the log's box, as they type them and press Enter.
+fn tells(room: &mut Room, words: &str) {
+    press(room, "duel:say");
+    room.host.dispatch(Input::Typed(words));
+    key(room, "enter", false);
+}
+
+/// What is said to Ai while it answers waits for the answer, and is told it then, once and in the person's own words.
+#[test]
+fn words_said_while_it_answers_reach_it_when_it_has_answered() {
+    let let_go = Arc::new(AtomicBool::new(false));
+    let held = let_go.clone();
+    let (mut room, asked) = table(move |body| {
+        let since = Instant::now();
+        while !body.contains("Mind the lantern") && !held.load(Ordering::Acquire) && since.elapsed().as_secs() < 20 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        Says::Words("So.")
+    });
+    key(&mut room, "y", false);
+    room.until("it to answer", |room| running(room).then_some(()));
+    tells(&mut room, "Mind the lantern");
+    assert!(running(&room));
+    let_go.store(true, Ordering::Release);
+    let told = |bodies: &[String]| bodies.iter().filter(|body| body.contains("Mind the lantern")).count();
+    room.until("its words to be told", |_| (told(&asked.lock().expect("held")) > 0).then_some(()));
+    idle(&mut room);
+    for _ in 0..5 {
+        room.host.dispatch(Input::Tick);
+    }
+    idle(&mut room);
+    let bodies = asked.lock().expect("held").clone();
+    assert_eq!((bodies.len(), told(&bodies)), (2, 1));
+    assert!(bodies[1].contains("They said this to you at the table."));
+}
+
 /// What Ai says stands in the log, but the name of a card it holds and has shown nobody is not in it; with its thinking shown
 /// the words are there as it wrote them, and a replay opened over the table gives nothing away.
 #[test]

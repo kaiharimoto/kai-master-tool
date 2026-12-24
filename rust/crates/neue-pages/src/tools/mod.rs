@@ -446,13 +446,13 @@ impl Calls {
 
     /// The same way to the window for one run, which [`Calls::ends`] alone.
     #[must_use]
-    pub(crate) fn of_a_run(&self) -> Self {
+    pub fn of_a_run(&self) -> Self {
         Calls { over: Arc::default(), ..self.clone() }
     }
 
     /// The run is stopped: from now on the window begins none of its calls and carries none on, whenever the run's own thread
     /// comes to hear of it.
-    pub(crate) fn ends(&self) {
+    pub fn ends(&self) {
         self.over.store(true, Ordering::Release);
     }
 
