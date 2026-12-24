@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.ydk.JvmZlib
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
@@ -35,7 +37,7 @@ internal class BuilderKept : Part {
         val s = app.state
         // A save that fails puts Kotlin's question away with it, and the port's stays up to be answered again: neither is asked.
         if (s.asking != null && !d.rarely(4)) return listOf("answer", if (!refused) d.of(listOf("save", "discard", "stay")) else if (s.deckId == null && d.below(2) == 0) "discard" else "stay")
-        return when (d.below(20)) {
+        return when (d.below(26)) {
             0, 1, 2 -> listOf("add", BuilderScripts.a(d).id.value)
             3 -> listOf("less")
             4 -> listOf("rename", d.of(listOf("Lanterns", "", "Tide", s.deckName)))
@@ -50,15 +52,20 @@ internal class BuilderKept : Part {
             16 -> if (refused) listOf("refuses", false) else listOf("closing")
             17 -> listOf("undo")
             18 -> listOf("refuses", !refused)
-            else -> listOf("groups", d.below(2) == 0)
+            19 -> listOf("groups", d.below(2) == 0)
+            // Ai's hand and the operator's, between two of the person's steps.
+            20, 21 -> listOf("ai edits", BuilderScripts.someCodes(d, 8).map { it.value }, d.of(listOf("Ai: added 3 cards", "More starters: cut 1 card. Save to keep it.")))
+            22 -> if (refused) listOf("undo") else listOf("ai makes", d.below(BuilderScripts.decks.size))
+            23 -> if (refused) listOf("undo") else listOf("ai saves")
+            else -> if (app.notes.isEmpty()) listOf("undo") else listOf("back", if (d.rarely(3)) d.below(app.notes.size) else app.notes.lastIndex)
         }
     }
 
     override fun play(step: Step, app: Played): Any? {
         val s = app.state
         when (step[0]) {
-            "add" -> CardActions.add(s, s.index.byId(com.kaiharimoto.mastertool.core.model.CardId(step[1] as Int))!!)
-            "less" -> s.deck.main.firstOrNull()?.let(s.index::byId)?.let { s.removeAt(it, com.kaiharimoto.mastertool.core.model.DeckSection.MAIN, 0) }
+            "add" -> CardActions.add(s, s.index.byId(CardId(step[1] as Int))!!)
+            "less" -> s.deck.main.firstOrNull()?.let(s.index::byId)?.let { s.removeAt(it, DeckSection.MAIN, 0) }
             "rename" -> s.rename(step[1] as String)
             "auto" -> app.h.neue.update(persist = false) { it.copy(autoSave = step[1] as Boolean) }
             "new" -> app.h.run(DeskAction.NEW_DECK)
@@ -69,6 +76,14 @@ internal class BuilderKept : Part {
             // As the arrows of a web go through its decks: nothing is asked.
             "step to" -> BuilderScripts.deckId(step[1] as Int).let { if (it != s.deckId) s.load(it, KeepFirst.ALWAYS) }
             "save" -> s.save()
+            // `edit_deck` and a proposal's Apply.
+            "ai edits" -> s.setCards(s.deck.copy(main = s.deck.main.drop(2) + (step[1] as List<*>).map { CardId(it as Int) }), step[2] as String)
+            // `new_deck` and `import_deck`: what stands there is kept without a question, and the new one is saved.
+            "ai makes" -> BuilderScripts.decks[step[1] as Int].let { (name, deck, extended) ->
+                if (runBlocking { s.keepStanding() }) { s.adoptDeck(deck, name.ifBlank { "Made" }, extended); s.save(quiet = true) }
+            }
+            "ai saves" -> s.save(quiet = true)
+            "back" -> app.notes[step[1] as Int].undo!!()
             // Auto save's turn, a moment after the last change (`NeueApp`'s `AutoSave`).
             "due" -> if (app.h.neue.prefs.autoSave && s.dirty && !(s.deckId == null && s.deck.totalCards == 0)) s.save(quiet = true)
             "closing" -> s.owed()?.let { owed -> runBlocking { owed.write() }; owed.told() }

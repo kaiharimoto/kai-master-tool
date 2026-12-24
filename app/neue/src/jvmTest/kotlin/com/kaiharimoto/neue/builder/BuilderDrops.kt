@@ -81,10 +81,11 @@ internal class BuilderDrops : Part {
     }
 
     /** What may happen to the deck while a card is in the air: Ai, a key, a sync. */
-    private fun meanwhile(d: Draw, app: Played): Step = when (d.below(4)) {
+    private fun meanwhile(d: Draw, app: Played): Step = when (d.below(5)) {
         0 -> listOf("undo")
         1 -> listOf("new")
         2 -> listOf("groups", app.state.lens.name != "ROLES")
+        3 -> listOf("ai edits", BuilderScripts.someCodes(d, 8).map { it.value })
         else -> listOf("add", d.of(BuilderScripts.pool).id.value)
     }
 
@@ -129,6 +130,7 @@ internal class BuilderDrops : Part {
             "undo" -> { s.undo(); null }
             "new" -> { s.newDeck(KeepFirst.NEVER); null }
             "groups" -> { app.h.setGroups(step[1] as Boolean); null }
+            "ai edits" -> { s.setCards(s.deck.copy(main = s.deck.main.drop(2) + (step[1] as List<Int>).map(::CardId)), "Ai: changed"); null }
             "add" -> { CardActions.add(s, s.index.byId(CardId(step[1] as Int))!!); null }
             else -> error("no such step: $step")
         }

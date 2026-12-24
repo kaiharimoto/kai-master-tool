@@ -90,6 +90,17 @@ impl<'a> Played<'a> {
                 let said = library::saved_words(app);
                 app.builder.say(said);
             }
+            "ai edits" => self.ai_edits(&step[1], &text(&step[2])),
+            "ai makes" => {
+                let kept = &self.asked.decks[usize::try_from(number(&step[1])).expect("a deck")];
+                if library::keep_standing(app) {
+                    let name = if kept.name.is_empty() { "Made" } else { &kept.name };
+                    app.builder.adopt(kept.deck.clone(), name, kept.extended.clone());
+                    library::save_builder(app).expect("saved");
+                }
+            }
+            "ai saves" => library::save_builder(app).expect("saved"),
+            "back" => self.back(&step[1]),
             "due" | "closing" => {
                 if owes(self) && self.app.builder.prefs.auto_save {
                     library::save_builder(&mut self.app).expect("saved");

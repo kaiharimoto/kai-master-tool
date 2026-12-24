@@ -49,6 +49,10 @@ fn grid(of: &Value) -> Grid {
 impl Played<'_> {
     /// One step of `drops.json`, and what it answers.
     pub(super) fn carried(&mut self, step: &Value) -> Value {
+        if step[0] == "ai edits" {
+            self.ai_edits(&step[1], "Ai: changed");
+            return Value::Null;
+        }
         let targets = self.laid.0.take();
         let mut answer = Value::Null;
         let state = &mut self.app.builder;

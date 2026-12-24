@@ -17,17 +17,17 @@ import kotlin.test.fail
 class BuilderFixtureTest {
     private val folder = File("../../fixtures/builder")
 
-    /** How many scripts of a part are committed. */
-    private val few = 0..23
+    /** The scripts of a part that are committed, beside those that are there for one thing they ask. */
+    private val few = (0..23).toList()
 
-    private fun held(name: String, scripts: (IntRange) -> String) {
+    private fun held(name: String, vararg more: Int, scripts: (List<Int>) -> String) {
         System.getenv("NEUE_BUILDER_STIR")?.let { asked ->
             val (first, last) = asked.split('-').map(String::toInt)
-            File(System.getenv("NEUE_BUILDER_OUT")).also { it.mkdirs() }.resolve("$name.json").writeText(scripts(first..last))
+            File(System.getenv("NEUE_BUILDER_OUT")).also { it.mkdirs() }.resolve("$name.json").writeText(scripts((first..last).toList()))
             return
         }
         val file = File(folder, "$name.json")
-        val now = scripts(few)
+        val now = scripts(few + more.toList())
         if (System.getenv("NEUE_BUILDER_WRITE") == "1") {
             folder.mkdirs()
             file.writeText(now)

@@ -223,6 +223,19 @@ impl<'a> Played<'a> {
         self.app.builder.cards.by_id(CardId(number(id))).expect("a card of the pool").clone()
     }
 
+    /// The deck changed as Ai changes it: its first two cards gone and `cards` put in, `said` with an Undo.
+    fn ai_edits(&mut self, cards: &Value, said: &str) {
+        let state = &mut self.app.builder;
+        let main = state.deck.main.iter().copied().skip(2).chain(codes(cards)).collect();
+        state.set_cards(state.deck.with(DeckSection::Main, main), said);
+    }
+
+    /// The Undo of the note `at`, pressed now.
+    fn back(&mut self, at: &Value) {
+        self.app.builder.toast = Some(self.notes[usize::try_from(number(at)).expect("a note")].clone());
+        self.app.builder.take_back();
+    }
+
     fn said(&mut self) -> Value {
         let Some(toast) = self.app.builder.toast.take() else { return Value::Null };
         let said = json!([toast.words, toast.undo()]);
@@ -344,10 +357,7 @@ impl<'a> Played<'a> {
             "undo" => self.app.builder.undo(),
             "redo" => self.app.builder.redo(),
             "travel" => self.app.builder.travel(number(&step[1])),
-            "back" => {
-                self.app.builder.toast = Some(self.notes[usize::try_from(number(&step[1])).expect("a note")].clone());
-                self.app.builder.take_back();
-            }
+            "back" => self.back(&step[1]),
             _ => self.grouped(what, step),
         }
         Value::Null

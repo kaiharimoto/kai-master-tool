@@ -247,7 +247,7 @@ internal object BuilderScripts {
         }
     }
 
-    fun file(which: IntRange, part: () -> Part): String {
+    fun file(which: List<Int>, part: () -> Part): String {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val h = TestHolders.make(scope, cards = pool, clock = { DeckToolScenes.BEGAN }, opened = { driver = it }, library = Dispatchers.Unconfined) { library, _ ->
