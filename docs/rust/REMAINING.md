@@ -63,6 +63,20 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8b).
 
+**Ai's tools still unanswered**, by who has each (`NOT_YET` in `neue-pages/tests/tools_law.rs` is the list itself):
+
+| Tools | With |
+| --- | --- |
+| The Mapper's, the Effects' and training's (`mapper_*`, `deck_compare`, `deck_ratios`, `fx_*`, `train_*`, `eval_heldout`) | `rust-work/r67c`, built; joined with R7.5 |
+| The course study's browser (`browser_*`, `course_frames`, `course_pictures`, `course_page_save`, `watch_video`) | `hunt/duel`, built; read next |
+| The crews' (`agent_*`, `profile_propose`, `schedule_run`) | `rust-work/r64b-studying`, built; being read |
+| `world_app` | `rust-work/r76b`, built; being read |
+| `delegate`, `consult` | `rust-work/r76b`, after the crews |
+| Present's (`present_state`, `present_edit`, `present_view`) | `rust-work/r67c`, on R7.7b |
+| `duel_ladder`, `value_propose`, `match_request`, `match_results` | `rust-work/r713`, with Test scores' own work |
+| Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`) | `rust-work/r62-book` |
+| `tell_claude` | `rust-work/r68a`, with the operator |
+
 ## R7, the pages
 
 First the logic of the pages, which needs no window and which Ai's tools answer through (R6.7). Each is held by lanes.

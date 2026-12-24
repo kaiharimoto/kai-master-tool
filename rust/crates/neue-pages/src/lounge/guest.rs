@@ -62,6 +62,13 @@ const SEES: &str = "guest:sight:";
 const CONCEDE: &str = "guest:concede";
 const LOG: &str = "guest:log";
 
+/// The passcode's field: drawn as dots, and never copied out.
+fn secret(said: &str) -> Writing {
+    let mut writing = Writing::new(CODE, said, false);
+    writing.field = writing.field.hidden();
+    writing
+}
+
 /// What the page wants of the browser.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asks {
@@ -245,7 +252,7 @@ impl Guest {
             Answer::Me(204) => self.wants_cards(app),
             Answer::Me(401) => {
                 self.stage = Stage::Passcode;
-                self.writing = Some(Writing::new(CODE, "", false));
+                self.writing = Some(secret(""));
             }
             Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
             Answer::Entered(204, _) => {
@@ -310,7 +317,7 @@ impl Guest {
     fn no_passcode(&mut self, why: String) {
         self.stage = Stage::Passcode;
         self.problem = Some(why);
-        self.writing = Some(Writing::new(CODE, &self.code, false));
+        self.writing = Some(secret(&self.code));
     }
 
     fn asks_a_name(&mut self) {
@@ -592,7 +599,7 @@ impl Guest {
             self.conceding = false;
         }
         match name {
-            CODE => self.writing = Some(Writing::new(CODE, &self.code, false)),
+            CODE => self.writing = Some(secret(&self.code)),
             NAME => self.writing = Some(Writing::new(NAME, &self.nick, false)),
             COME_IN | JOIN => self.goes_in(),
             // Asked who it is first: the passcode may be another since.

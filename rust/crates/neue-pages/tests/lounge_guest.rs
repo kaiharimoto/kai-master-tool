@@ -194,6 +194,10 @@ fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32),
     assert!(b.says("Type the passcode kai gave you"), "{:?}", b.said());
     b.types("not it");
     assert!(!b.says("not it"), "the passcode is not written out");
+    for key in ["a", "c"] {
+        b.hands.dispatch(Input::Key(key, true, false, false));
+    }
+    assert!(b.hands.app.asked.is_empty(), "nor copied out: {:?}", b.hands.app.asked);
     b.enters();
     b.runs(t);
     assert!(b.says("That is not the passcode"));
