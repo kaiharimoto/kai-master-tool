@@ -112,6 +112,7 @@ const FILE: &str = "world:file:";
 const NEW_FILE: &str = "world:files:new";
 const RUN: &str = "world:editor:run";
 const SAVE: &str = "world:editor:save";
+const LETS_GO: &str = "world:editor:let-go";
 const TAKE_OVER: &str = "world:editor:take";
 const AS_PAGE: &str = "world:editor:page";
 const EDITED_FILES: &str = "world:editor:files";
@@ -478,8 +479,8 @@ impl World {
             self.keep_draft();
             return Some(true);
         }
-        if name == CODE && w.is_typing() {
-            // Ai has it: what is typed is nobody's.
+        if name == CODE && (w.is_typing() || w.read_only().is_some()) {
+            // Ai has it, or it is only read: what is typed is nobody's.
             return Some(false);
         }
         match writing.takes(input) {
@@ -1182,6 +1183,7 @@ impl World {
             NEW_FILE => launcher::new_file(app),
             RUN => w.run_editor(app),
             SAVE => w.save_editor(app),
+            LETS_GO => w.let_go(),
             TAKE_OVER => w.take_over(app),
             CLEAR_LINES => w.clear_terminal(),
             AS_PAGE => {

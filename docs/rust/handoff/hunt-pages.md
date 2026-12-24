@@ -28,7 +28,11 @@
   commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
 - **The World's desktop** (R7.6b) is read: 830 random runs of 80 steps at eight sizes, long names and 130 % by eye. B323 to B325. B324 is
   mended in both apps by the lead's leave (`keepEditor`, `keep_editor`). B326 is too. Not looked at: the boards (nothing shows them until R7.6c).
-- **Next**: the reader's suggestions and tools (R7.9a).
+- **The guide's reader**: about 830 random runs of 60 steps at six sizes, marking and editing on. Nothing stopped it; suggestions never
+  changed the guide, and marks went only by their own controls. `suggestions.rs`, `shelf.rs` and `editing.rs` are read with no fault found.
+- **Next**: the reader's `tools.rs`, `editors.rs`, `reviews.rs` and `exports.rs` (not read), then a last pass.
+- **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
+  beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
 - **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).

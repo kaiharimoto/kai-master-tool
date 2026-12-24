@@ -2489,3 +2489,71 @@ fn a_new_file_of_a_name_that_is_there_opens_the_one_that_is() {
     assert_eq!(world(&mut w, |x, _| x.peek("lib/new.js")).as_deref(), Some(""));
     assert_eq!(editor(&mut w).0.as_deref(), Some("lib/new.js"));
 }
+
+/// A folder of the app's that a world only reads.
+struct Own;
+
+impl neue_pages::world::WorldMount for Own {
+    fn prefix(&self) -> &'static str {
+        "lib/own/"
+    }
+    fn dir(&self) -> &'static str {
+        "own"
+    }
+    fn readable(&self, _: &str) -> bool {
+        true
+    }
+    fn writable(&self, _: &str) -> bool {
+        false
+    }
+    fn listed(&self, _: &App) -> Vec<String> {
+        vec!["own.js".into()]
+    }
+}
+
+/// `B324`: a file that is only read takes no words, so none can be stuck in it.
+#[test]
+fn a_file_that_is_only_read_is_never_typed_in() {
+    let mut w = desk();
+    let own = w.dir.path().join("data").join("own");
+    std::fs::create_dir_all(&own).expect("a folder");
+    std::fs::write(own.join("own.js"), "theirs").expect("written");
+    open(&mut w, &[BuiltInApp::Editor]);
+    world(&mut w, |x, app| {
+        assert_eq!(x.read_only(), None);
+        x.mounts.push(Box::new(Own));
+        x.open_in_editor(app, "lib/own/own.js");
+    });
+    assert!(w.says("Read only") && w.why_not("world:field:code").is_some());
+    let at = w.at("world:field:code");
+    w.click_at(at, Button::Primary);
+    w.typed("mine");
+    world(&mut w, |x, _| x.person_edited("mine".into()));
+    assert_eq!(editor(&mut w), (Some("lib/own/own.js".to_string()), "theirs".to_string(), false));
+    assert!(world(&mut w, |x, app| x.create(app, "Next", None, YOU)), "nothing holds it here");
+}
+
+/// `B324`: an edit that would not be saved is let go of by the person's press alone, on the note or beside Save.
+#[test]
+fn an_edit_that_cannot_be_saved_may_be_let_go_of() {
+    for by_note in [true, false] {
+        let mut w = desk();
+        long(&mut w);
+        let (id, text) = typed_into(&mut w);
+        let file = w.dir.path().join("data").join("world").join(&id).join("files").join("long.js");
+        std::fs::remove_file(&file).expect("gone");
+        std::fs::create_dir(&file).expect("a folder in its place");
+        assert!(!w.has("world:editor:let-go"), "nothing was refused yet");
+        w.click("world:editor:save");
+        w.settled();
+        assert!(w.says("Not saved") && editor(&mut w).1 == text);
+        if by_note {
+            w.click("shell:note");
+        } else {
+            w.click("world:editor:let-go");
+        }
+        w.settled();
+        assert_eq!(editor(&mut w), (Some("long.js".to_string()), String::new(), false));
+        assert!(world(&mut w, |x, app| x.create(app, "Next", None, YOU)), "nothing holds it here");
+    }
+}

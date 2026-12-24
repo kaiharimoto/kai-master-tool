@@ -37,7 +37,7 @@ pub use runs::{RunOutcome, Running};
 use snapshot::{Mounted, SharedPool};
 
 use crate::library::{self, base36};
-use crate::shell::{App, Held};
+use crate::shell::{App, Held, Note};
 
 /// `Worlds.MAX_TERMINAL`: the lines the terminal keeps.
 const MAX_TERMINAL: usize = 2_000;
@@ -114,6 +114,8 @@ pub struct Worlds {
     pub editor_text: String,
     /// The editor's text is the person's own edit, not yet saved.
     pub edited: bool,
+    /// The person's edit would not be saved: it stays, with a way to let it go (`letGo`).
+    pub refused: bool,
     /// The person took the editor over while Ai typed.
     pub taken_over: bool,
     /// The terminal.
@@ -207,6 +209,9 @@ fn lines(text: &str) -> usize {
     kotlin::lines(text).len()
 }
 
+/// What a note and the Editor's bar call [`Worlds::let_go`].
+pub const LET_GO: &str = "Let it go";
+
 const NO_WORLD: &str = "No world is open: world_new makes one.";
 
 impl Worlds {
@@ -218,6 +223,7 @@ impl Worlds {
             editor_path: None,
             editor_text: String::new(),
             edited: false,
+            refused: false,
             taken_over: false,
             terminal: Vec::new(),
             forgotten: 0,
@@ -374,7 +380,25 @@ impl Worlds {
     pub fn show_file(&mut self, path: Option<String>) {
         self.editor_text = path.as_deref().and_then(|p| self.peek(p)).unwrap_or_default();
         self.editor_path = path;
-        self.edited = false;
+        (self.edited, self.refused) = (false, false);
+    }
+
+    /// `readOnly`: why the file in the editor is one the person only reads, as the app's own are.
+    pub fn read_only(&self) -> Option<String> {
+        let path = safe(self.editor_path.as_deref()?)?;
+        let (i, rel) = self.mount_of(&path)?;
+        let m = &self.mounts[i];
+        if m.writable(rel) {
+            return m.refuse(rel, YOU);
+        }
+        Some("The app's own file: it is only read here".to_string())
+    }
+
+    /// `letGo()`: the person's own word that an edit which would not be saved may go. The file is read again as it is.
+    pub fn let_go(&mut self) {
+        if self.refused {
+            self.show_file(self.editor_path.clone());
+        }
     }
 
     // ---- Reading ----
@@ -631,7 +655,7 @@ impl Worlds {
 
     /// `personEdited(text)`: the file is the person's until Ai reads it again.
     pub fn person_edited(&mut self, text: String) {
-        if self.is_typing() {
+        if self.is_typing() || self.read_only().is_some() {
             return;
         }
         self.editor_text = text;
@@ -649,8 +673,11 @@ impl Worlds {
     pub fn keep_editor(&mut self, app: &mut App) -> bool {
         let Some(path) = self.editor_path.clone().filter(|_| self.edited && !self.is_typing()) else { return true };
         let text = self.editor_text.clone();
-        let Err(why) = self.write(app, &path, &text, YOU) else { return true };
-        app.note(format!("{path} was not saved: {why}"));
+        let saved = self.write(app, &path, &text, YOU);
+        self.refused = saved.is_err();
+        let Err(why) = saved else { return true };
+        let goes = |app: &mut App| on_worlds(app, |w, _| w.let_go());
+        app.notes.say(Note::new(format!("{path} was not saved: {why}")).with(LET_GO, goes));
         self.line(LineKind::Err, why);
         false
     }
