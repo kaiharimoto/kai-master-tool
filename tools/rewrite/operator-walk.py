@@ -7,7 +7,8 @@ Each app is started twice before it is asked anything: once to make its library,
 restart. Then every tool is asked, the door is knocked on through a pretend tunnel, and a second start is tried on the same folder.
 Closed and started again, the app has a model: Claude takes a turn with Ai, waits for its answer to be read, and starts a crew. It
 restarts itself at Claude's word, and the operator turns itself off. What must hold is checked in each app by itself. Where both ran, their answers are laid
-side by side: the lines known to differ are named in KNOWN with why, and any other line that differs is a failure.
+side by side: the lines known to differ are named in KNOWN with why, and any other line that differs is a failure. Of a window's tree
+it is only asked that Rust's offers whatever Kotlin's does: what Rust's offers besides is not looked at.
 
 It opens no way out of this machine: GitHub, the model and the tunnel are made up (`walk_pretends.py`), and the one proxy the apps are
 given leads nowhere else.
@@ -100,6 +101,8 @@ ASKS = [
     ("what has come since", "desk_wait", {"seconds": 1}, False),
 ]
 
+# The tools whose answers say how much and how long of the run itself.
+OWN = {"desk_status", "desk_files", "desk_log", "desk_screenshot", "desk_digest", "desk_measures"}
 ASKED = {name: tool for name, tool, _, _ in ASKS}
 
 # The lines known to be otherwise in the two, by the answer they are in, and why. All others must be the same.
@@ -115,12 +118,13 @@ KNOWN = {
 KNOWN |= dict.fromkeys(
     ("a newer version", "it put in place"), (r"^This run cannot install", "each says in its own words that it is no installed build")
 )
+KNOWN |= dict.fromkeys(("the keys' file", "a way out of the folder"), (r"^(Refused: )?(secrets/|No \.\.)", 'Kotlin says "Refused: " before why'))
 KNOWN["a write to keep"] = (r"^This crew has no write", "Rust says that its record may not read")
 KNOWN["a restart"] = (r"^Restarting: ", "Kotlin names the program that opens")
 KNOWN["the settings again"] = KNOWN["settings"]
 KNOWN["where that led"] = KNOWN["status"]
 KNOWN["status with a model"] = KNOWN["status"]
-KNOWN["what it did"] = (r'"tool":"desk_(tree|update)"|"why":"(Not started|This crew has no write 1)\b', "how often a window was asked for, and the crew's words above")
+KNOWN["what it did"] = (r'"tool":"desk_(tree|update|read)"|"why":"(Not started|This crew has no write 1)\b', "how often a window was asked for, and the crew's words above")
 # What Kotlin's window offers and Rust's did not as the walk went by: the card read is the one under a pointer nobody moves.
 READ = {"Normal", "One more copy", "Spell", "Trap", "Cards like this"}
 
@@ -493,7 +497,7 @@ def restarted(app, answers):
     app.rpc("ping")
 
 
-def plain(app, text):
+def plain(app, name, text):
     """An answer without what is only this run's: the hour, the port, the folder, how long and how much."""
     for own in (str(app.data), str(app.home)):
         text = text.replace(own, "<home>")
@@ -502,8 +506,11 @@ def plain(app, text):
     text = re.sub(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?(\.\d+)?Z?", "<when>", text)
     text = re.sub(r"\b1[78]\d{11}\b", "<when>", text)
     text = re.sub(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[0-9a-f]{16,}\b", "<id>", text)
-    text = re.sub(r',?"ms":\d+|Refused: ', "", text)
+    text = re.sub(r',?"ms":\d+', "", text)
     text = re.sub(r"\b\d\d:\d\d(:\d\d)?\b", "<hour>", text)
+    # How much and how long is this run's own only where the app speaks of itself; elsewhere it is a limit, and must be the same.
+    if ASKED.get(name) not in OWN and name != "status with a model":
+        return text
     return re.sub(r"\b\d+([.,]\d+)?( ?)(ms|MB|KB|GB|B|bytes|s|min)\b", r"<n>\2\3", text)
 
 
@@ -518,13 +525,13 @@ def beside(kotlin, rust, k, r, show):
     other = []
     for name in k:
         if ASKED.get(name) == "desk_tree":
-            one, two = plain(kotlin, k[name]), plain(rust, r[name])
+            one, two = plain(kotlin, name, k[name]), plain(rust, name, r[name])
             gone = {word for word in offers(one) - READ if f'"{word}' not in two and word not in offers(two)}
             found = [f"Kotlin offers {word}, Rust does not" for word in sorted(gone)]
             why = f"{len(offers(k[name]))} things to press in Kotlin's"
         else:
             known, why = KNOWN.get(name, (r"(?!)", ""))
-            lines = [[line for line in plain(app, text).splitlines() if not re.search(known, line)] for app, text in ((kotlin, k[name]), (rust, r[name]))]
+            lines = [[line for line in plain(app, name, text).splitlines() if not re.search(known, line)] for app, text in ((kotlin, k[name]), (rust, r[name]))]
             found = [line for line in difflib.unified_diff(*lines, "Kotlin", "Rust", n=0, lineterm="")][2:]
         if name == "(what it says of itself)":
             own = [json.loads(of[name])["instructions"] for of in (k, r)]

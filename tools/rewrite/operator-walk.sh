@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Claude at your desk, walked in the two apps as they really run, and their answers laid side by side (operator-walk.py): every tool, the
 # door through a pretend tunnel, a turn with Ai on a pretend model, a crew, and a restart. It
-# needs Linux and Xvfb, no Android SDK, and leads nowhere out of this machine but for what Gradle and Cargo fetch.
+# needs Linux with xvfb and libxkbcommon-x11-0, no Android SDK, and leads nowhere out of this machine but for what Gradle and Cargo fetch.
 #
 #   tools/rewrite/operator-walk.sh               both apps: a minute and a half, once they are built (Kotlin's the first time: seven)
 #   tools/rewrite/operator-walk.sh --rust-only   the Rust app alone
