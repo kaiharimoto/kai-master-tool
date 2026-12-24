@@ -414,4 +414,7 @@ since, which is overwritten: "I play I, In short" with "I draw" heard becomes "I
 **r62-book `7d250c103`**, **B756** (`8f91fb24d` Kotlin, `ca8221a8e` Rust) and **B348** (`be427d431` Kotlin, `9f8f46058` Rust): yes. Should for
 B348: Talk pressed while the model is fetched for the duel leaves talk mode on with nobody listening.
 
-Expected: hunt/duel's Reveal line, B347 again, then B456 and B457.
+**hunt/duel `807e1ebc0`** (the other player's Deck shut again), **B347** (`f37348f58` Kotlin, `74ebc225e` Rust) and **B348's last corner**
+(`62a0bdf3a` Kotlin, `1f8b1d860` Rust): yes. `b19c5e274` (B346), under them, was not asked of me.
+
+Expected: B456 to B460 (hunt/ai), then B870 and B873 (usability) and B880 (r76b).
