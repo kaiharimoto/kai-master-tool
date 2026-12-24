@@ -31,10 +31,10 @@
 - **rust-work/r67b-apps** (R6.7f's Android half) read: yes at `4d1926dff`. One of its tests flakes (two tests writing one list), told to its session.
 - **The first-run gestures hint over the card viewer** is Kotlin's too: `Toasts` stand over `CardViewer` in `NeueApp.kt`. Left as it is.
 - **R7.14** read from the platform's side: B541 to B543, mended, passed by critic A. The whole Rust suite but `neue-android` passes on the merged branch.
-- **B540 and the phone's locks** passed by the security session, with three small things left, all in Kotlin: `RemoteServer.talk` must end a line cut
-  half way when its timeout comes, and look again whether the phone is still paired; `PhoneRemote.disconnect()` pressed while `connect()` opens is
-  undone when the line opens (Rust counts turns for that).
-- **Next**: those three; the whole Kotlin suite; then a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest
+- **B540 and the phone's locks** passed by the security session; its three small things after that are mended in Kotlin, with tests for a line cut off
+  half way and for a line let go of as it opens. `DeskFollow.java` at `8a3d4ac63` compiles against Android 36 on its own; the preview's whole APK does
+  not build here (its certificate library's repository is refused, and there is no Android target for Rust), so lint is CI's.
+- **Next**: the whole Kotlin suite; then a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest
   letters; and whether *Siding as* and the coverage's plans are reached on a phone at letters twice as big.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
