@@ -92,6 +92,8 @@ pub(crate) struct Campaigns {
     desk: OnceLock<String>,
     restored: AtomicBool,
     awake: Mutex<Awake>,
+    /// Held while one is started.
+    starting: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -218,6 +220,8 @@ impl Swarms {
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
     ) -> Result<Campaign, String> {
+        // One at a time: a phone and the desk that start the same one at once make one.
+        let _starting = held(&self.0.campaigns.starting);
         let is_its = |c: &Campaign| c.deck == deck && self.view(&c.id).state != STOPPED;
         if let Some(there) = self.all_campaigns().into_iter().find(is_its) {
             return Ok(there);
@@ -472,7 +476,14 @@ impl Swarms {
             return;
         }
         let (stop, its) = (Stop::new(), Arc::new(()));
-        held(&self.0.campaigns.loops).insert(id.to_string(), (stop.clone(), its.clone()));
+        {
+            // Looked at again as it is put in: a phone's Go on and the desk's come at once.
+            let mut loops = held(&self.0.campaigns.loops);
+            if loops.contains_key(id) {
+                return;
+            }
+            loops.insert(id.to_string(), (stop.clone(), its.clone()));
+        }
         let (own, id) = (self.clone(), id.to_string());
         let at_work = AtWork::new(self);
         self.off_the_window("a campaign", move || {

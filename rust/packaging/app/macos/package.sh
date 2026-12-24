@@ -14,7 +14,10 @@ plutil -lint "$app/Contents/Info.plist"
 install -m755 "$exe" "$app/Contents/MacOS/NeueMasterTool"
 cp "$repository/app/neue/icons/neue-ai.icns" "$app/Contents/Resources/NeueMasterTool.icns"
 cp "$repository/LICENSE" "$app/Contents/Resources/LICENSE.txt"
+cp "$repository/rust/packaging/THIRD-PARTY.txt" "$app/Contents/Resources/THIRD-PARTY.txt"
 codesign --force --sign - "$app"
 codesign --verify --strict --verbose=2 "$app"
 ln -s /Applications "$root/Applications"
-hdiutil create -volname NeueMasterTool -srcfolder "$root" -ov -format UDZO "$out"
+# Its own guess of the room can be too small ("No space left on device"); what is left empty takes none in the file.
+room=$(( $(du -sm "$root" | cut -f1) + 100 ))
+hdiutil create -size "${room}m" -volname NeueMasterTool -srcfolder "$root" -ov -format UDZO "$out"

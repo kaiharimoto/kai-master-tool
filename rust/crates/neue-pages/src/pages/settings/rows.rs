@@ -25,7 +25,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, operator, remote, seminar, site, swarm, sync};
+use super::{ROW, lab, operator, remote, running, seminar, site, swarm, sync};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -53,6 +53,8 @@ const ALL_ART: &str = "settings:art:all";
 const ART_FOLDER: &str = "settings:art:folder";
 const BACK_UP: &str = "settings:backup";
 const EXPORT: &str = "settings:backup:export";
+const BEFORE: &str = "settings:backup:before";
+const NOT_BEFORE: &str = "settings:backup:not-before";
 const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
@@ -116,7 +118,7 @@ const ART: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.hd_art = on),
 };
 
-const SWITCHES: [Switch; 12] = [
+const SWITCHES: [Switch; 13] = [
     ART,
     TILT,
     MARKS,
@@ -127,6 +129,7 @@ const SWITCHES: [Switch; 12] = [
     operator::ON,
     remote::THROUGH,
     swarm::HEAVY,
+    swarm::AWAKE,
     lab::ALLOW,
     seminar::SOUND,
 ];
@@ -349,7 +352,7 @@ impl Sheet<'_> {
     }
 
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
-    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
+    pub(super) fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
             let press = Press::new(format!("{prefix}{at}"));
@@ -527,6 +530,14 @@ impl Sheet<'_> {
         ];
         let does = Node::row(self.px(8.0), Bias::CENTER, does);
         self.row("Backups", &backups::help(self.app), None, does);
+        if let Some((words, asked)) = backups::before_words(self.app) {
+            let does = if asked {
+                self.action(NOT_BEFORE, "Leave it", asks, None)
+            } else {
+                self.action(BEFORE, "Put back", asks, None)
+            };
+            self.row("Before this Neue", &words, None, does);
+        }
     }
 
     fn offline(&mut self) {
@@ -705,7 +716,7 @@ fn wear(settings: &mut NeuePreferences, word: &str) {
 }
 
 /// The settings changed, if that changes them: a press on the choice in force does nothing.
-fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
+pub(super) fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
     let mut next = app.settings().clone();
     change(&mut next);
     if next != *app.settings() {
@@ -731,7 +742,10 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         }
         return Outcome::done();
     }
-    if assistant::chose(app, forms, drawn, name) || operator::chose(app, drawn, name) || remote::chose(app, drawn, name)
+    if running::chose(app, drawn, name)
+        || assistant::chose(app, forms, drawn, name)
+        || operator::chose(app, drawn, name)
+        || remote::chose(app, drawn, name)
     {
         return Outcome::done();
     }
@@ -768,6 +782,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             ART_FOLDER => art_library::shows_folder(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            BEFORE => backups::ask_before(app),
+            NOT_BEFORE => backups::not_before(app),
             DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),
@@ -823,6 +839,7 @@ pub(super) fn opened(app: &mut App) {
 /// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
 pub(super) fn turned(app: &mut App) {
     crate::ai::usage::forget(app);
+    running::opened(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }

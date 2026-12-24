@@ -234,7 +234,7 @@ impl Helper<'_> {
             return Some(Err("Say the question in full.".to_string()));
         }
         let most = usize::try_from(consult_brief::MOST_REFS).unwrap_or(0);
-        let refs = match self.read_refs(&refs[..refs.len().min(most)], deck) {
+        let refs = match read_refs(&mut *self.runner, &refs[..refs.len().min(most)], deck) {
             Ok(refs) => refs,
             Err(why) => return Some(Err(why)),
         };
@@ -267,46 +267,6 @@ impl Helper<'_> {
             Ran { said, .. } if said.is_empty() => Err("The advisor came back without an answer.".to_string()),
             Ran { said, .. } => Ok(consult_brief::answer(&said)),
         })
-    }
-
-    /// `readRefs(refs)`: each read whole by the tool that reads it: an entry of the open deck's brain, else a card. A replay is
-    /// never one: its own tools read it, and they keep a held-out one back.
-    fn read_refs(&mut self, refs: &[String], deck: Option<&str>) -> Result<Vec<Ref>, String> {
-        let mut read = Vec::new();
-        let named = refs.iter().map(|r| kotlin::trim(r)).filter(|r| !r.is_empty());
-        for (n, asked) in named.enumerate() {
-            let entry = asked.starts_with("p:") || asked.starts_with("g:");
-            let without = |why: &str| Ref { asked: asked.to_string(), text: None, why: why.to_string() };
-            if asked.get(..6).is_some_and(|start| kotlin::equals_ignore_case(start, "replay")) {
-                read.push(without(
-                    "a replay is not given to an advisor; replay_library reads it, and keeps held-out ones back",
-                ));
-                continue;
-            }
-            let one = Element::Array(vec![Element::string(asked)]);
-            let mut input = Object::default();
-            let tool = if entry {
-                let Some(deck) = deck else {
-                    read.push(without("no deck is open"));
-                    continue;
-                };
-                input.put("deck_id", Element::string(deck));
-                input.put("ids", one);
-                "brain_read"
-            } else {
-                input.put("cards", one);
-                "card_info"
-            };
-            let (extra, extra_from) = (None, String::new());
-            let call = ToolUse { id: format!("ref-{n}"), name: tool.to_string(), input, extra, extra_from };
-            let got = self.runner.run(&call).map_err(|why| why.message.unwrap_or(why.kind))?;
-            read.push(if got.is_error || entry && got.content.contains("no such entry") {
-                without(if entry { "no such entry in the open deck's brain" } else { "no card or entry by that name" })
-            } else {
-                Ref { asked: asked.to_string(), text: Some(got.content), why: String::new() }
-            });
-        }
-        Ok(read)
     }
 
     /// `runChecker(model, connection, reply, table)`: the checker run on `reply`, its \u{201c}ok\u{201d}s held to what it
@@ -359,6 +319,50 @@ impl Helper<'_> {
         };
         Some(Checked { claims, spent: ran.spent, complete: !ran.out_of_steps })
     }
+}
+
+/// `readRefs(refs)`: each read whole by the tool that reads it: an entry of the open deck's brain, else a card. A replay is
+/// never one: its own tools read it, and they keep a held-out one back.
+///
+/// # Errors
+///
+/// A tool threw.
+pub fn read_refs(runner: &mut dyn ToolRunner, refs: &[String], deck: Option<&str>) -> Result<Vec<Ref>, String> {
+    let mut read = Vec::new();
+    let named = refs.iter().map(|r| kotlin::trim(r)).filter(|r| !r.is_empty());
+    for (n, asked) in named.enumerate() {
+        let entry = asked.starts_with("p:") || asked.starts_with("g:");
+        let without = |why: &str| Ref { asked: asked.to_string(), text: None, why: why.to_string() };
+        if asked.get(..6).is_some_and(|start| kotlin::equals_ignore_case(start, "replay")) {
+            read.push(without(
+                "a replay is not given to an advisor; replay_library reads it, and keeps held-out ones back",
+            ));
+            continue;
+        }
+        let one = Element::Array(vec![Element::string(asked)]);
+        let mut input = Object::default();
+        let tool = if entry {
+            let Some(deck) = deck else {
+                read.push(without("no deck is open"));
+                continue;
+            };
+            input.put("deck_id", Element::string(deck));
+            input.put("ids", one);
+            "brain_read"
+        } else {
+            input.put("cards", one);
+            "card_info"
+        };
+        let (extra, extra_from) = (None, String::new());
+        let call = ToolUse { id: format!("ref-{n}"), name: tool.to_string(), input, extra, extra_from };
+        let got = runner.run(&call).map_err(|why| why.message.unwrap_or(why.kind))?;
+        read.push(if got.is_error || entry && got.content.contains("no such entry") {
+            without(if entry { "no such entry in the open deck's brain" } else { "no card or entry by that name" })
+        } else {
+            Ref { asked: asked.to_string(), text: Some(got.content), why: String::new() }
+        });
+    }
+    Ok(read)
 }
 
 /// `checkLastAnswer()`'s first half: which turn's answer is worth a check, if any. `asked`: at the table, whether it answers
