@@ -106,6 +106,8 @@ fn summons(room: &Room, seat: i32) -> DuelAction {
     })
 }
 
+/// A key pressed as a person presses one: the same twice within a fraction of a second is one press to the window (`ActionEcho`), and
+/// a scripted model answers faster.
 pub fn key(room: &mut Room, name: &str, shift: bool) {
     // Two of one key's asks this close are one press, that the system's menu heard too (`ActionEcho`): a person is slower.
     thread::sleep(Duration::from_millis(ECHO_MS.unsigned_abs()));

@@ -45,6 +45,7 @@ use neue_pages::reader::shelf;
 use neue_pages::shell::{self, BookLock};
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::helpers;
+use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
@@ -284,7 +285,13 @@ pub struct Runs {
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
 /// closed under is taken up again, and the schedules' clock begins.
-pub fn runs(app: &mut shell::App, root: &DataRoot, kept: (&Talks, &Traces), models: &Models) -> Arc<Runs> {
+pub fn runs(
+    app: &mut shell::App,
+    root: &DataRoot,
+    kept: (&Talks, &Traces),
+    models: &Models,
+    helpers: Helpers,
+) -> Arc<Runs> {
     let calls = app.with(|host: &mut Host, _| host.calls());
     let (books, zone) = (app.books.clone(), app.zone);
     let mut made = None;
@@ -324,7 +331,7 @@ pub fn runs(app: &mut shell::App, root: &DataRoot, kept: (&Talks, &Traces), mode
         }
     });
     let runs = made.unwrap_or_else(|| unreachable!("they are made as they are asked for"));
-    let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone()));
+    let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone(), helpers));
     app.with(|host: &mut Host, _| {
         host.crews = Box::new(policy);
         host.join(Box::new(tools));

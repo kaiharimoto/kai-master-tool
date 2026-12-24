@@ -65,7 +65,9 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
     let models = Models::new(root.clone(), secrets.clone());
     let reaching = helps(app, &models, &traces);
-    let runs = crews::runs(app, &root, (&talks, &traces), &models);
+    let calls = app.with(|host: &mut Host, _| host.calls());
+    let coded = Helpers::new(reaching.clone(), calls);
+    let runs = crews::runs(app, &root, (&talks, &traces), &models, coded);
     app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
     scores::asked(app, models.clone(), traces.clone());
     let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());

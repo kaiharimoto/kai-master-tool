@@ -10,6 +10,7 @@ use neue_ai::crews::agent::CrewRun;
 use neue_ai::crews::reviews;
 use neue_ai::crews::tools::{Answer as Told, Asks, Call, Proposal};
 use neue_ai::helper;
+use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::consult_brief;
@@ -24,6 +25,7 @@ use neue_pages::ai::crews::Wish;
 use neue_pages::shell::{App, Waker};
 use neue_pages::sync;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
+use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Answer, Caller, Calls, Desk, Ends, Group, Reply, Runner};
 
 use super::crews::{Runs, away};
@@ -63,6 +65,18 @@ fn waits<T: Send + 'static>(
             Err(TryRecvError::Empty) => Poll::Pending,
             Err(TryRecvError::Disconnected) => lost.take().map_or(Poll::Pending, Poll::Ready),
         }
+    })
+}
+
+/// What `then` begins once `first` came, waited for in its turn.
+fn after<A: 'static, B: 'static>(mut first: Waits<A>, then: impl FnOnce(Option<A>) -> Waits<B> + 'static) -> Waits<B> {
+    let (mut then, mut next) = (Some(then), None);
+    Box::new(move |app| {
+        if next.is_none() {
+            let Poll::Ready(came) = first(app) else { return Poll::Pending };
+            next = then.take().map(|then| then(Some(came)));
+        }
+        next.as_mut().map_or(Poll::Pending, |next| next(app))
     })
 }
 
@@ -189,13 +203,30 @@ fn whole(book: Option<&BookWrite>) -> Option<reviews::BookWrite> {
 }
 
 /// The tools that are the crews' own.
-pub struct Tools(Arc<Runs>);
+pub struct Tools {
+    runs: Arc<Runs>,
+    /// Who judges and runs an agent of Ai's own code.
+    helpers: Helpers,
+}
 
 impl Tools {
-    pub fn new(runs: Arc<Runs>) -> Self {
-        Self(runs)
+    pub fn new(runs: Arc<Runs>, helpers: Helpers) -> Self {
+        Self { runs, helpers }
+    }
+
+    /// The role "agent:<name>" is, as [`Asked::recipe`] gives it: worked out before the call is made, for a package is judged
+    /// and run on the window's word. `Err` where it is refused at once.
+    fn recipe(&self, desk: &mut Desk<'_>, asked: &str) -> Result<Waits<Recipe>, String> {
+        let library = desk.app.builder.deck_id.clone();
+        let library = library.ok_or("An agent of Ai's code belongs to a saved deck: open it in the builder.")?;
+        let not = |why: String| format!("Not started: {why}");
+        let mut role = self.helpers.agent_role(desk, &library, asked).map_err(not)?;
+        Ok(Box::new(move |app| role(app).map(|role| role.map_err(not))))
     }
 }
+
+/// An agent of Ai's code, or why it is not started.
+type Recipe = Result<AgentRole, String>;
 
 /// What the crew's tools ask of the app, as it stood when they were called.
 struct Asked {
@@ -203,16 +234,12 @@ struct Asked {
     deck: Option<String>,
     web: Option<String>,
     device: String,
+    recipe: Option<Recipe>,
 }
 
 impl Asks for Asked {
-    fn recipe(&self, _: &str) -> Result<AgentRole, String> {
-        let why = if self.deck.is_none() {
-            "An agent of Ai's code belongs to a saved deck: open it in the builder."
-        } else {
-            "Not started: agents of Ai's own code are not in this version of the app yet."
-        };
-        Err(why.to_string())
+    fn recipe(&self, _: &str) -> Recipe {
+        self.recipe.clone().unwrap_or_else(|| Err("Not started: its recipe was not read.".to_string()))
     }
 
     fn deck(&self) -> (Option<String>, Option<String>) {
@@ -247,22 +274,24 @@ impl Group for Tools {
         if !(crew || own(&schedule_tools::names()) || matches!(name, "delegate" | "consult")) {
             return None;
         }
-        let seen = self.0.window().wishes.seen();
+        let seen = self.runs.window().wishes.seen();
         let me = desk.caller.agent.clone().filter(|_| desk.caller.study.is_none());
         let conversation = desk.talk.session.as_ref().map(|s| s.id.clone());
         let asked = Asked {
-            runs: self.0.clone(),
+            runs: self.runs.clone(),
             deck: seen.deck.map(|(id, _)| id),
             web: seen.web,
             device: sync::device_name(desk.app),
+            recipe: None,
         };
-        let (crews, name, input) = (self.0.crews().clone(), name.to_string(), input.clone());
+        let (crews, name, input) = (self.runs.crews().clone(), name.to_string(), input.clone());
         let (waker, caller) = (desk.app.waker.clone(), desk.caller.clone());
         let lost =
             Told { content: "It ended without a word.".into(), summary: "It ended early".into(), is_error: true };
         let mut asks: Waits<Told> = match name.as_str() {
             "delegate" | "consult" => {
-                let of = Helped { crews, calls: self.0.window().calls(), me, conversation, deck: asked.deck.clone() };
+                let of =
+                    Helped { crews, calls: self.runs.window().calls(), me, conversation, deck: asked.deck.clone() };
                 let named: Arc<dyn Fn() -> Caller + Send + Sync> = {
                     // An agent's own look is made in its name; the panel's in the panel's.
                     let agent = caller.agent.clone();
@@ -270,15 +299,31 @@ impl Group for Tools {
                 };
                 waits(("ai-crew-helper", waker), lost, move |stop| of.answer(&name, &input, &named, stop))
             }
-            _ => waits(("ai-crew-tool", waker), lost.clone(), move |stop| {
-                let run = me.as_ref().map(|agent| run_of(agent, stop));
-                let me = run.as_ref();
-                let call = Call { me, conversation: conversation.as_deref(), stop };
-                crews
-                    .tool(call, &asked, &name, &input)
-                    .or_else(|| crews.schedule_tool(me, &asked, &name, &input, stop))
-                    .unwrap_or(lost)
-            }),
+            _ => {
+                let role = kotlin::trim(tool_spec::string(&input, "role").unwrap_or_default());
+                let recipe =
+                    (name == "agent_spawn" && role.starts_with(agent_recipe::PREFIX)).then(|| self.recipe(desk, role));
+                let recipe = match recipe.transpose() {
+                    Ok(recipe) => recipe,
+                    Err(why) => return Some(Answer::fail(why).into()),
+                };
+                let does = move |stop: &Stop, asked: &Asked| {
+                    let run = me.as_ref().map(|agent| run_of(agent, stop));
+                    let me = run.as_ref();
+                    let call = Call { me, conversation: conversation.as_deref(), stop };
+                    crews
+                        .tool(call, asked, &name, &input)
+                        .or_else(|| crews.schedule_tool(me, asked, &name, &input, stop))
+                };
+                let begins = move |recipe| {
+                    let asked = Asked { recipe, ..asked };
+                    waits(("ai-crew-tool", waker), lost.clone(), move |stop| does(stop, &asked).unwrap_or(lost))
+                };
+                match recipe {
+                    None => begins(None),
+                    Some(recipe) => after(recipe, begins),
+                }
+            }
         };
         Some(Reply::Waits(Box::new(move |app| asks(app).map(|told| Reply::Done(said(told))))))
     }

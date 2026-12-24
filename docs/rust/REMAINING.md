@@ -125,25 +125,28 @@ Then the pages.
 | ☐ | R7.15 The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
 | ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
-**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d` from the app's own words ("is not in this
+**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d`, and again on `7e5f5dc36`, from the app's own words ("is not in this
 version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
 | Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice` |
-| A pass over the guide from the reader, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
-| The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, paused |
-| The reader's page and Ai's brain from the World's Library, one more copy on the same hands, a deck profile from the reader | R7.15, `review/c`, built; being read |
-| The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
+| Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
+| Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, paused |
+| A player's conversation in a match, a tool of a connected app | R7.3f |
 | A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
 | Seminars recorded, learnt from and written out | `rust-work/r712` |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
 | "Start when you log in" | R6.8b with `rust-work/r68a` |
 | The ladder's own section, and agents together against one | `rust-work/r713` |
-| Any answer of Ai's on a phone or a tablet, Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
+| Any answer of Ai's on a phone or a tablet, a writing pass over the guide and Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
 | The operator's door: its hostname, its test, its address | R6.8b |
+| *Data folder* on Android, which wants the folder lent to the Files app | `rust-work/r712`'s builder |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
+
+`neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
+there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 
