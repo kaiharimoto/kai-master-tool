@@ -123,8 +123,8 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `OperatorUnreadInboxTest` are whole, by name.
 - **Settings' rows are all here**: Keep Neue running where the app can be kept running, as Kotlin has it, and the door's five where there is a
   tunnel. Neither says any more that it is not in this version.
-- **The walk**: `tools/rewrite/operator-walk.sh`, both apps as they really run, in homes of their own with made-up cards and no way out of the
-  machine. What is known to differ is named in `operator-walk.py`'s `KNOWN` with why; any other line fails it. Quit is tried as the system's own
+- **The walk**: `tools/rewrite/operator-walk.sh`, both apps as they really run, in homes of their own with made-up cards. GitHub, the model and
+  `cloudflared` are made up (`walk_pretends.py`), and nothing else is reached. What is known to differ is named in `operator-walk.py`'s `KNOWN` with why; any other line fails it. Quit is tried as the system's own
   asking to stop, since no window manager runs there; the window's own close is not.
 - **Next**: what critic A finds in the walk.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Claude at your desk, walked in the two apps as they really run, and their answers laid side by side (operator-walk.py). Linux,
-# with Xvfb; no Android SDK, and no way out of this machine but for what Gradle and Cargo fetch.
+# Claude at your desk, walked in the two apps as they really run, and their answers laid side by side (operator-walk.py): every tool, the
+# door through a pretend tunnel, a turn with Ai on a pretend model, a crew, and a restart. It
+# needs Linux and Xvfb, no Android SDK, and leads nowhere out of this machine but for what Gradle and Cargo fetch.
 #
-#   tools/rewrite/operator-walk.sh               both apps: under a minute, once they are built (Kotlin's the first time: seven)
+#   tools/rewrite/operator-walk.sh               both apps: a minute and a half, once they are built (Kotlin's the first time: seven)
 #   tools/rewrite/operator-walk.sh --rust-only   the Rust app alone
 #   tools/rewrite/operator-walk.sh --show        and every answer of Rust's
 set -euo pipefail
@@ -13,10 +14,11 @@ for word in "$@"; do
     case "$word" in
         --rust-only) kotlin= ;;
         --show) more+=(--show) ;;
-        *) sed -n '2,7p' "$0"; exit 2 ;;
+        *) sed -n "2,8p" "$0"; exit 2 ;;
     esac
 done
 command -v xvfb-run > /dev/null || { echo "operator-walk: it needs Xvfb" >&2; exit 1; }
+command -v openssl > /dev/null && command -v keytool > /dev/null || { echo "operator-walk: it needs openssl and Java's keytool" >&2; exit 1; }
 
 built="$(mktemp -d)"
 trap 'rm -rf "$built"' EXIT
