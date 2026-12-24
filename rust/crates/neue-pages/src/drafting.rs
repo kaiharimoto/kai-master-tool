@@ -213,7 +213,8 @@ pub(crate) fn counted(cards: usize) -> String {
 /// Something of the groups or of the draft pressed, by its name. Whether it was one of theirs.
 pub(crate) fn chose(state: &mut BuilderState, name: &str) -> bool {
     match name {
-        NEW => state.start_draft(state.selected_in_deck()),
+        // Only N begins with the card chosen in it (`NeueKeys.kt`): the row does not.
+        NEW => state.start_draft(None),
         DRAFT_SAVE => state.save_draft(),
         DRAFT_CANCEL => state.draft = None,
         DRAFT_DELETE => state.delete_draft(),
