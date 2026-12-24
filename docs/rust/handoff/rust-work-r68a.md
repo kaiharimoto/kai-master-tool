@@ -54,7 +54,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - The lead's base, `f0505c472`, holds this at `704bef4bf`, and R7.14. It is **not merged here yet**: this branch holds
     R6.7b's newest, which clashes with it in 22 files, most of them "keep both". R6.7b's own branch settles those; merge that
     one first, and then the base.
-  - `fcf0a7c87` is the mend to take, by `git cherry-pick`: what is known of being seen belongs to each window (`Host::hidden`,
+  - `fcf0a7c87` and then `97f3d189f` are the mends to take, by `git cherry-pick`: what is known of being seen belongs to each window (`Host::hidden`,
     `covered`), and tests of that and of a reader far up the duel's log. It goes on the base as it is, and passed there.
   - An open Lounge holds a restart up: `guard.rs` and its test here (`6927921a4`), to go in with R6.7b's Lounge.
 - **Next**: R6.7c's tools are on `rust-work/r67c`. `neue-net`'s `Tunnel`, the Lounge's, is to take the place of
