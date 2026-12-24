@@ -8,7 +8,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.ModelBackend
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
@@ -25,10 +28,13 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
@@ -66,6 +72,28 @@ class SaidWhereItIsReadTest {
         }
         runBlocking { withContext(Dispatchers.Main) { h.ai.newChat() } }
         assertNull(h.ai.notice, "and the one after has nothing of it")
+    }
+
+    /** Critic A's two: an answer half typed is said to be in the box, and a lesson finished leaves nothing old over the next. */
+    @Test
+    fun onlyWhatIsSaidAsItEndsStandsOverTheNextConversation() = runBlocking {
+        val h = connected()
+        val conn = h.neue.prefs.ai.connection!!
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow<BackendEvent> { awaitCancellation() }
+        }
+        withContext(Dispatchers.Main) {
+            h.ai.send("Good morning.")
+            assertTrue(h.ai.running)
+            h.ai.question = Question("Which one?", emptyList(), multiple = false).also { it.typed = "The second" }
+            h.ai.newChat()
+            assertTrue("was not sent" in h.ai.notice.orEmpty(), "${h.ai.notice}")
+            assertTrue("The second" in h.ai.draft, h.ai.draft)
+            h.ai.notice = "Stopped after 30 rounds of tools."
+            h.ai.completeTuning()
+            assertNull(h.ai.notice)
+        }
     }
 
     /** B728: a replay of another duel is open over the table, whose cards hide nothing of what Ai holds in this one. */

@@ -837,9 +837,9 @@ class AiState(internal val h: NeueHolders) {
     /** A new conversation, with the memory as it stands now. */
     fun newChat(mode: String = AiSession.MODE_CHAT) {
         h.neue.showBuilderAiGroups(false)
-        stop(keepProfiledCrew = true)
-        // What the last one said goes with it; what its end says next stands over the new one (B729).
+        // What the last one said goes with it; what its end says, from here on, stands over the new one (B729).
         notice = null
+        stop(keepProfiledCrew = true)
         settleTuning()
         todos = emptyList()
         session?.let(::reflect)
