@@ -57,6 +57,8 @@ class PhoneRemoteTest {
         var tlsId: DeskCertificate.Made? = null
         var approval: KeyPair? = null
 
+        /** What happens while a line opens. */
+        var opening: () -> Unit = {}
         override fun plan() = ApprovalKeyPlan.PER_USE_ANY
         override fun make(): String? {
             tlsId = DeskCertificate.make("Kai's phone")
@@ -66,6 +68,7 @@ class PhoneRemoteTest {
         override fun approvalPublic() = approval?.public?.encoded?.let { Base64.getEncoder().encodeToString(it) }
         override fun certFingerprint() = tlsId?.fingerprint
         override fun tls(deskFingerprint: String): SSLContext {
+            opening()
             val id = tlsId!!
             val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("me", id.keys.private, CharArray(0), arrayOf(id.certificate)) }
             val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
@@ -185,6 +188,19 @@ class PhoneRemoteTest {
         until { !phone.connected }
         until { phone.note != null }
         assertTrue("ended" in phone.note.orEmpty(), phone.note)
+    }
+
+    /** Let go of while it was opening, a line does not come back once it is open. */
+    @Test
+    fun aLineLetGoOfAsItOpensStaysGone(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "A phone", 1L))
+        keys.opening = { phone.disconnect() }
+        phone.connect()
+        assertEquals(false, phone.connected)
+        keys.opening = {}
+        assertNull(phone.connect())
+        assertTrue(phone.connected, "and the next one is")
+        phone.disconnect()
     }
 
     /** One let go of by the phone ended by nobody else's doing: nothing is said of it. */

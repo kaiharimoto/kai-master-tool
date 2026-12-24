@@ -90,6 +90,9 @@ class PhoneRemote(
 
     /** Held while the line is taken or let go of, and while the phone is asked to stay awake: the line's thread and the page's both do. */
     private val turn = Any()
+
+    /** Counts the lines let go of: one that was still opening then is not taken. */
+    private var lines = 0L
     private val awake = Any()
 
     /** Holds the phone awake while a closed remote follows a run; lets the line go once nothing goes. */
@@ -145,17 +148,16 @@ class PhoneRemote(
     /** Opens the line to the paired desk; the feed follows as it comes. */
     suspend fun connect(): String? = withContext(Dispatchers.IO) {
         val d = desk ?: return@withContext "This phone is not paired with a desk."
-        disconnect()
+        val mine = letGo(null)
         val home = runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> heard(f) } }
         // Not on the home network: through kai's door, when the desk allows it — the same pins, the same rules.
         val got = if (home.isSuccess || d.door.isBlank()) home else runCatching { PhoneLink.openThroughDoor(d.door, keys.tls(d.fingerprint)) { f -> heard(f) } }
         got.onSuccess { l ->
-            synchronized(turn) {
-                link = l
-                connected = true
-                note = null
+            val taken = synchronized(turn) {
+                (lines == mine).also { if (it) { link = l; connected = true; note = null } }
             }
-            l.whenOver { ended(l) }
+            // Let go of while it opened: it is closed, not come back to.
+            if (taken) l.whenOver { ended(l) } else l.close()
         }
             .exceptionOrNull()?.let { unreachable(home.exceptionOrNull() ?: it).also { w -> note = w } }
     }
@@ -165,12 +167,16 @@ class PhoneRemote(
         letGo(l)
     }
 
-    fun disconnect() = letGo(null)
+    fun disconnect() {
+        letGo(null)
+    }
 
-    /** The line let go of; [ended] is one that ended by itself, and never takes a newer one with it; [followed], only while nobody watches. */
-    private fun letGo(ended: PhoneLink?, followed: Boolean = false) {
+    /** The line let go of; [ended] is one that ended by itself, and never takes a newer one with it; [followed], only while nobody watches. What [lines] says then. */
+    private fun letGo(ended: PhoneLink?, followed: Boolean = false): Long {
+        var now = 0L
         val l = synchronized(turn) {
-            if (ended != null && link !== ended || followed && !following) return
+            if (ended != null && link !== ended || followed && !following) return lines
+            now = ++lines
             // Let go of before it is closed: a line closed here did not end by itself.
             link.also {
                 link = null
@@ -181,6 +187,7 @@ class PhoneRemote(
         }
         l?.close()
         stay()
+        return now
     }
 
     /**
