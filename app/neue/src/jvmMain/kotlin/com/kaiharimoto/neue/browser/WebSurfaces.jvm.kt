@@ -384,7 +384,7 @@ class ChromeSurface private constructor(
         }
 
     /** The browser's open pages, by target id. */
-    private suspend fun pages(): Set<String> = runCatching {
+    internal suspend fun pages(): Set<String> = runCatching {
         (send("Target.getTargets", browser = true)["targetInfos"] as? kotlinx.serialization.json.JsonArray).orEmpty()
             .map { it.jsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "page" }
             .mapNotNull { it["targetId"]?.jsonPrimitive?.contentOrNull }.toSet()

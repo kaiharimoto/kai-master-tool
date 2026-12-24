@@ -197,7 +197,8 @@ class StudyPageTest {
         page.open(on("swaps"))
         // A tab opened some time after a press stands in front, and the page is still seen.
         page.press(named("Later"))
-        delay(3_500)
+        delay(6_000)
+        assertEquals(2, s.pages().size, "the tab came, and stayed")
         assertTrue(page.reading { s.screenshot() }.size > 1_000)
         // One that only moves under the pointer is pressed where it is.
         assertEquals("Shown", page.press(named("Lifts")).title)
@@ -257,7 +258,7 @@ and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, 
 <script>document.getElementById('over').addEventListener('click', () => { document.title = 'Bought' })</script>
 <button onmousedown="history.pushState('', '', '/course/buy'); document.title = 'Turned'">Turns</button>
 <button onmousedown="location = '/course/buy'; const t = Date.now(); while (Date.now() - t < 300) {}">Loads</button>
-<button onclick="setTimeout(() => window.open('/course/first'), 3000)">Later</button>
+<button onclick="setTimeout(() => window.open('/course/first'), 4500)">Later</button>
 <button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">Lifts</button>
 </body></html>"""
         const val WANDERS = """<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>
