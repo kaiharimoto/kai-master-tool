@@ -378,7 +378,26 @@ impl Guided {
     /// `keepPage(id, n)`: the page open now, kept whole. Each picture worth keeping is written to `folder`, in place of those
     /// kept there before; its links and whether it holds a video are written down.
     pub fn keep(&self, rules: Rules<'_>, folder: &Path) -> Asked<Held<PageSnapshot>> {
-        self.reading(rules, |here| self.kept(here, folder))
+        // Beside it first: those kept before stay until these are known to be of a page that may be kept.
+        let mut beside = folder.as_os_str().to_owned();
+        beside.push(".part");
+        let beside = PathBuf::from(beside);
+        let read = self.reading(rules, |here| self.kept(here, &beside));
+        let put = |snap: &PageSnapshot| -> io::Result<()> {
+            emptied(folder)?;
+            for picture in &snap.pictures {
+                fs::create_dir_all(folder)?;
+                fs::rename(beside.join(&picture.file), folder.join(&picture.file))?;
+            }
+            Ok(())
+        };
+        let done = match &read {
+            Ok(Ok(snap)) => put(snap).map_err(|why| why.to_string()),
+            _ => Ok(()),
+        };
+        // What is left beside is of no page, and is written over the next time where it will not go now.
+        let _ = emptied(&beside).and_then(|()| fs::remove_dir(&beside));
+        done.and(read)
     }
 
     fn kept(&self, here: &Loaded, folder: &Path) -> Asked<PageSnapshot> {

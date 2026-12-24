@@ -52,6 +52,9 @@ and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, 
 /// A page that leaves by itself.
 const WANDERS: &str = r"<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>
 setTimeout(() => { location = 'https://elsewhere.example/shop' }, 5000)</script></body></html>";
+/// A page that leaves as it is looked through.
+const FLEES: &str = r#"<html><head><title>Flees</title></head><body style="height:9000px"><p>Words.</p><img src="/hand.gif">
+<script>onscroll = () => { location = 'https://elsewhere.example/shop' }</script></body></html>"#;
 /// A page that asks before it is read, and again before it is left.
 const ASKS: &str = r"<html><head><title>Asks</title></head><body><button>Next</button><script>
 document.title = confirm('Buy it?') ? 'Bought' : 'Not bought'; alert('Still here');
@@ -73,6 +76,7 @@ fn page(at: &str) -> (&'static str, &'static [u8]) {
         "guides.example/course/hides" => ("text/html", HIDES.as_bytes()),
         "guides.example/course/swaps" => ("text/html", SWAPS.as_bytes()),
         "guides.example/course/wanders" => ("text/html", WANDERS.as_bytes()),
+        "guides.example/course/flees" => ("text/html", FLEES.as_bytes()),
         "guides.example/course/asks" => ("text/html", ASKS.as_bytes()),
         "guides.example/course/enter" => ("", b"https://elsewhere.example/members"),
         "elsewhere.example/members" => ("text/html", LOGIN.as_bytes()),
@@ -348,6 +352,7 @@ fn what_is_pressed_is_judged_and_a_page_is_kept_whole() {
     let named: Vec<_> = snap.pictures.iter().map(|p| (p.n, p.file.as_str(), p.alt.as_str())).collect();
     assert_eq!(named, [(1, "1.gif", "The hand")]);
     assert_eq!(fs::read(kept.join("1.gif")).expect("kept"), HAND);
+    assert!(!folder.path().join("pictures.part").exists());
     assert!(!kept.join("9.png").exists() && kept.join("mine.txt").exists());
     let all = study.text(rules, None).expect("asked").expect("its words").1;
     assert!(all.contains("[Picture 1: The hand]") && all.contains("[Picture 2: Drawn]"), "{all}");
@@ -389,6 +394,8 @@ fn a_page_is_not_asked_who_it_is() {
 
     // One that leaves by itself is not read or pressed where it went.
     let kept = folder.path().join("kept");
+    fs::create_dir_all(&kept).expect("a folder");
+    fs::write(kept.join("1.gif"), HAND).expect("of before");
     let does: [Does<'_>; 4] = [
         Box::new(|s| s.text(rules, None).expect("asked").expect_err("gone")),
         Box::new(|s| s.elements(rules).expect("asked").expect_err("gone")),
@@ -401,7 +408,11 @@ fn a_page_is_not_asked_who_it_is() {
         let why = refused(does(&mut study));
         assert!(why.starts_with("That led off the course (The page ended up at elsewhere.example"), "{why}");
     }
-    assert!(!kept.exists());
+    at(study.load(&course, &on("flees")).expect("loaded"));
+    let why = refused(study.keep(rules, &kept).expect("asked").expect_err("it left meanwhile"));
+    assert!(why.starts_with("That led off the course (The page ended up at elsewhere.example"), "{why}");
+    assert_eq!(fs::read(kept.join("1.gif")).expect("of before"), HAND, "a page that left takes nothing with it");
+    assert!(!folder.path().join("kept.part").exists());
 }
 
 #[test]
