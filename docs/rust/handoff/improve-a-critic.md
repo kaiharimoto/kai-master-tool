@@ -383,7 +383,6 @@ security session's.
 - **hunt/duel `4e7ba9642`**: not yet, one must: a player's own shut Deck is taken for a hidden card, so its top card can no longer be
   revealed, attached or summoned by key.
 - The lead's **`75bebc53c`** (B750): yes.
-- **rust-work/r62-book `90088080b..a7a56c551`** (three for the Lounge, Kotlin): right in what they do; not yet, by the lead's rule that both
-  apps say and count the same. The four that differ are with their builder, by message.
+- **rust-work/r62-book `90088080b..091b690fa`** (four for the Lounge, Kotlin): yes.
 
-Expected: hunt/duel's next hash, and r62-book's.
+Expected: hunt/duel's next hash.
