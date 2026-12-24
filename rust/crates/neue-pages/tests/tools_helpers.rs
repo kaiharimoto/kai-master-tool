@@ -10,6 +10,10 @@ use std::time::Duration;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::code::admission::{Admission, Gate};
+use neue_core::ai::code::code_critic::{self, Verdict};
+use neue_core::ai::code::code_package::{self, CodePackage};
+use neue_core::ai::code::{code_reading, code_tools};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::helping::{Asker, Ending, Models, Watched};
 use neue_core::json::{Element, Object, parse};
@@ -20,6 +24,7 @@ use neue_pages::shell::App;
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Reply};
+use neue_pages::world::Worlds;
 
 fn input(text: &str) -> Object {
     match parse(text).expect("JSON") {
@@ -39,6 +44,7 @@ struct Made {
     begun: AtomicUsize,
     ended: AtomicBool,
     watched: Mutex<Option<Watched>>,
+    vetoes: AtomicBool,
 }
 
 impl Models for Made {
@@ -83,6 +89,15 @@ impl Models for Made {
     ) -> Option<Result<String, String>> {
         self.asked.lock().unwrap().push((by.clone(), format!("{question} {refs:?}"), i64::from(*asked)));
         Some(Ok("An opinion.".into()))
+    }
+
+    fn critic(&self, by: &Asker, (p, a): (&CodePackage, &Admission), _: &Ending) -> Option<Verdict> {
+        assert!(a.passed(), "a package that failed a gate is never read");
+        self.asked.lock().unwrap().push((by.clone(), format!("{}@{}", p.name, p.version), 0));
+        let vetoed = self.vetoes.load(Ordering::SeqCst);
+        let words = if vetoed { "vetoed: made up" } else { "" };
+        let gate = Gate { name: code_critic::GATE.into(), ok: !vetoed, words: words.into() };
+        Some(Verdict { gate, model: "made-up".into() })
     }
 
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, _: &Ending) -> Option<Watched> {
@@ -177,6 +192,11 @@ impl Room {
     }
 }
 
+fn agent(role: agent_role::AgentRole, connection: Option<AiConnection>) -> Agent {
+    let mode = "chat".into();
+    Agent { crew: "made-up".into(), task: "t2".into(), role, mode, connection, turns: Vec::new() }
+}
+
 fn connection(id: &str) -> AiConnection {
     let text = format!(r#"{{"id":"{id}","provider":"anthropic","model":"made-up"}}"#);
     kotlinx::decode(&text, &Config::DEFAULT).expect("a connection")
@@ -226,14 +246,7 @@ fn a_helper_asks_in_the_name_of_whoever_asked_for_it() {
     // No role is given a helper of its own: this one is made up to have it.
     let mut role = agent_role::advisor();
     role.tools = vec!["delegate".into(), "get_deck".into()];
-    let agent = Agent {
-        crew: "made-up".into(),
-        task: "t2".into(),
-        role,
-        mode: "chat".into(),
-        connection: None,
-        turns: Vec::new(),
-    };
+    let agent = agent(role, None);
     let label = agent.label();
     let by = move || Caller { agent: Some(agent), ..Caller::default() };
     let said = room.by("delegate", r#"{"task":"get_deck"}"#, by);
@@ -305,4 +318,200 @@ fn what_a_video_says_is_outside_text_and_one_with_no_key_shows_its_box() {
     assert!(inside.contains("by A channel") && !inside.contains(&"y".repeat(16_000)), "it is cut");
     *room.made.watched.lock().unwrap() = Some(Watched::Failed("Gemini could not.".into()));
     assert_eq!(room.said("watch_video", url).content, "Gemini could not.");
+}
+
+/// The chance at least one of three copies is in a hand of five from forty, worked out by counting.
+const MAIN: &str = "
+function choose(n, k) { if (k < 0 || k > n) return 0; var r = 1; for (var i = 1; i <= k; i++) { r = r * (n - k + i) / i; } return r; }
+function main(args, ygo) {
+  var none = choose(37, 5) / choose(40, 5);
+  if (none > 1) { return { answer: 0 }; }
+  return { lines: ['at least one: ' + (1 - none)], answer: 1 - none };
+}
+";
+const TESTS: &str = "
+ygo.test.case('agrees with the app', function () { ygo.test.near(main({}, ygo).answer, ygo.atLeast(40, 3, 5, 1), 1e-9); });
+ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
+ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); });
+";
+/// Hands to classes, by how much of the draw the app's own maths leaves.
+const CLASSES: &str = "
+function main(args, ygo) {
+  var out = {};
+  if (ygo.comb(5, 2) === 10) { out['1'] = 'opens'; out['2'] = 'bricks'; }
+  return { answer: out };
+}
+";
+const CLASSES_TESTS: &str = "
+ygo.test.case('classes', function () { ygo.test.eq(main({}, ygo).answer, { '1': 'opens', '2': 'bricks' }); ygo.test.eq(ygo.comb(5, 2), 10); });
+";
+
+const ODDS: &str = r#"{"path":"lab/odds.js","name":"odds","kind":"instrument","summary":"The chance of a card"}"#;
+
+impl Room {
+    /// A room with a saved deck in the builder and a world open.
+    fn with_code() -> Self {
+        let mut room = Room::new();
+        room.w.hands.app.builder.deck_id = Some("made-up".into());
+        room.w.hands.app.update_settings(|s| s.world.typing = 0);
+        assert!(!room.said("world_new", r#"{"title":"Lab"}"#).is_error);
+        room
+    }
+
+    fn script(&mut self, path: &str, text: &str) {
+        let mut i = Object::default();
+        i.put("path", Element::string(path));
+        i.put("text", Element::string(text));
+        let text = neue_core::json::to_text(&Element::Object(i));
+        let said = self.said("world_write", &text);
+        assert!(!said.is_error, "{}", said.content);
+    }
+
+    fn package(&mut self, name: &str, (main, tests): (&str, &str)) {
+        self.script(&format!("lab/{name}.js"), main);
+        self.script(&format!("lab/{name}.test.js"), tests);
+    }
+
+    fn at(&self, path: &str) -> std::path::PathBuf {
+        self.w.dir.path().join("data/ai").join(path)
+    }
+
+    fn kept(&self, path: &str) -> String {
+        std::fs::read_to_string(self.at(path)).expect(path)
+    }
+}
+
+fn fails(said: &ToolResult, words: &str) {
+    assert!(said.is_error && said.content.contains(words), "{}", said.content);
+}
+
+#[test]
+fn a_package_goes_in_past_the_gates_and_the_critic_and_runs_only_as_it_was_admitted() {
+    let mut room = Room::with_code();
+    room.package("odds", (MAIN, TESTS));
+    fails(&room.said("code_run", r#"{"name":"odds"}"#), "No package odds is in use");
+    room.host(|h, _| h.talk.run_connection = Some(connection("the-answer-s")));
+    let said = room.said("code_propose", ODDS);
+    assert!(!said.is_error && said.content.starts_with("odds@1 admitted and in use"), "{}", said.content);
+    assert!(said.content.contains("Passed: tests catch mutants") && said.content.contains("Mutants caught: "));
+    // The critic judges on the connection of whoever wrote it, and both models are on the record.
+    assert_eq!(room.asked().0.connection.map(|c| c.id).as_deref(), Some("the-answer-s"));
+    let file = room.kept(&code_package::version("made-up", "odds", 1));
+    let records = code_tools::read_admitted(Some(&room.kept(&code_tools::admitted_path("made-up"))));
+    let record = code_tools::admitted_here(&records, &file).expect("by its file's hash");
+    assert!(record.passed() && (record.author.as_str(), record.critic.as_str()) == ("made-up", "made-up"));
+    let ran = room.said("code_run", r#"{"name":"odds"}"#);
+    assert!(!ran.is_error && ran.content.contains("at least one: 0.33") && ran.content.contains("Answer: 0.33"));
+    assert!(ran.content.contains(&code_tools::hash(&file)[..12]), "a number names the file it is of: {}", ran.content);
+    fails(&room.said("code_run", r#"{"name":"odds","args":"not JSON"}"#), "its arguments are not JSON");
+    fails(&room.said("code_apply", r#"{"name":"odds"}"#), "odds is a instrument: code_apply puts");
+    assert!(room.said("code_admit", r#"{"name":"odds"}"#).content.contains("already admitted on this device"));
+    // A letter changed in its file and this device no longer vouches for it.
+    let changed = file.replacen("at least one", "at most one", 1);
+    std::fs::write(room.at(&code_package::version("made-up", "odds", 1)), changed).expect("changed");
+    fails(&room.said("code_run", r#"{"name":"odds"}"#), "odds@1 is not admitted on this device");
+    let again = room.said("code_admit", r#"{"name":"odds"}"#);
+    assert!(!again.is_error && again.content.starts_with("odds@1 admitted on this device"), "{}", again.content);
+    assert!(room.said("code_run", r#"{"name":"odds"}"#).content.contains("at most one: "));
+    let records = code_tools::read_admitted(Some(&room.kept(&code_tools::admitted_path("made-up"))));
+    assert_eq!(records.0.len(), 2, "the one before keeps its own");
+}
+
+#[test]
+fn an_agent_proposes_only_for_a_deck_it_claimed() {
+    let mut room = Room::with_code();
+    room.package("odds", (MAIN, TESTS));
+    let writes = agent(agent_role::worker(), Some(connection("agent-s")));
+    let by = move || Caller { agent: Some(writes), ..Caller::default() };
+    fails(&room.by("code_propose", ODDS, by), "which this agent did not claim");
+    assert!(!room.at(&code_package::dir("made-up")).exists());
+}
+
+#[test]
+fn a_gate_or_the_critic_refuses_a_package_and_the_one_before_it_stays_in_use() {
+    let mut room = Room::with_code();
+    room.package("odds", (MAIN, TESTS));
+    assert!(!room.said("code_propose", ODDS).is_error);
+    let asked = room.made.asked.lock().unwrap().len();
+    room.script("lab/odds.test.js", "ygo.test.case('wrong', function () { ygo.test.eq(1, 2); });");
+    let gate = room.said("code_propose", ODDS);
+    fails(&gate, "odds@2 written, not admitted:");
+    fails(&gate, "Failed: tests pass twice");
+    assert_eq!(room.made.asked.lock().unwrap().len(), asked, "no critic is asked of one a gate refused");
+    room.script("lab/odds.test.js", TESTS);
+    room.made.vetoes.store(true, Ordering::SeqCst);
+    fails(&room.said("code_propose", ODDS), "vetoed: made up");
+    let manifest = code_package::read_manifest(Some(&room.kept(&code_package::manifest("made-up")))).expect("read");
+    assert_eq!(manifest.in_use.0, [("odds".to_string(), 1)]);
+    let third = code_package::read(Some(&room.kept(&code_package::version("made-up", "odds", 3)))).expect("read");
+    assert_eq!((third.version, third.parent, third.by.as_str()), (3, Some(2), "ai"));
+    let changed = room.kept(&code_package::version("made-up", "odds", 1)).replacen("at least one", "at most one", 1);
+    std::fs::write(room.at(&code_package::version("made-up", "odds", 1)), changed).expect("changed");
+    fails(&room.said("code_admit", r#"{"name":"odds"}"#), "odds@1 is not admitted on this device: ");
+    fails(&room.said("code_run", r#"{"name":"odds"}"#), "is not admitted on this device");
+}
+
+#[test]
+fn what_is_no_package_is_never_written() {
+    let mut room = Room::with_code();
+    fails(&room.said("code_propose", ODDS), "No file lab/odds.js in the open world");
+    room.package("odds", (MAIN, TESTS));
+    room.w.hands.app.with(|w: &mut Worlds, app| w.write(app, "lab/odds.js", " ", "you").expect("written"));
+    fails(&room.said("code_propose", ODDS), "The file is empty");
+    room.package("odds", (MAIN, TESTS));
+    fails(&room.said("code_propose", &ODDS.replace("\"odds\"", "\"../odds\"")), "A package's name is letters");
+    fails(&room.said("code_propose", &ODDS.replace("instrument", "spell")), "A package is one of ");
+    room.package("odds", (&format!("{MAIN}// {}", "x".repeat(60_000)), TESTS));
+    fails(&room.said("code_propose", ODDS), "Not written: main is ");
+    assert!(!room.at(&code_package::dir("made-up")).exists());
+    room.w.hands.app.builder.deck_id = None;
+    fails(&room.said("code_run", r#"{"name":"odds"}"#), "a code library belongs to a saved deck.");
+}
+
+#[test]
+fn a_classifier_is_kept_as_a_reading_and_a_target_has_nowhere_to_go_yet() {
+    let mut room = Room::with_code();
+    room.package("shapes", (CLASSES, CLASSES_TESTS));
+    let said = room.said(
+        "code_propose",
+        r#"{"path":"lab/shapes.js","name":"shapes","kind":"classifier","summary":"What a hand is"}"#,
+    );
+    assert!(!said.is_error, "{}", said.content);
+    let applied = room.said("code_apply", r#"{"name":"shapes"}"#);
+    assert!(!applied.is_error && applied.content.starts_with("Kept as a reading of its own"), "{}", applied.content);
+    let reading = code_reading::read(Some(&room.kept(&code_reading::path("made-up", "shapes")))).expect("a reading");
+    assert_eq!(reading.classes.0.len(), 2);
+    let board = "function main(args, ygo) { if (ygo.comb(5, 2) === 10) { return { answer: { name: 'Two', mapper: { why: 'x' } } }; } return { answer: {} }; }";
+    let tests = "ygo.test.case('board', function () { ygo.test.eq(main({}, ygo).answer.name, 'Two'); ygo.test.eq(ygo.comb(5, 2), 10); });";
+    room.package("board", (board, tests));
+    let said =
+        room.said("code_propose", r#"{"path":"lab/board.js","name":"board","kind":"target","summary":"A board"}"#);
+    assert!(!said.is_error, "{}", said.content);
+    fails(&room.said("code_apply", r#"{"name":"board"}"#), "are not in this version of the app yet");
+}
+
+#[test]
+fn a_package_reads_no_file_of_the_world_s() {
+    let mut room = Room::with_code();
+    room.script("lab/secret.txt", "a number that changes");
+    let main = MAIN.replace("var none =", "var saw = String(ygo.file && ygo.file('lab/secret.txt')); var none =");
+    let main = main.replace("['at least one: '", "['saw ' + saw + ' '");
+    room.package("odds", (&main, TESTS));
+    room.said("code_propose", ODDS);
+    let ran = room.said("code_run", r#"{"name":"odds"}"#);
+    assert!(!ran.content.contains("a number that changes"), "{}", ran.content);
+}
+
+#[test]
+fn a_run_withdrawn_is_stopped_and_leaves_nothing() {
+    let mut room = Room::with_code();
+    room.package("odds", (&format!("while (true) {{}}\n{MAIN}"), TESTS));
+    let waiting = room.host(|h, _| h.calls()).ask(tool("code_propose", ODDS), Caller::default);
+    let file = room.at(&code_package::version("made-up", "odds", 1));
+    room.until("the package written", || file.exists());
+    drop(waiting);
+    let began = std::time::Instant::now();
+    assert!(!room.said("list_decks", "{}").is_error);
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert!(!room.at(&code_tools::admitted_path("made-up")).exists());
 }

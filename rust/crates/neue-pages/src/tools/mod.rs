@@ -12,6 +12,7 @@
 mod banlist;
 mod brain;
 mod brains;
+mod code;
 mod courses;
 pub mod crews;
 mod decks;

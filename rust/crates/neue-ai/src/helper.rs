@@ -269,6 +269,23 @@ impl Helper<'_> {
         })
     }
 
+    /// An ask that is no conversation's, answered by one tool alone: `ask` put to the model with `tools` and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// It failed, in words.
+    pub(crate) fn asks(
+        &mut self,
+        (mode, steps, effort): (&str, usize, &str),
+        (system, ask): (&str, &str),
+        tools: Vec<ToolSpec>,
+    ) -> Option<Result<(), String>> {
+        let request = self.request(system, ask, tools, effort);
+        let refusal = |name: &str| format!("{name} is not one of its tools.");
+        let ran = self.run((mode, steps), &request, &refusal, &mut |_, _| {})?;
+        Some(ran.failed.map_or(Ok(()), Err))
+    }
+
     /// `readRefs(refs)`: each read whole by the tool that reads it: an entry of the open deck's brain, else a card. A replay is
     /// never one: its own tools read it, and they keep a held-out one back.
     fn read_refs(&mut self, refs: &[String], deck: Option<&str>) -> Result<Vec<Ref>, String> {

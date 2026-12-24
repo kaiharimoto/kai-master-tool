@@ -4,6 +4,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::agent_loop::ToolRunner;
+use super::code::admission::Admission;
+use super::code::code_critic::Verdict;
+use super::code::code_package::CodePackage;
 use super::tool_spec::ToolSpec;
 use crate::stored::generated::{AiConnection, AiPrefs};
 
@@ -124,6 +127,10 @@ pub trait Models: Send + Sync {
         runner: &mut dyn ToolRunner,
         ending: &Ending,
     ) -> Option<Result<String, String>>;
+
+    /// A package of code that passed its gates, read by a critic who may only veto it. Whatever keeps it from being read is a
+    /// veto, said in words.
+    fn critic(&self, by: &Asker, package: (&CodePackage, &Admission), ending: &Ending) -> Option<Verdict>;
 
     /// The video called `id` watched, with a word on what to look for.
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched>;

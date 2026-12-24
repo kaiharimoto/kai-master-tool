@@ -4,15 +4,25 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use neue_core::ai::agent_loop::{ModelBackend, ToolRunner};
+use neue_core::ai::agent_loop::{ModelBackend, Thrown, ToolRunner};
+use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::code::admission::Admission;
+use neue_core::ai::code::code_critic::{self, Verdict};
+use neue_core::ai::code::code_package::CodePackage;
+use neue_core::ai::crew::agent_role;
 use neue_core::ai::helping::{Asker, Ending, Models, Watched};
+use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::video::{gemini_video, you_tube};
 use neue_core::ai::wire::unreachable;
+use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::{self, Ask, Got, Place, Stop};
 
-use crate::helper::Helper;
+use crate::asking::answer;
+use crate::crews::running::runs_as_cli;
+use crate::helper::{Helper, bare};
+use crate::mcp_desk::{self, McpHandle};
 use crate::secrets;
 use crate::traces::Traces;
 
@@ -25,8 +35,10 @@ const LOOK: Duration = Duration::from_secs(30);
 /// The most of an answer that is read.
 const MOST: usize = 4 * 1024 * 1024;
 
-/// `newBackend(connection)`: a model of its own, its requests ended by the stop it is made with.
-pub type Backend = Box<dyn Fn(&AiConnection, &Stop) -> Result<Box<dyn ModelBackend + Send>, String> + Send + Sync>;
+/// `newBackend(connection, served)`: a model of its own, its requests ended by the stop it is made with. `served`: the tools a
+/// command-line app reaches.
+pub type Backend =
+    Box<dyn Fn(&AiConnection, Option<&McpHandle>, &Stop) -> Result<Box<dyn ModelBackend + Send>, String> + Send + Sync>;
 /// `SecretStore.get(name)`.
 pub type Key = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 /// `SecretStore.values()`: every secret the app holds.
@@ -63,6 +75,8 @@ pub struct Reaching {
     pub key: Key,
     /// All of them, to be held back from what is said.
     pub secrets: Secrets,
+    /// The app's own version, which a tool server says.
+    pub version: String,
     /// Where each run is traced.
     pub traces: Arc<Traces>,
     /// Where a video is watched.
@@ -96,7 +110,7 @@ impl Reaching {
     ) -> Option<Result<T, String>> {
         let Some(connection) = &by.connection else { return Some(Err("No connection is set up.".to_string())) };
         let stop = stopping(ending);
-        let mut model = match (self.backend)(connection, &stop) {
+        let mut model = match (self.backend)(connection, None, &stop) {
             Ok(model) => model,
             Err(why) => return Some(Err(why)),
         };
@@ -153,6 +167,25 @@ impl Reaching {
     }
 }
 
+/// One tool's first call kept for the app to read; another, or any other tool's, refused.
+#[derive(Clone)]
+struct Once {
+    tool: &'static str,
+    alone: &'static str,
+    got: Arc<Mutex<Option<Object>>>,
+}
+
+impl ToolRunner for Once {
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+        let mut got = self.got.lock().unwrap_or_else(PoisonError::into_inner);
+        if bare(&call.name) != self.tool || got.is_some() {
+            return Ok(answer(call, &format!("{}, with {} alone.", self.alone, self.tool), true));
+        }
+        *got = Some(call.input.clone());
+        Ok(answer(call, "Noted.", false))
+    }
+}
+
 impl Models for Reaching {
     fn delegate(
         &self,
@@ -175,6 +208,57 @@ impl Models for Reaching {
         self.helped(by, runner, ending, |helper| {
             helper.consult((&by.name, &by.soul), question, refs, by.deck.as_deref(), asked)
         })
+    }
+
+    fn critic(&self, by: &Asker, (p, a): (&CodePackage, &Admission), ending: &Ending) -> Option<Verdict> {
+        let closed = |why: &str, model: &str| Verdict { gate: code_critic::closed(why), model: model.to_string() };
+        let Some(connection) = &by.connection else { return Some(closed("no connection is set up", "")) };
+        if providers::by_id(Some(&connection.provider)).is_some_and(|p| p.wire == Wire::CodexCli) {
+            return Some(closed("the critic never runs on Codex, which can run what it reads", ""));
+        }
+        if let Some(why) = code_critic::too_long(p) {
+            return Some(closed(&why, ""));
+        }
+        let stop = stopping(ending);
+        let role = agent_role::critic();
+        let verdict = Once { tool: code_critic::TOOL, alone: "One verdict", got: Arc::default() };
+        let model = connection.model.as_str();
+        // A command-line app reaches the one tool through a server of the critic's own, open for as long as it is asked.
+        let served = if runs_as_cli(connection) {
+            let own = verdict.clone();
+            let runners = Box::new(move || Box::new(own.clone()) as Box<dyn ToolRunner>);
+            match mcp_desk::own(&self.version, vec![code_critic::spec()], runners) {
+                Ok(served) => Some(served),
+                Err(_) => return Some(closed("the critic's tool could not be opened", "")),
+            }
+        } else {
+            None
+        };
+        let mut backend = match (self.backend)(connection, served.as_ref(), &stop) {
+            Ok(backend) => backend,
+            Err(why) => return Some(closed(&why, model)),
+        };
+        let steps = usize::try_from(role.steps).unwrap_or(1);
+        let asked = Helper {
+            session: &format!("critic-{}@{}", p.name, p.version),
+            connection,
+            prefs: &by.prefs,
+            model: &mut *backend,
+            tools: &[],
+            runner: &mut verdict.clone(),
+            traces: &self.traces,
+            stop: &stop,
+        }
+        .asks(
+            (&role.name, steps, &role.effort),
+            (code_critic::SYSTEM, &code_critic::brief(p, a)),
+            vec![code_critic::spec()],
+        )?;
+        if let Err(why) = asked {
+            return Some(closed(&why, model));
+        }
+        let got = verdict.got.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(Verdict { gate: code_critic::read(got.as_ref()), model: model.to_string() })
     }
 
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched> {

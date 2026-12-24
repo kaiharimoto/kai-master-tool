@@ -1,5 +1,5 @@
 //! What a crew's agents may be, and the packages of code Ai wrote for a deck, listed (`AiCrewTools`' `agent_roles` and
-//! `AiCodeTools`' `code_list`). Starting an agent comes with the crews (R6.7d), and running a package with the World (R7.6b).
+//! `AiCodeTools`' `code_list`). Starting an agent comes with the crews (R6.7d); a package is proposed, admitted and run by [`super::code`].
 
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::crew::agent_role::{self, AgentRole};

@@ -164,10 +164,14 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
   `Talk::video_key_asked` says that the box for a video's key stands under the answer.
 - **How a call goes.** Each helper has a thread; its own tools are asked of the window like a run's, in the name of the agent or
   the study that asked. A call withdrawn ends the helper, its request and the tool it waits for.
-- **Done**: `delegate`, `consult`, `watch_video`, as they run where no crew does.
+- **Done**: `delegate`, `consult`, `watch_video`, as they run where no crew does. `code_propose`, `code_admit`, `code_run`,
+  `code_apply` (`tools/code.rs`), and the critic (`Models::critic`), who lets nothing in when there is no connection, on Codex, when
+  the package is too long to read whole, when the model or its tool server fails, and when it gives no verdict of its own.
+- **A package runs only as this device admitted it**, by its file's hash, and reads cards, decks and lists: no file of a world's.
+- **`code_apply` puts a classifier's reading only.** A target is refused in words until the goldfish and the Mapper are here.
 - **Not done**: on the desk a crew answers `delegate` and `consult` (`Crews::delegate`, `Crews::consult` in `neue-ai`): to be put
-  into `Reaching` with the crews (R6.7d). `code_*` and its critic; a hand judged and a deck read (Shootout); the pins of
-  `AiHelpers.kt` and `AiVideo.kt`.
+  into `Reaching` with the crews (R6.7d). A hand judged and a deck read (Shootout); the pins of
+  `AiHelpers.kt`, `AiVideo.kt` and `AiCodeTools.kt`.
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
   Kotlin runs it on the one chosen now, and reads the limits of the first.
 

@@ -16,7 +16,7 @@ use neue_core::ai::web::untrusted;
 use neue_core::json::Object;
 use neue_core::kotlin;
 
-use super::{Answer, Caller, Calls, Desk, Group, Reply, Runner, files, must, units};
+use super::{Answer, Caller, Calls, Desk, Group, Reply, Runner, code, files, must, units};
 use crate::work::{Came, Work};
 
 /// `MAX_REPORT`: the most of what a video said that is kept.
@@ -55,7 +55,7 @@ impl Group for Helpers {
             "delegate" => self.delegate(desk, i),
             "consult" => self.consult(desk, i),
             "watch_video" => self.watch(desk, i),
-            _ => return None,
+            _ => code::answer(self, desk, name, i)?,
         };
         Some(reply.unwrap_or_else(Reply::Threw))
     }
@@ -74,7 +74,7 @@ impl Helpers {
 
     /// `does` on a thread of its own, and what it came to said by `says`. What it never came to is said as a failure: a helper
     /// that died gave no report.
-    fn away<T: Send + 'static>(
+    pub(super) fn away<T: Send + 'static>(
         &self,
         desk: &mut Desk<'_>,
         name: &str,

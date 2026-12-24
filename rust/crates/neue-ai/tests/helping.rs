@@ -7,10 +7,14 @@ use std::time::{Duration, Instant};
 
 use neue_ai::helping::{Places, Reaching, VIDEO_KEY};
 use neue_ai::traces::Traces;
-use neue_core::ai::chat::{SESSION_JSON, ToolResult};
+use neue_core::ai::agent_loop::BackendEvent;
+use neue_core::ai::chat::{Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
+use neue_core::ai::code::admission::Admission;
+use neue_core::ai::code::code_critic::Verdict;
+use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::helping::{Asker, Ending, Models, Watched};
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
-use neue_core::json::Object;
+use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx;
 use neue_net::live::{Place, Stop};
 use neue_profile::{DataRoot, Scratch};
@@ -38,7 +42,7 @@ impl Room {
         let rounds = Mutex::new(Some(rounds));
         let at = gemini.to_string();
         Reaching {
-            backend: Box::new(move |connection, stop: &Stop| {
+            backend: Box::new(move |connection, _, stop: &Stop| {
                 if connection.id == "gone" {
                     return Err("That connection is gone.".to_string());
                 }
@@ -47,6 +51,7 @@ impl Room {
             }),
             key: Box::new(move |name| keys.iter().find(|(n, _)| *n == name).map(|(_, key)| (*key).to_string())),
             secrets: Box::new(move || keys.iter().map(|(_, key)| (*key).to_string()).collect()),
+            version: "1.0.0".into(),
             traces: Arc::clone(&self.traces),
             places: Places {
                 gemini: gemini.to_string(),
@@ -159,4 +164,95 @@ fn a_video_with_no_key_asks_nobody_and_a_failure_holds_none() {
         panic!("it was refused")
     };
     assert!(!why.contains(KEY) && !why.is_empty(), "{why}");
+}
+
+/// A critic's round: one call of `tool` with `input`.
+fn verdict(tool: &'static str, input: &'static str) -> Round {
+    scripted::says(move || {
+        let input = match parse(input).expect("JSON") {
+            Element::Object(o) => o,
+            other => panic!("{other:?}"),
+        };
+        let use_ = ToolUse { id: "v".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
+        scripted::finished(StopReason::ToolUse, vec![Part::ToolUse(use_)])
+    })
+}
+
+fn package(main: &str) -> CodePackage {
+    let text =
+        format!(r#"{{"name":"odds","version":2,"kind":"instrument","summary":"s","main":"{main}","tests":"t"}}"#);
+    code_package::read(Some(&text)).expect("a package")
+}
+
+fn judged(by: &Asker, main: &str, rounds: Vec<Round>) -> Verdict {
+    let room = Room::new();
+    let gates = kotlinx::decode::<Admission>(r#"{"gates":[]}"#, &SESSION_JSON).expect("gates");
+    room.reaching(rounds, "", &[]).critic(by, (&package(main), &gates), &Ending::default()).expect("not ended")
+}
+
+#[test]
+fn only_a_critic_s_own_pass_lets_a_package_in() {
+    let by = asker(Some("c-1"));
+    let pass = r#"{"verdict":"pass","why":"Nothing to fault."}"#;
+    let said = judged(&by, "m", vec![verdict("critic_verdict", pass), says("Done.")]);
+    assert_eq!((said.gate.ok, said.gate.words.as_str(), said.model.as_str()), (true, "Nothing to fault.", "scripted"));
+    // The first word stands: a veto is never talked round.
+    let veto = r#"{"verdict":"veto","why":"It reads the time."}"#;
+    let said = judged(&by, "m", vec![verdict("critic_verdict", veto), verdict("critic_verdict", pass), says("Done.")]);
+    assert_eq!((said.gate.ok, said.gate.words.as_str()), (false, "vetoed: It reads the time."));
+    // Words, another tool's call and a verdict that is neither are no pass.
+    let silent: [Vec<Round>; 3] = [
+        vec![says("pass")],
+        vec![verdict("edit_deck", pass), says("Done.")],
+        vec![verdict("critic_verdict", r#"{"verdict":"maybe","why":""}"#), says("Done.")],
+    ];
+    for rounds in silent {
+        let said = judged(&by, "m", rounds);
+        assert!(!said.gate.ok && said.gate.words.contains("gave no verdict"), "{}", said.gate.words);
+    }
+}
+
+#[test]
+fn a_critic_that_cannot_read_it_lets_nothing_in() {
+    let mut codex = asker(Some("c-1"));
+    codex.connection.as_mut().expect("one").provider = "codex".into();
+    let long = "x".repeat(60_000);
+    let closed = [
+        (asker(None), "m", "no connection is set up"),
+        (codex, "m", "never runs on Codex"),
+        (asker(Some("c-1")), long.as_str(), "main is 60000 characters"),
+        (asker(Some("gone")), "m", "That connection is gone."),
+    ];
+    for (by, main, why) in closed {
+        let said = judged(&by, main, Vec::new());
+        assert!(!said.gate.ok && said.gate.words.contains(why), "{}", said.gate.words);
+    }
+    // A model that fails is no pass, and one ended says nothing at all.
+    let failed = scripted::says(|| BackendEvent::Failed { message: "No.".into(), auth: false, retryable: false });
+    assert!(!judged(&asker(Some("c-1")), "m", vec![failed]).gate.ok);
+    let (room, ending) = (Room::new(), Ending::default());
+    ending.end();
+    let gates = kotlinx::decode::<Admission>(r#"{"gates":[]}"#, &SESSION_JSON).expect("gates");
+    let reaching = room.reaching(vec![hangs()], "", &[]);
+    assert_eq!(reaching.critic(&asker(Some("c-1")), (&package("m"), &gates), &ending), None);
+}
+
+#[test]
+fn a_command_line_app_reaches_the_critic_s_one_tool_through_a_server_of_its_own() {
+    let room = Room::new();
+    let served = Arc::new(Mutex::new(None));
+    let saw = Arc::clone(&served);
+    let mut reaching = room.reaching(Vec::new(), "", &[]);
+    reaching.backend = Box::new(move |_, handle, _| {
+        *saw.lock().expect("saw") = Some(handle.is_some());
+        Err("Not run here.".to_string())
+    });
+    let gates = kotlinx::decode::<Admission>(r#"{"gates":[]}"#, &SESSION_JSON).expect("gates");
+    let mut by = asker(Some("c-1"));
+    for (provider, own) in [("claude-code", true), ("gemini", false)] {
+        by.connection.as_mut().expect("one").provider = provider.into();
+        let said = reaching.critic(&by, (&package("m"), &gates), &Ending::default()).expect("not ended");
+        assert!(!said.gate.ok);
+        assert_eq!(*served.lock().expect("served"), Some(own), "{provider}");
+    }
 }
