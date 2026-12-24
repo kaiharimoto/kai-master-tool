@@ -58,16 +58,17 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
     {
-        let (root, mut last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
+        let (root, last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
         let (version, system) = (version.to_string(), system.to_string());
         let (keeps, own) = (Arc::clone(&root), version.clone());
         // A Rust program leaves no report of a native crash of its own to adopt.
         let journal = move || {
             // A computer turned off is no crash, though Windows never said so to the app.
-            if last.take_if(|last| session_end::ended(last)).is_some() {
+            let ended = last.as_ref().is_some_and(session_end::ended);
+            if ended {
                 log.event("the last run ended with its Windows session");
             }
-            crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
+            crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
         };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
