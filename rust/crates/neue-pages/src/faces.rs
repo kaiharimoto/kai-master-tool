@@ -94,6 +94,8 @@ pub enum Slot {
     Found(i32),
     /// That card.
     Read,
+    /// A card on a board of the World's: its place there, and its passcode.
+    Pinned(usize, i32),
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
     /// The same on a row of what a line typed at the table comes to.

@@ -4,6 +4,7 @@
 //!
 //! Not here yet, and said so where a press would open one: the microphone, and Ai at the table (R7.8).
 
+pub(crate) use library::ai_name;
 use std::cell::RefCell;
 
 use neue_core::board::board_card::DuelPhase;

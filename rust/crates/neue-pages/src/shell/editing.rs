@@ -149,8 +149,13 @@ impl Shell {
                 let y = if name == "up" { y - tall / 2.0 } else { y + tall * 1.5 };
                 let field = drawn.placed.caret_name()?;
                 let lines = drawn.placed.words_of(&field)?;
+                let (first, end) = drawn.placed.part_of(&field)?;
+                let mut length = 0;
+                self.edits(app, &mut |field| length = field.text().len());
                 // Past the first line is its start, and past the last its end.
                 let to = match () {
+                    // The line it goes to is not laid out: the field finds it in its words.
+                    () if (y < lines[1] && first > 0) || (y > lines[3] && end < length) => return None,
                     () if y < lines[1] => 0,
                     () if y > lines[3] => usize::MAX,
                     () => drawn.placed.caret_at(&field, x + wide / 2.0, y)?,

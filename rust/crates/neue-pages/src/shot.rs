@@ -635,6 +635,7 @@ fn words(kit: &Kit, said: &Said, at: At) -> Node {
         max_lines: Some(1),
         composing: None,
         struck: false,
+        first: 0,
         caret: None,
         chosen: None,
         field: false,

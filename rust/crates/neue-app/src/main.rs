@@ -343,7 +343,7 @@ impl App {
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
-        self.host.keep_settings();
+        self.host.closing();
     }
 
     /// One of the window's events.
@@ -393,6 +393,7 @@ impl App {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
                     MouseButton::Right => Button::Secondary,
+                    MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
                 let Some((x, y)) = self.pointer() else { return };

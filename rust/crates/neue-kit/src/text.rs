@@ -159,6 +159,8 @@ pub struct Words {
     pub chosen: Option<((usize, usize), Color)>,
     /// Whether a line stands through them (`TextDecoration.LineThrough`).
     pub struck: bool,
+    /// Where they begin in what their field says, as a byte offset: more than nought where only a part of a long text is laid out.
+    pub first: u32,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
     pub field: bool,
 }
@@ -226,6 +228,16 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
         }
         Some(r) => [r.right, r.top, thick, r.height()],
     };
+    if words.field && !broken && unit > 0 {
+        // A one-line field's words are cut at their own width, and the caret after the last of them with them.
+        // It is so many whole pixels wide, and its middle on one of them or between two (`cursor` in Compose).
+        let thick = thick.floor();
+        let middle = place[0] + thick / 2.0;
+        let middle = if thick % 2.0 >= 1.0 { middle.floor() + 0.5 } else { middle.round() };
+        let left = middle - thick / 2.0;
+        let shown = (paragraph.max_width() - left).clamp((thick / 2.0).floor().max(1.0), thick);
+        return Some(([left, place[1], shown, place[3]], colour));
+    }
     // A caret at the end of a full line stays inside the field (`BasicTextField` keeps it whole).
     let most = (paragraph.max_width() - thick).max(0.0);
     Some(([place[0].min(most), place[1], place[2], place[3]], colour))
@@ -290,7 +302,7 @@ impl Words {
         let mut paragraph_style = ParagraphStyle::new();
         paragraph_style.set_text_style(&self.style());
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
-        paragraph_style.set_fake_missing_font_styles(false);
+        paragraph_style.set_fake_missing_font_styles(thickened(&self.style()));
         paragraph_style.set_replace_tab_characters(true);
         paragraph_style.set_text_align(self.align);
         if let Some(lines) = self.max_lines {
@@ -357,13 +369,18 @@ fn build(fonts: &Fonts, role: &TypeRole, colour: Color, density: f32, raster: Ra
     build_with(fonts, &style(role, colour, density, raster), words)
 }
 
+/// Whether Skia thickens the face: only for what asks for more than the family's two weights, which is a hub's name on a World's
+/// board. Every other face is drawn as its file has it.
+fn thickened(text: &TextStyle) -> bool {
+    *text.font_style().weight() > *Weight::MEDIUM
+}
+
 fn build_with(fonts: &Fonts, text: &TextStyle, words: &str) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
     paragraph_style.set_text_style(text);
     // Nothing is trimmed above the first line's ascent or below the last line's descent.
     paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
-    // No synthetic weight or slant: a face is drawn as its file has it.
-    paragraph_style.set_fake_missing_font_styles(false);
+    paragraph_style.set_fake_missing_font_styles(thickened(text));
     // A tab is a space, as Compose has it: no face has a glyph for one.
     paragraph_style.set_replace_tab_characters(true);
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
@@ -415,6 +432,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 struck: false,
+                first: 0,
                 caret: Some((at, Color::BLACK)),
                 chosen: None,
                 field: true,
@@ -450,6 +468,7 @@ mod tests {
             max_lines: None,
             composing: None,
             struck: false,
+            first: 0,
             caret: None,
             chosen: None,
             field: false,
@@ -492,6 +511,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 struck: false,
+                first: 0,
                 caret: None,
                 chosen: None,
                 field,
@@ -543,6 +563,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 struck: false,
+                first: 0,
                 caret: None,
                 chosen: None,
                 field: false,

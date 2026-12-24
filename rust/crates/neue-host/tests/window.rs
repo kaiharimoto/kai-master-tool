@@ -301,3 +301,23 @@ fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
     // Put away by its own key, the field lets go and the page has its height again.
     assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
 }
+
+#[test]
+fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
+    use neue_pages::world::Worlds;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    let on_disk = |host: &mut Host| host.app.with(|w: &mut Worlds, _| w.peek("lamps.js").expect("the file"));
+    assert_eq!(on_disk(&mut host), "print(1);");
+    // What is typed is not a setting: keeping those leaves it to its own editor.
+    host.keep_settings();
+    assert_eq!(on_disk(&mut host), "print(1);");
+    host.closing();
+    assert_eq!(on_disk(&mut host), "print(2);");
+}

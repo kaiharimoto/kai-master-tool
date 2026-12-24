@@ -609,6 +609,8 @@ pub struct Placed {
     pub chosen: Option<(Vec<[f32; 4]>, Color)>,
     /// The words of a text node, as they are read.
     pub text: Option<String>,
+    /// Where they begin in what their field says, as a byte offset ([`Words::first`](crate::text::Words::first)).
+    first: usize,
     /// Whether what is inside is drawn, and read, only within it.
     pub clip: bool,
     /// How far either side of the box a clip reaches, in pixels: a scrolling container's.
@@ -738,6 +740,7 @@ impl Placed {
             caret: None,
             chosen: None,
             text: None,
+            first: 0,
             clip: false,
             clip_out: 0,
             alpha: None,
@@ -987,7 +990,19 @@ impl Placed {
         }
         let ((paragraph, left, top), text) = (self.paragraph.as_ref()?, self.text.as_ref()?);
         let at = paragraph.get_glyph_position_at_coordinate((x - left, y - top));
-        Some(crate::text::byte_of_unit(text, usize::try_from(at.position).unwrap_or_default()))
+        Some(self.first + crate::text::byte_of_unit(text, usize::try_from(at.position).unwrap_or_default()))
+    }
+
+    /// Which part of what the field called `name` says is laid out, as byte offsets: all of it but for a very long one.
+    pub fn part_of(&self, name: &str) -> Option<(usize, usize)> {
+        fn last(placed: &Placed) -> Option<(usize, usize)> {
+            let own = || placed.text.as_ref().map(|text| (placed.first, placed.first + text.len()));
+            placed.children.iter().rev().find_map(last).or_else(own)
+        }
+        if self.called(name) {
+            return last(self);
+        }
+        self.children.iter().rev().find_map(|child| child.part_of(name))
     }
 
     fn first_scroll(&self) -> Option<(i32, i32)> {
@@ -1231,8 +1246,10 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let max_width =
                 if constraints.max_width == INFINITY { INFINITY } else { constraints.max_width.saturating_add(*pad) };
             let mut inner = chain(node, rest, Constraints { max_width, ..constraints });
-            let (width, height) = ((inner.bounds.width - pad).max(0), inner.bounds.height);
-            inner.moved(-pad, 0);
+            let (asked, height) = ((inner.bounds.width - pad).max(0), inner.bounds.height);
+            // Narrower than it may be, it is read as wide as that and stands about the middle of it, as every `Placeable` does.
+            let width = asked.max(constraints.min_width);
+            inner.moved((width - asked) / 2 - pad, 0);
             Placed::around(inner, width, height)
         }
     }
@@ -1415,6 +1432,7 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         clip: tall > size_h || laid > size_w as f32,
         paragraph: Some((paragraph, words.nudge() - past, 0.0)),
         text: Some(words.text.clone()),
+        first: words.first as usize,
         ..Placed::leaf(size_w, size_h)
     }
 }

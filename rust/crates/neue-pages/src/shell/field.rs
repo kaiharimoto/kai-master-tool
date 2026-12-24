@@ -151,6 +151,30 @@ impl Field {
         true
     }
 
+    /// Up or down in a field of several lines, as many letters into the line over it or under it, choosing as it goes where
+    /// `choosing`: for a caret whose neighbouring line is not laid out, since the window goes by where the lines stand. Whether
+    /// it was one of the two.
+    pub fn line_key(&mut self, key: &str, choosing: bool) -> bool {
+        let start = |at: usize| self.text[..at].rfind('\n').map_or(0, |n| n + 1);
+        let end = |at: usize| self.text[at..].find('\n').map_or(self.text.len(), |n| at + n);
+        let from = start(self.caret);
+        let along = self.text[from..self.caret].chars().count();
+        let into = |line: usize| {
+            let words = &self.text[line..end(line)];
+            line + words.char_indices().nth(along).map_or(words.len(), |(at, _)| at)
+        };
+        let to = match key {
+            "up" => from.checked_sub(1).map_or(0, |over| into(start(over))),
+            "down" => match end(self.caret) {
+                at if at == self.text.len() => at,
+                at => into(at + 1),
+            },
+            _ => return false,
+        };
+        self.put(to, choosing);
+        true
+    }
+
     /// A line broken at the caret, in a field of several.
     pub fn broken(&mut self) {
         self.step_from(self.said());

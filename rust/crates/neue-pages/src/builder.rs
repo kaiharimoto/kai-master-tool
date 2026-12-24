@@ -299,6 +299,8 @@ pub struct BuilderState {
     pub(crate) judged: Option<crate::shootout::Judged>,
     /// The card pool, which a search on a thread of its own reads too.
     pub cards: Arc<CardIndex>,
+    /// How many pools were read after the first.
+    pub loads: u64,
     /// The deck.
     pub deck: Deck,
     /// Its name.
@@ -432,6 +434,7 @@ impl BuilderState {
             like: None,
             judged: None,
             cards: Arc::new(CardIndex::build(cards)),
+            loads: 0,
             deck,
             name: name.to_string(),
             groups,
@@ -491,6 +494,7 @@ impl BuilderState {
     /// The pool replaced by `cards`, a pool brought up to date: it is searched again.
     pub fn renew_pool(&mut self, cards: impl Into<Arc<CardIndex>>) {
         self.cards = cards.into();
+        self.loads += 1;
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.

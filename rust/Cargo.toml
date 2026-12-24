@@ -27,6 +27,7 @@ neue-net = { path = "crates/neue-net" }
 neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
+neue-script = { path = "crates/neue-script" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
@@ -102,4 +103,8 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.sha2]
+opt-level = 3
+
+# The World's script engine is C: unoptimised, a test's script takes ten times as long.
+[profile.dev.package.rquickjs-sys]
 opt-level = 3

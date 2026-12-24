@@ -201,6 +201,7 @@ impl Kit {
             max_lines,
             composing: None,
             struck: false,
+            first: 0,
             caret: None,
             chosen: None,
             field: false,
@@ -220,6 +221,7 @@ impl Kit {
             max_lines: Some(1),
             composing: None,
             struck: false,
+            first: 0,
             caret: None,
             chosen: None,
             field: false,
@@ -427,6 +429,22 @@ impl Kit {
         self.typed_as(value, Role::Text, caret, composing)
     }
 
+    /// The part of a long field of many lines that is laid out, `value`, which begins at the byte `first` of what the field says:
+    /// the caret and what is chosen are given in the whole of it, and drawn as far as they are in the part.
+    pub fn typed_part(&self, value: &str, first: usize, caret: Option<Caret>) -> Node {
+        let within = |at: usize| at.saturating_sub(first).min(value.len());
+        let inside = |caret: &Caret| (first..=first + value.len()).contains(&caret.at);
+        let caret = caret.filter(|caret| inside(caret) || caret.chosen().is_some());
+        let mut words = self.nu_text(value, Role::Text, self.colors.ink, None, TextAlign::Left);
+        let drawn = caret.map(|caret| (Caret { at: within(caret.at), from: within(caret.from) }, self.colors));
+        set_typing(&mut words, value, None, drawn);
+        if let crate::layout::Kind::Text(own) = &mut words.kind {
+            own.first = u32::try_from(first).unwrap_or(u32::MAX);
+            own.caret = own.caret.filter(|_| caret.as_ref().is_some_and(inside));
+        }
+        words
+    }
+
     /// The same in another role: a name written where it stands, in the page's own voice.
     pub fn typed_as(&self, value: &str, role: Role, caret: Option<Caret>, composing: Option<(usize, usize)>) -> Node {
         let mut words = self.nu_text(value, role, self.colors.ink, None, TextAlign::Left);
@@ -446,6 +464,20 @@ impl Kit {
     /// A dense field (`Field(dense = true)`): on a line, not a field's line.
     pub fn dense_field(&self, value: &str, placeholder: &str) -> Node {
         self.field_on(value, None, placeholder, LINE)
+    }
+
+    /// The words of a field of one line where a page draws its own (`BasicTextField` with `singleLine`): no taller than they
+    /// are, `placeholder` over them, their caret at `caret` while it has the keys.
+    pub fn bare_typed(&self, value: &str, placeholder: &str, caret: Option<Caret>) -> Node {
+        let mut own = self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left);
+        set_typing(&mut own, value, None, caret.map(|caret| (caret, self.colors)));
+        let own = own.outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
+        let mut inside = Vec::new();
+        if !placeholder.is_empty() {
+            inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
+        }
+        inside.push(own);
+        Node::stack((Bias::START, Bias::START), inside)
     }
 
     fn field_on(&self, value: &str, label: Option<&str>, placeholder: &str, line: f32) -> Node {
