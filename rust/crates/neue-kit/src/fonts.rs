@@ -12,6 +12,8 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use crate::set::Sets;
+
 use skia_safe::textlayout::{FontCollection, TypefaceFontProvider};
 use skia_safe::{FontMgr, Typeface};
 
@@ -67,6 +69,8 @@ struct Kept {
     /// The same files, and the system's own fonts for a letter none of them has: made when they are first asked for, since the
     /// system's fonts are looked through then.
     wide: OnceCell<FontCollection>,
+    /// Words set in them lately.
+    sets: Sets,
 }
 
 thread_local! {
@@ -98,7 +102,10 @@ impl Fonts {
         let mut collection = FontCollection::new();
         collection.set_asset_font_manager(files.clone());
         collection.disable_font_fallback();
-        Ok(Fonts { kept: Rc::new(Kept { files, faces, collection, wide: OnceCell::new() }), widened: false })
+        Ok(Fonts {
+            kept: Rc::new(Kept { files, faces, collection, wide: OnceCell::new(), sets: Sets::default() }),
+            widened: false,
+        })
     }
 
     /// The same for words somebody else wrote, a person or a model: a letter the family lacks is drawn in the system's own
@@ -113,6 +120,16 @@ impl Fonts {
     /// person reads names in. Whatever the family has is drawn from it, as [`Fonts::new`]'s is.
     pub fn for_a_person() -> Result<Self, String> {
         Self::new().map(Fonts::widened)
+    }
+
+    /// The words set in them lately.
+    pub(crate) fn sets(&self) -> &Sets {
+        &self.kept.sets
+    }
+
+    /// Whether a letter the family lacks is drawn in the system's own.
+    pub(crate) fn is_widened(&self) -> bool {
+        self.widened
     }
 
     /// The collection, for a paragraph to be built in.

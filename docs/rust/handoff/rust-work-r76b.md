@@ -324,6 +324,33 @@ How it is on a processor without AVX2 was not tried: there Skia keeps to what it
 - **What is left at 4K** is the glow behind her and, while she moves, her triangles. Skia's objects may not go to another thread as this
   crate has them, so sharing the work among cores was not tried.
 
+## A weak machine
+
+`tests/weak_machine.rs`, two cores of a 2.1 GHz server, 1920 by 1080, Skia's plain code (its fast instructions not asked for, by a line since
+taken out). 483 states of all pages from the studio's lists, foil on where they leave it off, and what a hand does most. The machine's own speed
+moves a number by a fifth between runs.
+
+| | Before | After |
+| --- | --- | --- |
+| A page laid out again, the middle one | 2.3 ms | 1.2 ms |
+| The World's tabs, laid out again | 11.3 | 4.5 |
+| The search pop-out in Material, whole | 20.6 | 7.4 |
+| Goldfish hands in Material (`effects/result-line`), whole | 36.7 | 7.1 |
+| The pool under a turning wheel | 19.6 | 12.7 |
+| A menu in Material under a turning wheel | 51 | 41 |
+
+What was mended, each with the same pixels:
+
+- **Words are set once** (`neue-kit/src/set.rs`): half of every layout was setting the same words again. The last thousand at the most are kept with
+  their fonts, by everything they depend on; 14 KB each, so 14 MB at the most. The busiest page has 371, the middle one 112.
+- **Material's held ground** (`grounds.rs`) ran two gradients over all of a box whose inside they leave as it is. Past its edges alone now.
+- **A foiled card out of sight** in a list had its foil worked out, for Skia to leave out every pixel.
+- **Material's pixels** were put in order a byte at a time.
+
+Still over 16 ms, nearly all of it foil shading or a card in perspective: its art full screen under a moving pointer 99 ms (45 with the fast
+instructions; at 3840 by 2160, 402 and 175), deep zen in foil 65, a card full screen 44, a page's first frame with foil about 45, the pointer over a
+card 20. Beside them Chessy moving in her room, 60, and Material's menu, 41, whose ground is worked out again as what stands on it moves.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.

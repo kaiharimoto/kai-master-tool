@@ -256,8 +256,14 @@ impl Tiles {
     /// Kotlin's.
     fn pixels(&mut self) -> Vec<u8> {
         let swapped = ColorType::N32 == ColorType::BGRA8888;
-        let order = |[r, g, b, a]: [u8; 4]| if swapped { [b, g, r, a] } else { [r, g, b, a] };
-        self.tile().tile.iter().flat_map(|word| order(word.to_le_bytes())).collect()
+        let words = &self.tile().tile;
+        let mut out = vec![0; words.len() * 4];
+        // A word at a time, its red and blue changed places in it: a byte at a time was a fifth of what a frame cost.
+        for (to, word) in out.chunks_exact_mut(4).zip(words) {
+            let word = if swapped { word & 0xFF00_FF00 | word >> 16 & 0xFF | (word & 0xFF) << 16 } else { *word };
+            to.copy_from_slice(&word.to_le_bytes());
+        }
+        out
     }
 
     /// Which of the two pixels moves from here on, the ground passed to it whole.
