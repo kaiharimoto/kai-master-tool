@@ -8,11 +8,13 @@
 ## The order
 
 1. **Before the switch**: what is under [What had to be built](#what-had-to-be-built), so that the app can be changed without Kotlin.
-2. **At the switch**: `docs/rust/start/CLAUDE.md` takes the place of `CLAUDE.md` and the areas become `docs/areas/`. In the first page the links
-   `areas/` become `docs/areas/`; in the areas `../CLAUDE.md` becomes `../../CLAUDE.md`.
-3. **While the way back is open, `app/` stays and is not touched**: a bad 2.0.0 is followed by a Kotlin release, and its two workflows build
-   it from there. Kotlin's exporter writes the kept answers until then.
-4. **Closed**: `tools/rewrite/after-the-switch.sh` does everything below that is marked so, once, on a branch of its own. The tag of the last
+2. **Switched**, the day kai's week has ended well: `tools/rewrite/switched.sh`. What compares Rust with a Kotlin that runs is turned off: `rust.yml`'s
+   Kotlin jobs, the pins, `cargo xtask stored` and `stores`. The lanes, the wrong ports, coverage and every kept answer guard as before, and
+   `parity --write` writes them. `CLAUDE.md` and `docs/areas/` are the new pages. It leaves `fixtures/SWITCHED`, which tells Kotlin's own tests of
+   those files to stand aside.
+3. **While the way back is open, at least 30 days, `app/` stays and is touched by nobody**: a bad 2.0.0 is followed by a Kotlin release, and its
+   two workflows build it from there. What may be stored meanwhile: [storage](areas/storage.md#while-the-way-back-is-open).
+4. **Closed**, on kai's day: `tools/rewrite/after-the-switch.sh` does everything below that is marked so, once, on a branch of its own. The tag of the last
    Kotlin release keeps it all.
 
 ## What the Rust app still takes out of `app/`
@@ -38,7 +40,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 
 | What | Still guards something once Kotlin is gone? | Proposed |
 | --- | --- | --- |
-| **The lanes**: 404 files, 68,070 questions (`fixtures/parity/`) | **Yes, most of the app.** They are what it does today, and any change shows | Stay. `cargo xtask parity --write` writes them from then on (built; it refuses while Kotlin's exporter is there) |
+| **The lanes**: 404 files, 68,070 questions (`fixtures/parity/`) | **Yes, most of the app.** They are what it does today, and any change shows | Stay. `cargo xtask parity --write` writes them from then on (built; it refuses until `fixtures/SWITCHED` is there) |
 | **36 lanes that answer with a sum** where words belong, so a change cannot be read: `stored-docs` (1,380 of 1,425), `goldfish-run`, `duel-rules`, `ai-catalogue`, `swarm-journal`, `match-door`, `duel-view`, `ai-prompt` and others | A change, but not which. One new setting moves 928 answers of `stored-docs`, each from a sum to a sum | They stay sums. Rust's words are Kotlin's wherever the sum agrees, so `--words` keeps them beside the build before a change, and the change is told in words |
 | Questions asked by place in a list (`desk-shortcuts`, `ai-catalogue`) | Yes, but one row put in the middle moves all after it | Ask by name. Until then new rows go at the end, which the pages say |
 | `cargo xtask stored`, which writes `stored/generated.rs` from Kotlin's `stored-schema` | No: the Rust file is the truth then, and the command would undo it | Goes. `cargo xtask kept <tag>` holds the file to the last release's |
@@ -59,9 +61,11 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 
 What each guarded, and what does afterwards: [workflows](workflows.md).
 
-| Workflow | At the switch | Closed |
+| Workflow | Switched | Closed |
 | --- | --- | --- |
-| `rust.yml` | Not touched | Loses its Kotlin jobs, gains two of `build-app.yml`'s |
+| `rust.yml` | Loses its Kotlin jobs, gains two of `build-app.yml`'s | Not touched |
+| `guide-walk.yml` | Loses Kotlin's pages | Stays |
+| `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml`, `rust-power-cut.yml` | Stay | Stay, their tools in `tools/walk/`; the last loses Kotlin's folder |
 | `rust-android.yml`, `rust-release.yml` | Stay | Stay |
 | `rust-switch-trial.yml` | Stays: it proves the way back | **Stays**, for as long as anybody may have the Kotlin app |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |

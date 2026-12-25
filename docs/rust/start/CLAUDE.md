@@ -8,7 +8,11 @@ For whoever opens this repository to change the app. It is the whole of what you
 **Neue Master Tool** is a Yu-Gi-Oh! deck builder and tournament preparation tool, by kai. It runs on Windows, macOS, Linux and Android, and
 friends duel at a person's tables from a browser. It is written in Rust and drawn with Skia: one window, no web view, no toolkit's widgets.
 Ai, the assistant in it, uses the same pages through tools of its own. The app was Kotlin until 2.0.0. A comment that names a `.kt` file says
-where a rule came from; the file is in the history, and the Rust is the truth now.
+where a rule came from, and the Rust is the truth now.
+
+**While `app/` is still in the tree, it is the way back, and nobody touches it.** The last Kotlin app is built from it if 2.0.0 has to be taken back.
+Until kai closes that way, at least 30 days after the switch, the Rust app stores nothing the Kotlin one cannot live with:
+[the rules](areas/storage.md#while-the-way-back-is-open).
 
 ## Where a thing goes
 
@@ -90,7 +94,8 @@ is at the end.
 - **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. Keep their words
   first, on the commit before your change, which takes some ten minutes: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
   difference and `--write` both say what changed in words.
-- **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write` it.
+- **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write --lane` that one first: until then the file does
+  not fit the manifest, and the whole of parity refuses it.
 
 **The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept the same way, and the test that holds them writes them.
 **Run it first without writing**: it writes whatever differs, also what was wrong before you came.
@@ -106,7 +111,7 @@ answers them. A picture written here is held to every word and every pixel's bou
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
 A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
-(`neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
+(`THROUGH` in `neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
 `neue-lanes/src/mutants/` lists wrong versions of the code that a lane must notice. If you change a line one of them names,
 `neue-lanes --test stale` says so: move it to the line as it reads now, never delete it to pass.
 
@@ -140,7 +145,8 @@ People's decks, guides and settings were written by older builds, and other devi
 [storage](areas/storage.md); the rules:
 
 - **A stored field is only ever added**, with a default. Never renamed, never removed, never given another meaning. An older build skips what
-  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one to
+  it does not know, **but for the few files that are read strictly**: see how a thing is read before you add to it, and where it is strict put the
+  new thing [beside it](areas/storage.md#while-the-way-back-is-open). Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one to
   `fixtures/old/documents.json` in the same commit.
 - **What cannot be read is left alone and said**, never written over. Held by `neue-host/tests/faults.rs`.
 - **A document that is a bare list stays a bare list.** Wrapped in an object, an older device reads nothing and writes its own over it.
