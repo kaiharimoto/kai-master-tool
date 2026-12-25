@@ -70,6 +70,11 @@
   `random.seed(20261225)`. All thirty say what the code does. The ten that could lose work or let somebody in were taken out and a test
   failed for each in Rust, and in Kotlin's `:core` for the five that lie there; `:neue`'s five by reading. Kotlin has no test for B81, B531
   and the counts of B205; Rust has. The lead leaves those as they are.
+- **The notes of neue-v1.3.7 and v1.5.13** passed at `rust-work/r713` `38781af6a`: every sentence held to the Kotlin by reading. Ten were
+  changed. They tell of commits outside that branch too (`r62-book`, `r68a`, `r72a-decks`, `usability/practice`); where one does not join,
+  its line goes. Still open: `neue/mapper/MapperTraining.kt:287` writes the deck's name into the log.
+- **Passed on `rust-work/r72a-decks`**: `e098972ab` (B934, B935), that commit alone. Its scripts on a phone press by the screen reader's
+  action, on a page as tall as all it holds: the bar, the tabs, the dock, Back, scrolling and what a finger reaches are not asked there.
 - **Next**: Prep and Shootout read as one once the lead's batch has them, and two more on `release-prep/security` (ReaderGuideSample's
   made-up words, `known_as`), as they are pushed.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
