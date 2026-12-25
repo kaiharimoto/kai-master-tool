@@ -220,7 +220,9 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
     }
     assert!(!start::open(&window.hands.app));
     offered(&mut window, true);
-    assert_eq!(listed(&window), ALL);
+    // All of them but the pictures: left without a yes they are off, and Settings has their switch.
+    let again: Vec<&str> = ALL.into_iter().filter(|step| *step != "Offline art").collect();
+    assert_eq!(listed(&window), again);
     window.click("start:later");
     // What a person has settled is not asked.
     window.hands.app.update_settings(|s| {

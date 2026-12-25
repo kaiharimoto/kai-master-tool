@@ -13,12 +13,13 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_index::CardIndex;
 use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::start::start_steps::StartStep;
 use neue_pages::art_library::{self, FOLDER, Library, Manners, Told, Ways};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{PageId, Waker};
-use neue_pages::{shot, showcase};
+use neue_pages::{shot, showcase, start};
 use neue_profile::DataRoot;
 use skia_safe::{Color, EncodedImageFormat, Image, surfaces};
 
@@ -426,6 +427,8 @@ impl Drawn {
         let had = w.hands.app.builder.cards.cards().to_vec();
         let told = |card: Card| Card { image_url: Some(url(card.id.0)), ..card };
         w.hands.app.builder.renew_pool(CardIndex::build(had.into_iter().map(told).collect()));
+        // Somebody who has been here before, and is past the setup's step about them.
+        w.hands.app.update_settings(|s| s.start.seen = "1.0.0".into());
         sets(&mut w, &server);
         let ways = Arc::clone(&server) as Arc<dyn Ways>;
         assert!(art_library::opened_by(&mut w.hands.app, ways, QUICK).is_some());
@@ -661,6 +664,96 @@ fn the_setting_starts_and_stops_it_and_its_row_says_how_far_it_is() {
     let folder = one.w.dir.path().join("data").join(FOLDER).canonicalize().expect("a folder");
     let whole = |path: &Path| path.canonicalize().is_ok_and(|path| path == folder);
     assert!(matches!(asked.as_slice(), [Ask::Show(path)] if whole(Path::new(path))), "{asked:?}");
+}
+
+/// The app as it opens for somebody new, who has answered `done` of the setup's steps, the steps shown from the one at `at`.
+fn new_here(done: &'static [&'static str], at: Option<usize>) -> Drawn {
+    let mut one = Drawn::over(DESK, |w, _| {
+        w.hands.app.version = "0.5.0".into();
+        w.hands.app.update_settings(|s| {
+            s.start.seen = String::new();
+            s.start.done = done.iter().map(|step| (*step).to_string()).collect();
+        });
+    });
+    if let Some(at) = at {
+        start::show(&mut one.w.hands.app, vec![StartStep::Look, StartStep::Art, StartStep::Play], at);
+        one.w.settled();
+    }
+    one
+}
+
+/// Ticks and frames go by, and nothing is asked of the network for an original.
+fn silent(one: &mut Drawn, why: &str) {
+    for _ in 0..4 {
+        a_while();
+        one.settled();
+    }
+    assert!(one.server.asked().is_empty(), "{why}");
+}
+
+/// Two gigabytes are asked about before they are fetched: nothing before the yes, nor after a restart in the middle of the steps.
+#[test]
+fn nothing_is_fetched_before_somebody_agrees_to_it() {
+    let mut one = new_here(&[], Some(0));
+    silent(&mut one, "nobody was asked yet");
+    one.w.click("start:next");
+    silent(&mut one, "asked, and not answered");
+    one.w.click("start:art:all");
+    one.until("whole", |one| one.told().count.complete());
+    assert!(one.w.hands.app.settings().hd_art);
+    // Closed in the middle, it opens to the same question.
+    let mut one = new_here(&["look"], None);
+    silent(&mut one, "closed in the middle of the steps");
+    assert!(one.w.hands.app.settings().hd_art && start::art_unanswered(&one.w.hands.app));
+}
+
+#[test]
+fn the_step_left_without_a_yes_is_a_no_and_settings_is_the_way_back() {
+    for (at, way) in [
+        (1, "start:skip"),
+        (1, "start:next"),
+        (1, "start:art:none"),
+        (1, "start:later"),
+        (1, "escape"),
+        (0, "start:later"),
+    ] {
+        let mut one = new_here(&[], Some(at));
+        if way == "escape" {
+            one.w.key(way);
+        } else {
+            one.w.click(way);
+        }
+        silent(&mut one, way);
+        assert!(!one.w.hands.app.settings().hd_art && !start::art_unanswered(&one.w.hands.app), "{way}");
+        assert!(art_library::described(&one.w.hands.app).ends_with(" \u{b7} off"), "{way}");
+        art_library::download_all(&mut one.w.hands.app);
+        one.until("whole", |one| one.told().count.complete());
+    }
+}
+
+/// Whoever updates past the step goes on, and is not stopped by looking at the steps again.
+#[test]
+fn whoever_was_here_before_goes_on() {
+    // The Rust app over the Kotlin app's settings, at the numbers of the switch, begins with nothing asked too.
+    let mut one = Drawn::over(DESK, |w, _| {
+        w.hands.app.version = "2.0.0".into();
+        w.hands.app.update_settings(|s| s.start.seen = "1.3.5".into());
+    });
+    one.until("whole", |one| one.told().count.complete());
+    let mut one = Drawn::over(DESK, |w, server| {
+        w.hands.app.version = "0.6.0".into();
+        w.hands.app.update_settings(|s| s.start.seen = "0.5.0".into());
+        server.shut(true);
+    });
+    one.until("begun", |one| one.told().running);
+    for leaves in ["start:skip", "start:later"] {
+        start::show(&mut one.w.hands.app, vec![StartStep::Look, StartStep::Art], 1);
+        one.w.settled();
+        one.w.click(leaves);
+        assert!(one.w.hands.app.settings().hd_art, "{leaves}");
+    }
+    one.server.shut(false);
+    one.until("whole", |one| one.told().count.complete());
 }
 
 #[test]

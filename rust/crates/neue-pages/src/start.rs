@@ -100,6 +100,39 @@ fn nothing_seen() -> StartPrefs {
     neue_core::kotlinx::constant("{}")
 }
 
+/// `artUnanswered`: whether the step about every card's picture is still to be answered on this device. The setting is on from the
+/// start, as it always was, so what tells a yes from a question nobody has answered is the step itself: while it is still to be
+/// offered nothing is fetched, and leaving it in any way but by its yes turns the setting off. Whoever updates past it goes on.
+pub fn art_unanswered(app: &App) -> bool {
+    let settings = app.settings();
+    if !settings.hd_art || settings.start.done.iter().any(|done| done == StartStep::Art.id()) {
+        return false;
+    }
+    // Of the other steps nothing matters here, so nothing is asked of what they are about.
+    let state = StartState {
+        has_decks: false,
+        sync_on: true,
+        ai_enabled: false,
+        ai_connected: false,
+        art_settled: art_library::told(app).is_some_and(|art| art.count.complete()),
+        voice_ready: true,
+        world_ready: true,
+        rules_chosen: true,
+        record_ready: true,
+        lounge_ready: true,
+        seminar_ready: true,
+    };
+    let due = steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step)));
+    due.unwrap_or_default().contains(&StartStep::Art)
+}
+
+/// `artPutOff`: the step left with no yes to it. One already agreed to goes on.
+fn art_put_off(app: &mut App) {
+    if art_unanswered(app) {
+        app.update_settings(|s| s.hd_art = false);
+    }
+}
+
 /// `offerStart(again)`: the steps that are due shown over the window; with none, this version is simply seen. `again`: every
 /// step not settled, whatever was skipped before.
 pub fn offer(app: &mut App, again: bool) {
@@ -175,6 +208,13 @@ fn seen(app: &mut App) {
     }
 }
 
+/// `step` is never offered again.
+fn mark_done(app: &mut App, step: StartStep) {
+    if !app.settings().start.done.iter().any(|done| done == step.id()) {
+        app.update_settings(|s| s.start.done.push(step.id().to_string()));
+    }
+}
+
 /// The setup.
 struct Setup {
     /// The steps offered, and the one in hand.
@@ -244,9 +284,10 @@ impl Setup {
     fn next(&mut self, app: &mut App) -> After {
         self.writing = None;
         let step = self.step();
-        if !app.settings().start.done.iter().any(|done| done == step.id()) {
-            app.update_settings(|s| s.start.done.push(step.id().to_string()));
+        if step == StartStep::Art {
+            art_put_off(app);
         }
+        mark_done(app, step);
         if self.at + 1 < self.steps.len() {
             self.at += 1;
             self.meets(app);
@@ -258,6 +299,7 @@ impl Setup {
 
     /// `startEnded()`: what was asked for from inside it opens on the builder.
     fn over(&self, app: &mut App) {
+        art_put_off(app);
         seen(app);
         if self.past {
             app.go(PageId::Builder, Some(legality::TITLE.to_string()));
@@ -757,6 +799,8 @@ impl Dialog for Setup {
                     }
                 }
                 ART_ALL => {
+                    // The yes first: nothing is fetched while the step is not answered (`artAgreed`).
+                    mark_done(app, StartStep::Art);
                     art_library::download_all(app);
                     return self.next(app);
                 }
