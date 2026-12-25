@@ -36,6 +36,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -304,6 +305,8 @@ class UnreadStoresTest {
         val kept = File(root, "backups/unread").listFiles().orEmpty().single()
         assertEquals(listOf<Byte>(0x7b, -1, -2), kept.readBytes().toList(), "byte for byte")
         assertEquals(emptyList(), UnreadDocuments.names())
+        assertFalse(UnreadDocuments.setAside(file) { DuelCodec.decode(it) != null }, "one that reads by now stays")
+        assertTrue(file.isFile)
     }
 
     /** With no room to set it aside it is left as it is, the table goes on, and that the next is not kept is said. */

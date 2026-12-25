@@ -915,7 +915,9 @@ class Duels(val store: DuelStore) {
     /** What the file of the duel in play holds. One that does not read is set aside whole, and is then as none: that is said (B118). */
     private suspend fun onDisk(): OnDisk<Pair<DuelGame, DuelRecord>> {
         val there = store.held(CURRENT, ::leftInPlay)
-        if (there != OnDisk.Unread || !store.setAside(CURRENT)) return there
+        if (there != OnDisk.Unread) return there
+        // Another program may have put one there since that does read.
+        if (!store.setAside(CURRENT) { leftInPlay(it) != null }) return store.held(CURRENT, ::leftInPlay)
         problem = SET_ASIDE
         return OnDisk.None
     }
@@ -1101,7 +1103,8 @@ class Duels(val store: DuelStore) {
         const val SHUFFLE_OFFER_MS = 6000L
         const val CURRENT = "current.json"
 
-        private const val SET_ASIDE = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is kept in backups/unread in the data folder."
+        private const val SET_ASIDE = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is kept in backups/unread in the data folder. " +
+            "If a newer version wrote it, update Neue and put it back as duel/$CURRENT."
         private const val UNREAD = "The duel left in play cannot be read by this version. The file is left as it is, in duel/$CURRENT. " +
             "A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
         private const val NOT_KEPT = "This duel is not kept: duel/$CURRENT holds one this version cannot read, and is left as it is."

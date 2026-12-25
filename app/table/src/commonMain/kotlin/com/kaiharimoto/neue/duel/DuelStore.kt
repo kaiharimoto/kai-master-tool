@@ -27,8 +27,8 @@ interface DuelStore {
     /** The files directly in [folder] whose names end with [suffix]. */
     suspend fun list(folder: String, suffix: String): List<StoredFile>
 
-    /** [path], which does not read, moved whole to where such files are kept; false where it is still there. */
-    suspend fun setAside(path: String): Boolean = false
+    /** [path], which does not read, moved whole to where such files are kept; false where it is still there, or [reads] by now. */
+    suspend fun setAside(path: String, reads: (String) -> Boolean): Boolean = false
 }
 
 /**

@@ -44,11 +44,12 @@ object UnreadDocuments : Unread {
     }
 
     /**
-     * [file], which does not read, moved here byte for byte: whether it was, and is kept whole. It is no document of the library's: its
+     * [file], which does not read, moved here byte for byte: whether it was, and is kept whole. One that [reads] by now stays. It is no document of the library's: its
      * name ends as none of [names] does, so sync goes on as it was.
      */
-    fun setAside(file: File): Boolean = runCatching {
+    fun setAside(file: File, reads: (String) -> Boolean): Boolean = runCatching {
         val bytes = file.readBytes()
+        if (reads(bytes.decodeToString())) return false
         val kept = File(folder(), "duel-${Sha256.hex(bytes).take(12)}.txt")
         if (!kept.isFile || !kept.readBytes().contentEquals(bytes)) {
             folder().mkdirs()

@@ -29,7 +29,8 @@ class FileDuelStore(val dir: File) : DuelStore {
 
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) { file(path).delete(); Unit }
 
-    override suspend fun setAside(path: String): Boolean = withContext(Dispatchers.IO) { UnreadDocuments.setAside(file(path)) }
+    override suspend fun setAside(path: String, reads: (String) -> Boolean): Boolean =
+        withContext(Dispatchers.IO) { UnreadDocuments.setAside(file(path), reads) }
 
     override suspend fun list(folder: String, suffix: String): List<StoredFile> = withContext(Dispatchers.IO) {
         file(folder).listFiles { f -> f.name.endsWith(suffix) }.orEmpty().mapNotNull { f ->
