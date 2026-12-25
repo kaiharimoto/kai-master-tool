@@ -356,6 +356,8 @@ less since, below.
 is written once. So the menu under a turning wheel went from 45 to 38 as measured that day. Along a row the pixels nearest a node are one of four
 colours, worked out once for all of them. Four rows at a time was tried (15.7) and left out: not worth its code. What is left is each pixel's
 place in the far screen, which is worked out from the one before it, in Kotlin's own order.
+The picture is written on the window's thread, where it was copied before, so the ladder's cost no longer counts it: look there first if a slow
+machine never steps down a rung (critic A).
 
 **A page's first frame in foil**, the builder's: about 55 ms to 33, the duel's 18 to 13, and the pool scrolled at 3840 by 2160 from 31 or more to 26. Every card at
 rest with one size and one frame has the same foil, and each was shaded by itself: sixty times for four different ones. Those last used are kept,
