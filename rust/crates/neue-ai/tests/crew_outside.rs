@@ -197,7 +197,7 @@ fn a_damaged_record_is_read_as_tainted_for_all() {
         tainted(&format!(r#"{{"@desk":[],"t1":{part},"t2":[]}}"#));
         tainted(&format!(r#"{{"@desk":[],"t1":["https://reeds.example"],"t9":{part}}}"#));
     }
-    for text in ["[]", "null", "7", "{} {}", r#"{t1:[]}"#, r#"{"t1":[] "t2":[]}"#] {
+    for text in ["[]", "null", "7", "{} {}", "{t1:[]}", r#"{"t1":[] "t2":[]}"#] {
         tainted(text);
     }
 }
