@@ -347,6 +347,55 @@ class KeptBeforeAnotherTest {
         assertFalse(read.isCompleted)
     }
 
+    /** What the app puts here of its own accord takes no place that somebody asked for, before it or after it. */
+    @Test
+    fun theAppsOwnLoadGivesWayToADeckSomebodyAskedFor() {
+        for (own in listOf<(NeueHolders) -> Unit>({ it.builder.offer(a) }, { it.builder.gone("nowhere") }, { it.builder.gone(null) })) {
+            val library = SlowOnce()
+            val h = changed(auto = false, library)
+            runBlocking { assertTrue(h.builder.keepStanding()) }
+            onWindow {
+                library.keepNext()
+                h.openDeck(b)
+                own(h)
+            }
+            until { library.kept() }
+            runBlocking { delay(100) }
+            library.ends()
+            assertEquals(b to 1, h.builder.deckId to size(h))
+        }
+        // Asked for while the app's own is being read, and an edit made meanwhile.
+        for (since in listOf<(NeueHolders) -> Unit>({ it.builder.newDeck() }, { it.builder.setCards(cards(REED, REED)) })) {
+            val library = SlowOnce()
+            val h = changed(auto = false, library)
+            runBlocking { assertTrue(h.builder.keepStanding()) }
+            onWindow {
+                library.keepNext()
+                h.builder.offer(b)
+                since(h)
+            }
+            until { library.kept() }
+            library.ends()
+            assertTrue(h.builder.deckId != b)
+        }
+    }
+
+    /** Nobody asked for another: what the app offers comes, and a deck gone gives its place. */
+    @Test
+    fun theAppsOwnLoadComesWhenNobodyAsked() {
+        val h = changed(auto = false)
+        onWindow { h.builder.offer(b) }
+        runBlocking { delay(300) }
+        assertEquals(a to true, h.builder.deckId to h.builder.dirty, "not over what is not saved")
+        runBlocking { assertTrue(h.builder.keepStanding()) }
+        onWindow { h.builder.offer(b) }
+        until { h.builder.deckId == b }
+        onWindow { h.builder.gone(a) }
+        until { h.builder.deckId == a }
+        onWindow { h.builder.gone(null) }
+        until { h.builder.deckId == null }
+    }
+
     /** B1143: with Auto save off a save that ended late went on to write the deck that had come since. */
     @Test
     fun aLateSaveWritesNoDeckButTheOneItWasAskedFor() {
