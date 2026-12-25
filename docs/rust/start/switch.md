@@ -17,6 +17,11 @@
 4. **Closed**, on kai's day: `tools/rewrite/after-the-switch.sh` does everything below that is marked so, once, on a branch of its own. The tag of the last
    Kotlin release keeps it all.
 
+**Files outside `fixtures/` that Kotlin's tests read, and that stay as they are until `app/` goes**, or a Kotlin release made in need is red:
+`docs/neue-ui/material/golden/`, `tools/budgets.json`, `docs/harness/variants/`, `tools/mapper-train/`, `tools/fonts/card_name_chars.txt`. And
+`fixtures/exchange/store.json`, which both apps read whole: a new field stored there turns Kotlin's `RustExchangeTest` red, and
+[the rules](areas/storage.md#while-the-way-back-is-open) say when one may be stored at all.
+
 ## What the Rust app still takes out of `app/`
 
 Every one is read when the program is built, or by its packaging.
@@ -48,7 +53,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | **The wrong ports**: 59,000 lines (`neue-lanes/src/mutants/`), 40 minutes on 12 machines | Yes: they show that a lane would notice. But every change to a line one names has to move it | Stay for the formats, sync, the duel's rules, hidden cards, tiers and evidence. For the rest, stop asking at each push; run weekly, and drop one when its line goes |
 | `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays, and takes a unit test as an answer |
 | **The pins**: 36 files, 19,000 lines, each a line of Kotlin's | No | Go with `app/`, and `tools/rewrite/pins.py` with them. They fail on the day `app/` does |
-| Random inputs from Kotlin (`--stirred`), the engine's trace, the ladder's and Mapper's gates, the exchange of databases | No: each compares with a Kotlin that runs | Go. **First** keep one engine trace and one ladder book as committed answers: they are the only whole games there are |
+| Random inputs from Kotlin (`--stirred`), the engine's trace, the ladder's and Mapper's gates, the exchange of databases | No: each compares with a Kotlin that runs | Go, but for one engine trace and one ladder book, kept in `fixtures/whole/`: they are the only whole games there are |
 | `fixtures/ui/`: Kotlin's pictures and the words on them, 241 MB | Yes, as what the app looks like. Any page that changes needs new ones | Stay, written by the test that holds them ([below](#what-had-to-be-built)) |
 | `fixtures/tools/`, `scores/`, `study/`, `lab/`, `world/`, `seminars/` | Yes: whole conversations with their tools | Stay. `tools/` is written by its test |
 | `fixtures/backups/`, `exchange/` | **Yes, for as long as anybody may restore an old backup** | Stay for good |
@@ -76,9 +81,10 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 
 ## What the script leaves to be done by hand
 
-- **Before it is run: one engine trace and one ladder book**, written by Kotlin's last run and kept as committed answers.
+- **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace and the ladder's games as Kotlin's last run
+  plays them (18.7 MB, 1.2 MB packed), and `switched.sh` stops without them.
 - What is owed in [workflows](workflows.md).
-- `cargo xtask traced`, `tables`, `trace-gate`, `ladder-gate`, `mapper-gate` and `exchange` still build and have nothing to compare with.
+- `cargo xtask traced`, `tables`, `mapper-gate` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
 - Comments that say `app/…`, and the pages of `docs/` that do. `NEUE.md` stays as history.
 
