@@ -61,6 +61,12 @@
 - **The tests on a Mac** (B552 to B555; run 51563847025 failed 22 there): four were the app's own faults, the others asked for Linux's keys,
   its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
   keys is left. A Mac has yet to answer.
+- **One release over another** (`.github/workflows/rust-update-walk.yml`, `tools/rewrite/update-walk.py`): two builds of the preview that differ in
+  their version alone, put over each other by the app's own update, against a made-up GitHub on the same machine (`walk_pretends.py`, r68a's). Linux
+  has been walked here. The road of Windows and the Macs was rehearsed here too, with the app made to install itself through `dpkg`, so the walk's own
+  steps are tried; their installers and Android's are not, until the lead turns it on. **To be read there first**: Windows Installer's 3010
+  ("installed, a restart is owed") counts as a failure in the script, as in Kotlin's, so its log would say that the old version stays while the new
+  one stands. The walk fails on that by saying so. It proves the preview's installers, not the app's (`rust/packaging/app/`).
 - **What a thread waits on** (B560, B561): Windows wakes no read when another thread shuts its socket, and a socket read with a time to be
   back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
   read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
