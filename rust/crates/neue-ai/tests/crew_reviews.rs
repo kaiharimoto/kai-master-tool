@@ -175,3 +175,42 @@ fn a_torn_record_is_a_source_of_its_own() {
     assert!(told.contains(&unreadable_waiting("s")), "{told}");
     assert_eq!(reviews.outside().of("next", ROOT), [unreadable_waiting("s")]);
 }
+
+/// Deleting the conversation takes all of its crew's away but the writes that wait, and those with the last of them decided.
+#[test]
+fn a_deleted_conversations_writes_wait_still() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let names = |of: &str| {
+        let mut names: Vec<String> = std::fs::read_dir(room.path(of))
+            .map(|all| all.map(|one| one.expect("one").file_name().to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
+        names.sort();
+        names
+    };
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    reviews.outside().taint("s", "t1", &["a made-up page".into()]).expect("written");
+    writes(&room, WORKER, "web:w-1", "- Theirs.\n");
+    for of in ["s/log-1.jsonl", "s/t1/transcript.json", "../sessions/s.json"] {
+        room.put(of, "{}");
+    }
+    assert!(reviews.left_behind().is_empty(), "it is there to be opened");
+    std::fs::remove_file(room.path("../sessions/s.json")).expect("deleted");
+    reviews.gone("s").expect("written");
+    assert_eq!(names("s"), ["deleted.json", "wrote.json"]);
+    let left = reviews.left_behind();
+    assert_eq!((left.len(), left[0].0.as_str(), left[0].1.len(), left[0].1[0].n), (1, "s", 1, 2));
+    let told = reviews.launder("late", ROOT, &KnowledgeReach::named(["web:w-1".into()])).expect("written");
+    assert!(told.contains("a made-up page"), "{told}");
+    assert_eq!(reviews.undo("s", 2, &Saves(&room), 9), Ok(()));
+    assert!(!room.path("s").exists() && reviews.left_behind().is_empty());
+    assert!(!reads(&room, "web:w-1").unwrap_or_default().contains("Theirs"), "undone as any other");
+    // One with nothing waiting goes whole, and one that does not read is left as it is.
+    room.put("none/wrote.json", "[]");
+    room.put("torn/wrote.json", "[{");
+    for of in ["none", "torn"] {
+        reviews.gone(of).expect("written");
+    }
+    assert!(!room.path("none").exists());
+    assert_eq!(room.read("torn/wrote.json").as_deref(), Some("[{"));
+}

@@ -149,6 +149,16 @@ impl Outside {
         held(&self.here).insert(conversation.to_string());
     }
 
+    /// Whether it was begun in this run of the app, and is not deleted.
+    pub(super) fn is_here(&self, conversation: &str) -> bool {
+        held(&self.here).contains(conversation)
+    }
+
+    /// It was deleted.
+    pub(super) fn not_here(&self, conversation: &str) {
+        held(&self.here).remove(conversation);
+    }
+
     /// `begunHere(conversation)`: marked, and in its record, which every later run reads.
     ///
     /// # Errors
