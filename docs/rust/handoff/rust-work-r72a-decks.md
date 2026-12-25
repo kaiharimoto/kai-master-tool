@@ -107,3 +107,10 @@ the same words, the same plans kept for every deck and the same in the builder. 
   opened again, and neither keeps it.
 - Those moved against one share of the field stand in a map's order in Kotlin, another in each run. Both are asked in their words' order.
 - Still with no mark on a forbidden card: a card in a guide being read, on a slide, in Ai World and in the companion's gallery.
+
+**Prep done.** `fixtures/pages/prep.json`, played by `neue-pages/tests/prep_asked.rs`, the same way. What may be pressed is compared
+too, a mark for each. Left out: the day's banlist (Kotlin's page is asked with none), the PDF and the clipboard, the drills from a
+review's mistakes, records of duels and of the Lounge, readings of Ai's code, a phone. The page is composed taller than its longest tab.
+
+**Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
+for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

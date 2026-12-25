@@ -45,6 +45,8 @@ const SECOND: i64 = 1_000;
 pub(super) struct Drills {
     /// Which drill, by its key.
     current: Option<String>,
+    /// The drill on show: the first where that one's plan is gone.
+    shown: Option<String>,
     /// The copies sided so far, and how they compared once checked.
     picked: SidePlan,
     score: Option<Score>,
@@ -120,8 +122,17 @@ impl Drills {
         if started {
             self.next(prep, &keys);
         }
+        // A plan gone, or come back, is another drill on show: nothing is sided of it yet, and its time is whole.
+        let shown = keys.iter().find(|key| siding && Some(*key) == self.current.as_ref()).or(keys.first()).cloned();
+        let another = siding && !started && self.shown != shown;
+        if another && shown.is_none() {
+            *self = Drills::default();
+        } else if another {
+            (self.picked, self.score, self.left, self.at) = (SidePlan::default(), None, SIDING_MINUTES * 60, None);
+        }
+        self.shown = shown;
         self.running = siding && !keys.is_empty() && self.score.is_none() && self.left > 0;
-        started
+        started || another
     }
 
     /// The next drill due, with nothing answered yet and the whole of the time.

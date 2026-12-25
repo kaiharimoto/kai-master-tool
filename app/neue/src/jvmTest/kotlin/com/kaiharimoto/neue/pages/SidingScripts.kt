@@ -102,6 +102,9 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
     }
 
     private fun next(): Step {
+        // What was taken away is put back often, with something else done between, on this deck or another.
+        if (notes.isNotEmpty() && d.rarely(6)) return listOf("undo", if (d.rarely(3)) d.below(notes.size) else notes.lastIndex)
+        if (named("Remove") != null && d.rarely(6)) return listOf("remove")
         val copies = copies().size
         val rows = rows().size
         val outside = { ->

@@ -91,9 +91,9 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         }
     }
 
-    /** What changed from [was]: words by where they differ, how many went and what came. */
+    /** What changed from [was]: words, events and games by where they differ, how many went and what came. */
     protected fun changed(was: Map<String, Any?>, now: Map<String, Any?>): Map<String, Any?> = now.filter { (k, v) -> BuilderScripts.json(v) != BuilderScripts.json(was[k]) }.mapValues { (k, v) ->
-        if (k != "words") return@mapValues v
+        if (k !in setOf("words", "events", "games")) return@mapValues v
         val (a, b) = (was[k] as List<*>) to (v as List<*>)
         val front = a.zip(b).takeWhile { it.first == it.second }.size
         val back = minOf(a.size, b.size).minus(front).let { most -> a.asReversed().zip(b.asReversed()).take(most).takeWhile { it.first == it.second }.size }

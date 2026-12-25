@@ -140,7 +140,7 @@ private fun filled(text: String): String = text.replace(Regex("<ago (\\d+)>")) {
 internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
 
 /** [text]'s days near today said by how far they are, as they are written and as they are read. */
-private fun near(text: String): String = (-60..60).filter { it != 0 }.fold(text.replace(inDays(0), "<today>")) { said, n ->
+internal fun near(text: String): String = (-60..60).filter { it != 0 }.fold(text.replace(inDays(0), "<today>")) { said, n ->
     val by = if (n > 0) "+$n" else "$n"
     said.replace(inDays(n), "<today$by>").replace(Regex("\\b" + Regex.escape(Legality.readable(inDays(n)))), "<the day$by>")
 }

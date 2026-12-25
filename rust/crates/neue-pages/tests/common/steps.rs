@@ -288,7 +288,7 @@ impl Steps {
     }
 }
 
-/// Kotlin's words after a step, from those before and where they differ.
+/// A list as Kotlin has it after a step, from the one before and where the two differ.
 pub fn spliced(was: &Value, change: &Value) -> Value {
     let was = was.as_array().expect("words");
     let (at, gone) = (place(&change[0]), place(&change[1]));
@@ -334,7 +334,8 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
                 return tell(n, step, "says", apart(&said, &line[2]));
             }
             for (key, value) in line[3].as_object().expect("a change") {
-                let now = if key == "words" { spliced(&theirs["words"], value) } else { value.clone() };
+                let list = ["words", "events", "games"].contains(&key.as_str());
+                let now = if list { spliced(&theirs[key], value) } else { value.clone() };
                 theirs.insert(key.clone(), now);
             }
             played.steps().window.hands.lay_out();
