@@ -222,6 +222,8 @@ class NeueSyncLocal internal constructor(
             // What another device deletes ends its study here too (B342).
             h.ai.courses.deckGone(id)
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
+            // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
+            if (h.builder.deckId == id) h.neue.note = Note("“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and it is kept.")
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
             stands(path, null)

@@ -639,7 +639,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Delete deck",
                         onDismiss = { neue.confirmDelete = null },
                         width = 384.dp,
-                        description = "“$name” will be removed from this computer. This cannot be undone.",
+                        description = "“$name” will be removed from this computer. This cannot be undone." + neue.prefs.sync.deletesToo(),
                         footer = {
                             Action("Cancel", { neue.confirmDelete = null })
                             Action("Delete the deck", {

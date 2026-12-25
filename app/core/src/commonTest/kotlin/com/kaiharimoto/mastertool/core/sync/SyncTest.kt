@@ -52,6 +52,15 @@ class MemoryLocal(private val clock: () -> Long) : SyncLocal {
 }
 
 class SyncTest {
+    /** A deletion's question says that the other devices follow, and only while sync is on (B1036). */
+    @Test
+    fun aDeletionSaysTheOtherDevicesFollow() {
+        assertEquals("", SyncPrefs().deletesToo())
+        for (on in SyncPrefs.SERVICES - SyncPrefs.OFF) {
+            assertEquals(" Sync is on: it is deleted on your other devices too.", SyncPrefs(service = on).deletesToo())
+        }
+    }
+
     private var now = 1_000L
     private val clock = { now++ }
 

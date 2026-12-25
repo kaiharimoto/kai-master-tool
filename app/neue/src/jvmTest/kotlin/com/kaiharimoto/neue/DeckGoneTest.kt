@@ -235,6 +235,22 @@ class DeckGoneTest {
         assertEquals(1, there.pages.size)
     }
 
+    /** B1038: a deck open here that another device deletes stays on the builder, and that it was deleted is said. */
+    @Test
+    fun aDeckOpenHereAndDeletedOnAnotherDeviceIsSaid() = runBlocking {
+        val h = TestHolders.make(scope)
+        for (id in listOf("b", "c")) h.deps.deckRepository.save(id, "Deck $id", Deck(cards, emptyList(), emptyList()))
+        h.builder.load("b")
+        until("open") { h.builder.deckId == "b" }
+        val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        assertTrue(sync.apply(SyncedDeck.path("c"), null))
+        assertNull(h.neue.note)
+        assertTrue(sync.apply(SyncedDeck.path("b"), null))
+        assertNull(h.deps.deckRepository.byId("b"))
+        assertTrue("“Deck b” was deleted on another device. It is still open here" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        assertEquals("b", h.builder.deckId)
+    }
+
     /** One deleted on another device while its guide goes up: said once that is over, and the guide stays. */
     @Test
     fun aDeckDeletedElsewhereWhileItsGuideGoesUpIsSaidAfter() = runBlocking {
