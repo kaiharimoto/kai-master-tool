@@ -1108,6 +1108,11 @@ decisions are at the top of each section, each with its date (UTC).
 - **B901 is not in the sync release, nor on the lead's branch.** Two mends of it were built. The first lost a switch turned on, off and on again. The
   second loses far less in made-up plays, but r62-book found seven that go right without it and wrong with it, and in one of them a game goes out of
   Prep. What is out today and B900's mend keep that game. A right mend stores something new, so it waits for after the switch ([LATER](../rust/LATER.md), 26).
+  By totals alone it would go in: rel-security counted fewer settings lost with it on every line. It stays out because what it can lose is a game, which is
+  somebody's work, where what it saves is a setting's value; and because its second form was a quarter of an hour old when the release had to be fixed.
+- **B900's mend goes out with its known losses.** Three sessions played it against 1.3.6 by plays of their own (about 12,000 of one, and 1,000 a line
+  of another). In every kind it keeps far more: Prep's games and Ai's memory are never lost by clocks that differ, where 1.3.6 loses some in most
+  such plays. What 1.3.6 happens to keep and it does not is B901, B1005, B1006, B1007 and B1009, all written down.
 - **Sleep's part of B400 was read by the lead**: an entry merged away before it ever synced no longer points at another device's of the same old id.
 - **A file whose name Windows cannot have** (B572) is left out of a restore there, and said, and the rest comes back.
 - **In a duel on a phone lying down the table is seen while a place on it is asked for** (B998), in both apps.
