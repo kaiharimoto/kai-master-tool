@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::window::Window;
@@ -10,7 +11,8 @@ use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
-use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
