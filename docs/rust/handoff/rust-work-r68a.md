@@ -435,7 +435,7 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 - **If `chcp` wavers on Windows** (it is said to make a script unsteady), the paths go over as environment variables and the script is ASCII.
 - **Not covered there**: a real `.msi`, `schtasks`, and an account that has such a name.
 
-## A restart beside an update's script (B1102)
+## A restart beside an update's script (B1114)
 
 - **The scripts do not know of one another**, by number or by name: that they now find the old build by its number changed nothing here. Only the app
   can keep it to one, and it did not in the seconds in which it closes.
