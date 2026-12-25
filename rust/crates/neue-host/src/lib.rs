@@ -1354,10 +1354,10 @@ impl Host {
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,
-    /// as Kotlin's writes them.
-    /// A settings document this
-    /// build cannot read whole is not written over, and that is said.
+    /// as Kotlin's writes them. A settings document this build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        // One changed since the last input counts too.
+        self.owed.0 |= self.app.take_unsaved();
         self.keep_owed(true);
     }
 
