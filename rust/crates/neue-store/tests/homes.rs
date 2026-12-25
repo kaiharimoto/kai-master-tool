@@ -16,6 +16,7 @@ use neue_profile::DataRoot;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
+use neue_store::watch::Watch;
 use neue_store::{check, decks, prefs, schema};
 use old_data::Shape;
 use rusqlite::Connection;
@@ -755,11 +756,20 @@ fn a_first_start_that_stopped_is_made_again_in_the_same_process() {
     let whole = fs::read(&library).expect("read");
     fs::write(&library, b"no library").expect("written");
     for _ in 0..2 {
-        assert!(start::begin_once(&root, "2.0.0", &done).is_err(), "it stops as often as it is opened");
+        assert!(
+            start::begin_once(&root, "2.0.0", &done, &Watch::default()).is_err(),
+            "it stops as often as it is opened"
+        );
     }
     fs::write(&library, whole).expect("written");
-    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::Kept(_))), "and keeps the data once it can");
-    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::AsEver)), "then it is open");
+    assert!(
+        matches!(start::begin_once(&root, "2.0.0", &done, &Watch::default()), Ok(Began::Kept(_))),
+        "and keeps the data once it can"
+    );
+    assert!(
+        matches!(start::begin_once(&root, "2.0.0", &done, &Watch::default()), Ok(Began::AsEver)),
+        "then it is open"
+    );
 }
 
 #[test]

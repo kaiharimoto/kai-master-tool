@@ -55,8 +55,12 @@ next start. Refused half way, it is undone. Where it cannot be undone either, th
 where both halves lie; no test has met that last case. **A way back that was asked for is dropped once the Kotlin app has been used again**, so
 old decks never go over new work.
 
+**Both have a window** where they take longer than a second (`neue_host::waiting`), and on Android a page. On a desk, closing it stops at the next
+file: what was copied is removed, the folder is as it was to the last byte, and the next start begins again. The files' last step, each in its
+place, is not stopped. On Android nothing on the page stops it.
+
 Each file's SHA-256 is kept in `sums.txt` beside the copy, and nothing is put back from a copy that no longer matches it. 1.2 GB in 10,100 files
-was kept in 2.5 seconds on a fast disk here; on a slow one every thousand files take 12 seconds ([a slow disk](SLOW.md#a-slow-disk)). The operator's update waits 120 seconds for
+was kept in 2.5 seconds on a fast disk here; on a slow one every thousand files take 25 seconds ([a slow disk](SLOW.md#a-slow-disk)). The operator's update waits 120 seconds for
 the new app.
 
 **When it is made.** `backups/taken-by.txt` lists the versions of this app that opened the folder. When `last-version.txt` names one that is

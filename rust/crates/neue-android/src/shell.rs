@@ -21,6 +21,7 @@ use neue_core::companion::session::{RoundInstant, round_time};
 use neue_core::motion::lean_pose::LeanPose;
 use neue_devices::sound::SystemSpeaker;
 use neue_host::companion::Matches;
+use neue_host::waiting::{self, LOOKS, SHOWN_AFTER};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
@@ -35,6 +36,7 @@ use neue_pages::{backups, effects, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 use neue_store::start::Began;
+use neue_store::watch::{Far, Watch};
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -192,7 +194,6 @@ pub fn run(app: &AndroidApp) {
         say(START, "a crash from last time waits to be shown: the builder does not start");
         return;
     }
-    let Some(Opened { root, began, waited }) = opened(app) else { return };
     let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -200,6 +201,7 @@ pub fn run(app: &AndroidApp) {
             return;
         }
     };
+    let Some(Opened { root, began, mut waited }) = opened(app, &fonts) else { return };
     let loaded = builder::own(root.as_deref());
     if let Some(said) = &loaded.said {
         say(START, said);
@@ -248,7 +250,7 @@ pub fn run(app: &AndroidApp) {
         host,
         root,
         asks,
-        gl: None,
+        gl: waited.gl.take(),
         target: None,
         surfaces: 0,
         frames: 0,
@@ -294,7 +296,7 @@ pub fn run(app: &AndroidApp) {
 }
 
 /// What the system said while the data was being kept, as it stood at the end.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Waited {
     /// There is a window to draw in.
     window: bool,
@@ -302,6 +304,8 @@ struct Waited {
     focused: bool,
     /// The activity is in sight.
     in_sight: bool,
+    /// What the page over a long copy was drawn with, which the app goes on with.
+    gl: Option<Gl>,
 }
 
 /// The app does not open over data that could not be: with nothing in it, it would look like every deck lost. The person is told
@@ -326,7 +330,7 @@ struct Opened {
 
 /// The app's own folder, opened, and what the Kotlin app left there kept before a byte of it is written. What cannot be kept is not
 /// opened: the window says why, and that nothing done in it is kept. None where the activity went meanwhile.
-fn opened(app: &AndroidApp) -> Option<Opened> {
+fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     let files = app.internal_data_path();
     // Inside the app's own files: checked by the data wall's Android rules.
     let root = match &files {
@@ -345,7 +349,7 @@ fn opened(app: &AndroidApp) -> Option<Opened> {
     let mut waited = Waited::default();
     let mut began = Began::AsEver;
     let root = match root {
-        Ok(root) => kept_first(app, &root, &mut waited)?.map(|did| {
+        Ok(root) => kept_first(app, &root, fonts, &mut waited)?.map(|did| {
             began = did;
             Arc::new(root)
         }),
@@ -367,25 +371,31 @@ fn opened(app: &AndroidApp) -> Option<Opened> {
 /// The first start's work on a folder taken over, done once in the life of a process and tried again until it is
 /// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take
 /// longer than Android lets an app say nothing, so it is made on a thread of its own, and what the system says meanwhile is heard here
-/// and kept in `waited`. None where the activity went, which is said once the data is kept.
-fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<Result<Began, String>> {
+/// and kept in `waited`. One that takes longer than a moment has a page ([`Copying`]). None where the activity went, which is said once
+/// the data is kept.
+fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Waited) -> Option<Result<Began, String>> {
     static DONE: Mutex<bool> = Mutex::new(false);
     if !root.taken() {
         return Some(Ok(Began::AsEver));
     }
     let mut gone = false;
     let (tell, ended) = mpsc::channel();
-    let kept = root.clone();
+    let (kept, watch) = (root.clone(), Watch::default());
+    let mut page = Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None };
     let run = move || {
         // The activity may be gone; the data is kept all the same.
-        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE).map_err(|why| why.to_string()));
+        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE, &watch).map_err(|why| why.to_string()));
         platform::wake();
     };
     if let Err(why) = std::thread::Builder::new().name("the first start".into()).spawn(run) {
         return Some(Err(why.to_string()));
     }
     loop {
-        match ended.try_recv() {
+        let came = ended.try_recv();
+        if !matches!(came, Err(mpsc::TryRecvError::Empty)) {
+            page.ends(waited);
+        }
+        match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
                 return (!gone).then_some(began);
@@ -395,11 +405,15 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<
             }
             Err(mpsc::TryRecvError::Empty) => {}
         }
-        app.poll_events(Some(IDLE), |event| {
+        page.shows(app, waited);
+        app.poll_events(Some(LOOKS), |event| {
             let PollEvent::Main(main) = event else { return };
             match main {
                 MainEvent::InitWindow { .. } => waited.window = true,
-                MainEvent::TerminateWindow { .. } => waited.window = false,
+                MainEvent::TerminateWindow { .. } => {
+                    waited.window = false;
+                    page.ends(waited);
+                }
                 MainEvent::GainedFocus => waited.focused = true,
                 MainEvent::LostFocus => waited.focused = false,
                 MainEvent::Start => waited.in_sight = true,
@@ -408,6 +422,70 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<
                 _ => {}
             }
         });
+    }
+}
+
+/// The page over a copy that takes longer than a moment ([`neue_host::waiting`]), in the activity's own window.
+struct Copying<'a> {
+    fonts: &'a Fonts,
+    watch: Watch,
+    since: Instant,
+    target: Option<Target>,
+    /// How far the copy was, the window's size and its insets, as it was last drawn.
+    drawn: Option<(Far, (i32, i32), (i32, i32, i32, i32))>,
+}
+
+impl Copying<'_> {
+    /// Drawn where there is a window and it says something else than it did. What cannot be drawn is said in the log, and the copy
+    /// goes on.
+    fn shows(&mut self, app: &AndroidApp, waited: &mut Waited) {
+        if !waited.window || self.since.elapsed() < SHOWN_AFTER {
+            return;
+        }
+        if let Err(why) = self.draws(app, waited) {
+            say(SURFACE, &format!("the page over the copy was not drawn: {why}"));
+            self.ends(waited);
+            // Tried again in a while, not at each look.
+            self.since = Instant::now();
+        }
+    }
+
+    fn draws(&mut self, app: &AndroidApp, waited: &mut Waited) -> Result<(), String> {
+        if self.target.is_none() {
+            let window = app.native_window().ok_or("there is no window")?;
+            let target = match waited.gl.as_mut() {
+                Some(gl) => gl.target(window)?,
+                None => {
+                    let (gl, target) = Gl::new(window)?;
+                    waited.gl = Some(gl);
+                    target
+                }
+            };
+            say(START, "the copy takes a while: its page is shown");
+            self.target = Some(target);
+            self.drawn = None;
+        }
+        let (Some(gl), Some(target)) = (waited.gl.as_mut(), self.target.as_mut()) else { return Ok(()) };
+        gl.resize(target)?;
+        let now = (self.watch.far(), target.size, insets());
+        if self.drawn == Some(now) {
+            return Ok(());
+        }
+        let density = app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0);
+        let words = waiting::words(now.0, false);
+        waiting::paint(target.skia.canvas(), self.fonts, (target.size, density), now.2, &words);
+        gl.present(target)?;
+        self.drawn = Some(now);
+        Ok(())
+    }
+
+    /// Its surface let go, before the window goes or the app takes it.
+    fn ends(&mut self, waited: &mut Waited) {
+        if let (Some(gl), Some(target)) = (waited.gl.as_mut(), self.target.take())
+            && let Err(why) = gl.end(target)
+        {
+            say(SURFACE, &format!("the page over the copy did not end: {why}"));
+        }
     }
 }
 
