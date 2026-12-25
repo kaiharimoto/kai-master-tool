@@ -718,6 +718,18 @@ impl Refusal {
     }
 }
 
+/// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows
+/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it.
+fn in_its_place(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
+    for _ in 0..3 {
+        if fs::rename(from, to).is_ok() {
+            return Ok(());
+        }
+        wait();
+    }
+    fs::rename(from, to)
+}
+
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -1433,7 +1445,12 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
-        fs::rename(&temporary, &target).map_err(|error| {
+        let placed = if private {
+            in_its_place(&temporary, &target, || std::thread::sleep(std::time::Duration::from_millis(40)))
+        } else {
+            fs::rename(&temporary, &target)
+        };
+        placed.map_err(|error| {
             let _ = fs::remove_file(&temporary);
             io(&target, &error)
         })?;
