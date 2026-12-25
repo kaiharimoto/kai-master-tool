@@ -537,4 +537,6 @@ release-prep/security over `233f49192`, but for the slow listing: yes to `0561f6
 
 Yes to `1d53fd971` (B1009's row, its numbers replayed in Rust with and without its one line) and to r64b's `f6717dadc`, `6f10904df` and `09128079e`. The Windows-only tests were not run here.
 
-Expected: the mend of `d1e1ff362`'s two writers, from release-prep/security.
+Round two: yes to `d1e1ff362` with `e59e26f3c`, which mends both writers and a crew's list of writes, and to `410176071`.
+
+Expected: nothing.
