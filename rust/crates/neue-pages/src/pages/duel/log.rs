@@ -405,9 +405,9 @@ fn sent(duels: &Duels) -> Vec<Line> {
 }
 
 /// The least of a log that a soft keyboard leaves, dp: the box it is typed into, and on a phone lying down no more.
-const LEAST: f32 = 44.0;
+const LEAST: f32 = 40.0;
 /// The least with room for its head as well.
-const HEADED: f32 = 120.0;
+const HEADED: f32 = 144.0;
 
 /// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
 /// type into stands clear of.
@@ -459,7 +459,11 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         Modifier::VerticalScrolled(0, by),
     ]);
     inside.push(list.weighted(1.0, true));
-    inside.push(Node::space().with(Modifier::Height(y)));
+    // A finger's line and nothing over it, or as much of one as there is.
+    let low = kit.touch && covered > 0 && height - covered < kit.line() + y;
+    if !low {
+        inside.push(Node::space().with(Modifier::Height(y)));
+    }
     if !v.duels.log_pick.is_empty() && !guests && !watching {
         inside.push(pick_bar(v));
     }
@@ -477,8 +481,14 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         () if v.duels.networked() => online.to_string(),
         () => "Say something \u{b7} Enter".to_string(),
     };
+    // A finger's line has the room round it in it.
+    let round = if kit.touch { 0 } else { y };
     let field = kit.dense_typed(said, &empty, caret);
-    let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
+    let mut field =
+        field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, round, y, round)]);
+    if low {
+        field = field.outside(vec![Modifier::HeightIn(0, height - covered)]);
+    }
     // Kotlin's own window says it too, unless the person's own Ai is there to be asked.
     let has_none = v.duels.in_room() && !v.duels.ai_in_room();
     if has_none && (v.app.guest || !v.app.settings().ai.enabled) {

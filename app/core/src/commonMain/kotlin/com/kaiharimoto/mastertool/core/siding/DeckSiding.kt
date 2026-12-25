@@ -141,13 +141,16 @@ data class DeckSiding(val matchups: List<Matchup> = emptyList()) {
     /**
      * The matchup against [deckId], or — for a plan written before the decks
      * shared a web (a legacy file, a deck opened on its own) — against a deck
-     * called [name].
+     * called [name]. A deck may hold both for one opponent (B23): the one made last that
+     * says anything is used, and the other stays as it is, to be read beside it.
      */
-    fun against(deckId: String?, name: String?): Matchup? =
-        deckId?.let { id -> matchups.firstOrNull { it.deckId == id } }
-            ?: name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { n ->
-                matchups.firstOrNull { it.deckId == null && it.name.trim().lowercase() == n }
-            }
+    fun against(deckId: String?, name: String?): Matchup? {
+        val linked = matchups.filter { deckId != null && it.deckId == deckId }
+        val called = name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { n ->
+            matchups.filter { it.deckId == null && it.name.trim().lowercase() == n }
+        }.orEmpty()
+        return matchups.lastOrNull { it.started && (it in linked || it in called) } ?: linked.firstOrNull() ?: called.firstOrNull()
+    }
 
     /** [matchup] in place of the one with its id, else last. */
     fun put(matchup: Matchup): DeckSiding =

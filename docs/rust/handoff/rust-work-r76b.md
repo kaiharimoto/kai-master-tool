@@ -695,3 +695,24 @@ not open in the same words (`start::not_opened`), and a phone is told to make ro
 r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence. Where not
 even a new file can be made (no inode left; tried on such a file system) the first start says its sentence too. A later start says "unable to open
 database file" there: SQLite does not tell that from a folder that may not be written.
+
+## Prep, and what else is read once and written from then on (Kotlin, B502)
+
+For the release after 25 December's. What was changed in Prep before the stored document had been read stood in an empty one and was written over
+all of the person's. It is put with what is stored now, thing by thing (`PrepCodec.over`), and a first read that fails is made again until it does not
+fail, for the webs too (`KeepTrying.read`). `BeforeTheyAreReadTest`: a first read that fails with a game, an event and a web made meanwhile.
+What was changed early is still lost where the app closes before the read is done, as with the webs.
+
+The others, by reading:
+
+- **The settings and the builder's layout**: guarded (B573). A read that fails for another reason than a busy library is not made again: the settings
+  are then not written in that run, so nothing is lost, but the failure goes to the window. Open, small.
+- **The ladder, the site's state, the schedules, Mapper's presets and suites, the goldfish's files**: guarded; a file that cannot be read is never
+  written over. The site's file alone is written in place and not beside itself, so a power cut can leave half of it, which is then said and left.
+- **The seminars' list**: read anew from the files, and each seminar is written to its own; nothing is written from the list.
+- **The operator's**: its inbox is guarded (B737), and what was read of it falls to unread, the careful side. `operator/settings.json` is not: one
+  that is damaged, and not merely held, counts as empty and is written over with the newest change alone. Lost are Claude's own changes of thirty
+  days, which the 30-day law looks at; the log has them too. Open, small.
+- **`operator/hours.json`** (how long the app ran, for the measures) and **a World's `desk.json`** (where its windows stand): not guarded. Open, trifling.
+- **`sync`'s marks of the folders** (B834): marks that could not be read counted as none, and were made anew. Mended in both (B1100), as is
+  `operator/settings.json` (B1102). What is left of this list is B1103.

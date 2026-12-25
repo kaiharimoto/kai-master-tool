@@ -365,4 +365,52 @@ class DuelNetTableTest {
         until("what the table says") { other.problem.orEmpty().contains("this game is over") }
         main { other.leave() }
     }
+
+    /** B153: a table left while it was still looked for was joined all the same. */
+    @Test
+    fun aTableLeftWhileItIsLookedForHearsNothing() = runBlocking {
+        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+        ServerSocket(0).use { host ->
+            host.soTimeout = 2_000
+            val code = PairCode.encode(PairCode.Table("127.0.0.1", host.localPort, 70))!!
+            main { other.join(code, mine); other.leave() }
+            val heard = runCatching {
+                host.accept().use { s -> s.soTimeout = 2_000; DataInputStream(s.getInputStream()).run { WireCodec.decode(ByteArray(readInt()).also(::readFully).decodeToString()) } }
+            }.getOrNull()
+            assertNull(heard)
+            assertNull(main { other.role })
+        }
+        // One that cannot be reached takes nothing with it either: the table opened meanwhile stays, and nothing is said.
+        val nobody = ServerSocket(0).use { it.localPort }
+        main { other.join(PairCode.encode(PairCode.Table("127.0.0.1", nobody, 70))!!, mine); other.host(mine) }
+        until("a table of its own") { other.netCode != null }
+        delay(500)
+        assertEquals(Duels.NetRole.HOST, main { other.role })
+        assertNull(main { other.problem })
+        // Joined for somebody else's, it sits at that one alone.
+        val code = PairCode.encode(opened())!!
+        ServerSocket(0).use { left ->
+            main { other.join(PairCode.encode(PairCode.Table("127.0.0.1", left.localPort, 70))!!, mine); other.join(code, mine) }
+            until("sat down") { other.remote != null }
+            left.soTimeout = 1_000
+            assertNull(runCatching { left.accept().use { it.soTimeout = 1_000; DataInputStream(it.getInputStream()).readInt() } }.getOrNull())
+        }
+        main { other.leave() }
+    }
+
+    /** The host's side of B153: a table left while it was still being opened gave out its code all the same. */
+    @Test
+    fun aTableLeftWhileItOpensGivesOutNoCode() = runBlocking {
+        main { duels.host(mine); duels.leave() }
+        delay(1_000)
+        assertNull(main { duels.netCode })
+        assertNull(main { duels.netStatus })
+        assertNull(main { duels.role })
+        // The next one is opened, and is the only one there is.
+        val table = opened()
+        val guest = Somebody(table)
+        guest.says(hello(table.secret))
+        assertIs<Wire.Welcome>(guest.hears())
+        Unit
+    }
 }

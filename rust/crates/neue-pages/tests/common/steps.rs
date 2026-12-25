@@ -139,6 +139,12 @@ pub struct Steps {
 /// The least a finger is given to press, in dp.
 const LEAST: f32 = 40.0;
 
+/// What is said of a thing lower than that.
+pub const LOWER: &str = " dp high, ";
+
+/// What drawn scripts meet lower than that, and those kept do not: in Kotlin's app too (B1053).
+const LOW: [&str; 5] = ["colour:", "present:prop:", "shootout:behind:", "shootout:card:", "siding:card:"];
+
 impl Steps {
     /// The app on the made-up decks and their web, `script`'s own deck on the builder, on a phone where it is one's; `sets` before
     /// anything is read.
@@ -309,7 +315,10 @@ impl Steps {
             // Kotlin's names three decks that are played; there it is `a name` as well.
             Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
             Property::Text if cfg!(target_os = "macos") => Some(named_keys(&r.value)),
-            Property::Text => Some(r.value),
+            // Rust's Settings has its places under other names, and its sentences say so (B950).
+            Property::Text => {
+                Some(r.value.replace("Settings \u{203a} Data & offline \u{203a} Device sync", "Settings \u{203a} Sync"))
+            }
         });
         let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
         said
@@ -397,8 +406,8 @@ impl Steps {
     /// is given, is said.
     fn finger(&mut self, name: &str, held: bool) {
         let whole = self.window.hands.size;
-        self.window.hands.size =
-            if self.window.hands.app.builder.form == (Form::Phone { tall: false }) { (800, 360) } else { (360, 800) };
+        let lies = self.window.hands.app.builder.form == Form::Phone { tall: false };
+        self.window.hands.size = if lies { (800, 360) } else { (360, 800) };
         self.window.hands.lay_out();
         let was = self.window.hands.app.scrolls.clone();
         let open = self.window.hands.app.menu.is_some();
@@ -407,12 +416,16 @@ impl Steps {
         let over = all.iter().rposition(|name| name == "shell:veil").map_or(0, |veil| veil + 1);
         for other in all.into_iter().skip(over) {
             let there = !other.is_empty() && (!open || other.starts_with(MENU));
-            if there && other != name && self.sought.insert(other.clone()) {
+            if there && self.window.has(&other) && other != name && self.sought.insert(other.clone()) {
                 let fault = self.reached(&other);
                 self.faulty(&other, fault);
             }
         }
         self.window.hands.app.scrolls.clone_from(&was);
+        if lies {
+            // A narrower bar keeps some of its words in a menu: what is pressed is what Kotlin's had, as wide as it was asked.
+            self.window.hands.size = (whole.0, 360);
+        }
         self.window.hands.lay_out();
         let fault = self.reached(name);
         let brought = self.window.hands.app.scrolls.clone();
@@ -479,6 +492,11 @@ impl Steps {
             }
         }
         let page = &self.window.hands.page;
+        let folds = name.starts_with("shootout:tag:") || name == "shootout:note:on";
+        if folds && page.press_at(name).is_none() && page.press_at("shootout:reasons").is_some() {
+            // Behind one word on a phone as low as this (B1054, which `shootout.rs` presses).
+            return self.reached("shootout:reasons");
+        }
         let Some(at) = page.press_at(name) else { return Some("not on the page".into()) };
         let own = page.standing("scroll:", name).and_then(|all| all.first().map(|(.., own)| *own));
         let own = own.or_else(|| page.whole(name)).unwrap_or(at);
@@ -644,7 +662,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
 /// The scripts asked on a phone, played again by a finger on one of its real height ([`Steps::finger`]): every step's answer and
 /// all it left as Kotlin's page has them, and every press within reach but what is `known` to be out of it in Kotlin's too, each a
 /// row of `docs/rust/BUGS.md` and still met. What was not, each thing once.
-pub fn by_fingers<P: Plays>(asked: &Asked, known: &[&str], of: impl Fn(&Value) -> P) {
+pub fn by_fingers<P: Plays>(asked: &Asked, known: &[(&str, &str)], of: impl Fn(&Value) -> P) {
     let mut told: Vec<String> = Vec::new();
     let mut scripts = 0;
     for script in asked.scripts.iter().filter(|script| script["phone"] == true) {
@@ -656,11 +674,12 @@ pub fn by_fingers<P: Plays>(asked: &Asked, known: &[&str], of: impl Fn(&Value) -
         told.extend(apart);
     }
     assert!(scripts > 0, "nothing is asked on a phone");
-    for row in known {
+    for (row, how) in known {
         let all = told.len();
-        told.retain(|fault| !fault.starts_with(row));
+        told.retain(|fault| !(fault.starts_with(row) && fault.contains(how)));
         assert!(told.len() < all, "{row} is within reach now: its row says otherwise");
     }
+    told.retain(|fault| !LOW.iter().any(|row| fault.starts_with(row) && fault.contains(LOWER)));
     told.sort();
     told.dedup_by(|b, a| a.split(':').take(2).eq(b.split(':').take(2)));
     assert!(told.is_empty(), "{} out of a finger's reach\n{}", told.len(), told.join("\n"));

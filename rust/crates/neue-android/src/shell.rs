@@ -208,7 +208,9 @@ pub fn run(app: &AndroidApp) {
         say(START, said);
     }
     if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
-        return stopped(app, &format!("Your library could not be opened. It says: {why}."));
+        // A folder that was refused says why in whole sentences; a library that then did not open has SQLite's words.
+        let why = if root.is_ok() { format!("Your library could not be opened. It says: {why}.") } else { why.clone() };
+        return stopped(app, &why);
     }
     let state = &loaded.app.builder;
     say(
