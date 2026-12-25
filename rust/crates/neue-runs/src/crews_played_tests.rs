@@ -68,6 +68,8 @@ fn counted(of: &Value) -> Option<(String, usize)> {
 /// What is known of a scene from any thread of it.
 struct Scene {
     given: Value,
+    /// The day of the week it was when Kotlin played them, which Ai is told beside the date: read here as if it were today's.
+    weekday: String,
     /// What each model was asked, by its rule's name.
     asked: Mutex<BTreeMap<String, Vec<Value>>>,
     crew: Mutex<String>,
@@ -79,7 +81,12 @@ impl Scene {
     fn text(&self, raw: &str) -> Value {
         let crew = self.crew.lock().unwrap().clone();
         let raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
-        said::plain(&mut said::Same::new(day(library::now()), Vec::new()), &Value::String(raw))
+        let now = library::now();
+        let today = day(now);
+        let of_week = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"]
+            [usize::try_from(now / 86_400_000 % 7).expect("a day")];
+        let raw = raw.replace(&format!("{today} ({of_week})"), &format!("{today} ({})", self.weekday));
+        said::plain(&mut said::Same::new(today, Vec::new()), &Value::String(raw))
     }
 
     fn plain(&self, value: &Value) -> Value {
@@ -458,9 +465,10 @@ fn copied(from: &Path, to: &Path) {
     }
 }
 
-fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
+fn played(given: &Value, weekday: &str, cards: &[neue_core::model::card::Card]) -> Value {
     let scene = Arc::new(Scene {
         given: given.clone(),
+        weekday: weekday.to_string(),
         asked: Mutex::default(),
         crew: Mutex::default(),
         cut: AtomicBool::new(false),
@@ -570,12 +578,14 @@ fn whole_crews_run_as_kotlin_ran_them() {
     };
     let (given, kept) = (read("scripts.json"), read("played.json"));
     let cards: Vec<_> = list(&kept, "cards").iter().map(said::card).collect();
+    let told = kept.to_string();
+    let weekday = told.split_once("<today> (").and_then(|(_, rest)| rest.split_once(')')).expect("a day").0;
     let only = std::env::var("NEUE_CREWS_ONLY").unwrap_or_default();
     let mut wrong = Vec::new();
     let mut seen = 0;
     for scene in list(&given, "scenes").iter().filter(|s| word(s, "name").contains(&only)) {
         let theirs = list(&kept, "scenes").iter().find(|s| s["name"] == scene["name"]).expect("played by Kotlin");
-        let ours = played(scene, &cards);
+        let ours = played(scene, weekday, &cards);
         differs(word(scene, "name"), theirs, &ours, &mut wrong);
         seen += 1;
     }
