@@ -264,7 +264,7 @@ backups/unread/ | Stored documents that did not read, kept whole | opened | neue
   neue/platform/UnreadDocuments.kt : *-*.json @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
   neue/sync/SyncCenter.kt : *.json @"sync" seen.json
-  neue/sync/SyncMemory.kt : aside.txt place.txt state.json
+  neue/sync/SyncMemory.kt : aside.txt library.txt place.txt state.json
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE
