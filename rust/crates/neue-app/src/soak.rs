@@ -8,6 +8,9 @@
 //! NEUE_SOAK_FRAMES=100000 cargo test --release -p neue-app soak -- --nocapture --test-threads=1
 //! ```
 
+//! `NEUE_SOAK_WHOLE=1` draws them at the window's own size with a picture for every card, as somebody has them, and says what is
+//! held at every tenth of the frames: what the app keeps of its pictures, their foil and its words then fills, and is seen to end.
+
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -18,7 +21,7 @@ use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
-use skia_safe::{Surface, surfaces};
+use skia_safe::{Color, Surface, surfaces};
 
 use crate::memory;
 
@@ -94,6 +97,18 @@ fn draw(host: &mut Host, surface: &mut Surface) {
     host.paint(surface.canvas());
 }
 
+/// A picture for every card there is, none like another.
+fn pictures(host: &mut Host) {
+    let cards: Vec<i32> = host.app.builder.cards.cards().iter().map(|card| card.id.0).collect();
+    for id in cards {
+        let mut surface = surfaces::raster_n32_premul((421, 614)).expect("a picture");
+        let shade = |by: i32| (id.wrapping_mul(by) >> 4 & 0xFF) as u8;
+        surface.canvas().clear(Color::from_rgb(shade(7), shade(31), shade(101)));
+        host.picture(id, Some(surface.image_snapshot()));
+    }
+    host.app.update_settings(|s| s.foil = "holo".into());
+}
+
 /// The night of frames, in a process of its own: what is measured is the whole process's memory, and the tests beside it take
 /// theirs while it is measured.
 #[test]
@@ -125,8 +140,13 @@ fn the_night_alone() {
             host.app.android = android;
             host.set_window(width, height, density);
             // The page is laid out and drawn whole, on a picture made small, or a night of it would take a week.
-            let mut surface = surfaces::raster_n32_premul((256, 256)).expect("a canvas");
-            surface.canvas().scale((256.0 / width as f32, 256.0 / height as f32));
+            let whole = said("NEUE_SOAK_WHOLE").is_some();
+            let size = if whole { (width as i32, height as i32) } else { (256, 256) };
+            let mut surface = surfaces::raster_n32_premul(size).expect("a canvas");
+            surface.canvas().scale((size.0 as f32 / width as f32, size.1 as f32 / height as f32));
+            if whole {
+                pictures(&mut host);
+            }
             host.app.go(page, None);
             host.dispatch(Input::Tick);
             draw(&mut host, &mut surface);
@@ -148,6 +168,19 @@ fn the_night_alone() {
                     }
                 };
                 run(WARM);
+                if whole {
+                    let mut held_at = vec![held()];
+                    for _ in 0..10 {
+                        run((frames / 10).max(1));
+                        held_at.push(held());
+                    }
+                    eprintln!("{name:<7} {:<9} {way:<8} {frames} frames, MB: {held_at:?}", page.title());
+                    // What is kept fills in the first half, and in the second nothing more is.
+                    if held_at[10] > held_at[5] + GROWS {
+                        grew.push(format!("{} {way} on a {name}", page.title()));
+                    }
+                    continue;
+                }
                 // What grows is drawn as many times again: a leak grows each time, and what is kept once does not.
                 let leaks = (0..ROUNDS).all(|_| {
                     let (from, began) = (held(), Instant::now());
@@ -163,5 +196,9 @@ fn the_night_alone() {
             }
         }
     }
-    assert!(grew.is_empty(), "these grew more than {GROWS} MB, {ROUNDS} times over:\n{}", grew.join("\n"));
+    assert!(
+        grew.is_empty(),
+        "these grew more than {GROWS} MB, {ROUNDS} times over or in their second half:\n{}",
+        grew.join("\n")
+    );
 }

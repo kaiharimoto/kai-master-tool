@@ -501,9 +501,8 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
         }
     }
 
-    /** The gate's settings changed: kept with the matchup's trials. */
-    fun setSettings(next: TrustSettings) {
-        s.setTrust(next)
+    /** The gate's settings changed: kept with the matchup's trials, and what they say and open read from them as they stand then. */
+    fun setSettings(next: TrustSettings) = s.setTrust(next) {
         state = state?.let { st -> s.runOrNew()?.let { readState(it) } ?: st }
         if (trustOpen) refreshTrust()
     }

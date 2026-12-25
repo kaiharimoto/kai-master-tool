@@ -104,8 +104,10 @@ sealed interface WorldAddress {
                         continue
                     }
                 }
-                if (c == '+') out += ' '.code.toByte() else c.toString().encodeToByteArray().forEach { out += it }
-                i++
+                // A character of two halves is written whole (B139).
+                val end = if (c.isHighSurrogate() && s.getOrNull(i + 1)?.isLowSurrogate() == true) i + 2 else i + 1
+                if (c == '+') out += ' '.code.toByte() else s.substring(i, end).encodeToByteArray().forEach { out += it }
+                i = end
             }
             return out.toByteArray().decodeToString()
         }

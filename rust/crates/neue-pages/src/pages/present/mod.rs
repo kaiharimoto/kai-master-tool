@@ -480,6 +480,10 @@ impl Page for Present {
                 Outcome::default()
             };
         }
+        // A press in a section's name while it is written is no leaving it, which would take the field away.
+        if name == sorter::NAMING && self.writing.as_ref().is_some_and(|writing| writing.name == name) {
+            return Outcome::done();
+        }
         self.let_go(app);
         if self.write(app, name) {
             app.with(|present: &mut Presentations, _| present.writing = None);

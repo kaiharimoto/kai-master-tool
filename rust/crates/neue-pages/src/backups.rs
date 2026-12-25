@@ -247,11 +247,15 @@ impl Work {
         let connection = neue_store::open(&self.root).map_err(|why| why.to_string())?;
         let made = Made { version: &self.version, reason, device: &self.device, at };
         let bytes = store::write(&connection, &self.root, &made).map_err(|why| format!("{why:?}"))?;
-        let name = rules::file_name(&stamp(at, (self.zone)(at)), reason);
+        // Files alone: a folder in the way is no backup, and stops this one as it did.
+        let there = self.root.files(DIR).unwrap_or_default();
+        let taken: Vec<String> =
+            there.iter().filter_map(|path| path.strip_prefix(DIR)?.strip_prefix('/')).map(str::to_string).collect();
+        let name = rules::free_name(&rules::file_name(&stamp(at, (self.zone)(at)), reason), &taken);
         let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
         // Why, without the long name of the file it was being written to.
         wrote.map_err(|why| match why {
-            Refusal::Io { error, .. } => error,
+            Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
             other => other.to_string(),
         })?;
         let all: Vec<String> = files(&self.root);

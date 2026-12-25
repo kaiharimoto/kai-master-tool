@@ -577,6 +577,9 @@ class NeueState(
     /** The index rail stays out: pinned, or on a touch screen, where nothing can reach for it. */
     val railPinned: Boolean get() = prefs.railPinned || touchFirst
 
+    /** Whether it stands there now: immersive mode puts even a pinned one away, to come out over the page. */
+    val indexStands: Boolean get() = railPinned && !immersive
+
     /** What the inspector is showing: the hover, else the selection. */
     val inspected: Card? get() = hovered ?: selection?.card
 
@@ -618,6 +621,16 @@ class NeueState(
             if (debounce) delay(400)
             KeepTrying.written("settings") { repository.saveNeue(prefs) }
         }
+    }
+
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (saveJob?.isActive != true) return
+        // Changed meanwhile, it is written again: this one may have landed on the newer.
+        do {
+            val last = prefs
+            repository.saveNeue(last)
+        } while (prefs !== last)
     }
 
     /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */

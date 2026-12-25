@@ -50,12 +50,15 @@ object EventOdds {
     fun pct(x: Double): String = "${round(x * 100).toInt()}%"
 
     /** "49% (41–58%), 37 games": the point, its range and the games behind it. */
-    fun words(i: MatchMath.Interval, games: Int): String = "${pct(i.point)} (${pct(i.low)}–${pct(i.high)}), $games ${if (games == 1) "game" else "games"}"
+    fun words(i: MatchMath.Interval, games: Int): String = "${pct(i.point)} (${pct(i.low)}–${pct(i.high)}), ${gamesWords(games)}"
+
+    /** "1 game", "14 games". */
+    fun gamesWords(n: Int): String = if (n == 1) "1 game" else "$n games"
 
     /** "Win the roll: go second (83% sure, 14 games)", or why not yet. */
     fun callWords(call: TestStats.TurnCall): String = when (call.choice()) {
-        false -> "go second (${pct(call.secondBetter)} sure, ${call.games} games)"
-        true -> "go first (${pct(1 - call.secondBetter)} sure, ${call.games} games)"
-        null -> if (call.games == 0) "no Game 1s yet" else "too close to call (${call.games} games)"
+        false -> "go second (${pct(call.secondBetter)} sure, ${gamesWords(call.games)})"
+        true -> "go first (${pct(1 - call.secondBetter)} sure, ${gamesWords(call.games)})"
+        null -> if (call.games == 0) "no Game 1s yet" else "too close to call (${gamesWords(call.games)})"
     }
 }

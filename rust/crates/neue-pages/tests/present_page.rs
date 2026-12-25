@@ -819,10 +819,7 @@ fn the_line_of_hues_turns_the_hue_alone_and_is_held_wherever_the_hand_goes() {
     let ink = prop(&window, "Text");
     window.click(&ink);
     window.click("colour:ready:#E5383B");
-    // Its shades begin at the colour it was opened on, so it is opened on this one.
-    window.click("colour:done");
-    let ink = prop(&window, "#E5383B");
-    window.click(&ink);
+    // Its shades stand at the colour just chosen, not at the one it was opened on (B651).
     let colour = |window: &Window| {
         let hex = element(window, "t").paras[0].runs[0].style.color.clone().expect("a colour");
         let level = |at: usize| i32::from_str_radix(&hex[at..at + 2], 16).expect("a level");

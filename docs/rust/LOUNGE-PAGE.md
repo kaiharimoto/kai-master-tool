@@ -66,7 +66,7 @@ the app what it had heard, and `App::follow_rules` carried the takes, Shootout a
 
 - Whoever is away for three minutes leaves, and their name is free (B209, in both now).
 - The host's own seat keeps its library deck's id, so a game counts for the deck (B210, in both now).
-- A game's end stands for ten seconds, and the room is told, before it is written down or siding begins (B211, Rust alone).
+- A game's end stands for ten seconds, and the room is told, before it is written down or siding begins (B211).
 - Whoever has watched a duel with both hands in view takes no seat in it (kai, 2026-12-24; `Room.watched`, `Room.barred`, in
   both). Whoever was shown nothing sits down straight from the lobby (*Take the seat*, `Sit.room`), since going in to watch is
   seeing: a newcomer, a player who left, and one cut off for longer than their three minutes, whom the clock that lets their seat

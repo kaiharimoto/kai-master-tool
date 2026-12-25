@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
 use serde_json::Value;
@@ -120,7 +121,8 @@ fn told(at: &str, was: &str, new: &str, words: &Words, found: &mut Vec<String>) 
     }
 }
 
-/// Every kind of change `answer` makes to the lane `name` of the folder `dir`, as [`rewrite`] would say it, and nothing written.
+/// Every kind of change `answer` makes to the lane `name` of the folder `dir`, as [`rewrite`] would say it, and nothing written. A
+/// case it panics on is one kind more: the lane's own report has the words, and is never lost to it.
 ///
 /// # Errors
 ///
@@ -136,7 +138,11 @@ pub fn changes(
     let mut changed = Vec::new();
     for case in &lane.cases {
         listen();
-        let new = answer(&case.input);
+        let Ok(new) = panic::catch_unwind(AssertUnwindSafe(|| answer(&case.input))) else {
+            *counts.entry("a panic".to_string()).or_default() += 1;
+            changed.push(case.name.clone());
+            continue;
+        };
         if !diff(&case.expect, &new).is_empty() {
             count(&case.expect, &new, words, &mut counts);
             changed.push(case.name.clone());
@@ -280,6 +286,23 @@ mod tests {
         let differ = words.keep(dir, "base45", &after).expect("kept");
         assert_eq!((differ.sums, differ.differ), (0, told.cases.len()), "what differs is not the kept words");
         assert_eq!(rewrite(dir, "base45", &after, &words).expect("written").kinds, told.kinds);
+    }
+
+    /// A panic is told beside the rest: one that got out took the lane's whole report with it, and a planted mistake looked missed.
+    #[test]
+    fn a_case_that_panics_is_a_kind_of_change() {
+        let scratch = tempfile::tempdir().expect("a folder");
+        let dir = scratch.path();
+        one_lane(dir);
+        let lane = load_lane(dir, &read_manifest(dir).expect("a manifest"), "base45").expect("a lane");
+        let first = lane.cases[0].input.clone();
+        let answer = move |asked: &Value| {
+            assert_ne!(*asked, first, "a planted mistake");
+            json!({ "another": "answer" })
+        };
+        let told = changes(dir, "base45", &answer, &none()).expect("told");
+        assert_eq!(told.cases.len(), lane.cases.len());
+        assert!(told.kinds.contains(&("a panic".to_string(), 1)), "{told:?}");
     }
 
     #[test]

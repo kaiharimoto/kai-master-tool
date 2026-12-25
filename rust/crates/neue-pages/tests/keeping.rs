@@ -120,7 +120,7 @@ fn one_that_cannot_be_made_before_a_new_version_says_so_and_is_tried_again() {
     opened(&mut window, "0.5.0");
     let said = note(&window);
     assert!(said.starts_with("A backup could not be made: "), "{said}");
-    assert!(said.ends_with(". Neue tries again when it next opens"), "{said}");
+    assert!(said.ends_with(". Neue tries again when it next opens") && !said.contains("os error"), "{said}");
     // Who was here is written all the same, since a start goes by it; what is owed is written beside it.
     assert_eq!(root.read("backups/last-version.txt").expect("there"), b"0.5.0");
     assert_eq!(root.read("backups/owed.txt").expect("owed"), b"0.4.0");
@@ -210,6 +210,23 @@ fn the_newest_ten_are_kept_and_the_setting_says_the_last() {
         (0..=6).rev().map(made).chain([59, 58, 57].map(|m| made(m).replace("21 23", "21 22"))).collect::<Vec<_>>()
     );
     assert!(window.mentions("the last ten are kept"));
+}
+
+/// B109: the second took the first one's name and its place.
+#[test]
+fn two_for_one_reason_in_one_minute_are_both_kept() {
+    let mut window = desk();
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    window.click("settings:backup");
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let first = root.read("backups/2026-12-21 2255 By hand.nmtbackup").expect("made");
+    window.click("settings:backup");
+    let files: Vec<String> = kept(&window).into_iter().map(|entry| entry.file).collect();
+    assert_eq!(files, ["2026-12-21 2255 By hand_2.nmtbackup", "2026-12-21 2255 By hand.nmtbackup"]);
+    assert_eq!(reasons(&window), ["By hand", "By hand"]);
+    assert_eq!(root.read("backups/2026-12-21 2255 By hand.nmtbackup").expect("there"), first);
 }
 
 #[test]
@@ -847,7 +864,7 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     window.click("update:install");
     gate.send(()).expect("sent");
     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
-    assert_eq!(note(&window), "The update was not downloaded: the connection was lost.");
+    assert_eq!(note(&window), "Download failed: the connection was lost");
     assert!(window.asked().is_empty());
 
     // Again: gone on with from where it was, and opened once it is whole.

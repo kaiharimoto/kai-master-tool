@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.mastertool.core.prefs.UiPreferences
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
@@ -91,11 +96,16 @@ class SyncRefusalTest {
     private inner class Here(val h: NeueHolders, val store: Store) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
-        suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
+        /** As `SyncCenter` runs one: what was agreed is written down once it is all on the disk. */
+        suspend fun sync() {
+            val next = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first
+            h.kept()
+            state = next
+        }
     }
 
-    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO): NeueHolders {
-        val h = TestHolders.make(scope, library = library)
+    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO, opened: (JdbcSqliteDriver) -> Unit = {}): NeueHolders {
+        val h = TestHolders.make(scope, library = library, opened = opened)
         h.prep.load()
         withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
         return h
@@ -127,6 +137,130 @@ class SyncRefusalTest {
         newer.sync()
         unknown.forEach { stays(it, here, newer) }
         assertTrue(here.state.items.keys.none { it in unknown })
+    }
+
+    /** What came and is only in memory was not taken: after a restart the older one here would go out over it. */
+    @Test
+    fun whatTheDiskRefusesIsNotTaken() = runBlocking {
+        val store = Store()
+        lateinit var disk: JdbcSqliteDriver
+        val h = holders(opened = { disk = it })
+        val repository = h.deps.preferencesRepository
+        val newer = Newer(store)
+        val here = Here(h, store)
+        here.sync()
+        for (path in listOf("webs/w.json", NeueSyncLocal.PREP, SyncedPrefs.PATH, SyncedPrefs.FORMAT_PATH)) {
+            newer.sync()
+            val text = when (path) {
+                NeueSyncLocal.PREP -> PrepCodec.encode(PrepDoc(active = "theirs"))
+                SyncedPrefs.PATH -> SyncedPrefs.extract(NeuePreferences(foil = "off")).decodeToString()
+                SyncedPrefs.FORMAT_PATH -> SyncedPrefs.extractFormat(UiPreferences(searchEffects = false)).decodeToString()
+                else -> Sync.json.encodeToString(DeckWeb.serializer(), DeckWeb("w", "Theirs", updatedAtEpochMs = now))
+            }
+            newer.put(path, text)
+            newer.sync()
+            disk.execute(null, "PRAGMA query_only = ON", 0)
+            assertTrue(runCatching { here.sync() }.isFailure, path)
+            assertTrue(here.state.items[path]?.hash != newer.state.items[path]?.hash, path)
+            disk.execute(null, "PRAGMA query_only = OFF", 0)
+            here.sync()
+            // On the disk as the sync ends, not some seconds later.
+            when (path) {
+                NeueSyncLocal.PREP -> assertEquals("theirs", repository.loadPrep().active)
+                SyncedPrefs.PATH -> assertEquals("off", repository.loadNeue().foil)
+                SyncedPrefs.FORMAT_PATH -> assertEquals(false, repository.load().searchEffects)
+                else -> assertEquals("Theirs", repository.loadWebs().byId("w")?.name)
+            }
+        }
+    }
+
+    /** B144: what the person changes here while its newer version is on its way is not written over, nor taken for that one. */
+    @Test
+    fun whatIsChangedHereWhileItsNewerVersionIsFetchedStays() = runBlocking {
+        val h = holders()
+        val replay = "duel/replays/r-${System.nanoTime()}.json"
+        val file = File(Platform.dataDir, replay)
+        fun web(name: String, at: Long) = DeckWeb("w", name, updatedAtEpochMs = at)
+        /** Each kind: its path, theirs, a change made here, and what stands here. */
+        class Kind(val path: String, val theirs: String, val change: () -> Unit, val own: String, val here: () -> String?)
+        val kinds = listOf(
+            Kind(replay, """{"by":"theirs"}""", { file.writeText("""{"by":"here"}""") }, """{"by":"here"}""") { file.takeIf { it.isFile }?.readText() },
+            Kind("webs/w.json", Sync.json.encodeToString(DeckWeb.serializer(), web("Theirs", now)), { h.webs.adopt(web("Here", 7)) }, "Here") { h.webs.library.byId("w")?.name },
+            Kind(NeueSyncLocal.PREP, PrepCodec.encode(PrepDoc(active = "theirs")), { h.prep.commit(PrepDoc(active = "here")) }, "here") { h.prep.doc.active },
+            Kind(SyncedPrefs.PATH, SyncedPrefs.extract(NeuePreferences(foil = "off")).decodeToString(), { h.neue.update { it.copy(foil = "classic") } }, "classic") { h.neue.prefs.foil },
+            Kind(SyncedPrefs.FORMAT_PATH, SyncedPrefs.extractFormat(UiPreferences(searchEffects = false)).decodeToString(), { h.setFormat(Format.OCG) }, "OCG") { h.layout.preferences.format.name },
+        )
+        file.parentFile.mkdirs()
+        file.writeText("{}")
+        h.webs.adopt(web("First", 5))
+        try {
+            for (kind in kinds) {
+                val store = Store()
+                val here = Here(h, store)
+                val newer = Newer(store)
+                here.sync()
+                newer.sync()
+                newer.put(kind.path, kind.theirs)
+                newer.sync()
+                store.onRead = { name -> name.startsWith("blobs/").also { fetched -> if (fetched) withContext(window) { kind.change() } } }
+                here.sync()
+                assertNull(store.onRead, "it was changed")
+                assertEquals(kind.own, kind.here(), kind.path)
+                assertTrue(here.state.items[kind.path]?.hash != newer.state.items[kind.path]?.hash, "not taken for the one that came: ${kind.path}")
+                // Settled by the next, as two edits are; and once it stands, what comes is taken as ever.
+                repeat(2) { here.sync(); newer.sync() }
+                newer.put(kind.path, kind.theirs)
+                newer.sync()
+                here.sync()
+                assertEquals(newer.state.items[kind.path]?.hash, here.state.items[kind.path]?.hash, kind.path)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again. */
+    @Test
+    fun aFileRewrittenWithItsLengthAndTimeIsNotRefusedForGood() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val replay = "duel/replays/r-${System.nanoTime()}.json"
+        val file = File(Platform.dataDir, replay)
+        file.parentFile.mkdirs()
+        try {
+            file.writeText("""{"by":"one"}""")
+            here.sync()
+            newer.sync()
+            val time = file.lastModified()
+            file.writeText("""{"by":"two"}""")
+            assertTrue(file.setLastModified(time))
+            newer.put(replay, """{"by":"theirs"}""")
+            newer.sync()
+            here.sync()
+            assertEquals("""{"by":"two"}""", file.readText())
+            here.sync()
+            newer.sync()
+            assertEquals(file.readText(), newer.text(replay))
+            assertEquals(newer.state.items[replay]?.hash, here.state.items[replay]?.hash)
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** B147: nor does this device's older deck go out over one in a shape it cannot read. */
+    @Test
+    fun anOlderDeckIsNotSentOverOneThatDoesNotRead() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        here.h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(900000001))))
+        here.sync()
+        newer.sync()
+        newer.put("decks/fox.json", """{"name":{"text":"Fox"},"main":"new"}""")
+        newer.sync()
+        stays("decks/fox.json", here, newer)
+        assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
     }
 
     @Test

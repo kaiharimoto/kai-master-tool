@@ -4,7 +4,9 @@
 
 use skia_safe::canvas::{SaveLayerRec, SrcRectConstraint};
 use skia_safe::gradient_shader::{self, Flags};
-use skia_safe::{BlendMode, Canvas, ClipOp, Color, FilterMode, Image, MipmapMode, Paint, SamplingOptions, TileMode};
+use skia_safe::{
+    BlendMode, Canvas, ClipOp, Color, FilterMode, IRect, Image, MipmapMode, Paint, SamplingOptions, TileMode,
+};
 
 use crate::layout::Rect;
 
@@ -50,7 +52,18 @@ impl Tile {
         canvas.draw_image_rect_with_sampling_options(&self.image, from, onto, nearest, &paint);
     }
 
+    /// Whether it leaves nothing of what is under it to be seen, wherever `canvas` may be drawn on.
+    fn covers(&self, canvas: &Canvas) -> bool {
+        let onto = IRect::from_wh(self.image.width() * self.pixel, self.image.height() * self.pixel);
+        let clip = canvas.device_clip_bounds().unwrap_or_default();
+        self.image.is_opaque()
+            && canvas.local_to_device_as_3x3().is_identity()
+            && IRect::intersect(&onto, &clip) == Some(clip)
+    }
+
     /// `materialHold`: the ground again over the page behind `bounds`, whole to the rect's edge and gone 24 dp past it.
+    /// In one piece: a layer for its edge alone would spare making one of the whole box, and was tried. Skia rounds the fade by
+    /// where the layer begins, and at some densities an edge came out one level off.
     fn hold(&self, canvas: &Canvas, bounds: Rect) {
         self.held(canvas, bounds, false);
     }
@@ -128,7 +141,10 @@ fn profile(length: f32, blur: f32) -> (Vec<f32>, Vec<Color>) {
 
 /// The page's own ground: the whole frame in `colour`, and Material's picture on it where that is the look.
 pub fn page(canvas: &Canvas, colour: Color, tile: Option<&Tile>) {
-    canvas.clear(colour);
+    // Under Material's picture nothing of the colour is seen, and filling a large window costs as much as the picture does.
+    if tile.is_none_or(|tile| !tile.covers(canvas)) {
+        canvas.clear(colour);
+    }
     if let Some(tile) = tile {
         tile.draw(canvas, 1.0);
     }
@@ -161,6 +177,32 @@ mod tests {
     use skia_safe::surfaces;
 
     use super::*;
+
+    /// What is on `surface`, as a picture with nothing to be seen through it, as Material's is.
+    fn opaque(surface: &mut skia_safe::Surface) -> Image {
+        let info = surface.image_info().with_alpha_type(skia_safe::AlphaType::Opaque);
+        let pixels = skia_safe::Data::new_copy(surface.peek_pixels().expect("pixels").bytes().expect("bytes"));
+        skia_safe::images::raster_from_data(&info, pixels, info.min_row_bytes()).expect("a picture")
+    }
+
+    #[test]
+    fn a_page_under_material_is_no_other_for_not_being_filled_first() {
+        let drawn = |size: (i32, i32), pixel: i32, on: (f32, f32)| {
+            let mut surface = surfaces::raster_n32_premul(size).expect("a tile");
+            surface.canvas().clear(Color::from_rgb(9, 99, 199));
+            let tile = Tile { image: opaque(&mut surface), pixel, density: 1.0 };
+            let mut page_of = surfaces::raster_n32_premul((41, 30)).expect("a page");
+            page_of.canvas().clear(Color::RED).translate(on);
+            page(page_of.canvas(), Color::from_rgb(1, 2, 3), Some(&tile));
+            let pixels = page_of.peek_pixels().expect("pixels");
+            [(0, 0), (40, 29)].map(|at| pixels.get_color(at))
+        };
+        let (blue, paper) = (Color::from_rgb(9, 99, 199), Color::from_rgb(1, 2, 3));
+        assert_eq!(drawn((21, 15), 2, (0.0, 0.0)), [blue, blue]);
+        // Where it does not reach, the paper is there.
+        assert_eq!(drawn((20, 15), 2, (0.0, 0.0)), [blue, paper]);
+        assert_eq!(drawn((21, 15), 2, (3.0, 0.0)), [paper, blue]);
+    }
 
     #[test]
     fn a_held_grounds_edge_faded_past_its_box_alone_is_as_faded_over_all_of_it() {

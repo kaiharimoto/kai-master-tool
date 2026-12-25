@@ -87,6 +87,17 @@ pub fn last_copies_gone<'a>(before: &Deck, after: &Deck, cards: impl Fn(CardId) 
     had.into_iter().filter(|id| !has.contains(id)).filter_map(|id| cards(id).cloned()).collect()
 }
 
+/// Whether `name` stands in `step` as a run of whole words: "reed" is not in "agreed" (B20).
+fn says(step: &str, name: &str) -> bool {
+    let part = |unit: Option<u16>| unit.is_some_and(kotlin::is_letter_or_digit);
+    !name.is_empty()
+        && step.char_indices().any(|(at, _)| {
+            let (before, rest) = step.split_at(at);
+            rest.strip_prefix(name)
+                .is_some_and(|after| !part(before.encode_utf16().last()) && !part(after.encode_utf16().next()))
+        })
+}
+
 /// `of`: what each of `gone` was used by, those used by nothing left out.
 #[must_use]
 pub fn of(gone: &[Card], combos: &[Combo], plays: &[Play], starters: &[StarterRow]) -> Vec<Of> {
@@ -97,7 +108,7 @@ pub fn of(gone: &[Card], combos: &[Combo], plays: &[Play], starters: &[StarterRo
                 .iter()
                 .filter(|c| {
                     c.needs.iter().any(|need| kotlin::lowercase(kotlin::trim(need)) == name)
-                        || c.steps.iter().any(|step| kotlin::lowercase(step).contains(name.as_str()))
+                        || c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name))
                 })
                 .map(|c| c.name.clone())
                 .collect();

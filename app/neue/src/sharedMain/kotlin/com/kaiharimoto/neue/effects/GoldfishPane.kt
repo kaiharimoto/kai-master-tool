@@ -134,6 +134,7 @@ internal fun GoldfishPane(h: NeueHolders) {
     val b = h.builder
     val runs = h.effects.goldfishRuns
     val deckId = b.deckId
+    LaunchedEffect(deckId) { runs.on(deckId) }
     // Blocks two lines apart, where rules stood between them (NEUE-UI §6.13).
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuGrid.line * 2)) {
         Column(verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
@@ -681,7 +682,7 @@ private fun TargetEditor(h: NeueHolders, deckId: String, e: GoldfishRuns.Editing
                     scope.launch {
                         if (h.effects.putTarget(deckId, target) == null) {
                             h.neue.note = Note(Effects.GOLDFISH_HELD)
-                        } else {
+                        } else if (h.builder.deckId == deckId) {
                             runs.targetId = id
                             runs.editing = null
                         }

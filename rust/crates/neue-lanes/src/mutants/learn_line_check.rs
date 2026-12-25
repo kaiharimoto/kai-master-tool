@@ -192,9 +192,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-line-check",
         file: RULING,
-        from: "Some(Reach::Ran(r)) if r.decided() > 0 && r.followed == r.decided()",
-        to: "Some(Reach::Ran(r)) if r.followed == r.decided()",
-        what: "a position no hand decided checked",
+        from: "Some(Reach::Ran(r)) if line_reach::verdict(r, false) == Verdict::All",
+        to: "Some(Reach::Ran(r)) if r.decided() > 0 && r.followed == r.decided()",
+        what: "a position few hands decided checked",
     },
     Mutant {
         lane: "ai-line-check",

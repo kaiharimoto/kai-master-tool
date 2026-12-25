@@ -622,8 +622,8 @@ impl Versions<'_> {
             self.name
         );
         for (_, v) in &numbered {
-            let parent = numbered.iter().find(|(_, p)| Some(&p.print) == v.parent.as_ref());
-            let change = parent.map(|(n, p)| format!(". From v{n}: {}", self.changes(p, v, 6))).unwrap_or_default();
+            let from = deck_versions::changed_from(v, self.all);
+            let change = from.map(|(n, p)| format!(". From v{n}: {}", self.changes(p, v, 6))).unwrap_or_default();
             out += &format!("- {}: {}{change}\n", self.label(v), self.rates(Some(&v.print)));
         }
         let kept = |print: Option<&str>| print.is_some_and(|p| self.all.iter().any(|v| v.print == p));

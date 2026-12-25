@@ -154,7 +154,7 @@ internal object ParityAiLineCheck {
     private fun rulings(a: Asking) {
         val r = Play("ruling-1", Play.Kind.RULING, "The Gate's cost", steps = listOf(Step("Gate", "activate")), endBoard = "Gate in GY")
         val sources = listOf(emptyList(), listOf(Source("YGOrganization Q&A 12")), listOf(Source("db.ygorg 12"), Source("Yugipedia")), listOf(Source("ch. 4"), Source("YUGIPEDIA: Gate")), listOf(Source("the person")))
-        val runs = listOf<LineReach.Reading?>(null, LineReach.Reading.Uncheckable("no effect", listOf(1)), Ran(40, 40, 0, 0, emptyList(), true), Ran(40, 39, 1, 0, emptyList(), true), Ran(40, 0, 0, 40, emptyList(), true), Ran(40, 3, 0, 37, emptyList(), true))
+        val runs = listOf<LineReach.Reading?>(null, LineReach.Reading.Uncheckable("no effect", listOf(1)), Ran(40, 40, 0, 0, emptyList(), true), Ran(40, 39, 1, 0, emptyList(), true), Ran(40, 0, 0, 40, emptyList(), true), Ran(40, 3, 0, 37, emptyList(), true), Ran(40, 19, 0, 21, emptyList(), true), Ran(40, 20, 0, 20, emptyList(), true), Ran(40, 1, 2, 37, emptyList(), true))
         val entries = sources.map { r.copy(sources = it) }
         a.ask("rulings", "rulings", "book" to book(entries), "runs" to runs.map { if (it is Ran) ran(it) else (it as? LineReach.Reading.Uncheckable)?.why }) {
             entries.map { p -> listOf(RulingCheck.source(p)) + runs.map { ran -> RulingCheck.read(p, ran).let { listOf(it.state.word, it.why) } } }

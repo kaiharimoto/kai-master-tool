@@ -408,12 +408,14 @@ impl Asks {
             Answer::Ended {
                 ask: what::CREATE_DOCUMENT,
                 outcome: ended @ (outcome::DONE | outcome::FAILED),
+                name: at,
                 text,
-                ..
             } => {
                 let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
                 let name = name.unwrap_or_else(|| "The deck".to_string());
-                say(ASK, &format!("{}: {ended} {text}", source(what::CREATE_DOCUMENT)));
+                let how =
+                    if ended == outcome::DONE { format!("done: {at} ({text})") } else { format!("failed: {text}") };
+                say(ASK, &format!("{}: {how}", source(what::CREATE_DOCUMENT)));
                 let wrote = if ended == outcome::DONE { Ok(()) } else { Err(text) };
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
@@ -692,10 +694,10 @@ fn ydkx(host: &Host) -> (String, String) {
     (format!("{base}.{extension}"), text)
 }
 
-/// Export's seam (R7's menu calls it): the deck written to a document the platform makes.
-pub fn export(app: &AndroidApp, host: &Host) {
+/// The deck exported as the menu does it, for the walk: asked of the window, so what comes after is what comes after a press.
+pub fn export(host: &mut Host) {
     let (name, text) = ydkx(host);
-    ask(app, what::CREATE_DOCUMENT, &name, &text);
+    host.app.asked.push(Ask::Keep { name, text });
 }
 
 /// Sharing's seams (`shareEntries`): the deck's `ydke://` code, or its `.ydkx` file, to the share sheet.

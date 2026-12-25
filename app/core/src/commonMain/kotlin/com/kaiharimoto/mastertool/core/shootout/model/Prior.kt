@@ -54,7 +54,7 @@ class Prior(spec: ModelSpec) {
         // An older plan's offsets (S4.5): its starting point near the plan as it stands; its changed cards read afresh.
         spec.plans.forEachIndexed { i, plan ->
             hold(l.planIntercept(i), 0.0, p.planSd)
-            for (c in plan.cards) hold(l.planCard(i, c), 0.0, p.cardSd)
+            for (c in plan.changed) hold(l.planCard(i, c), 0.0, p.cardSd)
         }
         for (j in 0 until spec.judges) {
             if (j > 0) for (k in 0 until 4) hold(l.cut(j, k), 0.0, p.cutSd)

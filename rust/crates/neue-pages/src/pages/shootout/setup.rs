@@ -40,7 +40,10 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     }
     match name {
         SAVE => match library::save_builder(app) {
-            Ok(()) => app.with(|s: &mut Shootouts, app| s.look(app)),
+            Ok(()) => {
+                app.note(library::saved_words(app));
+                app.with(|s: &mut Shootouts, app| s.look(app));
+            }
             Err(why) => app.note(why),
         },
         WHICH_MENU => app.menu = which_menu(app, drawn.under_choice(WHICH_MENU)),

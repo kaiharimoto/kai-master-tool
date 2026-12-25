@@ -327,7 +327,8 @@ fn nothing_is_told_before_the_passcode() {
     let again = get(port, "/cards.json", &[mine[0], ("If-None-Match", tag)]);
     assert_eq!((again.status, again.body.len()), (304, 0));
     // A tunnel may say the tag weakly, or among others; one that only looks like it is another.
-    for (asks, status) in [(format!("W/{tag}"), 304), (format!("\"x\", W/{tag}"), 304), (format!("X/{tag}"), 200)] {
+    let asked = [("W/", 304), ("\"x\", W/", 304), ("X/", 200)].map(|(before, is)| (format!("{before}{tag}"), is));
+    for (asks, status) in asked.into_iter().chain([("*".to_string(), 304)]) {
         assert_eq!(get(port, "/cards.json", &[mine[0], ("If-None-Match", &asks)]).status, status, "{asks}");
     }
     assert_eq!(get(port, "/cards.json", &[("If-None-Match", tag)]).status, 401);

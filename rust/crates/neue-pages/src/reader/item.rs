@@ -388,7 +388,13 @@ impl Page<'_, '_> {
         if head {
             let suggested =
                 if beside == Beside::Suggested { None } else { self.suggested(&own, self.px(self.body_x())) };
+            let marked = suggested.is_none();
             column.push(suggested.unwrap_or_else(|| self.marked(&own, mark)));
+            if marked {
+                // The words of the marks come out as the pointer passes any of the block, not only the line under it.
+                let whole = Node::column(0, Bias::START, std::mem::take(column)).with(Modifier::FillMaxWidth);
+                return whole.outside(vec![Modifier::Named(format!("{MARKS}{own}"))]);
+            }
         }
         Node::column(0, Bias::START, std::mem::take(column)).with(Modifier::FillMaxWidth)
     }
@@ -623,9 +629,7 @@ impl Page<'_, '_> {
             Node::space()
         };
         column.push(row.outside(vec![Modifier::HeightIn(line, INFINITY)]));
-        Node::column(0, Bias::START, column)
-            .with(Modifier::FillMaxWidth)
-            .outside(vec![Modifier::Named(format!("{MARKS}{block}"))])
+        Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth)
     }
 
     /// `Orphans`: marks on parts a rewrite took out, which go when the person says and not before.

@@ -11,6 +11,7 @@ use std::fmt;
 use super::slots::Slots;
 use crate::kotlin;
 use crate::kotlinx_class;
+use crate::world::world_codec;
 
 kotlinx_class! {
     /// `Claim`: `deck:<id>`, `playbook:<deck>`, `guide:<deck>`, `notes:<deck>`, `brain:<deck>`, `web:<id>`,
@@ -32,6 +33,7 @@ impl fmt::Display for Claim {
 
 const KINDS: &[&str] = &["deck", "playbook", "guide", "notes", "brain", "web", "world", "effects"];
 const WHOLE: &[&str] = &["prefs", "ui"];
+const WORLD: &str = "world:";
 
 impl Claim {
     /// `Claim(resource, write)`.
@@ -40,13 +42,46 @@ impl Claim {
         Self { resource: resource.to_string(), write }
     }
 
+    /// `Claim.covers(whole, part)`: whether `whole` is `part`, or a thing it is inside of: a World and a file of it (B405). A
+    /// World's paths go without case, as they do on Windows and mostly on a Mac: `A.js` and `a.js` are one file there.
+    #[must_use]
+    pub fn covers(whole: &str, part: &str) -> bool {
+        let inside = |whole: &str, part: &str| {
+            part.strip_prefix(whole).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        if whole.starts_with(WORLD) && part.starts_with(WORLD) {
+            inside(&whole.to_ascii_lowercase(), &part.to_ascii_lowercase())
+        } else {
+            inside(whole, part)
+        }
+    }
+
     /// `Claim.valid(resource)`: whether it names a thing a claim can hold.
     #[must_use]
     pub fn valid(resource: &str) -> bool {
-        WHOLE.contains(&resource)
-            || resource.split_once(':').is_some_and(|(kind, rest)| {
-                KINDS.contains(&kind) && !rest.is_empty() && !rest.chars().any(kotlin::is_whitespace_char)
-            })
+        Self::named(resource).is_some()
+    }
+
+    /// `Claim.file(id, path)`: a file of a World as a resource: by the path it is written at, however it was spelt (B405); none
+    /// for one that is not safe.
+    #[must_use]
+    pub fn file(id: &str, path: &str) -> Option<String> {
+        world_codec::safe(path).map(|path| format!("{WORLD}{id}/{path}"))
+    }
+
+    /// `Claim.named(resource)`: in its one spelling, or none when it names nothing a claim can hold.
+    fn named(resource: &str) -> Option<String> {
+        if WHOLE.contains(&resource) {
+            return Some(resource.to_string());
+        }
+        let (kind, rest) = resource.split_once(':')?;
+        if !KINDS.contains(&kind) || rest.is_empty() || rest.chars().any(kotlin::is_whitespace_char) {
+            return None;
+        }
+        match rest.split_once('/') {
+            Some((id, path)) if kind == "world" => Self::file(id, path),
+            _ => Some(resource.to_string()),
+        }
     }
 
     /// `Claim.parse(word)`: "write playbook:d1", or "playbook:d1" for a read; none when it names no resource.
@@ -56,7 +91,7 @@ impl Claim {
         let write = word.starts_with("write ");
         let rest = word.strip_prefix("write ").unwrap_or(word);
         let resource = kotlin::trim(rest.strip_prefix("read ").unwrap_or(rest));
-        Self::valid(resource).then(|| Self::new(resource, write))
+        Self::named(resource).map(|resource| Self { resource, write })
     }
 }
 
@@ -111,8 +146,9 @@ impl ClaimBoard {
     #[must_use]
     pub fn blocker(&self, holder: &str, claims: &[Claim], shares: &[String]) -> Option<Blocker> {
         claims.iter().filter(|c| c.write).find_map(|c| {
+            let one = |t: &Claim| Claim::covers(&t.resource, &c.resource) || Claim::covers(&c.resource, &t.resource);
             let in_the_way = |(h, theirs): &&(String, Vec<Claim>)| {
-                h != holder && !shares.contains(h) && theirs.iter().any(|t| t.write && t.resource == c.resource)
+                h != holder && !shares.contains(h) && theirs.iter().any(|t| t.write && one(t))
             };
             let (by, _) = self.held.iter().find(in_the_way)?;
             Some(Blocker { resource: c.resource.clone(), holder: by.clone() })

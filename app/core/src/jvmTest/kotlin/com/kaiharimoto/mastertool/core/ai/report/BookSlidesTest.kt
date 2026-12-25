@@ -71,4 +71,14 @@ class BookSlidesTest {
         val none = String(BookSlides.render(book.copy(sources = emptyList()), type, { pictures[it] }, null, kept = { false }), Charsets.ISO_8859_1)
         assertEquals(1, pages(none), "a cover alone")
     }
+
+    /** As the pages do (B167): no slide of sources where there are none. */
+    @Test
+    fun aGuideWithNoSourcesHasNoSlideOfThem() {
+        fun words(b: GuideBook) = BookSlides.recorded(b, type).map { p -> p.flat().filterIsInstance<Drawing.Text>().map { it.text } }
+        val none = words(book.copy(sources = emptyList()))
+        assertTrue(none.flatten().none { it == "Sources" } && "Updated 1 October 2026" in none.last())
+        assertTrue("Sources" in words(book.copy(sources = listOf("The app's own"))).last())
+        assertTrue(words(GuideBook("Bare")).last().any { it.startsWith("Updated") })
+    }
 }

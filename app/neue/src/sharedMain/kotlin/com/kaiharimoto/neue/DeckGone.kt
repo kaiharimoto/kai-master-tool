@@ -3,7 +3,10 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.neue.ai.forgetDeckLearning
+import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.neue.versions.forgetVersions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The deck [id] has been deleted, whichever way the person took: from the library, by Ai at their word, out of its web, or
@@ -23,6 +26,8 @@ suspend fun NeueHolders.deckGone(id: String) {
     if (mapperStarted) mapper.forgetDeck(id)
     // And its versions (Phase G, G.8).
     forgetVersions(id)
+    // And what sync put aside of any of it (B900): a deck's files are named by its id, or lie in a folder that is.
+    withContext(Dispatchers.IO) { KeptAside.forget(id) }
     site.forgetDeck(id)
     if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
         neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }

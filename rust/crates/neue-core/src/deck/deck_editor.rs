@@ -133,7 +133,12 @@ pub fn remove_at(deck: &Deck, section: DeckSection, index: i32) -> DeckEdit {
     DeckEdit::Applied(deck.with(section, cards))
 }
 
-/// `move`: one copy of the card's own passcode from one section to the end of another, as one edit. The same section
+/// Whether `id` is a printing of `card`.
+fn is_of(card: &Card, id: CardId) -> bool {
+    card.id == id || card.alternate_ids.contains(&id)
+}
+
+/// `move`: one copy of the card, whichever printing the deck holds, from one section to the end of another, as one edit. The same section
 /// is no edit at all; the destination is checked before the source. Kotlin's `format` is not read, and is left out.
 #[must_use]
 pub fn move_copy(deck: &Deck, card: &Card, from: DeckSection, to: DeckSection) -> DeckEdit {
@@ -146,11 +151,15 @@ pub fn move_copy(deck: &Deck, card: &Card, from: DeckSection, to: DeckSection) -
     if deck.section(to).len() >= to.max_size() {
         return rejected(RejectionReason::SectionFull, card);
     }
-    let removed = remove(deck, card.id, from);
+    // The very printing named, else any of the card's: it keeps the artwork it has (B21).
+    let source = deck.section(from);
+    let other = || source.iter().rev().copied().find(|id| is_of(card, *id));
+    let held = if source.contains(&card.id) { card.id } else { other().unwrap_or(card.id) };
+    let removed = remove(deck, held, from);
     let DeckEdit::Applied(removed) = removed else { return removed };
     // The copies are as many as before, so the list cannot refuse a move.
     let mut target = removed.section(to).to_vec();
-    target.push(card.id);
+    target.push(held);
     DeckEdit::Applied(removed.with(to, target))
 }
 
@@ -187,7 +196,7 @@ pub fn reorder_to(deck: &Deck, section: DeckSection, from_index: i32, insert_bef
 }
 
 /// `moveAt`: the copy at `from_index` into another section before `insert_before`, as one edit. Within a section it is
-/// [`reorder_to`], whatever card is named; across, the copy there must be exactly the card's own passcode. Kotlin's
+/// [`reorder_to`], whatever card is named; across, the copy there must be one of the card's printings, which it keeps. Kotlin's
 /// `format` is not read, and is left out.
 #[must_use]
 pub fn move_at(
@@ -202,7 +211,8 @@ pub fn move_at(
         return reorder_to(deck, from, from_index, insert_before);
     }
     let source = deck.section(from);
-    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i) == Some(&card.id)) else {
+    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i).is_some_and(|id| is_of(card, *id)))
+    else {
         return not_present();
     };
     if !section_accepts(card, to) {
@@ -216,7 +226,7 @@ pub fn move_at(
     let removed = deck.with(from, cards);
     // The copies are as many as before, so the list cannot refuse a move.
     let mut target = removed.section(to).to_vec();
-    target.insert(coerced(insert_before, target.len()), card.id);
+    target.insert(coerced(insert_before, target.len()), source[index]);
     DeckEdit::Applied(removed.with(to, target))
 }
 

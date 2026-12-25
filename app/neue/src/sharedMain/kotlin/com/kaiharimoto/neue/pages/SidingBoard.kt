@@ -156,7 +156,7 @@ internal fun SidingBoard(
     if (fit) {
         BoxWithConstraints(modifier.fillMaxSize()) {
             // A tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
-            val narrow = maxWidth < 720.dp
+            val narrow = maxWidth < 720.dp * LocalDensity.current.fontScale
             Column(Modifier.fillMaxSize()) {
                 if (narrow) controls()
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

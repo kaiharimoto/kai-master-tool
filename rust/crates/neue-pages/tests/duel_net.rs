@@ -715,6 +715,60 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     assert!(left.window.mentions("loses 500 LP"), "and the whole log: {:?}", left.window.said());
 }
 
+#[test]
+fn the_code_of_a_game_that_has_ended_says_that_it_has() {
+    let (mut host, mut guest, code) = seated();
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the seat again", |two| two[1].duel().shown().is_some());
+    assert!(!guest.note().contains("over"), "a game that goes on is only come back to");
+    host.played("concede");
+    until(&mut [&mut host, &mut guest], "the end", |two| two[1].state().conceded.is_some());
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "what the table says", |two| two[1].note().contains("this game is over"));
+}
+
+/// B173: the host went on asking as the guest was set when it joined.
+#[test]
+fn a_guests_choice_of_when_it_is_asked_reaches_the_host() {
+    let (mut host, mut guest, _) = seated();
+    both(&mut host, &mut guest, "a draw", |host, _| host.played("draw"));
+    assert_eq!(host.duel().waiting_for(), None);
+    guest.window.hands.app.update_settings(|s| s.duel.windows = "always".into());
+    guest.window.hands.dispatch(Input::Tick);
+    // Told on the same link as the guest's next words, and before them.
+    both(&mut host, &mut guest, "the words", |_, guest| guest.played("say ask me"));
+    both(&mut host, &mut guest, "another draw", |host, _| host.played("draw"));
+    assert_eq!(host.duel().waiting_for(), Some(1));
+}
+
+/// B173: the seat given at one host's table was handed to the next host.
+#[test]
+fn a_seat_at_one_table_is_offered_at_no_other() {
+    let (_host, mut guest, _) = seated();
+    let (tells, told) = std::sync::mpsc::channel();
+    let guests = Box::new(move |came: Result<(table::Socket, String), String>| {
+        let (socket, _) = came.expect("the guest");
+        let tells = tells.clone();
+        let hears = Box::new(move |came: Result<String, String>| drop(tells.send(came)));
+        // Whoever holds the way to answer holds the link.
+        std::mem::forget(table::talk(socket, hears));
+    });
+    let next = table::open_at(Ipv4Addr::LOCALHOST, guests).expect("a door");
+    let code = pair_code::encode(&pair_code::Table { host: next.0.clone(), port: i32::from(next.1), secret: 70 });
+    joins(&mut guest, &code.expect("a code"));
+    let begun = Instant::now();
+    let heard = loop {
+        guest.window.hands.dispatch(Input::Tick);
+        if let Ok(came) = told.try_recv() {
+            break came.expect("a hello");
+        }
+        assert!(begun.elapsed() < Duration::from_secs(30), "no hello came");
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    let Some(Wire::Hello(hello)) = duel_wire::decode(&heard) else { panic!("{heard}") };
+    assert_eq!((hello.secret, hello.token), (70, None));
+}
+
 /// The app gone with not a word, and another over the same folder.
 fn starts_again(mut t: Table) -> Table {
     let folder = t.window.hands.app.folder.clone();
