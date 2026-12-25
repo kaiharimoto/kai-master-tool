@@ -195,7 +195,10 @@ and several times that on an old laptop.
 
 ## The budget
 
-`rust/budgets.json`, about three times what was measured, since CI's machines differ by nearly that. `tools/rewrite/slow.sh`
+`rust/budgets.json`, about three times what was measured, since CI's machines differ by nearly that. **A bound is only ever made tighter.** The three
+of kai's window (`kaisMs`, `kaisP95Ms`, `kaisPeakMb`) come from this machine alone and are not proved yet: the first run of `rust.yml` on
+GitHub's Linux says its numbers in the step *On a slow computer*. Write them here, and bring the bounds down to three times those where
+that is less. `tools/rewrite/slow.sh`
 holds the app to it in under two minutes, and `rust.yml` runs it at every push, on Linux:
 
 ```
