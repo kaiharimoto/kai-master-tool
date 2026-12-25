@@ -714,5 +714,5 @@ The others, by reading:
   that is damaged, and not merely held, counts as empty and is written over with the newest change alone. Lost are Claude's own changes of thirty
   days, which the 30-day law looks at; the log has them too. Open, small.
 - **`operator/hours.json`** (how long the app ran, for the measures) and **a World's `desk.json`** (where its windows stand): not guarded. Open, trifling.
-- **`sync`'s marks of the folders** (B834): marks that cannot be read count as none, and are made anew. A folder that is gone at that same
-  start would then pass for one that was emptied. Open: two rare things at once, but what it guards is the person's files.
+- **`sync`'s marks of the folders** (B834): marks that could not be read counted as none, and were made anew. Mended in both (B1100), as is
+  `operator/settings.json` (B1102). What is left of this list is B1103.
