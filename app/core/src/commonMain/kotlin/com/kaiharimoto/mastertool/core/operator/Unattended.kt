@@ -154,6 +154,9 @@ object Unattended {
     const val HOLD = MacInstall.HOLD
     const val HOLD_MINUTES = 30
 
+    /** A quit written this long before a Mac started, or less, is taken for its shutdown's and not for the person's (B1116). */
+    const val SHUTDOWN_MINUTES = 5
+
     /** The longest a script waits for the old process before it ends it by force (the coordinator's ceiling, 2026-12-08). */
     const val WAIT_CEILING = 60
 
@@ -217,6 +220,7 @@ object Unattended {
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
         appendLine(holdLine())
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% ${MacInstall.waitingLine(version, from)}")
         waitLines(pid, image).forEach { appendLine(it) }
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLING $version over $from")
         appendLine("del /q \"%ALIVE%\" 2>nul")
@@ -394,7 +398,11 @@ object Unattended {
     /** The Mac's LaunchAgent: at sign-in and every [MINUTES] minutes, opens [bundle] in the background unless it runs. */
     fun macAgent(bundle: String, quit: String): String {
         // A person's quit holds for good; a script's hold ([HOLD]) only while younger than [HOLD_MINUTES].
-        val held = "if [ -e ${q(quit)} ]; then [ \"${'$'}(head -n 1 ${q(quit)})\" = $HOLD ] && [ -n \"${'$'}(find ${q(quit)} -mmin +$HOLD_MINUTES)\" ] || exit 0; fi"
+        // And one written just before the Mac last started is the shutdown's own: it ends the app as ⌘Q does (B1116).
+        val d = '$'
+        val stale = "[ \"$d(head -n 1 ${q(quit)})\" = $HOLD ] && [ -n \"$d(find ${q(quit)} -mmin +$HOLD_MINUTES)\" ]"
+        val down = "ago=$d(($d(sysctl -n kern.boottime | sed 's/^{ sec = \\([0-9]*\\).*/\\1/') - $d(stat -f %m ${q(quit)}))) && [ \"${d}ago\" -ge 0 ] && [ \"${d}ago\" -lt ${SHUTDOWN_MINUTES * 60} ]"
+        val held = "if [ -e ${q(quit)} ]; then { $stale; } || { $down; } || exit 0; fi"
         val check = "$held; pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
         return """
             |<?xml version="1.0" encoding="UTF-8"?>

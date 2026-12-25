@@ -1443,6 +1443,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-scripts",
         file: UNATTENDED,
+        from: "[ \"$ago\" -ge 0 ] && ",
+        to: "",
+        what: "a quit after the Mac started taken for its shutdown's",
+    },
+    Mutant {
+        lane: "operator-scripts",
+        file: UNATTENDED,
         from: "Some(at) if !path.starts_with(\"\\\\\\\\\") => (",
         to: "Some(at) => (",
         what: "a shell told to stand on a server",
