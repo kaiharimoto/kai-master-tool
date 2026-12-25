@@ -43,7 +43,7 @@ class ReplayShelf(private val ai: AiState) {
 
     fun added(): List<ReplayLibrary.Added> = ReplayLibrary.readIndex(files.read(ReplayLibrary.index()))
 
-    private fun toChange(): List<ReplayLibrary.Added> = files.readToChange(ReplayLibrary.index(), ReplayLibrary::readableIndex)
+    private fun toChange(): List<ReplayLibrary.Added> = files.readToChange(ReplayLibrary.index(), ReplayLibrary::readIndexOrNull)
 
     fun entries(): List<ReplayLibrary.Entry> = ReplayLibrary.entries(ai.courses.courses(), added())
 

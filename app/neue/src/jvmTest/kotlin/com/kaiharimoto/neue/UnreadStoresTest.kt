@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.sync.SeenTimes
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -291,6 +294,30 @@ class UnreadStoresTest {
         onPage { d.act(listOf(DuelAction.Lp(0, delta = -100)), 0) }
         delay(800)
         assertEquals("one", DuelCodec.decode(file.readText())?.header?.id)
+    }
+
+    // ---- and sync -------------------------------------------------------------------------------------------------------------
+
+    /** A file left alone is not one that went: sync has it as it lies there, and one nobody can read stops it, never a deletion. */
+    @Test
+    fun aFileLeftAsItIsIsNotADeletionToSync() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "p-left-" + System.nanoTime()
+        val here = listOf("present/$id.json", "shootout/$id/alone.json", "ai/evidence/$id.json", "ai/proposals/$id.json", "duel/replays/$id.json")
+        suspend fun sync() = NeueSyncLocal(h, SeenTimes(File(root, "seen.json")) { 1L }).snapshot()
+        try {
+            here.forEach { path -> File(Platform.dataDir, path).apply { parentFile.mkdirs(); writeText("[{\"cut") } }
+            val items = sync()
+            for (path in here) assertEquals("[{\"cut", items[path]?.bytes?.invoke()?.decodeToString(), path)
+            val out = nobodys ?: return@runBlocking
+            val file = File(Platform.dataDir, here.first())
+            file.delete()
+            Files.createSymbolicLink(file.toPath(), out.toPath())
+            assertTrue(runCatching { sync() }.isFailure, "taken for deleted")
+        } finally {
+            here.forEach { File(Platform.dataDir, it).delete() }
+            File(Platform.dataDir, "shootout/$id").delete()
+        }
     }
 
     private companion object {

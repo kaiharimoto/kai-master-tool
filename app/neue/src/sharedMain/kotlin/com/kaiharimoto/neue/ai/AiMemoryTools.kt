@@ -127,7 +127,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
      */
     private suspend fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
-        val was = ai.files.readToChange(Ledger.path(deckId), Ledger::readable)
+        val was = ai.files.readToChange(Ledger.path(deckId), Ledger::readOrNull)
         // The guide's own deck's print, open in the builder or not (the review of 7e31419e): a proof made off the builder's
         // deck — a pinned Fine Tuning run, a study — must still go stale when that deck changes.
         val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId)

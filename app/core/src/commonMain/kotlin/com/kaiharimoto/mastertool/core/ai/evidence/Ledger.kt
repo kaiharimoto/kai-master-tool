@@ -77,10 +77,10 @@ object Ledger {
 
     fun path(deckId: String): String = "evidence/${AiMemory.safeId(deckId)}.json"
 
-    fun read(text: String?): List<Proven> = readable(text).orEmpty()
+    fun read(text: String?): List<Proven> = readOrNull(text).orEmpty()
 
-    /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
-    fun readable(text: String?): List<Proven>? =
+    /** [read], null for a file that does not read: for whoever goes on to write it from what it says (B660). */
+    fun readOrNull(text: String?): List<Proven>? =
         if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(serializer, text) }.getOrNull()
 
     fun write(list: List<Proven>): String = json.encodeToString(serializer, list)

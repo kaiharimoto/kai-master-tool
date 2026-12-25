@@ -79,10 +79,10 @@ class AiFiles(val root: File) {
     }
 
     /**
-     * [readToChange] as [readable] makes it, which is null for what says nothing this version knows (damaged, a newer one's):
-     * [UnreadableFile] then too, or what is written next would stand in its place (B416).
+     * [readToChange] as [decode] makes it, [UnreadableFile] too when that makes nothing of it: damaged, or a newer version's,
+     * it is not an empty one, and what is written from nothing would take its place (B660).
      */
-    fun <T : Any> readToChange(path: String, readable: (String?) -> T?): T = readable(readToChange(path)) ?: throw UnreadableFile(path, again = false)
+    fun <T : Any> readToChange(path: String, decode: (String?) -> T?): T = decode(readToChange(path)) ?: throw UnreadableFile(path, again = false)
 
     /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
     fun unreadable(path: String): Boolean = try {
@@ -178,7 +178,7 @@ class AiFiles(val root: File) {
 
     fun addReport(report: SessionReport) = write(
         ReportLog.path(report.deckId),
-        ReportLog.write(ReportLog.add(readToChange(ReportLog.path(report.deckId), ReportLog::readable), report)),
+        ReportLog.write(ReportLog.add(readToChange(ReportLog.path(report.deckId), ReportLog::readOrNull), report)),
     )
 
     fun deleteReports(deckId: String) {

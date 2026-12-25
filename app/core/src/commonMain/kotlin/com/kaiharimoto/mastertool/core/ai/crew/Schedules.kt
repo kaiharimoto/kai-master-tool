@@ -60,10 +60,10 @@ object Schedules {
     private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     /** Forgiving: an entry that cannot be read is passed over, and a file that cannot be read is no schedules. */
-    fun read(text: String?): List<Schedule> = readable(text).orEmpty()
+    fun read(text: String?): List<Schedule> = readOrNull(text).orEmpty()
 
     /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
-    fun readable(text: String?): List<Schedule>? = if (text.isNullOrBlank()) emptyList() else
+    fun readOrNull(text: String?): List<Schedule>? = if (text.isNullOrBlank()) emptyList() else
         runCatching { JSON.decodeFromString(ListSerializer(Schedule.serializer()), text) }.getOrNull()?.let(::sane)
 
     private fun sane(read: List<Schedule>): List<Schedule> = read.filter { it.id.isNotBlank() && it.everyMinutes > 0 }

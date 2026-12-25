@@ -59,10 +59,10 @@ object Hypotheses {
     /** This device's: under `brain/`, beside the brain's own checks. */
     fun path(deck: String) = "brain/${AiMemory.safeId(deck)}/hypotheses.json"
 
-    fun read(text: String?): List<Hypothesis> = readable(text).orEmpty()
+    fun read(text: String?): List<Hypothesis> = readOrNull(text).orEmpty()
 
     /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
-    fun readable(text: String?): List<Hypothesis>? = if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ser, text) }.getOrNull()
+    fun readOrNull(text: String?): List<Hypothesis>? = if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ser, text) }.getOrNull()
 
     fun write(all: List<Hypothesis>): String = json.encodeToString(ser, all)
 

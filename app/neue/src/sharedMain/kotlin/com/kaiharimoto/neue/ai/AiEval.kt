@@ -139,7 +139,7 @@ fun AiState.startEval(set: EvalSet, connection: AiConnection, tries: Int = 1) {
         } finally {
             if (outcomes.isNotEmpty()) {
                 val run = EvalRun(set.id, connection.id, connection.model, started, tries, outcomes.toList(), usage.input + usage.cacheRead, usage.output, stoppedEarly = stopped)
-                orSaid { files.write(EvalLog.path(connection.id), EvalLog.write(files.readToChange(EvalLog.path(connection.id), EvalLog::readable) + run)) }
+                orSaid { files.write(EvalLog.path(connection.id), EvalLog.write(files.readToChange(EvalLog.path(connection.id), EvalLog::readOrNull) + run)) }
                 evalVersion++
             }
             evalProgress = null

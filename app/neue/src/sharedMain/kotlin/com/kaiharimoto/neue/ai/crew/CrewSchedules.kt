@@ -85,7 +85,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     }
 
     /** The schedules as they are written back changed: refused when the file is there and cannot be read ([AiFiles.readToChange]). */
-    private suspend fun toChange(): List<Schedule> = withContext(Dispatchers.IO) { ai.files.readToChange(Schedules.PATH, Schedules::readable) }
+    private suspend fun toChange(): List<Schedule> = withContext(Dispatchers.IO) { ai.files.readToChange(Schedules.PATH, Schedules::readOrNull) }
 
     private suspend fun write(next: List<Schedule>) {
         withContext(Dispatchers.IO) { ai.files.write(Schedules.PATH, Schedules.write(next)) }
