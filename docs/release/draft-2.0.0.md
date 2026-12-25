@@ -29,14 +29,14 @@ Both apps did the same things, one after the other, on one computer made slow on
 - **Going to another page**: under a tenth of a second for most, where it took a third to two thirds of one.
 - **Dealing a duel**: 0.1 seconds, where it took 2.8.
 - **The first letter of a search**: 0.3 seconds, where it took 1.
-- **Memory**: 174 MB at the most, where it took 446 to 589.
+- **Memory**: 174 MB, where it took 446 to 589. While it syncs for the first time, 228, where it took 421.
 - **The download** for a computer: 61 to 82 MB, where it was 196 to 211. For a phone or tablet it has grown, from 35 to 84.
 
 On a quick computer you notice less of it. How it was measured, and what was not: `docs/release/SLOW.md`.
 
 ## The first start
 
-- **It makes a copy first**, of your decks, settings and files as the older Neue left them. Card pictures and your keys are not in it, nor recorded takes. Until the copy is whole and has been read back, nothing of yours is touched.
+- **It makes a copy first**, of your decks, settings and files as the older Neue left them. Card pictures, your keys, recorded takes, the sound of your seminars, earlier backups, the speech model and installers are not in it: they stay where they are, and are not touched. Until the copy is whole and has been read back, nothing of yours is touched.
 - **How long it takes** goes by how many files you have. A test computer needed 7 seconds for 1,000 files, 25 for 6,000 and 58 for 20,000. An old, slow disk may need half a minute for every thousand. After the first second a small window counts them.
 - **You may close that window, and the power may go.** Your data is whole, and the next start begins the copy again.
 - **It needs room** for the copy. If there is too little, it says how much it needs, and changes nothing.
@@ -68,5 +68,5 @@ It goes on working there with your decks. Neue doesn't offer such a device this 
 
 1. **On a computer**, close Neue and run the installer of the older version. It is on the page of release 1.3.x, and in the `updates` folder of Neue's data if you updated from inside Neue.
 2. Open Neue. It has the decks you have now, those made in the new one too.
-3. Only if your decks themselves are wrong, do this before step 1: in Settings › Backups, press Put back beside "Before this Neue", close Neue, and open it once more.
+3. Only if your decks themselves are wrong, do this before step 1: in Settings › Backups, press Put back beside "Before this Neue", close Neue, and open it once more. If the older version is already installed, install this one again first. Your decks and settings then go back to how they were before this Neue. The ones you have now are set aside in the data folder, in `backups/replaced`, and files made since stay.
 4. **On a phone or tablet, don't remove Neue to go back: that deletes your decks.** Export a backup first, in Settings › Backups.
