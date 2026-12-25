@@ -52,6 +52,7 @@ import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.layout.PhaseBox
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.duel.dice.DICE_Z
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Glyph
@@ -219,7 +220,7 @@ fun AttackBand(duels: Duels, s: DuelState, l: DuelLayout, attacker: Int) {
     val name = s.cards[attacker]?.let { duels.catalog.nameOf(it) } ?: return
     Row(
         // Over the near hand on the ground held for it, with no edge (NEUE-UI §6.9): the words, then the way out.
-        Modifier.zIndex(DuelFrames.Z_STRIP + 3f).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
+        Modifier.zIndex(BAND_Z).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
             .holdOver().padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -577,3 +578,6 @@ fun LpPad(duels: Duels, s: DuelState, l: DuelLayout, seat: Int) {
 
 /** The verb strip's layer: above the score column (30), the arrows (50) and open piles, under a carried card (100). */
 private const val VERB_Z = 85f
+
+/** The bands over the near hand: over the coin and the die too, whose home at a desk reaches into them (B921). */
+internal const val BAND_Z = DICE_Z + 1f
