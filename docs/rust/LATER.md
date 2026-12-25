@@ -32,19 +32,21 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 35 | A library another program holds as the app starts. Kotlin puts up a window, waits, and opens by itself once it is let go. Rust says so in a dialog after 5 s and ends: the other program is closed and Neue opened again by hand. Nothing is lost either way. | `handoff/rust-work-r76b.md` | Small to middling: a window before there is a library, as the first start's copy has one (`neue-app/src/waiting.rs`), that asks again every quarter of a second. Left as it is on 25 December, by the lead | Yes, said |
 | 36 | An update, or anything else that ends the app, while Ai answers: the question stands in the conversation with no answer, and nothing says that none will come. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line under the question, and *Ask again* | Yes |
 | 37 | The app asks YGOPRODeck, Yugipedia and GitHub by itself from the first start, and nowhere says so ([what it asks](../release/privacy.md#what-the-app-asks-for-by-itself)). Kotlin's too. **After the switch**: the lines change two pages that Kotlin's answers hold. [The words are ready](#37-what-the-app-says-of-the-network). | The network watched, 25 December | Small: two lines, a link, their pictures. A switch for the update check, if kai wants one, is a setting more | Yes. Before the public release |
+| 38 | At a table in the Lounge nothing says what an attack comes to. Both players, the host too, see the arrow from the attacker and its line in the log, and that is all: whoever loses a monster puts it in their GY, and whoever loses life points clicks them and types the loss. At a table of one's own a box beside the life points says it, "Apply 1400 to Robin" or "Destroy Made-up Kettle", and one press does it all. A stranger with the guide open looked for the box after both of their attacks. Read in the code, not tried: at a table of two devices the host has the box and the guest has not, and Kotlin is the same in both, since a table that is only seen has no moves in it (`DuelMirror.game`, `DuelBattle.pending`). | [the Lounge's guide](../help/lounge.md) | Middling: a player at another device sets only their own life points (`DuelHost`), so each side's box must do that side's part | Yes, the guide says it |
 
 ### 37: what the app says of the network
 
 In the setup, under "A few choices before you start. Each one can be changed later in Settings.", in quiet ink:
 
-> Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of updates from GitHub. They see your
-> internet address, as any website does, and nothing else about you. **Privacy →**
+> Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of updates from GitHub. These requests
+> don't include your name or your deck lists, but YGOPRODeck can tell which cards you looked at. **Privacy →**
 
 In Settings, a row of its own above *Version*:
 
 > **What Neue asks for by itself**
 > The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. Whether there is a newer version, from GitHub,
-> each time it opens. They see your internet address, as any website does, and nothing else about you. **Privacy →**
+> each time it opens. These requests don't include your name or your deck lists, but
+> YGOPRODeck can tell which cards you looked at. **Privacy →**
 
 *Privacy* opens the public page in the browser. It is up ([its text](../../site/privacy.html)). `tools/release/network-watch.py`
 holds what is asked before a yes to its list at every release; what is added there is added to these lines.
