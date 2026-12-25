@@ -196,16 +196,11 @@ fn by_id(book: &Playbook) -> HashMap<&str, &Play> {
     book.entries.iter().map(|e| (e.id.as_str(), e)).collect()
 }
 
-/// Of two copies of one entry, `was` the one both had: learned on both in the same words, it is one with both sources; where
-/// only one of them changed its words since, that is the change, whatever the stamps say (an undo puts the old one back).
+/// Of two copies of one entry, `was` the one both had: where only one of them changed its words since, that is the change,
+/// whatever the stamps say (an undo puts the old one back). Both sides' sources stand, but for one a side took away: a source
+/// added here outlives new words there.
 fn pick(a: &Play, b: &Play, was: Option<&Play>) -> Play {
-    match was {
-        None if playbook_ids::same(a, b) => {
-            let newer = newer(a, b);
-            let all = newer.sources.iter().chain(&a.sources).chain(&b.sources).cloned();
-            let sources = distinct_by(all, named);
-            Play { sources, ..newer }
-        }
+    let one = match was {
         Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {
             if playbook_ids::same(a, was) {
                 b.clone()
@@ -213,8 +208,14 @@ fn pick(a: &Play, b: &Play, was: Option<&Play>) -> Play {
                 a.clone()
             }
         }
+        None if !playbook_ids::same(a, b) => return newer(a, b),
         _ => newer(a, b),
-    }
+    };
+    let has = |p: &Play, name: &String| p.sources.iter().any(|x| named(x) == *name);
+    let taken = |name: &String| was.is_some_and(|was| has(was, name)) && !(has(a, name) && has(b, name));
+    let all = one.sources.iter().chain(&a.sources).chain(&b.sources).filter(|x| !taken(&named(x))).cloned();
+    let sources = distinct_by(all, named);
+    Play { sources, ..one }
 }
 
 /// What a source is known by, however it is spelt.

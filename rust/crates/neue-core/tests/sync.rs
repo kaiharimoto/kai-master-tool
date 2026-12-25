@@ -3,12 +3,15 @@
 
 use std::cell::RefCell;
 
+use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook, Source};
+use neue_core::ai::playbook::playbook_ids;
 use neue_core::json::Element;
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::NeuePreferences;
 use neue_core::sync::cloud_sign_in::{self, CloudClient, DRIVE};
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{self, LocalItem, SyncState};
+use neue_core::sync::sync_merges;
 use neue_core::sync::synced_prefs::{self, AI_DEVICE, AI_SYNCED, DEVICE, SYNCED};
 
 const WHOLE: Config = Config { encode_defaults: true, ignore_unknown_keys: true, ..Config::DEFAULT };
@@ -123,4 +126,103 @@ fn a_device_that_never_met_a_store_remembers_nothing() {
     assert_eq!((new.device.as_str(), new.items.0.len(), new.last_sync), ("desk", 0, 0));
     let read: SyncState = sync::decode(r#"{"device":"desk"}"#).expect("a state");
     assert_eq!(read, new);
+}
+
+fn learned(id: &str, title: &str, at: i64, body: &str) -> Play {
+    let sources = vec![Source { ref_: "ch. 1".into(), note: String::new() }];
+    Play { body: body.into(), updated_at: at, sources, ..Play::new(id, Kind::Principle, title) }
+}
+
+fn book(entries: &[Play]) -> Playbook {
+    let next = 1 + i32::try_from(entries.len()).expect("few");
+    Playbook { entries: entries.to_vec(), next, ..Playbook::new("deck") }
+}
+
+fn merged(base: &Playbook, mine: &Playbook, theirs: &Playbook) -> Playbook {
+    let text = |b| playbook::write(b).expect("written");
+    let out = sync_merges::playbook(Some(&text(base)), &text(mine), &text(theirs)).expect("merged");
+    playbook::read(Some(&out), "deck").expect("a playbook")
+}
+
+fn titles(b: &Playbook) -> Vec<String> {
+    let mut out: Vec<String> = b.entries.iter().map(|e| e.title.clone()).collect();
+    out.sort_unstable();
+    out
+}
+
+/// `oneTakenOutBeforeItMetTheOtherTakesNothingWithIt`: one device took out its own entry, or merged it away, before it met the
+/// other's of the same id.
+#[test]
+fn an_entry_taken_out_takes_no_other_of_its_id_with_it() {
+    let old = learned("principle-1", "Old", 1, "b");
+    let (a, c) = (learned("principle-2", "Lantern first", 5, "b"), learned("principle-2", "Compass first", 6, "b"));
+    let had = book(&[old.clone(), a]);
+    let there = merged(&book(std::slice::from_ref(&old)), &had, &book(&[old.clone(), c.clone()]));
+    assert_eq!(titles(&there), ["Compass first", "Lantern first", "Old"]);
+    let gone = book(std::slice::from_ref(&old));
+    let mut slept = gone.clone();
+    slept.forwards.0.push(("principle-2".into(), "principle-1".into()));
+    for mine in [&gone, &slept] {
+        for out in [merged(&had, mine, &there), merged(&had, &there, mine)] {
+            assert_eq!(titles(&out), ["Compass first", "Old"]);
+            assert!(out.entries.contains(&old) && out.entries.contains(&c), "{out:?}");
+        }
+    }
+}
+
+/// `threeDevicesLoseNothingAndBringNothingBack`: whatever three devices add, change and take away in whatever order, nothing is
+/// lost that nobody took away, nothing comes back but what another had changed since, and all agree.
+#[test]
+fn three_devices_lose_nothing_and_bring_nothing_back() {
+    for seed in 1..=400_u64 {
+        let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut roll = |most: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state >> 33).expect("small") % most
+        };
+        let start = book(&[learned("principle-1", "Old", 1, "b")]);
+        let mut books = [start.clone(), start.clone(), start.clone()];
+        let (mut bases, mut cloud, mut met) = (books.clone(), start, [false; 3]);
+        let (mut made, mut taken, mut changed) = (vec!["Old".to_string()], Vec::new(), Vec::new());
+        for step in 0..24 {
+            // The last six let every device hear of everything, twice.
+            let (d, does) = if step < 18 { (roll(3), roll(5)) } else { (step % 3, 0) };
+            let now = i64::try_from(step).expect("small") + 2;
+            if does == 0 {
+                cloud = merged(&bases[d], &books[d], &cloud);
+                (books[d], bases[d], met[d]) = (cloud.clone(), cloud.clone(), true);
+                continue;
+            }
+            let own = &mut books[d];
+            if does == 1 || own.entries.is_empty() {
+                let mut new = learned(&format!("principle-{}", own.next), &format!("Made {}", made.len()), now, "b");
+                if met[d] {
+                    new.id = playbook_ids::of(&new, own.next);
+                }
+                made.push(new.title.clone());
+                own.entries.push(new);
+                own.next += 1;
+                continue;
+            }
+            let at = roll(own.entries.len());
+            if does == 4 {
+                taken.push(own.entries.remove(at).title);
+            } else {
+                let e = &mut own.entries[at];
+                (e.body, e.updated_at) = (format!("words {now}"), now);
+                changed.push(e.title.clone());
+            }
+        }
+        made.retain(|title| !taken.contains(title));
+        made.sort_unstable();
+        for own in &books {
+            let mut there = titles(own);
+            there.retain(|title| !taken.contains(title) || !changed.contains(title));
+            assert_eq!(there, made, "seed {seed}");
+            assert!(own.entries.iter().all(|e| books[0].entries.contains(e)), "seed {seed}");
+            assert_eq!(own.entries.len(), books[0].entries.len(), "seed {seed}");
+        }
+    }
 }
