@@ -45,7 +45,7 @@ use super::passages::{self, Topic};
 use super::recovered::Recovered;
 use super::reviews::{Reviews, Update};
 use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
-use super::shelf::{self, Books};
+use super::shelf::{self, Begun, Books};
 use super::suggesting::Marks;
 use super::suggestions::{self, Suggestions};
 use super::trail::{Place, Trail, Visit};
@@ -264,8 +264,10 @@ pub struct Reader {
     pub answered: HashMap<String, bool>,
     /// The hand each odds block is worked out for.
     pub odds: HashMap<String, i32>,
-    /// A note being written.
+    /// The note that has the keys.
     pub noting: Option<Noting>,
+    /// The others begun, neither kept nor cancelled.
+    pub(super) begun: Vec<Begun>,
     /// The block whose marks the pointer is over.
     pub passed: Option<String>,
     /// A line's cards on their way.
@@ -340,16 +342,19 @@ pub(crate) fn leave(app: &mut App, deck: &str) {
     let on = |dialog: &dyn Dialog| (dialog as &dyn Any).downcast_ref::<Reader>().is_some_and(|r| r.deck == deck);
     let place = app.dialogs().filter(|dialog| on(*dialog)).last().and_then(|dialog| {
         let reader = (dialog as &dyn Any).downcast_ref::<Reader>()?;
-        Some(reader.place.borrow().clone())
+        Some((reader.place.borrow().clone(), reader.notes_begun()))
     });
-    let Some(place) = place else { return };
-    forget(app, deck, place);
+    let Some((place, begun)) = place else { return };
+    forget(app, deck, place, begun);
     app.shut::<Reader>();
 }
 
-/// What the reader held while it was open let go of, and its place in the guide of `deck` kept.
-fn forget(app: &mut App, deck: &str, place: (String, i32)) {
-    app.with(|books: &mut Books, _| books.places.insert(deck.to_string(), place));
+/// What the reader held while it was open let go of, and its place in the guide of `deck` and the notes begun there kept.
+fn forget(app: &mut App, deck: &str, place: (String, i32), begun: Vec<Begun>) {
+    app.with(|books: &mut Books, _| {
+        books.places.insert(deck.to_string(), place);
+        books.begun.insert(deck.to_string(), begun);
+    });
     sync::close_guide(app);
     exports::forget(app);
     app.scrolls.remove(LIST);
@@ -367,6 +372,7 @@ impl Reader {
     pub fn new(app: &App, deck: String) -> Self {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
+        let begun = books.and_then(|b| b.begun.get(&deck)).cloned().unwrap_or_default();
         let mut reader = Reader {
             writer: app.assistant().to_string(),
             suggestions: Suggestions::new(app, &deck),
@@ -407,6 +413,7 @@ impl Reader {
             answered: HashMap::new(),
             odds: HashMap::new(),
             noting: None,
+            begun,
             passed: None,
             glide: None,
             resting: None,
@@ -677,7 +684,7 @@ impl Reader {
     fn turn_suggesting(&mut self) {
         self.editing = false;
         self.suggesting = !self.suggesting && self.has_pages();
-        self.leave_note();
+        self.put_down_note();
         self.finding = false;
     }
 
@@ -1030,6 +1037,7 @@ impl Reader {
         let title = chapter.and_then(|i| self.book.as_ref()?.chapters.get(i)).map(|c| c.title.clone());
         self.trail.follow(Place { row, offset, title: title.unwrap_or_else(|| "previous page".into()) });
         app.scrolls.remove(SHEET);
+        self.sheet_gone();
         self.move_to(app, kit, at);
     }
 
@@ -1070,7 +1078,15 @@ impl Reader {
             Some(down) => app.scrolls.insert(SHEET.to_string(), down as f32),
             None => app.scrolls.remove(SHEET),
         };
+        self.sheet_gone();
         true
+    }
+
+    /// A note written on the sheet that has closed is gone on with on the page.
+    fn sheet_gone(&mut self) {
+        if !self.previewing() && self.noting.as_ref().is_some_and(|n| n.sheet) {
+            self.put_down_note();
+        }
     }
 
     /// Marks changed by `change`, saved, and the guide told.
@@ -1197,11 +1213,7 @@ impl Reader {
             self.keep(app, |notes, at| notes.highlight(block, way == "on", at));
         } else if let Some(block) = name.strip_prefix(item::NOTE) {
             let note = self.notes.of(block).map(|m| m.note.clone()).unwrap_or_default();
-            let writing = Writing::new(&format!("{}{block}", item::NOTE_FIELD), &note, false);
-            self.leave_note();
-            self.finding = false;
-            self.noting = Some(Noting { block: block.to_string(), writing, base: note, sheet: self.previewing() });
-            self.touch_block(block);
+            self.write_note(Begun { block: block.to_string(), text: note.clone(), base: note });
         } else if let Some((step, line)) = name.strip_prefix(item::STEP).and_then(numbered) {
             self.choose_step(app, &line, step);
         } else if let Some((frame, stepper)) = name.strip_prefix(item::FRAME).and_then(numbered) {
@@ -1249,7 +1261,40 @@ impl Reader {
         }
     }
 
-    /// The note being written put down as it was.
+    /// The keys put in the note `begun`.
+    fn write_note(&mut self, begun: Begun) {
+        self.put_down_note();
+        self.finding = false;
+        let writing = Writing::new(&format!("{}{}", item::NOTE_FIELD, begun.block), &begun.text, false);
+        self.touch_block(&begun.block);
+        self.noting = Some(Noting { block: begun.block, writing, base: begun.base, sheet: self.previewing() });
+    }
+
+    /// The keys put back in the note begun on `block`, if they are elsewhere.
+    fn take_up_note(&mut self, block: &str) {
+        if let Some(at) = self.begun.iter().position(|b| b.block == block) {
+            let begun = self.begun.remove(at);
+            self.write_note(begun);
+        }
+    }
+
+    /// The keys taken from the note being written: what is written of it stands under its block, to be gone on with.
+    fn put_down_note(&mut self) {
+        self.begun = self.notes_begun();
+        self.leave_note();
+    }
+
+    /// Every note begun and neither kept nor cancelled, the one with the keys last.
+    fn notes_begun(&self) -> Vec<Begun> {
+        let noting = self.noting.as_ref().map(|n| Begun {
+            block: n.block.clone(),
+            text: n.writing.field.text().to_string(),
+            base: n.base.clone(),
+        });
+        self.begun.iter().cloned().chain(noting.filter(|n| n.text != n.base)).collect()
+    }
+
+    /// The note being written let go of.
     fn leave_note(&mut self) {
         if let Some(noting) = self.noting.take() {
             self.touch_block(&noting.block);
@@ -1387,7 +1432,13 @@ impl Dialog for Reader {
             app.scrolls.remove(LIST);
             return After::Stays;
         }
-        if name.starts_with(item::NOTE_FIELD) {
+        if let Some(block) = name.strip_prefix(item::NOTE_FIELD) {
+            self.take_up_note(block);
+            return After::Stays;
+        }
+        if let Some((block, word)) = name.strip_prefix(item::NOTE_OF).and_then(|rest| rest.split_once('|')) {
+            self.take_up_note(block);
+            self.pressed_note(app, word);
             return After::Stays;
         }
         if [item::NOTE_KEEP, item::NOTE_REMOVE, item::NOTE_CANCEL, item::NOTE_SAVED, item::NOTE_DRAFT].contains(&name) {
@@ -1416,13 +1467,16 @@ impl Dialog for Reader {
             RETURN => {
                 self.return_to_place(app);
             }
-            SHEET_CLOSE => self.trail.close(),
+            SHEET_CLOSE => {
+                self.trail.close();
+                self.sheet_gone();
+            }
             SHEET_BACK => {
                 self.sheet_back(app);
             }
             SHEET_GO => self.go_on(app, &kit),
             FIND => {
-                self.leave_note();
+                self.put_down_note();
                 self.finding = true;
             }
             CLEAR => {
@@ -1444,7 +1498,7 @@ impl Dialog for Reader {
 
     fn put_away(&mut self, app: &mut App) {
         let place = self.place.borrow().clone();
-        forget(app, &self.deck, place);
+        forget(app, &self.deck, place, self.notes_begun());
     }
 
     fn back(&mut self, app: &mut App) -> bool {
@@ -1650,6 +1704,7 @@ impl Dialog for Reader {
         if self.trail.current().is_some_and(|v| self.row_of(&v.id).is_none()) {
             // Written over since: never a sheet with nothing on it.
             self.trail.close();
+            self.sheet_gone();
             changed = true;
         }
         self.note_place(app, tall);
@@ -1696,7 +1751,7 @@ impl Reader {
             }
             EDIT => {
                 self.editing = !self.authoring();
-                self.leave_note();
+                self.put_down_note();
                 if self.drawer() {
                     self.contents = false;
                 }

@@ -35,6 +35,8 @@ pub(super) const HERE: &str = "reader:";
 pub(super) const HIGHLIGHT: &str = "reader:highlight:";
 pub(super) const NOTE: &str = "reader:note:";
 pub(super) const NOTE_FIELD: &str = "reader:note-field:";
+/// One of a note's own words, where the keys are elsewhere: the block, a bar and the word's name.
+pub(super) const NOTE_OF: &str = "reader:note-of:";
 pub(super) const NOTE_KEEP: &str = "reader:note-keep";
 pub(super) const NOTE_REMOVE: &str = "reader:note-remove";
 pub(super) const NOTE_CANCEL: &str = "reader:note-cancel";
@@ -571,25 +573,30 @@ impl Page<'_, '_> {
         let note = mark.map_or("", |m| m.note.as_str());
         let mut column = Vec::new();
         let noting = self.reader.noting.as_ref().filter(|n| n.block == block && n.sheet == self.sheet);
-        if let Some(noting) = noting {
+        let begun = self.reader.begun.iter().find(|b| b.block == block && noting.is_none());
+        let writing = noting.is_some() || begun.is_some();
+        if writing {
             let name = format!("{NOTE_FIELD}{block}");
-            let (said, caret) = parts::written(Some(&noting.writing), &name, "");
+            let (said, caret) =
+                parts::written(noting.map(|n| &n.writing), &name, begun.map_or("", |b| b.text.as_str()));
+            let base = noting.map(|n| &n.base).or(begun.map(|b| &b.base));
+            let of = |word: &str| if noting.is_some() { word.to_string() } else { format!("{NOTE_OF}{block}|{word}") };
             let field = self.kit.field_typed(said, None, "What to remember here", caret, None);
             let mut own =
                 vec![field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(&name))]).named(&name)];
             let mut words = Vec::new();
-            if note == noting.base {
-                words.push(self.word("Keep", true, NOTE_KEEP));
+            if base.is_some_and(|base| note == base) {
+                words.push(self.word("Keep", true, of(NOTE_KEEP)));
                 if !kotlin::is_blank(note) {
-                    words.push(self.word("Remove", true, NOTE_REMOVE));
+                    words.push(self.word("Remove", true, of(NOTE_REMOVE)));
                 }
             } else {
                 own.push(self.kit.words("Your note changed elsewhere. The saved text is below.", true, false));
                 own.push(self.kit.words(if kotlin::is_blank(note) { "Note removed" } else { note }, false, false));
-                words.push(self.word("Use saved", true, NOTE_SAVED));
-                words.push(self.word("Keep draft", true, NOTE_DRAFT));
+                words.push(self.word("Use saved", true, of(NOTE_SAVED)));
+                words.push(self.word("Keep draft", true, of(NOTE_DRAFT)));
             }
-            words.push(self.word("Cancel", true, NOTE_CANCEL));
+            words.push(self.word("Cancel", true, of(NOTE_CANCEL)));
             own.push(Node::row(self.px(16.0), Bias::START, words));
             let own = Node::column(self.px(8.0), Bias::START, own).with(Modifier::FillMaxWidth);
             column.push(own.with(Modifier::Padding(self.px(self.body_x()), line, 0, 0)));
@@ -607,7 +614,7 @@ impl Page<'_, '_> {
                 true,
                 format!("{HIGHLIGHT}{way}/{block}"),
             )];
-            if noting.is_none() {
+            if !writing {
                 let words_for = if kotlin::is_blank(note) { "Note" } else { "Edit note" };
                 words.push(self.word(words_for, true, format!("{NOTE}{block}")));
             }

@@ -22,7 +22,7 @@ use super::page::{
 };
 use super::tools;
 use crate::parts;
-use crate::shell::App;
+use crate::shell::{App, WALL};
 use crate::sync;
 
 /// The bar's height, in dp.
@@ -351,6 +351,8 @@ impl<'a> View<'a> {
             Modifier::Width(width),
             Modifier::Height(height - bar),
             Modifier::Press(Press::new(DRAWER)),
+            // A finger along contents that all fit scrolls nothing, the page under them least of all.
+            Modifier::Named(format!("{WALL}contents")),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),
         ]);
         let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, wide));

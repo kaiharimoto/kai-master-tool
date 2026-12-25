@@ -31,6 +31,8 @@ pub struct Books {
     pub version: u64,
     /// The row each deck's guide was left at (`bookPlaces`).
     pub places: HashMap<String, (String, i32)>,
+    /// The notes begun in each deck's guide, neither kept nor cancelled when it was left (`noteDrafts`).
+    pub begun: HashMap<String, Vec<Begun>>,
     /// Where a deck's guide is to open, once (`bookLanding`).
     pub landing: HashMap<String, String>,
     /// The step a line's board shows, by the line's id (`LineSteps`).
@@ -45,6 +47,17 @@ pub struct Books {
     pub picked: Option<(String, Vec<u8>)>,
     /// The passage a card's own page asked it to go to: the block, its section, and the card.
     pub passage: Option<(String, String, i32)>,
+}
+
+/// A note begun on a block, neither kept nor cancelled (`NoteDraft`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Begun {
+    /// The block.
+    pub block: String,
+    /// What is written so far.
+    pub text: String,
+    /// What the note said when it was begun.
+    pub base: String,
 }
 
 impl Held for Books {

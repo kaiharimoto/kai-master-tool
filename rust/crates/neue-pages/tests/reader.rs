@@ -265,6 +265,20 @@ fn a_phone_s_contents_stand_over_the_page_and_go_with_the_press() {
 }
 
 #[test]
+fn a_finger_along_the_contents_never_moves_the_page_under_them() {
+    let mut reading = Reading::phone();
+    reading.go("lines/one");
+    let was = reading.down();
+    reading.click(page::INDEX);
+    // They all fit, so there is nothing of them to scroll; and the veil beside them is no way to the page either.
+    for x in [300.0, 700.0] {
+        reading.hands.drag((x, 1_300.0), (x, 700.0), 10);
+        reading.hands.wait(1_500);
+        assert_eq!(reading.down(), was, "from {x}");
+    }
+}
+
+#[test]
 fn a_search_finds_words_and_enter_goes_to_the_first() {
     let mut reading = Reading::desk();
     reading.click(page::INDEX);
@@ -413,6 +427,67 @@ fn marks_come_out_as_the_pointer_passes_and_a_note_is_kept() {
     reading.click("reader:note:start/why");
     reading.click("reader:note-remove");
     assert_eq!(reading.marks().of("start/why").map(|m| m.note.clone()), Some(String::new()));
+}
+
+#[test]
+fn a_note_half_written_is_there_again_however_the_reader_was_left() {
+    let mut reading = Reading::phone();
+    let field = "reader:note-field:start/why";
+    let written = |reading: &Reading, words: &str| reading.has(field) && reading.said().iter().any(|s| s == words);
+    reading.go("start/why");
+    reading.click("reader:note:start/why");
+    reading.typed("Say it");
+    // Back closes the guide, and × does.
+    assert!(reading.hands.shell.back(&mut reading.hands.app));
+    reading.settle();
+    assert!(!reading.has(page::CLOSE));
+    reading.open();
+    assert!(written(&reading, "Say it"), "{:?}", reading.said());
+    // A press on it, and it is written on.
+    reading.click(field);
+    reading.typed(" aloud");
+    reading.click(page::CLOSE);
+    reading.open();
+    assert!(written(&reading, "Say it aloud"), "{:?}", reading.said());
+    // The search takes the keys, and another note is begun: neither takes it.
+    reading.click(field);
+    reading.click(page::INDEX);
+    reading.click("reader:find");
+    reading.typed("lantern");
+    assert!(reading.hands.shell.back(&mut reading.hands.app) && reading.hands.shell.back(&mut reading.hands.app));
+    reading.settle();
+    assert!(written(&reading, "Say it aloud"), "{:?}", reading.said());
+    reading.go("start/tip");
+    reading.click("reader:note:start/tip");
+    reading.typed("Another");
+    reading.go("start/why");
+    assert!(written(&reading, "Say it aloud"), "{:?}", reading.said());
+    // Each is kept, or let go of, by its own words, and is not there after that.
+    reading.click("reader:note-of:start/why|reader:note-keep");
+    assert_eq!(reading.marks().of("start/why").map(|m| m.note.clone()), Some("Say it aloud".into()));
+    reading.go("start/tip");
+    assert!(reading.says("Another"), "{:?}", reading.said());
+    reading.click("reader:note-of:start/tip|reader:note-cancel");
+    assert!(reading.marks().of("start/tip").is_none());
+    reading.click(page::CLOSE);
+    reading.open();
+    assert!(!reading.has(field) && !reading.has("reader:note-field:start/tip"));
+}
+
+#[test]
+fn a_note_begun_on_a_sheet_is_gone_on_with_on_the_page() {
+    let mut reading = Reading::phone();
+    reading.go("start/after");
+    let link = reading.tags("link:").into_iter().next().expect("a reference in the words");
+    reading.click(&link);
+    reading.click("reader:note:lines/formula");
+    reading.typed("By heart");
+    assert!(reading.hands.shell.back(&mut reading.hands.app));
+    reading.settle();
+    // The keys went with the sheet: what is typed now is no part of a note out of sight.
+    reading.typed("x");
+    reading.go("lines/formula");
+    assert!(reading.has("reader:note-field:lines/formula") && reading.says("By heart"), "{:?}", reading.said());
 }
 
 #[test]

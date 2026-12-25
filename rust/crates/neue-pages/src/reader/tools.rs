@@ -165,7 +165,7 @@ impl Dialog for Tools {
                 app.note(why);
                 return After::Closes;
             }
-            app.shut::<Reader>();
+            super::page::leave(app, &self.deck);
             app.go(PageId::Present, Some(self.deck.clone()));
         }
         if ASKS.contains(&name) || name == DESIGN || name == TAGLINE {

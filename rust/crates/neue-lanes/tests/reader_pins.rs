@@ -358,7 +358,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "private fun OddsView(f: BookFlow, b: Block.Odds, z: Float, cards: (String) -> Card?, onTag: (String) -> Unit) {",
             "Word(\"Five cards\", enabled = hand != 5) { hand = 5 }",
             "Word(\"Six cards\", enabled = hand != 6) { hand = 6 }",
-            "private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Boolean) {",
+            "internal fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Boolean) {",
             "Column(Modifier.fillMaxWidth().padding(start = (f.bodyX * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {",
             "Field(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = \"What to remember here\", imeAction = androidx.compose.ui.text.input.ImeAction.Default)",
             "Words(\"Your note changed elsewhere. The saved text is below.\", medium = true)",
