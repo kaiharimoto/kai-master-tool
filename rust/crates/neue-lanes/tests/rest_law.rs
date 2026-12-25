@@ -264,7 +264,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "set_control_flow(",
         "neue-app/src/waiting.rs",
         1,
-        "how far the first copy is, four times a second until it is done",
+        "how far the first copy is, ten times a second until it is done",
     ),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     (

@@ -806,7 +806,9 @@ fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
 fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let root = taken(dir.path(), "");
-    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    let watch = Watch::default();
+    let Ok(Began::Kept(kept)) = start::begin_watched(&root, "2.0.0", &watch) else { panic!("the first start") };
+    assert!(watch.far().of > 0 && watch.far().done == watch.far().of, "told to its last file: {:?}", watch.far());
     assert_eq!((kept.place.as_str(), start::version_of(&kept.place)), ("backups/before-earlier", "earlier"));
     used(&root, "2.0.0");
     put(dir.path(), "ai/MEMORY.md", b"later");
