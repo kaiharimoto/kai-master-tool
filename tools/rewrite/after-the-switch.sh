@@ -338,16 +338,15 @@ for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/rele
         new = new.replace(old, to)
     if new != text:
         Path(file).write_text(new)
-left = git("grep", "-lE", r"\.\./app/|\.join\(\"app|\"app/|/app/(neue|table|core|androidApp)/", "--", "rust/crates", "rust/packaging").splitlines() if subprocess.run(
-    ["git", "grep", "-qE", r"\.\./app/|\"app/(neue|table|core|androidApp)", "--", "rust/crates", "rust/packaging"]).returncode == 0 else []
-# A file the build itself takes in from there is one a test came to read since this was written: nothing would compile.
-taken = subprocess.run(["git", "grep", "-nE", r"include_(str|bytes)!\([^)]*/app/", "--", "rust/crates"], capture_output=True, text=True).stdout
-if taken:
-    raise SystemExit(f"after-the-switch: these are built from files of the Kotlin app; say above what each is to hold instead\n{taken}")
+# Whatever still names a path in there, and was not known to do it in words or in a made-up one, reads a file that is gone.
+WORDS = {f"{crates}/neue-pages/tests/common/answers.rs", f"{crates}/neue-profile/src/tests.rs", f"{crates}/neue-store/src/ends.rs", f"{crates}/xtask/src/parity.rs"}
+named = subprocess.run(["git", "grep", "-nE", r"\.\./app/|\.join\(\"app[/\"]|\"app/|/app/(neue|table|core|androidApp|builder|studio|guest)/", "--", "rust/crates", "rust/packaging"],
+                       capture_output=True, text=True).stdout.splitlines()
+read = [line for line in named if line.split(":")[0] not in WORDS]
+if read:
+    stop("these read files of the Kotlin app; say above what each is to hold instead\n  " + "\n  ".join(read))
 git("add", "-A")
 print("after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.")
-for file in left:
-    print(f"  still names a path in app/, in words or in a made-up one: {file}")
 P
 (cd rust && cargo fmt --all)
 git add -A
