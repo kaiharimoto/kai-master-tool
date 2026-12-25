@@ -491,3 +491,32 @@ Both were read in the code and not run.
 | | A page of a file in the World's Browser, and a document in its Library, go on showing the old text after the file was changed. Leaving the tab and coming back mends the first. Read from the code. | `neue/world/browser/BrowserPages.kt` (`FilePage`), `neue/world/library/WorldLibrary.kt` | Open in Kotlin. Rust reads both again |
 | | While Shootout's interview is on and the page turns to another opponent, the page shows and judges by the interview's rubric as if it were that opponent's; and Undo all at its end takes out a rule the person added by hand meanwhile. Read from the code. | `neue/shootout/Shootouts.kt:119-125`, `:738`, `:760`; `neue/ai/AiTuning.kt:75` | Open in Kotlin. Rust does neither |
 | | Letters typed quickly into a line an app of Ai's follows are lost, when its answer to an earlier one arrives after them. Read from the code. | `neue/world/apps/AppWindow.kt` (`AppInput`) | Open in both |
+
+## The grey page on Android (B999): read, not mended
+
+Read from the artifact of run 51775152998 (the first whole day, at ac47e118f). **The app's page is not blank and not missing: it is drawn
+whole, and something of Android's lies over all of it.**
+
+- In `after-its-end-3.png`, `after-its-end-5.png`, `duel-20.png` and `ends.png` every part of the page is there, darker by one factor
+  (white is 236, the darker greys go with it). Android's own clock and icons are darker too, which the app cannot do. The very corner
+  pixel is 250.
+- The app read its own first frame back in the same process and found white where it wanted white, and went on drawing.
+- **When it began is not known, and that it comes of the process being ended is not shown.** The day looks at its paper only after an end.
+  The last white picture is `duel-1.png`, 11:37; the next look is round 3's, 11:43, grey. Between them stand Android's own question about a
+  permission, twice (11:37:50 and 11:38:16, the second over the scanner), three times put away and opened, and the end itself. The question
+  is a see-through activity over the app, and such a one may ask Android to darken what is under it: a guess to look at, no finding.
+- The pictures of the last duel (12:25) and of the day's end (12:30) are grey too. Whether it went between is not known either.
+- `present_whole` is the desk's alone; Android clears the page before every frame. So neither that nor `Tile::covers` can be its cause.
+
+Which layer it is, is **not known**. In both, Android said a second opening screen could not be put up; r67b-apps saw that in white walks
+too, so it proves nothing. `d001c5066` on `rust-work/r67b-apps` keeps Android's layers when the page is grey (walk 20m, and the day): that
+run names the layer, and nothing should be changed in the app before it. The day would say when it begins if it read the paper after each
+permission question and each return as well, one line each in `day.py`, which is r67b-apps' now. Not known either: whether a real phone or Kotlin's app does it.
+
+What is held now, by Mesa's GL on Linux: `a_surface_made_again_is_drawn_whole_and_unasked` (`neue-android/tests/paths.rs`). The surface is let
+go of and made again on the kept contexts, in `gl.rs`'s order, in Light, Dark and Material; the host asks for a frame with nobody touching
+anything and with no focus, and that frame covers every pixel with what stood before. It passes on the code as it was, so it guards that
+path and is no mend. It draws as `Shell::draw` does but does not run `shell.rs`, which is built for Android alone.
+
+Seen in passing, not changed: where `begin` cannot make a surface (`surface failed`), nothing tries again until Android gives another window.
+Neither the day nor its log has it.
