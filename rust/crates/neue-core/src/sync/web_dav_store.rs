@@ -89,6 +89,9 @@ impl<'a> WebDavStore<'a> {
     }
 }
 
+/// A list with an address nobody can read: what else it holds is not known, so nothing is synced by it (B150).
+const UNREAD: &str = "The server's list of files could not be read. Try again, or ask whoever runs it.";
+
 fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
     if r.ok() {
         return Ok(());
@@ -109,7 +112,7 @@ fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
 fn path(href: &str) -> Result<String, SyncError> {
     let after = href.split_once("://").map(|(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
     let path = after.map_or_else(|| href.to_string(), |p| format!("/{p}"));
-    url_decode(&path, false).ok_or_else(|| SyncError::Fault(format!("{href} holds an escape that is none")))
+    url_decode(&path, false).ok_or_else(|| SyncError::said(UNREAD))
 }
 
 impl SyncStore for WebDavStore<'_> {

@@ -664,7 +664,8 @@ impl Screen<'_> {
     fn art(&self, card: &Card, (at, i): (usize, usize), width: f32) -> Node {
         let (wide, tall) = (self.px(width), self.px(width / CARD_RATIO));
         let slot = Slot::Pinned(1_000 + at * 1_000 + i, card.id.0);
-        faces::face(self.view.kit, &self.view.app.faces, slot, card, wide, tall, Shown::default())
+        let shown = Shown { corner: self.view.app.builder.listed(card), ..Shown::default() };
+        faces::face(self.view.kit, &self.view.app.faces, slot, card, wide, tall, shown)
     }
 
     /// `AppMarkdown`: the chat's markdown, and the `world://` addresses in it under the words.

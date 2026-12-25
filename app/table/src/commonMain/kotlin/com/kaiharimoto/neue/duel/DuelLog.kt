@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
@@ -56,7 +56,8 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     val ai = h.ai
     val refused = duels.refused()
     val remote = duels.remoteLines
-    val guest = duels.role == Duels.NetRole.GUEST
+    // A replay a guest opens over the host's table has a log of its own (B173).
+    val guest = duels.role == Duels.NetRole.GUEST && duels.replay == null
     // Watching Ai vs Ai (the design review, finding 1): no box to type in, no cues for Ai at the person's table — the
     // log is read, not written.
     val watching = duels.spectating
@@ -93,8 +94,9 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // Each line its own key, so the list keeps what is on screen as lines come in (1.0.92).
     val keys = remember(lines) { lineKeys(lines) }
     val live = talk != null && ai?.running == true
-    val list = rememberLazyListState()
-    LaunchedEffect(lines.size, live, (ai?.streaming?.length ?: 0) / 120) {
+    // A log just opened, or another duel's, stands at its last line (B121): what follows below reads only what has been laid out.
+    val list = remember(game.header.id) { LazyListState(lines.lastIndex.coerceAtLeast(0), 1_000_000) }
+    LaunchedEffect(list, lines.size, live, (ai?.streaming?.length ?: 0) / 120) {
         val info = list.layoutInfo
         val last = info.totalItemsCount - 1
         // Follows only a reader at the end (1.0.85): reading back, or picking a line, while Ai talks stays put.

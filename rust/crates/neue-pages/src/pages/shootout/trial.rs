@@ -15,7 +15,9 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
+use super::setup::READ;
 use super::{PLAIN, PRIMARY, Sheet, chord, tall};
+use crate::builder::Form;
 use crate::shell::{App, Room, SWIPE};
 use crate::shootout::{Shootouts, View, WhyAsk, answer_of, chose_left};
 
@@ -98,7 +100,7 @@ impl Sheet<'_> {
             let row = vec![ask, this("← This one", 'l'), this("This one →", 'r')];
             below.push(self.row(12.0, row).with(Modifier::FillMaxWidth));
         }
-        if !self.phone {
+        if !self.phone && self.kit.has_keys() {
             below.push(self.keys_line(!dealt.rates(), alone));
         }
         self.filled(above, below, room, |size| {
@@ -234,7 +236,13 @@ impl Sheet<'_> {
             let most = if self.phone { 2 } else { 1 };
             let said = if chosen { self.medium(label, Some(most)) } else { self.lines(label, false, most) };
             let parts = vec![self.row(8.0, head).with(Modifier::FillMaxWidth), said];
-            let (across, down) = (self.px(if self.phone { 6.0 } else { 12.0 }), self.px(8.0));
+            // A fifth of an upright phone is no room for "Plays through" on one line: it has two there, and less round them (B131).
+            let (across, down) = match (self.phone, self.app.builder.form == Form::Phone { tall: true }) {
+                (true, true) => (4.0, 3.0),
+                (true, false) => (6.0, 8.0),
+                (false, _) => (12.0, 8.0),
+            };
+            let (across, down) = (self.px(across), self.px(down));
             Node::column_along(0, Along::Between, Bias::START, parts)
                 .outside(vec![
                     Modifier::FillMaxSize,
@@ -264,7 +272,7 @@ impl Sheet<'_> {
         self.flow_middle((6.0, 6.0), row)
     }
 
-    /// `KeysLine`: the trial's keys, read from the table; on a tablet, which shows no keys, what they do alone.
+    /// `KeysLine`: the trial's keys, read from the table, where there are keys (B123).
     fn keys_line(&self, compares: bool, alone: bool) -> Node {
         let key = |action| chord(action).unwrap_or_default();
         let mut row = Vec::new();
@@ -313,10 +321,9 @@ impl Sheet<'_> {
         }
         // The words are Kotlin's; the card they name is one everybody plays.
         let hint = "A few words, if you like: “they had Imperm for my only starter”";
-        // As wide as the page: `fillMaxWidth().widthIn(max = 760.dp)` holds it to nothing.
-        below.push(self.field(WHY, hint));
+        below.push(self.field(WHY, hint).outside(vec![Modifier::WidthIn(0, self.px(READ))]));
         let mut does = vec![self.act("Skip", PLAIN, SKIP), self.act("Done", PRIMARY, DONE)];
-        if !self.phone {
+        if !self.phone && self.kit.has_keys() {
             does.extend(self.key(DeskAction::ShootoutStart));
             does.push(self.kit.label("done", true));
             does.extend(self.cap("Esc"));

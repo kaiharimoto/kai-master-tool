@@ -66,6 +66,18 @@ class HardeningTest {
     }
 
     @Test
+    fun aPersonsChapterThatBeginsWithSwarmIsTheirsEverywhere() {
+        // B419: by the prefix alone it was left out of the PDF, the slides and the pages, and could not be edited.
+        assertEquals(setOf(RegionalView.ID, ProgressChapter.ID), GuideBook.VIEWS)
+        val section = GuideBook.Section("s", "S", listOf(Block.Text("Words.")))
+        val titles = listOf("Swarm of Herons", "Swarm progress", "Swarm regional", "Swarm")
+        val book = GuideBook(title = "Deck", chapters = titles.map { GuideBook.Chapter("", it, "", listOf(section)) }).withIds()
+        assertTrue(book.chapters.none { GuideBook.isView(it) }, book.chapters.toString())
+        assertEquals(titles, GuideBook.forExport(book).chapters.map { it.title })
+        for (id in SwarmBook.VIEWS) assertTrue(GuideBook.isView(GuideBook.Chapter(id, "Theirs", "", listOf(section))))
+    }
+
+    @Test
     fun anExportLeavesBothViewsHome() {
         val regional = GuideBook.Chapter(RegionalView.ID, "Winning", "", emptyList())
         val own = GuideBook.Chapter("ch-1", "Opening", "", emptyList())

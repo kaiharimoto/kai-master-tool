@@ -419,7 +419,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "!now || suggestion.name == guess -> suggested.take(SidingCodec.COVERS).map { it.id }",
             "else -> OpponentGuess.suggest(guess, index, limit = 12).take(SidingCodec.COVERS).map { it.id }",
-            "val width = if (LocalTouchFirst.current) 64.dp else 56.dp",
+            "val width = if (touch) 64.dp else 56.dp",
+            "if (!touch && start == null) RequestFocusOnce(naming)",
             "title = if (start == null) \"New opponent\" else \"Edit opponent\",",
             "description = \"A name, and three cards to know the deck by: the name suggests them. Link its decklist later, if you get one.\",",
             "Action(\"Cancel\", onDismiss)",

@@ -3,7 +3,6 @@
 //!
 //! Parity lane: `swarm-journal`.
 
-use super::{progress_chapter, regional_view};
 use crate::ai::report::book::guide_book::{self, GuideBook};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
@@ -26,7 +25,7 @@ pub const NEWER: &str = "the deck's guide book holds things a newer version wrot
 /// `SwarmBook.VIEW_PREFIX`: the prefix both chapters' ids keep; never renamed.
 pub const VIEW_PREFIX: &str = "swarm-";
 /// `SwarmBook.VIEWS`: Heavy Swarm's chapter ids, exactly.
-pub const VIEWS: &[&str] = &[regional_view::ID, progress_chapter::ID];
+pub const VIEWS: &[&str] = guide_book::VIEWS;
 
 /// The book's own format, refusing any key it does not know.
 const STRICT: Config = Config { ignore_unknown_keys: false, ..guide_book::JSON };

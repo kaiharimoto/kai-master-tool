@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::mcp::mcp_server_core::{self as core, McpReply, McpServerCore, SESSION_HEADER, ServerWords, Step};
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Serves};
+use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Serves, There};
 
 use crate::cli_backend::Reaches;
 
@@ -159,7 +159,7 @@ impl Serves for Desk {
         }
     }
 
-    fn answer(&self, head: &Head, body: Vec<u8>) -> Answer {
+    fn answer(&self, head: &Head, body: Vec<u8>, _: &There) -> Answer {
         let body = neue_core::kotlin::decode_to_string(&body);
         let session = head.header(SESSION_HEADER);
         let mut step = held(&self.core).begin(&body, session, &(self.tools)(), fresh);

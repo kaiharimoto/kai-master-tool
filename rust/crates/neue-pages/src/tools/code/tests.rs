@@ -335,6 +335,20 @@ fn a_classifier_is_kept_as_a_reading_and_sorts_only_the_hands_it_was_shown() {
     let kept = code_reading::read(b.shelf.read(&code_reading::path(DECK, "opener")).as_deref()).expect("a reading");
     assert!(kept.words().starts_with("Ai's code (opener@1)"), "{}", kept.words());
     assert_eq!(super::classifiers(&b.root, DECK), ["opener"]);
+    // One in use by another name than its file says, as a sync may bring, leaves that one's reading as it is (B718).
+    let was = b.shelf.read(&code_reading::path(DECK, "opener"));
+    let file = b.shelf.read(&code_package::version(DECK, "opener", 1)).expect("its file");
+    b.put(&code_package::version(DECK, "closer", 1), &file.replace("the chance of a card", "another"));
+    let manifest = CodeManifest { in_use: Map(vec![("opener".to_string(), 1), ("closer".to_string(), 1)]) };
+    b.put(&code_package::manifest(DECK), &code_package::write_manifest(&manifest));
+    assert!(!b.with(|l| l.admit_in_use(DECK, "closer")).expect("judged").is_error);
+    let r = b.with(|l| l.ran(DECK, "closer", "{}", false)).expect("it ran");
+    assert!(!b.with(|l| l.reading(DECK, &r)).expect("written").is_error);
+    assert_eq!(b.shelf.read(&code_reading::path(DECK, "opener")), was);
+    let closer = code_reading::read(b.shelf.read(&code_reading::path(DECK, "closer")).as_deref()).expect("its own");
+    assert_eq!(closer.name, "closer");
+    let manifest = CodeManifest { in_use: Map(vec![("opener".to_string(), 1)]) };
+    b.put(&code_package::manifest(DECK), &code_package::write_manifest(&manifest));
     let hands = [("one".to_string(), vec![1]), ("two".to_string(), vec![1, 2])];
     let sorted = b.with(|l| l.classify(DECK, "opener", &hands)).expect("sorted");
     assert_eq!(sorted, [("one".to_string(), "brick".to_string()), ("two".to_string(), "engine".to_string())]);

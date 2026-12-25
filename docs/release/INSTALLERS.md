@@ -39,6 +39,25 @@ their syntax. **Windows and the Macs have not run at all.** Expect a fault or tw
 - **The Kotlin `.deb` did not ask for `libpulse0`**, which its camera library needs, up to 1.3.3. The next one does. A desktop Ubuntu has it. On a bare 24.04 every
   other library is found once its Depends are in, since Java loads the copies FFmpeg brings.
 
+## Who asks the app to close, on Windows
+
+The Rust app has two windows that Windows calls visible: its own, and one of winit's with no title and no size, which nobody sees. The second
+answers whatever it is asked at once, as Windows does by default, so **nobody waits for it**. Asked to close (`WM_CLOSE`) it goes and the app
+stays, but the app then no longer hears its own threads. So whoever asks *only* that one leaves an app that looks open and is half deaf. Read in
+winit 0.30.13 and in Microsoft's pages on
+[the Restart Manager](https://learn.microsoft.com/en-us/windows/win32/rstmgr/guidelines-for-applications).
+
+| Who | What it sends, and to which window | What the app does |
+| --- | --- | --- |
+| The cross in its bar, Alt+F4, the taskbar | `WM_CLOSE` to its own | Saves, writes "closed", ends |
+| `taskkill` without `/F` | `WM_CLOSE` to every one | The same: its own window is among them. In the switch trial |
+| `taskkill /F` | Nothing; the process is ended | Ended as it stands. What was changed in the last moments and not yet saved is lost (a second and a half for a deck) |
+| The Install button's script, the operator's update and restart | Nothing. The app closes itself, and the script waits for its process by number, 60 seconds at most, then `taskkill /F` | No window is looked at, so neither can be taken for the other |
+| An installer run by hand over an open Neue (`/i` by a double click, `/passive`) | Windows Installer finds the files in use and asks the *person*: close it, or go on and restart the computer later | On "close", as the next row. kai's days begin with Neue closed, so this is not met |
+| An installer run in silence (`/quiet`), Restart Manager | `WM_QUERYENDSESSION`, `WM_ENDSESSION`, then `WM_CLOSE` to an app that is still there. It uses no force unless the package says so (`MSIRMSHUTDOWN`, which ours leaves alone), and gives up after 30 seconds | Says yes to the first, does nothing at the second, closes at the third. **Which of the two windows the third goes to is written nowhere**: the switch trial runs an installer over the open app and says how it ended |
+| Signing out, shutting down | `WM_QUERYENDSESSION` and `WM_ENDSESSION` to every one, and no `WM_CLOSE` | Both windows say yes, so Windows is not held up. The app is ended without "closed"; the next start asks Windows' log and calls it no crash (`session_end.rs`) |
+| PowerShell's `CloseMainWindow`, `MainWindowHandle` | `WM_CLOSE` to the first visible window it finds, which may be winit's | The app may stay, half deaf. Only our own tests did so. They look for a window with a title now |
+
 ## What a stranger meets
 
 Neither app is signed. This is what stands between a download and the first window.
@@ -54,7 +73,7 @@ Neither app is signed. This is what stands between a download and the first wind
                         |                          [ Don't run ]   |
                         +------------------------------------------+
                         "Run anyway" appears only after "More info".
-    3. Neue installs for this person, with no administrator asked, and opens.
+    3. Neue installs for this person, with no administrator asked. It does not open by itself: its icon is on the desktop.
 
 **macOS 15 and later**
 

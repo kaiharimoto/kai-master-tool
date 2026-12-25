@@ -72,10 +72,50 @@ impl Step {
 /// `PRIOR`: the games' worth of prior each rate leans on.
 const PRIOR: i32 = 4;
 
-struct Cell {
-    slope: f64,
-    p: f64,
-    n: i32,
+/// `Known`: games of a kind and how many were won, those logged and those to play at the rate as it stands.
+#[derive(Clone, Copy)]
+struct Known {
+    wins: f64,
+    games: f64,
+}
+
+impl Known {
+    fn of(r: Rate) -> Self {
+        Known { wins: double(r.wins), games: double(r.games) }
+    }
+
+    fn and(self, more: Option<Known>) -> Self {
+        more.map_or(self, |more| Known { wins: self.wins + more.wins, games: self.games + more.games })
+    }
+
+    /// The mean of a rate drawn from it leaning on another whose mean is `on`.
+    fn mean(self, on: f64) -> f64 {
+        (self.wins + double(PRIOR) * on) / (self.games + double(PRIOR))
+    }
+}
+
+/// `leaning(k, on, spread)`: the variance of a rate drawn from `k` leaning [`PRIOR`] games on another, whose mean is `on` and
+/// variance `spread`.
+fn leaning(k: Known, on: f64, spread: f64) -> f64 {
+    let (n, mean) = (k.games + double(PRIOR), k.mean(on));
+    let moves = double(PRIOR * PRIOR) * spread / (n * n);
+    (mean * (1.0 - mean) - moves) / (n + 1.0) + moves
+}
+
+/// `turn(…)`: what one turn's two kinds of game, Game 1 and sided, add to the variance, as `match_math::field` draws them:
+/// with games in neither, one draw of the pooled rate for both; else each leaning on a draw of the other alone, or that draw
+/// itself where it has none (B985).
+fn turn(logged: [Rate; 2], pooled: Rate, more: [Option<Known>; 2], slopes: [f64; 2]) -> f64 {
+    let split = logged.iter().any(|r| r.games > 0);
+    if !split && (pooled.games > 0 || more.iter().all(Option::is_none)) {
+        let both = slopes[0] + slopes[1];
+        return both * both * leaning(Known::of(pooled).and(more[0]).and(more[1]), 0.5, 0.0);
+    }
+    let [g1, sided] = [Known::of(logged[0]).and(more[0]), Known::of(logged[1]).and(more[1])];
+    let [g1_alone, sided_alone] = [leaning(g1, 0.5, 0.0), leaning(sided, 0.5, 0.0)];
+    let g1_spread = if g1.games > 0.0 { leaning(g1, sided.mean(0.5), sided_alone) } else { sided_alone };
+    let sided_spread = if sided.games > 0.0 { leaning(sided, g1.mean(0.5), g1_alone) } else { g1_alone };
+    slopes[0] * slopes[0] * g1_spread + slopes[1] * slopes[1] * sided_spread
 }
 
 /// `steps(rows, shares, games, other)`: every opponent with a share, every kind of game, the most narrowing first.
@@ -87,21 +127,25 @@ pub fn steps(rows: &[Row], shares: &[(String, i32)], games: i32, other: Option<O
     }
     let total =
         double(weighed.iter().fold(other.map_or(0, |o| o.share.max(0)), |sum, (_, share)| sum.wrapping_add(*share)));
-    let cells: Vec<Vec<Cell>> = weighed
+    // Each opponent's rates as they stand, and the match win's slope in each.
+    let read: Vec<([f64; 4], [f64; 4])> = weighed
         .iter()
         .map(|(k, _)| {
-            let row = row_of(rows, k);
-            let r = smoothed(row, Prior::default()).array();
-            counts(row).into_iter().enumerate().map(|(i, n)| Cell { slope: slope(r, i), p: r[i], n }).collect()
+            let r = smoothed(row_of(rows, k), Prior::default()).array();
+            (r, [0, 1, 2, 3].map(|i| slope(r, i)))
         })
         .collect();
     let variance = |add: Option<(usize, usize)>| {
-        weighed.iter().zip(&cells).enumerate().fold(0.0, |sum, (at, ((_, share), cells))| {
+        weighed.iter().zip(&read).enumerate().fold(0.0, |sum, (at, ((k, share), (r, s)))| {
             let w = double(*share) / total;
-            let each = cells.iter().enumerate().fold(0.0, |sum, (i, c)| {
-                let extra = if add == Some((at, i)) { games } else { 0 };
-                sum + c.slope * c.slope * c.p * (1.0 - c.p) / double(c.n + PRIOR + extra + 1)
-            });
+            let row = row_of(rows, k);
+            let logged = |of: fn(&Row) -> Rate| row.map_or(Rate::NONE, of);
+            let more =
+                |i: usize| (add == Some((at, i))).then(|| Known { wins: r[i] * double(games), games: double(games) });
+            let first = [logged(|r| r.pre_first), logged(|r| r.post_first)];
+            let second = [logged(|r| r.pre_second), logged(|r| r.post_second)];
+            let each = turn(first, logged(|r| r.first), [more(0), more(2)], [s[0], s[2]])
+                + turn(second, logged(|r| r.second), [more(1), more(3)], [s[1], s[3]]);
             sum + w * w * each
         })
     };
@@ -131,19 +175,6 @@ pub fn next(rows: &[Row], shares: &[(String, i32)], games: i32, other: Option<Ot
 
 fn width(variance: f64) -> f64 {
     2.0 * 1.96 * (if variance < 0.0 { 0.0 } else { variance }).sqrt() * 100.0
-}
-
-/// Each kind's own games; a turn with none in either split counts its pooled ones, as the rates do.
-fn counts(row: Option<&Row>) -> [i32; 4] {
-    let Some(row) = row else { return [0; 4] };
-    let split =
-        |r: Rate, pooled: Rate, other: Rate| if r.games == 0 && other.games == 0 { pooled.games } else { r.games };
-    [
-        split(row.pre_first, row.first, row.post_first),
-        split(row.pre_second, row.second, row.post_second),
-        split(row.post_first, row.first, row.pre_first),
-        split(row.post_second, row.second, row.pre_second),
-    ]
 }
 
 /// The match win's slope in the rate of kind `i`, by a small step either side.

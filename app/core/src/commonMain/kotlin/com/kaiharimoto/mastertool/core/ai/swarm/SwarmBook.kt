@@ -60,7 +60,7 @@ object SwarmBook {
     fun shared(book: GuideBook): GuideBook = GuideBook.forExport(book) { it.id !in VIEWS }
 
     /** Heavy Swarm's chapter ids, exactly. */
-    val VIEWS: Set<String> = setOf(RegionalView.ID, ProgressChapter.ID)
+    val VIEWS: Set<String> = GuideBook.VIEWS
 
     /** The prefix both of Heavy Swarm's chapter ids keep; never renamed. Exports filter [VIEWS], the ids themselves. */
     const val VIEW_PREFIX = "swarm-"

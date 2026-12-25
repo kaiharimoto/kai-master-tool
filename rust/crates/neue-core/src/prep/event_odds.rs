@@ -90,16 +90,22 @@ impl Reading {
 /// `words(i, games)`: "49% (41%–58%), 37 games".
 #[must_use]
 pub fn words(i: Interval, games: i32) -> String {
-    format!("{} ({}–{}), {games} {}", pct(i.point), pct(i.low), pct(i.high), if games == 1 { "game" } else { "games" })
+    format!("{} ({}–{}), {}", pct(i.point), pct(i.low), pct(i.high), games_words(games))
+}
+
+/// `gamesWords(n)`: "1 game", "14 games".
+#[must_use]
+pub fn games_words(n: i32) -> String {
+    if n == 1 { "1 game".to_string() } else { format!("{n} games") }
 }
 
 /// `callWords(call)`: "go second (83% sure, 14 games)", or why not yet.
 #[must_use]
 pub fn call_words(call: TurnCall) -> String {
     match call.choice(SURE) {
-        Some(false) => format!("go second ({} sure, {} games)", pct(call.second_better), call.games),
-        Some(true) => format!("go first ({} sure, {} games)", pct(1.0 - call.second_better), call.games),
+        Some(false) => format!("go second ({} sure, {})", pct(call.second_better), games_words(call.games)),
+        Some(true) => format!("go first ({} sure, {})", pct(1.0 - call.second_better), games_words(call.games)),
         None if call.games == 0 => "no Game 1s yet".to_string(),
-        None => format!("too close to call ({} games)", call.games),
+        None => format!("too close to call ({})", games_words(call.games)),
     }
 }

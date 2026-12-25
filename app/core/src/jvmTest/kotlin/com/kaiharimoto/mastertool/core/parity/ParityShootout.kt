@@ -375,8 +375,11 @@ internal object ParityShootout {
         case("nan-below", Matrix(2, doubleArrayOf(1.0, 0.0, Double.NaN, 1.0)))
         case("infinite-diagonal", Matrix(2, doubleArrayOf(Double.POSITIVE_INFINITY, 0.0, 0.0, 1.0)))
         // The jitter is measured against the largest diagonal entry, not the largest entry: off the diagonal a matrix
-        // can need more than the last try gives (Kotlin's word is that this never fails), or only the last try.
+        // can need more than that gives (B36), or only the last of those tries.
         case("off-diagonal-dominant", Matrix(2, doubleArrayOf(1e-10, 1.0, 1.0, 1e-10)))
+        case("off-diagonal-three", Matrix(3, doubleArrayOf(0.0, 0.0, 0.0, -2e9, 0.0, Double.NaN, 3.0, 7e12, 0.0)))
+        case("off-diagonal-upper-anything", Matrix(2, doubleArrayOf(0.0, Double.NaN, 4.0, 0.0)))
+        case("infinite-below", Matrix(2, doubleArrayOf(1.0, 0.0, Double.POSITIVE_INFINITY, 1.0)))
         case("last-try", Matrix(2, doubleArrayOf(1e-3, 5.0, 5.0, 1e-3)))
         case("negative-jitter", matrixOf(3, mix, spd = true), jitter = -0.1)
         case("nan-jitter", matrixOf(2, mix, spd = true), jitter = Double.NaN)

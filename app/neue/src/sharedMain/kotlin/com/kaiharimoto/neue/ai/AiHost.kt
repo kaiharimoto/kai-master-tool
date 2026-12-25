@@ -765,6 +765,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     internal fun asTheLogSays(text: String): String {
         val g = h.duel.game?.takeIf { ai.session?.mode == AiSession.MODE_DUEL && h.duel.role == null && !it.state.solo } ?: return text
         val seat = neue.prefs.duel.aiSeat
+        h.duel.useIndex(h.builder.index)
         return Secrets.redact(text, g.state, 1 - seat, seat, h.duel.catalog).text
     }
 

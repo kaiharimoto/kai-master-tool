@@ -611,6 +611,11 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
     );
 }
 
+/// Whether the duel has ended, whichever way.
+pub(super) fn is_over(s: &DuelState) -> bool {
+    s.conceded.is_some() || ending(s).is_some()
+}
+
 /// `Duels.canConcede`: a duel of two that is still on.
 pub(crate) fn can_concede(duels: &Duels) -> bool {
     duels.replay.is_none()

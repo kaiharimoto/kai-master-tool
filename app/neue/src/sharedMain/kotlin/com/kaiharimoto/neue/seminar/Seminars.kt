@@ -638,7 +638,7 @@ class Seminars(private val h: NeueHolders) {
             } catch (e: IOException) {
                 Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${Background.kind(it)}") }
+        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
     }
 
     /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
@@ -684,7 +684,7 @@ class Seminars(private val h: NeueHolders) {
                     f.delete()
                     twin?.delete()
                     DiagnosticLog.event("A seminar the app closed on was kept (${working.id}, ${working.durationMs} ms)")
-                }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${Background.kind(it)}") }
+                }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${DiagnosticLog.fault(it)}") }
             }
         }
     }
@@ -692,7 +692,7 @@ class Seminars(private val h: NeueHolders) {
     /** [s] written to its synced file: true when it was. Only [saveIfKept] calls it. */
     private fun save(s: Seminar): Boolean =
         runCatching { files.write(SeminarPaths.path(s.deck, s.id), SeminarCodec.write(s)) }
-            .onFailure { DiagnosticLog.event("A seminar could not be written: ${Background.kind(it)}") }
+            .onFailure { DiagnosticLog.event("A seminar could not be written: ${DiagnosticLog.fault(it)}") }
             .isSuccess
 
     /** Every hook, on the frame thread, as the person's state changes. */
@@ -709,6 +709,7 @@ class Seminars(private val h: NeueHolders) {
                 val before = last
                 last = now
                 when {
+                    firstSaved(before, now) -> {}
                     now.first != before.first -> r.add(SeminarEvent.DECK_OPENED, "Opened the deck ${b.deckName}", mapOf(SeminarEvent.WHERE to (now.first ?: "")))
                     // Edits to another deck opened meanwhile are that deck's, not this seminar's (the review).
                     now.second != before.second && now.first == deck -> r.deck(before.second, now.second, ::name)
@@ -749,6 +750,13 @@ class Seminars(private val h: NeueHolders) {
     }
 
     companion object {
+        /**
+         * Whether the deck that stood here with no id ([before]) is [now] saved for the first time: the same cards under an id, and no
+         * other deck opened. Never told by its name, which a deck never saved shares with many (B924).
+         */
+        fun firstSaved(before: Pair<String?, Deck>, now: Pair<String?, Deck>): Boolean =
+            before.first == null && now.first != null && !before.second.isEmpty && now.second == before.second
+
         /** How a sound's name ends as it is recorded (`SeminarAudio.rawOf`). */
         private const val RAW = ".raw.wav"
 

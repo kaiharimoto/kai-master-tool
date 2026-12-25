@@ -9,7 +9,7 @@ use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use skia_safe::textlayout::TextAlign;
 
-use super::{PLAIN, PRIMARY, Sheet, digits, stands};
+use super::{PLAIN, PRIMARY, Sheet, digits, plan, stands};
 use crate::decklist_pdf;
 use crate::menus::Ask;
 use crate::prep::Prep as Kept;
@@ -71,7 +71,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             match decklist_pdf::write(&content) {
                 Some(bytes) => {
                     let name = format!("{} \u{b7} decklist.pdf", content.deck_name);
-                    app.asked.push(Ask::KeepDocument { name, bytes });
+                    app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 });
                 }
                 None => app.note("The decklist could not be made"),
             }
@@ -107,6 +107,11 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
         let words =
             "Your name and CARD GAME ID are printed on the sheet: fill them in above, or write them in by hand.";
         lines.push(sheet.quiet(words));
+    }
+    // Said where the list is handed in from, and not on Plan alone: a judge finds it out at the deck check.
+    if let Some(why) = sheet.mine.and_then(|mine| plan::not_legal(sheet.app, sheet.event, mine)) {
+        let said = vec![sheet.kit.words(&why.title, true, false), sheet.words(&why.detail)];
+        lines.push(sheet.column(0.0, said));
     }
     lines.push(preview(sheet, &content, width));
     sheet.column(12.0, lines)

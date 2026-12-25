@@ -101,6 +101,9 @@ import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.max
 
+/** The page's width under which its tabs and its turns stand on the page and not in the bar. */
+private val BAR_ROOM = 1080.dp
+
 /**
  * 10 Gameplay Mapper (Phase M step M1, `docs/phases/M.md` §6; kai: "it would find optimized endboards from a library that
  * it found during runs … a range of boards based on what the user wants like a filter system with adjustable weights"):
@@ -118,9 +121,6 @@ import kotlin.math.max
  * Runs (dealt hands, the starter table) are the holder's ([Mappers]), off the frame thread, with their progress and Stop.
  * Master UI throughout: paper and ink, the cards the only colour, and nothing moves but them.
  */
-/** The page's width under which its tabs and its turns stand on the page and not in the bar. */
-private val BAR_ROOM = 1080.dp
-
 @Composable
 fun MapperPage(h: NeueHolders) {
     val m = h.mapper

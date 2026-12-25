@@ -169,16 +169,30 @@ tap_name() {
 # The bar's More opened, and its row <name> tapped. More is taller than a phone: a row not on show has no height in the
 # layout, one at the foot only a part of its own, so a finger draws the menu up until the row stands whole.
 more() {
-  local x y
-  read -r x y <<< "$(centre action:more)"
+  local x y n was now met
   tap_name action:more || return 1
   sleep 2
   for _ in 1 2 3 4 5 6; do
     if [ "$(tall "menu:more:$1")" -ge 80 ]; then break; fi
+    # Where More is now: the screen may have turned since it was pressed.
+    read -r x y <<< "$(centre action:more)"
     adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 4)" 600
     sleep 1
   done
-  tap_name "menu:more:$1"
+  if [ "$(tall "menu:more:$1")" -lt 80 ]; then fail "More's row $1 is not drawn into sight"; return 1; fi
+  # The list goes on gliding after the finger that drew it: the row is pressed once it stays where it is.
+  was=
+  for _ in 1 2 3 4 5 6 7 8; do
+    now=$(centre "menu:more:$1")
+    [ "$now" = "$was" ] && break
+    was=$now
+    sleep 0.7
+  done
+  n=$(count NeueTouch)
+  tap_name "menu:more:$1" || return 1
+  cwait "$n" NeueTouch 'pressed ' 5
+  met=$(cafter "$n" NeueTouch | sed -n 's/.* pressed //p' | head -1)
+  if [ "$met" != "menu:more:$1" ]; then fail "the finger meant More's row $1 and met ${met:-nothing}"; return 1; fi
 }
 # How tall the box <name> is on show, in pixels.
 tall() { layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' | awk -F, '{ h = $4 - $2 } END { print h + 0 }'; }
@@ -601,8 +615,13 @@ sleep 2
 # 14. Export's seam and sharing's: the deck written to a document (handed to a file of the app's, as the picker's
 # answer would be), its words a deck file; the deck's code and its file each to the system's share sheet.
 n=$(count NeueAsk)
+nl=$(count NeueLayout)
 adb shell am start -W $carrying -n "$activity" --es neue.export walk-export.ydkx > /dev/null 2>&1
 cexpect "$n" NeueAsk 'export: done: walk-export.ydkx' 20 "the deck exported to a document"
+# And said to the person on the page, which is what B513 is for: "Exported deck.ydkx", 18 letters.
+# The note goes by itself, so it is looked for in every page laid out since.
+if cwait "$nl" NeueLayout ' note:exported:18=' 15; then pass "the page says that the deck was exported"; else fail "the page does not say that the deck was exported ($(cafter "$nl" NeueLayout | grep -o 'note:[^ ]*' | tail -1))"; fi
+shot 16b-exported
 adb shell run-as "$pkg" cat files/walk-export.ydkx > "$out/walk-export.ydkx" 2>/dev/null
 if grep -q '^#main' "$out/walk-export.ydkx" && [ "$(grep -c '^9' "$out/walk-export.ydkx")" -gt 0 ]; then
   pass "the export is a deck file: $(grep -c '^9' "$out/walk-export.ydkx") cards, $(grep -c 'ydkx-extended' "$out/walk-export.ydkx") payload"

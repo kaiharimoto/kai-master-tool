@@ -142,7 +142,10 @@ class ModelSpec(
  * A siding plan older trials of [stratum] were dealt under (S4.5): [cards] are the deck's cards (numbered) whose copies it
  * deals differently from the plan as it stands; [label] is its fingerprint, for the words.
  */
-class OldPlan(val stratum: Stratum, val cards: IntArray, val label: String = "")
+class OldPlan(val stratum: Stratum, val cards: IntArray, val label: String = "") {
+    /** [cards], each once however often it is named (B36). */
+    val changed: List<Int> = cards.distinct()
+}
 
 /**
  * Where each parameter sits in the fit's one vector. Blocks in this order, so a hand's parameters come out sorted
@@ -190,13 +193,13 @@ class Layout(spec: ModelSpec) {
     /** Each older plan's block (S4.5): its starting-point offset, then its reading of each card it changed. */
     private val planStarts: IntArray = IntArray(spec.plans.size).also { starts ->
         var at = judgeCardBase + k * (spec.judges - 1)
-        spec.plans.forEachIndexed { i, plan -> starts[i] = at; at += 1 + plan.cards.size }
+        spec.plans.forEachIndexed { i, plan -> starts[i] = at; at += 1 + plan.changed.size }
     }
 
     /** How many parameters the model fits. */
-    val size: Int = judgeCardBase + k * (spec.judges - 1) + spec.plans.sumOf { 1 + it.cards.size }
+    val size: Int = judgeCardBase + k * (spec.judges - 1) + spec.plans.sumOf { 1 + it.changed.size }
 
-    private val planCards: List<Map<Int, Int>> = spec.plans.map { plan -> plan.cards.withIndex().associate { it.value to it.index } }
+    private val planCards: List<Map<Int, Int>> = spec.plans.map { plan -> plan.changed.withIndex().associate { it.value to it.index } }
 
     /** Older plan [plan]'s offset of its stratum's starting point. */
     fun planIntercept(plan: Int): Int = planStarts[plan]

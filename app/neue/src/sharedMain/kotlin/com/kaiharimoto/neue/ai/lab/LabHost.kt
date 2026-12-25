@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import com.kaiharimoto.mastertool.core.ai.lab.LabBook
@@ -159,7 +160,7 @@ internal class LabHost(
 
     /** The plan, the run's own: never the panel's (`AiHarness` sets the panel's todos). */
     private fun todo(items: List<String>): MetaAnswer {
-        val plan = items.map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+        val plan = items.map { it.trim() }.filter { it.isNotEmpty() }.take(RunProfile.PARTS_MAX + 20)
         val done = plan.count { it.startsWith("[x]", ignoreCase = true) }
         return MetaAnswer("Plan shown: $done of ${plan.size} done.", "Plan: $done of ${plan.size} done")
     }

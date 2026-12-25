@@ -33,6 +33,8 @@ const TOP: (&str, &str) = ("Off the top · drawn by effects, then the turn's dra
 const DRAWN_LABEL: f32 = 18.0;
 const ROLE_LINE: f32 = 16.0;
 const HEAD: f32 = 28.0;
+/// The same under a finger, whose button it holds (B130).
+const HEAD_TOUCHED: f32 = 48.0;
 const LEAST: f32 = 24.0;
 /// Under this a card wears the short form of its marks.
 const SMALL: f32 = 72.0;
@@ -175,19 +177,24 @@ impl Sheet<'_> {
         Node::row(self.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)
     }
 
+    /// `headHeight()`: how high a hand's head stands; the cards have what is left.
+    fn head_height(&self) -> f32 {
+        if self.touch { HEAD_TOUCHED } else { HEAD }
+    }
+
     /// `RateHands`: a rating's hands in `room` dp, theirs above.
     pub fn rated(&self, mine: &Hand, theirs: Option<&Hand>, how: How, room: Room) -> Node {
-        let gap = self.between();
+        let (gap, head) = (self.between(), self.head_height());
         let mut parts = Vec::new();
         if let Some(theirs) = theirs {
-            let tall = room.1 - HEAD * 2.0 - gap * 3.0;
+            let tall = room.1 - head * 2.0 - gap * 3.0;
             parts.push(self.hand_head(&words(false, theirs), true, false));
             parts.push(self.hand(theirs, How::read(1), (room.0, tall * 0.38), gap));
             parts.push(self.hand_head(&words(true, mine), false, false));
             parts.push(self.hand(mine, how, (room.0, tall * 0.62), gap));
         } else {
             parts.push(self.hand_head(&words(true, mine), false, true));
-            parts.push(self.hand(mine, how, (room.0, room.1 - HEAD - gap), gap));
+            parts.push(self.hand(mine, how, (room.0, room.1 - head - gap), gap));
         }
         Node::column(self.px(gap), Bias::START, parts).with(Modifier::FillMaxSize)
     }
@@ -197,6 +204,8 @@ impl Sheet<'_> {
         let gap = self.between();
         let Some((left, right)) = dealt.pair() else { return Node::space() };
         let theirs = dealt.theirs(self.s.drawn.1);
+        // Their hand's head is taller under a finger, and the hands share what is left.
+        let height = if theirs.is_some() { height - (self.head_height() - HEAD) } else { height };
         let room = if theirs.is_some() { height * 0.72 } else { height };
         let mut parts = Vec::new();
         if let Some(theirs) = &theirs {

@@ -122,15 +122,18 @@ impl Of<'_> {
             }
             lines.push(line);
         }
-        if lines.is_empty() {
-            let bare =
-                "This slide has nothing on it yet: Text, Shape, Picture, Card and Insert in the bar add something.";
-            lines.push(quiet(bare));
+        let bare = lines.is_empty();
+        if !bare {
+            form.alone(lines);
         }
-        form.alone(lines);
         if self.p.webcam.enabled && slide_camera::zone(self.p, self.slide).is_some() {
             let camera = form.word("The camera", |app| menus::with(app, actions::pick_camera));
             form.alone(vec![Hold::Flow(vec![camera])]);
+        }
+        if bare {
+            let words =
+                "This slide has nothing on it yet: Text, Shape, Picture, Card and Insert in the bar add something.";
+            form.alone(vec![quiet(words)]);
         }
     }
 
