@@ -111,9 +111,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-guide-merge",
         file: GUIDE,
-        from: "if self.mine_newer { mine.or(theirs) } else { theirs.or(mine) }.cloned()",
-        to: "if self.mine_newer { mine } else { theirs }.cloned()",
+        from: "mine.or(theirs).cloned()",
+        to: "mine.cloned()",
         what: "a passage deleted on the newer side lost though the other edited it",
+    },
+    Mutant {
+        lane: "sync-guide-merge",
+        file: GUIDE,
+        from: "if out == left {\n        mine.to_vec()\n    } else if out == right {\n        theirs.to_vec()",
+        to: "if out == right {\n        theirs.to_vec()\n    } else if out == left {\n        mine.to_vec()",
+        what: "one guide in two orders kept as the older has it",
     },
     Mutant {
         lane: "sync-guide-merge",
