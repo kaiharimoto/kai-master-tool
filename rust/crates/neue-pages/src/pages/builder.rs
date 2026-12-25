@@ -54,6 +54,8 @@ const WEB_AFTER: &str = "action:web-next";
 /// The builder's part of the bar has every action from this many dp up, and the fewest below this many.
 const FULL: f32 = 900.0;
 const LEAST: f32 = 540.0;
+/// How much more the bar of a web's deck needs for the web's name and the steps through it.
+const STEPS: f32 = 180.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
 const PHONE_UNDO: f32 = 316.0;
 
@@ -625,7 +627,8 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let tools = room / kit.text_scale.max(1.0);
-    let (full, least) = (tools >= FULL, tools < LEAST);
+    let steps = if webs::on_builder(app).is_some() { STEPS } else { 0.0 };
+    let (full, least) = (tools >= FULL, tools < LEAST + steps);
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
         .clamp(px(48), px(560));

@@ -149,7 +149,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 
 /// The line of the starter chosen, opened over a phone's list; a desk has it beside.
 pub(super) fn show_line(app: &mut App) {
-    if app.builder.form.phone() && !app.dialog_is::<Line>() {
+    if super::narrow(app) && !app.dialog_is::<Line>() {
         app.open_dialog(Line);
     }
 }

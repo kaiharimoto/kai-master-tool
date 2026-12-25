@@ -164,3 +164,129 @@ fn genesys_can_be_read_on_a_phone() {
         assert!(at[2] - at[0] >= 60.0 * letters && at[2] <= 360.0, "letters {letters}: {at:?}");
     }
 }
+
+/// The same scene on a tablet held upright.
+fn upright(scene: &mut Scene, wide: i32, letters: f32) -> Placed {
+    neue_pages::places::as_the_studio(false);
+    let window = &mut scene.framed;
+    (window.size, window.density, window.app.font_scale) = ((wide, wide * 8 / 5), 1.0, letters);
+    window.app.builder.form = Form::Tablet;
+    drop(window.lay_out());
+    settle(window);
+    settle(window);
+    window.lay_out()
+}
+
+/// How wide the words that begin with `words` are.
+fn words_wide(placed: &Placed, words: &str) -> Option<f64> {
+    let read = placed.readings();
+    read.iter().find(|r| r.property == Property::Text && r.value.starts_with(words)).map(|r| {
+        let [left, _, right, _] = r.exact;
+        f64::from(right - left)
+    })
+}
+
+#[test]
+fn what_a_set_leaves_and_a_starter_s_name_are_read_on_an_upright_tablet() {
+    for (shot, words) in [("stress", "The other seat holds"), ("starters", "Made-up")] {
+        for wide in [600, 800] {
+            for letters in [1.0, 1.3] {
+                let mut scene = scene("mapper", shot);
+                let placed = upright(&mut scene, wide, letters);
+                let across = words_wide(&placed, words).unwrap_or(0.0);
+                assert!(across > 100.0, "{shot}, {wide} dp, letters {letters}: {across}");
+                assert_eq!(placed.press_at("mapper:close"), None, "nothing beside the list");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_matchup_s_deck_is_named_on_an_upright_tablet() {
+    for letters in [1.0, 1.3] {
+        let mut scene = scene("format", "matchups");
+        let placed = upright(&mut scene, 800, letters);
+        let across = words_wide(&placed, "Marsh Choir").unwrap_or(0.0);
+        assert!(across > 60.0, "letters {letters}: {across}");
+    }
+}
+
+#[test]
+fn which_hand_is_asked_about_is_read_over_how_far_the_session_has_come() {
+    for wide in [600, 800] {
+        for letters in [1.0, 1.3] {
+            let mut scene = scene("shootout", "trial");
+            let placed = upright(&mut scene, wide, letters);
+            let across = words_wide(&placed, "G").unwrap_or(0.0);
+            assert!(across > 100.0, "{wide} dp, letters {letters}: {across}");
+        }
+    }
+}
+
+#[test]
+fn what_is_looked_for_to_put_on_a_list_has_room_on_an_upright_tablet() {
+    for letters in [1.0, 1.3] {
+        let mut scene = scene("building", "studio-list");
+        let placed = upright(&mut scene, 800, letters);
+        let field = placed.press_at("studio:query").expect("the search");
+        assert!(field[2] - field[0] > 300.0, "letters {letters}: {field:?}");
+    }
+}
+
+#[test]
+fn every_way_to_sync_is_in_reach_on_an_upright_tablet() {
+    let last = |scene: &mut Scene, wide: i32| {
+        let at = upright(scene, wide, 1.3).press_at("settings:sync:place:3").expect("the last way");
+        at[2] - at[0]
+    };
+    let mut scene = scene("settings", "sync");
+    let whole = last(&mut scene, 1_280);
+    for wide in [600, 800, 900, 1_000] {
+        assert!(last(&mut scene, wide) + 1.0 > whole, "{wide} dp: of {whole}");
+    }
+}
+
+#[test]
+fn a_slide_has_room_between_its_panes_on_an_upright_tablet() {
+    let mut scene = scene("present", "editor");
+    let placed = upright(&mut scene, 800, 1.0);
+    let notes = placed.press_at("present:notes").expect("the notes under the slide");
+    assert!(notes[2] - notes[0] > 300.0, "{notes:?}");
+    let closer = placed.press_at("present:zoom:in").expect("closer");
+    assert!(closer[2] - closer[0] > 20.0, "{closer:?}");
+}
+
+#[test]
+fn a_web_s_deck_is_named_in_the_bar_of_an_upright_tablet() {
+    for letters in [1.0, 1.3] {
+        let mut scene = scene("format", "switch");
+        let placed = upright(&mut scene, 800, letters);
+        let name = placed.press_at("action:deck-name").expect("the name");
+        assert!(name[2] - name[0] > 60.0, "letters {letters}: {name:?}");
+    }
+}
+
+#[test]
+fn what_stands_at_the_taskbar_s_right_end_is_never_pushed_off_it() {
+    for (shot, names) in [("thoughts", ["world:ai"].as_slice()), ("notices", &["world:notices"])] {
+        for letters in [1.0, 1.3] {
+            let mut scene = scene("world", shot);
+            let large = upright(&mut scene, 1_280, letters);
+            let small = upright(&mut scene, 800, letters);
+            for name in names {
+                let [now, then] = [&small, &large].map(|placed| placed.press_at(name).expect(name));
+                let enough = if *name == "world:ai" { 40.0 } else { then[2] - then[0] - 1.0 };
+                assert!(now[2] <= 800.0 && now[2] - now[0] >= enough, "{shot}, letters {letters}: {now:?}, {then:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn which_turn_a_plan_is_for_is_read_on_an_upright_tablet() {
+    for letters in [1.0, 1.15, 1.3] {
+        let mut scene = scene("siding", "siding");
+        let across = words_wide(&upright(&mut scene, 800, letters), "Going second").expect("a turn");
+        assert!(across > 80.0 * f64::from(letters), "letters {letters}: {across}");
+    }
+}
