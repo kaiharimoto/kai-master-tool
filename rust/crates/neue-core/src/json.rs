@@ -17,6 +17,7 @@
 //! cannot; it is read as `?`, which is what the JVM writes for it to a file. Nesting deeper than [`DEPTH`] is refused,
 //! where kotlinx would go on.
 
+use std::collections::HashMap;
 use std::fmt;
 
 use crate::kotlin;
@@ -103,11 +104,21 @@ impl Element {
     }
 }
 
+/// From how many keys on an object remembers where each stands.
+const MANY: usize = 64;
+
+/// Where each key of a large object stands first.
+#[derive(Debug, Clone)]
+struct Places(HashMap<String, usize>);
+
 /// `JsonObject`: keys in the order they were first given, each once. Two objects are equal when they hold the same
 /// keys with equal values, in whatever order.
 #[derive(Debug, Clone, Default)]
 pub struct Object {
     entries: Vec<(String, Element)>,
+    /// Where each key stands, once there are [`MANY`] and while each was put in by its key: looked for one by one, a file of a
+    /// hundred thousand keys would take minutes to read.
+    places: Option<Box<Places>>,
     /// Two of its entries stood without a comma between them, which kotlinx's typed reader lets by in a class and
     /// nowhere else.
     loose: bool,
@@ -117,31 +128,71 @@ pub struct Object {
 
 impl PartialEq for Object {
     fn eq(&self, other: &Self) -> bool {
-        self.entries.len() == other.entries.len()
-            && self.entries.iter().all(|(key, value)| other.get(key).is_some_and(|theirs| theirs == value))
+        if self.entries.len() != other.entries.len() {
+            return false;
+        }
+        // Most often each stands where the other's does; else the other's are found by one list of their places.
+        let mut first = None;
+        self.entries.iter().enumerate().all(|(i, (key, value))| {
+            let at = if i < MANY {
+                other.place(key)
+            } else {
+                first.get_or_insert_with(|| other.first_places()).get(key.as_str()).copied()
+            };
+            at.is_some_and(|at| other.entries[at].1 == *value)
+        })
     }
 }
 
 impl Object {
+    /// Where the first of its entries under `key` stands.
+    fn place(&self, key: &str) -> Option<usize> {
+        match &self.places {
+            Some(places) => places.0.get(key).copied(),
+            None => self.entries.iter().position(|(k, _)| k == key),
+        }
+    }
+
+    /// Where each key stands first.
+    fn first_places(&self) -> HashMap<&str, usize> {
+        let mut places = HashMap::with_capacity(self.entries.len());
+        for (at, (key, _)) in self.entries.iter().enumerate() {
+            places.entry(key.as_str()).or_insert(at);
+        }
+        places
+    }
+
     /// The value under `key`.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Element> {
-        self.entries.iter().find(|(k, _)| k == key).map(|(_, value)| value)
+        self.place(key).map(|at| &self.entries[at].1)
     }
 
     /// Puts `value` under `key`: in the key's place when it is there, at the end when it is not.
     pub fn put(&mut self, key: impl Into<String>, value: Element) {
         let key = key.into();
-        match self.entries.iter_mut().find(|(k, _)| *k == key) {
-            Some(entry) => entry.1 = value,
-            None => self.entries.push((key, value)),
+        if self.places.is_none() && self.entries.len() >= MANY {
+            let places = self.first_places().into_iter().map(|(key, at)| (key.to_string(), at)).collect();
+            self.places = Some(Box::new(Places(places)));
         }
+        if let Some(at) = self.place(&key) {
+            self.entries[at].1 = value;
+            return;
+        }
+        if let Some(places) = &mut self.places {
+            places.0.insert(key.clone(), self.entries.len());
+        }
+        self.entries.push((key, value));
     }
 
     /// Adds `value` under `key` at the end, even when the key is there: an object as the stream reader meets it,
     /// a key given twice twice.
     pub fn push(&mut self, key: impl Into<String>, value: Element) {
-        self.entries.push((key.into(), value));
+        let key = key.into();
+        if let Some(places) = &mut self.places {
+            places.0.entry(key.clone()).or_insert(self.entries.len());
+        }
+        self.entries.push((key, value));
     }
 
     /// Whether a comma was missing between two of its entries (see [`parse_stream`]).

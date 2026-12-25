@@ -30,6 +30,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub mod control;
+pub mod hurt;
 mod rewrite;
 
 pub use rewrite::{Written, rewrite};

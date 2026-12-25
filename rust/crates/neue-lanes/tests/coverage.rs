@@ -574,6 +574,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("search/text_matching.rs", "text_matching"),
     ("siding/deck_siding.rs", "deck_siding"),
     ("web/web_codec.rs", "web_codec"),
+    ("web/web_codec.rs", "WebFile"),
     ("ydk/base45.rs", "b45"),
     ("ydk/deck_exports.rs", "deck_exports"),
     ("ydk/deck_file.rs", "deck_file"),

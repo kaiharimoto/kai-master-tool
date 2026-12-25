@@ -61,6 +61,11 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
     let parsed = ydk_codec::parse(text);
+    // Nor does one with far more cards than a deck has.
+    if let Some(why) = parsed.document.deck.too_many() {
+        app.builder.say(why.clone());
+        return why;
+    }
     // A file with no deck in it takes nobody's place (B870).
     if let Some(refusal) = deck_file::refusal(name, &parsed) {
         app.builder.say(&refusal);
@@ -80,7 +85,7 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
 /// A code read from a picture or by the camera made the builder's deck, what stood there kept first. What was said, for the log.
 pub fn scanned(app: &mut App, text: &str) -> String {
     // A code with no deck in it takes nobody's place.
-    if deck_exports::read_codes(text, &Miniz).is_none() {
+    if deck_exports::read_codes(text, &Miniz).is_none_or(|read| read.parsed.document.deck.too_many().is_some()) {
         return code(&mut app.builder, text);
     }
     let text = text.to_string();
@@ -111,6 +116,10 @@ pub fn code(state: &mut BuilderState, text: &str) -> String {
             NO_DECK.to_string()
         }
         Some(found) => {
+            if let Some(why) = found.parsed.document.deck.too_many() {
+                state.say(why.clone());
+                return why;
+            }
             let name = found.name.clone().unwrap_or_else(|| SCANNED.to_string());
             adopt(state, found.parsed, &name)
         }

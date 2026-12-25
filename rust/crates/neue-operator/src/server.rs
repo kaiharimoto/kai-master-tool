@@ -293,6 +293,9 @@ fn methods(body: &str) -> Vec<String> {
     }
 }
 
+/// The most calls in one message: a batch of them is one knock at the door. Rust's own.
+pub const MOST_CALLS: usize = 50;
+
 /// A call being answered, counted while this is held.
 struct Open<'a>(&'a Inner, (Way, String));
 
@@ -374,7 +377,16 @@ impl Serves for Serving {
         let (body, session) = (kotlin::decode_to_string(&body), session(head));
         let client = take(&inner.tools.scrub(head.header("User-Agent").unwrap_or_default()), 80);
         let who = Who { way, address: counted };
-        for method in methods(&body).iter().filter(|m| *m != "tools/call" && !m.starts_with("notifications/")) {
+        let methods = methods(&body);
+        // One knock may not stand for thousands: each call is written down, and may ask the window for its picture.
+        if methods.len() > MOST_CALLS {
+            inner.refuse(now, way, &who.address, "too many calls in one message");
+            return Answer {
+                body: format!("At most {MOST_CALLS} calls in one message.").into_bytes(),
+                ..Answer::only(413)
+            };
+        }
+        for method in methods.iter().filter(|m| *m != "tools/call" && !m.starts_with("notifications/")) {
             let mut line = OperatorCall::new(now, way.word(), &who.address, &inner.tools.scrub(method));
             line.client.clone_from(&client);
             inner.desk.called(line);
