@@ -70,7 +70,7 @@ internal object ParityBackup {
         // Names Windows has no files of, and some that only look so.
         "world/w1/files/con.js", "world/w1/files/CON", "world/w1/files/lpt1/x.js", "ai/nul.a.md", "ai/com0.md", "ai/com10.md", "ai/console.md",
         "ai/what?.md", "ai/a*b.md", "ai/a|b.md", "ai/a<b>.md", "ai/a\"b.md", "ai/a.", "ai/a /b.md", "ai/a b.md", "ai/con .md",
-        "ai/COM¹.md", "ai/lpt³", "ai/com⁴.md", "ai/conin$", "ai/CONOUT$.md", "ai/conin.md",
+        "ai/COM\u00b9.md", "ai/lpt\u00b3", "ai/com\u2074.md", "ai/conin$", "ai/CONOUT$.md", "ai/conin.md",
     )
 
     private val manifests = listOf(
