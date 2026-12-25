@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place};
-use neue_core::duel::effects::fx_engine::FxMove;
+use neue_core::duel::effects::fx_engine::{self, FxMove};
+use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
@@ -15,7 +16,8 @@ use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version;
 use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
-use neue_core::duel::search::worlds::Prior;
+use neue_core::duel::search::seen::Seen;
+use neue_core::duel::search::worlds::{self, Prior};
 use neue_core::duel::state::{PileKind, ZoneKind};
 
 /// Made-up monsters of the reference cards, with the ATK printed on them.
@@ -59,8 +61,14 @@ impl Sat {
         out
     }
 
+    /// Set out before the match, by nobody.
     fn does(&mut self, actions: &[DuelAction]) {
-        let r = self.game.act(actions, None, 0, false, None, &[]).expect("a table that holds");
+        self.by(None, actions);
+    }
+
+    /// Made at the table by a seat, or by nobody.
+    fn by(&mut self, seat: Option<i32>, actions: &[DuelAction]) {
+        let r = self.game.act(actions, seat, 0, false, None, &[]).expect("a table that holds");
         assert_eq!(r.problem, None);
         self.game = r.game;
     }
@@ -213,5 +221,39 @@ fn the_link_under_one_that_has_resolved_is_resolved_too() {
         assert_eq!((t.state().chain.len(), t.state().seats[0].monsters.iter().flatten().count()), (1, 0));
         cued_to_resolve(&mut t, player);
         assert_eq!((t.state().chain.len(), t.state().seats[1].lp), (0, 8100));
+    }
+}
+
+/// The table a seat's search plays on, the other seat's hidden cards guessed from a deck of this one card.
+fn world(game: &DuelGame, seat: i32, code: i32) -> (Seen, FxTable) {
+    let kit = bench::kit();
+    let seen = Seen::of(game, seat, &kit, "self");
+    let prior = Prior::Decklist { main: vec![code; 60], extra: Vec::new() };
+    let state = worlds::deal(&seen, &prior, 1, &kit, worlds::HOLD_BACK).remove(0).game.state;
+    let table = FxTable { state, fx: Rc::new(seen.fx.clone()), book: kit.book.clone(), facts: kit.facts, seed: 0 };
+    (seen, table.current())
+}
+
+/// Seat 1's Trap, Set as its turn stands, with a monster of seat 0's for it to take.
+fn trap_set() -> (Sat, i32) {
+    let mut sat = Sat::with([[KNIGHT_2100; 5], [SNARE, COLOSSUS, COLOSSUS, COLOSSUS, COLOSSUS]]);
+    sat.monster(0, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+    let uid = sat.of(1, SNARE, PileKind::Hand);
+    let to = Place::Zone(action::Zone { seat: 1, kind: ZoneKind::Spell, index: 3 });
+    let (pos, how) = (Some(CardPosition::FaceDownDef), Some("set".into()));
+    sat.by(Some(1), &[DuelAction::Move(action::Move { uid, to, pos, how, over: false })]);
+    (sat, uid)
+}
+
+/// B13: anybody at the table saw the card being Set, and that it waits a turn.
+#[test]
+fn a_hidden_card_set_this_turn_waits_in_the_searchs_worlds_too() {
+    let (mut sat, _) = trap_set();
+    for waits in [true, false] {
+        let (_, t) = world(&sat.game, 0, SNARE);
+        let uid = t.state.seats[1].spells[3].expect("the card that was Set");
+        assert_eq!(t.state.card(uid).expect("a card").code, SNARE);
+        assert_eq!(fx_engine::refusal(&t, 1, uid, "e1").is_some(), waits);
+        sat.by(Some(1), &[DuelAction::EndTurn]);
     }
 }
