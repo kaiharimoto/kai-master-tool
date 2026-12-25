@@ -560,8 +560,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: BATTLE,
-        from: "Self::standing(game, catalog, |a| !a.social() && !matches!(a, DuelAction::Answer(answer) if !answer.respond))",
-        to: "Self::standing(game, catalog, |a| !a.social())",
+        from: "!a.social() && !passed && !turned",
+        to: "!a.social() && !turned",
         what: "an attack the other seat passed on no longer owed",
     },
     Mutant {

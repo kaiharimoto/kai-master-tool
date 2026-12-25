@@ -11,7 +11,7 @@ use super::state::{Attack, CardInst, DuelState, PileKind, ZoneKind};
 use super::text::words::seat_name;
 use super::verbs::{DuelCatalog, name_of};
 use super::word::Word;
-use crate::board::board_card::DuelPhase;
+use crate::board::board_card::{CardPosition, DuelPhase};
 
 /// `BattleOutcome`: `damage` to `damaged` (none: no one), and the monsters battle would destroy, the attacker first.
 #[derive(Debug, Clone, PartialEq)]
@@ -117,27 +117,47 @@ impl DuelBattle {
         Self::standing(game, catalog, |a| !a.social())
     }
 
-    /// `owed(game, catalog)`: as [`DuelBattle::pending`], but an attack the other seat only passed on is still owed.
+    /// `owed(game, catalog)`: as [`DuelBattle::pending`], but an attack the other seat only passed on is still owed, and so is
+    /// one whose target was turned face-up for it (B1035).
     #[must_use]
     pub fn owed(game: &DuelGame, catalog: &dyn DuelCatalog) -> Option<BattleOutcome> {
-        Self::standing(game, catalog, |a| !a.social() && !matches!(a, DuelAction::Answer(answer) if !answer.respond))
+        let target = Self::fought(game).and_then(|a| a.target);
+        Self::standing(game, catalog, |a| {
+            let passed = matches!(a, DuelAction::Answer(answer) if !answer.respond);
+            let turned = matches!(a, DuelAction::Position(p) if Some(p.uid) == target);
+            !a.social() && !passed && !turned
+        })
+    }
+
+    /// The monster `seat`'s attack still finds face-down, which its battle turns up (B1035).
+    #[must_use]
+    pub fn unturned(game: &DuelGame, seat: i32) -> Option<i32> {
+        let target = Self::fought(game).filter(|a| a.seat == seat)?.target?;
+        game.state.card(target).filter(|c| !c.face_up() && Self::on_field(&game.state, target)).map(|_| target)
     }
 
     /// The newest attack while it is being settled: declared, and nothing since but its own battle put to the table by hand
-    /// (life points, and its two monsters to the GY). The table forgets an attack as its attacker leaves; the log does not.
+    /// (its target turned face-up, life points, and its two monsters to the GY). The table forgets an attack as its attacker leaves; the log does not.
     #[must_use]
     pub fn fought(game: &DuelGame) -> Option<Attack> {
         let mut gone: Vec<i32> = Vec::new();
+        let mut turned: Option<i32> = None;
         for e in game.played().iter().rev() {
             match &e.action {
                 DuelAction::Attack(a) => {
                     let own = |u: &i32| *u == a.attacker || Some(*u) == a.target;
+                    if turned.is_some() && turned != a.target {
+                        return None;
+                    }
                     let attack = Attack { seat: a.seat, attacker: a.attacker, target: a.target };
                     return gone.iter().all(own).then_some(attack);
                 }
                 a if a.social() => {}
                 DuelAction::Answer(a) if !a.respond => {}
                 DuelAction::Lp(_) if e.fx.is_none() => {}
+                DuelAction::Position(p) if e.fx.is_none() && p.pos == CardPosition::FaceUpDef && turned.is_none() => {
+                    turned = Some(p.uid);
+                }
                 DuelAction::Move(m) if e.fx.is_none() && m.to.is_pile(PileKind::Gy) => gone.push(m.uid),
                 _ => return None,
             }

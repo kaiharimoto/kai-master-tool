@@ -298,7 +298,9 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
         let (_, t) = world(&sat.game, 1, COLOSSUS);
         let mut t = FxTable { book: fx_ref::book_with(&kit.facts, std::slice::from_ref(&script)), ..t };
         let mut asked = Noting(Vec::new(), 1);
-        for (seat, m) in [(1, FxMove::Activate { uid, effect: "e1".into() }), (0, FxMove::Pass), (1, FxMove::Pass)] {
+        for (seat, m) in
+            [(1, FxMove::Activate { uid, effect: "e1".into() }), (0, FxMove::Pass), (1, FxMove::Pass)]
+        {
             asked.1 = seat;
             let FxPlay::Done(made) = fx_engine::play(&t, seat, &m, &mut asked) else { panic!("{m:?} is made") };
             t = FxTable { state: made.state, fx: Rc::new(made.fx), ..t };
@@ -306,4 +308,16 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
         let option = asked.0.iter().find(|(d, _)| matches!(d, Decision::Option { .. })).expect("asked which");
         assert_eq!(deciders::of(&option.0, &t.state, option.1), i32::from(who == Rel::You));
     }
+}
+
+/// B1035: one Set monster held every attack off for as long as its player liked.
+#[test]
+fn a_search_attacks_a_monster_it_cannot_see_and_the_battle_is_fought() {
+    let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100, COLOSSUS, COLOSSUS, COLOSSUS, COLOSSUS]]);
+    let target = sat.monster(0, PAWN_1500, 1, CardPosition::FaceDownDef);
+    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+    let mut t = sat.table(CueKind::Play);
+    search(false).cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
+    assert!(in_gy(&t, target) && !in_gy(&t, attacker));
+    assert_eq!(t.state().seats[0].lp, 8000);
 }
