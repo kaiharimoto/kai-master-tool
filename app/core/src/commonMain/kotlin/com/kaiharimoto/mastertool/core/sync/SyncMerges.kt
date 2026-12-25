@@ -186,8 +186,9 @@ object SyncMerges {
             out += if (other == null || other == e) e else {
                 val was = baseById[e.id]
                 val stands = takesTheirs(was, e, other)?.let { if (it) other else e }
-                // A check gone and no time moved is no edit: a device of 1.2.5–1.2.7 swept it away ([pick]).
-                val swept = stands != null && was != null && stands.updatedAt == was.updatedAt && was.checked && !stands.checked
+                // No time moved is no edit: an older app that writes the file drops every field it does not know from every
+                // entry, and one of 1.2.5–1.2.7 swept checks away. Then the fuller copy is [pick]'s.
+                val swept = stands != null && was != null && stands.updatedAt == was.updatedAt
                 if (stands == null || swept) pick(e, other) else stands
             }
         }

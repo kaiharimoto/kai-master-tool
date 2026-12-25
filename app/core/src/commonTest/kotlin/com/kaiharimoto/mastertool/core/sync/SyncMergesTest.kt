@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.evidence.Proof
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
+import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
@@ -187,6 +188,31 @@ class SyncMergesTest {
         )
         // Swept from what both had: no edit, though one side alone differs from the base.
         for ((a, b) in listOf(line to proven, proven to line)) assertNotNull(read(SyncMerges.playbook(book(2, proven), book(2, a), book(2, b))).entries.single().check)
+    }
+
+    /** Critic A's: an app that does not know a field writes every entry without it, and moves no time. */
+    @Test
+    fun aFieldAnOlderAppDroppedStaysWhereTheOtherDeviceHasIt() {
+        val whole = play("p-1", "A", 5).copy(againstId = "deck-9")
+        val other = play("p-2", "B", 1)
+        val base = book(3, whole, other)
+        val old = book(3, whole.copy(againstId = ""), other.copy(body = "edited", updatedAt = 9))
+        for ((a, b) in listOf(old to base, base to old)) {
+            val out = read(SyncMerges.playbook(base, a, b)).entries
+            assertEquals("deck-9" to "edited", out.first().againstId to out.last().body)
+        }
+    }
+
+    /** Critic A's: a run by a clock behind the entry's own time still counts as the change it is. */
+    @Test
+    fun aRunByAClockBehindStillMovesTheTime() {
+        val line = play("p-1", "A line", 900)
+        val check = Check(Check.ENGINE, at = 50, entry = LinePrint.of(line))
+        fun apply(p: Play, v: LineCheck.Verdict, c: Check?) = LineCheck.apply(Playbook("deck", listOf(p), 2), p.id, LinePrint.of(p), v, c, now = 50).book.entries.single()
+        val refuted = apply(line.copy(check = check, confidence = Play.Confidence.VERIFIED), LineCheck.Verdict.Stopped(0, "it does not follow"), null)
+        assertNull(refuted.check)
+        val proven = book(2, line.copy(check = check, confidence = Play.Confidence.VERIFIED))
+        for ((a, b) in listOf(book(2, refuted) to proven, proven to book(2, refuted))) assertNull(read(SyncMerges.playbook(proven, a, b)).entries.single().check)
     }
 
     @Test
