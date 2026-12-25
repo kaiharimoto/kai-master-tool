@@ -47,6 +47,10 @@ of its SHA-256. A line says who won, how, in which turn, after how many cues and
 a room's table, and every move a seat was refused. Kotlin plays them in `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`; its head
 says how), and `cargo run --release -p xtask -- duel-gate` plays them in Rust and compares. Six stand whole in `parity/duel-evening.json`.
 
+`hands.txt`: the same of a thousand tables played by hand (`HandsEvening.kt`; `duel-gate --hands`): any row or key of a card's verbs on any
+card, each move taken back and made again, the replay stepped, cut and branched, the record read back, and a match of three with
+siding between. Thirty stand whole in `parity/duel-hands.json`.
+
 ## `takes/`
 
 A second of a made-up talk, recorded by each app for the other to make a video of (`docs/present/RECORDING.md`). `kotlin/` is written

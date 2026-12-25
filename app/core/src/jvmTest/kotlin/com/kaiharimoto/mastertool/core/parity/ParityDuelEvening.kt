@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.duel.Evening
+import com.kaiharimoto.mastertool.core.duel.HandsEvening
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -14,6 +15,10 @@ internal object ParityDuelEvening {
         ParityLane(
             "duel-evening", "AiMatch.run between the app's own players, and its log at a RoomTable: intent, askTakeBack, answerTakeBack, update",
             listOf(3, 6, 14, 17, 22, 31).map { n -> ParityCase("duel $n", buildJsonObject { put("duel", n) }, JsonPrimitive(Evening.line(n))) },
+        ),
+        ParityLane(
+            "duel-hands", "DuelVerbs offered, zoneKind, actions, nearestFree, resolve, resolveAll, negate; DuelGame act, undo, redo; Replays; DuelResults of; LoungeMatch",
+            (1..30).map { n -> ParityCase("table $n", buildJsonObject { put("duel", n) }, JsonPrimitive(HandsEvening.line(n))) },
         ),
     )
 }

@@ -62,6 +62,17 @@ class DuelEveningTest {
         assertEquals(emptyList(), played.filter(bad::containsMatchIn))
     }
 
+    /** `NEUE_HANDS=1-1000 NEUE_HANDS_OUT=<file>` for a long one, whose prints `fixtures/duel-evening/hands.txt` keeps. */
+    @Test
+    fun nothingAHandCanDoLosesACardOrIsNotTakenBack() {
+        val range = System.getenv("NEUE_HANDS")?.split("-")?.map(String::toInt) ?: listOf(1, 40)
+        val lines = (range[0]..range[1]).map(HandsEvening::line)
+        System.getenv("NEUE_HANDS_OUT")?.let { File(it).writeText(lines.joinToString("") { l -> "$l\n" }) }
+        // What no hand may come to; a verb refused in words is written on its line and no more.
+        val bad = Regex("lost \\[|another|by an|stuck|not read back|not ready|that cannot|than was|sided and")
+        assertEquals(emptyList(), lines.filter { bad.containsMatchIn(it.substringAfterLast("| ")) })
+    }
+
     private companion object {
         /** A few of each pair of players, and each setting of the other seat's windows. */
         val SEEDS = listOf(1, 2, 3, 6, 7, 11, 14, 15, 17, 19, 22, 23, 24, 31)
@@ -69,7 +80,7 @@ class DuelEveningTest {
 }
 
 /** SplitMix64: the same numbers in both apps. */
-private class Dice(private var state: Long) {
+internal class Dice(private var state: Long) {
     fun below(n: Int): Int {
         state += -7046029254386353131L
         var z = state
@@ -227,15 +238,20 @@ internal object Evening {
         return s.cards.values.filter { !it.token && at[it.uid] != 1 }.map { it.uid }.sorted()
     }
 
-    fun line(n: Int): String {
-        val dice = Dice(n * 1_000_003L)
+    /** Two Main Decks, each with its Extra Deck, dealt from every reference card. */
+    fun decks(dice: Dice): List<Pair<List<Int>, List<Int>>> {
         val all = FxRef.cards.map { it.id.value }
         fun extra(c: Int) = kit.facts[c]?.extraDeck == true
-        val decks = List(2) {
+        return List(2) {
             val main = dice.shuffled(all.filter { !extra(it) }.flatMap { c -> List(3) { c } }).take(40)
             val side = dice.shuffled(all.filter(::extra).flatMap { c -> List(3) { c } }).take(15)
             main to side
         }
+    }
+
+    fun line(n: Int): String {
+        val dice = Dice(n * 1_000_003L)
+        val decks = decks(dice)
         val names = listOf("SG", "GS", "SS", "WW", "WS", "SW", "WG", "WW")[n % 8]
         val heard = LinkedHashSet<String>()
         val prior = Prior.Field(decks.map { Prior.Strategy(0.5, listOf(it.first)) })
