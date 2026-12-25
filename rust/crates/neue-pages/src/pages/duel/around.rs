@@ -89,7 +89,7 @@ fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     // What a networked table waits on, over its top edge: never a row that pushes the cards down. The other seat's ask
     // stands over it, as Kotlin has them.
     if !v.app.builder.form.phone() {
-        out.extend(online::bar(kit, v.duels, Some(across)).map(|node| (at, node)));
+        out.extend(online::bar(kit, v.duels, across, true).map(|node| (at, node)));
     }
     // A replay neither asks nor ends.
     if v.duels.replay.is_some() {
