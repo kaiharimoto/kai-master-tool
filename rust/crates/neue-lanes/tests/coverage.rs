@@ -2642,6 +2642,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check_copy",
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
+    ("duel/ai/cue.rs", "BY", "a match's seats write it into their conversations: match-run"),
     ("duel/search/turn_solve.rs", "nothing", "its two sentences: neue-pages' tests/duel_solve.rs asks both"),
     ("store/lib.rs", "ROOM_ON", "Rust's own: homes.rs asks it of a full disk"),
     ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
