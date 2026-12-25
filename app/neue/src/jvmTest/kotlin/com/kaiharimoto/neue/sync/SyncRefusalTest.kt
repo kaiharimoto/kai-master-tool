@@ -36,6 +36,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.CoroutineContext
+import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -423,6 +424,49 @@ class SyncRefusalTest {
         mine.delete()
         repeat(3) { newer.sync(); here.sync() }
         assertEquals(mapOf("notes" to "a file", "z.md" to "after it"), files(id))
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
+    /**
+     * B1081: a file here that nothing can take the place of, as one another program holds open on Windows. Neither its newer version nor
+     * its deletion is taken for done, and the older one here does not go out over them. Asked where `chattr` may hold a file.
+     */
+    @Test
+    fun aFileThatCannotBeReplacedHereIsNotSentOverTheNewerOne() = runBlocking {
+        fun held(file: File, on: Boolean) = runCatching {
+            ProcessBuilder("chattr", if (on) "+i" else "-i", file.path).redirectErrorStream(true).start().also { it.inputStream.readBytes() }.waitFor() == 0
+        }.getOrDefault(false)
+        val id = world()
+        val path = "world/$id/files/a.md"
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        newer.put(path, "older")
+        newer.sync()
+        here.sync()
+        val file = File(Platform.dataDir, path)
+        assertEquals("older", file.readText())
+        assumeTrue("no file can be held here", held(file, true))
+        try {
+            newer.put(path, "newer")
+            stay(here, newer, path)
+            assertEquals(mapOf("a.md" to "older"), files(id))
+            assertEquals(listOf("a.md"), file.parentFile.list().orEmpty().toList())
+            held(file, false)
+            repeat(2) { here.sync(); newer.sync() }
+            assertEquals("newer", file.readText())
+            // Nor is it brought back where its deletion could not be made here.
+            held(file, true)
+            newer.items.remove(path)
+            repeat(3) { newer.sync(); here.sync() }
+            assertNull(newer.text(path))
+            assertEquals("newer", file.readText())
+        } finally {
+            held(file, false)
+        }
+        repeat(2) { here.sync(); newer.sync() }
+        assertTrue(!file.exists())
         File(Platform.dataDir, "world/$id").deleteRecursively()
         Unit
     }
