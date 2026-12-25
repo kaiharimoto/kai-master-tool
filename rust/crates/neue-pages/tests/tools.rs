@@ -397,6 +397,7 @@ fn agent(of: &Value) -> Agent {
         mode: text(of, "mode").into(),
         connection: of["connection"].as_str().map(stored::<AiConnection>),
         turns: Vec::new(),
+        unit: None,
     }
 }
 

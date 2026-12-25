@@ -16,7 +16,7 @@ use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
-use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Drafting, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Unit, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Study};
 
 const HOUR: i64 = 3_600_000;
@@ -412,6 +412,7 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: Vec::new(),
+            unit: None,
         };
         Caller { agent: Some(agent), ..Caller::default() }
     };
@@ -486,6 +487,7 @@ fn an_agent(said: &'static str) -> impl FnOnce() -> Caller + Send + 'static {
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: vec![ChatTurn::user(said, None, 1, Vec::new())],
+            unit: None,
         };
         Caller { agent: Some(agent), ..Caller::default() }
     }
@@ -859,10 +861,10 @@ fn notes_are_taken_added_to_and_held_to_their_sections_by_the_step_whose_they_ar
 }
 
 /// A Heavy Swarm unit's draft, as a list of what it was handed.
-#[derive(Default)]
-struct Unit(Mutex<Vec<String>>, String);
+#[derive(Debug, Default)]
+struct Drafts(Mutex<Vec<String>>, String);
 
-impl Drafting for Unit {
+impl Unit for Drafts {
     fn deck(&self) -> &str {
         &self.1
     }
@@ -875,8 +877,8 @@ impl Drafting for Unit {
         self.0.lock().expect("held").extend(titles);
         Ok(())
     }
-    fn ran(&self, p: &Play, (ok, verdict, _): (bool, &str, &str), _: Option<Check>, _: i64) -> Result<(), String> {
-        self.0.lock().expect("held").push(format!("ran {} {ok} {verdict}", p.id));
+    fn ran(&self, p: &Play, verdict: &str, _: &str, _: Option<Check>, _: i64) -> Result<(), String> {
+        self.0.lock().expect("held").push(format!("ran {} {verdict}", p.id));
         Ok(())
     }
     fn saw(&self, ids: &[String], stored: &Playbook) {
@@ -885,55 +887,20 @@ impl Drafting for Unit {
     }
 }
 
-/// Crews that have this unit at work.
-struct Studies(Arc<Unit>);
-
-impl Crews for Studies {
-    fn unit(&self, _: &App, crew: &str) -> Option<Arc<dyn Drafting>> {
-        (crew == "swarm-1").then(|| self.0.clone() as Arc<dyn Drafting>)
-    }
-    fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
-        NoCrews.profile_of(conversation)
-    }
-    fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
-        NoCrews.before_root_tool(conversation)
-    }
-    fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
-        NoCrews.claims_of(agent)
-    }
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
-        NoCrews.ask(agent, tool, title, detail)
-    }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
-        NoCrews.snapshot(app, tool, needs)
-    }
-    fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String> {
-        NoCrews.outside_of(app, crew, task)
-    }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
-        NoCrews.read(crew, task, read)
-    }
-    fn wrote(
-        &mut self,
-        app: &App,
-        by: Wrote<'_>,
-        tool: &str,
-        summary: &str,
-        before: &Before,
-        book: Option<&BookWrite>,
-    ) -> Result<(), String> {
-        NoCrews.wrote(app, by, tool, summary, before, book)
-    }
-    fn wrote_unsure(
-        &mut self,
-        app: &App,
-        by: Wrote<'_>,
-        tool: &str,
-        summary: &str,
-        before: &Before,
-        book: Option<&BookWrite>,
-    ) -> Result<(), String> {
-        NoCrews.wrote_unsure(app, by, tool, summary, before, book)
+/// A call of the agent at work for `unit`.
+fn at_work(unit: &Arc<Drafts>) -> impl FnOnce() -> Caller + Send + 'static {
+    let unit = unit.clone();
+    move || {
+        let agent = Agent {
+            crew: "swarm-1".into(),
+            task: "t1".into(),
+            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
+            mode: chat::MODE_CHAT.into(),
+            connection: None,
+            turns: Vec::new(),
+            unit: Some(unit),
+        };
+        Caller { agent: Some(agent), ..Caller::default() }
     }
 }
 
@@ -948,21 +915,9 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
         Playbook { entries: vec![Play::new("principle-1", Kind::Principle, "Kept")], next: 2, ..Playbook::new(&deck) };
     let before = playbook::write(&kept).expect("written");
     put(&w, &format!("ai/playbooks/{deck}.json"), &before);
-    let unit = Arc::new(Unit(Mutex::default(), deck.clone()));
-    let own = unit.clone();
-    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Studies(own)));
-    let caller = || {
-        let agent = Agent {
-            crew: "swarm-1".into(),
-            task: "t1".into(),
-            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
-            mode: chat::MODE_CHAT.into(),
-            connection: None,
-            turns: Vec::new(),
-        };
-        Caller { agent: Some(agent), ..Caller::default() }
-    };
-    let mut ask = |tool: &str, input: &str| asked_by(&mut w, caller, tool, input);
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
+    let mut ask = |tool: &str, input: &str| asked_by(&mut w, at_work(&unit), tool, input);
     let found = ask("playbook_search", "{}");
     assert!(found.content.contains("Its own draft") && found.content.contains("Kept"), "{}", found.content);
     let one = |kind: &str, title: &str| {
@@ -984,8 +939,30 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     assert!(!ran.is_error && ran.content.contains("No entry line-7."), "{}", ran.content);
     assert_eq!(
         *unit.0.lock().expect("held"),
-        ["saw principle-1", "drafted Hold the lantern", "ran principle-90 false unread"]
+        ["saw principle-1", "drafted Hold the lantern", "ran principle-90 unread"]
     );
     let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
     assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
+}
+
+/// It studies its own deck whatever deck the person opens meanwhile: a call that names none, or the open one, means its own.
+#[test]
+fn a_unit_means_its_own_deck_with_another_open() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let studied = w.hands.app.builder.deck_id.take().expect("a deck");
+    w.hands.app.builder.name = "Another one".into();
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the other is kept");
+    let open = w.hands.app.builder.deck_id.clone().expect("another deck");
+    assert_ne!(open, studied);
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
+    let unit = Arc::new(Drafts(Mutex::default(), studied.clone()));
+    for input in ["{}", r#"{"deck_id":"open"}"#] {
+        let read = asked_by(&mut w, at_work(&unit), "get_deck", input);
+        assert!(!read.is_error && read.content.contains(&studied) && !read.content.contains(&open), "{}", read.content);
+    }
+    let write = r#"{"op":"add","entry":{"kind":"principle","title":"Hold the lantern","body":"Hold it for their starter, and never for their second monster.","sources":["Ai's own study"]}}"#;
+    let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", write);
+    assert!(!wrote.is_error, "{}", wrote.content);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
 }

@@ -36,7 +36,7 @@ use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
-pub(super) const SWARM: &str = "swarm-";
+const SWARM: &str = "swarm-";
 const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
 
 /// `MoodTracker.finding`: tools whose answer is something found.
@@ -317,7 +317,7 @@ impl Host {
             return no(format!("{name} is not one of a {}'s tools.", role.name));
         }
         // One deck for the checks and the tool alike: a write naming none, or "open", is given the one it is judged on.
-        match self.crews.unit(app, &agent.crew) {
+        match &agent.unit {
             Some(unit) => given_deck(spec, &mut j.input, unit.deck()),
             None => self.with_deck(app, name, &mut j.input),
         }
