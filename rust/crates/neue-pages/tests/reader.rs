@@ -10,6 +10,7 @@ use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx;
 use neue_core::model::card::{BanStatus, Card};
 use neue_core::search::card_index::CardIndex;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
@@ -291,6 +292,20 @@ fn a_phone_s_contents_stand_over_the_page_and_go_with_the_press() {
 }
 
 #[test]
+fn a_finger_along_the_contents_never_moves_the_page_under_them() {
+    let mut reading = Reading::phone();
+    reading.go("lines/one");
+    let was = reading.down();
+    reading.click(page::INDEX);
+    // They all fit, so there is nothing of them to scroll; and the veil beside them is no way to the page either.
+    for x in [300.0, 700.0] {
+        reading.hands.drag((x, 1_300.0), (x, 700.0), 10);
+        reading.hands.wait(1_500);
+        assert_eq!(reading.down(), was, "from {x}");
+    }
+}
+
+#[test]
 fn a_search_finds_words_and_enter_goes_to_the_first() {
     let mut reading = Reading::desk();
     reading.click(page::INDEX);
@@ -458,6 +473,133 @@ fn marks_come_out_as_the_pointer_passes_and_a_note_is_kept() {
 }
 
 #[test]
+fn a_note_half_written_is_there_again_however_the_reader_was_left() {
+    let mut reading = Reading::phone();
+    let field = "reader:note-field:start/why";
+    let written = |reading: &Reading, words: &str| reading.has(field) && reading.said().iter().any(|s| s == words);
+    reading.go("start/why");
+    reading.click("reader:note:start/why");
+    reading.typed("Say it");
+    // Back closes the guide, and × does.
+    assert!(reading.hands.shell.back(&mut reading.hands.app));
+    reading.settle();
+    assert!(!reading.has(page::CLOSE));
+    reading.open();
+    assert!(written(&reading, "Say it"), "{:?}", reading.said());
+    // A press on it, and it is written on.
+    reading.click(field);
+    reading.typed(" aloud");
+    reading.click(page::CLOSE);
+    reading.open();
+    assert!(written(&reading, "Say it aloud"), "{:?}", reading.said());
+    // The search takes the keys, and another note is begun: neither takes it.
+    reading.click(field);
+    reading.click(page::INDEX);
+    reading.click("reader:find");
+    reading.typed("lantern");
+    assert!(reading.hands.shell.back(&mut reading.hands.app) && reading.hands.shell.back(&mut reading.hands.app));
+    reading.settle();
+    assert!(written(&reading, "Say it aloud"), "{:?}", reading.said());
+    reading.go("start/tip");
+    reading.click("reader:note:start/tip");
+    reading.typed("Another");
+    reading.go("start/why");
+    assert!(written(&reading, "Say it aloud"), "{:?}", reading.said());
+    // Each is kept, or let go of, by its own words, and is not there after that.
+    reading.click("reader:note-of:start/why|reader:note-keep");
+    assert_eq!(reading.marks().of("start/why").map(|m| m.note.clone()), Some("Say it aloud".into()));
+    reading.go("start/tip");
+    assert!(reading.says("Another"), "{:?}", reading.said());
+    reading.click("reader:note-of:start/tip|reader:note-cancel");
+    assert!(reading.marks().of("start/tip").is_none());
+    reading.click(page::CLOSE);
+    reading.open();
+    assert!(!reading.has(field) && !reading.has("reader:note-field:start/tip"));
+}
+
+#[test]
+fn the_paper_of_the_running_head_presses_nothing_and_scrolls() {
+    let mut reading = Reading::phone();
+    reading.go("start/why");
+    // Until a card named in the words lies under the head, beside its words.
+    let mut under = None;
+    for _ in 0..40 {
+        reading.hands.drag((360.0, 1_000.0), (360.0, 970.0), 10);
+        reading.hands.wait(1_500);
+        let presses = reading.hands.page.presses();
+        let named = presses.iter().filter(|(p, _)| p.name.contains("start/why|") || p.name.contains("start/tip|card"));
+        let hidden = named.map(|(_, r)| *r).find(|r| r[1] >= 100.0 && r[3] <= 240.0 && r[2] - r[0] > 20.0);
+        if let Some(r) = hidden {
+            under = Some((f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
+            break;
+        }
+    }
+    let under = under.expect("a name under the head");
+    let was = reading.down();
+    reading.hands.tap(under);
+    reading.settle();
+    assert!(reading.has("reader:note:start/tip") && !reading.says("In this guide"), "a press through the head");
+    assert_eq!(reading.down(), was);
+    reading.hands.drag(under, (under.0, under.1 + 300.0), 10);
+    assert!(reading.down() < was, "a finger begun on the head still scrolls the guide");
+}
+
+#[test]
+fn each_note_half_written_keeps_its_own_words_and_its_own_guide() {
+    let mut reading = Reading::phone();
+    let other = "another-deck";
+    shelf::write(&reading.hands.app, &guide_book::path(other), GUIDE).expect("the other guide is written");
+    for (block, words) in [("start/why", "The first"), ("start/tip", "The second")] {
+        reading.go(block);
+        reading.click(&format!("reader:note:{block}"));
+        reading.typed(words);
+    }
+    // One opened and left with nothing written in it.
+    reading.go("start/lesson");
+    reading.click("reader:note:start/lesson");
+    reading.click(page::CLOSE);
+    // The other deck's guide has the same blocks, and none of these.
+    page::open(&mut reading.hands.app, Some(other));
+    reading.settle();
+    for block in ["start/why", "start/tip", "start/lesson"] {
+        reading.go(block);
+        assert!(!reading.has(&format!("reader:note-field:{block}")), "{block} in another deck's guide");
+    }
+    reading.click(page::CLOSE);
+    reading.open();
+    reading.go("start/lesson");
+    assert!(!reading.has("reader:note-field:start/lesson"), "nothing was written there");
+    // The second is taken up first: its own words go on, and the first's stay.
+    reading.go("start/tip");
+    reading.click("reader:note-field:start/tip");
+    reading.typed(" on");
+    reading.click("reader:note-keep");
+    reading.go("start/why");
+    reading.click("reader:note-of:start/why|reader:note-keep");
+    let kept = |block: &str| reading.marks().of(block).map(|m| m.note.clone());
+    assert_eq!(kept("start/why"), Some("The first".into()));
+    assert_eq!(kept("start/tip"), Some("The second on".into()));
+    assert_eq!(kept("start/lesson"), None);
+    assert_eq!(shelf::marks(&reading.hands.app, other).of("start/why"), None);
+}
+
+#[test]
+fn a_note_begun_on_a_sheet_is_gone_on_with_on_the_page() {
+    let mut reading = Reading::phone();
+    reading.go("start/after");
+    let link = reading.tags("link:").into_iter().next().expect("a reference in the words");
+    reading.click(&link);
+    reading.click("reader:note:lines/formula");
+    reading.typed("By heart");
+    assert!(reading.hands.shell.back(&mut reading.hands.app));
+    reading.settle();
+    // The keys went with the sheet: what is typed now is no part of a note out of sight.
+    reading.typed("x");
+    reading.go("lines/formula");
+    assert!(reading.has("reader:note-field:lines/formula") && reading.says("By heart"), "{:?}", reading.said());
+}
+
+#[test]
 fn a_note_changed_elsewhere_is_never_written_over() {
     let mut reading = Reading::desk();
     reading.go("start/why");
@@ -559,6 +701,57 @@ fn every_control_of_the_bar_is_in_a_window_360_dp_wide() {
         let r = reading.hands.page.press_at(name).unwrap_or_else(|| panic!("{name}"));
         assert!(r[0] >= 0.0 && r[2] <= 720.0, "{name}: {r:?}");
     }
+}
+
+#[test]
+fn the_bar_has_its_words_whole_however_large_the_letters_are() {
+    const EDIT: &str = "reader:edit";
+    let mut wrong = Vec::new();
+    for width in [320, 360, 390, 411, 480, 560, 620, 673, 712, 780, 900] {
+        for letters in [1.0_f32, 1.15, 1.3, 1.5, 1.8, 2.0] {
+            let mut reading = Reading::new(Form::Phone { tall: true }, (width, 900), 1.0, Some(GUIDE));
+            reading.hands.app.font_scale = letters;
+            reading.go("start/after");
+            for state in ["read", "followed", "written"] {
+                match state {
+                    "followed" => {
+                        let link = reading.tags("link:").into_iter().next().expect("a reference in the words");
+                        reading.click(&link);
+                        reading.click(page::SHEET_GO);
+                    }
+                    "written" => {
+                        if !reading.has(EDIT) {
+                            reading.click(page::TOOLS);
+                        }
+                        reading.click(EDIT);
+                    }
+                    _ => {}
+                }
+                reading.settle();
+                let bar = reading.hands.page.presses().into_iter().filter(|(_, r)| r[3] <= 48.0 && r[2] > r[0]);
+                let bar: Vec<_> = bar.map(|(press, r)| (press.name.clone(), r)).collect();
+                if !bar.iter().any(|(name, _)| name == page::TOOLS) || !bar.iter().any(|(name, _)| name == page::CLOSE)
+                {
+                    wrong.push(format!("{width} at {letters}, {state}: {bar:?}"));
+                }
+                let set = reading.hands.kit.clone().with_text(letters);
+                for read in
+                    reading.hands.page.readings().iter().filter(|r| r.exact[3] <= 48.0 && r.exact[2] > r.exact[0])
+                {
+                    let whole = set.width_of(&read.value, Role::Text) as f32 * 0.98;
+                    let own = ["Contents", "Back", "Done", "Edit", "Suggest", "Publish", "Update", "More"];
+                    let own = own.contains(&read.value.as_str()) || read.value.contains("/04");
+                    if read.exact[2] - read.exact[0] + 1.0 < whole && own {
+                        wrong.push(format!("{width} at {letters}, {state}: {:?} is cut", read.value));
+                    }
+                }
+                if let Some((_, r)) = bar.iter().find(|(_, r)| r[2] > width as f32) {
+                    wrong.push(format!("{width} at {letters}, {state}: {r:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]

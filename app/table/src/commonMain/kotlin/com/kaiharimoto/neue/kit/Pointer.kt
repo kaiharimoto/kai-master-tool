@@ -24,9 +24,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputEventHandler
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.IntSize
 import com.kaiharimoto.mastertool.core.input.DeskTouch
 
 /**
@@ -117,6 +122,43 @@ val PointerEvent.isPrimaryPress: Boolean
 fun Modifier.keepsPresses(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) awaitPointerEvent().changes.forEach { if (!it.isConsumed && (it.changedToDown() || it.changedToUp())) it.consume() }
+    }
+}
+
+/**
+ * Paper that stands over a scroll (a running head): a tap on it presses nothing of what has gone under it, and a finger or a
+ * wheel begun on it still scrolls what is there. So it hears the pointer beside what it covers, first, and spends only a lift
+ * that has gone nowhere.
+ */
+fun Modifier.keepsTaps(): Modifier = this then KeepsTapsElement
+
+private object KeepsTapsElement : ModifierNodeElement<KeepsTapsNode>() {
+    override fun create() = KeepsTapsNode()
+    override fun update(node: KeepsTapsNode) {}
+    override fun InspectorInfo.inspectableProperties() { name = "keepsTaps" }
+    override fun hashCode() = 7
+    override fun equals(other: Any?) = other === this
+}
+
+private class KeepsTapsNode : Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
+    private var from: Offset? = null
+
+    override fun sharePointerInputWithSiblings() = true
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Initial) return
+        for (change in pointerEvent.changes) when {
+            change.changedToDown() -> from = change.position
+            change.changedToUp() -> {
+                val slop = currentValueOf(LocalViewConfiguration).touchSlop
+                if (from?.let { (change.position - it).getDistance() <= slop } == true) change.consume()
+                from = null
+            }
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        from = null
     }
 }
 

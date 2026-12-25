@@ -214,3 +214,6 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
 - **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
 - **After those** B841, B184, B12, B22, B158, B159, B893 and B894, in both apps. A refused step still stops the rest of a batch of
   slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.
+- **A guide read on a phone** by drawn steps: 360 and 411 dp upright, lying down, letters to 200 %; the contents, the search, a
+  reference's sheet, a card, notes, ticks, a hand's answer, turning, Back. B895 to B898 are mended; B899 is kai's to choose.
+  Not looked at: editing and suggesting by finger, a real phone, its own keyboard, and Kotlin's window (its code was read).
