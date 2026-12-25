@@ -118,7 +118,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
         val last = pending
         if (last == null) {
             // Never written in place of what was kept and could not be read: the log alone says it was made.
-            if (early != null) DiagnosticLog.event("events and games: closed before they were read, so what was changed meanwhile was not kept")
+            if (early != null) DiagnosticLog.event("events and games: not read yet as Neue closes or leaves the screen; what was changed meanwhile is kept only once they are")
             return null
         }
         return flushScope.launch { write(last) }
