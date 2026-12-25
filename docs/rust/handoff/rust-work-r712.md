@@ -357,11 +357,9 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   knows the key, refuses it. Kotlin's answers are in `kotlinx-typed`.
 - **Left**: larger cards on a phone lying down (B704) need another table, not a mend.
 
-# Two of Kotlin's own, until the switch (B9, B24)
+# The app opened twice, in Kotlin (B24)
 
-- **What another app hands over is taken once** (`HandedOver`): the activity says as it is put away whether it was. A deck not yet taken by
-  the builder is read again. `MainActivity` was not compiled here, nor tried on a device.
 - **A second start** finds the running app by `<data>/neue.open` (a port of this computer, a word and the version), written after the lock is
   held and gone as the closing begins. A new way of closing the app calls `SecondStart.stop()` first, or an update's new build may leave.
   Windows may show the window without giving it the keys: not tried there, nor on a Mac.
-- B407, B410 and B419 were mended on `rust-work/r78a` already (8326122e6, 789d03a7f), and nothing was done to them here.
+- B407, B410 and B419 were mended on `rust-work/r78a` already (8326122e6, 789d03a7f), and nothing was done to them here. B9 is r68a's (81abaa9b7).
