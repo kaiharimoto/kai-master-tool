@@ -40,7 +40,6 @@ import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.layout.CardFrame
-import com.kaiharimoto.mastertool.core.layout.DuelFrames
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -391,7 +390,7 @@ fun LinkTargetBand(duels: Duels, s: DuelState, l: DuelLayout, from: Int) {
     val name = s.cards[from]?.let { duels.catalog.nameOf(it) } ?: return
     Row(
         // Over the near hand on the ground held for it, with no edge, as an attack's band (NEUE-UI §6.9).
-        Modifier.zIndex(DuelFrames.Z_STRIP + 3f).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
+        Modifier.zIndex(BAND_Z).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
             .holdOver().padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
