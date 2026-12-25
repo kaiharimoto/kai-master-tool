@@ -1488,7 +1488,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "    for c in before {\n        take_out(&mut more, *c);\n    }\n",
+        from: "        .filter(|u| !here.contains(u))\n",
         to: "",
         what: "every card on the field come now",
     },

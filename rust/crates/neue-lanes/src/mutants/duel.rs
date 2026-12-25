@@ -797,7 +797,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "duel-log",
         file: LOG,
         from: "s.cards.contains(uid) && placed.insert(uid)",
-        to: "s.cards.contains(uid)",
+        to: "s.cards.contains(uid) && {\n                placed.insert(uid);\n                true\n            }",
         what: "a card in two places begun from",
     },
     Mutant {

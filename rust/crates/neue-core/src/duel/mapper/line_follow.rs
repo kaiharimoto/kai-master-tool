@@ -449,7 +449,7 @@ impl Follow<'_> {
         let mut out: Vec<Leaf> = Vec::new();
         let mut keys: QuickSet<Key> = QuickSet::default();
         let mut stack: Vec<Vec<Vec<i32>>> = vec![Vec::new()];
-        let before = field(t);
+        let here = end_board::field(t, 0);
         while let Some(prefix) = stack.pop() {
             if self.spent >= of.budget || (of.cancelled)() {
                 return Err(Stop);
@@ -480,7 +480,7 @@ impl Follow<'_> {
             {
                 acts.remove(own);
             }
-            let arrived = arrivals(t, &before, &next, &done);
+            let arrived = arrivals(t, &here, &next, &done);
             let mut spare: Vec<i32> = Vec::new();
             for a in &done.actions {
                 if let action::DuelAction::Move(mv) = a
@@ -522,31 +522,19 @@ fn procedure(t: &FxTable, m: &FxMove) -> Option<Verb> {
 }
 
 /// The cards on the first seat's field, canonical, a copy each.
-/// The cards a move brought to the field: each code's that are more than there were, one summoned first.
-fn arrivals(t: &FxTable, before: &[i32], next: &FxTable, done: &Done) -> Vec<Arrival> {
-    let here = end_board::field(t, 0);
+/// The cards a move brought to the field: those there after it and not before.
+fn arrivals(t: &FxTable, here: &[i32], next: &FxTable, done: &Done) -> Vec<Arrival> {
     // The one whose effect summoned a card, by the engine's tags, one an action.
     let by = |uid: i32| {
-        let made = done.actions.iter().zip(&done.tags).rev();
-        let (_, tag) = made.into_iter().find(|(a, _)| matches!(a, action::DuelAction::Move(m) if m.uid == uid))?;
+        let mut made = done.actions.iter().zip(&done.tags).rev();
+        let (_, tag) = made.find(|(a, _)| matches!(a, action::DuelAction::Move(m) if m.uid == uid))?;
         if tag.part == FxTag::RESOLVE { next.code(tag.uid).or_else(|| t.code(tag.uid)) } else { None }
     };
-    let mut came: Vec<Arrival> = end_board::field(next, 0)
+    end_board::field(next, 0)
         .into_iter()
         .filter(|u| !here.contains(u))
         .filter_map(|u| Some(Arrival { card: next.code(u)?, kind: next.fx.summoned.get(&u).copied(), by: by(u) }))
-        .collect();
-    came.sort_by_key(|a| a.kind.is_none());
-    let mut more = field(next);
-    for c in before {
-        take_out(&mut more, *c);
-    }
-    came.retain(|a| take_out(&mut more, a.card));
-    came
-}
-
-fn field(t: &FxTable) -> Vec<i32> {
-    end_board::field(t, 0).into_iter().filter_map(|u| t.code(u)).collect()
+        .collect()
 }
 
 /// The search's tape, noting an answer that spends a card dealt beside the needs where its kind was asked for.
