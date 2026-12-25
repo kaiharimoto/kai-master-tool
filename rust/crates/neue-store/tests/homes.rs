@@ -491,6 +491,28 @@ fn a_disk_too_full_for_sqlite_says_the_room_that_is_needed() {
     adopt::keep(dir.path(), "1.3.1", NOW).expect("there is room");
 }
 
+/// Why a library did not open, as the person reads it: what they can do about it, or the library's own words.
+#[test]
+fn a_library_that_does_not_open_says_why_and_what_to_do() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = home(dir.path(), schema::VERSION);
+    let library = Connection::open(&path).expect("opened");
+    library.pragma_update(None, "user_version", schema::VERSION + 1).expect("a newer app's");
+    drop(library);
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    let newer = start::opens(&root).expect_err("a newer app wrote it");
+    let first = "Your library could not be opened, and nothing was changed. ";
+    assert_eq!(start::not_opened(&newer), format!("{first}{}", Stops::Newer(schema::VERSION + 1)));
+
+    let held = neue_store::OpenError::Sqlite(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None));
+    assert!(start::busy(&held));
+    let close = "Another program has it open. Close that program, then open Neue again.";
+    assert_eq!(start::not_opened(&held), format!("{first}{close}"));
+
+    let other = neue_store::OpenError::Unsettled { journal: "made-up-journal".to_string() };
+    assert_eq!(start::not_opened(&other), format!("{first}It says: {other}."));
+}
+
 /// Where not even a new file can be made, SQLite says of a whole library that it cannot open it. What stops the log's index here is
 /// a folder in its place.
 #[test]
