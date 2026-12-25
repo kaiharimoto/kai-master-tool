@@ -291,7 +291,8 @@ class Emulator(Phone):
         """Ended as Android ends an app out of sight for its memory. Whether it was."""
         # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
         for _ in range(3):
-            self.shell(f"am kill {self.pkg}")
+            # Android 8 knows no app by that name unless it is told whose.
+            self.shell(f"am kill --user 0 {self.pkg}")
             time.sleep(3)
             if not self.pid():
                 return True

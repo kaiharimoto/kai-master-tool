@@ -382,6 +382,8 @@ notifications, a file handed over, a crash told, and the system's own letters. W
 | Black for up to half a second at each return to the app: the window was shown before a frame was drawn on it | Tablet on 9; phones on 11, 15 and 16; tablet on 16 | Not looked at |
 
 The rest that failed was the walk's own: a tablet has no ⋯ for the duel, its Ai panel is not Back's to close, `am start -W` does not end on Android 8,
-ten seconds were too few on 11, and 8 writes its bars another way. On 9 the emulator itself died as the camera opened, so the scanner comes last now.
+ten seconds were too few on 11, and 8 writes its bars another way and ends an app with `am kill` only when told whose. *The start on Android 8 does not
+hang:* each time the command waited its two minutes, the app was resumed within a tenth of a second and drew on; the first start of all took 0.7 seconds.
+What waits is the command, for `StartActivity` to be shown, which hands over and closes without being shown. On 9 the emulator itself died as the camera opened, so the scanner comes last now.
 *Left as it is:* on 16 the three navigation buttons were white on white after the walk changed the way of navigating under the open app, and dark again once it
 was started anew. *Not tried by any of it:* a take, sync's folder, the update through Android's installer.
