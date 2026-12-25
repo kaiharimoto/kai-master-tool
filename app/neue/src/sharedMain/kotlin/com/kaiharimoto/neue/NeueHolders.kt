@@ -343,6 +343,7 @@ class NeueHolders(
     fun flushOutOfSight() {
         layout.flush()
         neue.flush()
+        webs.flush()
         prep.flush()
         if (duelHolder.isInitialized()) duel.flush()
         flushWorld()
@@ -373,7 +374,7 @@ class NeueHolders(
             if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
         // After the deck: a deck saved for the first time keeps its covers in the settings.
-        if (!waited(listOfNotNull(layout.flush(), neue.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
+        if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
     }
 
     /** What is typed in the World's editor and not saved, written now (B324). */
