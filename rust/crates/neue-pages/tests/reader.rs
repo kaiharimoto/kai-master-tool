@@ -798,7 +798,9 @@ fn what_is_written_for_a_suggestion_is_let_go_only_once_the_file_has_it() {
         file.write(&at, &before).expect("written");
         std::fs::rename(&guides, &aside).expect("aside");
         std::fs::write(&guides, "in the way").expect("written");
-        tried("not written", "could not be saved");
+        // With the folder gone so is the suggestion that a reply, an edit or a reopening is about, which is said first.
+        let about = ["reply", "edit", "reopen"].iter().any(|what| key.starts_with(what));
+        tried("not written", if about { "was taken back meanwhile" } else { "could not be saved" });
         std::fs::remove_file(&guides).expect("away");
         std::fs::rename(&aside, &guides).expect("back");
         assert_eq!(file.read(&at).expect("the file"), before, "{key}");
