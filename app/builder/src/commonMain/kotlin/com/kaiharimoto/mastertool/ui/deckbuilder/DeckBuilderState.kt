@@ -1386,6 +1386,7 @@ class DeckBuilderState(
                 return@launch
             }
             val read = YdkCodec.parse(file.content)
+            read.document.deck.tooMany()?.let { return@launch showToast(it) }
             val refusal = DeckFile.refusal(file.name, read)
             if (refusal != null) showToast(refusal) else adopt(read, file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
         }
@@ -1409,6 +1410,7 @@ class DeckBuilderState(
         scope.launch {
             val text = read() ?: return@launch
             val found = DeckCodes.read(text, zlib)
+            found?.parsed?.document?.deck?.tooMany()?.let { return@launch showToast(it) }
             if (found == null) {
                 showToast("That code holds no deck.")
             } else {

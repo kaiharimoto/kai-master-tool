@@ -403,8 +403,8 @@ impl Carried<'_> {
 #[must_use]
 pub fn zone_words(z: &Zone) -> String {
     match z.kind {
-        ZoneKind::Monster => format!("M{}", z.index + 1),
-        ZoneKind::Spell => format!("S/T {}", z.index + 1),
+        ZoneKind::Monster => format!("M{}", z.index.wrapping_add(1)),
+        ZoneKind::Spell => format!("S/T {}", z.index.wrapping_add(1)),
         ZoneKind::Field => "the Field Zone".to_string(),
         ZoneKind::Emz => "the Extra Monster Zone".to_string(),
     }

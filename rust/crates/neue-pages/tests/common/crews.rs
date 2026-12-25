@@ -73,6 +73,10 @@ impl Acts {
 }
 
 impl Engine for Acts {
+    fn with_ai(&self, on: bool, heavy: bool) {
+        self.did(format!("with Ai {on} {heavy}"));
+    }
+
     fn shown(&self, of: &str) -> Option<CrewSnapshot> {
         self.at(|kept| kept.shown.iter().find(|(id, _)| id == of).map(|(_, crew)| crew.clone()))
     }

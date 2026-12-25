@@ -1,14 +1,17 @@
 """A night of Claude at your desk, in minutes: the Rust app as it really runs, its clocks and its waits hurried (`walk_clock.c`), with
 crews and a Heavy Swarm campaign at work on a pretend model, and Claude's client asking after them until morning.
 
-    operator-night.py --rust <the program> [--keep <folder>] [--hours 12] [--faster 60]
+    operator-night.py --rust <the program> [--keep <folder>] [--hours 12] [--faster 60] [--unhurried]
 
 Every five minutes of the night a client that never says goodbye asks desk_status, desk_runs, desk_digest and desk_inbox, now from this
 computer and now through the pretend tunnel. Every half hour it starts a crew, and it waits for word as Claude does. Clients that
 stop answering, a tunnel that ends, a restart and an end by force come in between. What the app holds is written down every half hour:
 its memory, threads and open files, how long its answers take, and every file that grew.
 
-It needs Linux with xvfb, a C compiler and openssl, and opens no way out of this machine (`operator-walk.py`).
+**Unhurried**, as on Windows and a Mac, the app's own clock is this computer's and the client alone hastens: the same calls, one after
+another. What goes by the hour is not met then: a campaign's cycle, an hour's limits, the tunnel tested when nobody knocks.
+
+Hurried it needs Linux with xvfb, a C compiler and openssl. It opens no way out of this machine (`operator-walk.py`).
 """
 
 import argparse
@@ -35,8 +38,9 @@ CLAUDE = "160.79.104.7"
 ROUND, HALF = 300, 1800
 # What an answer may take at the most, of real time, in a build made for tests.
 SLOW = 5.0
-# What it may hold, in MB. All night it is about thirty, and a hundred more once Chessy has come, at Ai's fifth answer.
-HOLDS = 200
+# What it may come to hold beyond its first half hour, in MB. On Linux that is about thirty all night, and up to a hundred and twenty
+# more once Chessy has come, at Ai's fifth answer.
+MORE = 170
 MB = 1024 * 1024
 
 
@@ -44,9 +48,9 @@ class Model(pretends.Model):
     """A model with work to do, two minutes of the night to each answer: a crew's root starts an agent and waits for it, a unit of the
     campaign writes a line of play and has it checked, and the advisor judges it."""
 
-    def __init__(self, faster):
-        self.lines, self.counts, self.lock, self.takes = 0, {}, threading.Lock(), 120 / faster
-        self.cards = [card["name"] for card in json.loads((SCENE / "pool.json").read_text())["data"]]
+    def __init__(self, takes):
+        self.lines, self.counts, self.lock, self.takes = 0, {}, threading.Lock(), takes
+        self.cards = [card["name"] for card in json.loads((SCENE / "pool.json").read_text(encoding="utf-8"))["data"]]
         super().__init__()
 
     def says(self, ask):
@@ -82,11 +86,11 @@ class Model(pretends.Model):
 
 
 class Night:
-    def __init__(self, app, faster):
-        self.app, self.faster = app, faster
+    def __init__(self, app, faster, hurried):
+        self.app, self.faster, self.hurried = app, faster, hurried
         self.wall, self.steady = time.time_ns(), time.monotonic_ns()
         # One heap: glibc keeps one for each few threads, and what those let go of looks as if the app still held it.
-        app.more = {"WALK_CLOCK_FASTER": str(faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
+        app.more = {} if not hurried else {"WALK_CLOCK_FASTER": str(faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
                     "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
         self.slowest, self.asked, self.failed, self.silent, self.rows = {}, 0, [], [], []
 
@@ -146,9 +150,7 @@ class Night:
 
     def holds(self):
         """What the app holds now."""
-        status = Path(f"/proc/{self.app.pid}/status").read_text()
-        of = {name: int(re.search(rf"^{name}:\s+(\d+)", status, re.M)[1]) for name in ("RssAnon", "Threads")}
-        return of["RssAnon"] / 1024, of["Threads"], len(os.listdir(f"/proc/{self.app.pid}/fd"))
+        return THIS.holds(self.app.pid)
 
     def files(self):
         """Every file's size by its place, a crew's own and a campaign's told as one."""
@@ -156,12 +158,12 @@ class Night:
         for path in self.app.data.rglob("*"):
             try:
                 if path.is_file():
-                    name = str(path.relative_to(self.app.data))
+                    name = path.relative_to(self.app.data).as_posix()
                     name = re.sub(r"^(ai/(?:crews|sessions|swarm)/)(?!gates)[^/]*(\d|/)[^/]*/?", r"\1*/", name)
                     name = re.sub(r"\d{4}-\d\d-\d\d|(?<=[-/])[\w-]*\d{6,}[\w-]*|(?<=/)[tu]\d+(?=/)", "*", name)
                     count, size = sizes.get(name, (0, 0))
                     sizes[name] = count + 1, size + path.stat().st_size
-            except FileNotFoundError:
+            except OSError:
                 continue
         return sizes
 
@@ -177,25 +179,25 @@ class Night:
 
     def settled(self, base, what):
         """No more threads and open files than before, some minutes of the night later."""
-        until = time.monotonic() + 1200 / self.faster + 5
+        until = time.monotonic() + (1200 / self.faster + 5 if self.hurried else 300)
         while True:
             _, threads, fds = self.holds()
-            if threads <= base[1] + 4 and fds <= base[2] + 4:
+            if threads <= base[1] + THIS.slack[0] and fds <= base[2] + THIS.slack[1]:
                 return
             if time.monotonic() > until:
-                self.failed.append(f"{self.hour()}: {what} left {threads - base[1]} threads and {fds - base[2]} files more, twenty minutes later")
+                self.failed.append(f"{self.hour()}: {what} left {threads - base[1]} threads and {fds - base[2]} files more, long after")
                 return
             time.sleep(0.2)
 
 
-def lays_campaign(app):
+def lays_campaign(app, hurried):
     """A campaign of this desk's as the start card would have made it, taken up as the app opens."""
     order = [{"connection": "c"}]
     profile = {"name": "heavy-swarm", "tiers": {"write": "allow", "outward": "allow", "destructive": "off"}, "scope": [f"deck:{DECK}"], "writeEffects": "off",
                "budget": {"kind": "clock", "minutes": 60}, "parallel": 4, "depth": 2, "asks": "assume", "resume": False, "rootSteps": 200}
     own = app.data / "ai/swarm" / CAMPAIGN
     own.mkdir(parents=True)
-    (own / "campaign.json").write_text(json.dumps({"id": CAMPAIGN, "name": "Lanterns", "deck": DECK, "made": BEGINS * 1000, "profile": profile,
+    (own / "campaign.json").write_text(json.dumps({"id": CAMPAIGN, "name": "Lanterns", "deck": DECK, "made": BEGINS * 1000 if hurried else int(time.time() * 1000), "profile": profile,
                                                    "failover": {"worker": order, "keeper": order}, "ordersSet": True}))
 
 
@@ -243,19 +245,19 @@ def morning(of):
     print("The digest:\n    " + of.asks("desk_digest", {"hours": 12}).replace("\n", "\n    "))
 
 
-def night(app, hours, faster):
+def night(app, hours, faster, hurried):
     app.process = app.start()
     app.pid = app.process.pid
     app.opened("drew its window", lambda: "first frame drawn" in app.log() and app.library.is_file())
     time.sleep(3)
     app.closes()
-    # Nothing outside is reached, or every draft would wait for the person: there is one maker's advisor.
-    app.extra = {"factCheck": False, "heavySwarm": True, "tiers": {"outward": "off"}, "active": "c", "connections": [
+    app.extra = {"factCheck": False, "heavySwarm": True, "active": "c", "connections": [
         {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
     app.lays()
-    lays_campaign(app)
-    subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", str(app.home / "clock.so"), str(HERE / "tools/rewrite/walk_clock.c"), "-ldl"], check=True)
-    of = Night(app, faster)
+    lays_campaign(app, hurried)
+    if hurried:
+        subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", str(app.home / "clock.so"), str(HERE / "tools/rewrite/walk_clock.c"), "-ldl"], check=True)
+    of = Night(app, faster, hurried)
     app.comes_up()
     end = hours * 3600
     of.client()
@@ -283,7 +285,7 @@ def night(app, hours, faster):
             of.writes_down()
             crews += 1
             of.asks("desk_crew", {"op": "start", "brief": f"Count the lanterns, round {crews}.", "preset": "look-only"})
-        of.asks("desk_wait", {"seconds": 40})
+        of.asks("desk_wait", {"seconds": 40 if hurried else 1})
         base = base or (of.holds() if n == 3 else None)
         if once("clients that stop answering", 0.2) or once("and again", 0.7):
             before = of.holds()
@@ -312,9 +314,9 @@ def night(app, hours, faster):
                 if THIS.alive(pid):
                     THIS.kills(pid)
             app.comes_up()
-    most = max(row[1] for row in of.rows)
-    if most > HOLDS:
-        of.failed.append(f"it held {most:.0f} MB")
+    first, most = of.rows[0][1], max(row[1] for row in of.rows)
+    if most > first + MORE:
+        of.failed.append(f"it held {first:.0f} MB, and came to {most:.0f}")
     print(f"{of.asked} calls in {hours} hours; the model was asked {app.model.counts}")
     morning(of)
     print("What the folder holds, largest first:")
@@ -330,17 +332,20 @@ def main():
     ask.add_argument("--keep", type=Path)
     ask.add_argument("--hours", type=float, default=12)
     ask.add_argument("--faster", type=int, default=60)
+    ask.add_argument("--unhurried", action="store_true")
     given = ask.parse_args()
+    hurried = not (given.unhurried or THIS.installed)
     folder = (given.keep or Path(tempfile.mkdtemp())).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     app = App("Rust", "0.0.0", "neue-rs-store.db", folder / "rust", lambda app: THIS.stands(app, given.rust))
-    app.out, app.model = pretends.GitHub(folder / "github", {}, False), Model(given.faster)
+    app.out, app.model = pretends.GitHub(folder / "github", {}, False), Model(120 / given.faster if hurried else 0.5)
     try:
-        of = night(app, given.hours, given.faster)
+        of = night(app, given.hours, given.faster, hurried)
     finally:
         for pid in [*THIS.own(app), *app.ran()]:
             if THIS.alive(pid):
                 THIS.kills(pid)
+        THIS.clears(app)
     if not given.keep:
         shutil.rmtree(folder, ignore_errors=True)
     if of.failed:
@@ -348,5 +353,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(line_buffering=True)
+    sys.stdout.reconfigure(line_buffering=True, encoding="utf-8")
     main()

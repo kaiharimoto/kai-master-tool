@@ -32,6 +32,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "fx-codec",
         file: CODEC,
+        from: "Ok(script) if kotlinx::encode(&script, &Self::JSON).is_ok() => FxRead::Script(script),",
+        to: "Ok(script) if script.vocab > 0 => FxRead::Script(script),",
+        what: "a script read that cannot be written",
+    },
+    Mutant {
+        lane: "fx-codec",
+        file: CODEC,
         from: "Self::encode(&CardScript { source: String::new(), ..s.clone() })",
         to: "Self::encode(s)",
         what: "where a script came from counted in its hash",

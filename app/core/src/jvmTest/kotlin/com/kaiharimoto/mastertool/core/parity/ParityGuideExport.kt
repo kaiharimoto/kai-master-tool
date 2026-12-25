@@ -232,6 +232,14 @@ internal object ParityGuideExport {
         // The facts deal every copy, and are worked out only where a block asks for one.
         val countless = """{"title":"One","roles":[{"name":"Starters","cards":[{"card":"Delta Ox","copies":2147483647}]}],"chapters":[{"id":"c1","title":"Open","sections":[{"id":"s1","title":"First","blocks":[{"type":"text","id":"t1","text":"Set and pass."}]}]}]}"""
         add("more copies than can be dealt", countless, false, deck = false)
+        // A home's own words, read as the guide sets a line, with no picture.
+        val lines = listOf("One [[Alpha Wisp]] is a **whole [[Bravo Wisp]]** turn.", "*Set* one < two & [[alpha wisp|the Wisp]]", "See [[#a/a]], [[#nowhere]] and [[^t1]].", "[[Nobody]] and Alpha Wisp", "Set and pass. ** left *open", "")
+        for ((name, full) in listOf("a cover's lines" to true, "a cover's lines, nobody known" to false)) {
+            val book = GuideBook.read(PROSE)!!
+            val given = buildMap<String, JsonElement> { put("notes", JsonPrimitive(NOTES)); put("full", JsonPrimitive(full)); put("fit", JsonPrimitive("none")); put("lines", buildJsonArray { lines.forEach { add(JsonPrimitive(it)) } }); if (full) put("cards", cardsJson()) }
+            val index = if (full) links(book) else null
+            cases += ParityCase(name, input("reading", PROSE, given), buildJsonArray { lines.forEach { add(JsonPrimitive(GuideReadingHtml.line(book, it, ParityGuideInk.marks(if (full) "all" else "none"), index))) } })
+        }
         cases += ParityGuideFlow.shaken("guides read", "shaken") { i, source -> read(source, i % 4 > 0, if (i % 3 == 0) "fitted" else "none", i % 5 > 0) }
         return ParityLane("guide-reading", "com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml, GuideCardArt, GuideCardLinks, GuideDeckFit, GuideMethodologyHtml", cases)
     }

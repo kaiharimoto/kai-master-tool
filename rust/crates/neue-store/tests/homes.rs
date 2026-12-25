@@ -16,6 +16,7 @@ use neue_profile::DataRoot;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
+use neue_store::watch::Watch;
 use neue_store::{check, decks, prefs, schema};
 use old_data::Shape;
 use rusqlite::Connection;
@@ -755,11 +756,20 @@ fn a_first_start_that_stopped_is_made_again_in_the_same_process() {
     let whole = fs::read(&library).expect("read");
     fs::write(&library, b"no library").expect("written");
     for _ in 0..2 {
-        assert!(start::begin_once(&root, "2.0.0", &done).is_err(), "it stops as often as it is opened");
+        assert!(
+            start::begin_once(&root, "2.0.0", &done, &Watch::default()).is_err(),
+            "it stops as often as it is opened"
+        );
     }
     fs::write(&library, whole).expect("written");
-    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::Kept(_))), "and keeps the data once it can");
-    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::AsEver)), "then it is open");
+    assert!(
+        matches!(start::begin_once(&root, "2.0.0", &done, &Watch::default()), Ok(Began::Kept(_))),
+        "and keeps the data once it can"
+    );
+    assert!(
+        matches!(start::begin_once(&root, "2.0.0", &done, &Watch::default()), Ok(Began::AsEver)),
+        "then it is open"
+    );
 }
 
 #[test]
@@ -796,7 +806,13 @@ fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
 fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let root = taken(dir.path(), "");
-    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    let closed = Watch::default();
+    closed.stop();
+    assert!(closed.stopping() && matches!(start::begin_watched(&root, "2.0.0", &closed), Err(Stops::Asked)));
+    assert!(start::kept(&root).is_empty(), "a window closed over it leaves nothing");
+    let watch = Watch::default();
+    let Ok(Began::Kept(kept)) = start::begin_watched(&root, "2.0.0", &watch) else { panic!("the first start") };
+    assert!(watch.far().of > 0 && watch.far().done == watch.far().of, "told to its last file: {:?}", watch.far());
     assert_eq!((kept.place.as_str(), start::version_of(&kept.place)), ("backups/before-earlier", "earlier"));
     used(&root, "2.0.0");
     put(dir.path(), "ai/MEMORY.md", b"later");

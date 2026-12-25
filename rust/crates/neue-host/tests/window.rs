@@ -422,6 +422,29 @@ fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
     assert_eq!(on_disk(&mut host), "print(2);");
 }
 
+/// Auto save turned on over a deck with changes saves it a moment later, and not only once it is changed again.
+#[test]
+fn auto_save_turned_on_saves_what_was_not_saved() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.update_settings(|s| s.auto_save_on = false);
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let changed = host.app.builder.deck.clone();
+    host.dispatch(Input::Tick);
+    std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    host.tick();
+    assert!(host.app.builder.dirty, "not asked for yet");
+    host.app.update_settings(|s| s.auto_save_on = true);
+    host.dispatch(Input::Tick);
+    let wake = host.tick().expect("a save is owed");
+    assert!(host.app.builder.dirty && wake > Instant::now(), "a moment later, not at once");
+    std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    host.tick();
+    assert!(!host.app.builder.dirty, "Auto save wrote it");
+    assert_eq!(open(&root).app.builder.deck, changed);
+}
+
 /// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.
 #[test]
 fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {

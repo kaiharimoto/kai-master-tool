@@ -61,13 +61,18 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
     let parsed = ydk_codec::parse(text);
+    // Nor does one with far more cards than a deck has.
+    if let Some(why) = parsed.document.deck.too_many() {
+        app.builder.say(why.clone());
+        return why;
+    }
     // A file with no deck in it takes nobody's place (B870).
     if let Some(refusal) = deck_file::refusal(name, &parsed) {
         app.builder.say(&refusal);
         return refusal;
     }
     let name = deck_name.to_string();
-    taken(app, move |app| {
+    taken(app, true, move |app| {
         // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page). The page is
         // turned with the deck and not before: a page turned to puts away the question of the one there.
         if !start::open(app) {
@@ -80,18 +85,20 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
 /// A code read from a picture or by the camera made the builder's deck, what stood there kept first. What was said, for the log.
 pub fn scanned(app: &mut App, text: &str) -> String {
     // A code with no deck in it takes nobody's place.
-    if deck_exports::read_codes(text, &Miniz).is_none() {
+    if deck_exports::read_codes(text, &Miniz).is_none_or(|read| read.parsed.document.deck.too_many().is_some()) {
         return code(&mut app.builder, text);
     }
     let text = text.to_string();
-    taken(app, move |app| code(&mut app.builder, &text))
+    taken(app, false, move |app| code(&mut app.builder, &text))
 }
 
-/// A deck read made the builder's by `take`, once the one there is kept. What was said, for the log.
-fn taken(app: &mut App, take: impl FnOnce(&mut App) -> String + 'static) -> String {
+/// A deck read, from a `file` or not, made the builder's by `take`, once the one there is kept. What was said, for the log.
+fn taken(app: &mut App, file: bool, take: impl FnOnce(&mut App) -> String + 'static) -> String {
     let said = Rc::new(RefCell::new(String::new()));
     let says = Rc::clone(&said);
-    match unsaved::replace(app, "Importing a deck", move |app| *says.borrow_mut() = take(app)) {
+    let (by, then) = ("Importing a deck", move |app: &mut App| *says.borrow_mut() = take(app));
+    let took = if file { unsaved::replace_from_file(app, by, then) } else { unsaved::replace(app, by, then) };
+    match took {
         Took::Place => said.take(),
         Took::Nothing => "not taken in: the deck on the builder was not saved".to_string(),
         Took::Question => {
@@ -109,6 +116,10 @@ pub fn code(state: &mut BuilderState, text: &str) -> String {
             NO_DECK.to_string()
         }
         Some(found) => {
+            if let Some(why) = found.parsed.document.deck.too_many() {
+                state.say(why.clone());
+                return why;
+            }
             let name = found.name.clone().unwrap_or_else(|| SCANNED.to_string());
             adopt(state, found.parsed, &name)
         }
