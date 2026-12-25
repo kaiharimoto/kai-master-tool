@@ -175,6 +175,11 @@ impl Client {
         let Some(room) = self.room() else { return };
         duels.room_talks(room.ai.then(|| Talk::of(&self.talk, self.ai_thinking, &self.ai_streaming)));
         let absent = self.me.as_deref().and_then(|me| room.absent(me)).filter(|_| !self.over);
+        // By their name in the Lounge: whoever took a seat left empty is not who the table was dealt to.
+        let absent = absent.map(|(seat, why)| {
+            let held = room.seats.get(seat).and_then(|s| self.lounge.member(s.member.as_deref()?));
+            (seat, held.map(|m| m.nick.clone()), why)
+        });
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         duels.room_is(&room.name, said, (!in_match).then_some(AFTER), self.asks_first(), absent);
     }

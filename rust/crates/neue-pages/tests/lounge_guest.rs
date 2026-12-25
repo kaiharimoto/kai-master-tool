@@ -1195,7 +1195,10 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.runs(&mut t);
     assert!(b.off("decks:add"), "{:?}", b.said());
     b.click("decks:add");
+    b.click("decks:code");
+    b.enters();
     b.runs(&mut t);
+    assert!(b.says("ydke://") && b.says("Not connected to kai's computer"), "it stays in its field: {:?}", b.said());
     assert_eq!(b.sent("ydke"), 0);
     b.reaches = true;
     b.told(Answer::Time);
@@ -1416,11 +1419,28 @@ fn the_table_says_that_the_other_player_is_away() {
         b.runs(&mut t);
         assert_eq!(b.screen(), Screen::Table);
         assert!(b.says("Ash is away: the seat waits for them"), "{shape:?}: {:?}", b.said());
-        let (mut t, _door, mut b, ash) = dealt(shape);
+        // What waits on them is not said to: nobody answers who is not there.
+        b.hands.app.with(|duels: &mut Duels, _| duels.net.remote_waiting = Some(0));
+        b.hands.lay_out();
+        assert!(!b.says("Waiting for") && b.has("duel:net:anyway"), "{:?}", b.said());
+        b.hands.app.with(|duels: &mut Duels, _| duels.net.remote_waiting = None);
+        // Of a duel that is over nothing is said.
+        mine(&mut b, DuelAction::Concede(Concede { seat: 1 }));
+        b.runs(&mut t);
+        assert!(!b.says("is away"), "{:?}", b.said());
+        let (mut t, door, mut b, ash) = dealt(shape);
         roll(&mut t, &mut b, &ash);
         ash.says(&LoungeWire::Enter(Enter { room: None }));
         b.runs(&mut t);
         assert!(b.says("Ash has left: the seat is free"), "{shape:?}: {:?}", b.said());
+        // Whoever takes the seat is called by their own name when their line drops.
+        let lee = Friend::at(&door, 2, "Lee");
+        let room = b.client().room().unwrap().id.clone();
+        lee.says(&LoungeWire::Sit(Sit { seat: 0, room: Some(room) }));
+        b.runs(&mut t);
+        lee.house.gone(lee.id);
+        b.runs(&mut t);
+        assert!(b.says("Lee is away: the seat waits for them"), "{shape:?}: {:?}", b.said());
     }
 }
 
@@ -1542,4 +1562,17 @@ fn a_friend_searches_their_own_deck() {
         settles(&mut b, &mut t);
         assert!(b.duels().state().unwrap().conceded.is_some() && codes(&b).iter().all(|code| *code == 0));
     }
+}
+
+/// One game of a match over is not the match: leaving still loses it, and is still asked about.
+#[test]
+fn a_match_is_not_left_unasked_when_its_first_game_is_over() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 3);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    roll(&mut t, &mut b, &ash);
+    mine(&mut b, DuelAction::Concede(Concede { seat: 1 }));
+    b.runs(&mut t);
+    assert!(b.duels().state().unwrap().conceded.is_some() && b.client().room().unwrap().playing);
+    assert!(b.client().asks_first().is_some());
 }
