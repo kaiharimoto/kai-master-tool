@@ -651,3 +651,15 @@ updated and a third joining empty. The first sync after the update was done 5.2 
 - *Not tried*: Windows, the Mac, a phone, Google Drive, WebDAV and the installer. The changes were written into the closed app's data and not
   made by hand in its window, and Ai was not at work.
 - The scripts were for this once and are not kept. The folder came from `stores.sh --home`, grown by `year.py`'s words.
+
+## 1.3.7 as the version put back over the Rust app
+
+25 December, on the same rig: 1.3.7 built from `ead288a3a`, the switched Rust app as 2.0.0, the other device on 1.3.7 throughout.
+
+- **Five files held on one side** (`chattr +i`), both apps open: the held files stayed as they were, nothing older was sent over anything newer,
+  and all was right about two and a half minutes after they were let go. This is Kotlin's side; Rust's is row 35 of `LATER.md`.
+- **The Rust app over 1.3.7's folder, a day's changes, 1.3.7 again, then Rust once more**: nothing lost, doubled or deleted. The first sync of the
+  Rust app was done after 3.2 seconds, and the second time over it put its kept copy in a folder of its own (`before-1.3.7-2`).
+- **Found and mended**: a deck in a web lost its name in the builder's bar. Rust did not take the web's switcher (208 dp) off the room its actions
+  are chosen by, so it kept every action and the name got 6 pixels in every window up to 1,480 wide. It folds them into More now, as Kotlin does.
+- *Not tried*: the way back from Settings › Backups, Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
