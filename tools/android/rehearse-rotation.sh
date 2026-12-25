@@ -22,13 +22,16 @@ start() { # the app opens and is still there half a minute on
   if [ -n "$(adb shell pidof $APP | tr -d '\r')" ] && ! adb logcat -d -b crash | grep -q "$APP"; then say "   it opens"; else say "   IT DOES NOT OPEN"; WRONG=1; adb logcat -d -b crash | head -40; fi
 }
 took() { # the Rust app is in the folder, and not only on the screen: it writes its version there once it has it
-  local is by _; is="$(adb shell dumpsys package $APP | tr -d '\r' | sed -n 's/^ *versionName=//p' | head -1)"
+  local is by _ at=/data/data/$APP/files/backups; is="$(adb shell dumpsys package $APP | tr -d '\r' | sed -n 's/^ *versionName=//p' | head -1)"
   for _ in $(seq 1 30); do
-    by="$(adb shell cat /data/data/$APP/files/backups/taken-by.txt 2> /dev/null | tr -d '\r')"
+    by="$(adb shell cat $at/taken-by.txt 2> /dev/null | tr -d '\r')"
     grep -qxF -- "${is:-none}" <<< "$by" && break; sleep 2
   done
   if ! grep -qxF -- "${is:-none}" <<< "$by"; then say "   IT DID NOT OPEN THE FOLDER ($is is not in: ${by:-nothing said})"; WRONG=1; adb logcat -d -s NeueStart | tail -20
   elif adb logcat -d -s NeueStart | grep -q 'the data is not opened'; then say "   IT SAYS THE DATA IS NOT OPENED"; WRONG=1; adb logcat -d -s NeueStart | tail -20
+  # It writes its version too where it found no library, and says so in a file of its own. A copy is made only of one that was found.
+  elif [ -n "$(adb shell "ls $at/gone.txt 2> /dev/null" | tr -d '\r')" ]; then say "   IT DID NOT FIND THE LIBRARY"; WRONG=1
+  elif [ -z "${EMPTY:-}" ] && [ -z "$(adb shell "find $at -name kai_master_tool.db 2> /dev/null" | tr -d '\r')" ]; then say "   IT KEPT NO COPY OF THE LIBRARY FIRST"; WRONG=1
   else say "   $is has opened the folder"; fi
 }
 deck() {
