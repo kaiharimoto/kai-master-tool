@@ -256,7 +256,7 @@ impl Dialog for TextEditor {
             ));
         }
         if self.confirm {
-            column.push(words("Discard your unsaved changes?", false));
+            column.push(words(DISCARD, false));
         }
         column.extend(self.problem().map(|problem| words(&problem, true)));
         let conflicts = self.conflicts();
@@ -289,8 +289,7 @@ impl Dialog for TextEditor {
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
         if self.confirm {
-            let keep = act(kit, "Keep editing", "editor:keep", primary, None);
-            return vec![plain(kit, "Discard draft", "editor:discard"), keep];
+            return letting_go(kit);
         }
         let problem = self.problem();
         let save = ActionStyle { disabled: !self.dirty() || problem.is_some(), ..primary };
@@ -371,6 +370,14 @@ impl Dialog for TextEditor {
     }
 }
 
+/// What a draft not kept asks before it is let go, and the two ways on.
+const DISCARD: &str = "Discard your unsaved changes?";
+
+fn letting_go(kit: &Kit) -> Vec<Node> {
+    let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+    vec![plain(kit, "Discard draft", "editor:discard"), act(kit, "Keep editing", "editor:keep", primary, None)]
+}
+
 // ---- the cover's line -------------------------------------------------------------------------------------------------
 
 const TEMPLATE: &str = "tagline:template:";
@@ -387,19 +394,50 @@ pub struct TaglineEditor {
     facts: GuideFacts,
     writing: Option<Writing>,
     error: Option<String>,
+    confirm: bool,
 }
 
 impl TaglineEditor {
     /// The editor of `original`, shown with the deck's own `facts`.
     pub fn new(deck: &str, original: KeyTagline, facts: GuideFacts) -> Self {
         let (drafts, template) = (vec![original.clone()], original.template.clone());
-        TaglineEditor { deck: deck.into(), original, drafts, template, facts, writing: None, error: None }
+        TaglineEditor {
+            deck: deck.into(),
+            original,
+            drafts,
+            template,
+            facts,
+            writing: None,
+            error: None,
+            confirm: false,
+        }
+    }
+
+    fn blank(template: &str) -> KeyTagline {
+        KeyTagline { template: template.into(), text: String::new(), value: String::new() }
     }
 
     fn draft(&self) -> KeyTagline {
         let kept = self.drafts.iter().find(|d| d.template == self.template).cloned();
-        let blank = || KeyTagline { template: self.template.clone(), text: String::new(), value: String::new() };
-        kept.unwrap_or_else(blank)
+        kept.unwrap_or_else(|| Self::blank(&self.template))
+    }
+
+    /// `taglineChanged`: whether anything written here is not kept, in the template chosen or in another one written in
+    /// before it.
+    fn dirty(&self) -> bool {
+        let kept = |d: &KeyTagline| {
+            if d.template == self.original.template { *d == self.original } else { *d == Self::blank(&d.template) }
+        };
+        self.template != self.original.template || !self.drafts.iter().all(kept)
+    }
+
+    /// Asks before a draft is let go. Whether it stays.
+    fn asks(&mut self) -> bool {
+        self.confirm |= self.dirty();
+        if self.confirm {
+            self.writing = None;
+        }
+        self.confirm
     }
 
     fn keep(&mut self, draft: KeyTagline) {
@@ -432,6 +470,9 @@ impl Dialog for TaglineEditor {
     }
 
     fn body(&self, kit: &Kit, _: &App, _: i32) -> Option<Node> {
+        if self.confirm {
+            return Some(kit.words(DISCARD, false, false));
+        }
         let draft = self.draft();
         let mut templates = vec![kit.label("Template", false)];
         for (id, words) in TEMPLATE_WORDS {
@@ -470,6 +511,9 @@ impl Dialog for TaglineEditor {
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        if self.confirm {
+            return letting_go(kit);
+        }
         let problem = self.draft().problem();
         let save = ActionStyle { primary: true, disabled: problem.is_some(), ..ActionStyle::default() };
         vec![plain(kit, "Cancel", CANCEL), act(kit, "Save", SAVE, save, problem.as_deref())]
@@ -497,9 +541,15 @@ impl Dialog for TaglineEditor {
                 }
                 Err(why) => self.error = Some(why),
             },
+            "editor:keep" => self.confirm = false,
+            CANCEL if self.asks() => {}
             _ => return After::Closes,
         }
         After::Stays
+    }
+
+    fn back(&mut self, _: &mut App) -> bool {
+        self.asks()
     }
 
     fn typed(&mut self, _: &mut App, words: &str) -> bool {
@@ -542,6 +592,7 @@ pub struct HomeEditor {
     feedback: Option<String>,
     pack: Option<String>,
     writing: Option<Writing>,
+    confirm: bool,
     /// The pack last looked into, whether it is on this device, and whether it has a tuner.
     known: RefCell<Option<(String, bool, bool)>>,
     version: u64,
@@ -550,20 +601,35 @@ pub struct HomeEditor {
 impl HomeEditor {
     /// The editor of `original`.
     pub fn new(deck: &str, original: GuideHome) -> Self {
-        let finish = original.finish.clone().map(json::Element::Object);
         HomeEditor {
             deck: deck.into(),
             design: original.clone(),
-            picks: finish.as_ref().map(json::to_text).unwrap_or_default(),
+            picks: Self::kept_picks(&original),
             original,
             importing: false,
             imported: String::new(),
             feedback: None,
             pack: None,
             writing: None,
+            confirm: false,
             known: RefCell::new(None),
             version: 0,
         }
+    }
+
+    fn kept_picks(home: &GuideHome) -> String {
+        home.finish.clone().map(|finish| json::to_text(&json::Element::Object(finish))).unwrap_or_default()
+    }
+
+    /// Asks before a draft is let go. Whether it stays.
+    fn asks(&mut self) -> bool {
+        self.confirm |= self.design != self.original
+            || self.picks != Self::kept_picks(&self.original)
+            || !kotlin::is_blank(&self.imported);
+        if self.confirm {
+            self.writing = None;
+        }
+        self.confirm
     }
 
     fn draft(&self) -> Result<GuideHome, String> {
@@ -762,6 +828,9 @@ impl Dialog for HomeEditor {
         if let Some(busy) = Self::busy(app) {
             return Some(kit.words(busy, false, false));
         }
+        if self.confirm {
+            return Some(kit.words(DISCARD, false, false));
+        }
         let design = &self.design;
         let quiet = |words: &str| kit.words(words, false, true);
         let on = |on: bool| ActionStyle { toggled: Some(on), ..ActionStyle::default() };
@@ -836,6 +905,9 @@ impl Dialog for HomeEditor {
     }
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        if self.confirm {
+            return letting_go(kit);
+        }
         let busy = Self::busy(app).is_some();
         let mut row = vec![act(kit, "Cancel", CANCEL, ActionStyle { disabled: busy, ..ActionStyle::default() }, None)];
         if self.design.enabled {
@@ -866,7 +938,9 @@ impl Dialog for HomeEditor {
             return After::Stays;
         }
         match name {
-            CANCEL => return After::Closes,
+            CANCEL if self.asks() => {}
+            CANCEL | "editor:discard" => return After::Closes,
+            "editor:keep" => self.confirm = false,
             "home:standard" | "home:custom" => {
                 self.design.enabled = name == "home:custom";
                 self.feedback = None;
@@ -936,7 +1010,7 @@ impl Dialog for HomeEditor {
 
     fn back(&mut self, app: &mut App) -> bool {
         // It stands until what it asked for is opened.
-        Self::busy(app).is_some()
+        Self::busy(app).is_some() || self.asks()
     }
 
     fn settle(&mut self, app: &mut App, _: &crate::shell::Drawn<'_>) -> bool {
