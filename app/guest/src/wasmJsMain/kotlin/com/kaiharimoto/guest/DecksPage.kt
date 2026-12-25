@@ -54,8 +54,8 @@ import com.kaiharimoto.neue.kit.flushStart
  */
 @Composable
 fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: Modifier = Modifier) {
-    // What was refused elsewhere is not of a deck.
-    LaunchedEffect(Unit) { client.problem = null; client.ask(LoungeWire.Decks) }
+    // What was refused elsewhere is not of a deck, unless one was sent and is not answered: then it may be the answer.
+    LaunchedEffect(Unit) { if (held.editing?.sent == null) client.problem = null; client.ask(LoungeWire.Decks) }
     // A deck asked for (to edit or to save as a file) arrives as Deck; so does one just saved, which opens nothing.
     var exportNext by remember { mutableStateOf<String?>(null) }
     var editNext by remember { mutableStateOf<String?>(null) }
