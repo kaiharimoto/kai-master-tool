@@ -70,7 +70,8 @@ internal object HandInstruments {
             })
         }
         val goal = goals[focus]
-        val bricks = bricks(read, resolved.goals[focus], resolved.sets, goal)
+        // This condition's own words, resolved apart from the others', so that each count stands beside its own word.
+        val bricks = bricks(read, read.resolve(listOf(goal), warn = false))
         val worth = contribution(read, goals[focus])
         if (bricks.isNotEmpty()) s.say("  when “${goal.text}” fails going first, the hand most often holds: ${bricks.first().first} (${pct(bricks.first().second)} of all hands)")
         worth.firstOrNull()?.let { s.say("  one more copy adds most with ${it.name}: ${points(it.moreFirst)} points going first, ${points(it.moreSecond)} going second") }
@@ -139,15 +140,15 @@ internal object HandInstruments {
         "Exact (hypergeometric)." + if (trials > 0) " Checked by $trials seeded hands each way (seed $seed): 'ok' when the simulation falls inside its 99.9% interval." else ""
 
     /** The failing hands going first, by how many of each of the deck's groups (and the goal's words) they hold. */
-    private fun bricks(read: Instruments.DeckRead, goal: List<List<Bound>>, sets: List<Set<String>>, g: Goal): List<Pair<String, Double>> {
+    private fun bricks(read: Instruments.DeckRead, of: Instruments.Resolved): List<Pair<String, Double>> {
         val groups = read.groups.entries.filter { (_, v) -> read.main.any { it in v } }.take(6)
-        val all = sets + groups.map { it.value }
-        val labels = g.words + groups.map { it.key }
+        val all = of.sets + groups.map { it.value }
+        val labels = of.words + groups.map { it.key }
         if (all.size > 12) return emptyList()
         val counter = HandCounter.of(read.main, all)
         val out = LinkedHashMap<String, Double>()
         runCatching { counter.distribution(FIRST) }.getOrNull()?.forEach { (counts, p) ->
-            if (HandCounter.meets(counts, goal)) return@forEach
+            if (HandCounter.meets(counts, of.goals[0])) return@forEach
             // Each label once, the goal's own words first; a word that is also a group is said once.
             val key = labels.indices.distinctBy { labels[it].lowercase() }.joinToString(", ") { "${counts[it]} ${labels[it]}" }
             out[key] = (out[key] ?: 0.0) + p
@@ -485,7 +486,8 @@ internal object HandInstruments {
     // ---- siding -----------------------------------------------------------------------------------------------
 
     fun siding(args: JsonObject, host: WorldHost): Instruments.Result {
-        val read = Instruments.deckFor(args, host)
+        // The deck as it is: `out` and `in` are the plan here, read below in every form, and no change to the deck studied.
+        val read = Instruments.deckFor(JsonObject(args - setOf("out", "in")), host)
         fun list(key: String): List<String> = when (val v = args[key]) {
             null -> emptyList()
             is JsonArray -> v.flatMap { e ->

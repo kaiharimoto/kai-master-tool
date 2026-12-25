@@ -126,6 +126,36 @@ class InstrumentsRedTeamTest {
         assertTrue(abs(rows(g)[0].d("exactFirst") - atLeastOne(40, 6, 5)) < 1e-12)
     }
 
+    // ---- B135: a side plan's cards were first read as a change to the deck ------------------------------------------
+
+    @Test
+    fun aSidePlanIsTakenOutOnceInEveryFormItsHelpNames() {
+        val sided = host(Deck(main = main, side = List(3) { CardId(9) }))
+        fun odds(out: Any, into: Any): List<Double> {
+            val r = Instruments.run("siding", json("out" to out, "in" to into, "conditions" to listOf("Bricks>=1")), sided)
+            return r.answer.jsonArray[0].jsonObject.let { listOf(it.d("beforeFirst"), it.d("afterFirst")) }
+        }
+        fun left(bricks: Int, said: List<Double>) = assertTrue(abs(said[0] - atLeastOne(40, 3, 5)) < 1e-12 && abs(said[1] - atLeastOne(40, bricks, 5)) < 1e-12, "$bricks left: $said")
+        left(1, odds(listOf("2 Brick"), listOf("2x Lockdown")))
+        left(2, odds(listOf("Brick"), listOf("Lockdown")))
+        left(1, odds(listOf("Brick", "Brick"), listOf("Lockdown", "Lockdown")))
+        left(1, odds(mapOf("Brick" to 2), mapOf("Lockdown" to 2)))
+    }
+
+    // ---- B136: with several conditions, a failing hand was named by the wrong one's words ------------------------------
+
+    @Test
+    fun aFailingHandIsNamedByItsOwnConditionsWords() {
+        fun bricks(conditions: List<String>, goal: Int) =
+            Instruments.run("openings", json("conditions" to conditions, "goal" to goal, "trials" to 0), host()).answer.jsonObject["bricks"]!!.jsonArray
+        val both = bricks(listOf("Hand traps>=1", "Bricks>=1"), 2)
+        assertEquals(bricks(listOf("Bricks>=1"), 1), both)
+        // One of the six starters, and four of the 28 cards that are none of the three.
+        assertEquals("0 Bricks, 1 Starters, 0 Hand traps", both[0].jsonObject["hand"]!!.jsonPrimitive.content)
+        assertTrue(abs(both[0].jsonObject.d("p") - 6 * choose(28, 4) / choose(40, 5)) < 1e-12, both.toString())
+        both.forEach { assertTrue("0 Bricks" in it.jsonObject["hand"]!!.jsonPrimitive.content, it.toString()) }
+    }
+
     // ---- R5: "< 0" read as "<= 0" -------------------------------------------------------------------------------
 
     @Test
