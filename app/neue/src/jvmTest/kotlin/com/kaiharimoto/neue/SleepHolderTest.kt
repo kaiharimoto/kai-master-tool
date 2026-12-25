@@ -64,6 +64,25 @@ class SleepHolderTest {
         assertTrue(!ai.files.file(SleepPaths.dir(deck)).exists(), "Sleep's folder goes with the deck")
     }
 
+    /** B1120: a later version's record, with a word this one does not know, is a sleep all the same: the next is not written over it. */
+    @Test
+    fun aSleepThatCannotBeReadKeepsItsNumberAndItsFile(): Unit = runBlocking {
+        val ai = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).ai
+        val deck = "later-sleep-deck"
+        val a = Play("principle-1", Play.Kind.PRINCIPLE, "Go second into floodgates", sources = listOf(Source("chapter 1")), updatedAt = 1)
+        ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(a, a.copy(id = "principle-2", sources = listOf(Source("replay 2")))), 3)))
+        val merge = ai.sleepLight(deck).getOrThrow().ops.single { it.kind == SleepOp.MERGE }
+        val later = ai.files.read(SleepPaths.record(deck, 1))!!.replace("PRINCIPLE", "A_LATER_BUILDS_WORD")
+        assertEquals(null, SleepCodec.record(later))
+        ai.files.write(SleepPaths.record(deck, 2), later)
+
+        // It is the latest sleep, though nobody here can read it: what the one before proposed is folded in.
+        assertTrue(ai.sleepDecide(deck, 1, merge.n, keep = true).isFailure)
+        assertEquals(3, ai.sleepLight(deck).getOrThrow().n)
+        assertEquals(later, ai.files.read(SleepPaths.record(deck, 2)), "and nothing is written over it")
+        ai.files.deleteLearning(deck)
+    }
+
     /** W.3e: one learning job a deck — a second sleep on the same deck is refused while one works; another deck is free. */
     @Test
     fun oneSleepADeckAtATime(): Unit = runBlocking {

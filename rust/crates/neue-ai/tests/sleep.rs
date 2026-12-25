@@ -137,6 +137,26 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
 }
 
+/// `aSleepThatCannotBeReadKeepsItsNumberAndItsFile`: a later version's, with a word this one does not know.
+#[test]
+fn a_sleep_that_cannot_be_read_keeps_its_number_and_its_file() {
+    let (bed, deck) = (bed(), "sleep-deck");
+    let a = principle("principle-1", "Go second into floodgates", "chapter 1");
+    bed.book(deck, vec![a.clone(), Play { id: "principle-2".into(), sources: of_source("replay 2"), ..a }]);
+    let first = bed.sleep.light(deck).expect("a sleep");
+    let merge = first.ops.iter().find(|o| o.kind == MERGE).expect("a merge").n;
+    let (path, files) = (sleep::record_path(deck, 2), &bed.brains.files);
+    let later = files.read(&sleep::record_path(deck, 1)).expect("kept").replace("PRINCIPLE", "A_LATER_BUILDS_WORD");
+    assert_eq!(sleep::read_record(Some(&later)), None);
+    files.write(&path, Some(&later)).expect("written");
+
+    // It is the latest sleep, though nobody here can read it: what the one before proposed is folded in.
+    let why = bed.sleep.decide(deck, 1, merge, true).expect_err("folded in");
+    assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
+    assert_eq!(bed.sleep.light(deck).expect("another").n, 3);
+    assert_eq!(files.read(&path), Some(later), "and nothing is written over it");
+}
+
 /// `oneSleepADeckAtATime`, and what else learns about the deck.
 #[test]
 fn one_sleep_a_deck_at_a_time() {
