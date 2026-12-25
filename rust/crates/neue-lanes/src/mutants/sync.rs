@@ -318,8 +318,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-items",
         file: PREFS,
-        from: "incoming.get(k).is_none() && incoming.get(beside).is_some());",
-        to: "incoming.get(k).is_none());",
+        from: "incoming.get(k).is_none() && incoming.get(beside).is_some())",
+        to: "incoming.get(k).is_none() && !beside.is_empty())",
         what: "a setting taken for cleared where an older app never knew it",
     },
     Mutant {
