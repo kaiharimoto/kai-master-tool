@@ -1045,10 +1045,36 @@ fn the_one_being_restored_is_never_let_go_of() {
     window.click("restore:9");
     assert_eq!(window.deck("d1").entry.name, "State 0");
     assert_eq!(files(&window)[1..], ten[..], "it is there still, and no other went in its place");
-    // The next one made lets the oldest go again, as ever.
+    // The next one made lets the oldest go again, as ever, and not the one that was put back.
     later(60_000);
     backups::back_up(&mut window.hands.app);
-    assert_eq!((files(&window).len(), files(&window).last()), (10, ten.get(7)));
+    assert_eq!((files(&window).len(), files(&window)[8..].to_vec()), (10, vec![ten[6].clone(), ten[9].clone()]));
+}
+
+/// B1000: a clock that was ahead gave the ten later names, so the new one was the oldest by its own and was let go of as it was
+/// made; and whoever looks for the good one from the newest back lost the oldest, one a restore, before coming to it.
+#[test]
+fn a_backup_never_lets_go_of_itself_and_a_restore_of_none() {
+    let mut window = desk();
+    later(100_000_000_000);
+    for _ in 0..10 {
+        backups::back_up(&mut window.hands.app);
+        later(60_000);
+    }
+    let files = |window: &Window| kept(window).into_iter().map(|entry| entry.file).collect::<Vec<_>>();
+    let ten = files(&window);
+    later(-100_000_000_000);
+    for (i, reason) in ["Before restoring", "Before restoring_2", "Before restoring_3"].into_iter().enumerate() {
+        backups::ask(&mut window.hands.app);
+        window.settled();
+        window.click(&format!("restore:{i}"));
+        assert_eq!(files(&window)[..10], ten[..], "none is let go of");
+        assert!(files(&window)[10..].iter().any(|file| file.ends_with(&format!(" {reason}.nmtbackup"))));
+    }
+    // The next one made brings them back to ten, and is one of them, as is the one last put back.
+    backups::back_up(&mut window.hands.app);
+    let left = files(&window);
+    assert!(left.len() == 10 && left.contains(&ten[2]) && left[9].ends_with(" By hand.nmtbackup"), "{left:?}");
 }
 
 /// A zip of `entries`, as a backup is one.
