@@ -353,3 +353,51 @@ fn a_campaign_that_ended_since_is_put_back_paused() {
     let expected = [(1, kinds::MADE), (2, kinds::CYCLE_BEGAN), (3, kinds::PAUSED)];
     assert_eq!(said, expected.map(|(n, kind)| (n, kind.to_string())), "{text}");
 }
+
+/// Two hundred files, eight of them at once, and one that is not there in the middle: it is the one named, and
+/// those begun before it are done with.
+#[test]
+fn a_file_that_cannot_be_copied_stops_the_others_and_is_named() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (from, to) = (dir.path().join("data"), dir.path().join("copy"));
+    for n in 0..200_u32 {
+        put(&from, &format!("ai/{}/{n:03}.md", n % 7), &n.to_le_bytes().repeat(30_000));
+    }
+    let named = |n: u32| format!("ai/{}/{n:03}.md", n % 7);
+    let sources: Vec<_> = (0..200).map(|n| (from.join(named(n)), to.join(named(n)))).collect();
+    let watch = Watch::default();
+    super::all(&from, &sources, &watch).expect("every one copied");
+    assert_eq!((watch.far().done, watch.far().of), (200, 200));
+    assert_eq!(everything(&to), everything(&from));
+
+    fs::remove_dir_all(&to).expect("again");
+    fs::remove_file(from.join(named(60))).expect("gone");
+    let watch = Watch::default();
+    let why = super::all(&from, &sources, &watch).expect_err("one is gone");
+    let place = Path::new("ai/4/060.md").display().to_string();
+    assert!(matches!(&why, Stops::Io(said) if said.starts_with(&place)), "{why:?}");
+    assert!(watch.far().done >= 60, "what was begun before it is done with: {}", watch.far().done);
+}
+
+#[test]
+fn two_files_are_the_same_to_their_last_byte_or_not_at_all() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (one, other) = (dir.path().join("one"), dir.path().join("other"));
+    for long in [0, 1, 65_535, 65_536, 65_537, 200_000] {
+        let bytes = vec![7; long];
+        fs::write(&one, &bytes).expect("written");
+        fs::write(&other, &bytes).expect("written");
+        assert!(super::same(&one, &other).expect("read"), "{long} bytes");
+        for at in [0, long / 2, long.saturating_sub(1)] {
+            let mut off = bytes.clone();
+            let Some(byte) = off.get_mut(at) else { continue };
+            *byte = 8;
+            fs::write(&other, &off).expect("written");
+            assert!(!super::same(&one, &other).expect("read"), "{long} bytes, another at {at}");
+        }
+        fs::write(&other, [&bytes[..], &[7]].concat()).expect("written");
+        assert!(!super::same(&one, &other).expect("read"), "{long} bytes and one more");
+    }
+    fs::remove_file(&other).expect("gone");
+    assert!(super::same(&one, &other).is_err(), "one that is not there");
+}

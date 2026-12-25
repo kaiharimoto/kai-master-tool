@@ -13,6 +13,9 @@ neue-profile = { workspace = true }
 rusqlite = { workspace = true }
 zip = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true }
+
 [dev-dependencies]
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
