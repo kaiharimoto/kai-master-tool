@@ -407,6 +407,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/ai/duel_triggers.rs", "Trigger"),
     ("duel/ai/combo_recorder.rs", "combo_recorder"),
     ("duel/net/duel_host.rs", "duel_host"),
+    ("duel/net/asked.rs", "Asked"),
     ("duel/net/duel_wire.rs", "duel_wire"),
     ("duel/net/duel_wire.rs", "Intent"),
     ("duel/house_rulings.rs", "HouseRulingBook"),
@@ -1526,6 +1527,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/net/duel_host.rs", "MOVED_ON", "late refuses with it"),
+    ("duel/net/asked.rs", "ON_ITS_WAY", "the page says it; duel_pins holds Kotlin's words"),
+    ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
     // R6.7c, the numbers a round of training is asked for with.
@@ -3702,6 +3706,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
         ("neue-pages/src", "pages/duel/duels.rs"),
+        ("neue-pages/src", "pages/duel/net.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

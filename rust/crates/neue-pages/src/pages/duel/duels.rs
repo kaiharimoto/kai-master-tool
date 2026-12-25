@@ -1078,6 +1078,8 @@ impl Duels {
             return;
         }
         self.attacking = None;
+        // What the box shows, an answer about a hand or a line typed, was the other seat's.
+        self.close_spotlight();
         self.bottom = 1 - self.bottom;
         self.strip = None;
     }

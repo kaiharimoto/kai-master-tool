@@ -107,3 +107,34 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Stopped.** The last pass, over the twins' differences, brought nothing new.
 - **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs. A debug build of the
   workspace's tests fills the container's disk: build with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
+- **The engine's memo is `Arc`, not `Rc`** (`FxTag.memo`, 24 December), so that a duel's log crosses to the thread that saves it.
+  Measured once, not to be again: release `xtask`, the old commit and the new at the same moment on a core each, the cores swapped
+  each time, new time over old. `trace-gate`, 50 pairs: median 0.95 (mean 0.98 ± 0.06). The mapper, one bench deck of 500 hands,
+  24 pairs: 0.99 (1.02 ± 0.06). `ladder-gate`, 156 games over 200 ms: 0.99 (1.02 ± 0.03), and the 48 at Strong 1.00 (1.02 ± 0.05).
+  No slowdown was seen; a machine whose single runs swing by a fifth cannot prove one of 2 %. The lead: leave it.
+- **A duel over a bad line** (`neue-pages/tests/duel_line.rs`: two whole apps, a line on the test's own clock;
+  `NEUE_LINE_MINUTES=60 … -- --ignored` for as long as it is given). Three faults, each with a test that fails without its mend: a
+  Pass on its way answered the next window, which its player had not seen; a link resolved by both at once took the one under it;
+  a key pressed again before the answer did the thing twice. Two optional fields mend them, `Intent.seen` (the cursor of the table a
+  move was made at, read by `DuelHost.late`) and `Update.heard` (the last move answered, read by `Asked`). The protocol's number
+  stays 1, since an app that does not know them skips them:
+
+  | Host | Guest | What happens |
+  |---|---|---|
+  | new | new | A late Pass or Resolve is refused in a sentence; the same move is not asked twice before it is answered; a guest whose line died is told that its last move may be lost |
+  | new | 1.3.5 or older | As in 1.3.5: the guest says no `seen`, so nothing is refused for being late, and does not read `heard` |
+  | 1.3.5 or older | new | As in 1.3.5: the host does not read `seen`, and says no `heard`, so the guest holds nothing back |
+
+  `DuelHost.settle` is the new host's alone, whatever the guest: a card Set or activated from the guest's own Deck goes where such a
+  card goes. With no room there it is done as it was asked, which says nothing of the card.
+- **A line that goes without a goodbye is ended by the system** (B212, `neue-net/src/alive.rs`, Rust alone). Both ends of a table's
+  socket, and the Lounge's door, are asked after once they are quiet for 10 seconds, every 5, three times. The other system answers, not
+  its app, so an app of any version does. On Linux and Android a word that waits for its answer is held to the same 25 seconds
+  (`TCP_USER_TIMEOUT`), since the system asks nothing while it sends again; without it a move made as the lid shuts holds the link
+  for a quarter of an hour. Windows is said to give up by itself in that case, and macOS takes minutes; neither was tried here.
+  The price: a network gone for longer than 25 seconds now ends the link, and the guest joins again with the same code.
+  Behind the tunnel the door's socket is `cloudflared`'s, on this computer, and says nothing of a friend's line.
+  `unshare -rn cargo test -p neue-net --test table -- --ignored a_line_gone --nocapture` drops every packet of a link and times it.
+- **Open:**
+  A take-back followed by another move can bring the cursor back to the number it was, and then a move on its way is not seen to be
+  late. It needs the consent of both and a move in between: left.

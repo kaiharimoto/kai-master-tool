@@ -362,7 +362,7 @@ fn session(input: &Value) -> Result<Value, Thrown> {
                 let w = duel_wire::decode(step[2].as_str().expect("a message")).expect("an intent");
                 let Wire::Intent(w) = w else { panic!("no intent") };
                 let person = Provenance { eyes: Some("both".to_string()), ..Provenance::default() };
-                t.intent(seat, &w, 50 + k, &if k % 3 == 0 { ai(Some(seat)) } else { person })?
+                t.intent(seat, &w, 50 + k, &if k % 3 == 0 { ai(Some(seat)) } else { person }, None)?
             }
             "windows" => fine(t.set_windows(seat, step[2].as_str().expect("a setting"))),
             "ask" => fine(t.ask_take_back(seat)),
