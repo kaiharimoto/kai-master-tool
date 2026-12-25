@@ -104,6 +104,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r64b-studying` at `501890a52`**, as one difference from `208077cec` (B166, B167, B732, B718, B128, B626): read, its tests run in
   both apps, yes. The browser walk's one fault on a home in the dark is not from it; a guess at its cause was sent to the builder.
 - `rust-work/r62-book` is joined.
+- **`rust-work/r76b`'s `806e93010` and `bc682ea74`** (Chessy's whole pictures let go of after a minute; the longer soak): read, the first's tests
+  run, yes. A takeover played again after that has one frame 65 ms longer here, with no graphics card. The soak was not run.
+- `rust-work/r64b-studying` at `501890a52` is joined.
 - **Next**: hunt/ai's B470; r712's one hash; what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
