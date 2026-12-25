@@ -360,3 +360,10 @@ Every other stop of a sync (`SyncException`) was read: each looks at the files o
 - **Windows** failed in the walk's script: "left its tunnel running" named a number that an earlier tunnel had. The app's own last tunnel had another,
   which it wrote down, and that one had ended. Windows gives a number out again soon, so a tunnel is now known by its program too
   (`App.tunnel_lives`). That the number was another's is worked out from the log and `tunnel.txt`, not seen.
+- **Both Macs** walk whole, 70 answers each, and pass the unhurried night of 12 hours, 756 calls. It is played fifty times
+  faster, so the app itself was open for some 14 minutes: what grows by real time would not show. No wait was refused for clients that were gone (B991).
+  The one crash counted is the end by force that the script makes.
+- **Their memory** is under the bound, and on Apple's chip only just: 125 MB at the first half hour, 290.5 at its highest (4.0 h), against
+  295 allowed, so 165 more where 170 may be. It was 186 more the last time. It is level from 3.5 h to the close at 6 h (288 to 290), and 276 to 281 after
+  each later start. The Intel Mac has 91 at first and 221 at its highest, and comes down again to 120 to 150.
+  One run each: a pass by 5 MB may be a failure the next time, and that would not by itself be a new fault.
