@@ -386,6 +386,11 @@ impl Crew {
         self.with(|engine, now| engine.root_done(why, now));
     }
 
+    /// It was taken up again, its root cut off in its answer or done with it.
+    pub fn taken_up(&self, cut_off: bool) {
+        self.with(|engine, now| engine.taken_up(cut_off, now));
+    }
+
     /// `rootSpent(u)`: it waits while the person is asked about the budget.
     ///
     /// # Errors

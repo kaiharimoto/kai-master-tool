@@ -69,7 +69,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// The panel's own history is among them by name, and nothing that writes a prompt ever is.
 #[test]
 fn no_prompt_brief_recall_or_tool_reads_history() {
-    const ALLOWED: [&str; 14] = [
+    const ALLOWED: [&str; 15] = [
         "neue-ai/src/crews/asked.rs",
         "neue-ai/src/crews/running.rs",
         // What clears it, and the lines kept in its place.
@@ -79,6 +79,8 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
         "neue-runs/src/crews.rs",
         "neue-pages/src/ai/crews/block.rs",
         "neue-pages/src/ai/crews/mod.rs",
+        // What a conversation leaves is deleted with it, unread.
+        "neue-pages/src/ai/directory.rs",
         "neue-core/src/ai/crew/crew_history.rs",
         "neue-core/src/ai/crew/mod.rs",
         "neue-core/src/ai/deck_learning.rs",

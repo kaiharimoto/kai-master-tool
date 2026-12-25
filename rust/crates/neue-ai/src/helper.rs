@@ -16,6 +16,7 @@ use neue_core::ai::check::fact_check::{self, Check, Claim};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::consult_brief::{self, Ref};
 use neue_core::ai::evidence::numbers;
+use neue_core::ai::memory::reflection;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::text::chat_markdown;
@@ -287,6 +288,19 @@ impl Helper<'_> {
     ) -> Option<Result<(), String>> {
         let request = self.request(system, ask, tools, effort);
         let ran = self.run((mode, steps), &request, &|_| alone.to_string(), &mut |_, _| {}, enough)?;
+        Some(ran.failed.map_or(Ok(()), Err))
+    }
+
+    /// A conversation read back once it is over (`reflect`), with the memory tools alone.
+    ///
+    /// # Errors
+    ///
+    /// It failed, in words.
+    pub fn reflect(&mut self, (system, ask): (&str, &str)) -> Option<Result<(), String>> {
+        let tools = self.open(&reflection::TOOLS.map(String::from));
+        let request = self.request(system, ask, tools, "low");
+        let of = ("reflect", reflection::STEPS);
+        let ran = self.run(of, &request, &reflection::refusal, &mut |_, _| {}, &|| false)?;
         Some(ran.failed.map_or(Ok(()), Err))
     }
 

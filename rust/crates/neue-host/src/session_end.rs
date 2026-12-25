@@ -121,6 +121,6 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_answers_what_it_is_asked() {
-        assert_eq!(windows(&asks(1_000_000_000_000)).as_deref().map(str::trim), Some(""));
+        assert_eq!(windows(&asks(1_000_000_000_000)).as_deref().map(neue_core::kotlin::trim), Some(""));
     }
 }

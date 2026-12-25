@@ -437,6 +437,14 @@ pub fn away(name: &str, does: impl FnOnce() + Send + 'static) {
 }
 
 impl page::Engine for Runs {
+    fn with_ai(&self, on: bool, heavy: bool) {
+        if on {
+            return self.launch(heavy);
+        }
+        let standing = self.standing.clone();
+        away("ai-swarm-off", move || Campaigns::switched(&*standing, false));
+    }
+
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
     }
@@ -486,6 +494,18 @@ impl page::Engine for Runs {
 
     fn writes(&self, conversation: &str) -> Vec<CrewWrite> {
         self.crews.reviews().of(conversation)
+    }
+
+    fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().left_behind()
+    }
+
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        // A save already on its way would bring the file back: the deletion goes in after it.
+        self.window.talks.delete(conversation);
+        self.crews.delete(conversation)?;
+        self.window.beat.changed();
+        Ok(())
     }
 
     fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {

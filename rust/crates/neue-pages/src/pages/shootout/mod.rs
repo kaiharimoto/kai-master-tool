@@ -694,7 +694,7 @@ impl<'a> Sheet<'a> {
 
     /// A key's name, where there are keys.
     fn cap(&self, words: &str) -> Option<Node> {
-        (!self.touch).then(|| self.kit.keys(words))
+        (!self.phone && self.kit.has_keys()).then(|| self.kit.keys(words))
     }
 
     fn key(&self, action: DeskAction) -> Option<Node> {

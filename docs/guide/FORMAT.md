@@ -361,6 +361,25 @@ For the offline browser check, run `./gradlew :neue:jvmTest --tests '*GuideBrows
 from `app/`. From the repository root run `NODE_PATH="$PWD/tools/lounge/node_modules" node tools/harness/guide.cjs`
 with Playwright and Chromium installed as in the browser CI job. Review both widths under `shots/guide/`.
 
+**The Rust app's page** is written and opened by `tools/guide/walk.sh`. It needs Rust, `pdftotext` and Playwright. The app
+makes each page from the made-up guides in `fixtures/ui/reader/browser.json` and `guide.json`, as the page it is by itself and
+as a home of its own, with the person's marks and without. `walk.js` opens every page from a file in each browser that is
+here: Chromium, Firefox and WebKit, or those named after the command. It does so at 1440 and 1760 px wide, on a phone of
+360 px upright and one on its side, light and dark, with motion reduced and not. It fails where:
+
+- the page asks the network for anything, its policy refuses anything, or the console says anything;
+- it scrolls sideways, words overlap, are cut or pass the edge, the writer's `[[…]]` or `**` are read, or a picture does not come;
+- a row of the contents, a link or a mention does not go where it says, or a card opens as another;
+- the contents, a passage, a card or a fold does not open and close by a press (a tap on the phone) or by a key;
+- the cover's pulse moves with motion reduced, or goes on once the picture has come;
+- the page printed in Chromium has lost a chapter's title, or its first or last words.
+
+Before that it spoils a page in eighteen ways and has to notice each (`walk.js --prove`), and in Chromium it asks
+`guide.cjs` of the Rust app's pages too. A page is black on white whatever the system's scheme is, so in the dark it has to
+be the same picture. With `GUIDE_KOTLIN=app/neue/build/guide-browser` each page is held to Kotlin's, byte for byte.
+After a change to those made-up guides, run `GuideBrowserTest` with `NEUE_PARITY_WRITE=1` and commit `browser.json`.
+`.github/workflows/guide-walk.yml` runs it in all three browsers when any of this changes on a `claude/**` branch.
+
 1. Add a regression example to the renderer tests alongside each formatting fix. Use the same small book and local
    pictures for a standard and a [custom home](HOME.md). Include a `note` callout with a card, another without one,
    `[[Card Name]]` in prose and a card entry. These examples must work even in a book with no board or stepper.

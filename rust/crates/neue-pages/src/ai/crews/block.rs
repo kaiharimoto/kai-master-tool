@@ -34,6 +34,8 @@ const YES: &str = "ai:crew:yes:";
 const NO: &str = "ai:crew:no:";
 /// What an action on a write begins with, then its number.
 const KEEP: &str = "ai:crew:keep:";
+/// Between a write and the conversation it is of, where that is not the one on screen.
+const OF: &str = "@";
 const UNDO: &str = "ai:crew:undo:";
 const TAP: &str = "ai:crew:good:";
 const NOT: &str = "ai:crew:bad:";
@@ -207,7 +209,15 @@ impl<'a> Block<'a> {
 
     /// `CrewReviewRows`: what waits for the person, by task, each write with its own Keep and Undo.
     fn review(&self) -> Option<Node> {
-        let all = &self.crews.read.writes;
+        self.review_of(&self.crews.read.writes, "")
+    }
+
+    /// The same of a deleted conversation's, which each press names.
+    pub(in crate::ai) fn left(&self, all: &[CrewWrite]) -> Node {
+        self.review_of(all, &format!("{OF}{}", self.conversation)).unwrap_or_else(Node::space)
+    }
+
+    fn review_of(&self, all: &[CrewWrite], of: &str) -> Option<Node> {
         let waiting: Vec<CrewWrite> = all.iter().filter(|w| w.pending()).cloned().collect();
         let rates = crew_review::keep_rate(all);
         if waiting.is_empty() && rates.is_empty() {
@@ -218,7 +228,7 @@ impl<'a> Block<'a> {
         for (task, writes) in crew_review::by_task(&waiting) {
             let role = writes.first().map_or("", |w| w.role.as_str());
             parts.push(kit.label(&format!("{task} \u{b7} {role}"), true));
-            parts.extend(writes.into_iter().map(|w| self.write(w)));
+            parts.extend(writes.into_iter().map(|w| self.write(w, of)));
         }
         if !rates.is_empty() {
             let of = |(role, (kept, all)): &(String, (usize, usize))| format!("{role}s {kept} of {all}");
@@ -228,7 +238,7 @@ impl<'a> Block<'a> {
         Some(self.apart(4.0, parts))
     }
 
-    fn write(&self, w: &CrewWrite) -> Node {
+    fn write(&self, w: &CrewWrite, whose: &str) -> Node {
         let mark = if w.tainted() {
             format!(" {} \u{2014} it waits for your Keep.", routes::capital(&taint::words(&w.outside)))
         } else {
@@ -238,7 +248,7 @@ impl<'a> Block<'a> {
         let words = format!("{} \u{2014} {}. {}{mark}", w.resource, changed(w), w.words);
         let words = self.kit.words(&words, false, false);
         let ways = [("Keep", KEEP), ("Undo", UNDO), ("Good", TAP), ("Not good", NOT)];
-        let ways = ways.map(|(says, of)| self.does(says, format!("{of}{}", w.n)));
+        let ways = ways.map(|(says, of)| self.does(says, format!("{of}{}{whose}", w.n)));
         let ways = Node::row(0, Bias::CENTER, ways.into()).outside(vec![self.kit.flush_start()]);
         Node::column(0, Bias::START, vec![words, ways]).with(Modifier::FillMaxWidth)
     }
@@ -279,9 +289,9 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     if !name.starts_with(OWN) {
         return false;
     }
-    let Some(conversation) = app.held::<crate::ai::AiState>().and_then(|ai| Some(ai.session()?.id.clone())) else {
-        return true;
-    };
+    let (name, whose) = name.split_once(OF).map_or((name, None), |(name, whose)| (name, Some(whose.to_string())));
+    let on = || app.held::<crate::ai::AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    let Some(conversation) = whose.or_else(on) else { return true };
     let Some(engine) = super::engine(app) else { return true };
     let number = |of: &str| name.strip_prefix(of).and_then(|n| n.parse::<i32>().ok());
     if name == STOP_ALL {
