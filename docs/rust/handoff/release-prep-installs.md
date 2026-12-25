@@ -202,6 +202,19 @@ ports of `store-rows`. What came after is being checked whole.
   A copy in `recovered`, named and offered by the next start; none of a deck the library has as it stands. hunt/platform is asked to read it.
 - **Done: a signal closes the Kotlin app as its window does (B1127)**, for the release after 1.3.7, with B996. `LastCloseTest` ends a program of its own by
   the signal. Windows' own shutdown is not tried: by reading Java runs the same hooks there, but gives them less time.
+- **Done: `docs/help/install.md`**, how a stranger gets Neue, for the app as it is (1.3.6 and 1.5.12). For who changes it:
+  - **At the switch, these lines change**: the Linux row (the Rust package goes in on Ubuntu 22.04 and Debian 12 too), the sizes (61 to 82 MB, 84 on Android), Android
+    without 32-bit phones, and *New versions* on a computer, by what the Rust app's Update does then ([UPDATES.md](../../release/UPDATES.md)).
+  - **Read from the shipped files**: the names and sizes of the releases; the 1.3.6 `.deb` asks for `libasound2t64` and `libpng16-16t64`, so Ubuntu 24.04 or Debian 13.
+  - **Seen on GitHub's emulators**: the two pictures, Android 16, cut from run 51443034319's `said-update-36-mended`. The release in them is made up.
+  - **Seen by nobody of ours**: "Windows protected your PC"; what a browser says of the download; the Mac's message and Open Anyway; a double click on the `.msi`; Android's
+    leave for a browser to install apps, and Play Protect. Those words are the makers' own, or left general where I found none of theirs: [Microsoft on
+    SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) and [its buttons](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app),
+    [Microsoft on removing an app](https://support.microsoft.com/en-us/windows/uninstall-or-remove-apps-and-programs-in-windows-4b55f974-2cc6-2d2b-d092-5905080eaf98),
+    [Apple](https://support.apple.com/guide/mac-help/mh40616/mac) and [Apple again](https://support.apple.com/en-us/102445), [which Mac](https://support.apple.com/en-us/116943),
+    [Google](https://support.google.com/googleplay/answer/2812853), [Ubuntu](https://ubuntu.com/server/docs/tutorial/managing-software/). They were read through a search, not page by page.
+    The place on macOS 12 and older, and Windows 10's name for the list of apps, are from memory.
+  - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
