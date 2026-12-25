@@ -634,7 +634,7 @@ class NeueHolders(
     private val amieOpen: Boolean get() = neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY && ai.amie != null
 
     /** Chessy's takeover is playing (read without making the assistant when it never played). */
-    private val takeoverPlaying: Boolean get() = neue.prefs.ai.enabled && ai.takeovers.run != null
+    internal val takeoverPlaying: Boolean get() = neue.prefs.ai.enabled && ai.takeovers.run != null
 
     private fun takeoverBack() {
         if (ai.takeovers.now() < com.kaiharimoto.mastertool.core.ai.chessy.Takeover.AI_ON) ai.takeovers.skip() else ai.takeovers.dismiss()

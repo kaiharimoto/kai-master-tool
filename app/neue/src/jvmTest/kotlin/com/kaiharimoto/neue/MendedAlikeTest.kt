@@ -1,10 +1,34 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextRange
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.chessy.Takeover
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.WorldHost
 import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
@@ -15,6 +39,11 @@ import com.kaiharimoto.mastertool.core.world.desk.DeskWindow
 import com.kaiharimoto.mastertool.core.world.desk.Frame
 import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.AiHost
+import com.kaiharimoto.neue.duel.DeckChoice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.LocalTextFocus
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.world.library.WorldLibrary
 import java.io.File
@@ -29,6 +58,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -120,6 +150,61 @@ class MendedAlikeTest {
             h.duel.eyes = DuelFocus.Eyes(setOf(0), 0L, 0)
             assertEquals(card.name, h.duel.nameShown(s, s.seats[0].hand.first()))
             assertEquals("a face-down card", h.duel.nameShown(s, s.seats[1].hand.first()))
+        }
+    }
+
+    /** B180: a duel is logged under the deck's own name, wherever the deck was chosen. */
+    @Test
+    fun aSeatHasItsDecksOwnName() {
+        val deck = Deck(main = List(40) { CardId(900_000_001) })
+        val seats = listOf("Paper Comet (the builder)", "Tin Harbour").map { DeckChoice("own", it, deck).seat("Sam") }
+        assertEquals(listOf("Paper Comet", "Tin Harbour"), seats.map { it.deckName })
+        assertEquals(SeatSetup("Sam", List(40) { 900_000_001 }, emptyList(), "own", "Paper Comet"), seats[0])
+    }
+
+    /** B164: what is being typed as Chessy breaks in is there after, with its caret, and no key of it is the page's. */
+    @OptIn(ExperimentalTestApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+    @Test
+    fun aTakeoverGivesTheKeyboardBack() {
+        for (finger in listOf(false, true)) runComposeUiTest {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val h = TestHolders.make(scope)
+            var focus: FocusManager? = null
+            var said by mutableStateOf("")
+            setContent {
+                NuTheme(NuLook.LIGHT) {
+                    CompositionLocalProvider(LocalTextFocus provides h.textFocus) {
+                        focus = LocalFocusManager.current
+                        Box(Modifier.onPreviewKeyEvent(h::onKey)) { Field(said, { said = it }) }
+                    }
+                }
+            }
+            runOnIdle { h.neue.touchOverride = finger; h.neue.update { it.copy(ai = it.ai.copy(takeoverSound = false)) } }
+            val field = onNode(hasSetTextAction())
+            field.performClick()
+            field.performTextInput("ab")
+            field.performTextInputSelection(TextRange(1))
+            runOnIdle {
+                h.ai.takeovers.start()
+                focus!!.clearFocus(force = true)
+            }
+            // The keys reach the window, whatever has them.
+            for (key in listOf(Key.Z, Key.Backspace, Key.Enter)) runOnIdle {
+                assertTrue(h.onKey(KeyEvent(key, KeyEventType.KeyDown)), "$key")
+                h.onKey(KeyEvent(key, KeyEventType.KeyUp))
+            }
+            runOnIdle {
+                assertTrue(h.ai.takeovers.now() < Takeover.AI_ON)
+                h.onKey(KeyEvent(Key.Escape, KeyEventType.KeyDown))
+                assertTrue(h.ai.takeovers.now() >= Takeover.AI_ON, "Esc skips")
+                h.onKey(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+                assertFalse(h.textFocus.any)
+                h.ai.takeovers.choose(keep = false)
+            }
+            runOnIdle { assertEquals(!finger, h.textFocus.any, "a finger's keyboard stays down") }
+            if (!finger) field.performKeyInput { pressKey(Key.Backspace) }
+            runOnIdle { assertEquals(if (finger) "ab" else "b", said) }
+            scope.cancel()
         }
     }
 

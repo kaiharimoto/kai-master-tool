@@ -28,6 +28,9 @@ import com.kaiharimoto.neue.shootout.runShootout
 // one dispatch every action goes through — keys, menus, the palette and gestures alike. Its state (the keys down,
 // [NeueHolders.held]; the held rows, [NeueHolders.holding]; the menu's echo, [NeueHolders.echo]) stays on the holders.
 
+/** A tablet's own keys, which are the system's whatever plays. */
+private val SOUND_KEYS = androidx.compose.ui.input.key.Key.run { setOf(VolumeUp, VolumeDown, VolumeMute) }
+
 /** The window's key handler: one table, one resolve, one dispatch (`DeskShortcuts`). */
 fun NeueHolders.onKey(event: KeyEvent): Boolean {
     Ambient.input()
@@ -47,6 +50,12 @@ fun NeueHolders.onKey(event: KeyEvent): Boolean {
             return true
         }
         return false
+    }
+    // While Chessy breaks in the keys are hers: Esc alone is heard, and one meant for what was being typed is never the page's
+    // (B164).
+    if (takeoverPlaying) {
+        if (event.key == androidx.compose.ui.input.key.Key.Escape && event.type == KeyEventType.KeyDown && held.add(event.key)) back()
+        return event.key !in SOUND_KEYS
     }
     // The keys lead now: the cursor's focus mark shows where they are (NEUE-UI §6.6).
     cursor.keyed()
