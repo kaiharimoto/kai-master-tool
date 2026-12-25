@@ -58,7 +58,10 @@
   a desk, a tablet and a phone either way up, and 74,000 more on Settings, Decks and the World alone and with Ai's panel open, no model
   behind it. Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
   the builder alone was cut off by its time and had found nothing. It looks for what breaks and not for what is unlike Kotlin.
-- **Next**: B470 on `hunt/ai`, and two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), as they are pushed.
+- **Passed on `hunt/pages`**: `a68e1fdb7`, `6d31d33fa`, `13fb39d7f`, `093e49054` (B111, B369, B75, B114, B115, B85, B35, B99, B112, B113, B61),
+  all but B74: a duplicate's first version is still looked up by its print in `AiDeckTools.kt:334`, `tools/decks.rs:623` and `versions.rs:108`.
+  What the branch holds between `a79278098` and these is not read.
+- **Next**: B74's rest; `seen.forget` on `release-prep/installs`; B470 on `hunt/ai`; and two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), as they are pushed.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
