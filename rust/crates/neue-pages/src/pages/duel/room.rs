@@ -70,15 +70,12 @@ pub(super) struct Room {
     after: Option<&'static str>,
     /// What this player is asked before the table is left; none where nothing is lost by leaving.
     asks_first: Option<&'static str>,
-    absent: Option<Absent>,
+    absent: Option<String>,
     /// That was asked, and is not answered yet.
     asked: bool,
     /// The network the table goes back to.
     away: Net,
 }
-
-/// A seat whose player is not at it, their name when somebody holds it, and what became of them.
-type Absent = (usize, Option<String>, &'static str);
 
 impl Room {
     pub(super) fn asks(&mut self, wire: Wire) {
@@ -173,7 +170,7 @@ impl Duels {
         said: Vec<(i64, String)>,
         after: Option<&'static str>,
         asks_first: Option<&'static str>,
-        absent: Option<Absent>,
+        absent: Option<String>,
     ) {
         let Some(room) = self.net.room.as_mut() else { return };
         (room.said, room.after, room.asks_first, room.absent) = (said, after, asks_first, absent);
@@ -206,11 +203,9 @@ impl Duels {
         true
     }
 
-    /// `absent`: a player who is not at their seat, by their name, or the one the table was dealt with, and what became of them.
+    /// `absent`: a player who is not at their seat, and what became of them.
     pub(super) fn absent(&self) -> Option<String> {
-        let (seat, who, why) = self.net.room.as_ref()?.absent.as_ref()?;
-        let dealt = || self.state()?.seats.get(*seat).map(|s| s.name.clone());
-        Some(format!("{} {why}", who.clone().or_else(dealt)?))
+        self.net.room.as_ref()?.absent.clone()
     }
 
     /// `leaving`: what this player is asked, once they pressed Leave and until they answer.

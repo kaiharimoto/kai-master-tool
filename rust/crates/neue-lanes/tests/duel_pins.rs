@@ -1587,7 +1587,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "private fun windows(): Map<Int, String> = mapOf(0 to myWindows, 1 to guestWindows)",
             "val g = d.game ?: return false",
             "l.send(DuelHost.update(g, 1, sentTo, g.header.seed, d.catalog, takeBackFrom, folds = d.folds(g), open = guestLooks).copy(heard = guestHeard))",
-            "is com.kaiharimoto.mastertool.core.duel.net.Wire.Look -> { guestLooks = w.open; sendUpdate(takeBackFrom = if (hostAskedTakeBack) 0 else null) }",
+            "is com.kaiharimoto.mastertool.core.duel.net.Wire.Look -> if (w.open != guestLooks) { guestLooks = w.open; sendUpdate(takeBackFrom = if (hostAskedTakeBack) 0 else null) }",
             "if (tells) deck.looks(open)",
             "tells = w.looks",
             "val table = PairCode.decode(code) ?: run { d.problem = \"That is not a table's code\"; return }",

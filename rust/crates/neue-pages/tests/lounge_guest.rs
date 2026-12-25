@@ -103,7 +103,7 @@ impl Browser {
             Asks::Me => self.told(Answer::Me(if self.let_in { 204 } else { 401 })),
             Asks::Enter(body) => {
                 self.let_in = body == r#"{"passcode":"made-up"}"#;
-                let (status, words) = if self.let_in { (204, "") } else { (401, "That is not the passcode") };
+                let (status, words) = if self.let_in { (204, "") } else { (403, "That is not the passcode") };
                 self.told(Answer::Entered(status, words.into()));
             }
             Asks::Cards => self.told(Answer::Cards(Some(self.door.house().cards().1.to_vec()))),
@@ -1311,7 +1311,7 @@ fn the_table_says_that_the_other_player_is_away() {
         roll(&mut t, &mut b, &ash);
         ash.says(&LoungeWire::Enter(Enter { room: None }));
         b.runs(&mut t);
-        assert!(b.says("Ash has left: the seat is free"), "{shape:?}: {:?}", b.said());
+        assert!(b.says("The other player has left: the seat is free"), "{shape:?}: {:?}", b.said());
         // Whoever takes the seat is called by their own name when their line drops.
         let lee = Friend::at(&door, 2, "Lee");
         let room = b.client().room().unwrap().id.clone();
@@ -1379,12 +1379,14 @@ fn a_friend_searches_their_own_deck() {
             assert_eq!(duels.run_line(app, "mill 1"), Ran::Refused(duel_mirror::OPEN.into()));
         });
         // The other player is told that a card went to the hand, and no more than they are of anybody's.
-        let theirs = ash.told().0.into_iter().filter_map(|w| match w {
-            LoungeWire::Table(lounge_wire::Table { wire: Wire::Update(update) }) => Some(update.deck),
-            _ => None,
-        });
-        let theirs: Vec<_> = theirs.collect();
-        assert!(!theirs.is_empty() && theirs.iter().all(Option::is_none), "to that seat alone");
+        let decks = || -> Vec<_> {
+            let told = ash.told().0.into_iter().filter_map(|w| match w {
+                LoungeWire::Table(lounge_wire::Table { wire: Wire::Update(update) }) => Some(update.deck),
+                _ => None,
+            });
+            told.collect()
+        };
+        assert!(decks().is_empty(), "it is answered to that seat alone");
         let hand = b.duels().state().unwrap().seats[1].hand.len();
         b.hands.app.with(|duels: &mut Duels, _| duels.inspected = Some(first));
         mine(
@@ -1407,6 +1409,8 @@ fn a_friend_searches_their_own_deck() {
         );
         assert!(s.seats[1].hand.iter().any(|uid| s.cards.get(*uid).unwrap().code == told[0]));
         assert_eq!(codes(&b), told[1..], "it lies open still, with that one gone");
+        let theirs = decks();
+        assert!(!theirs.is_empty() && theirs.iter().all(Option::is_none), "nor with a move");
         // Shut, it is backs.
         b.hands.app.with(|duels: &mut Duels, _| duels.close_strip());
         settles(&mut b, &mut t);
@@ -1454,4 +1458,54 @@ fn a_match_is_not_left_unasked_when_its_first_game_is_over() {
     b.runs(&mut t);
     assert!(b.duels().state().unwrap().conceded.is_some() && b.client().room().unwrap().playing);
     assert!(b.client().asks_first().is_some());
+}
+
+/// The table keeps the names it was dealt with, and a swap trades the seats: whoever stayed was told that they themselves had left.
+#[test]
+fn whoever_left_after_a_swap_is_not_called_by_the_name_of_whoever_stayed() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    let room = b.client().room().unwrap().id.clone();
+    w.hands.app.with(|client: &mut Client, _| client.ask(LoungeWire::Enter(Enter { room: Some(room) })));
+    w.hands.dispatch(Input::Tick);
+    w.runs(&mut t);
+    roll(&mut t, &mut b, &ash);
+    ash.says(&LoungeWire::Swap(lounge_wire::Swap { yes: None }));
+    b.runs(&mut t);
+    b.click("guest:screen:0");
+    b.click("lounge:swap:yes");
+    b.runs(&mut t);
+    assert_eq!(b.duels().my_seat(), 0);
+    ash.says(&LoungeWire::Enter(Enter { room: None }));
+    b.runs(&mut t);
+    b.click("guest:screen:2");
+    assert!(b.says("The other player has left: the seat is free"), "{:?}", b.said());
+    w.runs(&mut t);
+    assert!(w.says("A player has left: the seat is free"), "{:?}", w.said());
+}
+
+/// Only a no empties the passcode: a door that is busy, or a computer that is off, says nothing about it.
+#[test]
+fn a_passcode_nobody_refused_stays_in_its_field() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    b.runs(&mut t);
+    b.types("made-up");
+    let silent = "kai's computer did not answer";
+    for (status, words, says) in [
+        (429, "Too many wrong passcodes: wait a little and try again", "wait a little"),
+        (503, "The Lounge has no passcode set", "no passcode set"),
+        (0, "", silent),
+        (502, "error code: 502", silent),
+        (530, "<!DOCTYPE html><title>Tunnel</title>", silent),
+        (403, " <html>Just a moment</html>", silent),
+    ] {
+        b.enters();
+        b.told(Answer::Entered(status, words.into()));
+        assert!(b.says(says) && b.says(&"\u{2022}".repeat(7)), "{status}: {:?}", b.said());
+        assert!(!b.says("error code") && !b.says("html"), "{:?}", b.said());
+    }
+    b.enters();
+    b.told(Answer::Entered(403, String::new()));
+    assert!(b.says("That is not the passcode") && !b.says("\u{2022}"), "{:?}", b.said());
 }
