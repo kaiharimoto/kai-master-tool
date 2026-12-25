@@ -367,10 +367,12 @@ fn coerce(root: &Object, key: &str, value: &Element) -> Element {
         if s == "true" || s == "false" {
             return Element::literal(s);
         }
-        if let Some(n) = kotlin::to_long_or_null(s) {
+        // In plain digits: another script's are no number a setting is written in (B50).
+        let plain = s.is_ascii();
+        if let Some(n) = kotlin::to_long_or_null(s).filter(|_| plain) {
             return Element::literal(n.to_string());
         }
-        if let Some(x) = kotlin::to_double_or_null(s) {
+        if let Some(x) = kotlin::to_double_or_null(s).filter(|_| plain) {
             return Element::literal(kotlin::double_to_string(x));
         }
         if s == "null" {

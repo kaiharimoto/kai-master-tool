@@ -103,6 +103,30 @@ class KeptBeforeAnotherTest {
         assertNull(import.builder.deckId)
     }
 
+    /** B983: two decks were named, with no card in them yet, and were gone when the next was begun. */
+    @Test
+    fun aDeckSomebodyNamedIsKeptBeforeItHasACard() {
+        val h = changed(auto = true)
+        fun names() = runBlocking { h.deps.deckRepository.all() }.map { it.entry.name }.toSet()
+        h.builder.newDeck()
+        until { h.builder.deckId == null }
+        h.builder.rename("Herons")
+        h.builder.newDeck()
+        until { "Herons" in names() }
+        // One nobody named, or only looked at the name of, leaves nothing behind.
+        h.builder.rename(" ")
+        h.builder.newDeck()
+        h.builder.load(b)
+        until { h.builder.deckId == b }
+        assertEquals(setOf("First", "Second", "Herons"), names())
+        // With Auto save off it is asked about, as a deck with cards is.
+        h.neue.update(persist = false) { it.copy(autoSave = false) }
+        h.builder.newDeck()
+        h.builder.rename("Kilns")
+        h.builder.load(b)
+        assertEquals("Kilns", h.builder.asking?.name)
+    }
+
     /** B870: a web page saved as a deck, or an empty file, was an empty deck in the place of the one that stood there. */
     @Test
     fun aFileWithNoDeckInItTakesNobodysPlaceAndSaysWhy() {

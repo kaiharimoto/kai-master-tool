@@ -184,7 +184,8 @@ impl Dialog for Desk {
         parts.extend(center.problem.as_deref().map(|why| kit.words(why, true, false)));
         let Some(client) = app.held::<Client>().filter(|_| center.is_open()) else {
             if !center.has_passcode {
-                let words = "A passcode, the address and Cloudflare's tunnel are set in Settings \u{203a} The Lounge.";
+                let words =
+                    "A passcode, the address and Cloudflare's tunnel are set in Settings \u{203a} Lounge hosting.";
                 let goes = ActionStyle { goes: true, ..ActionStyle::default() };
                 let goes = act(kit, SETTINGS, "Settings", goes).outside(vec![kit.flush_start()]);
                 parts.push(Node::column(0, Bias::START, vec![kit.words(words, false, true), goes]));

@@ -19,7 +19,7 @@ import kotlinx.serialization.json.Json
 data class Playbook(
     val deckId: String,
     val entries: List<Play> = emptyList(),
-    /** The next entry's number: ids are never reused, so a source naming `line-7` always means the same line. */
+    /** The next entry's number: ids are never reused, so a source naming `line-7` always means the same line ([PlaybookIds]). */
     val next: Int = 1,
     /**
      * Where an entry Sleep merged away lives now (Phase W, W.3): its id to its successor's. An old link, a duel log's note,

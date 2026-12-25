@@ -61,14 +61,14 @@ pub(crate) fn remove_surrounding<'a>(text: &'a str, prefix: &str, suffix: &str) 
     }
 }
 
-/// `CardWords.split(raw)`: the count and the words of a line. A passcode alone (every unit a digit, or nothing at
-/// all) is a card, not a count.
+/// `CardWords.split(raw)`: the count and the words of a line. A passcode alone (every unit a digit) is a card, not a
+/// count.
 #[must_use]
 pub fn split(raw: &str) -> CardWord {
     let t = kotlin::trim(raw);
     let t = t.strip_prefix('-').unwrap_or(t);
     let t = kotlin::trim(t.strip_prefix('\u{2022}').unwrap_or(t));
-    if t.encode_utf16().all(kotlin::is_digit) {
+    if !t.is_empty() && t.encode_utf16().all(kotlin::is_digit) {
         return CardWord { count: 1, text: t.to_string(), explicit: false };
     }
     if let Some(m) = LEADING.find(t) {
@@ -101,6 +101,10 @@ pub fn resolve<'a>(raw: &str, index: &'a CardIndex) -> Resolved<'a> {
     let word = split(raw);
     let (count, explicit) = (word.count, word.explicit);
     let text = kotlin::trim(remove_surrounding(remove_surrounding(&word.text, "[[", "]]"), "\"", "\"")).to_string();
+    // A bullet with nothing after it names no card: a search for nothing finds whichever comes first (B49).
+    if text.is_empty() {
+        return Resolved::Unknown { text, suggestions: Vec::new() };
+    }
     if let Some(card) = kotlin::to_int_or_null(&text).and_then(|code| index.by_id(CardId(code))) {
         return found(card, count, false, explicit);
     }
@@ -114,7 +118,7 @@ pub fn resolve<'a>(raw: &str, index: &'a CardIndex) -> Resolved<'a> {
     }
     // One hit, or a first hit that starts with what was written: sure enough, and said so.
     if let Some(first) = hits.first().copied()
-        && (hits.len() == 1 || normal(&first.name).starts_with(&wanted))
+        && (hits.len() == 1 || (!wanted.is_empty() && normal(&first.name).starts_with(&wanted)))
     {
         return found(first, count, true, explicit);
     }
@@ -128,6 +132,49 @@ enum Section {
     Side,
 }
 
+fn words_of(text: &str) -> Vec<Vec<u16>> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let words = units.split(|u| !kotlin::is_letter_or_digit(*u));
+    words.filter(|word| !word.is_empty()).map(<[u16]>::to_vec).collect()
+}
+
+/// Whether `word` is one of `of`, which are plain.
+fn among(word: &[u16], of: &[&str]) -> bool {
+    of.iter().any(|plain| plain.encode_utf16().eq(word.iter().copied()))
+}
+
+/// Only how many: "(40)", "15 cards", "x15".
+fn only_counts(words: &[Vec<u16>]) -> bool {
+    const COUNTED: [&str; 9] = ["card", "cards", "monster", "monsters", "spell", "spells", "trap", "traps", "x"];
+    let x = u16::from(b'x');
+    words.iter().all(|word| {
+        among(word, &COUNTED) || word.strip_prefix(&[x]).unwrap_or(word).iter().all(|unit| kotlin::is_digit(*unit))
+    })
+}
+
+/// The section `line` is the heading of, and what else stands on it ("Side: 2 Quiet Reed"); none for any other line. A heading
+/// is the section's word with "deck" or "board" after it, or with nothing but how many cards. A card whose name begins with
+/// the word is a card: it was dropped, and what stood under it went to that section (B410).
+fn heading(line: &str) -> Option<(Section, &str)> {
+    if kotlin::lowercase(line) == "!side" {
+        return Some((Section::Side, ""));
+    }
+    // As a deck file marks it ("#main"), or as markdown does ("## Side Deck", "**Side Deck**").
+    let marks = ['#', '*', '_', '=', ' '];
+    let line = line.trim_start_matches(marks);
+    let (head, rest) = line.split_once(':').unwrap_or((line, ""));
+    let head = kotlin::lowercase(head);
+    let sections = [("main", Section::Main), ("extra", Section::Extra), ("side", Section::Side)];
+    let (after, section) = sections.into_iter().find_map(|(word, of)| Some((head.strip_prefix(word)?, of)))?;
+    let said = words_of(after);
+    let deck = said.first().is_some_and(|word| among(word, &["deck", "decks", "decklist", "board"]));
+    if !deck && !only_counts(&said) {
+        return None;
+    }
+    let rest = rest.trim_matches(marks);
+    Some((section, if only_counts(&words_of(&kotlin::lowercase(rest))) { "" } else { rest }))
+}
+
 /// `CardWords.deckList(text, index)`: a decklist in text, as players post them: section headings ("Main Deck (40)",
 /// "Extra:", "Side Deck") and lines of "3 Card Name". Without headings every line is the Main Deck, and Extra Deck
 /// monsters go to the Extra Deck by themselves. With it, what could not be read, in words.
@@ -137,25 +184,28 @@ pub fn deck_list(text: &str, index: &CardIndex) -> (Deck, Vec<String>) {
     let mut problems = Vec::new();
     let mut section: Option<Section> = None;
     for line in kotlin::lines(text).into_iter().map(kotlin::trim).filter(|l| !l.is_empty()) {
+        // A card of exactly that name is that card, whatever it begins with.
+        let titled = if index.by_name(&split(line).text).is_none() { heading(line) } else { None };
+        let line = match titled {
+            Some((of, rest)) => {
+                section = Some(of);
+                rest
+            }
+            None => line,
+        };
+        if line.is_empty() {
+            continue;
+        }
         let lower = kotlin::lowercase(line);
         let head = COUNTED.replace(lower.trim_end_matches(':'), "");
         let head = kotlin::trim(&head);
-        if head.starts_with("main") || head == "#main" {
-            section = Some(Section::Main);
-            continue;
-        }
-        if head.starts_with("extra") || head == "#extra" {
-            section = Some(Section::Extra);
-            continue;
-        }
-        if head.starts_with("side") || head == "!side" {
-            section = Some(Section::Side);
-            continue;
-        }
         if ["monsters", "spells", "traps", "monster", "spell", "trap"].contains(&head)
             || head.starts_with('#')
             || head.starts_with("//")
         {
+            continue;
+        }
+        if split(line).text.is_empty() {
             continue;
         }
         match resolve(line, index) {

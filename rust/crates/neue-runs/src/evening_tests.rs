@@ -612,7 +612,6 @@ fn the_app_that_is_ended() {
     let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
     let scene = std::env::var(SCENE).unwrap_or_default();
     let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
-    println!("open");
     if scene == "campaign" {
         app.host.app.update_settings(|s| {
             s.ai.heavy_swarm = true;
@@ -628,6 +627,8 @@ fn the_app_that_is_ended() {
         spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
+    // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
+    println!("open");
     if scene == "swarm" {
         let runs = app.runs.clone();
         spawned(move || runs.start(&swarm_form()).expect("begun"));
@@ -1223,7 +1224,7 @@ fn opened(home: &Home, models: &Models, warp: &Path, at: i64, does: &str) {
 /// summary half-way, a schedule paused, a deck learned of and slept on, and the app ended by force on two of the days. Each day is
 /// told as itself, the schedule runs once a day it can and once for the days it could not, what came twice stands once after a
 /// sleep, and what the week cost adds up over its days' traces.
-#[cfg(target_os = "linux")]
+#[cfg_attr(not(target_os = "linux"), ignore = "its clock is laid over Linux's own")]
 #[test]
 fn a_week_goes_by() {
     // 29 March 2027, 09:00 UTC: the week crosses into April.

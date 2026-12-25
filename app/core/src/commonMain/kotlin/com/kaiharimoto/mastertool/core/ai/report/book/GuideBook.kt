@@ -112,7 +112,8 @@ data class GuideBook(
         }
         return copy(
             chapters = chapters.map { c ->
-                val cid = unique(c.id.ifBlank { slug(c.title) })
+                // A title never gives a chapter one of the views' ids: it would be taken for that, and written over.
+                val cid = unique(c.id.ifBlank { slug(c.title).let { if (it in VIEWS) "$it-2" else it } })
                 c.copy(
                     id = cid,
                     sections = c.sections.mapIndexed { si, s ->
@@ -160,14 +161,15 @@ data class GuideBook(
         fun kept(chapter: Chapter): Boolean = chapter.written && !isView(chapter)
 
         /**
-         * The id prefix of a chapter that is a view (2026-12): the Heavy Swarm's front page (`swarm-regional`) and progress
-         * chapter (`swarm-progress`) are written whole by the app from the campaign's state — ratings, "Not ready" — and are
-         * never a kept chapter, so they never travel in an export (kai: "kept chapters only: no drafts, no progress chapter").
+         * The ids of the chapters that are views (2026-12): the Heavy Swarm's front page and progress chapter are written whole by the app from the campaign's state — ratings, "Not ready" — and are
+         * never a kept chapter, so they never travel in an export (kai: "kept chapters only: no drafts, no progress chapter"). The ids
+         * themselves and never the `swarm-` they begin with: the person's own "Swarm of Herons" begins so too (B419).
+         * A new view's id stands here in a build before any build writes it, or an older one would export it.
          */
-        const val VIEW_PREFIX = "swarm-"
+        val VIEWS: Set<String> = setOf("swarm-regional", "swarm-progress")
 
-        /** Whether [chapter] is a view the app writes ([VIEW_PREFIX]): shown in the reader, never exported. */
-        fun isView(chapter: Chapter): Boolean = chapter.id.startsWith(VIEW_PREFIX)
+        /** Whether [chapter] is a view the app writes ([VIEWS]): shown in the reader, never exported. */
+        fun isView(chapter: Chapter): Boolean = chapter.id in VIEWS
 
         /** [book] as an export carries it: its [kept] chapters only. */
         fun forExport(book: GuideBook, kept: (Chapter) -> Boolean = ::kept): GuideBook =

@@ -33,7 +33,6 @@ use neue_core::ai::course::page_snapshot;
 use neue_core::ai::course::study_chunks;
 use neue_core::ai::course::study_queue;
 use neue_core::ai::course::web_surface::WebSurface;
-use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::kotlin;
 use neue_store::decks;
@@ -47,7 +46,7 @@ use ways::Ways;
 
 use crate::ai::crews;
 use crate::ai::crews::learns::{Body, Learns, Studied, Works};
-use crate::ai::recheck;
+use crate::ai::{recheck, review};
 use crate::menus::Ask;
 use crate::shell::{App, Held};
 use crate::tools::{Host, Until, wrote};
@@ -190,7 +189,11 @@ pub fn shut(app: &mut App) {
 /// The deck called `id` is out of the library, whoever deleted it, and what is kept for it goes next: the study of a course for
 /// it stops, and so does its exam. The course is kept, to be pointed at another deck.
 pub(crate) fn deck_gone(app: &mut App, id: &str) {
-    if !crate::GUESTS_ALONE && app.held::<Studies>().is_some() {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    review::deck_gone(app, id);
+    if app.held::<Studies>().is_some() {
         app.with(|studies: &mut Studies, app| studies.loses(app, id));
     }
 }
@@ -484,13 +487,6 @@ impl Studies {
         if sat {
             self.exams.stop();
         }
-        // A review of what was learned of it alone: its Undo would write the deck's files again.
-        let its = |path: &String| deck_learning::paths(deck, &[]).contains(path);
-        let mut review = held(&engine.reviews);
-        if review.as_ref().is_some_and(|r| r.changes.iter().all(|change| its(&change.path))) {
-            *review = None;
-        }
-        drop(review);
         // A course studied to its end is done yet, on screen or not.
         let going = |c: &Course| c.deck_id == deck && (c.state != CourseState::Done || self.runs());
         let course = engine.shown().current.filter(going).map(|c| c.id);
@@ -748,7 +744,7 @@ impl Studies {
             match came {
                 Came::Found((name, page)) => {
                     self.saving = Some(name.clone());
-                    app.asked.push(Ask::KeepDocument { name, bytes: page.into_bytes() });
+                    app.asked.push(Ask::KeepDocument { name, bytes: page.into_bytes(), missing: 0 });
                 }
                 Came::Died(why) => {
                     engine.show(|s| s.copy_said = Some(format!("The copy could not be written: {why}")));

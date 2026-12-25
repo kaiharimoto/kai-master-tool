@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.motion.ZenPick
 import com.kaiharimoto.mastertool.core.motion.ZenShadow
 import com.kaiharimoto.mastertool.core.motion.ZenSnap
 import com.kaiharimoto.mastertool.core.motion.ZenStage
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -398,6 +399,11 @@ internal object ParityZen {
     // ---- hsb ------------------------------------------------------------------------------------------------------
 
     private fun hsb(): List<ParityCase> = buildList {
+        // A colour taken up: a grey keeps the hue it is given.
+        val taken = listOf(0xFF1F4E79L, 0x801F4E79L, 0xFF000000L, 0xFFFFFFFFL, 0xFF808080L, 0xFFFF0000L, 0L)
+        for (hue in listOf(0f, 0.25f, 0.999f)) ask("taken up at $hue", "of", buildJsonObject { put("hue", hue.toString()); put("argb", buildJsonArray { taken.forEach { add(JsonPrimitive(it)) } }) }, buildJsonObject {
+            put("hsb", buildJsonArray { taken.forEach { add(line(*Hsb.of(it, hue).toTypedArray())) } })
+        })
         // The primaries and the greys, two channels alike in every order, and a sweep.
         val steps = listOf(0, 1, 77, 128, 254, 255)
         for (r in steps) ask("red $r", "from", buildJsonObject { put("rgb", ints(steps.flatMap { g -> steps.flatMap { b -> listOf(r, g, b) } })) }, buildJsonObject {

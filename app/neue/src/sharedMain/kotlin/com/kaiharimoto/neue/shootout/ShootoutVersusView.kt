@@ -331,7 +331,7 @@ private fun VersusHands(h: NeueHolders, d: VersusDeal, width: Dp, height: Dp, ph
     val mine = v.myShown(d)
     val theirs = v.theirShown(d)
     val gap = if (phone) 6.dp else 12.dp
-    val label = 28.dp
+    val label = headHeight()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (theirs != null) {
             val room = height - label * 2 - gap * 3

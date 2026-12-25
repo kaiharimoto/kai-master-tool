@@ -84,6 +84,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-cloud",
         file: STORES,
+        from: "reasons.extend(e.as_object().and_then(|e| content(e.get(\"reason\"))));",
+        to: "",
+        what: "Google's own reasons passed over",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: STORES,
         from: "if r.status != 404 {\n            self.check(&r, \"delete a file\")?;\n        }",
         to: "self.check(&r, \"delete a file\")?;",
         what: "a file already gone refused to be deleted",

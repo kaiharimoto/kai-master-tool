@@ -100,13 +100,11 @@ fn a_double_tap_on_the_deck_removes_that_copy_and_a_second_tap_in_a_gap_is_still
         .expect("paper in the section beside a card");
     hands.double_tap(first, gap);
     assert_eq!(hands.main(), before - 2, "a double-tap whose second tap fell in the gap");
-    // A first tap in a gap is nobody's double-tap; but the burst counts it, so a tap on a card soon after and near it is
-    // that card's own double-tap, as Kotlin's `touch` falls back to the card when no card began the burst
-    // (`CardPointer.kt`: `(taps.anchor ?: { … })(DOUBLE_TAP)`; `NEUE.md` §1b says a gap's first tap "starts nothing").
+    // A first tap in a gap starts nothing, so one on a card soon after it is that card's first: it took the card out (B369).
     hands.clock += 1_000;
     let before = hands.main();
     hands.double_tap(gap, first);
-    assert_eq!(hands.main(), before - 1, "a tap in the gap, then one on a card");
+    assert_eq!(hands.main(), before, "a tap in the gap, then one on a card");
 }
 
 #[test]

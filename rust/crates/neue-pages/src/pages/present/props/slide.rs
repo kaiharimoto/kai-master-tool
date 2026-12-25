@@ -12,7 +12,7 @@ use neue_core::present::present_model::{Fill, Slide, Transition, transition_name
 use neue_core::present::stage::slide_camera;
 use neue_core::present::stage::webcam_layout::{WebcamZone, preset_name};
 
-use super::super::form::{Form, Hold};
+use super::super::form::{Form, Hold, Wide};
 use super::super::menus;
 use super::{Of, camera_note, on_all, on_slide, percent, quiet, sentence, stops, words};
 use crate::present::holder::Presentations;
@@ -57,10 +57,10 @@ impl Of<'_> {
                 let named = form.field(None, name, "Section name", move |app, words| {
                     on_slide(app, "Name the section", Some(&key), |s| Slide { section: Some(words.into()), ..s });
                 });
-                let end = form.word("End the section", |app| {
+                let end = form.glyph("\u{d7}", "End the section", |app| {
                     on_slide(app, "Section", None, |s| Slide { section: None, ..s });
                 });
-                vec![named, Hold::Flow(vec![end])]
+                vec![Hold::Along(vec![(named, Wide::Rest), (Hold::Flow(vec![end]), Wide::Own)])]
             }
         };
         form.part("Section", Some("a heading in the list"), section);

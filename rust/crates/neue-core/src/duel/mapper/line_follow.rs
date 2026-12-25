@@ -368,7 +368,9 @@ impl Follow<'_> {
             let tape = Tape::new(&cur, self.of.kit, self.of.ordered, &mut self.options, &s.answers);
             let mut leaning = Leaning { tape, t: &cur, fodder: self.of.fodder, leaned: false };
             let FxPlay::Done(done) = fx_engine::play(&cur, s.seat, &s.mv, &mut leaning) else { return None };
-            if leaning.leaned {
+            // Only the very same play tells: one that refused an answer, or asked more or less than was answered, is another.
+            let same = !leaning.tape.violated && leaning.tape.taken.len() == s.answers.len();
+            if leaning.leaned || !same {
                 return None;
             }
             spares(&done, self.of.fodder, &mut out);
@@ -540,7 +542,6 @@ fn procedure(t: &FxTable, m: &FxMove) -> Option<Verb> {
     }
 }
 
-/// The cards on the first seat's field, canonical, a copy each.
 /// The cards besides the needs that a move moved, each once.
 fn spares(done: &Done, fodder: &[i32], out: &mut Vec<i32>) {
     for a in &done.actions {

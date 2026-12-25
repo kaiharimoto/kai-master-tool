@@ -28,6 +28,9 @@ import com.kaiharimoto.neue.shootout.runShootout
 // one dispatch every action goes through — keys, menus, the palette and gestures alike. Its state (the keys down,
 // [NeueHolders.held]; the held rows, [NeueHolders.holding]; the menu's echo, [NeueHolders.echo]) stays on the holders.
 
+/** A tablet's own keys, which are the system's whatever plays. */
+private val SOUND_KEYS = androidx.compose.ui.input.key.Key.run { setOf(VolumeUp, VolumeDown, VolumeMute) }
+
 /** The window's key handler: one table, one resolve, one dispatch (`DeskShortcuts`). */
 fun NeueHolders.onKey(event: KeyEvent): Boolean {
     Ambient.input()
@@ -47,6 +50,12 @@ fun NeueHolders.onKey(event: KeyEvent): Boolean {
             return true
         }
         return false
+    }
+    // While Chessy breaks in the keys are hers: Esc alone is heard, and one meant for what was being typed is never the page's
+    // (B164).
+    if (takeoverPlaying) {
+        if (event.key == androidx.compose.ui.input.key.Key.Escape && event.type == KeyEventType.KeyDown && held.add(event.key)) back()
+        return event.key !in SOUND_KEYS
     }
     // The keys lead now: the cursor's focus mark shows where they are (NEUE-UI §6.6).
     cursor.keyed()
@@ -151,7 +160,7 @@ fun NeueHolders.deskContext() = DeskContext(
     textInputFocused = textFocus.any || builder.textInputFocused || neue.searchFocused,
     searchFocused = neue.searchFocused,
     overlayOpen = neue.overlayOpen || overlays.isOpen || builder.editingGoal != null || updates.dialogOpen ||
-        (shootoutStarted && shootout.behind != null),
+        (shootoutStarted && (shootout.behind != null || shootout.deckReading.writeUp != null)),
     onBuilder = neue.page == Page.BUILDER && present.playing == null,
     ai = neue.prefs.ai.enabled,
     onPresent = neue.page == Page.PRESENT,
@@ -174,7 +183,7 @@ fun NeueHolders.deskContext() = DeskContext(
 fun NeueHolders.runFromMenu(action: DeskAction) {
     wake()
     if (!DeskMenuBar.enabled(action, deskContext())) return
-    if (echo.admit(action, System.currentTimeMillis())) run(action)
+    if (echo.admit(action, System.currentTimeMillis(), menu = true)) run(action)
 }
 
 fun NeueHolders.run(action: DeskAction) {
@@ -196,6 +205,9 @@ fun NeueHolders.run(action: DeskAction) {
         DeskAction.SHOOTOUT_ANSWER_4, DeskAction.SHOOTOUT_ANSWER_5, DeskAction.SHOOTOUT_LEFT, DeskAction.SHOOTOUT_RIGHT,
         DeskAction.SHOOTOUT_START, DeskAction.SHOOTOUT_STOP, DeskAction.SHOOTOUT_RESULTS, DeskAction.SHOOTOUT_ACCEPT, DeskAction.SHOOTOUT_TRUST,
         DeskAction.SHOOTOUT_DRAW_MINE, DeskAction.SHOOTOUT_DRAW_THEIRS,
+        // The reasons' keys and the deciding card's (S4.1), which the page names under every hand.
+        DeskAction.SHOOTOUT_TAG_BRICKED, DeskAction.SHOOTOUT_TAG_INTERRUPTED, DeskAction.SHOOTOUT_TAG_OUT_RESOURCED,
+        DeskAction.SHOOTOUT_TAG_THEY_BRICKED, DeskAction.SHOOTOUT_DECIDING,
         -> runShootout(this, action)
         // Gameplay Mapper's own (Phase M): from its keys, the palette and the menus alike.
         DeskAction.GO_MAPPER, DeskAction.MAPPER_LIBRARY, DeskAction.MAPPER_STARTERS, DeskAction.MAPPER_SIDE, DeskAction.MAPPER_PREV,

@@ -133,10 +133,10 @@ impl TakeLog {
 
     fn ink(&mut self, at: i64, was: &[Vec<Point>], now: &[Vec<Point>], slide_changed: bool) {
         let unchanged = was.len() == now.len() && was.iter().zip(now).all(|(a, b)| same_stroke(a, b));
-        if unchanged {
+        if unchanged && !slide_changed {
             return;
         }
-        // A move to another slide takes the pen's lines with it on replay too.
+        // A move to another slide takes the pen's lines with it on replay too: any still shown are written again (B35).
         let from = if slide_changed { &[] } else { was };
         let Some((last, whole)) = from.split_last() else {
             for stroke in now {

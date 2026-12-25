@@ -129,20 +129,22 @@ object DeskMenuBar {
  * One key press, arriving twice. On the Mac a menu accelerator and the window's
  * key handler can both hear the same ⌘-chord, depending on which of them the JDK
  * lets consume it; neither may be dropped, because either may be the only one
- * that fires. This admits an action once per press: a second arrival of the
- * same action within [ECHO_MS] is the echo, not a second press — a held key
- * repeats no faster than every thirty milliseconds, and a person no faster than
- * that either.
+ * that fires. This admits an action once per press: the same action within
+ * [ECHO_MS], by the *other* way than the last, is the echo. By the same way it is
+ * a second press, however fast: one way never hears a press twice.
  */
 class ActionEcho(private val windowMs: Long = ECHO_MS) {
     private var last: DeskAction? = null
     private var lastAt: Long = Long.MIN_VALUE
+    private var lastMenu = false
 
-    fun admit(action: DeskAction, nowMs: Long): Boolean {
-        val echo = action == last && nowMs - lastAt in 0 until windowMs
+    /** Whether [action], heard at [nowMs] by the [menu] or by the window's keys, is a press and not the last one's echo. */
+    fun admit(action: DeskAction, nowMs: Long, menu: Boolean = false): Boolean {
+        val echo = action == last && menu != lastMenu && nowMs - lastAt in 0 until windowMs
         if (echo) return false
         last = action
         lastAt = nowMs
+        lastMenu = menu
         return true
     }
 

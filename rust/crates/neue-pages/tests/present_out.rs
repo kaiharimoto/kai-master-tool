@@ -134,7 +134,7 @@ fn export(window: &mut Window, row: &str) -> (String, Vec<u8>) {
     window.click(&format!("menu:export:{row}"));
     until(window, "written", |window| !window.hands.app.asked.is_empty());
     match window.asked().pop() {
-        Some(Ask::KeepDocument { name, bytes }) => (name, bytes),
+        Some(Ask::KeepDocument { name, bytes, .. }) => (name, bytes),
         other => panic!("{other:?}"),
     }
 }
@@ -152,7 +152,7 @@ fn a_pdf_and_a_slideshow_are_written_a_slide_at_a_time() {
     says(&window, &format!("1 of {shown}"));
     says(&window, "The audience copy leaves out notes and the camera feed.");
     until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
-    let Some(Ask::KeepDocument { name, bytes }) = window.asked().pop() else { panic!("a document") };
+    let Some(Ask::KeepDocument { name, bytes, .. }) = window.asked().pop() else { panic!("a document") };
     assert!(kind(&name) == "pdf" && !window.hands.app.dialog_open(), "{name}");
     assert_eq!(String::from_utf8_lossy(&bytes).matches("/Type /Page ").count(), shown);
     let (name, bytes) = export(&mut window, "offline");

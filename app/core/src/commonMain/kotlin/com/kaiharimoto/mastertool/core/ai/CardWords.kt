@@ -28,7 +28,7 @@ object CardWords {
     fun split(raw: String): CardWord {
         val t = raw.trim().removePrefix("-").removePrefix("•").trim()
         // A passcode alone is a card, not a count: "14558127".
-        if (t.all { it.isDigit() }) return CardWord(1, t)
+        if (t.isNotEmpty() && t.all { it.isDigit() }) return CardWord(1, t)
         leading.find(t)?.let { m -> return CardWord(m.groupValues[1].toInt(), m.groupValues[2].trim(), explicit = true) }
         trailing.find(t)?.let { m -> return CardWord(m.groupValues[2].toInt(), m.groupValues[1].trim(), explicit = true) }
         return CardWord(1, t)
@@ -41,6 +41,8 @@ object CardWords {
         val count = word.count
         val explicit = word.explicit
         val text = word.text.removeSurrounding("[[", "]]").removeSurrounding("\"").trim()
+        // A bullet with nothing after it names no card: a search for nothing finds whichever comes first (B49).
+        if (text.isEmpty()) return Resolved.Unknown(text, emptyList())
         text.toIntOrNull()?.let { code -> index.byId(CardId(code))?.let { return Resolved.Found(it, count, explicit = explicit) } }
         index.byName(text)?.let { return Resolved.Found(it, count, explicit = explicit) }
         val hits = index.search(text, scope = SearchScope.NAMES, limit = 5).cards
@@ -48,13 +50,42 @@ object CardWords {
         if (exactish != null) return Resolved.Found(exactish, count, explicit = explicit)
         // One hit, or a first hit that starts with what was written: sure enough, and said so.
         val first = hits.firstOrNull()
-        if (first != null && (hits.size == 1 || normal(first.name).startsWith(normal(text)))) {
+        if (first != null && (hits.size == 1 || normal(text).isNotEmpty() && normal(first.name).startsWith(normal(text)))) {
             return Resolved.Found(first, count, guessed = true, explicit = explicit)
         }
         return Resolved.Unknown(text, hits.map { it.name })
     }
 
     private fun normal(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    private val decks = setOf("deck", "decks", "decklist", "board")
+    private val counted = setOf("card", "cards", "monster", "monsters", "spell", "spells", "trap", "traps", "x")
+
+    private val MARKS = charArrayOf('#', '*', '_', '=', ' ')
+
+    private fun wordsOf(text: String): List<String> =
+        text.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
+
+    /** Only how many: "(40)", "15 cards", "x15". */
+    private fun onlyCounts(words: List<String>): Boolean =
+        words.all { w -> w in counted || w.removePrefix("x").all { it.isDigit() } }
+
+    /**
+     * The section [line] is the heading of, and what else stands on it ("Side: 2 Quiet Reed"); null for any other line. A
+     * heading is the section's word with "deck" or "board" after it, or with nothing but how many cards. A card whose name
+     * begins with the word is a card: it was dropped, and what stood under it went to that section (B410).
+     */
+    private fun heading(line: String): Pair<DeckSection, String>? {
+        if (line.lowercase() == "!side") return DeckSection.SIDE to ""
+        // As a deck file marks it ("#main"), or as markdown does ("## Side Deck", "**Side Deck**").
+        val head = line.trimStart(*MARKS).substringBefore(':').lowercase()
+        val (word, section) = listOf("main" to DeckSection.MAIN, "extra" to DeckSection.EXTRA, "side" to DeckSection.SIDE)
+            .firstOrNull { (w, _) -> head.startsWith(w) } ?: return null
+        val said = wordsOf(head.drop(word.length))
+        if (said.firstOrNull() !in decks && !onlyCounts(said)) return null
+        val rest = line.substringAfter(':', "").trim(*MARKS)
+        return section to if (onlyCounts(wordsOf(rest.lowercase()))) "" else rest
+    }
 
     /**
      * A decklist in text, as players post them: section headings ("Main Deck (40)",
@@ -67,14 +98,17 @@ object CardWords {
         val side = mutableListOf<CardId>()
         val problems = mutableListOf<String>()
         var section: DeckSection? = null
-        text.lines().map(String::trim).filter(String::isNotEmpty).forEach { line ->
+        text.lines().map(String::trim).filter(String::isNotEmpty).forEach { written ->
+            // A card of exactly that name is that card, whatever it begins with.
+            val titled = if (index.byName(split(written).text) == null) heading(written) else null
+            titled?.let { section = it.first }
+            val line = titled?.second ?: written
+            if (line.isEmpty()) return@forEach
             val head = line.lowercase().trimEnd(':').replace(Regex("\\(\\d+\\)"), "").trim()
             when {
-                head.startsWith("main") || head == "#main" -> { section = DeckSection.MAIN; return@forEach }
-                head.startsWith("extra") || head == "#extra" -> { section = DeckSection.EXTRA; return@forEach }
-                head.startsWith("side") || head == "!side" -> { section = DeckSection.SIDE; return@forEach }
                 head in setOf("monsters", "spells", "traps", "monster", "spell", "trap") || head.startsWith("#") || head.startsWith("//") -> return@forEach
             }
+            if (split(line).text.isEmpty()) return@forEach
             when (val r = resolve(line, index)) {
                 is Resolved.Found -> {
                     val target = when (section) {

@@ -206,6 +206,15 @@ impl Goods {
         self.worn.get(&card).copied().unwrap_or(card.0)
     }
 
+    /// How many of the cards it draws have no picture here.
+    fn without(&self) -> usize {
+        let mut lacking = self.drawn();
+        lacking.retain(|id| !self.faces.contains_key(id));
+        lacking.sort_unstable();
+        lacking.dedup();
+        lacking.len()
+    }
+
     /// The pictures it draws, by their numbers: of every card and deck its words name, and of its deck.
     fn drawn(&self) -> Vec<i32> {
         // The design's code, how it is written and what is told of it name none (`mentionedPictures`).
@@ -467,7 +476,8 @@ pub enum Doing {
 
 /// What came of it.
 enum Made {
-    File(String, Vec<u8>),
+    /// Its name, what it holds, and how many cards it draws that had no picture.
+    File(String, Vec<u8>, usize),
     Page {
         html: String,
         finish: Option<String>,
@@ -534,7 +544,7 @@ pub(crate) fn siding_guide(
     writes: impl FnOnce(&HashMap<i32, Image>) -> Option<(String, Vec<u8>)> + Send + 'static,
 ) {
     fetch(app, Doing::Siding, wanted, move |faces| {
-        let made = writes(&faces).map(|(name, bytes)| Made::File(name, bytes));
+        let made = writes(&faces).map(|(name, bytes)| Made::File(name, bytes, 0));
         made.unwrap_or_else(|| Made::Failed(unmade(Doing::Siding).into()))
     });
 }
@@ -629,7 +639,9 @@ pub(crate) fn hear(app: &mut App) -> bool {
     while let Some((what, came)) = app.with(next) {
         changed = true;
         match came {
-            Came::Found(Made::File(name, bytes)) => app.asked.push(Ask::KeepDocument { name, bytes }),
+            Came::Found(Made::File(name, bytes, missing)) => {
+                app.asked.push(Ask::KeepDocument { name, bytes, missing });
+            }
             Came::Found(Made::Page { html, finish, tuner }) => app.asked.push(Ask::OpenGuide { html, finish, tuner }),
             Came::Found(Made::There(page)) => app.asked.push(Ask::Show(page)),
             Came::Found(Made::Failed(why)) => failed(app, what, why),
@@ -675,6 +687,8 @@ pub fn deliver(app: &mut App, deck: &str, kind: Kind, marks: bool) {
         return;
     };
     goods.notes = goods.notes.for_export(marks);
+    // What a campaign wrote for its owner alone stays home, and its cards are not missed.
+    goods.book = swarm_book::shared(&goods.book);
     begin(app, what, goods, move |goods| {
         Making::of(goods).file(kind).unwrap_or_else(|| Made::Failed(unmade(what).into()))
     });
@@ -695,7 +709,9 @@ impl Making {
                 (format!("{title} \u{b7} player's guide.json"), book.ok().map(String::into_bytes))
             }
         };
-        Some(Made::File(name, bytes?))
+        // The book itself draws none.
+        let missing = if kind == Kind::Json { 0 } else { self.without() };
+        Some(Made::File(name, bytes?, missing))
     }
 
     /// The page of `book`, and its artwork's tuner beside it where its pack has one.

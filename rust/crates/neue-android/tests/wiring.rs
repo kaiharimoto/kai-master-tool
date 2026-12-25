@@ -144,11 +144,14 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
     for line in [
         "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
-        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), text, .. }",
+        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: at, text, }",
         "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
     }
+    // The walk hears of it from the log, in these words.
+    let walk = include_str!("../walk.sh");
+    assert!(asks.contains(r#"format!("done: {at} ({text})")"#) && walk.contains("'export: done: walk-export.ydkx'"));
 }
 
 /// The log begins with the app's version, which the crash journal reads there: without it a crash was put down to version "\u{b7}"

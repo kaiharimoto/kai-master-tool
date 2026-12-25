@@ -615,6 +615,9 @@ fn coverage_of(app: &App) -> Option<DeckCoverage> {
     app.held::<Effects>().map(|e| e.today(app).coverage.clone())
 }
 
+/// `BAR_ROOM`: the page's width, in dp, under which its tabs and its turns stand on the page and not in the bar.
+const BAR_ROOM: f32 = 1080.0;
+
 impl Page for Mapper {
     fn id(&self) -> PageId {
         PageId::Mapper
@@ -625,7 +628,7 @@ impl Page for Mapper {
         let m = sheet.m;
         let moment = moment(app, m);
         let mut above = Vec::new();
-        if parts::headed(kit, app, room) {
+        if parts::headed_under(kit, app, room, BAR_ROOM) {
             above.push(parts::head(kit, &subtitle(app, m), None, sheet.head_actions()));
         }
         // Puzzles are positions, not the deck's boards: no deck's runs over them.
@@ -668,7 +671,8 @@ impl Page for Mapper {
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
-        let sheet = Sheet::of(kit, app, self.writing.as_ref()).filter(|_| !parts::headed(kit, app, room));
+        let sheet =
+            Sheet::of(kit, app, self.writing.as_ref()).filter(|_| !parts::headed_under(kit, app, room, BAR_ROOM));
         let Some(sheet) = sheet else { return Bar::Claim(Claim::default()) };
         let subject = Some(subtitle(app, sheet.m));
         Bar::Claim(Claim { subject, actions: sheet.head_actions(), ..Claim::default() })

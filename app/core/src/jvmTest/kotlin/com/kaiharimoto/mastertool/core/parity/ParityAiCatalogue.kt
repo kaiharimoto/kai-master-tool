@@ -168,7 +168,17 @@ internal object ParityAiCatalogue {
             "tell_claude" to "{\"kind\":\"done\",\"words\":\"w\",\"to\":\"x\"}",
             "app_state" to "{\"x\":1,\"y\":2}",
         )
-        for ((n, text) in inputs) {
+        fun long(n: Int) = "\"" + "\u00fc".repeat(n) + "\""
+        val named = listOf(
+            "rename_deck" to "{\"name\":${long(1_000)}}",
+            "rename_deck" to "{\"name\":${long(1_001)}}",
+            "new_deck" to "{\"name\":\"x\",\"main\":[1,\"a\",${long(1_001)}]}",
+            "get_deck" to "{\"deck_id\":${long(1_001)}}",
+            "search_cards" to "{\"query\":${long(1_001)},\"archetypes\":[${long(1_001)}]}",
+            "world_run" to "{\"code\":${long(1_001)}}",
+            "rename_deck" to "{\"name\":${"1".repeat(1_001)}}",
+        )
+        for ((n, text) in inputs + named) {
             val spec = AiTools.named(n)!!
             cases += ParityCase("problem $n $text", buildJsonObject { put("op", "problem"); put("name", n); put("input", text) }, ToolArgs.problem(spec, obj(text))?.let { JsonPrimitive(it) } ?: JsonNull)
         }

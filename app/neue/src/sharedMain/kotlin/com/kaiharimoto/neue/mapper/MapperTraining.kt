@@ -301,7 +301,7 @@ class MapperTraining(private val h: NeueHolders) {
                 throw e
             } catch (e: Exception) {
                 said = "The round failed: ${e.message ?: e::class.simpleName}"
-                DiagnosticLog.event("Mapper training failed: ${Background.kind(e)}")
+                DiagnosticLog.event("Mapper training failed: ${DiagnosticLog.fault(e)}")
             } finally {
                 running = false
                 job = null

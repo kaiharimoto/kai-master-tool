@@ -130,10 +130,16 @@ pub fn path(deck_id: &str) -> String {
 /// `ReportLog.read(text)`: oldest first; none when the file does not read.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<SessionReport> {
-    let text = text.filter(|t| !kotlin::is_blank(t));
-    let mut out: Vec<SessionReport> = text.and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default();
+    read_or_none(text).unwrap_or_default()
+}
+
+/// `ReportLog.readOrNull(text)`: the same, none for a file that does not read: for whoever goes on to write it from what it says.
+#[must_use]
+pub fn read_or_none(text: Option<&str>) -> Option<Vec<SessionReport>> {
+    let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Some(Vec::new()) };
+    let mut out: Vec<SessionReport> = kotlinx::decode(text, &JSON).ok()?;
     out.sort_by_key(|r| r.at);
-    out
+    Some(out)
 }
 
 /// `ReportLog.write(reports)`.
