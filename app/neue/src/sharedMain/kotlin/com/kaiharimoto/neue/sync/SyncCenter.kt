@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.sync.CloudTokens
 import com.kaiharimoto.mastertool.core.sync.GoogleDriveStore
 import com.kaiharimoto.mastertool.core.sync.ManifestCache
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncCopies
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
@@ -229,6 +230,7 @@ class SyncCenter(private val h: NeueHolders) {
     private suspend fun run(request: SyncQueue.Request) {
         val quiet = request != SyncQueue.Request.MANUAL
         var local: NeueSyncLocal? = null
+        var copies: SyncCopies? = null
         var reloaded = false
         try {
             val p = prefs
@@ -263,7 +265,8 @@ class SyncCenter(private val h: NeueHolders) {
             files.ready()
             val state = memory.read(where, ::newDevice)
             val version = h.ai.bookVersion
-            val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
+            val lists = SyncCopies(store, now, memory.copies) { memory.copies = it }.also { copies = it }
+            val (next, report) = SyncEngine(lists, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
             if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.holds(where)) memory.write(next, where)
@@ -299,6 +302,8 @@ class SyncCenter(private val h: NeueHolders) {
             if (!quiet || stopped) h.neue.note = Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
             running = false
+            // Said even where the sync then ended for something else: it is said this once.
+            copies?.firstPassed?.firstOrNull()?.let { h.neue.note = Note(passedBy(it), lastsMs = 30_000) }
             // Files installed before an unrelated download failed are already readable.
             if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
         }
@@ -363,6 +368,10 @@ class SyncCenter(private val h: NeueHolders) {
         // The mapper's files travel with the effects: the open deck's are read again, and its library put together with ours.
         if ("effects" in changed && h.mapperStarted) h.mapper.reload()
     }
+
+    /** What is said, once, of a broken copy of a device's list that sync goes on without (B809). */
+    private fun passedBy(copy: String): String =
+        "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: $copy, in NeueMasterTool/devices."
 
     /** The store [prefs] names, or null when there is none to sync with. */
     private suspend fun store(p: SyncPrefs = prefs): SyncStore? = when (p.service) {

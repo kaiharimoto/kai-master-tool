@@ -27,6 +27,12 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
     var onDisk: SyncState? = null
         private set
 
+    /** The broken copies of a device's list that syncs stopped at or go on without, as `SyncCopies` wrote them last. */
+    var copies: String
+        get() = File(dir, COPIES).readTextOrNull().orEmpty()
+        // One that cannot be written down is only tried again.
+        set(value) { runCatching { AiFiles(dir).write(COPIES, value) } }
+
     /** The libraries set aside when the state was last [read]: one set aside since is not of the library that sync was made with. */
     private var known: List<String> = emptyList()
 
@@ -75,4 +81,8 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
     }
 
     private fun File.readTextOrNull() = runCatching { readText() }.getOrNull()
+
+    private companion object {
+        const val COPIES = "copies.txt"
+    }
 }

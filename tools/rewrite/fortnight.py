@@ -662,7 +662,11 @@ class Play:
             if path in now and path not in gone and path not in BY_PATH and path != MARKS:
                 want = [mine[-1] for mine in by.values()] if len(by) == 1 else [held for mine in by.values() for held in mine]
                 self.checks += 1
-                if not any(holds(path, now[path], held) for held in want):
+                if len(by) > 1 and is_note(path):
+                    # Ai's notes are merged a line at a time: the last words of each are in it.
+                    if any(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") not in now[path] for mine in by.values()):
+                        self.fault(f"{path} lacks what one of {' and '.join(by)} wrote last")
+                elif not any(holds(path, now[path], held) for held in want):
                     self.fault(f"{path} is not as {' or '.join(by)} wrote it last")
         self.ever = set(now)
 
@@ -708,6 +712,8 @@ class Play:
                 self.merged(path, *(BY_PATH[path].entries(v) for v in (w, x, y, z)))
             elif path.startswith("prefs/"):
                 self.keys(path, *(json.loads(v or b"{}") for v in (w, x, y, z)))
+            elif is_note(path) and z is not None:
+                self.merged(path, *(Notes(path).entries(v) for v in (w, x, y, z)))
             elif path != MARKS and z not in (x, y):
                 self.fault(f"{path} is neither device's")
         for path in sorted(set(now) - set(base) - set(a) - set(b)):
@@ -748,6 +754,11 @@ class Play:
                 if all(e in one or e in two for e in now):
                     continue
             self.fault(f"{key} in {path} is neither device's")
+
+
+def is_note(path):
+    """Whether it is one of Ai's notes, which are merged a line at a time."""
+    return path.startswith("ai/") and path.endswith(".md") and not path.startswith("ai/skills/") and path != "ai/SOUL.md"
 
 
 def holds(path, now, wrote):
