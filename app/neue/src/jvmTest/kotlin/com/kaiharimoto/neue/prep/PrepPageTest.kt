@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 /** Prep's page while something changes under it, or is typed in it, a letter at a time. */
 @OptIn(ExperimentalTestApi::class)
@@ -98,6 +99,22 @@ class PrepPageTest {
             still += mainClock.currentTime
         }
         assertEquals(1, still.takeLast(10).distinct().size, "the page is drawn on and on: $still")
+    }
+
+    /** B984: the event was moved to the web's copy of a deck, called the same, and nothing said so. */
+    @Test
+    fun aFieldThatBringsItsOwnDeckSaysSoAndGivesTheOtherBack() = prepared(PrepTab.PLAN) { h ->
+        val web = h.webs.library.webs.single()
+        val event = h.prep.active!!.copy(webId = null, deckId = "prep-owl")
+        val library = runBlocking { h.deps.deckRepository.all() }
+        runOnIdle { h.prep.putEvent(event); h.prep.chooseField(event, web, library, h.neue) }
+        assertEquals("prep-fox", h.prep.active?.deckId)
+        assertEquals("The event now goes by Fox in The field, a deck of its own", h.neue.note?.message)
+        runOnIdle { h.neue.note!!.onAction() }
+        assertEquals("prep-owl" to "w", h.prep.active?.deckId to h.prep.active?.webId)
+        // The deck it had already, or none before it, is nothing to say.
+        runOnIdle { h.neue.note = null; h.prep.chooseField(event.copy(deckId = "prep-fox"), web, library, h.neue); h.prep.chooseField(event.copy(deckId = null), web, library, h.neue) }
+        assertEquals(null, h.neue.note)
     }
 
     /** The sheet a judge is handed was made of a deck that is not legal, and only Plan said so. */
