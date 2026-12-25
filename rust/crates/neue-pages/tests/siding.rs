@@ -1263,3 +1263,27 @@ fn the_siding_guide_is_made_once_and_offered_by_the_decks_name() {
     let (again, bytes) = printed(&mut window, "format:guide");
     assert!(again == name && bytes == list, "{again}");
 }
+
+/// Whether the first copy on the board wears a list's `0`.
+fn wears_forbidden(window: &Window) -> bool {
+    let [left, top, right, foot] = window.hands.page.press_at("siding:card:main:0").expect("a card");
+    let on = |r: &[f32; 4]| r[0] >= left && r[1] >= top && r[2] <= right && r[3] <= foot;
+    window.hands.page.readings().iter().any(|r| r.value == "0" && on(&r.exact))
+}
+
+/// The board marked its cards by the region's list whatever the builder checked against, so one allowed there failed on the
+/// builder, and the other way round (B83).
+#[test]
+fn the_board_marks_a_card_by_the_rules_in_force() {
+    let mut window = siding(1);
+    let id = card(&window, "main", 0);
+    let mut cards = window.hands.app.builder.cards.cards().to_vec();
+    let mine = cards.iter_mut().find(|c| c.id == id).expect("a card");
+    mine.tcg_ban_status = neue_core::model::card::BanStatus::Forbidden;
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    window.settled();
+    assert!(wears_forbidden(&window), "by today's list");
+    window.hands.app.update_settings(|s| s.genesys = true);
+    window.settled();
+    assert!(!wears_forbidden(&window), "Genesys has no list");
+}

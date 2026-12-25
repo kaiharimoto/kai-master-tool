@@ -133,5 +133,5 @@
   tap of a finger does, on the window's chrome and in dialogs: Android was not tried with them.
 - **Linking all of `neue-pages`' tests at once fills the disk** here (some 190 binaries). Eight files at a time, each lot's deleted after.
 - **B301, B302 and B317** (the lead's ask, 25 December) are mended in both, Kotlin's in a commit of its own, `PageWidthTest`; improve-a reads them. B310 was B535 and done.
-- **Open in both, on the pages** (the lead's ask, 25 December): B82, B88, B313 and B634 are mended; B659, B627 and B658 were already, under other numbers.
-  Left, by what they cost: B12 (its file was `rust-work/r67c`'s that day), B601, B602, B83, B15, B312, B311, B341 with B325, B328 (the lead's to say).
+- **Open in both, on the pages** (the lead's ask, 25 December): B82, B88, B313 and B634 are mended, and B83 in Rust, alone wrong; B659, B627 and B658 were already, under other numbers.
+  Left, by what they cost: B12 (its file was `rust-work/r67c`'s that day), B601, B602, B15, B312, B311, B341 with B325, B328 (the lead's to say).
