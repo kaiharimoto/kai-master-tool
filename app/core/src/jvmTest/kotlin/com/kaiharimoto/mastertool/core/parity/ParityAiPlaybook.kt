@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits.Draft
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookNames
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
@@ -85,7 +86,7 @@ internal object ParityAiPlaybook {
         edits(a)
         names(a)
         search(a)
-        return ParityLane("ai-playbook", "com.kaiharimoto.mastertool.core.ai.playbook: Playbook, PlaybookCodec, PlaybookPaths, LinePrint, PlaybookEdits, PlaybookNames, PlaybookSearch, LineHints; core.ai.vision.NameMatch", a.cases)
+        return ParityLane("ai-playbook", "com.kaiharimoto.mastertool.core.ai.playbook: Playbook, PlaybookCodec, PlaybookPaths, PlaybookIds, LinePrint, PlaybookEdits, PlaybookNames, PlaybookSearch, LineHints; core.ai.vision.NameMatch", a.cases)
     }
 
     private fun stored(a: Asking) {
@@ -201,6 +202,13 @@ internal object ParityAiPlaybook {
         a.ask("unprove", "unprove", "book" to text(checked), "prints" to prints) { prints.map { after(checked, PlaybookEdits.unproveStale(checked, it)) } }
         val pairs = listOf("The Fox" to "the  FOX!", "The Fox" to "The Fo x", "" to "!!", "\u00c9tude" to "\u00e9tude", "a-b" to "a b", "\ud83c\udccf" to "")
         a.ask("same", "same", "pairs" to pairs) { pairs.map { (x, y) -> PlaybookEdits.same(x, y) } }
+        val learned = PlaybookEdits.add(Playbook("d"), (1..12).map { Draft(Play.Kind.PRINCIPLE, "Rule $it", "Hold the lamp.", sources = listOf(Source("ch. 1"))) }, NOW).book
+        a.ask("equals, by number", "search", "book" to text(learned), "query" to "lamp", "limit" to 20) { PlaybookSearch.search(learned, "lamp").map { it.play.id to it.score } }
+        a.ask("ids", "ids", "book" to text(book)) {
+            val all = book.entries.map { p -> PlaybookIds.of(p, 7) to PlaybookIds.apart(p) }
+            all.map { (new, apart) -> listOf(new, apart, PlaybookIds.shared(new), PlaybookIds.plain(new), PlaybookIds.plain(apart)) } +
+                book.entries.map { p -> listOf(PlaybookIds.shared(p.id)) + book.entries.map { PlaybookIds.same(p, it.copy(id = "x", updatedAt = 1, confidence = Play.Confidence.SHOWN)) } }
+        }
         a.ask("caps", "caps") { listOf(PlaybookEdits.BODY_CAP, PlaybookEdits.FIELD_CAP, PlaybookEdits.STEPS_CAP, PlaybookSearch.COMPACT_BODY) }
         a.ask("refusal", "refusal", "book" to text(book)) { book.entries.map { p -> listOf(PlaybookEdits.refusal(p, true), PlaybookEdits.refusal(p, false)) } }
     }

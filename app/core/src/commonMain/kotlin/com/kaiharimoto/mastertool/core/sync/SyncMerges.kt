@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -133,12 +134,13 @@ object SyncMerges {
      * note on another lost one side's entries). An entry either side added stays; one either side removed since [base] goes;
      * one both changed goes to the newer `updatedAt` (a check set or removed stamps it, so a refutation beats the proof it
      * refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
-     * the same result. Ids are never reused: `next` is the largest. Null when a side cannot be read: never merged into.
+     * the same result. Two different entries under one id both stay ([PlaybookTwins]). Ids are never reused: `next` is the
+     * largest. Null when a side cannot be read: never merged into.
      */
     fun playbook(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
-        val m = PlaybookCodec.read(mine.decodeToString(), "") ?: return null
-        val t = PlaybookCodec.read(theirs.decodeToString(), m.deckId) ?: return null
-        val b = base?.let { PlaybookCodec.read(it.decodeToString(), m.deckId) }
+        val read = PlaybookCodec.read(mine.decodeToString(), "") ?: return null
+        val other = PlaybookCodec.read(theirs.decodeToString(), read.deckId) ?: return null
+        val (b, m, t) = PlaybookTwins.apart(base?.let { PlaybookCodec.read(it.decodeToString(), read.deckId) }, read, other)
         val baseIds = b?.entries?.map { it.id }?.toHashSet().orEmpty()
         val mineById = m.entries.associateBy { it.id }
         val theirsById = t.entries.associateBy { it.id }
@@ -163,7 +165,7 @@ object SyncMerges {
         for (e in m.entries) {
             if (e.id in gone || e.id in forwards) continue
             val other = theirsById[e.id]
-            out += if (other == null || other == e) e else pick(e, other)
+            out += if (other == null || other == e) e else pick(e, other, baseById[e.id])
         }
         t.entries.filter { it.id !in mineById && it.id !in gone && it.id !in forwards }.forEach { out += it }
         for (e in followed.sortedBy { it.updatedAt }) {
@@ -226,16 +228,28 @@ object SyncMerges {
 
     private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private fun pick(a: Play, b: Play): Play {
+    private fun pick(a: Play, b: Play, was: Play?): Play {
+        // Learned on both in the same words: one entry, with both sources.
+        if (was == null && PlaybookIds.same(a, b)) {
+            val newer = newer(a, b)
+            return newer.copy(sources = (newer.sources + a.sources + b.sources).distinctBy { it.ref.trim().lowercase() })
+        }
+        // Only one of them changed its words since: that is the change, whatever the stamps say (an undo puts the old one back).
+        if (was != null && PlaybookIds.same(a, was) != PlaybookIds.same(b, was)) return if (PlaybookIds.same(a, was)) b else a
+        return newer(a, b)
+    }
+
+    private fun newer(a: Play, b: Play): Play {
         // The newer edit wins: setting and removing a check both stamp the time (wave 1), so a check taken away because the
         // line no longer follows beats the older proof it refuted.
         if (a.updatedAt != b.updatedAt) return if (a.updatedAt > b.updatedAt) a else b
         // A tie: the side whose check proves what it holds (a device of 1.2.5–1.2.7 stripped checks without stamping).
         if (a.checked != b.checked) return if (a.checked) a else b
-        val ea = entryJson.encodeToString(Play.serializer(), a)
-        val eb = entryJson.encodeToString(Play.serializer(), b)
-        return if (ea >= eb) a else b
+        return if (written(a) >= written(b)) a else b
     }
+
+    /** [p] whole, as two are put in one order on every device. */
+    internal fun written(p: Play): String = entryJson.encodeToString(Play.serializer(), p)
 
     private val entryJson = Json { encodeDefaults = true }
     private val ledgerJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = true; coerceInputValues = true }

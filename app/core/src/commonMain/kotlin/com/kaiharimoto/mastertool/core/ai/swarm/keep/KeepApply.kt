@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 
 /**
@@ -34,7 +35,7 @@ object KeepApply {
             val after = DraftCodec.play(op.after) ?: return Result.failure(IllegalStateException("${op.id} could not be read"))
             when (op.op) {
                 DraftOp.ADD -> {
-                    val id = "${after.kind.word}-${b.next}"
+                    val id = PlaybookIds.of(after, b.next)
                     val play = after.copy(id = id, updatedAt = now)
                     b = b.copy(entries = b.entries + play, next = b.next + 1)
                     ids[op.id] = id
