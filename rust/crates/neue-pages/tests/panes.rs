@@ -172,10 +172,39 @@ fn a_search_asked_for_while_the_pool_is_away_brings_it_out_with_the_keys() {
 
 #[test]
 fn the_filters_and_a_list_asked_for_by_their_keys_bring_the_pool_out() {
+    // The filters come open with it however they were left, and the key turns them once it is there.
+    for left in [true, false] {
+        let mut hands = narrow();
+        hands.app.builder.prefs.filters_open = left;
+        hands.dispatch(Input::Key("f", false, false, false));
+        assert!(hands.app.builder.prefs.filters_open, "left open: {left}");
+        hands.dispatch(Input::Key("f", false, false, false));
+        assert!(!hands.app.builder.prefs.filters_open && hands.app.builder.pool_out);
+    }
     for (name, shift) in [("f", false), ("l", true)] {
         let mut hands = narrow();
         hands.dispatch(Input::Key(name, false, shift, false));
         assert!(hands.app.builder.pool_out && !hands.page.targets("layer:").is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn no_key_adds_or_walks_to_a_card_nobody_sees() {
+    for hidden in [false, true] {
+        for (name, shift) in [("enter", false), ("enter", true), ("down", false), ("up", false)] {
+            let mut hands = narrow();
+            hands.app.builder.prefs.pool_visible = !hidden;
+            hands.app.builder.pool_cursor = 1;
+            hands.lay_out();
+            let had = hands.total();
+            hands.dispatch(Input::Key(name, false, shift, false));
+            let b = &hands.app.builder;
+            assert_eq!(
+                (b.pool_out, b.search_focused, b.pool_cursor, hands.total()),
+                (true, true, 1, had),
+                "{name}, {hidden}"
+            );
+        }
     }
 }
 

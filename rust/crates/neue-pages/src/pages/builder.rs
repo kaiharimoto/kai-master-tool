@@ -394,7 +394,12 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::ToggleFilters => {
-                app.builder.prefs.filters_open = !app.builder.prefs.filters_open;
+                // Where the pool was away they come open with it, however they were left.
+                let away = app.page() != PageId::Builder || app.builder.pool_away();
+                if app.page() != PageId::Builder {
+                    app.go(PageId::Builder, None);
+                }
+                app.builder.prefs.filters_open = away || !app.builder.prefs.filters_open;
                 app.builder.bring_pool();
                 return Outcome::done();
             }
@@ -421,6 +426,8 @@ impl Page for Builder {
                 if app.page() != PageId::Builder {
                     app.go(PageId::Builder, None);
                 }
+                app.builder.focus_search();
+                return Outcome::done();
             }
             _ => {}
         }

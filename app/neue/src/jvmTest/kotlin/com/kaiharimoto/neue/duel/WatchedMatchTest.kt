@@ -72,12 +72,12 @@ class WatchedMatchTest {
     }
 
     /** Every word drawn, and whether any of it is cut. */
-    private fun words(wide: Int, high: Int, phone: Boolean, content: @Composable () -> Unit): Map<String, Boolean> {
+    private fun words(wide: Int, high: Int, phone: Boolean, letters: Float = 1f, content: @Composable () -> Unit): Map<String, Boolean> {
         val out = mutableMapOf<String, Boolean>()
         runComposeUiTest {
             mainClock.autoAdvance = false
             setContent {
-                CompositionLocalProvider(LocalDensity provides Density(1f), LocalPhone provides phone) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, letters), LocalPhone provides phone) {
                     NuTheme(NuLook.LIGHT) { Box(Modifier.size(wide.dp, high.dp)) { content() } }
                 }
             }
@@ -114,10 +114,13 @@ class WatchedMatchTest {
         h.ai.session = AiSession("s", "Talk", 1, 1, made.id, turns = List(8) { ChatTurn.user("Word $it") })
         h.ai.contextOpen = true
         for (wide in listOf(360, 411)) {
-            val asked = words(wide, 780, phone = true) { AiVsAiDialog(h) }
-            val cost = asked.keys.single { "stops at" in it }
-            assertEquals(false, asked[cost], "$wide dp: $asked")
-            assertTrue(asked.none { (said, cut) -> cut && ("price" in said || "Cost" in said || "≈" in said) }, "$wide dp: $asked")
+            // With Android's largest letters what it may cost needs its second line.
+            for (letters in listOf(1f, 2f)) {
+                val asked = words(wide, 780, phone = true, letters) { AiVsAiDialog(h) }
+                val cost = asked.keys.single { "stops at" in it }
+                assertEquals(false, asked[cost], "$wide dp, letters $letters: $asked")
+                assertTrue(asked.none { (said, cut) -> cut && ("price" in said || "Cost" in said || "≈" in said) }, "$wide dp, letters $letters: $asked")
+            }
             val room = words(wide, 2000, phone = true) { ContextPanel(h.ai) }
             for (way in listOf("Compact now", "Clear old tool results", "Start fresh with a summary")) assertEquals(false, room[way], "$wide dp, $way: $room")
         }

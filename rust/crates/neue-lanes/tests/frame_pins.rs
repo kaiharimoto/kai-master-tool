@@ -138,7 +138,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "DeskAction.DISMISS -> dismiss()",
             "DeskAction.NEW_DECK -> { state.newDeck(); neue.go(Page.BUILDER) }",
             "DeskAction.IMPORT -> { state.importFromFile(); neue.go(Page.BUILDER) }",
-            "neue.update { it.copy(filtersOpen = !it.filtersOpen) }",
+            "neue.update { it.copy(filtersOpen = away || !it.filtersOpen) }",
             "DeskAction.ISSUES -> neue.drawer = if (neue.drawer == Drawer.ISSUES) null else Drawer.ISSUES",
             "DeskAction.ZOOM_IN -> neue.update { it.zoomedIn() }",
             "DeskAction.ZOOM_OUT -> neue.update { it.zoomedOut() }",

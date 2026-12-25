@@ -310,9 +310,9 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     var host by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(windowState) {
         fun place() {
-            val saved = h.neue.prefs.window
+            val screens = screensNow()
+            val saved = h.neue.prefs.window?.let { WindowPlace.whole(it, screens) }
             if (saved != null) {
-                val screens = screensNow()
                 val (width, height) = WindowPlace.again(saved, screens, firstScreen())
                 // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
                 windowState.position = if (WindowPlace.reachable(saved, screens)) WindowPosition(saved.x.dp, saved.y.dp) else WindowPosition(Alignment.Center)

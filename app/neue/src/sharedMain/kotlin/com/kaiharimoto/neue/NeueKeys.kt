@@ -253,7 +253,8 @@ fun NeueHolders.run(action: DeskAction) {
         // nothing selected, they walk the results; with a card selected, the selection.
         DeskAction.POOL_PREVIOUS -> moveSelection(StepDirection.UP)
         DeskAction.POOL_NEXT -> moveSelection(StepDirection.DOWN)
-        DeskAction.POOL_ADD, DeskAction.POOL_ADD_TO_SIDE -> state.results.getOrNull(neue.poolCursor)?.let { card ->
+        // Never a card nobody sees: where the pool is away it comes, with its search (B575).
+        DeskAction.POOL_ADD, DeskAction.POOL_ADD_TO_SIDE -> if (neue.poolAway) neue.focusSearch() else state.results.getOrNull(neue.poolCursor)?.let { card ->
             CardActions.add(state, card, toSide = (action == DeskAction.POOL_ADD_TO_SIDE) != neue.prefs.poolToSide)
         }
         DeskAction.REMOVE_SELECTED -> if (neue.page == Page.PRESENT) com.kaiharimoto.neue.present.deleteSelection(this) else (neue.selection as? Selection.InDeck)?.let { sel ->
@@ -294,7 +295,9 @@ fun NeueHolders.run(action: DeskAction) {
             neue.update { it.copy(poolVisible = !it.poolVisible) }
         }
         DeskAction.TOGGLE_FILTERS -> {
-            neue.update { it.copy(filtersOpen = !it.filtersOpen) }
+            // Where the pool was away they come open with it, however they were left.
+            val away = neue.poolAway
+            neue.update { it.copy(filtersOpen = away || !it.filtersOpen) }
             neue.bringPool()
         }
         DeskAction.NEW_GROUP -> state.startGroupDraft(seed = (neue.selection as? Selection.InDeck)?.card?.id)
@@ -391,7 +394,7 @@ private fun NeueHolders.moveSelection(direction: StepDirection) {
                 neue.poolCursor = next
             }
         }
-        null -> when (direction) {
+        null -> if (neue.poolAway && (direction == StepDirection.UP || direction == StepDirection.DOWN)) neue.focusSearch() else when (direction) {
             StepDirection.UP -> neue.poolCursor = (neue.poolCursor - 1).coerceAtLeast(0)
             StepDirection.DOWN -> neue.poolCursor = (neue.poolCursor + 1).coerceAtMost((state.results.size - 1).coerceAtLeast(0))
             else -> Unit
