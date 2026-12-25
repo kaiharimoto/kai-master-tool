@@ -56,9 +56,12 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 
 ## `rust.yml`
 
-Without the jobs `kotlin`, `exchange`, `mapper` and `specimen`, and without the fresh copy the others waited for, so Linux, Windows and both Macs
-begin at
-once. `app/**` leaves its paths. The wrong ports still run, at every push.
+Without the jobs `kotlin`, `exchange` and `specimen`, and without the fresh copy the others waited for, so Linux, Windows and both Macs begin at
+once. `mapper` stays, on the maps that are kept. `app/**` leaves its paths. The wrong ports still run, at every push.
+
+**Whole games**, on Linux at every push: the kept ones played again (`trace-gate`, `ladder-gate`, `mapper-gate`), and 400 duels between the app's own
+players with 1,000 tables played by hand (`duel-gate --to 400`, `duel-gate --hands`), each held to its print and the duels to the game's rules.
+The other 600 are asked by hand before a release that changes the engine: `duel-gate` with nothing after it.
 
 **What `cargo xtask parity` proves then**: that the app answers as it did when the answers were last written on purpose, on every system, optimised
 and not, and that the comparison notices a changed answer. It no longer proves that an answer is right: that was Kotlin's to say. So whoever writes
