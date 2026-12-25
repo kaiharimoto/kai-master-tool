@@ -116,6 +116,10 @@ impl Typed for LenientAction {
     fn same(&self, other: &Self) -> bool {
         self.0.same(&other.0)
     }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        DuelAction::samples(maker)
+    }
 }
 
 kotlinx_class! {
@@ -178,6 +182,10 @@ impl Typed for DuelEntry {
 
     fn same(&self, other: &Self) -> bool {
         self.doc().same(&other.doc())
+    }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        EntryDoc::samples(maker)
     }
 }
 
