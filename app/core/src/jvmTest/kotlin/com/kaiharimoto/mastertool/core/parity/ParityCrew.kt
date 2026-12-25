@@ -280,6 +280,10 @@ internal object ParityCrew {
         }
         val plans = listOf(emptyList(), listOf("[ ] The lines", "[>] The matchups", "[x] The odds", "  [X]  And more ", "bare", "[x]", "[ ] ", "[ ] the lines", "[ ][x] twice", "[ ][X] thrice", "[x y", "[X y", " [ ]  spaced ", "[x] THE ODDS"), listOf("[x] All the lines, and the matchups"), listOf("[>] a", "[ ] b", "[ ] c", "[ ] d"))
         val partsOf = listOf(emptyList(), listOf(" The Lines ", "", "matchups", "the lines"), listOf("Odds"))
+        // Whose item is whose (B417): the part's own words, its number and case aside, and what came of it after a dash or in brackets.
+        val own = listOf("[x] Read the odds notes", "[x] odds: read them", "[x] 2. Odds", "[X] **The Lines** \u2014 three", "[x] matchups.", "[x] Openings (two)", "[x] openings-two", "[x] 10) Tech ;", "[x] ...", "[x] 7", "[x] 3. ", "[x] Odds \u2013 done", "[x] tech - in", "[x] \u0662. Side")
+        val asked = listOf(listOf("Odds"), listOf("the lines", "Matchups", "Openings", "1. Tech", "...", "7", "3.", "Side", "Odds - second", "**"))
+        for (item in own + own.joinToString("\n")) for (q in asked) item.lines().let { p -> c.ask("open", { put("parts", strs(q)); put("plan", strs(p)) }, strs(CrewCarryOn.open(q, p) + "--" + CrewCarryOn.seed(q))) }
         for (p in plans) for (q in partsOf) c.ask("open", { put("parts", strs(q)); put("plan", strs(p)) }, strs(CrewCarryOn.open(q, p) + "--" + CrewCarryOn.seed(q)))
         val memos = listOf(CrewCarryOn.Memo(), CrewCarryOn.Memo(3, 1, 5), CrewCarryOn.Memo(3, 2, 5), CrewCarryOn.Memo(39, 0, 2), CrewCarryOn.Memo(40, 0, 2), CrewCarryOn.Memo(41, 2, 9))
         for (p in listOf(plans[0], plans[2], plans[3])) for (q in partsOf.take(2)) for (m in memos) for (changes in listOf(0L, 5L, 6L)) for (k in listOf(1, 0) + if (m == memos[0] && changes == 5L) listOf(3, 5, 8, 15) else emptyList()) {

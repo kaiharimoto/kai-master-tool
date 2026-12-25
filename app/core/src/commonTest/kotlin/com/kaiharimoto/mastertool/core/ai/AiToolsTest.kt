@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.input.DeskContext
 import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.KeyChord
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
@@ -251,6 +252,32 @@ class AiToolsTest {
         assertEquals(1, deck[DeckSection.EXTRA].size)
         assertEquals(2, deck.side.size)
         assertEquals(1, problems.size)
+    }
+
+    @Test
+    fun aCardNamedLikeASectionIsACardAndAHeadingIsAHeading() {
+        val names = listOf("Quiet Reed", "Extra Pond", "Sideways Heron", "Side Gate", "Mainsail Kite", "Main Street Lamp", "Extraordinary Moth")
+        val pool = CardIndex.build(names.mapIndexed { i, n -> TestCards.all.first { !it.isExtraDeck }.copy(id = CardId(900_000_101 + i), name = n) })
+        fun read(text: String) = CardWords.deckList(text, pool).let { (d, p) ->
+            fun said(ids: List<CardId>) = ids.map { id -> names[id.value - 900_000_101] }
+            listOf(said(d.main), said(d.extra), said(d.side), p)
+        }
+        // B410: each was taken for a section's heading, and what stood under it went to that section.
+        assertEquals(
+            listOf(listOf("Quiet Reed", "Quiet Reed", "Quiet Reed", "Extra Pond", "Extra Pond", "Quiet Reed"), emptyList<String>(), emptyList<String>(), emptyList<String>()),
+            read("Quiet Reed x3\nExtra Pond x2\nQuiet Reed"),
+        )
+        assertEquals(
+            listOf(listOf("Mainsail Kite", "Main Street Lamp", "Extraordinary Moth"), emptyList(), listOf("Sideways Heron", "Sideways Heron", "Side Gate"), emptyList<String>()),
+            read("Mainsail Kite\nMain Street Lamp\nExtraordinary Moth\nSide Deck\nSideways Heron x2\nSide Gate"),
+        )
+        // The ways a heading is written.
+        for (head in listOf("Side", "side:", "Side Deck", "Side Deck (15)", "Side (15 cards):", "SIDE DECK - 15", "Side Deck: 15", "Sideboard", "Sidedeck x15", "Side deck for game 2", "!side")) {
+            assertEquals(listOf(listOf("Quiet Reed"), emptyList(), listOf("Quiet Reed"), emptyList<String>()), read("Quiet Reed\n$head\nQuiet Reed"), head)
+        }
+        // A card on the heading's own line is read too, and what is neither is said.
+        assertEquals(listOf(emptyList(), emptyList(), listOf("Quiet Reed", "Quiet Reed", "Side Gate"), emptyList<String>()), read("Side: 2 Quiet Reed\nSide Gate"))
+        assertEquals(1, CardWords.deckList("Extra Nothing Such\nQuiet Reed", pool).second.size)
     }
 
     @Test

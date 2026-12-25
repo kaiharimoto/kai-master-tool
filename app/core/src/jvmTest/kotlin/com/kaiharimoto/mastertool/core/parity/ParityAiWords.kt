@@ -85,6 +85,7 @@ internal object ParityAiWords {
         "",
         "main\nMade-up\nZzz qqq\nPrime\nup\nade\n",
         "Side\n3 Made-up Fusion Gamma\nMain\n3 Made-up Fusion Gamma\n(40)\n3 Made-up Beta\nmainly\nsideboard: 1 Made-up Beta\n",
+        "Extra Pond x2\nSide Deck: 2 Made-up Beta\nMade-up Iota\nSideways Heron\n!side\nMainsail\n#EXTRA\nMade-up Alpha\nMain: Made-up Beta x2\nextra deck for later\nSide 15 cards: x3\n1 Made-up Beta\nSide\ud835\udd18\nExtra (3) monsters x2:\nMade-up Beta\nMain Made-up Beta\nSide Deck\nSide Deck x2",
         "spells (10)\n2 Made-up Beta\ntraps:\n\u2022 Upward Kappa\nMain (\u0664\u0660)\n1 Made-up Iota\n",
     )
 
@@ -111,9 +112,11 @@ internal object ParityAiWords {
             })
         }
         val index = CardIndex.build(pool)
+        val named = pool + listOf(card(1016, "Extra Pond", "Effect Monster", "effect"), card(1017, "Sideways Heron", "Effect Monster", "effect"), card(1018, "Mainsail", "Spell Card", "spell"), card(1019, "Side Deck", "Trap Card", "trap"))
         lists.forEachIndexed { i, text ->
-            val (deck, problems) = CardWords.deckList(text, index)
-            cases += ParityCase("deck list $i", buildJsonObject { put("op", "deckList"); put("pool", poolJson(pool)); put("text", text) }, buildJsonObject {
+            val held = if ("Pond" in text) named else pool
+            val (deck, problems) = CardWords.deckList(text, if (held === named) CardIndex.build(named) else index)
+            cases += ParityCase("deck list $i", buildJsonObject { put("op", "deckList"); put("pool", poolJson(held)); put("text", text) }, buildJsonObject {
                 put("main", ids(deck.main)); put("extra", ids(deck.extra)); put("side", ids(deck.side)); put("problems", strs(problems))
             })
         }

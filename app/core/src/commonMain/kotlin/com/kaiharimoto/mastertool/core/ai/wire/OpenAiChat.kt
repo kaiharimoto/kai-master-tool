@@ -280,7 +280,8 @@ class OpenAiStream(
     private fun chunk(data: String): List<BackendEvent>? {
         if (data.isBlank()) return emptyList()
         val chunk = runCatching { OpenAiWire.json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return null
-        chunk["error"]?.let { e ->
+        // `"error": null` beside a piece of the answer says that there is none (B407).
+        chunk["error"]?.takeIf { it !is JsonNull }?.let { e ->
             error = (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e.toString()
             return emptyList()
         }
