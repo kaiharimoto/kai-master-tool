@@ -273,6 +273,11 @@ internal object ParitySyncEngine {
         for ((path, x, one, two, own) in listOf(
             listOf("prefs/neue.json", "{\"k0\":0,\"k2\":0}", "{\"k0\":0,\"k2\":3}", "{\"k0\":0,\"k2\":16}", "{\"k0\":4,\"k2\":0}"), listOf("ai/MEMORY.md", "- x\n", "- x\n- one\n", "- x\n- two\n", "- x\n- own\n"),
         )) ask("$path set twice there, the first of it known here", shared(path to x), listOf(put("phone", path, one), sync("phone"), Step("copy", "s", listOf("t", "")), put("phone", path, two), sync("phone", store = "t"), put("desk", path, own), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
+        // Two came from two edits neither of which held the other's: what each of those changed is known by what stood before both.
+        val keys = { a: Int, b: Int, c: Int -> "{\"k0\":$a,\"k1\":$b,\"k2\":$c}" }
+        val line = listOf(keys(0, 0, 1), keys(0, 1, 0), keys(0, 0, 0))
+        val list = { by: String, at: Long, what: String -> plant("devices/$by.json", text(Manifest(by, by, at, mapOf("prefs/neue.json" to Version(sha(what), at, by, guide = GuideHistory(bases = line.map { sha(it).take(12) })))))) }
+        ask("settings of two that came from the same two edits", (line + keys(9, 1, 1) + keys(0, 5, 1)).map { plant("blobs/${sha(it)}", it) }, listOf(list("tab", 900, keys(9, 1, 1)), sync("desk"), put("desk", "prefs/neue.json", keys(10, 1, 1)), sync("desk"), list("pad", 800, keys(0, 5, 1)), sync("desk")), rounds("desk", "phone"))
         // A device is put back to an older copy of itself, and writes one more thing before it syncs again: what the newer list of its
         // own holds was never taken out. A sync that ended as its list was in the store is the other case, and is asked below.
         fun entry(id: String) = "{\"entry\":\"$id\"}"
