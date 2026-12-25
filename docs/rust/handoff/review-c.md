@@ -50,10 +50,13 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   tried with a door opened on purpose, and named the road.
 - **`rust-work/r67b-apps` at `f2d8caadc`, then `7160e66a5`** (Android's own life): read, its tests asked for and mended, yes. 17 of 21
   mistakes noticed at first; the four are held now. The walk of it on an emulator is still to be seen.
-- **Waiting for a mend, each to be read again**: `rust-work/r78a` `50cd9b009` (a test that counts Ai's name, a reply without its name);
-  `rust-work/r712` `a5b45751a` (who is told that they were away too long).
+- **`rust-work/r78a` at `e5362179a`** (Ai's mark and face in the World, and a move at the table laid out once): read, mended, yes. Joined.
+- **`rust-work/r712` at `ac5e93121`** (the Lounge's page on a friend's phone): read, mended, yes.
+- **`improve/a`'s two in Kotlin and two in Rust** (`063af8e0a`, `548615589`; `c69e8ef5f`, `8e34654d6`): read, mended, yes. They mask the
+  weekday in the crews' recording, so `fixtures/crews/played.json` is to be written again over `a4488218d`, never merged by hand.
 - **The soak** (`rust-work/r710a-sync` at `5a511f38a`, mended at `27fefe8e2`): read, yes. A leak that comes only from use is told from
   13 MB an hour, a steady one from 12; with no leak, rounds that differ by chance fail about one night in eight.
-- **Next, by the lead's order**: r78a's mend, `release-prep/security`'s Rust half, what improve-a sends, r712's mend.
+- **Next**: `release-prep/security`'s Rust half (the doors against files made to hurt). At `14c500114` the reading was sound; the doors
+  left open and four red laws were sent to its builder, who mends them. Read it as one difference from the lead's base.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
