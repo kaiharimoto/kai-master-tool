@@ -353,7 +353,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val p = open ?: return emptyList()",
             "val current = slide?.id ?: return emptyList()",
             "val slideIndex: Int get() = open?.let { p -> p.indexOf(slide?.id).coerceAtLeast(0) } ?: 0",
-            "library = mine(all)",
+            "library = all",
             "if (fresh.slide(slideId) == null) slideId = fresh.slides.firstOrNull()?.id",
             "val files = dir.listFiles { f -> f.isFile && f.extension == \"json\" }.orEmpty()",
             "library = listOf(p) + library.filterNot { it.id == p.id }",
