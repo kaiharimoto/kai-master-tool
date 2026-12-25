@@ -47,7 +47,7 @@ fn settled(app: &mut App, read: Vec<Prediction>) -> Result<Vec<Prediction>, Stri
         predictions::settle(&read, &duels, &doc.games, &doc.events, now())
     });
     if settled != read {
-        files::write(app, predictions::PATH, &predictions::write(&settled))?;
+        files::write(app, predictions::PATH, &predictions::write(&settled)?)?;
     }
     Ok(settled)
 }
@@ -130,7 +130,7 @@ fn kept(app: &mut App, p: &Prediction) -> Result<Answer, String> {
     let read = files::known_as(app, predictions::PATH, predictions::read_or_none)?;
     let mut all = settled(app, read)?;
     all.push(p.clone());
-    files::write(app, predictions::PATH, &predictions::write(&all))?;
+    files::write(app, predictions::PATH, &predictions::write(&all)?)?;
     let mine: Vec<Prediction> = all.into_iter().filter(|q| q.model == p.model).collect();
     let on = if kotlin::is_blank(&p.model) { String::new() } else { format!(" on {}", p.model) };
     let (chance, words) = (percent(p.chance), &p.words);

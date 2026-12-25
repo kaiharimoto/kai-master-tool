@@ -1017,6 +1017,15 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
+            if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
+                heard = true;
+                let which = if kotlin::is_blank(&title) {
+                    "A conversation".to_string()
+                } else {
+                    format!("The conversation \u{201c}{title}\u{201d}")
+                };
+                app.note(format!("{which} could not be saved: {why}"));
+            }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);
             }

@@ -89,6 +89,11 @@ class DeckSidingTest {
         val written = SidingCodec.write(legacy, read)!!
         assertEquals(legacy["sidingPatterns"], written["sidingPatterns"])
         assertEquals(read, SidingCodec.read(written))
+        // Every plan taken out, none of the old ones comes back (B1096).
+        val cleared = SidingCodec.write(written, DeckSiding.EMPTY)!!
+        assertEquals(legacy["sidingPatterns"], cleared["sidingPatterns"])
+        assertEquals(DeckSiding.EMPTY, SidingCodec.read(cleared))
+        assertEquals(setOf("sidingPatterns"), SidingCodec.write(obj("""{"sidingPatterns":{"Broken":1}}"""), DeckSiding.EMPTY)!!.keys)
     }
 
     @Test

@@ -266,7 +266,7 @@ fn numbered(store: &Store, version: SearchVersion) -> Result<SearchVersion, Stri
         n += 1;
     }
     let version = SearchVersion { n, ..version };
-    store.write(&file(n), &search_version::encode(&version))?;
+    store.write(&file(n), &search_version::encode(&version)?)?;
     Ok(version)
 }
 
@@ -332,7 +332,8 @@ impl Runs {
     /// Every candidate whose deals are all played and that has no verdict yet: judged, and the verdict kept in its file.
     fn judges(&self, book: &LadderBook, print: &str) -> Result<(), String> {
         for v in ladder_words::judge(book, &versions(&self.store), print, library::now()) {
-            self.store.write(&file(v.n), &search_version::encode(&v)).map_err(|why| stopped(&why))?;
+            let text = search_version::encode(&v).map_err(String::from);
+            text.and_then(|text| self.store.write(&file(v.n), &text)).map_err(|why| stopped(&why))?;
         }
         Ok(())
     }
@@ -535,7 +536,7 @@ mod tests {
         }
         let store = Store::new(app.folder.clone());
         let theirs = SearchVersion { n: 7, ..versions(&store).remove(0) };
-        store.write(&file(7), &search_version::encode(&theirs)).expect("written");
+        store.write(&file(7), &search_version::encode(&theirs).expect("written")).expect("written");
         read_again(&mut app);
         while app.held::<Ladders>().is_some_and(|ladders| ladders.reads.is_some()) {
             hear(&mut app);

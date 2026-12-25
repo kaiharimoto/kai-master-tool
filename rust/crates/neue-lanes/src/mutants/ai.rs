@@ -995,6 +995,20 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- ai-loop -------------------------------------------------------------------------------------------------------
     Mutant {
         lane: "ai-loop",
+        file: "crates/neue-core/src/ai/kept_numbers.rs",
+        from: "Element::Primitive { content, is_string: false } if unwritable(content) => Element::string(content),",
+        to: "",
+        what: "a number no document can hold kept as it came, and the conversation never saved again",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: "crates/neue-core/src/ai/agent_loop.rs",
+        from: "(self.together)(call) && !refused.contains_key(&call.id)",
+        to: "(self.together)(call)",
+        what: "a call that is refused run all the same beside others",
+    },
+    Mutant {
+        lane: "ai-loop",
         file: LOOP,
         from: "if own_loop && stop == StopReason::MaxTokens {",
         to: "if false {",
@@ -1143,14 +1157,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: " && last.last().is_some_and(|l| (self.together)(l))",
+        from: " && last.last().is_some_and(together)",
         to: "",
         what: "a call that may run together joining one that must run alone",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] if refused.contains_key(&call.id) => {\n                        let mut told = ToolResult::new(&call.id, &call.name, &refused[&call.id]);\n                        told.is_error = true;\n                        vec![Ok(told)]\n                    }\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },

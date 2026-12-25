@@ -90,6 +90,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "siding",
         file: SIDING,
+        from: "if !siding.matchups.is_empty() || !legacy.matchups.is_empty() {",
+        to: "if !siding.matchups.is_empty() || legacy.matchups.len() > 999 {",
+        what: "the old tool's plans read again once the last plan is taken out",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
         from: "!self.first.is_empty() || !self.second.is_empty()",
         to: "self.first.sided() || self.second.sided()",
         what: "a reason alone no start",
