@@ -257,3 +257,18 @@ fn a_hidden_card_set_this_turn_waits_in_the_searchs_worlds_too() {
         sat.by(Some(1), &[DuelAction::EndTurn]);
     }
 }
+
+/// B97: a card put on the chain while it lies face-down to the seat is a card there, and no more.
+#[test]
+fn a_search_is_never_told_what_lies_face_down_on_the_chain() {
+    let (mut sat, uid) = trap_set();
+    let link = action::ChainAdd { seat: 1, uid: Some(uid), note: "".into(), targets: Vec::new() };
+    sat.by(Some(1), &[DuelAction::ChainAdd(link)]);
+    let (seen, t) = world(&sat.game, 0, KNIGHT_2100);
+    let link = &seen.fx.links[0];
+    assert_eq!((link.link, link.seat, link.card), (1, 1, 0));
+    assert!(link.effect.is_empty() && Some(link.uid) == t.state.chain[0].uid && link.uid != uid);
+    assert!(!format!("{:?}", seen.fx).contains(&SNARE.to_string()));
+    // Its own player's search knows it.
+    assert_eq!(world(&sat.game, 1, KNIGHT_2100).0.fx.links[0].card, SNARE);
+}
