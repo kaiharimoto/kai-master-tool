@@ -162,3 +162,11 @@ fn the_logs_first_line_says_the_version() {
     let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
     assert!(java.contains(asked) && java.contains(line), "{java}");
 }
+
+/// B999: the whole page stood 7 % darker for as long as the app ran, by the mark Android lays over the view that has the keys.
+#[test]
+fn android_lays_no_mark_of_its_own_over_the_page() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let made = java.split("super.onCreate(savedInstanceState);\n        // The page is one view").nth(1).expect("once it is made");
+    assert!(made.contains("mSurfaceView.setDefaultFocusHighlightEnabled(false);"));
+}
