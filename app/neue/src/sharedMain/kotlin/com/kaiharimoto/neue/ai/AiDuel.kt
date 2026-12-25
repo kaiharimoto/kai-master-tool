@@ -565,6 +565,8 @@ internal class AiDuel(private val h: NeueHolders) {
         val id = ToolArgs.string(i, "replay")?.trim()?.ifBlank { null }
         if (id == null) return ok(ReviewWords.list(books.values.toList(), reviews.months(books.values.toList()), ::name), "Read ${books.size} replay reviews")
         val b = books[id] ?: return fail("No review of '$id' is kept. duel_review with no replay lists the reviewed ones.")
+        // It names what the person played, cards Set face-down too.
+        if (h.playsNow(b.duel)) return fail("This review is of the duel in play, where Ai holds a seat: it is the person's to read, not Ai's, until the duel ends.")
         return ok(ReviewWords.replay(b, name(id), ToolArgs.bool(i, "all") == true), "Read the review of ${name(id)}")
     }
 
@@ -646,3 +648,11 @@ internal class AiDuel(private val h: NeueHolders) {
 
 /** Proposals that may wait for the ladder at once (E.5b): more are refused until the person plays them. */
 private const val MAX_WAITING = 3
+
+/**
+ * Whether [duel] is the one in play, where Ai holds a seat: what is kept of it (a puzzle's position, a replay's review, a drill
+ * made of one) names cards the person holds or has Set, and Ai is not told of them until the duel ends.
+ */
+internal fun NeueHolders.playsNow(duel: String): Boolean = this.duel.game?.let { live ->
+    this.duel.aiEngaged && live.header.id == duel && live.state.conceded == null && live.state.seats.all { it.lp > 0 }
+} == true

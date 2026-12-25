@@ -54,6 +54,7 @@ class LoungeCenter(private val h: NeueHolders) {
                 if (b.index.cards.isEmpty()) null
                 else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
+            cards = { h.builder.index::byId },
         )
     }
 

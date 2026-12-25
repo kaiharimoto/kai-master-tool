@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.lounge
 
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
@@ -49,7 +53,7 @@ class LoungeServerTest {
     private val dir = Files.createTempDirectory("lounge").toFile()
     private val kept = mutableListOf<Pair<String, DuelGame>>()
     private val recorded = java.util.concurrent.CopyOnWriteArrayList<DuelResult>()
-    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it })
+    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it }, cards = { { Card(CardId(1), "The one card every artwork is of", "Normal Monster", "normal") } })
     private val port = ServerSocket(0).use { it.localPort }
     @Volatile private var passcode: String? = "labrynth-night"
     @Volatile private var unreadable = false
@@ -535,6 +539,9 @@ class LoungeServerTest {
         assertEquals(DuelResult.LOUNGE, r.kind)
         assertEquals(0, r.winner)
         assertEquals(listOf("Ash", "Mira"), r.seats.map { it.name })
+        // A deck's print is of its cards, whatever artwork they are played in (B106).
+        val dealt = kept.single().second.header.seats
+        assertEquals(dealt.map { s -> Ledger.fingerprint(Deck(main = s.main.map { CardId(1) }, extra = s.extra.map { CardId(1) })) }, r.seats.map { it.deckPrint })
     }
 
     @Test
