@@ -1889,6 +1889,7 @@ fn an_update_that_cannot_go_back_or_would_cut_something_short_is_not_made() {
 fn a_restart_closes_the_app_once_its_answer_is_out() {
     let mut h = Seat::new();
     h.host.app.builder.prefs.auto_save = false;
+    h.host.app.builder.name.push_str(" Two");
     h.host.app.builder.dirty = true;
     let said = h.ok(names::RESTART, r#"{"force":true}"#);
     assert!(said.starts_with("Restarting: this build closes now and opens again."), "{said}");

@@ -45,6 +45,14 @@ fn key(host: &mut Host, key: &'static str, ctrl: bool) {
     assert!(host.dispatch(Input::Key(key, ctrl, false, false)).handled, "{key}");
 }
 
+fn click(host: &mut Host, name: &str) {
+    host.lay_out().expect("a page");
+    let at = host.laid().expect("a page").placed.press_at(name).expect(name);
+    let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
+    host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
+    host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
+}
+
 /// The chord that does `action`, pressed; a moment after the last, since one press arriving twice is one (`ActionEcho`).
 fn press(host: &mut Host, action: DeskAction) {
     std::thread::sleep(Duration::from_millis(30));
@@ -457,9 +465,74 @@ fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
         changed.main.pop().expect("a card");
         (host.app.builder.deck, host.app.builder.dirty) = (changed.clone(), true);
         host.closing();
-        let now = open(&root).app.builder.deck;
-        assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
+        // A second word of the same close, or a close after a restart's copy, makes no second one.
+        host.closing();
+        let copies = root.files("recovered").expect("listed");
+        let mut next = open(&root);
+        next.restarted(&root);
+        assert_eq!(next.app.builder.deck, if auto { changed.clone() } else { was }, "Auto save {auto}");
+        if auto {
+            assert!(copies.is_empty() && next.app.notes.said().is_none(), "{copies:?}");
+            continue;
+        }
+        // B996: with Auto save off the change is not lost. It is beside the decks, and the next start names it and opens it.
+        let [copy] = &copies[..] else { panic!("{copies:?}") };
+        let note = next.app.notes.said().expect("told");
+        assert_eq!(
+            note.words(),
+            format!("Your unsaved deck was kept as {} in the recovered folder.", &copy["recovered/".len()..])
+        );
+        let decks = next.app.builder.deck_id.clone();
+        click(&mut next, "shell:note");
+        assert_eq!(next.app.builder.deck, changed);
+        assert!(copy.starts_with(&format!("recovered/{} 20", next.app.builder.name)), "{copy}");
+        assert!(
+            decks.is_some() && next.app.builder.deck_id.is_none(),
+            "beside the deck it was made from, never over it"
+        );
     }
+}
+
+/// A deck that was only opened, or changed and changed back, is in the library as it stands: no copy, and nothing to say (B996).
+#[test]
+fn a_deck_that_is_as_the_library_has_it_leaves_no_copy_as_the_app_closes() {
+    for changed in [false, true] {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = false;
+        if changed {
+            let card = host.app.builder.deck.main.pop().expect("a card");
+            host.app.builder.deck.main.push(card);
+            host.app.builder.dirty = true;
+        }
+        host.closing();
+        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "changed {changed}");
+        let mut next = open(&root);
+        next.restarted(&root);
+        assert!(next.app.notes.said().is_none());
+        // Its name is a change too.
+        host.app.builder.name.push_str(" Two");
+        host.app.builder.dirty = true;
+        host.closing();
+        assert_eq!(root.files("recovered").expect("listed").len(), 1);
+    }
+}
+
+/// Another program holds the library as the app closes: the change is kept all the same, and soon.
+#[test]
+fn a_library_that_is_held_neither_loses_a_change_nor_keeps_the_window_open() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.prefs.auto_save = false;
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let at = root.file_path(neue_store::check::DATABASE).expect("the library");
+    let held = rusqlite::Connection::open(at).expect("opened");
+    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    let began = Instant::now();
+    host.closing();
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+    assert_eq!(root.files("recovered").expect("listed").len(), 1);
 }
 
 /// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from
