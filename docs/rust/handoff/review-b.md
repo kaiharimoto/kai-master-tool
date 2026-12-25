@@ -64,10 +64,14 @@
 - **Passed after those**: `release-prep/installs` `3f87701c7` and `4d6c5279b`; `rust-work/r713`'s code at `5a6e0c781` (B606, B620, B622,
   B623, B689, B705, B109, B152, B173, B187); `rust-work/r67c` at `f7391ae1c` (B842, B843, B844, B845, B165, B168, `walk.js`), without its
   other dialogs, which are critic A's.
-- **Sent back**: B901 at `938eefae1`. I had said yes and took it back: where one shared ancestor came from the other, `beginning` joins them
-  as if they were made side by side, and a setting turned again is lost (`r62-book` found it, and reads the cure).
-- **Next**: B74's rest, B901's cure if asked, and two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), as
-  they are pushed. B470 is reviewer C's.
+- **B901** is out of the release: `r62-book` found plays that go right without it and wrong with it. It is not read further by me.
+- **Passed on `hunt/pages`**: `1c4531a55` and `29426b19e` (B74 whole, B959).
+- **Thirty rows of `docs/rust/BUGS.md` looked through** at `f1592b332`: of the first 200 rows, 76 say "Mended in both"; thirty drawn with Python's
+  `random.seed(20261225)`. All thirty say what the code does. The ten that could lose work or let somebody in were taken out and a test
+  failed for each in Rust, and in Kotlin's `:core` for the five that lie there; `:neue`'s five by reading. Kotlin has no test for B81, B531
+  and the counts of B205; Rust has. The lead leaves those as they are.
+- **Next**: Prep and Shootout read as one once the lead's batch has them, and two more on `release-prep/security` (ReaderGuideSample's
+  made-up words, `known_as`), as they are pushed.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
