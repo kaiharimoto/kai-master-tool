@@ -507,7 +507,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Label(if (failed) \"Failed\" else \"Note\", Modifier.width(NuGrid.module / 2).padding(top = 2.dp), quiet = !failed)",
             "Words(issue.message, Modifier.weight(1f), maxLines = 3)",
             "Action(\"Show\", { showInDeck(state, neue, id, issue.section) }, goes = true)",
-            "state.showToast(\"Deleted ${name?.ifBlank { null } ?: \"the group\"}. Its cards stay in the deck\", undo = state::undo)",
+            "fun deleteGroup(state: DeckBuilderState, id: String) = state.deleteGroup(id)",
         ],
     ),
     (

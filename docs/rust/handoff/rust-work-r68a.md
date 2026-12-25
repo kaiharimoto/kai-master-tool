@@ -263,7 +263,7 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
 
 ## The operator on other systems, and for a night
 
-- **`rust-operator-walk.yml`** walks the preview on Windows and both Macs, by a dispatch alone. None of it has run yet: what
+- **`rust-operator-walk.yml`** walks the preview on Windows and both Macs, and nothing else is in it. None of it had run when this was written: what
   `walk_systems.py` does for Windows and the Mac was written from their documentation. It changes the machine it runs on.
 - **Not walked on a Mac**: a person's own Quit, and the button of the box a second start shows. Both need a leave a person gives.
 - **`operator-night.py`** ran whole on Linux, in a build made for tests: 756 calls in twelve hours, none refused, none over
@@ -271,6 +271,11 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   back each of five times, and the app after a close and after an end by force, its campaign with it.
 - **Memory** stands at 30 MB of its own, and 130 to 150 once Chessy has come, and is level from then on. Without `MALLOC_ARENA_MAX=1` it climbs to 190 on Linux: glibc keeps
   what threads that ended let go of. Windows and the Mac have other heaps, and were not measured.
+- **The campaign**: drafts judged by the gates and by the advisor, kept ones in the playbook, and in the morning one
+  undone by Claude's hand and written down as that. Its Keep again was refused until Ai's waiting answer and the campaign itself
+  were read. Claude keeps what read from outside only where the app has checked it, and an advisor only with a second of another
+  maker, so the night's units reach nothing outside.
 - **Not in the clock**: the processor's time, the pretend servers' and the files' own dates, which are this computer's. So the
   digest leaves out ends it reads by a log's date.
-- **Found by it**: B810 to B814 in `BUGS.md`. B810 is why no campaign ever drafted anything in the Rust app.
+- **Found by it**: B811 to B814 in `BUGS.md`, and B461 too, which is why no campaign had drafted anything in the Rust app: hunt/ai found it
+  first and mended it.

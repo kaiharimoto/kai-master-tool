@@ -99,11 +99,10 @@ class App:
             self.process.wait(30)
         time.sleep(0.5)
         left = [pid for pid in began if THIS.alive(pid)]
-        # Held against the app that is being written.
-        if left and self.name == "Rust":
-            fail(f"{self.name}: it closed and left its tunnel running: {left}")
         for pid in left:
             THIS.kills(pid)
+        if left:
+            fail(f"{self.name}: it closed and left its tunnel running: {left}")
 
     def ran(self):
         """The tunnels it began, the last one last."""

@@ -133,7 +133,7 @@ const PINS: &[(&str, &[&str])] = &[
             r#"setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")"#,
             r#"id.length in 1..128 && id != "." && id != ".." && id.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }"#,
             r#"listOf("log.jsonl" to 40, "journal.jsonl" to 40, "gates.jsonl" to 20)"#,
-            "live = dir.name in live && stampOf(f) == newest",
+            "val now = dir.name in live && stampOf(f) == newest",
             "groups.size} fingerprints, $crashed crashes kept",
             "alive.json: none this launch",
         ],

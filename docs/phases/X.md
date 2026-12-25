@@ -175,7 +175,8 @@ refusal is journalled.
   2. else another model family on the same provider;
   3. else the same model (D7, decided): the journal entry says "judged by the model that wrote it", and such entries
      are drawn first in the spot check (§5.8).
-- **Two keepers for outside-sourced drafts** when two providers are set up: both must say `KEEP`. A split is `HOLD`.
+- **Two keepers, of two makers, for outside-sourced drafts**: both must say `KEEP`. A split is `HOLD`, and so is a Keep where
+  only one maker is set up: it waits for the person, who is told why.
   Tokens are not the constraint; a second opinion is the cheapest defence against an injected draft.
 - **Never Codex** for a draft whose `read` set or unit kind touches the exam, held-out Shootout or a blind role.
   `KeeperPick` refuses it as blind work does today.

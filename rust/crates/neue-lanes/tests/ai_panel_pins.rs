@@ -722,7 +722,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (ai.videoKeyAsked && !ai.running) item { VideoKeyCard(ai) }",
             "private fun Greeting(ai: AiState, modifier: Modifier) {",
             "ai.express(Expression.WINK, 3)",
-            "Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {",
+            "Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {",
             "val face: @Composable () -> Unit = {",
             "if (chessy) com.kaiharimoto.neue.ai.chessy.ChessySizes.greeting else AvatarSizes.greeting,",
             "val chessyTitle = NuType.code(LocalNuFonts.current, 20.sp, leading = 28f / 20f)",
