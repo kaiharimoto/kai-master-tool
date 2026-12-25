@@ -551,4 +551,6 @@ Improve-a's `861d00707` and `c48718fe3` (what Ai is told with no card pool) and 
 
 Yes to B1071 (rel-installs' `175da73d5`, `91314214f`, `370d26222`), to r68a's `7f0c26465` and `795f8b185` (B1101), to usability's `e431a0721` and `92f604e8a` (B1033, B1034, tried alone over `330065ae5`), and to improve-a's `2f8179e9c` and `451ae30d7`, which end B1014. A should with B1033: in Rust, Table, The card opens the drawer where the last card was left.
 
-Expected: r68a's B730, for the words of its scripts and its tests.
+r64b's one way for a file to take another's place: yes to Rust's `e31486860` and `7ea34e5c9`; not yet to Kotlin's `c93016c7f`. The way itself is right. With one file refused, three of its callers fail where they went on before: the reading of cards' effects, a restore, and a duel's review.
+
+Expected: r64b's mends of those three; r68a's B730. To read: hunt/ai's B475, B476, B478 and B479.
