@@ -327,39 +327,57 @@ fn ai_sits_its_exam_blind_on_the_set_just_judged() {
     assert_eq!(sat(&window).0, set);
 }
 
-/// B1080: a deck opened in the builder while its set was judged, and the setup come back to while Ai sits the exam. Nothing is read
-/// under the exam, and the page is the other deck's as it ends.
+/// B1080: a deck opened in the builder before Ai sits its exam or while it does, and the page come back to, on the exam or on its
+/// setup. Nothing is read under the exam, which goes on to its end, and the page is the other deck's once it is on its setup.
 #[test]
-fn a_deck_opened_before_an_exam_is_the_page_s_as_the_exam_ends() {
-    let go = Arc::new(AtomicBool::new(false));
-    let goes = go.clone();
-    let made = Made::new(move |_, _| {
-        while !goes.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(1));
+fn a_deck_opened_around_an_exam_is_the_page_s_once_it_is_over() {
+    for (before, back) in [(true, true), (false, true), (false, false)] {
+        let go = Arc::new(AtomicBool::new(false));
+        let goes = go.clone();
+        let made = Made::new(move |_, _| {
+            while !goes.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(vec![FLIP.into()])
+        });
+        let mut window = room(&made, "anthropic");
+        let ids = window.ids();
+        window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+        window.hands.app.with(|s: &mut Shootouts, _| s.deck_id = None);
+        window.settled();
+        let opens_another = |window: &mut Window| {
+            window.go(PageId::Builder);
+            window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+            window.settled();
+            window.go(PageId::Shootout);
+        };
+        press(&mut window, "shootout:next");
+        if before {
+            opens_another(&mut window);
         }
-        Ok(vec![FLIP.into()])
-    });
-    let mut window = room(&made, "anthropic");
-    let ids = window.ids();
-    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
-    window.hands.app.with(|s: &mut Shootouts, _| s.deck_id = None);
-    window.settled();
-    press(&mut window, "shootout:next");
-    window.go(PageId::Builder);
-    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
-    window.settled();
-    window.go(PageId::Shootout);
-    judge_what_is_left(&mut window);
-    assert!(s(&window).teach.exam_running());
-    press(&mut window, "shootout:exam:back");
-    settle(&mut window);
-    assert!(s(&window).on_setup() && s(&window).teach.exam_running());
-    assert_eq!(s(&window).read_deck(), Some(&*ids[0]), "not while it is sat");
-    go.store(true, Ordering::SeqCst);
-    until(&mut window, "the other deck", |w| s(w).read_deck() == Some(&*ids[2]) && s(w).stand.is_some());
-    assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[2]));
-    let (set, answers) = sat(&window);
-    assert_eq!(set.len(), answers.len(), "every answer is in the file of the deck it was asked of");
+        judge_what_is_left(&mut window);
+        assert!(s(&window).teach.exam_running());
+        if back {
+            press(&mut window, "shootout:exam:back");
+        }
+        if !before {
+            opens_another(&mut window);
+        }
+        settle(&mut window);
+        assert!(s(&window).on_setup() == back && s(&window).teach.exam_running(), "before {before}, back {back}");
+        assert_eq!(s(&window).read_deck(), Some(&*ids[0]), "not while it is sat");
+        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[0]));
+        go.store(true, Ordering::SeqCst);
+        if !back {
+            until(&mut window, "the exam", exam_done);
+            assert_eq!(s(&window).read_deck(), Some(&*ids[0]), "what it came to is on the page still");
+            press(&mut window, "shootout:exam:back");
+        }
+        until(&mut window, "the other deck", |w| s(w).read_deck() == Some(&*ids[2]) && s(w).stand.is_some());
+        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[2]));
+        let (set, answers) = sat(&window);
+        assert_eq!(set.len(), answers.len(), "before {before}, back {back}: it was sat to its end");
+    }
 }
 
 #[test]

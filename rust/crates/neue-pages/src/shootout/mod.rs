@@ -418,6 +418,8 @@ pub struct Shootouts {
     siding_target: Option<String>,
     /// The builder's deck the page was last read for.
     follows: (Option<String>, Pool),
+    /// It was to be read again while Ai sat its exam, and is once that is over.
+    pub(crate) owes_look: bool,
     /// What the hands are dealt from, as it was read.
     dealt_from: Option<DealtFrom>,
     /// What of a sync or a restore is still to be read.
@@ -471,6 +473,7 @@ impl Held for Shootouts {
             elsewhere: (Tally::default(), false),
             siding_target: None,
             follows: Default::default(),
+            owes_look: false,
             dealt_from: None,
             came: Came::Nothing,
         }
@@ -654,9 +657,9 @@ impl Shootouts {
     }
 
     /// `deckNamed`: the deck the page's button names, the one its hands and results are of till the page is back on its setup
-    /// (B1080).
+    /// and Ai sits no exam (B1080).
     pub fn deck_named<'a>(&'a self, app: &'a App) -> Option<&'a str> {
-        self.read_deck().filter(|_| !self.on_setup()).or_else(|| self.deck(app))
+        self.read_deck().filter(|_| !self.on_setup() || self.is_sitting()).or_else(|| self.deck(app))
     }
 
     /// The deck and the opponent what is kept is kept for (`target`); none before the deck is read.
@@ -691,9 +694,11 @@ impl Shootouts {
 
     /// The page is turned to, or the builder's deck changed under it (`follow`): the deck, the builder's or one chosen by hand,
     /// is read afresh when it is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When
-    /// nothing has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet.
+    /// nothing has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet, nor under
+    /// Ai's exam: the page asks again once it is over and the page on its setup (B1080).
     pub fn look(&mut self, app: &mut App) {
-        if self.running() || self.compares() {
+        self.owes_look = self.is_sitting();
+        if self.running() || self.compares() || self.owes_look {
             return;
         }
         let deck = self.deck(app).filter(|deck| self.read_deck() == Some(*deck)).map(String::from);
