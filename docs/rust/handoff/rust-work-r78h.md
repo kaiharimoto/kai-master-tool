@@ -185,3 +185,8 @@ round ends with half a message to Ai and the app put away; the system ends it th
   the loop looked at the clock before it heard the second. What was mended for f2d8caadc heard the fingers before the frame, not after
   it. Nothing is drawn now between hearing them and the clock (`shell.rs`, held by `tests/wiring.rs`).
 - *The walk's.* On a square screen Android boxes an upright phone's app in, 527 pixels by 840, where the walk wanted 840 across.
+
+**The day's first run** (51705716633) says little: More's Rotate laid the phone down, the script then drew its finger beside the menu,
+and the phone lay on its side for the hour, where most of what it presses stands elsewhere. It draws on the menu now, ends at once where
+the phone does not turn, and after twelve steps that could not be done. The stand-in turns as Rotate says, so the rehearsal has this too.
+Read from it all the same: at rest 0 frames in a minute, and 148 MB from round 5 to round 20. So 30 MB more is the limit, not 120.

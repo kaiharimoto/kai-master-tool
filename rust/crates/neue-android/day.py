@@ -32,8 +32,10 @@ STORE = "neue-rs-store.db"
 DECK = "made-up-scene"
 PORT = 8092
 
-# What is held to. The first run on an emulator says what each is; none is known before it.
-GROWS_MB = 120  # at rest at the end, over what it held at rest once it was warm
+# What is held to. The first run (51705716633) lay on its side the whole hour, by a fault of this script, and still said: 148 MB at
+# rest from its fifth round to its end, and no frame in a minute at rest. The two of a minute out of sight are guesses until a run
+# has reached them.
+GROWS_MB = 30  # at rest at the end, over what it held at rest once it was warm: more than a duel, its log and a few pictures
 DRAWS = 0  # frames in a minute at rest
 WAKES = 120  # times a thread of the app's woke in a minute out of sight
 TICKS = 20  # hundredths of a second of the processor in a minute out of sight
@@ -86,15 +88,17 @@ class Phone:
 
     def more(self, name):
         """The bar's More, and its row `name`, which may stand below the screen."""
+        l, t, r, b = self.named("action:more")
+        # The menu hangs below it, whichever way the phone lies: a finger beside the menu puts it away.
+        x = (l + r) // 2
         self.tap("action:more")
         name = f"menu:more:{name}"
         for _ in range(8):
             at = self.page()["boxes"].get(name)
             if at and at[3] - at[1] >= 80:
                 break
-            page = self.page()
-            x = page["size"][0] * 2 // 3
-            self.swipe(x, page["size"][1] * 3 // 4, x, page["size"][1] // 4)
+            tall = self.page()["size"][1]
+            self.swipe(x, tall * 3 // 4, x, tall // 4)
             self.wait(0.8)
         self.tap(name)
 
@@ -395,7 +399,7 @@ class StandIn(Phone):
         return True
 
     def turned(self, lying):
-        self.does("turn %d %d" % ((self.size[1], self.size[0]) if lying else self.size))
+        self.does("held " + ("lying" if lying else "upright"))
 
     def file(self, path):
         try:
@@ -428,7 +432,7 @@ class Day:
 
     def __init__(self, phone, out, rounds, here):
         self.phone, self.out, self.rounds, self.here = phone, out, rounds, here
-        self.failed, self.away, self.began = 0, 0, time.time()
+        self.failed, self.reds, self.away, self.began = 0, 0, 0, time.time()
         # What the person has done, which every look at the app's files is held to.
         self.cards, self.asked, self.said, self.event = 70, [], [], []
         self.summary = open(os.path.join(out, "summary.md"), "w", encoding="utf-8")
@@ -451,6 +455,9 @@ class Day:
             does()
         except (Gone, subprocess.TimeoutExpired) as why:
             self.held(False, f"{name}: {why}")
+            self.reds += 1
+            if self.reds >= 12:
+                raise Gone("twelve steps could not be done")
             if not self.phone.pid():
                 self.phone.front()
                 self.phone.wait(5)
@@ -625,6 +632,15 @@ class Day:
             self.held(said, f"round {n}: refused the camera, the scanner says where to allow it")
         self.comes_home()
 
+    def rotates(self):
+        phone = self.phone
+        for wanted in ("phone lying down", "phone upright"):
+            phone.more("rotate")
+            phone.wait(4)
+            if phone.page()["form"] != wanted:
+                raise Gone(f"it is a {phone.page()['form']}, and not a {wanted}")
+        self.note("- ok: More's Rotate laid it down, and let it follow the phone")
+
     def turns(self, n):
         """The phone laid down and stood up again."""
         phone = self.phone
@@ -759,9 +775,10 @@ class Day:
         phone.wait(3)
         self.held(phone.stands("card:main:0", 60), "opened on the made-up scene")
         phone.picture("begins")
-        if not self.here:
-            # Kept upright until More's Rotate says otherwise twice: Landscape, then Auto, which follows the phone.
-            self.step("Rotate", lambda: (phone.more("rotate"), phone.wait(3), phone.more("rotate"), phone.wait(3)))
+        # Kept upright until More's Rotate says otherwise twice: Landscape, then Auto, which follows the phone.
+        self.step("Rotate", self.rotates)
+        if self.failed:
+            raise Gone("the phone does not turn as it is held: an hour of it would say nothing")
         warm = None
         # Ended early, so that the rest of the day is one process's: what it holds is read once that has done two rounds.
         first, last = min(3, self.rounds // 2), min(5, self.rounds - 1)
@@ -813,7 +830,10 @@ def main():
         phone = (StandIn if given.here else Emulator)(given.out, given.apk)
         day = Day(phone, given.out, given.rounds, given.here)
         day.note("## A long day on a phone, in the Rust app\n")
-        day.lives()
+        try:
+            day.lives()
+        except Gone as why:
+            day.held(False, f"the day ends here: {why}")
     finally:
         model.kill()
     day.note(f"\n{day.failed} failed." if day.failed else "\nAll of it held.")
