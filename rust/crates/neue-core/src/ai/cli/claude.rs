@@ -139,9 +139,12 @@ pub fn looks_like_auth(message: &str) -> bool {
 
 /// The model Claude Code names for what it says itself, where no model answered.
 const OWN_WORDS: &str = "<synthetic>";
+/// How it says that it came to `--max-turns`; it gives no words of its own then.
+const OUT_OF_TURNS: &str = "error_max_turns";
 
 /// `ClaudeStream`: Claude Code's stream, read a line at a time.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is a thing it has said.
 pub struct ClaudeStream {
     /// The words as they streamed: for the eye alone.
     streamed: String,
@@ -153,6 +156,8 @@ pub struct ClaudeStream {
     served: String,
     spent: Option<Usage>,
     begun: bool,
+    /// The plan said no more for now: its own word, never the model's.
+    limited: bool,
 }
 
 impl ClaudeStream {
@@ -166,6 +171,12 @@ impl ClaudeStream {
     #[must_use]
     pub fn finished(&self) -> Option<&BackendEvent> {
         self.result.as_ref()
+    }
+
+    /// `used`: what it used, where it ended in an error: its result says so all the same.
+    #[must_use]
+    pub fn used(&self) -> Option<&Usage> {
+        self.spent.as_ref().filter(|_| matches!(self.result, Some(BackendEvent::Failed { .. })))
     }
 
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
@@ -192,6 +203,10 @@ impl ClaudeStream {
         let Some(o) = event(raw) else { return out };
         match str(&o, "type") {
             Some("system") if str(&o, "subtype") == Some("init") => self.opened(&o, &mut out),
+            Some("rate_limit_event") => {
+                let info = o.get("rate_limit_info").and_then(Element::as_object);
+                self.limited = info.and_then(|i| str(i, "status")) == Some("rejected");
+            }
             Some("stream_event") => {
                 self.begun = true;
                 if let Some(event) = o.get("event").and_then(Element::as_object) {
@@ -306,13 +321,18 @@ impl ClaudeStream {
             self.spent.clone_from(&usage);
         }
         let first = |of: [&str; 3]| of.into_iter().find(|w| !kotlin::is_blank(w)).unwrap_or(said).to_string();
-        self.result = Some(if failed {
-            let message =
-                if kotlin::is_blank(said) { subtype.unwrap_or("Claude Code stopped with an error.") } else { said };
-            BackendEvent::Failed { message: message.to_string(), auth: looks_like_auth(message), retryable: false }
+        // Out of the turns it was given: what it said until then stands, and is said to be cut short.
+        let cut = subtype == Some(OUT_OF_TURNS);
+        self.result = Some(if failed && !cut {
+            let errors = o.get("errors").map_or(&[][..], |e| if let Element::Array(all) = e { all } else { &[] });
+            let why = errors.iter().filter_map(content_or_null).find(|w| !kotlin::is_blank(w));
+            let kind = why.or(subtype).unwrap_or("Claude Code stopped with an error.");
+            let message = if kotlin::is_blank(said) { kind } else { said };
+            let auth = looks_like_auth(message);
+            BackendEvent::Failed { message: message.to_string(), auth, retryable: self.limited }
         } else {
             BackendEvent::Finished {
-                stop: StopReason::End,
+                stop: if cut { StopReason::MaxTokens } else { StopReason::End },
                 turn: None,
                 usage,
                 text: first([&self.said, kotlin::trim(&self.streamed), said]),

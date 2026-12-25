@@ -892,6 +892,28 @@ pub const MUTANTS: &[Mutant] = &[
         to: "history[..history.len()]",
         what: "the message carried twice",
     },
+    Mutant { lane: "ai-cli", file: CLI, from: "    said.pop();\n", to: "", what: "the message itself unheard" },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "subtype == Some(OUT_OF_TURNS)",
+        to: "false",
+        what: "out of its turns read as a failure",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "retryable: self.limited }",
+        to: "retryable: false }",
+        what: "a plan's limit read as an end",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "retryable: message.contains(LIMIT)",
+        to: "retryable: false",
+        what: "Codex's limit read as an end",
+    },
     Mutant {
         lane: "ai-cli",
         file: CLI,
@@ -1216,15 +1238,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "subtype.unwrap_or(\"Claude Code stopped with an error.\")",
+        from: "why.or(subtype).unwrap_or(\"Claude Code stopped with an error.\")",
         to: "\"Claude Code stopped with an error.\"",
         what: "a failure's kind not said",
     },
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "auth: looks_like_auth(message)",
-        to: "auth: false",
+        from: "let auth = looks_like_auth(message);",
+        to: "let auth = false;",
         what: "a login's failure any other",
     },
     Mutant {

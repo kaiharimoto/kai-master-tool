@@ -93,6 +93,16 @@ pub fn carried(history: &[ChatTurn], message: &str, cap: usize) -> String {
     )
 }
 
+/// What the person said before the last message with no word of Ai's after it: a run stopped, or ended, before the program had
+/// taken it. Its own conversation may not hold it, so it goes with the next message.
+#[must_use]
+pub fn unheard(history: &[ChatTurn]) -> Vec<&ChatTurn> {
+    let from = history.iter().rposition(|t| t.role == Role::Assistant).map_or(0, |at| at + 1);
+    let mut said: Vec<&ChatTurn> = history[from..].iter().filter(|t| !t.is_tool_results()).collect();
+    said.pop();
+    said
+}
+
 /// `summarise(input)`: a tool call's input in a few words, for its line in the chat.
 #[must_use]
 pub fn summarise(input: Option<&Object>) -> String {

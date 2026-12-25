@@ -13,6 +13,9 @@ use crate::kotlin;
 /// `CodexCli.TOKEN_ENV`: where it reads the server's token.
 pub const TOKEN_ENV: &str = "NEUE_MCP_TOKEN";
 
+/// How it says that the plan's limit is met: its own error's words, never the model's.
+const LIMIT: &str = "hit your usage limit";
+
 /// What one run of Codex is started with, besides its words.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CodexRun<'a> {
@@ -137,7 +140,11 @@ impl CodexStream {
             Some("turn.failed") => {
                 let said = o.get("error").and_then(Element::as_object).and_then(|e| str(e, "message"));
                 let message = said.or(self.last_error.as_deref()).unwrap_or("Codex stopped with an error.");
-                self.result = Some(failed(message, looks_like_auth(message) || message.contains("401")));
+                self.result = Some(BackendEvent::Failed {
+                    message: message.to_string(),
+                    auth: looks_like_auth(message) || message.contains("401"),
+                    retryable: message.contains(LIMIT),
+                });
             }
             _ => {}
         }

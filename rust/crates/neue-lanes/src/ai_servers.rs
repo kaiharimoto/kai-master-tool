@@ -1,7 +1,7 @@
 //! R6.7a's second lanes, in the shapes `ParityAiServers.kt` wrote Kotlin's answers: `ai-library`, `ai-mcp` and `ai-cli`.
 
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Reasoning, Role, StopReason, ToolResult, ToolUse};
+use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Reasoning, Role, ToolResult, ToolUse};
 use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
 use neue_core::ai::cli::codex::{self, CodexRun, CodexStream};
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
@@ -431,11 +431,12 @@ fn heard(e: &BackendEvent) -> String {
         BackendEvent::Status(t) => format!("is {t}"),
         BackendEvent::Session(id) => format!("session {id}"),
         BackendEvent::Finished { stop, turn, usage: used, text, served } => {
-            assert!(turn.is_none() && *stop == StopReason::End, "the app keeps its own turns");
-            format!("finished END null {} [{served}] {text}", or_null(used.as_ref().map(usage)))
+            assert!(turn.is_none(), "the app keeps its own turns");
+            format!("finished {} null {} [{served}] {text}", stop.name(), or_null(used.as_ref().map(usage)))
         }
         BackendEvent::Failed { message, auth, retryable } => format!("failed {auth} {retryable} {message}"),
         BackendEvent::Delivered(_) => "delivered".to_string(),
+        BackendEvent::Spent(u) => format!("spent {}", usage(u)),
     }
 }
 
@@ -504,7 +505,8 @@ pub fn ai_cli(input: &Value) -> Value {
                 let told = many(s.line(line).iter().map(heard));
                 out.push(told + if s.begun() { " begun" } else { "" });
             }
-            out.push(format!("{} {}", or_null(s.finished().map(heard)), s.model_served()));
+            let used = or_null(s.used().map(usage));
+            out.push(format!("{} {} used {used}", or_null(s.finished().map(heard)), s.model_served()));
             json!(out)
         }
         "codex" => {
@@ -545,7 +547,9 @@ pub fn ai_cli(input: &Value) -> Value {
         }
         "carry" => {
             let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
-            json!([cli::carried(&history, text(input, "message"), count(text(input, "cap")))])
+            let mut said = vec![cli::carried(&history, text(input, "message"), count(text(input, "cap")))];
+            said.extend(cli::unheard(&history).iter().map(|t| t.text()));
+            json!(said)
         }
         op => panic!("no such question {op}"),
     }

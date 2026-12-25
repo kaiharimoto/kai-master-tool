@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Image, Part, Role};
+use neue_core::ai::chat::{ChatTurn, Image, Part, Role, Usage};
 use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
 use neue_core::ai::cli::codex::{CodexRun, CodexStream};
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
@@ -77,10 +77,19 @@ struct Run {
     code: i32,
     errors: String,
     spoke: bool,
+    /// Whether it named its conversation: Codex does as soon as it has it, before anything else.
+    named: bool,
+    /// What it had used, where it ended in an error.
+    used: Option<Usage>,
 }
 
 impl Run {
-    fn lost_session(&self) -> bool {
+    /// Whether it did not know the conversation it was to go on with. Claude Code says so; Codex's words for it are not
+    /// known, and one that ended before it named any had none.
+    fn lost_session(&self, app: CliApp) -> bool {
+        if app == CliApp::Codex {
+            return !self.named && !matches!(self.finished, Some(BackendEvent::Finished { .. }));
+        }
         let said = match &self.finished {
             Some(BackendEvent::Failed { message, .. }) => Some(message.as_str()),
             _ => None,
@@ -107,6 +116,14 @@ impl Stream {
         match self {
             Self::Claude(stream) => stream.finished().cloned(),
             Self::Codex(stream) => stream.finished(),
+        }
+    }
+
+    /// Codex does not say it of a turn that failed.
+    fn used(&self) -> Option<Usage> {
+        match self {
+            Self::Claude(stream) => stream.used().cloned(),
+            Self::Codex(_) => None,
         }
     }
 
@@ -218,7 +235,7 @@ impl CliBackend {
             CliApp::Claude => Stream::Claude(Box::default()),
             CliApp::Codex => Stream::Codex(Box::default()),
         };
-        let mut spoke = false;
+        let (mut spoke, mut named) = (false, false);
         // Its queue is looked at once the model has begun to answer: its conversation is found then, and somebody is signed
         // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
@@ -240,6 +257,7 @@ impl CliBackend {
                 Next::Stopped => return None,
                 Next::Line(line) => {
                     for event in stream.line(&line) {
+                        named |= matches!(event, BackendEvent::Session(_));
                         spoke |= matches!(
                             event,
                             BackendEvent::TextDelta(_)
@@ -251,7 +269,9 @@ impl CliBackend {
                         }
                     }
                 }
-                Next::Exit { code, errors } => return Some(Run { finished: stream.finished(), code, errors, spoke }),
+                Next::Exit { code, errors } => {
+                    return Some(Run { finished: stream.finished(), code, errors, spoke, named, used: stream.used() });
+                }
             }
             if fed && stream.finished().is_some() {
                 look = None;
@@ -266,7 +286,10 @@ impl CliBackend {
     fn answer(&self, request: &TurnRequest, mut inbox: Inbox<'_>, emit: Emit<'_>) -> Option<BackendEvent> {
         let last = request.history.iter().rfind(|t| t.role == Role::User && !t.is_tool_results());
         let message = last.map(said).unwrap_or_default();
-        let images: Vec<Image> = last.map(|t| t.images().into_iter().cloned().collect()).unwrap_or_default();
+        // A run stopped before the program took its message left it unheard: it goes with this one, its pictures too. Where the
+        // program has no conversation of this yet, everything said before goes along.
+        let unheard = cli::unheard(&request.history);
+        let images: Vec<Image> = unheard.iter().copied().chain(last).flat_map(ChatTurn::images).cloned().collect();
         let fed = inbox.is_some();
         let failed = |why: &str| BackendEvent::Failed { message: why.to_string(), auth: false, retryable: false };
         if self.stop.stopped() {
@@ -281,20 +304,22 @@ impl CliBackend {
         }
         let not = |why: std::io::Error| Some(failed(&format!("This turn's files could not be written: {why}")));
         let resume = request.resume.as_deref();
-        let (launch, made) = match self.launch(request, (&message, resume), &images, fed) {
+        let words = if resume.is_none_or(kotlin::is_blank) {
+            cli::carried(&request.history, &message, cli::CAP)
+        } else {
+            let before = unheard.iter().map(|t| said(t));
+            before.chain([message.clone()]).collect::<Vec<_>>().join("\n\n")
+        };
+        let (launch, made) = match self.launch(request, (&words, resume), &images, fed) {
             Ok(launch) => launch,
             Err(why) => return not(why),
         };
         let mut told = Vec::new();
         let mut run = self.run(launch, &mut inbox, emit, &mut told)?;
         drop(made);
-        // A conversation begun in the old working folder is not found from this one: its words go to a new session instead,
-        // before anything of this turn was shown.
-        if self.app == CliApp::Claude
-            && resume.is_some_and(|r| !kotlin::is_blank(r))
-            && !run.spoke
-            && run.lost_session()
-        {
+        // A conversation begun in the old working folder, or on another computer, or stopped before the program had written it
+        // down, is not found: its words go to a new session instead, before anything of this turn was shown.
+        if resume.is_some_and(|r| !kotlin::is_blank(r)) && !run.spoke && run.lost_session(self.app) {
             // What was queued went to a program that is gone, and is already shown as delivered: it goes with the words.
             let mut words = vec![cli::carried(&request.history, &message, cli::CAP)];
             words.append(&mut told);
@@ -305,6 +330,12 @@ impl CliBackend {
             };
             run = self.run(launch, &mut inbox, emit, &mut told)?;
             drop(made);
+        }
+        // An end in an error spent what it spent.
+        if let Some(used) = run.used.take()
+            && emit(BackendEvent::Spent(used)).is_break()
+        {
+            return None;
         }
         Some(match run.finished {
             Some(BackendEvent::Failed { message, auth, retryable }) => {
