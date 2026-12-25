@@ -295,7 +295,7 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     }
     if ai.running() {
         let thinking = v.app.settings().duel.ai_thinking;
-        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.once(words)).into_iter().map(Line::Ai));
+        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.arriving(words)).into_iter().map(Line::Ai));
     }
     out
 }

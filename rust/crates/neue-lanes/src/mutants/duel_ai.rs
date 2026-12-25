@@ -427,6 +427,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-secrets",
         file: SECRETS,
+        from: "[more(&['e', 's']), more(&['s']), Some(end)]",
+        to: "[None, None, Some(end)]",
+        what: "two of a hidden card named and read",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
+        from: "!wordy(at.checked_sub(1).and_then(|before| chars.get(before))) && names.iter().any(begins)",
+        to: "names.iter().any(begins)",
+        what: "a word held back that only ends as a name begins",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
+        from: "name.len() > end.len() && end.iter().zip(name)",
+        to: "name.len() > end.len() + 1 && end.iter().zip(name)",
+        what: "a name read one letter before its end",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
+        from: r#"told.strip_suffix("[[").unwrap_or(&told)"#,
+        to: "told.as_str()",
+        what: "the brackets of a name still coming left behind",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
         from: "if s.solo || opponent == ai_seat {",
         to: "if opponent == ai_seat {",
         what: "one player's words cleared",
@@ -469,8 +497,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-secrets",
         file: SECRETS,
-        from: "&& !wordy(text.get(end))",
-        to: "",
+        from: ".flatten().find(|end| !wordy(text.get(*end)))",
+        to: ".flatten().last()",
         what: "a name that begins a longer word hidden",
     },
     Mutant {

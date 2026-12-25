@@ -128,7 +128,7 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
             itemsIndexed(lines, key = { i, _ -> keys[i] }) { i, line -> LogRow(h, duels, line, opened, strong = i == result) }
             if (ai != null && live && thinking && ai.reasoning.isNotBlank()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { ai.Reasoning(ai.reasoning, live = true, opened) } }
             if (ai != null && live && thinking) items(ai.activity) { (text, isError) -> Box(Modifier.padding(horizontal = 12.dp)) { ai.Activity(text, isError) } }
-            if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.once(ai.streaming).text, live = true) } }
+            if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.arriving(ai.streaming), live = true) } }
         }
         // Space where a rule stood (NEUE-UI §6.13).
         Space(height = 8.dp)

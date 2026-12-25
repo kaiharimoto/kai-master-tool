@@ -46,9 +46,9 @@ object Secrets {
 
     private fun redact(text: String, names: List<String>): Redacted = Redactor(names).redact(text)
 
-    /** The pattern that finds [name] in Ai's words: a whole name, any case, with the `[[…]]` round it if it has one. */
+    /** The pattern that finds [name] in Ai's words: a whole name, one or more of it, any case, with the `[[…]]` round it if it has one. */
     private fun pattern(name: String): Regex =
-        Regex("(\\[\\[)?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])(\\]\\])?", RegexOption.IGNORE_CASE)
+        Regex("(\\[\\[)?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?:e?s)?(?![\\p{L}\\p{N}])(\\]\\])?", RegexOption.IGNORE_CASE)
 
     /** A [Redactor] for the table as it stands: what [redact] does, with the names read once. */
     fun redactor(s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): Redactor = Redactor(names(s, opponent, aiSeat, catalog))
@@ -86,7 +86,28 @@ object Secrets {
             return Redacted(out, hidden)
         }
 
+        /**
+         * [text] as it stands while more of it comes, redacted: a name begun at its end waits until it is told whether it is one, so
+         * the first words of a card's name are not read before the last ones make it a secret.
+         */
+        fun arriving(text: String): String {
+            val from = (maxOf(0, text.length - (names.firstOrNull()?.length ?: 0))..<text.length).firstOrNull { at ->
+                val left = text.length - at
+                !wordy(text, at) && names.any { it.length > left && it.regionMatches(0, text, at, left, ignoreCase = true) }
+            }
+            return once(if (from == null) text else text.substring(0, from).removeSuffix("[[")).text
+        }
+
+        /** A letter or a number stands before [at]. */
+        private fun wordy(text: String, at: Int): Boolean {
+            if (at == 0) return false
+            val pair = at > 1 && text[at - 1].isLowSurrogate() && text[at - 2].isHighSurrogate()
+            return WORDY.matches(text.substring(if (pair) at - 2 else at - 1, at))
+        }
+
         private companion object {
+            val WORDY = Regex("[\\p{L}\\p{N}]")
+
             /** Texts kept at most: a long conversation's turns, never an unbounded store. */
             const val KEEP = 512
         }

@@ -7,7 +7,7 @@ use common::ai::{Made, ai, connected, draft, long, open, show};
 use common::mouth::{Mouth, until};
 use common::table::Table;
 use common::window::Window;
-use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::chat::{ChatTurn, MODE_CHAT, MODE_DUEL};
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -493,6 +493,29 @@ fn an_answer_being_read_stops_as_m_goes_down() {
     w.hands.clock += 1_000;
     w.hands.dispatch(M);
     assert!(!hearing::aloud(&w.hands.app) && !hearing::talking(&w.hands.app));
+}
+
+/// An answer of the duel's own conversation is read aloud as the log writes it, its hidden cards "a card"; in any other
+/// conversation it is read as it was written.
+#[test]
+fn at_the_table_no_more_is_read_aloud_than_the_log_writes() {
+    for (mode, told) in [(MODE_DUEL, "I set a card."), (MODE_CHAT, "I set ")] {
+        let (mut t, mouth) = table();
+        mouth.kept().reads = 1;
+        let seen: Vec<String> = t.hand(0).into_iter().map(|uid| t.name(uid)).collect();
+        let held =
+            t.hand(1).into_iter().map(|uid| t.name(uid)).find(|name| !seen.contains(name)).expect("a card of its own");
+        let w = &mut t.window;
+        let made = connected(&mut w.hands.app);
+        hearing_talks(w, &mouth);
+        mouth.hears(Heard::Final("Your move".into()));
+        until(w, "sent", |_| made.0.borrow().begun.len() == 1);
+        made.0.borrow_mut().begun[0].session.mode = mode.into();
+        lands(&made, &format!("I set {held}."));
+        until(w, "read aloud", |_| mouth.kept().read.len() == 1);
+        let read = mouth.kept().read[0].0.clone();
+        assert!(read.starts_with(told) && read.contains(&held) == (mode == MODE_CHAT), "{mode}: {read}");
+    }
 }
 
 /// A message typed in talk mode, while it listens, and sent; its microphone is open yet.

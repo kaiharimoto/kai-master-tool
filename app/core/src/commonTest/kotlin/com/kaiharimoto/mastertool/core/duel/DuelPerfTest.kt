@@ -38,12 +38,23 @@ class DuelPerfTest {
 
     // ---- a redactor's words are the old redaction's ------------------------------------------------------
 
+    /** A name half written is not read before it is whole, and then it is a card like any other. */
+    @Test
+    fun aNameBegunWaitsForItsEnd() {
+        val redactor = Secrets.Redactor(listOf("Quiet Heron Lord", "Quiet Heron"))
+        val said = "I set [[Quiet Heron]] and two quiet herons, quietly."
+        val shown = (0..said.length).map { redactor.arriving(said.take(it)) }
+        assertTrue(shown.none { Regex("(?i)\\bquiet\\b").containsMatchIn(it) }, shown.joinToString("\n"))
+        assertEquals("I set a card and two a card, quietly.", shown.last())
+        assertEquals("I set ", redactor.arriving("I set Quiet H"))
+    }
+
     /** The redaction as 1.0.81–1.0.91 made it: a pattern made per name per text. */
     private fun oldRedact(text: String, names: List<String>): Secrets.Redacted {
         var out = text
         val hidden = mutableListOf<String>()
         names.forEach { name ->
-            val pattern = Regex("(\\[\\[)?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])(\\]\\])?", RegexOption.IGNORE_CASE)
+            val pattern = Regex("(\\[\\[)?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?:e?s)?(?![\\p{L}\\p{N}])(\\]\\])?", RegexOption.IGNORE_CASE)
             if (pattern.containsMatchIn(out)) {
                 hidden += name
                 out = pattern.replace(out, "a card")
