@@ -39,9 +39,12 @@ class GoneStoresTest {
     private var now = 10_000_000_000_000L
 
     @AfterTest fun back() {
-        STORES.values.forEach { File(Platform.dataDir, it).deleteRecursively() }
+        clear()
         root.deleteRecursively()
     }
+
+    /** Every folder that travels, with what another test left in it. */
+    private fun clear() = STORES.values.forEach { File(Platform.dataDir, it.substringBefore('/')).deleteRecursively() }
 
     private class Place : SyncStore {
         override val label = "Test"
@@ -103,7 +106,7 @@ class GoneStoresTest {
 
     /** Both agree on every one of [STORES]. */
     private suspend fun agreed(h: NeueHolders): Two {
-        STORES.values.forEach { File(Platform.dataDir, it).deleteRecursively() }
+        clear()
         STORES.keys.forEach { write(it, made(it)) }
         return Two(h).also { pair ->
             pair.settle()

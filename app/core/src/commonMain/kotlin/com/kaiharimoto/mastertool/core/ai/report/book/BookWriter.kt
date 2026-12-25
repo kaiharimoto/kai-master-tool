@@ -89,9 +89,13 @@ object BookWriter {
         }
     }
 
+    /** The most chapters one outline sets: many times a long guide's. */
+    private const val MOST_CHAPTERS = 500
+
     /** The order of the chapters and the ones still to write. Written chapters keep their sections; none is dropped here. */
     fun setOutline(book: GuideBook, chapters: List<JsonObject>): Result {
         if (chapters.isEmpty()) return Result(book, "set_outline needs chapters: each a title, and a summary of what it will hold.", false)
+        if (chapters.size > MOST_CHAPTERS) return Result(book, "That is too many chapters for a guide: at most $MOST_CHAPTERS.", false)
         val placed = chapters.mapNotNull { o ->
             val title = o["title"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val id = o["id"]?.jsonPrimitive?.content.orEmpty()

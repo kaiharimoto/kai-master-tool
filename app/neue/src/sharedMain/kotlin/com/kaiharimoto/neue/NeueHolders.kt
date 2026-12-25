@@ -336,6 +336,17 @@ class NeueHolders(
     val labStarted: Boolean get() = labHolder.isInitialized()
 
     /**
+     * The settings, the webs and Prep on the disk as they are here; it throws where the disk refuses one. Sync asks before it writes down
+     * that they were agreed: one agreed and only in memory is gone with the app, and the older one would then go out as an edit.
+     */
+    suspend fun kept() {
+        layout.kept()
+        neue.kept()
+        webs.kept()
+        prep.kept()
+    }
+
+    /**
      * Everything waiting on a debounce written now, without waiting: the APK leaving the screen (the red team,
      * 2026-10). Only the deck and the slides were; a preference, a Prep note or a duel's last move typed just
      * before switching apps was lost when the system killed the process out of sight.
@@ -343,6 +354,7 @@ class NeueHolders(
     fun flushOutOfSight() {
         layout.flush()
         neue.flush()
+        webs.flush()
         prep.flush()
         if (duelHolder.isInitialized()) duel.flush()
         flushWorld()
@@ -373,7 +385,7 @@ class NeueHolders(
             if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
         // After the deck: a deck saved for the first time keeps its covers in the settings.
-        if (!waited(listOfNotNull(layout.flush(), neue.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
+        if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
     }
 
     /** What is typed in the World's editor and not saved, written now (B324). */

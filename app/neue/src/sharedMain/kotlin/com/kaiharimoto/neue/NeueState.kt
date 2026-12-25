@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -589,8 +590,13 @@ class NeueState(
         saveJob?.cancel()
         saveJob = scope.launch {
             if (debounce) delay(400)
-            repository.saveNeue(prefs)
+            KeepTrying.written("settings") { repository.saveNeue(prefs) }
         }
+    }
+
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (saveJob?.isActive == true) repository.saveNeue(prefs)
     }
 
     /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */

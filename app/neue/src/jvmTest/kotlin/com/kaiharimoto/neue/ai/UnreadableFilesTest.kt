@@ -2,15 +2,23 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
+import com.kaiharimoto.mastertool.core.ai.course.ReplayLibrary
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
+import com.kaiharimoto.mastertool.core.ai.report.ReportLog
+import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
@@ -211,5 +219,56 @@ class UnreadableFilesTest {
         }
         files.delete(path)
         files.delete(ProposalPaths.of("deck-u"))
+    }
+
+    /** Read, and nothing this version makes anything of (B416): cut off, another thing, a newer version's. */
+    private val strange = listOf("""[{"id":"a""", "\u0000\u0000\u0000", "[1, 2]", "not one of these")
+
+    /** [path] holding each of [strange] in turn is as it was after [does]. */
+    private suspend fun left(files: AiFiles, path: String, does: suspend (String) -> Unit) {
+        for (text in strange) {
+            files.write(path, text)
+            does(text)
+            assertEquals(text, files.read(path), "$path was written over")
+        }
+        files.delete(path)
+    }
+
+    @Test
+    fun whatALearnedFileSaysThatIsNotKnownHereIsNotWrittenOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = open(h)
+        h.ai.session = AiSession("s-u")
+        val files = h.ai.files
+        fun refused(of: String, does: () -> Unit) {
+            val why = assertFailsWith<UnreadableFile>(of) { does() }
+            assertTrue("update Neue. If it is damaged, put it back from a backup." in why.message.orEmpty(), why.message)
+        }
+        // A guide's proofs, and the guide with them.
+        left(files, Ledger.path(deck)) {
+            val said = ask(h, "memory", "action" to s("add"), "scope" to s("guide"), "text" to s("Go second."))
+            assertTrue(said.isError && "cannot read what it says" in said.content, said.content)
+            assertNull(files.read(AiMemory.path(MemoryKind.GUIDE, deck)))
+        }
+        // The answer to a proposal: said in a note.
+        left(files, ProposalPaths.of("deck-u")) {
+            h.neue.note = null
+            h.ai.answerProposal(Proposal("p-u", "deck-u", "A change", state = Proposal.DECLINED))
+            assertTrue("cannot read what it says" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        }
+        left(files, Predictions.PATH) { refused("a prediction") { runBlocking { h.ai.predictions(toAdd = true) } } }
+        left(files, ReportLog.path(deck)) { refused("a report") { files.addReport(SessionReport(deck, "Deck U", 1L, "taught")) } }
+        left(files, Schedules.PATH) {
+            refused("a schedule") { runBlocking { h.ai.crews.schedules.add(Schedule(id = "s", brief = "Read", profile = RunProfile(), everyMinutes = Schedules.DAY, desk = "d")) } }
+        }
+        left(files, ReplayLibrary.index()) {
+            h.neue.note = null
+            h.ai.replays.remove(ReplayLibrary.Entry("r-u", "", state = "added"))
+            assertTrue("cannot read what it says" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        }
+        left(files, BrainChecks.path(deck)) { refused("a check") { runBlocking { h.ai.measureMatchups(deck, listOf(Play("m", Play.Kind.MATCHUP, "Against another"))) } } }
+        // An empty file is none, as before.
+        files.write(Ledger.path(deck), "")
+        assertFalse(ask(h, "memory", "action" to s("add"), "scope" to s("guide"), "text" to s("Go second.")).isError)
     }
 }

@@ -47,6 +47,16 @@ class SyncTakenTest {
         mark = "another"
         assertTrue(memory().read("here") { "desk" }.items.isEmpty())
         mark = own
+        // Ended once more, with the library marked and the state not written: twice, as on a full disk.
+        val inTheWay = File(dir, ".state.json.tmp")
+        assertTrue(inTheWay.mkdir())
+        repeat(2) {
+            val ended = memory()
+            val state = ended.read("here") { "desk" }
+            assertTrue(runCatching { ended.write(state, "here") }.isFailure)
+            assertEquals(mapOf("ai/MEMORY.md" to came, "decks/a.json" to came), memory().read("here") { "desk" }.items)
+        }
+        assertTrue(inTheWay.delete())
         // A sync that ends writes it all down, and the lines go.
         val lines = File(dir, "taken.jsonl").readText()
         val next = memory()

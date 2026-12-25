@@ -47,6 +47,7 @@ use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Host, Law, Operator, Study, apply_proposal, read_by};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
+use neue_parity::hurt;
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
@@ -667,6 +668,134 @@ fn held(name: &str) {
 }
 
 /// The text of the `input` object of a call's line.
+/// `call` asked with `raw`, everything it asks said yes to: whether it was done, and how long the window was held at once.
+fn asked_too_far(w: &mut Window, call: &Value, raw: &str) -> (bool, Duration) {
+    let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
+    let whose = call["by"].clone();
+    let (id, name) = ("call".into(), text(call, "tool").into());
+    let made = ToolUse { id, name, input: object(raw), extra: None, extra_from: String::new() };
+    let waiting = calls.ask(made, move || caller(&whose));
+    let mut longest = Duration::ZERO;
+    loop {
+        let begun = Instant::now();
+        w.settled();
+        longest = longest.max(begun.elapsed());
+        if let Some(result) = waiting.now() {
+            let begun = Instant::now();
+            w.settled();
+            return (!result.is_error, longest.max(begun.elapsed()));
+        }
+        w.hands.app.with(|host: &mut Host, app| {
+            let Some((id, question)) = host.asking().map(|(id, q)| (id, q.clone())) else { return };
+            let confirms = matches!(question, Asked::Confirm { .. });
+            host.say(app, id, if confirms { Said::Confirmed(true) } else { Said::Words("yes".into()) });
+        });
+        std::thread::yield_now();
+    }
+}
+
+/// Every tool of the scenes `name` asked what no model should: what is wrong with how each went. `all` of it is for a build that is
+/// optimised; else each number is told as ten million alone, and nothing is asked before the first tool that takes one.
+fn hunted(name: &str, all: bool) -> Vec<String> {
+    static KNOWN: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the fixture")).expect("JSON");
+    let index = CardIndex::build(fixture["cards"].as_array().expect("cards").iter().map(card).collect());
+    let schemas: BTreeMap<String, Value> = neue_core::ai::ai_tools::all()
+        .iter()
+        .map(|spec| {
+            let schema = json::to_text(&Element::Object(spec.schema.clone()));
+            (spec.name.clone(), serde_json::from_str(&schema).expect("JSON"))
+        })
+        .collect();
+    let reads = |tool: &str, input: &str| {
+        let spec = neue_core::ai::ai_tools::all().iter().find(|spec| spec.name == tool).expect("offered");
+        neue_core::ai::tool_tiers::reads_only(spec, Some(&object(input)))
+    };
+    let now = |what: &str| {
+        if let Ok(to) = std::env::var("NEUE_HURT_NOW") {
+            std::fs::write(to, format!("{name} {what}")).expect("written");
+        }
+    };
+    let skip = std::env::var("NEUE_HURT_SKIP").unwrap_or_default();
+    let mut wrong = Vec::new();
+    for scene in fixture["scenes"].as_array().expect("scenes") {
+        let web = Arc::<Mutex<Vec<String>>>::default();
+        let given: Value = serde_json::from_str(&today(&scene["given"].to_string())).expect("JSON");
+        let calls: Vec<&Value> = scene["calls"].as_array().expect("calls").iter().collect();
+        let open = |upto: usize| {
+            let mut w = window(&index, &given, &web);
+            common::studies::given(&mut w);
+            for call in calls[..upto].iter().rev().take(20).rev().filter(|c| text(c, "tool") != APPLY) {
+                asked_too_far(&mut w, call, &today(&call["input"].to_string()));
+            }
+            w
+        };
+        let mut w = open(0);
+        for (n, call) in calls.iter().enumerate() {
+            let tool = text(call, "tool");
+            let Some(schema) = schemas.get(tool) else { continue };
+            let input: Value = serde_json::from_str(&today(&call["input"].to_string())).expect("JSON");
+            let which: Vec<&str> = schema["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(_, of)| of["enum"].is_array())
+                .filter_map(|(key, _)| input[key].as_str())
+                .collect();
+            let first = std::cell::Cell::new(true);
+            for (at, input_far) in
+                hurt::too_far(schema, &input).into_iter().filter(|(at, _)| all || at.ends_with(" = 10000000"))
+            {
+                let which = if all { which.join(" ") } else { String::new() };
+                let kind = format!("{tool} {which} {at}");
+                if !KNOWN.lock().expect("whole").insert(kind.clone())
+                    || skip.split(';').any(|s| !s.is_empty() && kind.contains(s))
+                {
+                    continue;
+                }
+                if first.replace(false) {
+                    now(&format!("as it was, {tool} {input}"));
+                    asked_too_far(&mut w, call, &input.to_string());
+                }
+                now(&kind);
+                let raw = input_far.to_string();
+                let ((done, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
+                let (hold, take) = if all { (700, 5) } else { (10_000, 30) };
+                if longest > Duration::from_millis(hold) || whole > Duration::from_secs(take) || more > 512 {
+                    let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {whole:.1?}, {more} MB");
+                    println!("{line}");
+                    wrong.push(line);
+                }
+                if all && done && !reads(tool, &raw) {
+                    now(&format!("opened again after {kind}"));
+                    w = open(n + 1);
+                }
+            }
+        }
+    }
+    wrong
+}
+
+/// No number a model gives any tool holds the window, or fills the memory.
+#[test]
+fn a_number_a_model_tells_is_not_believed() {
+    let scenes = std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/tools"));
+    let names = scenes.expect("the scenes").flatten().filter_map(|f| Some(f.path().file_stem()?.to_str()?.to_string()));
+    // A presentation's page is drawn after every call, which is minutes of it: `hunt` asks those.
+    let wrong: Vec<String> = names.filter(|name| name != "present").flat_map(|name| hunted(&name, false)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+#[ignore = "by hand: it is long, and says what it finds"]
+fn hunt() {
+    for name in std::env::var("NEUE_HURT_SCENES").expect("which scenes").split(',') {
+        hunted(name, true);
+        println!("done {name}");
+    }
+}
+
 fn input_of(line: &str) -> String {
     let from = line.find("\"input\":").expect("an input") + 8;
     let (mut depth, mut quoted, mut escaped) = (0, false, false);

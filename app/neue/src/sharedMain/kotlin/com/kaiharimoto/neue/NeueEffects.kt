@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.perf.LiveFaces
 import com.kaiharimoto.neue.perf.guardMemory
@@ -73,6 +74,15 @@ fun NeueEffects(h: NeueHolders) {
     LaunchedEffect(Unit) {
         databaseWaits.collect { waits ->
             if (waits) neue.note = Note("Another program is using your library. What you change is saved once it lets go", lastsMs = 20_000)
+        }
+    }
+    // What the disk refused, a full one say, is only in memory and is tried again (B501): said once, until all of it is written.
+    LaunchedEffect(Unit) {
+        var told = emptySet<String>()
+        KeepTrying.refused.collect { refused ->
+            val new = refused.keys - told
+            told = if (refused.isEmpty()) emptySet() else told + new
+            if (new.isNotEmpty()) neue.note = Note("Your ${new.joinToString(" and ")} could not be kept: ${refused[new.first()]}. They will be tried again.", lastsMs = 20_000)
         }
     }
     LaunchedEffect(Unit) {
@@ -203,6 +213,7 @@ fun NeueEffects(h: NeueHolders) {
                 h.art.stop()
                 h.layout.flush()
                 neue.flush()
+                h.webs.flush()
                 h.prep.flush()
                 h.flushDuel()
                 h.flushWorld()

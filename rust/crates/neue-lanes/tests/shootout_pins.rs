@@ -246,7 +246,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val deckTally: TeachGate.Tally get() = elsewhere + (log?.let(TeachGate::tally) ?: TeachGate.Tally())",
             "val chosen = deck ?: h.builder.deckId",
             "problem = \"Save this deck to run a Shootout: its trials are kept with it.\"",
-            "problem = \"The deck could not be read: ${e.message ?: e::class.simpleName}\"",
+            "problem = if (e is UnreadableFile) e.message else \"The deck could not be read: ${e.message ?: e::class.simpleName}\"",
             "problem = \"That deck is no longer in the library.\"",
             "val others: List<StoredDeck> = if (web != null) {",
             "web.deckIds.filter { it != deck }.mapNotNull { id -> library.firstOrNull { it.entry.id == id } }",

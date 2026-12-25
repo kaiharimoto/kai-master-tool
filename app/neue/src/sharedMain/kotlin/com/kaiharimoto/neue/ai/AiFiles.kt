@@ -181,7 +181,7 @@ class AiFiles(val root: File) {
 
     fun addReport(report: SessionReport) = write(
         ReportLog.path(report.deckId),
-        ReportLog.write(ReportLog.add(ReportLog.read(readToChange(ReportLog.path(report.deckId))), report)),
+        ReportLog.write(ReportLog.add(readToChange(ReportLog.path(report.deckId), ReportLog::readOrNull), report)),
     )
 
     fun deleteReports(deckId: String) {

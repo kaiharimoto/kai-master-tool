@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.ui.deckbuilder
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -214,11 +215,16 @@ class DeckLayoutState(
         return flushScope.launch { repository.save(snapshot) }
     }
 
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (saveJob?.isActive == true) repository.save(preferences)
+    }
+
     private fun scheduleSave(afterMs: Long) {
         saveJob?.cancel()
         saveJob = scope.launch {
             if (afterMs > 0) delay(afterMs)
-            repository.save(preferences)
+            KeepTrying.written("layout") { repository.save(preferences) }
         }
     }
 

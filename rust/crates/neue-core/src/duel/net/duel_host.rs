@@ -192,7 +192,7 @@ pub fn lines(game: &DuelGame, from: usize, seat: Option<i32>, catalog: &dyn Duel
 /// `NOT_YOUR_LP`: another seat setting this seat's life points outright.
 const NOT_YOUR_LP: &str = "Only your own life points are set outright: change theirs by an amount";
 /// `MAX_ACTIONS`: the most moves one intent from another seat carries.
-const MAX_ACTIONS: usize = 400;
+pub const MAX_ACTIONS: usize = 400;
 /// `MAX_TEXT`: the longest words a move from another seat carries.
 pub const MAX_TEXT: usize = 500;
 /// `LOOKS`: what the log says when the host lays their own Deck open: only their screen shows it (a guest is sent its backs).
