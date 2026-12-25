@@ -129,10 +129,20 @@ object CliCarry {
     fun unheard(history: List<ChatTurn>): List<ChatTurn> =
         history.takeLastWhile { it.role != Role.ASSISTANT }.filter { !it.isToolResults }.dropLast(1).filter { !it.taken }
 
-    /** [turns] with what was said since Ai's last word marked as taken up by the program. */
-    fun taken(turns: List<ChatTurn>): List<ChatTurn> {
+    /** [turns] with what was said since Ai's last word marked as taken up by the program, but for the last [left] of it. */
+    fun taken(turns: List<ChatTurn>, left: Int = 0): List<ChatTurn> {
         val since = turns.indexOfLast { it.role == Role.ASSISTANT } + 1
-        return turns.mapIndexed { i, t -> if (i >= since && !t.isToolResults && !t.taken) t.copy(taken = true) else t }
+        val up = (since until turns.size).filter { !turns[it].isToolResults }.dropLast(left).toSet()
+        return turns.mapIndexed { i, t -> if (i in up && !t.taken) t.copy(taken = true) else t }
+    }
+
+    /**
+     * [turns] with Ai's [answer] in its place (B470): before the queued words at the end that the program never took up, since
+     * it was said without them. After them, they would pass for heard, and nobody would ever tell the program.
+     */
+    fun answered(turns: List<ChatTurn>, answer: ChatTurn): List<ChatTurn> {
+        val waiting = turns.takeLastWhile { it.role == Role.USER && !it.isToolResults && it.hasQueued && !it.taken }.size
+        return turns.dropLast(waiting) + answer + turns.takeLast(waiting)
     }
 }
 
@@ -267,6 +277,16 @@ class ClaudeStream {
     var steps: Int = 0
         private set
 
+    /** Its messages are told as they begin: the whole of one, told as it ends, is no beginning then. */
+    private var begins = false
+
+    /**
+     * How often what it reads next was settled anew: a tool's answer, or the end of an answer. Words written to it are read
+     * with the first message that begins after one of these, and never by the message under way (B470).
+     */
+    var turnings: Int = 0
+        private set
+
     /** The plan said no more for now (`rate_limit_event`, `rejected`): its own word, never the model's. */
     private var limited = false
 
@@ -315,6 +335,7 @@ class ClaudeStream {
                 when (event?.str("type")) {
                     "message_start" -> {
                         streamedThisMessage = false
+                        begins = true
                         steps++
                     }
                     "content_block_delta" -> {
@@ -336,7 +357,7 @@ class ClaudeStream {
                 val content = message?.get("content") as? JsonArray
                 if (message != null && message.str("model") != OWN_WORDS) {
                     begun = true
-                    steps++
+                    if (!begins) steps++
                 }
                 content?.mapNotNull { it as? JsonObject }?.forEach { block ->
                     when (block.str("type")) {
@@ -359,7 +380,9 @@ class ClaudeStream {
                 needsBreak = true
                 streamedThisMessage = false
             }
+            "user" -> turnings++
             "result" -> {
+                turnings++
                 val isError = o["is_error"]?.jsonPrimitive?.booleanOrNull == true || o.str("subtype")?.startsWith("error") == true
                 val said = o.str("result").orEmpty()
                 val usage = (o["usage"] as? JsonObject)?.let { u ->

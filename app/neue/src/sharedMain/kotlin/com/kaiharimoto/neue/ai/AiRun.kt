@@ -165,7 +165,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     is AgentEvent.Notice -> notice = event.text
                     is AgentEvent.Session -> session?.let { commit(it.copy(resume = event.id)) }
                     // Kept at once: a Stop, or the app's end, a moment later must find it so.
-                    is AgentEvent.Taken -> session?.let { commit(it.copy(turns = CliCarry.taken(it.turns))) }
+                    is AgentEvent.Taken -> session?.let { commit(it.copy(turns = CliCarry.taken(it.turns, event.left))) }
                     // The host reports its own line as it runs; the call and its result are kept for a Stop between calls.
                     is AgentEvent.ToolRunning -> runningCall = event.call.id
                     is AgentEvent.ToolDone -> {
@@ -197,7 +197,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         if (turn.hasQueued) delivered()
                         // The person's words a CLI read mid-run (2026-12) leave its lines for the answer they lead to.
                         if (turn.role == Role.ASSISTANT || turn.isToolResults) activity = emptyList()
-                        session?.let { commit(it.copy(turns = it.turns + turn, updatedAt = System.currentTimeMillis())) }
+                        session?.let { commit(it.copy(turns = if (turn.role == Role.ASSISTANT) CliCarry.answered(it.turns, turn) else it.turns + turn, updatedAt = System.currentTimeMillis())) }
                     }
                     // What the model read this round is how full the window is now (1.0.56).
                     is AgentEvent.Round -> {
@@ -266,7 +266,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     if (s != null) {
         var turns = s.turns
         val partial = streaming.trim()
-        if (partial.isNotEmpty()) turns = turns + ChatTurn(Role.ASSISTANT, activity + Part.Text("$partial …"), System.currentTimeMillis())
+        if (partial.isNotEmpty()) turns = CliCarry.answered(turns, ChatTurn(Role.ASSISTANT, activity + Part.Text("$partial …"), System.currentTimeMillis()))
         val last = turns.lastOrNull()
         if (last != null && last.role == Role.ASSISTANT && last.toolUses.isNotEmpty()) {
             turns = turns + ChatTurn(Role.USER, last.toolUses.map { AgentLoop.unanswered(it, ranResults[it.id], it.id == runningCall, stopping) })

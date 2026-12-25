@@ -3,6 +3,8 @@ package com.kaiharimoto.mastertool.core.ai
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepAnswers
+import com.kaiharimoto.mastertool.core.ai.cli.ClaudeStream
+import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.code.Admit
 import com.kaiharimoto.mastertool.core.ai.code.Mutants
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
@@ -183,5 +185,31 @@ class SmallFaultsTest {
             val p = Play("matchup-1", Play.Kind.MATCHUP, "We win $n% of these", against = "Lamps")
             assertTrue(MatchupCheck.read(p, games)!!.why.startsWith("claims $n %"), MatchupCheck.read(p, games)!!.why)
         }
+    }
+
+    /** B470: the end of the message under way, or one asked for before, is no sign that words written meanwhile were read. */
+    @Test
+    fun onlyAMessageBegunAfterATurningHasReadTheQueue() {
+        val s = ClaudeStream()
+        val at = listOf(
+            """{"type":"stream_event","event":{"type":"message_start"}}""", """{"type":"assistant","message":{"model":"m","content":[]}}""",
+            """{"type":"assistant","message":{"model":"m","content":[]}}""", """{"type":"user","message":{"content":[]}}""",
+            """{"type":"stream_event","event":{"type":"message_start"}}""", """{"type":"result","result":"x"}""",
+        ).map { s.line(it); s.steps to s.turnings }
+        assertEquals(listOf(1 to 0, 1 to 0, 1 to 0, 1 to 1, 2 to 1, 2 to 2), at)
+    }
+
+    /** B470: what Ai said before it had read the queued words stands before them, so they go with the next message. */
+    @Test
+    fun anAnswerStandsBeforeWhatItNeverRead() {
+        val asked = ChatTurn.user("Add three").copy(taken = true)
+        val queued = QueuedWords.turn(listOf(Queued("Not three")), 1)
+        val said = ChatTurn.assistant("Let me look …")
+        val cut = CliCarry.answered(listOf(asked, queued), said)
+        assertEquals(listOf(asked, said, queued), cut)
+        assertEquals(listOf(queued), CliCarry.unheard(cut + ChatTurn.user("Go on")))
+        val read = listOf(asked, queued.copy(taken = true))
+        assertEquals(read + said, CliCarry.answered(read, said))
+        assertEquals(listOf(true, false), CliCarry.taken(listOf(asked, queued), 1).map { it.taken })
     }
 }

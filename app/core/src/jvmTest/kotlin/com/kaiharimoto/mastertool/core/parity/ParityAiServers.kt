@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Compaction
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Queued
+import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
@@ -290,7 +292,7 @@ internal object ParityAiServers {
         is BackendEvent.Finished -> "finished ${e.stop} ${e.turn} ${e.usage} [${e.served}] ${e.text}"
         is BackendEvent.Failed -> "failed ${e.auth} ${e.retryable} ${e.message}"
         is BackendEvent.Delivered -> "delivered"
-        is BackendEvent.Taken -> "taken"
+        is BackendEvent.Taken -> "taken but ${e.left}"
         is BackendEvent.Spent -> "spent ${e.usage}"
     }
 
@@ -298,7 +300,7 @@ internal object ParityAiServers {
     private fun streamed(claude: Boolean, lines: List<String>): List<String>? = runCatching {
         val c = ClaudeStream()
         val x = CodexStream()
-        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps}" else "${x.finished?.let(::heard)} steps ${x.steps}")
+        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps} turnings ${c.turnings}" else "${x.finished?.let(::heard)} steps ${x.steps}")
     }.getOrNull()
 
     private fun delta(text: String) = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"$text"}}}"""
@@ -409,12 +411,18 @@ internal object ParityAiServers {
             "T" -> ChatTurn(Role.USER, listOf(Part.ToolResult("t", "look", t[1])))
             "S" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), by = "app:crew")
             "K" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), taken = true)
+            "Q" -> QueuedWords.turn(listOf(Queued(t[1])), 5)
+            "QK" -> QueuedWords.turn(listOf(Queued(t[1])), 5).copy(taken = true)
             else -> ChatTurn(Role.USER, listOf(Part.Context(t[1])))
         }
-        fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)) + CliCarry.unheard(history.map(::turn)).map { it.text } + CliCarry.taken(history.map(::turn)).joinToString("") { if (it.taken) "t" else "-" })))
+        fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)) + CliCarry.unheard(history.map(::turn)).map { it.text } + listOf(0, 1, 2).map { n -> CliCarry.taken(history.map(::turn), n).joinToString("") { if (it.taken) "t" else "-" } } + CliCarry.answered(history.map(::turn), ChatTurn.assistant("so far")).joinToString(" ") { it.text.trim().take(6) + "/" + it.personText.take(6) })))
         val talk = listOf(listOf("P", "Build me newts."), listOf("A", " Done. "), listOf("T", "a result"), listOf("AA", "Two parts"), listOf("P", " "), listOf("C", "only a page"), listOf("P", "I go second \ud835\udd52."), listOf("A", "Good."), listOf("P", "Now side it"))
         for (n in 0..talk.size) carry("the first $n turns", talk.take(n), "Now side it", CliCarry.CAP)
         carry("one the program had begun on", listOf(listOf("P", "Add three"), listOf("A", "Yes"), listOf("K", "Add two more"), listOf("P", "And one"), listOf("P", "What is a comet?")), "What is a comet?", CliCarry.CAP)
+        carry("queued and never read", listOf(listOf("P", "Add three"), listOf("Q", "Add two"), listOf("Q", "Not two")), "Not two", CliCarry.CAP)
+        carry("queued, the first of them read", listOf(listOf("K", "Add three"), listOf("QK", "Add two"), listOf("Q", "Not two"), listOf("P", "go")), "go", CliCarry.CAP)
+        carry("queued after an answer", listOf(listOf("P", "Add three"), listOf("A", "So"), listOf("Q", "Add two")), "go", CliCarry.CAP)
+        carry("queued on a tool's answer", listOf(listOf("Q", "One"), listOf("T", "a result"), listOf("Q", "Two")), "go", CliCarry.CAP)
         carry("the supervisor's words", listOf(listOf("P", "Build it"), listOf("S", "Carry on"), listOf("A", "Yes"), listOf("P", "go")), "go", CliCarry.CAP)
         for (cap in listOf(0, 20, 33, 34, 8, 9, 10, 35, 36, 37, 60, 100)) carry("within $cap", talk, "go", cap)
         for (i in 0 until 12) carry("made up $i", List(r.below(9)) { listOf(listOf("P", "A", "T", "C", "AA")[r.below(5)], listOf("a", "bb cc", " ", "a longer line of words \u00e9")[r.below(4)]) }, "m", 20 + r.below(80))

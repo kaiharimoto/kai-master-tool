@@ -148,7 +148,7 @@ class StudyCrewProofTest {
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
         h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
             override val runsOwnLoop = true
-            override fun turn(request: TurnRequest) = flow { emit(BackendEvent.Taken); delay(60_000) }
+            override fun turn(request: TurnRequest) = flow { emit(BackendEvent.Taken()); delay(60_000) }
         }
         val start = AiSession("s-taken-" + UUID.randomUUID(), turns = listOf(ChatTurn.user("Add three")))
         h.ai.session = start
