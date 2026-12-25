@@ -229,8 +229,8 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
                 h.webs.side("deck-${step[1]}", "deck-${step[2]}")
             }
             "opens" -> away { if (h.builder.deckId != "deck-${step[1]}") h.openDeck("deck-${step[1]}") }
-            // As Escape does with nothing else open.
-            "escape" -> test.runOnIdle { h.webs.sidingDeckId = null; h.webs.sidingAgainst = null }
+            // As Escape does with nothing else open: nothing, where no deck was asked for.
+            "escape" -> test.runOnIdle { if (h.webs.sidingDeckId != null) { h.webs.sidingDeckId = null; h.webs.sidingAgainst = null } }
             "loses" -> away { h.builder.run { removeAt(index.byId(deck.main[int(1)])!!, DeckSection.MAIN, int(1)) } }
             "saves" -> away { h.run(DeskAction.SAVE) }
             // The plans Ai writes, of the deck in view or another, while the page is open.

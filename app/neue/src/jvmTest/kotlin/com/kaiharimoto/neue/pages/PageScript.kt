@@ -56,7 +56,8 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
 
     protected fun look() {
         test.waitForIdle()
-        page = under(test.onNode(SemanticsMatcher("the page") { it.isRoot }, useUnmergedTree = true).fetchSemanticsNode())
+        // A pop-up over the page is a root of its own, made after the page's.
+        page = under(test.onAllNodes(SemanticsMatcher("the page") { it.isRoot }, useUnmergedTree = true).fetchSemanticsNodes().minBy { it.id })
     }
 
     protected fun own(node: SemanticsNode) = words(under(node))
