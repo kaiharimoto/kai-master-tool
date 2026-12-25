@@ -522,4 +522,8 @@ Then yes to B844 at `d70019f1e` and `bab805bb2`, and to B418 and B405 at `9cd720
 Then yes to B843's other dialogs (`db5a091d0`, `1ccdd83b1`) and to B435, B436 and B697 (`29e462a2d`, `c7cd51fce`, `2b0b316da`), so all
 fifteen of hunt/ai's are yes. A test that draws a scene thousands of times must close each picture, or it takes all the memory.
 
-Expected: nothing; B470's queued words (`871645dc4`, `fd48fa91b`) if the lead gives them.
+Then yes to hunt/ai's addition to B437 (`d5445c041`, `826e3834e`) and r67c's tip `0c1c1d8d1`. Of B958: Kotlin `f9a983fc0` yes; Rust
+`36642abc7` not yet, since the Decks list measures a row at 400 dp and not at its own width, so rows jump as it scrolls
+(`tools/improve/attack_decks_rows.rs`).
+
+Expected: hunt/pages' mend of B958 in Rust; r64b's B1011 to B1013.
