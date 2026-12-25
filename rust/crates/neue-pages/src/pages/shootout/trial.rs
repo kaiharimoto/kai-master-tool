@@ -16,9 +16,9 @@ use neue_kit::press::Press;
 
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
 use super::setup::READ;
-use super::{ASKS, PLAIN, PRIMARY, Sheet, chord, tall};
+use super::{ASKS, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
-use crate::shell::{App, Room, SWIPE};
+use crate::shell::{App, Menu, Room, Row, SWIPE};
 use crate::shootout::{Shootouts, View, WhyAsk, answer_of, chose_left};
 
 /// The surprise question's few words.
@@ -27,6 +27,8 @@ const ANSWER: &str = "shootout:answer:";
 /// The answers of the hand a first visit is shown, which answer nothing.
 const STILL: &str = "shootout:still:";
 const TAG: &str = "shootout:tag:";
+/// The word they are behind on a low phone.
+pub(super) const REASONS: &str = "shootout:reasons";
 const STOP_HERE: &str = "shootout:stop:here";
 const CARRY_ON: &str = "shootout:carry-on";
 const SKIP: &str = "shootout:why:skip";
@@ -64,8 +66,34 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
     })
 }
 
+/// The reasons a hand went as it did and the note on the last one, where the page has no room for them (B1054).
+pub(super) fn reasons_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
+    let s = app.held::<Shootouts>()?;
+    let decided = s.marks.decisive.map(|id| {
+        let card = app.builder.cards.by_id(CardId(id)).map_or_else(|| id.to_string(), |card| card.name.clone());
+        format!("Decided by {card}")
+    });
+    let mut rows = vec![Row::head(decided.unwrap_or_else(|| "Tap the card that decided it".to_string()))];
+    let alone = s.stand.as_ref().is_none_or(crate::shootout::Stand::alone);
+    rows.extend(reasons::tags_for(alone).iter().map(|tag| {
+        let does = move |app: &mut App| app.with(|s: &mut Shootouts, _| s.toggle_tag(tag));
+        Row::new(*tag, reasons::words(tag), does).chosen(s.marks.tags.iter().any(|t| t == tag))
+    }));
+    if app.settings().ai.enabled && s.teach.last_answered.is_some() && s.teach.note.is_none() {
+        let does = |app: &mut App| app.with(|s: &mut Shootouts, _| s.note_on_last());
+        rows.push(Row::new("note", "Note on the last hand\u{2026}", does).apart(true));
+    }
+    Some(Menu::new("shootoutreasons", at, rows))
+}
+
 impl Sheet<'_> {
     pub fn trial(&self, room: Room) -> Node {
+        self.trial_with(room, false)
+    }
+
+    /// The same, the reasons and the note on the last hand behind one word where it is `folded`: on a phone where the hands would
+    /// lose a row without it (B1054).
+    fn trial_with(&self, room: Room, folded: bool) -> Node {
         let s = self.s;
         // The question about the hand just answered stands though the last one left the screen while Ai judged alone.
         let of_asked =
@@ -75,7 +103,7 @@ impl Sheet<'_> {
             return self.working(if s.teach.routing { &judging } else { "Choosing a hand" });
         };
         let mut above = self.situation(words::situation(stratum), &self.progress());
-        above.extend(self.teach_banner());
+        above.extend(self.teach_banner(folded));
         if s.lasted >= SESSION_MS {
             above.push(self.long_enough(false));
         }
@@ -97,11 +125,14 @@ impl Sheet<'_> {
         below.extend(self.verdict(alone));
         if dealt.rates() {
             if !self.lying() {
-                below.push(self.words(words::question(alone)));
+                let question = self.words(words::question(alone));
+                below.push(if folded { self.why_folded(question) } else { question });
             }
             let shown = s.teach.verdict.as_ref().filter(|_| self.ai).and_then(answer_of);
             below.push(self.answers(s.thinking, alone, ANSWER, shown));
-            below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
+            if !folded {
+                below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
+            }
         } else {
             let this =
                 |words, side| self.act_unless(words, PLAIN, &format!("{CHOICE}{side}"), s.thinking, Some("Thinking"));
@@ -123,6 +154,13 @@ impl Sheet<'_> {
         }
         if !self.phone && self.kit.has_keys() {
             below.push(self.keys_line(!dealt.rates(), alone));
+        }
+        // Lying down the reasons stand beside the hands, and take none of their room.
+        if self.phone && !self.lying() && !folded && dealt.rates() {
+            let (mine, theirs) = (dealt.mine(s.drawn.0), dealt.theirs(s.drawn.1));
+            if self.short(&mine, theirs.as_ref(), self.left(&above, &below, room)) {
+                return self.trial_with(room, true);
+            }
         }
         self.filled(above, below, room, |size| {
             if dealt.rates() {
@@ -148,6 +186,21 @@ impl Sheet<'_> {
         Node::stack((Bias::CENTER, Bias::START), parts).with(Modifier::FillMaxSize).named(format!("{SWIPE}shootout"))
     }
 
+    /// Round a trial, either side and at its top and foot, and between its parts.
+    fn edges(&self) -> (i32, i32, i32) {
+        let (across, down, gap) = if self.phone { (12.0, 10.0, 8.0) } else { (32.0, 16.0, 12.0) };
+        (self.px(across), self.px(down), self.px(gap))
+    }
+
+    /// What `above` and `below` leave of `room` for the hands, dp.
+    fn left(&self, above: &[Node], below: &[Node], room: Room) -> (f32, f32) {
+        let (across, down, gap) = self.edges();
+        let width = (room.width - 2 * across).max(0);
+        let taken: i32 = above.iter().chain(below).map(|node| tall(node, width) + gap).sum();
+        let height = (room.height - 2 * down - taken).max(0);
+        (width as f32 / self.kit.density, height as f32 / self.kit.density)
+    }
+
     /// `above`, then what is left of `room` for the hands, then `below`: a hand is as large as it can be.
     pub fn filled(
         &self,
@@ -159,13 +212,8 @@ impl Sheet<'_> {
         if self.lying() {
             return self.beside(above, below, room, hands);
         }
-        let (across, down) = if self.phone { (12.0, 10.0) } else { (32.0, 16.0) };
-        let gap = self.px(if self.phone { 8.0 } else { 12.0 });
-        let (across, down) = (self.px(across), self.px(down));
-        let width = (room.width - 2 * across).max(0);
-        let taken: i32 = above.iter().chain(&below).map(|node| tall(node, width) + gap).sum();
-        let height = (room.height - 2 * down - taken).max(0);
-        let hands = hands((width as f32 / self.kit.density, height as f32 / self.kit.density));
+        let (across, down, gap) = self.edges();
+        let hands = hands(self.left(&above, &below, room));
         let mut parts = above;
         parts.push(hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         parts.extend(below);
@@ -383,6 +431,17 @@ impl Sheet<'_> {
         let said = self.lines(decided.as_deref().unwrap_or(ask), decided.is_none(), 1);
         row.push(said.outside(vec![Modifier::Padding(self.px(6.0), 0, 0, 0)]));
         self.flow_middle((6.0, 6.0), row)
+    }
+
+    /// The question, and at its end the word that opens the reasons and the note on the last hand; how many are given after it.
+    fn why_folded(&self, question: Node) -> Node {
+        let marks = &self.s.marks;
+        let given = marks.tags.len() + usize::from(marks.decisive.is_some());
+        let word = if given == 0 { "Why".to_string() } else { format!("Why \u{b7} {given}") };
+        let press = Press::new(REASONS).caption("The reasons, and a note on the last hand");
+        let style = ActionStyle { toggled: (given > 0).then_some(true), ..OPENS };
+        let row = vec![question.weighted(1.0, true), self.kit.action(&word, style).pressing(press)];
+        self.row(12.0, row).with(Modifier::FillMaxWidth)
     }
 
     /// `KeysLine`: the trial's keys, read from the table, where there are keys (B123).

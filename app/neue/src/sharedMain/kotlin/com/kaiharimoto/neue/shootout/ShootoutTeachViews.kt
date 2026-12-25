@@ -167,9 +167,9 @@ internal fun SetupActions(h: NeueHolders, teaching: Boolean) {
     }
 }
 
-/** The line over a trial: how this session teaches, and what Ai has done alone. */
+/** The line over a trial: how this session teaches, and what Ai has done alone. The note on the last hand is not here where it is [folded] away with the reasons. */
 @Composable
-internal fun TeachBanner(h: NeueHolders) {
+internal fun TeachBanner(h: NeueHolders, folded: Boolean) {
     val s = h.shootout
     val t = s.teach
     if (!h.ai.enabled) return
@@ -181,10 +181,11 @@ internal fun TeachBanner(h: NeueHolders) {
     if (t.solo > 0 || t.audits > 0) parts += "${h.ai.name} judged ${t.solo} alone · ${t.audits} back to you"
     if (t.routing) parts += "${h.ai.name} is judging a hand of a kind it has earned"
     if (s.proposal != null && s.teach.modeFor(s.proposal!!) == TeachModes.AUDIT) parts += "An audit: ${h.ai.name} judged this hand; you judge it blind"
-    if (parts.isEmpty() && t.lastAnswered == null) return
+    val notes = t.lastAnswered != null && !folded
+    if (parts.isEmpty() && !notes) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Words(parts.joinToString(" · "), Modifier.weight(1f), quiet = true, maxLines = 2)
-        if (t.lastAnswered != null && t.ask == null) Action("Note on the last hand", t::noteOnLast, opens = true)
+        if (notes && t.ask == null) Action("Note on the last hand", t::noteOnLast, opens = true)
     }
 }
 

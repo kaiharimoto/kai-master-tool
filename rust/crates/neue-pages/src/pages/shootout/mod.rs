@@ -427,6 +427,7 @@ impl Shootout {
         match name {
             DECK => app.menu = deck_menu(app, drawn.under_choice(DECK)),
             OPPONENT => app.menu = opponent_menu(app, drawn.under_choice(OPPONENT)),
+            trial::REASONS => app.menu = trial::reasons_menu(app, drawn.under_choice(trial::REASONS)),
             RESULTS => app.with(|s: &mut Shootouts, _| s.toggle_results()),
             TRUST => app.with(|s: &mut Shootouts, app| trust::open(s, app)),
             STOP => app.with(|s: &mut Shootouts, _| s.stop()),

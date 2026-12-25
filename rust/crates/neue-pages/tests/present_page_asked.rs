@@ -10,7 +10,7 @@ use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, place};
+use common::steps::{Asked, LOWER, Plays, Steps, by_fingers, difference, place};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::present::{modules, present_codec};
 use neue_pages::menus::Ask;
@@ -381,10 +381,6 @@ fn a_talk_is_made_as_on_kotlin_s_page() {
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("present");
-    // Lower than a finger is given in both apps (B1052, B1053).
-    by_fingers(
-        &asked,
-        &["present:name ", "present:section:", "present:notes:tip ", "present:notes ", "present:prop:"],
-        |script| Played::of(&asked, script),
-    );
+    // What a hover says of the notes is no press of a finger's.
+    by_fingers(&asked, &[("present:notes:tip ", LOWER)], |script| Played::of(&asked, script));
 }
