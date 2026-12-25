@@ -197,7 +197,9 @@ def walked(app):
 
     # Closed, it is shut; opened, it is back by itself, with the setting and the first answer to a request it had before.
     app.closes()
-    if not app.shut() or "closed" not in app.log().splitlines()[-1]:
+    # As the app's own crash journal reads it (`CrashJournal.lastRun`): "closed" anywhere after the last "started ·". A line of
+    # the tunnel ending with the app may come after it.
+    if not app.shut() or not re.search(r"  closed\b", app.log().rpartition("  started ·")[2]):
         fail(f"{app.name}: it closed without a word: {app.log().splitlines()[-3:]}")
     app.extra = {"factCheck": False, "active": "c", "connections": [
         {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
@@ -416,7 +418,8 @@ def main():
                     THIS.kills(pid)
             if of.keep and THIS.installed and app.data.is_dir():
                 shutil.copytree(app.data, app.home / "data", ignore=shutil.ignore_patterns("secrets", "*.lock"), dirs_exist_ok=True)
-        THIS.clears()
+        for app in apps:
+            THIS.clears(app)
     other = beside(*apps, *came, of.show) if len(came) == 2 else []
     if of.show and len(came) == 1:
         for name, text in came[0].items():
