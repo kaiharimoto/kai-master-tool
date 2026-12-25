@@ -10,7 +10,8 @@
 #         always the same, on a device where today's app was once chosen "Always" for opening one
 #         today-unsaved, mended-unsaved
 #               those two, with Auto save off and three things half done as the update is pressed: a deck renamed, a web's
-#               note and a message to Ai written on (B1092, B790). Today's app is told of; this branch's must keep all three
+#               note and a message to Ai written on (B1092, B790). The first is 1.5.12 and must lose the deck's name,
+#               or the walk proves nothing; this branch's must keep all three
 set -uo pipefail
 DIR="$1"; VERSION="$2"; FROM="${3%-unsaved}"; [ "$FROM" = "$3" ] && UNSAVED= || UNSAVED=yes; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
@@ -19,10 +20,12 @@ sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
 code() { adb shell dumpsys package $APP | tr -d '\r' | grep -m1 -oE 'versionCode=[0-9]+'; }
 shot() { adb exec-out screencap -p > "$SHOTS/$1.png"; }
 fail() { say "FAILED: $1"; shot failed; adb shell cat /sdcard/ui.xml > "$SHOTS/failed.xml"; adb logcat -d | tail -400 > "$SHOTS/logcat.txt"; exit 1; }
+# What stands on the screen now, into ui.xml. The last look is taken away first: one that fails is no look at an older screen.
+look() { adb shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; touch /sdcard/ui.xml"; }
 tap() { # <what its words or id match> <what it is>: pressed once it is on the screen
   local at
   for _ in $(seq 1 40); do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    look
     at="$(adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys, xml.etree.ElementTree as E
 try: root = E.fromstring(sys.stdin.read())
@@ -94,10 +97,10 @@ fi
 OWNER="$(adb shell stat -c %u:%g /data/data/$APP | tr -d '\r')"; adb shell "chown -R $OWNER /data/data/$APP/databases; restorecon -R /data/data/$APP/databases"
 say "The app it begins with: $(code)"
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-asks() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list\|android:id/button_once'; }
+asks() { look; adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list\|android:id/button_once'; }
 handed() { # the file has come and something of Android's is on the screen over the app
   for _ in $(seq 1 60); do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    look
     adb shell cat /sdcard/ui.xml | grep -qE 'package="(android|com\.(google\.)?android\.packageinstaller)"' && return 0
     sleep 2
   done
@@ -113,19 +116,23 @@ fi
 keys() { adb shell input keycombination KEYCODE_CTRL_LEFT "$1"; sleep 3; }
 written() { # <what it stands in> <its words> <what it is> <what stands there then>: written at its end, and the keyboard put away
   tap "$1" "$3"; sleep 2; adb shell input keyevent KEYCODE_MOVE_END; adb shell input text "$2"; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -qF "text=\"$4\"" || fail "$3: \"$4\" does not stand there"
+  local _; for _ in 1 2 3; do look; adb shell cat /sdcard/ui.xml | grep -qF "text=\"$4\"" && return 0; sleep 2; done
+  fail "$3: \"$4\" does not stand there"
 }
-deck() { sql "select name from deckEntity where id = 'rehearsal'"; }
+deck() { sql "select name || ' ' || main from deckEntity where id = 'rehearsal'"; }
 note() { sql "select prefValue from preferenceEntity where prefKey = 'neue.webs'" | python3 -c 'import json, sys; print(json.load(sys.stdin)["webs"][0]["notes"])' 2> /dev/null; }
 half() { adb shell cat /data/data/$APP/files/ai/run/unsent.json 2> /dev/null | tr -d '\r'; }
+CARDS=900000001,900000001,900000002
 if [ -n "$UNSAVED" ]; then
   written 'Rehearsal deck' '%sred' "1a-the-deck-renamed" "Rehearsal deck red"
   keys KEYCODE_4; written 'Room of lamps' '%sblue' "1b-a-note" "Room of lamps blue"
   keys KEYCODE_I; written 'an empty field' 'Half%sa%squestion' "1c-half-a-message" "Half a question"
   shot 1d-half-done; adb shell input keyevent KEYCODE_BACK; sleep 2; keys KEYCODE_1
   # Written down already, the deck would prove nothing.
-  [ "$(deck)" = "Rehearsal deck" ] || fail "the deck was saved before the update was pressed: $(deck)"
+  [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "the deck was saved before the update was pressed: $(deck)"
   say "   half done: the deck renamed and not saved, a note and a message to Ai written on"
+  # These two may be written by themselves before the press, and then it is the deck alone that says what the update does.
+  say "   on the disk before the update is pressed: the note \"$(note)\", the message \"$(half)\""
 fi
 tap 'Update([ …].*)?' "1-update"
 tap 'Download' "2-download"
@@ -156,16 +163,31 @@ if [ -z "$(adb shell pidof $APP | tr -d '\r')" ]; then
   adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
 fi
 [ -n "$(adb shell pidof $APP | tr -d '\r')" ] || fail "it does not open"
-[ -z "$UNSAVED" ] || adb shell uiautomator dump /sdcard/after.xml > /dev/null 2>&1
+if [ -n "$UNSAVED" ]; then
+  # Ai's box as a person finds it, the panel opened where the app did not open with it.
+  box() { look; adb shell cat /sdcard/ui.xml | grep -qF 'text="Half a question"'; }
+  BOX=; for _ in 1 2 3; do box && { BOX="Half a question"; break; }; done
+  [ -n "$BOX" ] || { keys KEYCODE_I; for _ in 1 2 3 4 5; do box && { BOX="Half a question"; break; }; sleep 2; done; }
+  shot 5-ais-box
+fi
 say "   it opens"; adb shell am force-stop $APP
 if [ -n "$UNSAVED" ]; then
   lost=
-  is() { if [ "$2" = "$3" ]; then say "   $1 is there: $2"; else say "   $1 IS GONE: ${2:-nothing} stands there"; lost=yes; fi; }
-  is "the deck's new name" "$(deck)" "Rehearsal deck red"
+  is() { if [ "$2" = "$3" ]; then say "   $1 is there: $2"; else say "   $1 IS GONE: ${2:-nothing} stands there"; lost="$lost$1, "; fi; }
+  is "the deck, by its new name and with its cards" "$(deck)" "Rehearsal deck red $CARDS"
+  DECK="$lost"
   is "the note" "$(note)" "Room of lamps blue"
-  is "the half message" "$(half | grep -o 'Half a question' | head -1)" "Half a question"
-  say "   what the new app said as it opened: $(adb shell cat /sdcard/after.xml | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-400)"
-  [ -z "$lost" ] || [ "$FROM" = today ] || fail "this branch's app lost what was half done"
+  is "the half message on the disk" "$(half | grep -o 'Half a question' | head -1)" "Half a question"
+  is "the half message in Ai's box" "$BOX" "Half a question"
+  say "   what the screen says then: $(adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-400)"
+  if [ "$FROM" = today ]; then
+    # The version it begins with is one known to lose the deck's name. Where it does not, this walk does not show what it is for,
+    # and the other one's yes is worth nothing.
+    [ -n "$DECK" ] || fail "the version before the mend kept the deck's name too, so the two prove nothing"
+    [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "more than the new name is gone: $(deck)"
+  else
+    [ -z "$lost" ] || fail "this branch's app lost what was half done: ${lost%, }"
+  fi
   exit 0
 fi
 KEPT="$(sql "select name || ' ' || main from deckEntity where id = 'rehearsal'")"
