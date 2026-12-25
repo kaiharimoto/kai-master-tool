@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 02:00 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 04:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -14,6 +14,13 @@ Written 2026-12-23, last on 25 December at 02:00 UTC. The brief is `docs/harness
   out counts as having left, and a watcher who has seen both hands takes no empty seat in that duel. `4579c4a8d` allows both, so both
   are still to be built and read. To mind in reading: whoever enters a room that shows both hands sees them at once, so there nobody new
   can take a seat until the duel is over; a room that shows only what is face-up is as before.
+
+- **r64b-studying** `5d65b08bf`: not yet. Ctrl F, Ctrl I, Ctrl F, then typing: the words go to Ai's message (`set_open` lets no field go).
+- **r72a-decks** `c7227a3e2`: not yet (Siding's Back leaves Format on another web). `3313f3ba1`, Prep in Kotlin: yes.
+- **release-prep/installs** `901cd7614` and `5c0a32309`: yes for the desk; Android by reading.
+- **bb350779e fails a test alone**: `lounge_guest` `a_friend_comes_in_…`: M on a friend's page speaks of a microphone since the duel's came in.
+- **For the lead to settle**: whether a player cut off for over three minutes may sit down again (`4fd81f53a` lets them; 18:11's word did not).
+- Two tests here hold what no test saw: a closed window keeps what was half written, and who is told that their Lounge seat went.
 
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
 

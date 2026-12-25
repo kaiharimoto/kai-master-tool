@@ -22,6 +22,16 @@ fn open(root: &DataRoot) -> Host {
 
 #[test]
 fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again() {
+    is_kept_by(Host::out_of_sight);
+}
+
+/// A window that is closed owes the same.
+#[test]
+fn what_was_done_a_moment_before_the_window_was_closed_is_there_when_it_opens_again() {
+    is_kept_by(Host::closing);
+}
+
+fn is_kept_by(leaves: fn(&mut Host)) {
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
@@ -61,7 +71,7 @@ fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again
     });
     hands::set_open(app, true);
     hands::drafts(app, "Half a question");
-    host.out_of_sight();
+    leaves(&mut host);
     // Nothing of it runs again: not what closes a window, nor what anything of it does as it goes.
     std::mem::forget(host);
 
