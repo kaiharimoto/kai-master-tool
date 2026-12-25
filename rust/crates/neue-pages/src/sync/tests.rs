@@ -1724,6 +1724,60 @@ fn a_kotlin_apps_place_is_left_as_it_was() {
     assert_eq!(pair.everything(), before);
 }
 
+/// What its folder says of a file.
+fn listed(root: &DataRoot, at: &str) -> std::fs::Metadata {
+    let (files, _) = root.files_seen(at.rsplit_once('/').expect("a folder").0).expect("listed");
+    files.into_iter().find(|(name, _)| name == at).expect("there").1
+}
+
+/// One that was read once is not again until it changes, and one that is a seat's by then leaves with it.
+#[test]
+fn a_conversation_is_asked_whose_it_is_once_while_it_stands() {
+    const AT: &str = "ai/sessions/one.json";
+    let (chat, seat) = (r#"{"mode":"chat","x":"y"}"#, r#"{"mode":"ai-vs-ai","x":1}"#);
+    let pair = Pair::new();
+    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now));
+    pair.desk.write(AT, chat);
+    assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
+    pair.settle();
+    assert!(seen().open(AT, &listed(&pair.desk.root, AT)), "read and kept");
+    // As Kotlin keeps it, without a word of that: it is read again.
+    let kept = pair.desk.read("sync/seen.json").expect("kept");
+    pair.desk
+        .root
+        .write("sync/seen.json", kept.replace("\"open\":true", "\"open\":false").as_bytes())
+        .expect("written");
+    assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
+    pair.settle();
+    assert!(seen().open(AT, &listed(&pair.desk.root, AT)));
+    NOW.set(NOW.get() + 60_000);
+    pair.desk.write(AT, seat);
+    assert!(!seen().open(AT, &listed(&pair.desk.root, AT)), "it changed");
+    pair.sync(&pair.desk);
+    assert!(!pair.desk.holds().contains_key(AT), "a seat's own stays here");
+}
+
+/// One that cannot be read is not taken for nobody's seat, nor for gone, and is asked again.
+#[test]
+fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
+    const AT: &str = "ai/sessions/one.json";
+    let pair = Pair::new();
+    let root = &pair.desk.root;
+    let seat = r#"{"mode":"ai-vs-ai","x":1}"#;
+    pair.desk.write(AT, seat);
+    let meta = listed(root, AT);
+    let items = Items::new(&pair.desk, root, "1", Rc::new(now)).expect("read");
+    let mut seen = seen::SeenTimes::read(root, Rc::new(now));
+    root.remove_file(AT).expect("away for a moment");
+    let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
+    assert_eq!(said, "A conversation on this device could not be read: one.json. Sync again.");
+    assert!(!seen.open(AT, &meta), "nothing is remembered of it");
+    pair.desk.write(AT, seat);
+    let meta = listed(root, AT);
+    assert!(items.conversation(&mut seen, AT, AT, &meta).expect("read").is_none(), "a seat's");
+    assert!(!seen.open(AT, &meta));
+}
+
 #[test]
 fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
@@ -1732,7 +1786,7 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let mut times = seen::SeenTimes::read(root, Rc::new(now));
     let first = times.at("prefs/x", "h");
     assert_eq!(times.at("prefs/x", "h"), first);
-    let item = times.file("ai/a.txt", "ai/a.txt").expect("read");
+    let item = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     times.save();
     let taken = times.agree("prefs/y", "h");
     times.save();
@@ -1740,10 +1794,10 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
     assert_eq!(times.at("prefs/y", "h"), taken, "and what was taken from another device");
     assert!(times.at("prefs/x", "other") > first);
-    let again = times.file("ai/a.txt", "ai/a.txt").expect("read");
+    let again = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     assert_eq!((again.hash, again.at), (item.hash.clone(), item.at));
     pair.desk.write("ai/a.txt", "two");
-    assert_ne!(times.file("ai/a.txt", "ai/a.txt").expect("read").hash, item.hash);
+    assert_ne!(times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read").hash, item.hash);
 }
 
 #[test]

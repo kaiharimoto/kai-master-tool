@@ -171,6 +171,10 @@ And with one device on the Kotlin release before until the middle of the time, t
 other's: a file of a deck another device deleted, a line of Ai's memory, a list of Prep's games. An app from before says nothing of what
 its change was made from, so the newer stands alone, as it did between two of those apps (`docs/rust/BUGS.md`, B900).
 
+**A setting cleared in the Rust app can come back while a Kotlin app syncs in the same place**: Material turned off, no default deck, no
+active list. That app keeps its own where nothing came, and sends it with its next change: 22 of 300 made-up plays beside 1.3.6 or 1.3.7.
+It ends when that device has the Rust app (B1088).
+
 The Kotlin, Rust play counted one file as changed by nobody. It was a card's effect, which the app makes again when its script
 is changed; the play had changed the script. So did the Rust, Kotlin play above, once.
 
