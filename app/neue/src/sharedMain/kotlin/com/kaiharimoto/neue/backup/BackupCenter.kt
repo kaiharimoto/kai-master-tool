@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.async.Background
@@ -67,6 +68,9 @@ class BackupCenter(private val h: NeueHolders) {
     /** The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off. */
     private val owed = File(dir, "owed.txt")
     private val lock = Mutex()
+
+    /** Whether files are named by Windows' rules here (`InboundPath.named`). */
+    internal var windows = Platform.os == DesktopOs.WINDOWS
     private val scope = Background.scope("backups", Dispatchers.Default)
 
     var working by mutableStateOf<String?>(null)
@@ -199,8 +203,11 @@ class BackupCenter(private val h: NeueHolders) {
             working = "Restoring"
             var decks = 0
             val restoredCampaigns = LinkedHashSet<String>()
+            var unnamed = 0
             entries.forEach { (name, data) ->
                 when {
+                    // A file this system has none of the name of is left out, and the rest comes back (B572).
+                    '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null && !InboundPath.named(name, windows) -> unnamed++
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                     name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull()?.let { d ->
@@ -263,7 +270,12 @@ class BackupCenter(private val h: NeueHolders) {
                 h.duel.reloadResults()
                 val stays = if (left.isEmpty()) "" else ". Its ${left.joinToString(" and ")} could not be read, so yours stay as they were"
                 val connect = if (Restores.toConnect(neue, h.neue.prefs)) ". Connect Ai again in Settings: a backup does not bring that" else ""
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$stays$connect")
+                val out = when (unnamed) {
+                    0 -> ""
+                    1 -> ". One file was left out: Windows has no files of its name"
+                    else -> ". $unnamed files were left out: Windows has no files of their names"
+                }
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$out$stays$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")

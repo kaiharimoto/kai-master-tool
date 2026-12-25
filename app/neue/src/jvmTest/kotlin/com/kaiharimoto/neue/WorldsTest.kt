@@ -127,6 +127,20 @@ class WorldsTest {
         assertTrue(withContext(Dispatchers.Main) { w.run("missing.js", null, null) }.isFailure)
     }
 
+    /** B572: such a file, written on a Mac, could not come to the same world on a PC. */
+    @Test
+    fun aNameWindowsHasNoFilesOfIsRefusedOnEverySystem() = runBlocking {
+        val w = worlds()
+        withContext(Dispatchers.Main) { w.create("Made-up", null) }
+        settle()
+        val said = { path: String -> "Windows has no files named “$path”, and this world may be opened there: choose another name." }
+        for (path in listOf("con.js", "sub/AUX/a.js", "a.")) {
+            assertEquals(said(path), withContext(Dispatchers.Main) { w.write(path, "1", WorldEvent.YOU) }.exceptionOrNull()?.message)
+            assertEquals(said(path), withContext(Dispatchers.Main) { w.rename("README.md", path) }.exceptionOrNull()?.message)
+        }
+        assertTrue(withContext(Dispatchers.Main) { w.write("console.js", "1", WorldEvent.YOU) }.isSuccess)
+    }
+
     /** A picture renamed was read as words and written so, and the original deleted (B634); what is typed goes along (B659). */
     @Test
     fun aRenamedFileIsTheSameToTheByte() = runBlocking {

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
@@ -42,7 +43,7 @@ import java.io.File
  * Card art downloaded from YGOPRODeck and the card pool are not items: every device fetches its own.
  * What comes in is applied where it lives and the screens that show it are told ([changed]).
  */
-class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : SyncLocal {
+class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, private val windows: Boolean = Platform.os == DesktopOs.WINDOWS) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
@@ -281,6 +282,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     override fun takes(path: String, bytes: ByteArray?): Boolean {
         if (!known(path)) return false
+        // One of a name this system has no files of stays where it is, and is no deletion here (B572). Decks and webs are no files.
+        if (!path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !InboundPath.named(path, windows)) return false
         if (bytes == null) return true
         return when {
             // Offered again once the edits are saved, when both versions are kept, or let go.

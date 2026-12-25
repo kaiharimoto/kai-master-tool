@@ -278,6 +278,35 @@ class BackupRoundTripTest {
         zip.delete()
     }
 
+    /** B572: a restore on a PC of a backup made on a Mac stopped at the first file Windows has no name for, and nothing after it came. */
+    @Test
+    fun aFileWindowsHasNoNameForIsLeftOutAndTheRestComesBack() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups.apply { windows = true }
+        val id = "odd-" + UUID.randomUUID()
+        val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+        fun file(name: String) = File(Platform.dataDir, "world/$id/files/$name")
+        for ((odd, said) in listOf(listOf("con.js") to "One file was left out: Windows has no files of its name", listOf("con.js", "lpt1/x.js") to "2 files were left out: Windows has no files of their names")) {
+            java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+                fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+                odd.forEach { add("world/$id/files/$it", "made up") }
+                // One that no system takes is not told of.
+                add("secrets/con", "planted")
+                add("world/$id/files/after.js", "kept")
+                add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+            }
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(zip, BackupManifest()))
+            waitFor("the backup was restored") { b.working == null && h.neue.note?.message?.startsWith("Restored") == true }
+            assertTrue(said in assertNotNull(h.neue.note).message, h.neue.note?.message)
+            assertEquals("kept", file("after.js").readText())
+            odd.forEach { assertFalse(file(it).exists(), it) }
+        }
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        zip.delete()
+    }
+
     /** A file that would open into far more than one of its size holds is refused as it is read, and nothing of it is put back. */
     @Test
     fun aBackupOutOfProportionIsRefused() {

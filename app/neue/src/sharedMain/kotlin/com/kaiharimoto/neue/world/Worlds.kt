@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.world
 
+import com.kaiharimoto.mastertool.core.sync.InboundPath
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -346,6 +347,7 @@ class Worlds(val dir: File) {
     suspend fun write(path: String, text: String, by: String = WorldEvent.AI): Result<String> = runCatching {
         val w = open ?: error("No world is open: world_new makes one.")
         val safe = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world: relative, plain letters, no ..")
+        if (safe !in files) nameable(safe)
         require(text.length <= MAX_FILE) { "a file holds at most ${MAX_FILE / 1000}k characters" }
         // An app's code saved from the Editor is a new version of the app (§8.2): the store keeps the old one for Back to.
         WorldApps.slugOfCode(safe)?.let { slug ->
@@ -486,11 +488,15 @@ class Worlds(val dir: File) {
         desk.avatar.skip()
     }
 
+    /** Refuses a name that Windows has no files of, here or not: the world may be opened there next (B572). */
+    private fun nameable(path: String) = require(InboundPath.named(path, windows = true)) { "Windows has no files named “$path”, and this world may be opened there: choose another name." }
+
     /** The person's rename, from Files: the file itself moved, whatever is in it (B634: it was read and written again as text). */
     suspend fun rename(path: String, to: String): Result<String> = runCatching {
         val w = open ?: error("No world is open.")
         val from = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world")
         val dest = WorldPaths.safe(to) ?: error("“$to” is not a path inside the world: relative, plain letters, no ..")
+        nameable(dest)
         require(dest !in files) { "There is a $dest already." }
         require(mountOf(from) == null && mountOf(dest) == null) { "The app's own files keep their names." }
         withContext(Dispatchers.IO) {
