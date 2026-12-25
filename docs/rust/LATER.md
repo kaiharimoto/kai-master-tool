@@ -45,7 +45,7 @@ Take `k.txt` away first: Kotlin adds to it. The gate holds Rust's to `fixtures/d
 prints, so once Kotlin is gone it is the judge alone. A line is a duel: its number, its players (S the search, G the greedy one, W one
 that makes any move it is offered), how it ended, the print of its log, and after the last bar what it was refused. Before the mends some
 sixth of the duels between S and G say "did not resolve its link"; after them none should. Read the lines first, then `duel-gate --write`
-keeps the new prints. `--logs <folder>` keeps the logs. Six of the duels are the lane `duel-evening`, asked at every commit.
+keeps the new prints. `--logs <folder>` keeps the logs. Two of the duels are the lane `duel-evening`, asked at every commit.
 
 ## Being built
 

@@ -3,6 +3,7 @@
 use super::Mutant;
 
 const SELECTION: &str = "crates/neue-core/src/duel/selection.rs";
+const DROP: &str = "crates/neue-core/src/duel/drop.rs";
 const VERBS: &str = "crates/neue-core/src/duel/verbs.rs";
 
 /// These lanes' wrong ports.
@@ -232,5 +233,54 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    if sees {\n        return Label",
         to: "    if sees || coord.is_some() {\n        return Label",
         what: "a hidden card labelled with its name",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "let (kind, how, at) = if back {",
+        to: "let (kind, how, at) = if false {",
+        what: "an Extra Deck monster put in a hand by its verb",
+    },
+    Mutant {
+        lane: "duel-hands",
+        file: VERBS,
+        from: "if back && from.is_pile(PileKind::Extra) {",
+        to: "if false && back && from.is_pile(PileKind::Extra) {",
+        what: "an Extra Deck monster sent from the Extra Deck to a hand, and to the Extra Deck again",
+    },
+    Mutant {
+        lane: "duel-hands",
+        file: VERBS,
+        from: "matches!(named.index, 0 | 4),",
+        to: "matches!(named.index, 0 | 1),",
+        what: "a Pendulum Monster at home in the zone beside its own",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "list.push(if card.face_up() { V::Position } else { V::Summon });",
+        to: "if !card.face_up() {\n                    list.push(V::Summon);\n                }\n                list.push(V::Position);",
+        what: "a face-down monster offered another position",
+    },
+    Mutant {
+        lane: "duel-drop",
+        file: DROP,
+        from: "if back && card.extra_deck && !held.unseen {",
+        to: "if false && back && card.extra_deck && !held.unseen {",
+        what: "an Extra Deck monster dropped into a hand",
+    },
+    Mutant {
+        lane: "duel-drop",
+        file: DROP,
+        from: "if back && card.extra_deck && !held.unseen {",
+        to: "if back && card.extra_deck {",
+        what: "a card its carrier cannot see said to be of the Extra Deck",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "list.retain(|v| !card.extra_deck || ",
+        to: "list.retain(|v| card.extra_deck || ",
+        what: "four rows that send an Extra Deck monster to the same place",
     },
 ];

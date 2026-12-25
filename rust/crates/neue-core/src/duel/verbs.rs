@@ -635,10 +635,8 @@ pub fn offered(
                 if can_attack(s, seat, uid) {
                     list.push(V::Attack);
                 }
-                if !card.face_up() {
-                    list.push(V::Summon);
-                }
-                list.push(V::Position);
+                // Face-down, it is flipped first: a row that would only say so is none.
+                list.push(if card.face_up() { V::Position } else { V::Summon });
             }
             list.extend([V::Flip, V::Target, V::Grave, V::Banish, V::BanishDown, V::Hand]);
             list.extend([V::DeckTop, V::DeckBottom, V::DeckShuffle]);
@@ -685,9 +683,12 @@ pub fn offered(
             }
             list.extend([V::Attach, V::Reveal, V::Target]);
         }
+        Some(Place::Under(_)) if card.extra_deck => list.extend([V::Detach, V::Extra, V::Banish]),
         Some(Place::Under(_)) => list.extend([V::Detach, V::Hand, V::Banish, V::DeckTop]),
         _ => {}
     }
+    // No Extra Deck monster goes to a hand or the Deck: their keys send it back to the Extra Deck, and one row says that.
+    list.retain(|v| !card.extra_deck || !matches!(v, V::Hand | V::DeckTop | V::DeckBottom | V::DeckShuffle));
     let mut out = vec![default_verb(s, seat, uid, catalog)];
     if shortcuts.is_some_and(|sc| sc.has(s, seat, uid)) {
         out.push(V::Shortcut);
@@ -806,8 +807,12 @@ pub fn actions(
         let fits = match v {
             DuelVerb::Summon | DuelVerb::Special => monster_zone(named.kind) || spellish(kind),
             DuelVerb::Activate => {
-                hand && spellish(kind)
-                    && named.kind == if kind == CardKind::FieldSpell { ZoneKind::Field } else { ZoneKind::Spell }
+                hand && match kind {
+                    CardKind::Spell | CardKind::Trap => named.kind == ZoneKind::Spell,
+                    CardKind::FieldSpell => named.kind == ZoneKind::Field,
+                    // In a Pendulum Zone named, as in the one it finds by itself: put there, and no Chain Link.
+                    _ => pendulum(card, catalog) && named.kind == ZoneKind::Spell && matches!(named.index, 0 | 4),
+                }
             }
             _ => false,
         };
@@ -959,7 +964,7 @@ pub fn actions(
         }
         DuelVerb::Hand => {
             // A card added from the Deck is shown to the other player, as at a table.
-            let search = matches!(from, Place::Pile(p) if p.kind == PileKind::Deck);
+            let search = matches!(from, Place::Pile(p) if p.kind == PileKind::Deck) && !card.extra_deck;
             let mut r = pile_move(card, &from, PileKind::Hand, None, if search { "search" } else { "return" }, None);
             if search && r.problem.is_none() {
                 r.actions.push(DuelAction::Reveal(action::Reveal { seat: owner, uids: vec![uid], to: None }));
@@ -971,7 +976,7 @@ pub fn actions(
         // Onto the Deck, then the Deck shuffled: one gesture, so its place is never seen.
         DuelVerb::DeckShuffle => {
             let mut r = pile_move(card, &from, PileKind::Deck, None, "shuffle", Some(Place::TOP));
-            if r.problem.is_none() {
+            if r.problem.is_none() && !card.extra_deck {
                 r.actions.push(shuffle(owner));
             }
             r
@@ -1066,6 +1071,13 @@ fn pile_move(
     how: &'static str,
     at: Option<i32>,
 ) -> VerbResult {
+    // An Extra Deck monster sent to the hand or the Deck goes back to the Extra Deck, as the effects' engine puts it. Asked here
+    // and not as a move is folded: a duel played before opens as it was.
+    let back = card.extra_deck && matches!(kind, PileKind::Hand | PileKind::Deck);
+    if back && from.is_pile(PileKind::Extra) {
+        return VerbResult::no("An Extra Deck monster goes to no hand and no Deck");
+    }
+    let (kind, how, at) = if back { (PileKind::Extra, "return", None) } else { (kind, how, at) };
     if from.is_pile(kind) && kind != PileKind::Deck {
         return VerbResult::no("It is already there");
     }

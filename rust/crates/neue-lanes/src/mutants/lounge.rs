@@ -907,4 +907,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "game: self.game.clone(),",
         what: "a move said to be taken back and left as it was",
     },
+    Mutant {
+        lane: "duel-hands",
+        file: SCORE,
+        from: "if first { seat } else { 1 - seat }",
+        to: "if first { 1 - seat } else { seat }",
+        what: "the loser who chose to go first sent second",
+    },
 ];

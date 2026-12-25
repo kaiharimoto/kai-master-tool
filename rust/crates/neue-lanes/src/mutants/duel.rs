@@ -856,4 +856,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "        if let Place::Under(u) = &to {",
         what: "a material left under its old card when its monster goes",
     },
+    Mutant {
+        lane: "duel-hands",
+        file: LOG,
+        from: "while to < self.entries.len() && self.entries[to].group == group {",
+        to: "while to < self.entries.len() && to < self.cursor + 2 && self.entries[to].group == group {",
+        what: "a move of many parts made again in part",
+    },
 ];

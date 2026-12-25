@@ -5,6 +5,9 @@
 //! `--out <file>` keeps the lines, to be read beside Kotlin's (`NEUE_EVENING`, `DuelEveningTest.kt`), and `--logs <folder>`
 //! the duels' logs, with each step said. `--write` keeps this build's prints as the ones to be held to, once a change that was
 //! meant has been read in the lines.
+//!
+//! `--hands` plays a thousand tables by hand instead: any row or key on any card, taken back and made again, the replay of it, and a
+//! match of three (`HandsEvening.kt`, `NEUE_HANDS`), held to `fixtures/duel-evening/hands.txt`.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -28,7 +31,7 @@ fn print(line: &str) -> String {
 }
 
 /// The duels of these numbers, each a line.
-fn played(numbers: &[i32], jobs: usize, logs: Option<&PathBuf>) -> BTreeMap<i32, String> {
+fn played(numbers: &[i32], jobs: usize, line: &(dyn Fn(i32) -> String + Sync)) -> BTreeMap<i32, String> {
     let (next, lines) = (AtomicI32::new(0), Mutex::new(BTreeMap::new()));
     thread::scope(|all| {
         for _ in 0..jobs {
@@ -36,8 +39,8 @@ fn played(numbers: &[i32], jobs: usize, logs: Option<&PathBuf>) -> BTreeMap<i32,
                 while let Some(n) =
                     usize::try_from(next.fetch_add(1, Ordering::Relaxed)).ok().and_then(|i| numbers.get(i))
                 {
-                    let line = duel_evening::line(*n, logs.map(PathBuf::as_path));
-                    lines.lock().unwrap_or_else(PoisonError::into_inner).insert(*n, line);
+                    let said = line(*n);
+                    lines.lock().unwrap_or_else(PoisonError::into_inner).insert(*n, said);
                 }
             });
         }
@@ -71,6 +74,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             ("--out", Takes::One),
             ("--logs", Takes::One),
             ("--write", Takes::Nothing),
+            ("--hands", Takes::Nothing),
         ],
     )?;
     let number = |name: &str, default: i32| -> Result<i32, String> {
@@ -87,14 +91,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
         fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
     let started = Instant::now();
-    let lines = played(&numbers, jobs, logs.as_ref());
+    let by_hand = args.has("--hands");
+    let lines = played(&numbers, jobs, &|n| {
+        if by_hand { duel_evening::hands::line(n) } else { duel_evening::line(n, logs.as_deref()) }
+    });
     let seconds = started.elapsed().as_secs_f64();
     let whole = lines.values().fold(String::new(), |all, line| all + line + "\n");
     println!("neue-core: {} duels, print {} ({seconds:.1} s on {jobs} threads)", lines.len(), print(&whole));
     if let Some(out) = args.one("--out") {
         fs::write(out, &whole).map_err(|e| format!("{out}: {e}"))?;
     }
-    let file = repository().join("fixtures/duel-evening/prints.txt");
+    let file = repository().join("fixtures/duel-evening").join(if by_hand { "hands.txt" } else { "prints.txt" });
     if args.has("--write") {
         if numbers.first() != Some(&1) || numbers.len() < usize::try_from(DUELS).unwrap_or(usize::MAX) {
             return Err(format!("the prints are written of every duel at once, from 1 to {DUELS} at the least"));

@@ -136,6 +136,15 @@ pub fn intent(
     let kind = if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) };
     let seat = if matches!(from, Place::Zone(_)) { card.controller } else { card.owner };
     let carried = Carried { s, uid, card, from, kind, seat, catalog, held };
+    // An Extra Deck monster let go over a hand or the Deck goes back to the Extra Deck, as the verbs send it.
+    let back = match spot {
+        DropSpot::Pile(_, kind, _) => matches!(kind, PileKind::Hand | PileKind::Deck),
+        DropSpot::Hand(to, _) => !carried.attacks(to),
+        _ => false,
+    };
+    if back && card.extra_deck && !held.unseen {
+        return Ok(carried.on_pile(PileKind::Extra, None));
+    }
     match spot {
         DropSpot::Chain => carried.on_chain(),
         DropSpot::Zone(z) => carried.on_zone(z),

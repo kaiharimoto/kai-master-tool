@@ -8,7 +8,8 @@
 //!   call and decision held; built in release.
 //! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
 //!   map, library, stress result and puzzle answer held; built in release.
-//! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's.
+//! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's, and
+//!   with `--hands` a thousand tables played by hand.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
 //! - `notices [--check]`: who wrote what the app is built with, and their licences, written into `packaging/`, or checked.
@@ -92,7 +93,7 @@ const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
-cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--write]
+cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--write]
 cargo xtask deps
 cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]

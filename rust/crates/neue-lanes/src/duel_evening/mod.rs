@@ -5,6 +5,7 @@
 //!
 //! The lane `duel-evening` asks a few; `cargo run --release -p xtask -- duel-gate` plays a thousand.
 
+pub mod hands;
 mod room;
 
 use std::cell::RefCell;
@@ -511,8 +512,17 @@ pub fn line(n: i32, logs: Option<&Path>) -> String {
     format!("{n}|{names}|{windows} {winner} {how} {turn} {cues} {} {print} {rooms}| {faults}", g.cursor)
 }
 
+fn number(input: &Value) -> i32 {
+    let n = input.get("duel").and_then(Value::as_i64).expect("its number");
+    i32::try_from(n.rem_euclid(100_000)).expect("a small number")
+}
+
 /// `duel-evening`: a duel's line.
 pub fn duel_evening(input: &Value) -> Value {
-    let n = input.get("duel").and_then(Value::as_i64).expect("its number");
-    json!(line(i32::try_from(n.rem_euclid(100_000)).expect("a small number"), None))
+    json!(line(number(input), None))
+}
+
+/// `duel-hands`: a table played by hand, and a match of three.
+pub fn duel_hands(input: &Value) -> Value {
+    json!(hands::line(number(input)))
 }
