@@ -282,12 +282,16 @@ jobs:
         if: matrix.name == 'linux'
         run: cargo fmt --all --check
 
+      # Windows has it from the job above.
       - name: Lint
+        if: matrix.name != 'windows'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       # Every crate's own tests: the ports, the parity lanes on the committed fixtures, the wall round the Kotlin
       # app's data on this system's real folders.
       - name: Test
+        # Though the lint found fault: a line it dislikes twice cost Windows every answer it had to give.
+        if: ${{ !cancelled() }}
         # Every test program is run though one fails, so one red run says all that is wrong on its system. Linux runs every
         # test. Elsewhere the three that answer every lane are left to the next step, which answers the same lanes and
         # makes the same changes to them, on a copy it first holds to be the committed one: twenty minutes on an Intel Mac.
