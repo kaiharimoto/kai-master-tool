@@ -168,8 +168,30 @@ impl Suggestions {
     /// version cannot read, or that could not be read just now, is never written over. Whether the file holds the change now:
     /// the words it was made of are let go only then.
     fn keep(&mut self, app: &mut App, next: BookSuggestions) -> bool {
+        self.keep_if(app, next, |_| Ok(()))
+    }
+
+    /// The same for words of the suggestion `id`, where `holds` finds them in what is to be kept: it may have been answered or
+    /// taken back meanwhile, and which is said.
+    fn keep_of(&mut self, app: &mut App, next: BookSuggestions, id: &str, holds: impl Fn(&Suggestion) -> bool) -> bool {
+        self.keep_if(app, next, |all| match all.of(id) {
+            None => Err("This suggestion was taken back meanwhile, so nothing was added to it.".to_string()),
+            Some(one) if holds(one) => Ok(()),
+            Some(one) => Err(format!(
+                "This suggestion was {} meanwhile: reply to it or reopen it to say more.",
+                one.state.to_lowercase()
+            )),
+        })
+    }
+
+    fn keep_if(
+        &mut self,
+        app: &mut App,
+        next: BookSuggestions,
+        held: impl Fn(&BookSuggestions) -> Result<(), String>,
+    ) -> bool {
         if next == self.doc {
-            return true;
+            return held(&next).map_err(|why| app.note(why)).is_ok();
         }
         let Some(disk) = self.load(app) else {
             app.note(BUSY);
@@ -189,6 +211,10 @@ impl Suggestions {
                 .and_then(|((base, mine), theirs)| book_suggestions::merge(Some(&base), &mine, &theirs).ok().flatten());
             merged.map_or(next, |text| book_suggestions::read(Some(&text)))
         };
+        if let Err(why) = held(&out) {
+            app.note(why);
+            return false;
+        }
         let written = write(&out).ok_or_else(|| "it could not be written".to_string());
         match written.and_then(|text| shelf::write(app, &self.path, &text)) {
             Ok(()) => {
@@ -278,7 +304,9 @@ impl Suggestions {
         match pending {
             Some(id) if title.is_empty() || title == was => self.take_back(app, &id),
             None if title.is_empty() || title == was => true,
-            Some(id) => self.keep(app, editor::edit(&self.doc, &id, None, Some(title), None, library::now())),
+            Some(id) => {
+                self.keep_of(app, editor::edit(&self.doc, &id, None, Some(title), None, library::now()), &id, |_| true)
+            }
             None => {
                 let asked = editor::Asked { kind: RETITLE, target, title, was, ..editor::Asked::default() };
                 self.suggest(app, book, asked)
@@ -387,9 +415,18 @@ impl Suggestions {
         let kept = match what {
             "pass" => self.keep(app, editor::rename(&self.doc, &self.pass, text, now)),
             "rename" => self.retitle(app, book, target(of), text),
-            "edit" => self.keep(app, editor::edit(&self.doc, of, Some(text), None, None, now)),
-            "reply" => self.keep(app, editor::comment(&self.doc, of, text, now)),
-            "reopen" => editor::reopen(&self.doc, book, of, text, now).is_ok_and(|next| self.keep(app, next)),
+            "edit" => {
+                let said = cut(kotlin::trim(text), TEXT_MAX);
+                self.keep_of(app, editor::edit(&self.doc, of, Some(&said), None, None, now), of, |s| s.text == said)
+            }
+            "reply" => self.keep_of(app, editor::comment(&self.doc, of, text, now), of, |_| true),
+            // On one that is open already, meanwhile, its words are a reply.
+            "reopen" if self.doc.of(of).is_some_and(|s| s.state == OPEN && !s.declined()) => {
+                self.keep_of(app, editor::comment(&self.doc, of, text, now), of, |_| true)
+            }
+            "reopen" => {
+                editor::reopen(&self.doc, book, of, text, now).is_ok_and(|next| self.keep_of(app, next, of, |_| true))
+            }
             kind => {
                 let target = target(of);
                 let words = block(book, &target).map(words_of).unwrap_or_default();

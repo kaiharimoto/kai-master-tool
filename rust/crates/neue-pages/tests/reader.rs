@@ -126,6 +126,10 @@ impl Reading {
         self.said().iter().any(|said| said == words)
     }
 
+    fn mentions(&self, words: &str) -> bool {
+        self.said().iter().any(|said| said.contains(words))
+    }
+
     fn down(&self) -> i32 {
         self.hands.app.scrolled(LIST)
     }
@@ -803,6 +807,56 @@ fn what_is_written_for_a_suggestion_is_let_go_only_once_the_file_has_it() {
         let kept = book_suggestions::write(&reading.suggestions()).expect("written");
         assert_eq!(kept.matches("Second words").count(), 1, "{key}: {kept}");
     }
+}
+
+/// What a writer or another device made of a suggestion while words were written for it: they are kept, or stay and it is said.
+#[test]
+fn a_suggestion_that_became_another_meanwhile_loses_no_words() {
+    let block = Reading::block("start/why");
+    let becomes = |reading: &mut Reading, now: BookSuggestions| {
+        let path = book_suggestions::path(&reading.deck);
+        shelf::write(&reading.hands.app, &path, &book_suggestions::write(&now).expect("text")).expect("written");
+        shelf::changed(&mut reading.hands.app);
+        reading.settle();
+    };
+    let open = |key: &str| {
+        let mut reading = Reading::desk();
+        begun(&mut reading);
+        let mut reading = marking(reading);
+        reading.go("start/why");
+        reading.over(&block);
+        reading.click(&format!("suggest:ask:{key}"));
+        reading.click(&format!("suggest:field:{key}"));
+        reading.typed("Second words");
+        reading
+    };
+    let there =
+        |reading: &Reading| book_suggestions::write(&reading.suggestions()).expect("text").contains("Second words");
+    // Answered, or withdrawn, while its words are changed: they stay in their field, in the record.
+    let mut reading = open("edit|s");
+    let mut now = reading.suggestions();
+    now.items[0].state = "CLEARED".into();
+    becomes(&mut reading, now);
+    reading.click("suggest:record");
+    reading.click("suggest:keep:edit|s");
+    assert!(reading.has("suggest:field:edit|s") && !there(&reading));
+    assert!(reading.mentions("was cleared meanwhile"), "{:?}", reading.said());
+    // Open again already: what was to be said as it was reopened is a reply.
+    let mut reading = open("reopen|d");
+    let mut now = reading.suggestions();
+    now.items[1].thread.push(kotlinx::constant(r#"{"text":"","at":3,"by":"person","kind":"reopened"}"#));
+    becomes(&mut reading, now);
+    reading.click("suggest:keep:reopen|d");
+    assert!(!reading.has("suggest:field:reopen|d") && there(&reading));
+    // Taken back elsewhere, and not heard of here.
+    let mut reading = open("reply|s");
+    let mut now = reading.suggestions();
+    now.items.remove(0);
+    let path = book_suggestions::path(&reading.deck);
+    shelf::write(&reading.hands.app, &path, &book_suggestions::write(&now).expect("text")).expect("written");
+    reading.click("suggest:keep:reply|s");
+    assert!(reading.has("suggest:field:reply|s") && !there(&reading));
+    assert!(reading.mentions("was taken back meanwhile"), "{:?}", reading.said());
 }
 
 /// A pass is worked in, and said to be saved, only once the file has it.
