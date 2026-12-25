@@ -1040,3 +1040,11 @@ decisions are at the top of each section, each with its date (UTC).
   critic A. Two of them would build when joined wrongly, and merge wrongly.
 - **What goes wrong in the background is written in the log by its kind and by the app's own first frames**, never by the error's own words, which can
   hold a name, a path or a key.
+- **A bug's number is asked for before it is begun.** Two sessions mended five of the same bugs in one night, each well; the first to be read stays.
+- **What the tools' recordings hold is what the call did.** A swarm's sign of life, written once a minute, is no call's: the recorder leaves it out, and
+  a log of nothing else too, since a slow machine's scenes outlast a minute. The release's run failed on that alone.
+- **Prep's tabs stay in a tablet's bar.** They leave it under 1,060 dp of page, and not 1,120, which had moved them on a tablet where they fit (B301).
+- **Hands kept for a deck have one reader in Kotlin**, which asks again where another program holds the file, and says the same words as the Rust app's.
+- **A damaged duel in play is set aside whole, as documents are**, and an empty file counts as none. Left where it is, it would keep every later duel out.
+- **A refused step ends a change of a presentation there.** What came before it stays and what comes after it is not done, since slides are named by
+  number and a slide not added would make every later number another slide's (B12).
