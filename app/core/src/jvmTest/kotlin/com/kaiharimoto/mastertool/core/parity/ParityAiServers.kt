@@ -288,6 +288,7 @@ internal object ParityAiServers {
         is BackendEvent.Finished -> "finished ${e.stop} ${e.turn} ${e.usage} [${e.served}] ${e.text}"
         is BackendEvent.Failed -> "failed ${e.auth} ${e.retryable} ${e.message}"
         is BackendEvent.Delivered -> "delivered"
+        is BackendEvent.Taken -> "taken"
         is BackendEvent.Spent -> "spent ${e.usage}"
     }
 
@@ -295,7 +296,7 @@ internal object ParityAiServers {
     private fun streamed(claude: Boolean, lines: List<String>): List<String>? = runCatching {
         val c = ClaudeStream()
         val x = CodexStream()
-        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used}" else "${x.finished?.let(::heard)}")
+        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps}" else "${x.finished?.let(::heard)} steps ${x.steps}")
     }.getOrNull()
 
     private fun delta(text: String) = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"$text"}}}"""
@@ -326,6 +327,7 @@ internal object ParityAiServers {
         "failed" to listOf(delta("Half"), """{"type":"result","subtype":"error_max_turns","is_error":false,"usage":{"input_tokens":5}}""", """{"type":"result","is_error":true,"result":"Invalid API key \u00b7 Please run /login"}""", """{"type":"result","is_error":"TRUE","result":" "}""", """{"type":"result","is_error":"no","subtype":"Error"}""", """{"type":"result","is_error":true}"""),
         "out of the turns it was given" to listOf(delta("So far "), delta("three."), """{"type":"assistant","message":{"model":"m-two","content":[{"type":"text","text":"So far three."},{"type":"tool_use","name":"mcp__neue__get_deck","input":{}}]}}""", """{"type":"result","subtype":"error_max_turns","is_error":true,"errors":["Reached maximum number of turns (2)"],"total_cost_usd":0.5,"usage":{"input_tokens":7,"output_tokens":3}}"""),
         "the plan's limit met" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","utilization":0.9}}""", """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1800000000}}""", """{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your session limit"}]}}""", """{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit","total_cost_usd":0.5,"usage":{"input_tokens":7,"output_tokens":3}}"""),
+        "a limit gone past by paying" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","isUsingOverage":true}}""", """{"type":"result","is_error":true,"result":"x"}"""),
         "a limit let go again" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}""", """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}""", """{"type":"rate_limit_event"}""", """{"type":"result","is_error":true,"result":"x"}"""),
         "failed with its errors named" to listOf("""{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[" ",7,"It broke."]}""", """{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[" ",null,{}]}"""),
         "failed for the login" to listOf("""{"type":"result","is_error":true,"result":"Invalid API key \u00b7 Please run /login"}"""),
@@ -404,11 +406,13 @@ internal object ParityAiServers {
             "AA" -> ChatTurn(Role.ASSISTANT, listOf(Part.Text(t[1]), Part.Text(t[1])))
             "T" -> ChatTurn(Role.USER, listOf(Part.ToolResult("t", "look", t[1])))
             "S" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), by = "app:crew")
+            "K" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), taken = true)
             else -> ChatTurn(Role.USER, listOf(Part.Context(t[1])))
         }
-        fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)) + CliCarry.unheard(history.map(::turn)).map { it.text })))
+        fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)) + CliCarry.unheard(history.map(::turn)).map { it.text } + CliCarry.taken(history.map(::turn)).joinToString("") { if (it.taken) "t" else "-" })))
         val talk = listOf(listOf("P", "Build me newts."), listOf("A", " Done. "), listOf("T", "a result"), listOf("AA", "Two parts"), listOf("P", " "), listOf("C", "only a page"), listOf("P", "I go second \ud835\udd52."), listOf("A", "Good."), listOf("P", "Now side it"))
         for (n in 0..talk.size) carry("the first $n turns", talk.take(n), "Now side it", CliCarry.CAP)
+        carry("one the program had begun on", listOf(listOf("P", "Add three"), listOf("A", "Yes"), listOf("K", "Add two more"), listOf("P", "And one"), listOf("P", "What is a comet?")), "What is a comet?", CliCarry.CAP)
         carry("the supervisor's words", listOf(listOf("P", "Build it"), listOf("S", "Carry on"), listOf("A", "Yes"), listOf("P", "go")), "go", CliCarry.CAP)
         for (cap in listOf(0, 20, 33, 34, 8, 9, 10, 35, 36, 37, 60, 100)) carry("within $cap", talk, "go", cap)
         for (i in 0 until 12) carry("made up $i", List(r.below(9)) { listOf(listOf("P", "A", "T", "C", "AA")[r.below(5)], listOf("a", "bb cc", " ", "a longer line of words \u00e9")[r.below(4)]) }, "m", 20 + r.below(80))

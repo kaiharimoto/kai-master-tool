@@ -314,6 +314,7 @@ fun Flow<BackendEvent>.tracedTurn(tracer: RunTracer, now: () -> Long, keep: (Run
                 tracer.served(e.served)
                 e.usage?.let(tracer::round)
             }
+            is BackendEvent.Taken -> Unit
             is BackendEvent.Spent -> tracer.round(e.usage)
             is BackendEvent.Failed -> tracer.failed(e.message)
             else -> Unit

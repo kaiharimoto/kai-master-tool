@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.TuneIntensity
@@ -163,6 +164,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     is AgentEvent.Retrying -> reasoning = ""
                     is AgentEvent.Notice -> notice = event.text
                     is AgentEvent.Session -> session?.let { commit(it.copy(resume = event.id)) }
+                    // Kept at once: a Stop, or the app's end, a moment later must find it so.
+                    is AgentEvent.Taken -> session?.let { commit(it.copy(turns = CliCarry.taken(it.turns))) }
                     // The host reports its own line as it runs; the call and its result are kept for a Stop between calls.
                     is AgentEvent.ToolRunning -> runningCall = event.call.id
                     is AgentEvent.ToolDone -> {

@@ -64,7 +64,7 @@ internal object ParityAiWire {
                 put("text", e.text)
                 put("served", e.served)
             }
-            is BackendEvent.Spent -> error("no provider's stream says it")
+            is BackendEvent.Spent, is BackendEvent.Taken -> error("no provider's stream says it")
             is BackendEvent.Delivered -> { put("k", "Delivered"); put("turn", ParityAiSession.turnText(e.turn)) }
             is BackendEvent.Failed -> { put("k", "Failed"); put("message", e.message); put("auth", e.auth); put("retryable", e.retryable) }
         }

@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Queued
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.neue.ai.CliBackend
 import com.kaiharimoto.neue.ai.McpHandle
@@ -121,6 +122,26 @@ class CliQueueTest {
         assertTrue("Read the field" in heard && "Keep three Ash Blossom" in heard, heard)
     }
 
+    /** What the program has begun on is never told it again, though Ai had said no word yet: it may have carried it out (B470). */
+    @Test
+    fun whatTheProgramHadBegunOnIsNotToldAgain() = runBlocking {
+        for ((wire, mode) in listOf(Wire.CLAUDE_CLI to "tool", Wire.CODEX_CLI to "codex-tool")) {
+            val fake = program(mode)
+            val app = CliBackend(wire, fake.absolutePath, File(fake.parentFile, "run"), File(fake.parentFile, "ai"), mcp)
+            val asked = listOf(ChatTurn.user("Add three lanterns"))
+            val events = withTimeout(20_000) { app.turn(request.copy(history = asked)).toList() }
+            assertIs<BackendEvent.Failed>(events.last(), mode)
+            assertEquals(1, events.count { it == BackendEvent.Taken }, "$mode $events")
+            val plain = program("plain")
+            val next = CliCarry.taken(asked) + ChatTurn.user("What is a comet?")
+            withTimeout(20_000) { backend(plain).turn(request.copy(history = next, resume = "s1")).toList() }
+            assertEquals("What is a comet?", File(plain.parentFile, "run/stdin.txt").readText())
+        }
+        // One that ended before the model began on it had not taken it.
+        val events = withTimeout(20_000) { backend(program("limit")).turn(request).toList() }
+        assertTrue(events.none { it == BackendEvent.Taken }, "$events")
+    }
+
     /** One Codex does not know (another computer's, or stopped before it was written down) ends before it names a thread (B471). */
     @Test
     fun aConversationCodexDoesNotKnowIsBegunAgain() = runBlocking {
@@ -185,6 +206,19 @@ private object CliQueueFixture {
             File("args.txt").writeText(args.drop(1).joinToString("\n"))
             println("""{"type":"result","subtype":"success","result":"ok"}""")
             return
+        }
+        if (args.first() == "tool" || args.first() == "codex-tool") {
+            input.readText()
+            if (args.first() == "tool") {
+                println("""{"type":"assistant","message":{"model":"m-two","content":[{"type":"tool_use","id":"t","name":"mcp__neue__edit_deck","input":{}}]}}""")
+                println("""{"type":"assistant","message":{"model":"m-two","content":[{"type":"tool_use","id":"u","name":"mcp__neue__get_deck","input":{}}]}}""")
+            } else {
+                println("""{"type":"thread.started","thread_id":"t1"}""")
+                println("""{"type":"item.started","item":{"type":"mcp_tool_call","server":"neue","tool":"edit_deck"}}""")
+                println("""{"type":"item.completed","item":{"type":"mcp_tool_call","server":"neue","tool":"edit_deck"}}""")
+            }
+            System.out.flush()
+            kotlin.system.exitProcess(1)
         }
         if (args.first() == "codex") {
             val told = input.readText()

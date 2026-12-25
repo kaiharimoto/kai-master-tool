@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.channels.ProducerScope
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A coding-plan CLI as Ai's model: Claude Code (`claude -p`) or Codex (`codex exec`),
@@ -143,6 +144,8 @@ class CliBackend(
         // said: the panel gives back whatever it handed out and never saw delivered (`AiState.inFlight`).
         // Looked for only once the model answers: an app that ends before, its sign-in gone, never read it.
         val began = CompletableDeferred<Unit>()
+        // Something it was sent that it has not begun on yet (B470).
+        val owed = AtomicBoolean(true)
         val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
         coroutineScope {
             val watcher = if (feed == null || inbox == null) null else launch {
@@ -153,6 +156,7 @@ class CliBackend(
                     if (taken.isNotEmpty() && feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), emptyList())).isSuccess) {
                         told += taken
                         send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))
+                        owed.set(true)
                     }
                     delay(QUEUE_LOOK_MS)
                 }
@@ -160,10 +164,15 @@ class CliBackend(
             // stdout closing ends this (the process gone, with or without a `result`): an open stdin never holds the run.
             AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
                 when (line) {
-                    is ProcessLine.Out -> (if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)).forEach {
-                        if (it is BackendEvent.Session) named = true
-                        if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true
-                        send(it)
+                    is ProcessLine.Out -> {
+                        val steps = claude.steps + codex.steps
+                        val events = if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)
+                        if (claude.steps + codex.steps > steps && owed.getAndSet(false)) send(BackendEvent.Taken)
+                        events.forEach {
+                            if (it is BackendEvent.Session) named = true
+                            if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true
+                            send(it)
+                        }
                     }
                     is ProcessLine.Exit -> exit = line
                 }

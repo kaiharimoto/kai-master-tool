@@ -86,6 +86,9 @@ sealed interface BackendEvent {
     /** Words the person queued, taken in by a backend that runs its own loop at its next step: [turn] is the person's. */
     data class Delivered(val turn: ChatTurn) : BackendEvent
 
+    /** An app with a loop of its own has begun on what it was sent so far, the queued words too: it is never sent again (B470). */
+    data object Taken : BackendEvent
+
     /** What a run that then [Failed] had used, where it says: spent all the same (B468). */
     data class Spent(val usage: Usage) : BackendEvent
 
@@ -128,6 +131,9 @@ sealed interface AgentEvent {
     /** Something the person should still read once the answer is done: a limit reached, history shortened. */
     data class Notice(val text: String) : AgentEvent
     data class Session(val id: String) : AgentEvent
+
+    /** What the person said so far has been taken up: [taken] marks it. */
+    data object Taken : AgentEvent
 
     /** A turn is final and belongs in the history (Ai's, or the tool results answering it). */
     data class Appended(val turn: ChatTurn) : AgentEvent
@@ -242,6 +248,7 @@ class AgentLoop(
                         }
                         is BackendEvent.Finished -> finished = event
                         is BackendEvent.Failed -> failed = event
+                        is BackendEvent.Taken -> emit(AgentEvent.Taken)
                         is BackendEvent.Spent -> {
                             usage += event.usage
                             emit(AgentEvent.Round(event.usage, measured = !backend.runsOwnLoop, served = ""))

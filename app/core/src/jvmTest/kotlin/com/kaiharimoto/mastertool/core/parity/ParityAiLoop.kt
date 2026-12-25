@@ -70,6 +70,7 @@ internal object ParityAiLoop {
             is AgentEvent.Session -> { put("k", "Session"); put("id", e.id) }
             is AgentEvent.Appended -> { put("k", "Appended"); put("turn", turnText(e.turn)) }
             AgentEvent.Retrying -> put("k", "Retrying")
+            AgentEvent.Taken -> put("k", "Taken")
             is AgentEvent.ToolRunning -> { put("k", "ToolRunning"); put("call", partText(e.call)) }
             is AgentEvent.ToolDone -> { put("k", "ToolDone"); put("result", partText(e.result)); put("pictures", e.result.pictures.size) }
             is AgentEvent.ToolSeen -> { put("k", "ToolSeen"); put("name", e.name); put("summary", e.summary) }
@@ -98,6 +99,7 @@ internal object ParityAiLoop {
             opt(o, "served") ?: "",
         )
         "failed" -> BackendEvent.Failed(str(o, "message"), o.getValue("auth").jsonPrimitive.boolean, o.getValue("retryable").jsonPrimitive.boolean)
+        "taken" -> BackendEvent.Taken
         "spent" -> BackendEvent.Spent(sessionJson.decodeFromString(Usage.serializer(), str(o, "usage")))
         "delivered" -> BackendEvent.Delivered(sessionJson.decodeFromString(ChatTurn.serializer(), str(o, "turn")))
         else -> null
@@ -212,6 +214,7 @@ internal object ParityAiLoop {
         buildJsonObject { put("k", "failed"); put("message", message); put("auth", auth); put("retryable", retryable) }
     private fun session(id: String) = buildJsonObject { put("k", "session"); put("id", id) }
     private val deliver = buildJsonObject { put("k", "deliver") }
+    private val taken = buildJsonObject { put("k", "taken") }
     private fun spent(usage: Usage) = buildJsonObject {
         put("k", "spent")
         put("usage", sessionJson.encodeToString(Usage.serializer(), usage))
@@ -334,7 +337,7 @@ internal object ParityAiLoop {
         case("out of the turns it was given, its own loop", script(listOf(round(words("text", "a"), finished("MAX_TOKENS", usage = u1, text = "So far.", served = "model-b"))), runsOwnLoop = true, maxSteps = 7))
         case("out of the turns it was given, no words", script(listOf(round(finished("MAX_TOKENS", usage = u1))), runsOwnLoop = true))
         case("spent, then tried again", script(listOf(round(spent(u1), failed("busy", retryable = true)), round(end(usage = u1)))))
-        case("spent, then failed, its own loop", script(listOf(round(words("text", "a"), spent(u1), failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
+        case("spent, then failed, its own loop", script(listOf(round(taken, words("text", "a"), spent(u1), failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
         case("busy, its own loop", script(listOf(round(failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
         case("too long, shortened once", script(listOf(round(failed("Prompt is too long: 9 tokens")), round(failed("prompt is too long", retryable = true)), round(end())), history = longHistory))
         case("too long, nothing to shorten", script(listOf(round(failed("context length exceeded", retryable = true)), round(end()))))

@@ -122,11 +122,18 @@ object CliCarry {
     }
 
     /**
-     * What the person said before the last message with no word of Ai's after it (B470): a run stopped, or ended, before the
-     * program had taken it. Its own conversation may not hold it, so it goes with the next message.
+     * What the person said before the last message that the program never took up (B470): the run was stopped, or ended, before.
+     * Its own conversation may not hold it, so it goes with the next message. One it had begun on ([taken]) never does, though
+     * Ai had said no word yet: it may have carried it out.
      */
     fun unheard(history: List<ChatTurn>): List<ChatTurn> =
-        history.takeLastWhile { it.role != Role.ASSISTANT }.filter { !it.isToolResults }.dropLast(1)
+        history.takeLastWhile { it.role != Role.ASSISTANT }.filter { !it.isToolResults }.dropLast(1).filter { !it.taken }
+
+    /** [turns] with what was said since Ai's last word marked as taken up by the program. */
+    fun taken(turns: List<ChatTurn>): List<ChatTurn> {
+        val since = turns.indexOfLast { it.role == Role.ASSISTANT } + 1
+        return turns.mapIndexed { i, t -> if (i >= since && !t.isToolResults && !t.taken) t.copy(taken = true) else t }
+    }
 }
 
 object ClaudeCli {
@@ -256,6 +263,10 @@ class ClaudeStream {
     /** What it used, where it ended in an error: its result says so all the same (B468). */
     val used: Usage? get() = spent?.takeIf { result is BackendEvent.Failed }
 
+    /** How often the model has begun on something: a message of its own, whether words or a call. */
+    var steps: Int = 0
+        private set
+
     /** The plan said no more for now (`rate_limit_event`, `rejected`): its own word, never the model's. */
     private var limited = false
 
@@ -295,12 +306,17 @@ class ClaudeStream {
                     out += BackendEvent.Status("The app's tools did not connect to Claude Code ($status). The assistant can talk but not act.")
                 }
             }
-            "rate_limit_event" -> limited = (o["rate_limit_info"] as? JsonObject)?.str("status") == "rejected"
+            "rate_limit_event" -> limited = (o["rate_limit_info"] as? JsonObject)?.str("status") == "rejected" &&
+                // Going on by what the person pays beyond the plan: it is not held up.
+                (o["rate_limit_info"] as? JsonObject)?.get("isUsingOverage")?.let { (it as? JsonPrimitive)?.booleanOrNull } != true
             "stream_event" -> {
                 begun = true
                 val event = o["event"] as? JsonObject
                 when (event?.str("type")) {
-                    "message_start" -> streamedThisMessage = false
+                    "message_start" -> {
+                        streamedThisMessage = false
+                        steps++
+                    }
                     "content_block_delta" -> {
                         val delta = event["delta"] as? JsonObject
                         // Its thinking as it thinks, for the chat (1.0.47).
@@ -318,7 +334,10 @@ class ClaudeStream {
                 val message = o["message"] as? JsonObject
                 message?.str("model")?.takeIf { it.isNotBlank() && it != OWN_WORDS }?.let { served = it }
                 val content = message?.get("content") as? JsonArray
-                if (message != null && message.str("model") != OWN_WORDS) begun = true
+                if (message != null && message.str("model") != OWN_WORDS) {
+                    begun = true
+                    steps++
+                }
                 content?.mapNotNull { it as? JsonObject }?.forEach { block ->
                     when (block.str("type")) {
                         "text" -> block.str("text")?.takeIf { it.isNotBlank() }?.let { whole ->
@@ -454,6 +473,11 @@ class CodexStream {
     private var result: BackendEvent? = null
     private var lastError: String? = null
 
+    /** How often it has begun on something: words, a thought or a call. Not at `turn.started`: nothing has come of what it was sent yet, and
+     * whether its thread holds it is not known. */
+    var steps: Int = 0
+        private set
+
     val finished: BackendEvent? get() = result ?: lastError?.let { BackendEvent.Failed(it, auth = ClaudeStream.looksLikeAuth(it)) }
 
     fun line(raw: String): List<BackendEvent> {
@@ -466,6 +490,7 @@ class CodexStream {
             "item.started", "item.updated", "item.completed" -> {
                 val item = o["item"] as? JsonObject ?: return out
                 val done = o.str("type") == "item.completed"
+                if (item.str("type") != "error") steps++
                 when (item.str("type")) {
                     "agent_message" -> if (done) item.str("text")?.takeIf { it.isNotBlank() }?.let {
                         if (text.isNotEmpty()) {
