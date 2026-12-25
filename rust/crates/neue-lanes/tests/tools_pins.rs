@@ -15,18 +15,18 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "edd6d49f1c7df1916aeb99617045e5e243ba98612e318d1ce301cca62c6d94af"),
+    ("tools (policy, mod)", "AiHost.kt", "3e5251d9e3b04388c3a4bb089278a04f94517a4802254d1fccf42efcc956aee7"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "1028f89a6d854c0b9c4c5ca1061519f54abe7546dcb6aa78cf807e473fcbcb6d",
+        "1ed7cba464b08ceeb57fd60d44ce1dc92a14447470e5465ebfd8712702237d79",
     ),
     ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "8ae1b1b149ad068bde728255146428e57fbc29eabf96644a9db10645eb0acc97",
+        "8d2b9a7a755c7e34d95ed39eb383d4914eb1c6b5cac62f546c1b160b56375592",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07649bd367ddc0a5802335c21a2175fa89f953251e610dd5d5cb09d396e45db5",
     ),
-    ("tools::files", "AiFiles.kt", "33052091a442f0f0c14e761ac71d5a54681e07e1afa235876bb49f9014a38531"),
+    ("tools::files", "AiFiles.kt", "846ae9d398bc11891c45f6ba2fac1d798146b41f88a057cd065befb139e6bcb7"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",

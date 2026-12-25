@@ -204,5 +204,10 @@ class WorldCodecTest {
         assertEquals(0.0 to 0.0, first)
         val b = Board("a", x = 0.0, y = 0.0)
         assertEquals(WorldCanvas.slot(1), WorldCanvas.free(listOf(b)))
+        // One of an enormous size is looked past, not looked round for ever (B138).
+        assertEquals(WorldCanvas.slot(1), WorldCanvas.free(listOf(b.copy(h = 1e300))))
+        assertTrue(WorldCanvas.free(listOf(b.copy(x = -1e9, w = 1e12, h = 1e12))).second >= 1e12)
+        // Nor does a Level no number holds stop what reads a card.
+        assertEquals(null, CardText.filter("Level 99999999999 monster"))
     }
 }

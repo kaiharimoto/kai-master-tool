@@ -45,10 +45,8 @@ data class EngineLayout(
                     walk(s, mutableSetOf())
                 }
             }
-            nodes.filter { it !in seen }.forEach { n ->
-                seen += n
-                walk(n, mutableSetOf())
-            }
+            // Each once: a loop no source reaches, walked again from each of its cards, was followed round where it closes (B76).
+            nodes.forEach { n -> if (seen.add(n)) walk(n, mutableSetOf()) }
             val acyclic = forward.distinctBy { it.from to it.to }
             // The row: the longest route to the card.
             val layer = HashMap<String, Int>()

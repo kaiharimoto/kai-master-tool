@@ -61,6 +61,18 @@ class LoungeMembersTest {
         host.shutdown()
     }
 
+    /** B214: one connection that says it is somebody else leaves nobody behind as here. */
+    @Test
+    fun whoeverAConnectionWasBeforeIsAway() = main {
+        val ash = Member("Ash")
+        ash.session.hear(LoungeWire.Hi(nick = "Mira"))
+        assertEquals(mapOf("Ash" to false, "Mira" to true), host.lounge.members.associate { it.nick to it.online })
+        clock += LoungeHost.AWAY_MS
+        host.tick()
+        assertEquals(listOf("Mira"), host.lounge.members.map { it.nick })
+        host.shutdown()
+    }
+
     /** B430: members there and not to be read as the door opens are never written over; who comes meanwhile is put with them. */
     @Test
     fun membersThatCouldNotBeReadAreNeverWrittenOver() = main {

@@ -51,7 +51,7 @@ pub(super) struct DeckChoice {
 /// The builder's own first, then the library's others.
 pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
-    let first = DeckChoice { id: b.deck_id.clone(), name: format!("{} (the builder)", b.name), deck: b.deck.clone() };
+    let first = DeckChoice { id: b.deck_id.clone(), name: b.name.clone() + BUILDERS, deck: b.deck.clone() };
     let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let rest = saved.into_iter().filter(|d| Some(&d.entry.id) != b.deck_id.as_ref()).map(|d| DeckChoice {
         id: Some(d.entry.id),
@@ -61,6 +61,9 @@ pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     std::iter::once(first).chain(rest).collect()
 }
 
+/// Said after the builder's deck where one is chosen.
+pub(super) const BUILDERS: &str = " (the builder)";
+
 /// `seatNames`: the names last typed, never the old "You" and "Opponent", which read as "You's turn".
 pub(crate) fn seat_names(app: &App) -> [String; 2] {
     let typed = app.settings().duel.names.clone();
@@ -68,6 +71,7 @@ pub(crate) fn seat_names(app: &App) -> [String; 2] {
     [0, 1].map(|i| typed.get(i).filter(|n| !legacy(n)).cloned().unwrap_or_else(|| format!("Player {}", i + 1)))
 }
 
+/// A seat with its deck under the deck's own name, as the duel is logged (B180).
 pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup {
     let codes = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect();
     SeatSetup {
@@ -75,7 +79,7 @@ pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) ->
         main: codes(&deck.main),
         extra: codes(&deck.extra),
         deck_id: id,
-        deck_name: called.to_string(),
+        deck_name: called.strip_suffix(BUILDERS).unwrap_or(called).to_string(),
     }
 }
 

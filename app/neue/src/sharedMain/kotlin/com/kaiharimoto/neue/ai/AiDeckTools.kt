@@ -992,6 +992,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         // Ai wrote the options. A hidden card's art is not shown.
         val g = h.duel.game?.takeIf { duel && h.duel.role == null && !it.state.solo }
         if (g != null) {
+            // A table nobody has looked at since the app opened knows no card's name, and would hide none (B687).
+            h.duel.useIndex(index)
             val aiSeat = h.neue.prefs.duel.aiSeat
             val secret = { t: String -> Secrets.redact(t, g.state, 1 - aiSeat, aiSeat, h.duel.catalog) }
             val o = Secrets.options(offered, g.state, 1 - aiSeat, aiSeat, h.duel.catalog)

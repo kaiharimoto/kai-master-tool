@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -240,8 +242,24 @@ class TextFocus {
     /** The typing session in force: the number of the latest focus taken, or null while no field has focus. */
     val session: Long? get() = if (any) taken else null
 
-    internal fun changed(focused: Boolean, why: String) {
+    /** The field with the focus, to be given it back after whatever takes the keyboard for a while (B164). */
+    var field: FocusRequester? = null
+        private set
+
+    /** The field with the focus was given it back, and keeps the caret it had. */
+    internal var returned = false
+        private set
+
+    /** [to] has the keyboard again, as it left it; nothing where it is no longer on screen. */
+    fun giveBack(to: FocusRequester) {
+        returned = true
+        if (runCatching { to.requestFocus() }.isFailure) returned = false
+    }
+
+    internal fun changed(focused: Boolean, why: String, by: FocusRequester? = null) {
         if (focused) taken++
+        if (focused) field = by else if (field === by) field = null
+        if (!focused) returned = false
         count = (count + if (focused) 1 else -1).coerceAtLeast(0)
         trace?.let { it("text focus ${if (focused) "taken" else "let go"} ($why), now $count: ${callers()}") }
     }
@@ -262,13 +280,14 @@ val LocalTextFocus = androidx.compose.runtime.staticCompositionLocalOf<TextFocus
 fun Modifier.reportsTextFocus(): Modifier = composed {
     val sink = LocalTextFocus.current
     val was = androidx.compose.runtime.remember { booleanArrayOf(false) }
+    val own = androidx.compose.runtime.remember { FocusRequester() }
     androidx.compose.runtime.DisposableEffect(sink) {
-        onDispose { if (was[0]) sink?.changed(false, "its field left"); was[0] = false }
+        onDispose { if (was[0]) sink?.changed(false, "its field left", own); was[0] = false }
     }
-    onFocusChanged { state ->
+    focusRequester(own).onFocusChanged { state ->
         if (state.isFocused != was[0]) {
             was[0] = state.isFocused
-            sink?.changed(state.isFocused, "focus moved")
+            sink?.changed(state.isFocused, "focus moved", own)
         }
     }
 }
