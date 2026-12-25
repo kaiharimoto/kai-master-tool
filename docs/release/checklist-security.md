@@ -54,9 +54,9 @@ registered name; several keys for one name are.
 
 | | Item | How | Found |
 | --- | --- | --- | --- |
-| ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-the-app-asks-for-by-itself), watched again on 25 December (Rust, and Kotlin 1.3.6) |
-| ☑ | Full-size pictures wait for a yes | Run on Rust; a test in Kotlin | The Rust app asks first. Kotlin does from 1.3.7; 1.3.6 was seen to begin at once |
-| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither. Only the page on the web says so, once [the new one](privacy-page.html) is up |
+| ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-the-app-asks-for-by-itself), watched again on 25 December (Rust, and Kotlin 1.3.6 and 1.3.7). `tools/release/network-watch.py` holds it at every release |
+| ☑ | Full-size pictures wait for a yes | Run on both | The Rust app asks first. Kotlin does from 1.3.7; 1.3.6 was seen to begin at once, and whoever pressed *Later* there is not asked again |
+| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither: [the words are ready](../rust/LATER.md#37-what-the-app-says-of-the-network) for after the switch. Only the page on the web says so, once [the new one](privacy-page.html) is up |
 | ☐ | Everything the person turns on | Read, not run: it needs accounts | [The list](privacy.md#what-the-app-asks-for-once-the-person-says-so) |
 
 ## 3. Keys and logins

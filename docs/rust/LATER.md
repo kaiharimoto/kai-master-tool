@@ -31,6 +31,27 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
 | 35 | A library another program holds as the app starts. Kotlin puts up a window, waits, and opens by itself once it is let go. Rust says so in a dialog after 5 s and ends: the other program is closed and Neue opened again by hand. Nothing is lost either way. | `handoff/rust-work-r76b.md` | Small to middling: a window before there is a library, as the first start's copy has one (`neue-app/src/waiting.rs`), that asks again every quarter of a second. Left as it is on 25 December, by the lead | Yes, said |
 | 36 | An update, or anything else that ends the app, while Ai answers: the question stands in the conversation with no answer, and nothing says that none will come. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line under the question, and *Ask again* | Yes |
+| 37 | The app asks YGOPRODeck, Yugipedia and GitHub by itself from the first start, and nowhere says so ([what it asks](../release/privacy.md#what-the-app-asks-for-by-itself)). Kotlin's too. **After the switch**: the lines change two pages that Kotlin's answers hold. [The words are ready](#37-what-the-app-says-of-the-network). | The network watched, 25 December | Small: two lines, a link, their pictures. A switch for the update check, if kai wants one, is a setting more | Yes. Before the public release |
+
+### 37: what the app says of the network
+
+In the setup, under "A few choices before you start. Each one can be changed later in Settings.", in quiet ink:
+
+> Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of updates from GitHub. They see your
+> internet address, as any website does, and nothing else about you. **Privacy →**
+
+In Settings, a row of its own above *Version*:
+
+> **What Neue asks for by itself**
+> The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. Whether there is a newer version, from GitHub,
+> each time it opens. They see your internet address, as any website does, and nothing else about you. **Privacy →**
+
+*Privacy* opens the public page in the browser. It must be up first ([the proposal](../release/privacy-page.html)). `tools/release/network-watch.py`
+holds what is asked before a yes to its list at every release; what is added there is added to these lines.
+
+**For kai: should the update check have a switch?** With one, "Look for updates by itself", on, in the same row; off, only *Check now* asks. For it: some people want no
+program to call out by itself. Against it: someone who turns it off stays on a version with a known fault and is not told.
+Proposed: yes, on unless turned off, and the setup says nothing of it. The card list and the banlists need none: without them the app cannot do its work.
 
 **Tests that are owed**, none of which stops the week:
 

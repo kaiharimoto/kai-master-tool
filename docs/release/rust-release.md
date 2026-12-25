@@ -18,7 +18,7 @@ sync should not get theirs days apart.
 | 5 | **FFmpeg** for that system (`rust/packaging/ffmpeg.sh`): its jar from Maven Central, held to its SHA-256, the programs and libraries taken out without the bridges to Java, and both programs run | Another sum, another version, or one built with GPL parts |
 | 6 | **The package**, by `rust/packaging/app/`'s scripts | One file, under the name the installed updaters look for |
 | 7 | **The APK**, under the app's id, its code and certificate checked | Android refuses anything else over the installed app |
-| 8 | **Each package started on a machine that did not build it** (`tools/release/start.sh`): Ubuntu 22.04 and 24.04, Windows, both Macs, an Android emulator | It has to stay open. On a desk it must also keep a library, and write this version in its log |
+| 8 | **Each package started on a machine that did not build it** (`tools/release/start.sh`): Ubuntu 22.04 and 24.04, Windows, both Macs, an Android emulator | It has to stay open. On a desk it must also keep a library, and write this version in its log. On Linux it is then opened in a network of its own (`tools/release/network-watch.py`), and may ask for nothing before a yes but [what people are told of](privacy.md#what-the-app-asks-for-by-itself) |
 | 9 | **The five files by name, and their sums**, written on the run's page | |
 | 10 | **Both releases as drafts**, which no app sees, and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
 | 11 | **Published**: the desk's first, then the APK's | If the second fails, tablets are only not offered it yet |
@@ -51,6 +51,7 @@ licences, which `rust.yml` holds. With `publish` the first job refuses where one
   such files in a quarter of an hour, and the workflow's own check will say. That limit may also meet a run whose four systems ask at once from one
   address; the script waits and asks again five times.
 - `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version. Its Windows, Mac and Android halves have not run.
+- `network-watch.py`, here: it passes on the Rust app and on Kotlin 1.3.7, and refuses Kotlin 1.3.6. **Not run on GitHub yet**.
 - Steps 4 to 7 are the switch trial's own, FFmpeg in every desktop package with them. Run 51663019711 passed on all five systems on 24 December, at `b44d8b3ed`.
 - Nothing else of the draft has run. **Try it first**, as above.
 
