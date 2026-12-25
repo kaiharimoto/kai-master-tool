@@ -10,6 +10,8 @@ name: Rust rewrite
 #             specimen's reference with its controls.
 #   exchange  Kotlin reads the database each Rust job wrote, with the app's own driver; each Rust job has already read
 #             the one Kotlin wrote (fixtures/exchange/store.json, docs/rust/R2.md).
+#   mapper    The Mapper at the budgets the app gives it, Kotlin's maps and the port's.
+#   duels     Whole duels between the app's own players, held to Kotlin's prints and to the game's rules.
 #   mutants   Every wrong port a lane lists, built and held to failing that lane.
 #   specimen  What Kotlin draws at this commit: the studio shoots the type specimen again, and it has to be the
 #             committed one pixel for pixel; the tokens file has to be what Kotlin's theme answers.
