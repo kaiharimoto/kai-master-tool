@@ -496,6 +496,14 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
         window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
         window.settled();
         assert_eq!(window.hands.app.builder.standing(), ("No card pool yet".to_string(), None));
+        if form == Form::Desk {
+            let tip = window.does("action:legality").concat();
+            assert!(tip.contains("The deck is checked once the card pool is here."), "{tip}");
+        } else {
+            window.tap("action:more");
+            assert!(window.menu().contains(&"Legality | No card pool yet".to_string()), "{:?}", window.menu());
+            window.hands.app.menu = None;
+        }
         window.hands.shell.run(
             &mut window.hands.app,
             &neue_pages::shell::Drawn { placed: &window.hands.page, size: window.hands.size, density: 1.0 },
