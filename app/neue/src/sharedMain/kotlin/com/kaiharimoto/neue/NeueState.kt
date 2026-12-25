@@ -830,8 +830,17 @@ class NeueState(
 
     fun focusSearch() {
         page = Page.BUILDER
-        if (!prefs.poolVisible) update { it.copy(poolVisible = true) }
+        bringPool()
         focusSearchTick++
+    }
+
+    /**
+     * The pool in sight, for what is asked of it: shown, and out over the deck where the width makes it a layer (B575).
+     * Where it stands beside the deck the page takes the second back.
+     */
+    fun bringPool() {
+        if (!prefs.poolVisible) update { it.copy(poolVisible = true) }
+        poolOut = !phone
     }
 }
 
