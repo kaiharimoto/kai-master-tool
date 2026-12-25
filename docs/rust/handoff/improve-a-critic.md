@@ -485,4 +485,7 @@ stay, but no crew of a Heavy Swarm campaign is ever cleared. "Stopped" is looked
 it, and a unit's crew never logs that its run is over. Once mended, a unit's draft that waits for a Keep must hold its crew too, and
 a test must use a campaign the app itself made. Tests pass, and three planted mistakes were caught.
 
+**Reviewer C's.** Yes to B16, B18 and B19 in both apps (`ef7611472`, `f4deb76f2`). Kotlin's search tests and fixtures pass, and the
+three lanes and the viewer's tests in Rust.
+
 Expected: r62-book's mend of B814; r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
