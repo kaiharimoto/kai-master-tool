@@ -64,6 +64,7 @@ import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Space
@@ -355,7 +356,7 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
                 Action("This one →", { s.prefer(false) }, enabled = !s.thinking, reason = "Thinking")
             }
         }
-        if (!phone) KeysLine(p is Proposal.Compare, alone)
+        if (!phone && LocalHardwareKeyboard.current) KeysLine(p is Proposal.Compare, alone)
     }
 }
 
@@ -410,11 +411,11 @@ private fun WhyView(h: NeueHolders, a: Shootouts.WhyAsk, alone: Boolean, phone: 
             }
         }
         if (t.kind == StoredTrial.RATE) WhyRow(h, a.tags, a.decisive, alone, phone, s::toggleTag)
-        Field(a.note, s::whyNote, Modifier.fillMaxWidth().widthIn(max = 760.dp), placeholder = "A few words, if you like: “they had Imperm for my only starter”")
+        Field(a.note, s::whyNote, Modifier.widthIn(max = 760.dp).fillMaxWidth(), placeholder = "A few words, if you like: “they had Imperm for my only starter”")
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("Skip", { s.closeWhy(false) })
             Action("Done", { s.closeWhy(true) }, primary = true)
-            if (!phone) {
+            if (!phone && LocalHardwareKeyboard.current) {
                 KeyCap(keyOf(DeskAction.SHOOTOUT_START, "Enter"))
                 Label("done", quiet = true)
                 KeyCap("Esc")

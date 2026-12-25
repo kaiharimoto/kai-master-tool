@@ -14,8 +14,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -93,7 +95,13 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // Each line its own key, so the list keeps what is on screen as lines come in (1.0.92).
     val keys = remember(lines) { lineKeys(lines) }
     val live = talk != null && ai?.running == true
-    val list = rememberLazyListState()
+    // A log opened part way through a duel stands at its last lines (B121), and so does another duel's.
+    val list = key(game.header) { rememberLazyListState(lines.lastIndex.coerceAtLeast(0), 1_000_000) }
+    // The box under it may settle by a pixel after the first frame, which would leave it that short of its end.
+    LaunchedEffect(list) {
+        withFrameNanos { }
+        list.scrollToItem(lines.lastIndex.coerceAtLeast(0), 1_000_000)
+    }
     LaunchedEffect(lines.size, live, (ai?.streaming?.length ?: 0) / 120) {
         val info = list.layoutInfo
         val last = info.totalItemsCount - 1

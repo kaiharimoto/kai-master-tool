@@ -216,6 +216,17 @@ class DuelLayoutTest {
         assertEquals(com.kaiharimoto.mastertool.core.board.DuelPhase.entries, desk.phaseBoxes().mapNotNull { it.phase })
     }
 
+    /** B124: a word under the near hand's cards fell off the foot of the window. */
+    @Test
+    fun aWordAboutACardStaysOnTheTable() {
+        listOf(DuelLayouter.solve(1920f, 984f, true), DuelLayouter.solve(411f, 760f, true, FormFactor.PHONE)).forEach { l ->
+            val hand = l.pile(l.near, PileKind.HAND)!!
+            assertEquals(hand.top - 28f, l.wordTop(hand), 0.01f)
+            val far = l.pile(l.far, PileKind.HAND)!!
+            assertEquals(far.bottom + 6f, l.wordTop(far), 0.01f)
+        }
+    }
+
     @Test
     fun theHandsSitRightAgainstTheField() {
         val l = DuelLayouter.solve(1920f, 984f, true)

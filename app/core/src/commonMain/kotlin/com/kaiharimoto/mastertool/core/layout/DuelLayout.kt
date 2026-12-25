@@ -90,6 +90,13 @@ data class DuelLayout(
     /** The card size a seat's cards are drawn at. */
     fun cardFor(seat: Int): Float = if (twoSided && seat != bottom) card * farScale else card
 
+    /**
+     * Where a word about [slot] stands, by its top: under it, or over it where the foot of the table leaves no room, as it
+     * does under the near hand, whose cards stand on the window's edge (B124).
+     */
+    fun wordTop(slot: Slot): Float =
+        if (slot.bottom + WORD_GAP + WORD_HEIGHT <= height) slot.bottom + WORD_GAP else slot.top - WORD_GAP - WORD_HEIGHT
+
     /** The spot under a point — the slot itself first, then the half-lane around it, so no drop falls between. */
     fun spotAt(x: Float, y: Float): DuelSpot? {
         spots.entries.firstOrNull { it.value.contains(x, y) }?.let { return it.key }
@@ -133,6 +140,11 @@ data class DuelLayout(
             PhaseBox(PhaseBox.Kind.NEXT, Slot(x, top + now + sp, w, next)),
             PhaseBox(PhaseBox.Kind.END, Slot(x, top + now + sp + next + sp, w, end)),
         )
+    }
+
+    private companion object {
+        const val WORD_GAP = 6f
+        const val WORD_HEIGHT = 22f
     }
 }
 
