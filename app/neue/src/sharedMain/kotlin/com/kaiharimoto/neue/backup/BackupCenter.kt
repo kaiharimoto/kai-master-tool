@@ -79,8 +79,10 @@ class BackupCenter(private val h: NeueHolders) {
     /** The names the disk has, for one restore. */
     internal var names: () -> FolderNames = { FolderNames() }
 
-    /** The backup last put back, by its name: the next one made does not let go of it (B1000). */
+    /** Says which backup was last put back, by its name: the next one made does not let go of it (B1000), nor one made after a restart. */
+    private val last = File(dir, "last-restored.txt")
     private var cameFrom: String? = null
+        get() = field ?: runCatching { last.readText().trim() }.getOrNull()
     private val scope = Background.scope("backups", Dispatchers.Default)
 
     var working by mutableStateOf<String?>(null)
@@ -131,9 +133,10 @@ class BackupCenter(private val h: NeueHolders) {
                 }
                 runCatching {
                     val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
-                    // Only the newest is read: the others' manifests are not needed to decide.
-                    val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
-                    Backups.due(from, Platform.version, lastAt, h.deps.now(), hasData)?.let { write(it) }
+                    // Only the newest is read: the others' manifests are not needed to decide, but where a clock was ahead (B1070).
+                    val now = h.deps.now()
+                    val lastAt = files().asSequence().map { entry(it).manifest.at }.firstOrNull { it <= now }
+                    Backups.due(from, Platform.version, lastAt, now, hasData)?.let { write(it) }
                 }.onSuccess { owed.delete() }.onFailure { e ->
                     val why = e.message ?: e::class.simpleName
                     h.neue.note = Note("A backup could not be made: $why. Neue tries again when it next opens", lastsMs = 30_000)
@@ -212,6 +215,10 @@ class BackupCenter(private val h: NeueHolders) {
             }
             why = Restores.NOT_KEPT
             cameFrom = named
+            runCatching {
+                dir.mkdirs()
+                last.writeText(named)
+            }
             write("Before restoring", trims = false)
             why = Restores.WENT_WRONG
             // The backup just made said it was done: the restore is not (I.4, the round trip found Settings saying nothing

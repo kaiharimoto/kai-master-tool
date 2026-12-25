@@ -687,4 +687,53 @@ class BackupRoundTripTest {
         File(h.ai.files.root, "swarm/$id").deleteRecursively()
         b.list().forEach { it.file.delete() }
     }
+
+    /** B1070: the newest was dated ahead of the clock, and none was made weekly until that day came. */
+    @Test
+    fun theWeeklyOneIsMadeWhateverIsDatedAhead() {
+        if (!inTestsFolder()) return
+        var now = System.currentTimeMillis()
+        val h = TestHolders.make(scope, clock = { now })
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        runBlocking { h.deps.deckRepository.save("b1070-" + UUID.randomUUID(), "Kept", Deck(listOf(900000001).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        File(b.dir.apply { mkdirs() }, "last-version.txt").writeText(Platform.version)
+        File(b.dir, "owed.txt").delete()
+        made(b, "2099-01-01 1000 By hand.nmtbackup", BackupManifest.NAME to """{"at":${now + 90 * DAY},"reason":"By hand"}""")
+        made(b, "2026-01-01 1000 By hand.nmtbackup", BackupManifest.NAME to """{"at":${now - 8 * DAY},"reason":"By hand"}""")
+        fun weekly() = b.list().count { it.manifest.reason == "Weekly" }
+        b.onOpen()
+        waitFor("the weekly one", 5_000) { weekly() == 1 && b.working == null }
+        // And not at every opening from then on.
+        now += DAY
+        b.onOpen()
+        now += 7 * DAY
+        b.onOpen()
+        waitFor("the next week's") { weekly() == 2 && b.working == null }
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1000: which was last put back is known when the app opens again, so the weekly one does not let go of it either. */
+    @Test
+    fun theOnePutBackIsKeptWhenTheAppOpensAgain() {
+        if (!inTestsFolder()) return
+        val first = TestHolders.make(scope)
+        first.backups.list().forEach { it.file.delete() }
+        val ten = (0..9).map { made(first.backups, "2026-01-0$it 1000 By hand.nmtbackup", manifest).name }
+        first.backups.restore(first.backups.list().last())
+        waitFor("restored") { first.neue.note?.message.orEmpty().startsWith("Restored ") && first.backups.working == null }
+        val then = System.currentTimeMillis() + 8 * DAY
+        val h = TestHolders.make(scope, clock = { then })
+        runBlocking { h.deps.deckRepository.save("again-" + UUID.randomUUID(), "Kept", Deck(listOf(900000001).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        val b = h.backups
+        File(b.dir, "last-version.txt").writeText(Platform.version)
+        b.onOpen()
+        waitFor("the weekly one") { b.list().any { it.manifest.reason == "Weekly" } && b.list().size == 10 && b.working == null }
+        assertEquals(ten[0], b.list().last().file.name)
+        b.list().forEach { it.file.delete() }
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
+    }
 }
