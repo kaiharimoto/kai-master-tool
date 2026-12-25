@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.effects.Chooser
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
+import com.kaiharimoto.mastertool.core.duel.effects.FxFold
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlay
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
@@ -58,7 +59,7 @@ class DuelEveningTest {
         pool.shutdown()
         pool.awaitTermination(1, TimeUnit.MINUTES)
         // What a duel may never come to, whoever plays it. That a seat is refused a move is written on its line and no more.
-        val bad = Regex("\\|threw| limit |lost \\[|left standing|another duel|room:|offered (?!phase)")
+        val bad = Regex("\\|threw| limit |lost \\[|left standing|another duel|another engine|room:|offered (?!phase)")
         assertEquals(emptyList(), played.filter(bad::containsMatchIn))
     }
 
@@ -149,6 +150,7 @@ private class Wanderer(private val dice: Dice) : DoorPlayer {
             when {
                 s.phase == DuelPhase.DRAW || s.phase == DuelPhase.STANDBY -> door.ops("m1")
                 s.phase == DuelPhase.BATTLE && dice.below(6) > 0 -> attack(door, s)
+                (s.phase == DuelPhase.MAIN1 || s.phase == DuelPhase.MAIN2) && sets(door, s) -> Unit
                 offered.isNotEmpty() && dice.below(7) > 0 -> make(door, offered[dice.below(offered.size)])
                 s.phase == DuelPhase.MAIN1 && s.turn > 1 && dice.below(4) > 0 -> door.ops("bp")
                 s.phase == DuelPhase.BATTLE && dice.below(2) == 0 -> door.ops("m2")
@@ -158,6 +160,15 @@ private class Wanderer(private val dice: Dice) : DoorPlayer {
                 }
             }
         }
+    }
+
+    /** A Spell or Trap of its hand Set, now and then: without one no Trap is ever used. */
+    private suspend fun sets(door: SeatDoor, s: DuelState): Boolean {
+        val hand = s.seats[door.seat].hand
+        val some = hand.indices.filter { i -> Evening.kit.facts[s.cards.getValue(hand[i]).code]?.let { !it.monster } == true }
+        if (some.isEmpty() || s.freeZones(door.seat, ZoneKind.SPELL).isEmpty() || dice.below(3) > 0) return false
+        door.ops("s h${some[dice.below(some.size)] + 1}")
+        return true
     }
 
     private suspend fun attack(door: SeatDoor, s: DuelState) {
@@ -276,7 +287,10 @@ internal object Evening {
         }
         if (g.state.chain.isNotEmpty()) heard += "a chain of ${g.state.chain.size} left standing"
         val record = g.record()
-        if (DuelGame.of(DuelCodec.decode(DuelCodec.encode(record))!!).state != g.state) heard += "the log tells another duel"
+        val read = DuelGame.of(DuelCodec.decode(DuelCodec.encode(record))!!)
+        if (read.state != g.state) heard += "the log tells another duel"
+        fun engine(of: DuelGame) = FxFold.fold(of.header, of.played, kit.book, kit.facts, of.state)
+        if (engine(read) != engine(g)) heard += "the log tells another engine"
         val room = RoomEvening(record.header, kit.catalog, Dice(n.toLong())) { heard += it }.again(record)
         val r = end.result
         return "$n|$names|$windows ${r?.winner} ${r?.how} ${g.state.turn} ${match.memo.cues} ${g.cursor} ${DuelCodec.print(record)} $room| ${heard.joinToString(";; ")}"
