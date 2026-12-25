@@ -8,13 +8,13 @@ use neue_core::shootout::bench::shootout_run::SESSION_MS;
 use neue_core::shootout::bench::shootout_words as words;
 use neue_core::shootout::bench::trial_draws::Shown as Hand;
 use neue_core::shootout::model::trial::{Answer, Stratum};
-use neue_core::shootout::store::shootout_log::RATE;
+use neue_core::shootout::store::shootout_log::{RATE, StoredTrial};
 use neue_kit::grounds::Ground;
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
-use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
+use super::hands::{CARD, CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
 use super::setup::READ;
 use super::{OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
@@ -29,6 +29,8 @@ const STILL: &str = "shootout:still:";
 const TAG: &str = "shootout:tag:";
 /// The word they are behind on a low phone.
 pub(super) const REASONS: &str = "shootout:reasons";
+/// A note that has a phone's page to itself.
+const NOTE_PAGE: &str = "scroll:shootout:note";
 const STOP_HERE: &str = "shootout:stop:here";
 const CARRY_ON: &str = "shootout:carry-on";
 const SKIP: &str = "shootout:why:skip";
@@ -59,6 +61,22 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
     })
 }
 
+/// `noteAlone`: whether a note, or Ai's question, has a phone's page to itself; the hand after it waits, and no key answers it
+/// unseen.
+pub(super) fn note_alone(app: &App, s: &Shootouts) -> bool {
+    app.builder.form.phone() && s.view == View::Trial && s.teach.note.is_some() && s.asking.is_none()
+}
+
+/// The answer kept in `t`, in words.
+fn you_said(t: &StoredTrial, alone: bool) -> String {
+    if t.kind != RATE {
+        let which = if chose_left(t) { "first" } else { "second" };
+        return format!("You chose the {which} hand.");
+    }
+    let answer = words::SCALE.into_iter().find(|a| Some(a.name()) == t.answer.as_deref());
+    answer.map(|a| format!("You answered: {}.", words::label(a, alone))).unwrap_or_default()
+}
+
 /// The reasons a hand went as it did and the note on the last one, where the page has no room for them (B1054).
 pub(super) fn reasons_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let s = app.held::<Shootouts>()?;
@@ -76,7 +94,8 @@ pub(super) fn reasons_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
         let does = |app: &mut App| app.with(|s: &mut Shootouts, _| s.note_on_last());
         rows.push(Row::new("note", "Note on the last hand\u{2026}", does).apart(true));
     }
-    Some(Menu::new("shootoutreasons", at, rows))
+    // The card its first line asks for is pressed with the menu open: that press counts.
+    Some(Menu { beneath: Some(CARD), ..Menu::new("shootoutreasons", at, rows) })
 }
 
 impl Sheet<'_> {
@@ -88,6 +107,19 @@ impl Sheet<'_> {
     /// lose a row without it (B1054).
     fn trial_with(&self, room: Room, folded: bool) -> Node {
         let s = self.s;
+        // A phone has no room for a note, or for Ai's question, beside a hand to be judged: one thing at a time.
+        if note_alone(self.app, s)
+            && let Some(note) = self.note_card()
+        {
+            let across = self.px(12.0);
+            return Node::column(0, Bias::START, vec![note])
+                .outside(vec![
+                    Modifier::FillMaxSize,
+                    Modifier::Padding(across, 0, across, 0),
+                    Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(NOTE_PAGE)),
+                ])
+                .named(NOTE_PAGE);
+        }
         // The question about the hand just answered stands though the last one left the screen while Ai judged alone.
         let of_asked =
             s.asking.as_ref().and_then(|a| Stratum::ENTRIES.into_iter().find(|of| of.name() == a.trial.stratum));
@@ -113,7 +145,7 @@ impl Sheet<'_> {
         let mut below = Vec::new();
         below.extend(self.note_card());
         if s.teach.note.is_none() {
-            below.push(self.reading_strip());
+            below.push(self.reading_strip(self.last_said(alone, folded).as_deref()));
         }
         below.extend(self.verdict(alone));
         if dealt.rates() {
@@ -233,13 +265,15 @@ impl Sheet<'_> {
     }
 
     /// `ReadingStrip`: the card being read, under the hands.
-    pub fn reading_strip(&self) -> Node {
+    /// Where none is, `said` and how one is read.
+    pub fn reading_strip(&self, said: Option<&str>) -> Node {
         let card = self.s.reading.and_then(|id| self.app.builder.cards.by_id(CardId(id)));
         let said = match card {
             Some(card) => {
                 let text = self.lines(&card.description.replace('\n', " "), false, 2);
                 self.column(2.0, vec![self.kit.label(&card.name, false), text])
             }
+            None if said.is_some() => self.quiet(&format!("{} Hold a card to read it.", said.unwrap_or_default())),
             None if self.phone => {
                 self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
             }
@@ -248,6 +282,22 @@ impl Sheet<'_> {
         };
         Node::stack((Bias::START, Bias::START), vec![said])
             .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(56.0))])
+    }
+
+    /// `lastSaid`: what a finger is told where no card is being read: that its note was kept, or the answer it gave, which a
+    /// swipe says nothing of, and where a note on it is written while that way is `folded` with the reasons.
+    fn last_said(&self, alone: bool, folded: bool) -> Option<String> {
+        let s = self.s;
+        if !self.touch {
+            return None;
+        }
+        if s.teach.noted {
+            return Some("Your note is kept with that hand.".to_string());
+        }
+        let id = s.teach.last_answered.as_ref()?;
+        let kept = s.log.as_ref()?.trials.iter().rev().find(|t| t.id == *id)?;
+        let way = if folded && self.ai { " Note on the last hand is under Why." } else { "" };
+        Some(you_said(kept, alone) + way)
     }
 
     /// A first visit's answers: the scale, still.
@@ -362,17 +412,9 @@ impl Sheet<'_> {
     fn asked(&self, above: Vec<Node>, asking: &WhyAsk, alone: bool, room: Room) -> Node {
         let t = &asking.trial;
         let rated = t.kind == RATE;
-        let given = if rated {
-            let answer = words::SCALE.into_iter().find(|a| Some(a.name()) == t.answer.as_deref());
-            answer.map(|a| format!("You answered: {}.", words::label(a, alone))).unwrap_or_default()
-        } else if chose_left(t) {
-            "You chose the first hand.".to_string()
-        } else {
-            "You chose the second hand.".to_string()
-        };
         let mut above = above;
         above.push(self.title(&asking.question, 3));
-        above.push(self.words(&given));
+        above.push(self.words(&you_said(t, alone)));
         let mut below = Vec::new();
         if rated {
             below.push(self.why(&asking.tags, asking.decisive, alone));

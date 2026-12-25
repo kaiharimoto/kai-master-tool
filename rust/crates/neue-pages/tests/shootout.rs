@@ -15,6 +15,7 @@ use common::window::Window;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::search::card_index::CardIndex;
+use neue_core::shootout::bench::shootout_reasons::TrialMarks;
 use neue_core::shootout::bench::shootout_results::Behind;
 use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
@@ -928,6 +929,58 @@ fn a_phone_shows_all_of_both_hands_and_folds_the_reasons_where_it_has_to() {
             assert_eq!(kept(&window, Some(1)).trials.last().expect("a hand").tags, tags);
         }
     }
+}
+
+/// B1054: a note opened from *Why* left a heading of the hand being judged with none of its cards, and its five answers to
+/// press.
+#[test]
+fn a_note_on_a_phone_has_the_page_and_the_next_hand_waits_for_it() {
+    for (tall, size) in [(true, (360, 800)), (true, (412, 915)), (false, (800, 360))] {
+        let mut window = on(Window::over(Form::Phone { tall }, size, 1.0, PageId::Builder), Some(1));
+        run(&mut window, DeskAction::ShootoutStart);
+        let answers = |window: &Window| !called(window, "shootout:answer:").is_empty();
+        let judged = |window: &Window| kept(window, Some(1)).trials.len();
+        assert!(!window.mentions("You answered"));
+        key(&mut window, "3");
+        if s(&window).asking.is_some() {
+            window.hands.app.with(|s: &mut Shootouts, _| s.close_why(false));
+            window.settled();
+        }
+        assert!(window.mentions("You answered: Coin flip."), "{size:?}: {:?}", window.said());
+        assert_eq!(window.mentions("Note on the last hand is under Why."), window.has("shootout:reasons"));
+        window.hands.app.with(|s: &mut Shootouts, _| s.note_on_last());
+        window.settled();
+        assert!(!answers(&window), "{size:?}: {:?}", window.said());
+        assert!(called(&window, "shootout:card:0:").is_empty() && called(&window, "shootout:choice:").is_empty());
+        says(&window, "A note on the hand you just answered");
+        let was = judged(&window);
+        for of in ["3", "b", "c", "d"] {
+            key(&mut window, of);
+            assert!(s(&window).teach.note.is_some(), "{size:?} {of}");
+        }
+        assert_eq!((judged(&window), &s(&window).marks), (was, &TrialMarks::default()), "nothing answers it unseen");
+        window.hands.app.with(|s: &mut Shootouts, _| s.teach.note.as_mut().expect("a note").draft = "Too slow".into());
+        window.settled();
+        window.tap("shootout:note:keep");
+        wait(&mut window);
+        assert!(answers(&window) && window.mentions("Your note is kept with that hand."), "{:?}", window.said());
+        assert_eq!(kept(&window, Some(1)).notes.last().expect("a note").text, "Too slow");
+    }
+}
+
+/// The menu behind *Why* asks for the card that decided it: pressing one is that, with the menu still open.
+#[test]
+fn a_card_pressed_with_the_reasons_open_is_the_one_that_decided_it() {
+    let mut window = on(Window::over(Form::Phone { tall: true }, (360, 800), 1.0, PageId::Builder), Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    window.tap("shootout:reasons");
+    let card = called(&window, "shootout:card:0:")[0].clone();
+    let at = window.at(&card);
+    window.hands.tap(at);
+    window.settled();
+    let id: i32 = card.rsplit(':').next().expect("a card").parse().expect("its number");
+    assert_eq!(s(&window).marks.decisive, Some(id));
+    assert!(window.hands.app.menu.is_none());
 }
 
 #[test]

@@ -135,7 +135,6 @@ fn lines_of(rated: &[Marked], drawn: Vec<Marked>, across: usize) -> Vec<Line> {
     rows
 }
 
-/// `1st`, `2nd`, `3rd`, `4th`.
 /// How wide a card is, dp, in `rows` that fill `room`, words of Label being `scale` times their size.
 fn large(rows: &[Line], roles: bool, room: Room, gap: f32, scale: f32) -> f32 {
     let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
@@ -147,6 +146,7 @@ fn large(rows: &[Line], roles: bool, room: Room, gap: f32, scale: f32) -> f32 {
     by_width.min(by_height)
 }
 
+/// `1st`, `2nd`, `3rd`, `4th`.
 fn ordinal(n: usize) -> String {
     match n {
         1 => "1st".into(),

@@ -269,7 +269,7 @@ impl Sheet<'_> {
         }
         last.push(self.act_unless("Stop and see the results", PLAIN, STOP, v.thinking, Some("Thinking")));
         let below = vec![
-            self.reading_strip(),
+            self.reading_strip(None),
             self.words(words::question(alone)),
             self.answer_scale(v.thinking, alone),
             self.row(6.0, last),
