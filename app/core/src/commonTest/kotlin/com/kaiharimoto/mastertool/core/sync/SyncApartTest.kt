@@ -365,6 +365,7 @@ class SyncApartTest {
             "prefs/neue.json" to { k -> if (k == 3) """{"k":[4]}""" else """{"k":[${(1..k + 1).joinToString(",")}]}""" },
             "prefs/prep.json" to { k -> """{"games":[{"id":"a","k":$k},{"id":"b"}]}""" },
             "prefs/prep.json" to { k -> """{"webs":[{"id":"w","shares":{"d":$k}}]}""" },
+            "prefs/prep.json" to { k -> """{"webs":[{"id":"w","decks":[{"id":"d","share":$k}]}]}""" },
         )
         for ((n, play) in plays.withIndex()) for (way in 0 until if (n == 3) 3 else 1) for (deskFirst in listOf(true, false)) {
             val (path, of) = play

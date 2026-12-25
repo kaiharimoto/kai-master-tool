@@ -642,13 +642,15 @@ fn one_put_back_on_purpose_stands() {
     };
     let game = |k: u8| format!(r#"{{"games":[{{"id":"a","k":{k}}},{{"id":"b"}}]}}"#);
     let share = |k: u8| format!(r#"{{"webs":[{{"id":"w","shares":{{"d":{k}}}}}]}}"#);
+    let within = |k: u8| format!(r#"{{"webs":[{{"id":"w","decks":[{{"id":"d","share":{k}}}]}}]}}"#);
     let without = r#"{"games":[{"id":"b"}]}"#;
-    let plays: [(&str, Told, bool); 5] = [
+    let plays: [(&str, Told, bool); 6] = [
         (SETTINGS, &setting, false),
         (SETTINGS, &nested, false),
         (SETTINGS, &list, false),
         (PREP, &game, true),
         (PREP, &share, false),
+        (PREP, &within, false),
     ];
     for (path, of, is_game) in plays {
         // The third: the thing taken out by one, and put back by the other, whichever of the two is which.
