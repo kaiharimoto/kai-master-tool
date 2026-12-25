@@ -43,7 +43,10 @@ pub(super) fn of(app: &App, deck: &str) -> Vec<Hypothesis> {
 /// `promoteHypothesis(deck, id)`: what was done, in words.
 pub(super) fn add(app: &App, deck: &str, id: &str) -> Result<String, String> {
     if !app.settings().ai.brain_insights {
-        return Err("The brain's insights are off: turn them on in Settings \u{203a} Ai.".into());
+        return Err(
+            "The brain's insights are off: turn them on in Settings \u{203a} Assistant \u{203a} Studies & memory."
+                .into(),
+        );
     }
     let mut all = judged(app, deck)?;
     let of = all.iter_mut().find(|h| h.id == id).ok_or_else(|| format!("No hypothesis {id} on this deck."))?;
