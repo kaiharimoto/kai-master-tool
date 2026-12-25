@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -50,6 +50,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 - **B1065** On a phone a monster's ATK and DEF do not both fit the plate under its card, and the second is cut
 - **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
+- **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
 - **B950** Some fifty sentences send to places Settings does not have
 - **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
 - **B1152** A call to a model that is cut off, by Stop, by the app closing or ending, or by an agent called off, is paid for as far as the provider got, and the app says nothing of…
