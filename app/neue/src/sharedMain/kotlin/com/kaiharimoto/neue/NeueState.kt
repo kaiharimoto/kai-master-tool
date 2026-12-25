@@ -32,6 +32,7 @@ import com.kaiharimoto.mastertool.core.search.CardLikeness
 import com.kaiharimoto.mastertool.core.start.StartStep
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.neue.ai.reader.NoteDrafts
 import com.kaiharimoto.neue.art.ArtCropping
 import com.kaiharimoto.neue.art.CustomArt
 import com.kaiharimoto.neue.builder.BandCache
@@ -355,6 +356,9 @@ class NeueState(
 
     /** The reader's guide open over the window, on this deck's book (1.0.67); Esc and Back close it. */
     var reading by mutableStateOf<String?>(null)
+
+    /** The notes begun in each deck's guide, so leaving it loses none half written. */
+    internal val noteDrafts = mutableMapOf<String, NoteDrafts>()
 
     /** An inline reference takes one Back before the guide or its editing mode closes. */
     var guideBack: (() -> Boolean)? = null

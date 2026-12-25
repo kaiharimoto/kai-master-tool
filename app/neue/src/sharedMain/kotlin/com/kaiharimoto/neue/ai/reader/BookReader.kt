@@ -416,6 +416,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 else -> returnToPlace()
             }
         }
+        val drafts = remember(h.neue, deckId) { h.neue.noteDrafts.getOrPut(deckId) { NoteDrafts() } }
         DisposableEffect(h.neue, deckId) {
             h.neue.guideBack = { readerBack() }
             onDispose { h.neue.guideBack = null }
@@ -523,7 +524,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                     }
                 }
                 Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
-                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version) {
+                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version, LocalNoteDrafts provides drafts) {
                         Box(Modifier.fillMaxSize()) {
                             LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = !previewing, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
@@ -637,7 +638,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
         if (flow != null && target != null && visit != null) {
             val close = { trail.close() }
             if (wide) Box(Modifier.fillMaxSize().recede(0.4f).muClickable { close() })
-            CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideRevision provides version) {
+            CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideRevision provides version, LocalNoteDrafts provides drafts) {
                 PassagePreview(Modifier.align(Alignment.TopEnd), lay.previewWidth, flow, target, fitted, visit,
                     cards, open, notes, keep, ai.name, trail.nested, { trail.back() }, close,
                     { id -> follow(rows.rowOf(id).takeIf { it >= 0 } ?: rows.rowOf(visit.id)) })
@@ -1159,6 +1160,19 @@ private fun ItemView(
 /** Where a reference in the book's words goes: the reader's jump to a row by its id, from any item. */
 private val LocalBookJump = staticCompositionLocalOf<(String) -> Unit> { {} }
 
+/** A note begun on a block and neither kept nor cancelled: its words so far, and what the note said when it was begun. */
+internal data class NoteDraft(val text: String, val base: String)
+
+/**
+ * The notes begun in one deck's guide, by block. They are the app's and not the row's, whose own state goes as it scrolls out of
+ * sight and as the reader closes: a note half written is there again until its own words end it.
+ */
+internal class NoteDrafts {
+    val begun = mutableStateMapOf<String, NoteDraft>()
+}
+
+internal val LocalNoteDrafts = staticCompositionLocalOf { NoteDrafts() }
+
 /** Which frame each stepper shows, by the stepper's id (TEXTBOOK.md §3.6): one at a time, Back a step and Next step under it. */
 private object StepperFrames {
     val at = mutableStateMapOf<String, Int>()
@@ -1290,32 +1304,44 @@ private fun OddsView(f: BookFlow, b: Block.Odds, z: Float, cards: (String) -> Ca
  * the pointer passes it, always on a touch screen, and always once the block is marked.
  */
 @Composable
-private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Boolean) {
+internal fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Boolean) {
     val source = remember { MutableInteractionSource() }
     val hot by source.collectIsHotAsState()
     val touch = LocalTouchFirst.current
-    var editing by remember { mutableStateOf(false) }
+    val drafts = LocalNoteDrafts.current.begun
     val note = mark?.note.orEmpty()
-    var draft by remember(block) { mutableStateOf(note) }
-    var base by remember(block) { mutableStateOf(note) }
+    // Opened, and nothing written in it yet: what the note said then.
+    var opened by remember(block) { mutableStateOf<String?>(null) }
+    val written = drafts[block]
+    val editing = opened != null || written != null
+    val draft = written?.text ?: opened.orEmpty()
+    val base = written?.base ?: opened.orEmpty()
+    val write = { words: String, from: String ->
+        opened = from
+        if (words == from) drafts.remove(block) else drafts[block] = NoteDraft(words, from)
+    }
+    val end = {
+        drafts.remove(block)
+        opened = null
+    }
     val highlighted = mark?.highlight == true
     Column(Modifier.fillMaxWidth().hoverable(source)) {
         if (editing) {
             Column(Modifier.fillMaxWidth().padding(start = (f.bodyX * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
+                Field(draft, { write(it.take(BookNotes.NOTE_MAX), base) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
                 if (note != base) {
                     Words("Your note changed elsewhere. The saved text is below.", medium = true)
                     Words(note.ifBlank { "Note removed" })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (note != base) {
-                        Word("Use saved") { draft = note; base = note }
-                        Word("Keep draft") { base = note }
+                        Word("Use saved") { write(note, note) }
+                        Word("Keep draft") { write(draft, note) }
                     } else {
-                        Word("Keep") { if (keep(notes.note(block, draft, System.currentTimeMillis()))) editing = false }
-                        if (note.isNotBlank()) Word("Remove") { if (keep(notes.note(block, "", System.currentTimeMillis()))) editing = false }
+                        Word("Keep") { if (keep(notes.note(block, draft, System.currentTimeMillis()))) end() }
+                        if (note.isNotBlank()) Word("Remove") { if (keep(notes.note(block, "", System.currentTimeMillis()))) end() }
                     }
-                    Word("Cancel") { draft = note; editing = false }
+                    Word("Cancel") { end() }
                 }
             }
         } else if (note.isNotBlank()) {
@@ -1327,7 +1353,7 @@ private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, 
             if (hot || touch || mark != null) {
                 Row(Modifier.padding(start = (f.bodyX * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Word(if (highlighted) "Unhighlight" else "Highlight") { keep(notes.highlight(block, !highlighted, System.currentTimeMillis())) }
-                    if (!editing) Word(if (note.isBlank()) "Note" else "Edit note") { draft = note; base = note; editing = true }
+                    if (!editing) Word(if (note.isBlank()) "Note" else "Edit note") { opened = note }
                 }
             }
         }
