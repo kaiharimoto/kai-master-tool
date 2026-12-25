@@ -60,7 +60,7 @@ import com.kaiharimoto.neue.ai.MetaAnswer
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
 import com.kaiharimoto.neue.ai.forgetDeckLearning
-import com.kaiharimoto.neue.ai.keepReview
+import com.kaiharimoto.neue.ai.dropReviewsOf
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -275,8 +275,7 @@ class CourseStudies(private val ai: AiState) {
     fun deckGone(deckId: String) {
         val sitting = ai.exams.deckGone(deckId)
         // A review of what was learned of it alone: its Undo would write the deck's files again.
-        val its = DeckLearning.paths(deckId).toSet()
-        if (ai.review?.all { it.path in its } == true) ai.keepReview()
+        ai.dropReviewsOf(DeckLearning.paths(deckId).toSet())
         // A course studied to its end is done yet, on screen or not.
         val id = current?.takeIf { it.deckId == deckId && (it.state != Course.State.DONE || running) }?.id
         // What the others wrote went with the deck, and is no review either.

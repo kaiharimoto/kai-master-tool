@@ -13,6 +13,7 @@ const ENGINE: &str = "crates/neue-core/src/ai/report/book/engine_layout.rs";
 const FIT: &str = "crates/neue-core/src/ai/report/book/guide_deck_fit.rs";
 const FLOW: &str = "crates/neue-core/src/ai/report/book/book_flow/mod.rs";
 const GRID: &str = "crates/neue-core/src/ai/report/book/book_grid.rs";
+const JS: &str = "crates/neue-core/src/ai/report/book/book_html.js";
 const HTML: &str = "crates/neue-core/src/ai/report/book/book_html.rs";
 const INK: &str = "crates/neue-core/src/ai/report/book/ink.rs";
 const JAVAMAP: &str = "crates/neue-core/src/kotlin/java_hash_map.rs";
@@ -733,6 +734,34 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a running head's first clause kept though it does not fit",
     },
     // ---- guide-export --------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "guide-export",
+        file: HTML,
+        from: "if !flow.book.sources.is_empty() {",
+        to: "if true {",
+        what: "a page that says Sources over none",
+    },
+    Mutant {
+        lane: "guide-export",
+        file: BOOKPDF,
+        from: "if self.book.sources.is_empty() {",
+        to: "if false {",
+        what: "a page of sources where there are none",
+    },
+    Mutant {
+        lane: "guide-export",
+        file: SLIDES,
+        from: "if self.book.sources.is_empty() {",
+        to: "if false {",
+        what: "a slide of sources where there are none",
+    },
+    Mutant {
+        lane: "guide-export",
+        file: JS,
+        from: "&&p[2].getBoundingClientRect().bottom>0",
+        to: "",
+        what: "a bar that stays past its chapter",
+    },
     Mutant {
         lane: "guide-export",
         file: PDFINK,

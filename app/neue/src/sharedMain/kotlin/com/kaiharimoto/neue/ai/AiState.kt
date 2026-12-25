@@ -920,6 +920,9 @@ class AiState(internal val h: NeueHolders) {
         internal set
     internal var reviewBefore: Map<String, String?> = emptyMap()
 
+    /** The reviews a later one came before the person over (B732), the newest last: each is back once the one over it is answered. */
+    internal val reviewsUnder = ArrayDeque<ReviewUnder>()
+
     /** The Fine Tuning launcher is open: which way, and how hard (1.0.48). */
     var tuneAsk by mutableStateOf(false)
 

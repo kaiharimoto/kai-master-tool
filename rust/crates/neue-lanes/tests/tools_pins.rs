@@ -26,7 +26,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "8d2b9a7a755c7e34d95ed39eb383d4914eb1c6b5cac62f546c1b160b56375592",
+        "619396fb2984075962f3676254da07285cc8f4ab5b69ccd08380e4520ee3d6d3",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -128,7 +128,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",
         "AiCodeTools.kt",
-        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
+        "30b1503325b4a3cf804ba5b41f210bfa2d720a19ce627b9d84c02ed10b85fa98",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "9d37cebc540a2a5207af05516fda051afda4de6bd9b97d42038ee7edfca5fa48"),

@@ -85,7 +85,7 @@ private fun NeueHolders.restartForMemory(data: File, gb: String) {
         return
     }
     keepForRestart(data, gb)
-    DeskLaunch.restart().onFailure { DiagnosticLog.event("memory-guard: the restart failed: ${it.message}") }
+    DeskLaunch.restart().onFailure { DiagnosticLog.event("memory-guard: the restart failed: ${DiagnosticLog.fault(it)}") }
 }
 
 /**

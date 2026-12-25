@@ -345,3 +345,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - `GuideMerge` puts the newer side first, whichever device it runs on; what follows it may no longer ask which is `mine`.
   - The log's list begins at its end by its own first state (`LazyListState`); in Rust `Kept::duel` says whose lines were laid out.
   - Pages are held to the studio by `webs_shots` (four and a half minutes); a change to a page here wants `page_shots.py` first.
+- **Four more mended in both** (B166, B167, B718, B732); B171 was B535's already. What to know:
+  - A review that comes over another leaves it under itself (`AiState.reviewsUnder`, `AiState::under`); whoever answers one goes
+    through `nextReview`, and whoever deletes a deck through `dropReviewsOf` (`review::deck_gone`).
+  - In Rust the review waiting (`Talk::review`) and the one on screen are apart: what ends one looks at both.
+  - `tools/guide/walk.js` waits two frames after a jump: a page changes its bars on the frame after a scroll.

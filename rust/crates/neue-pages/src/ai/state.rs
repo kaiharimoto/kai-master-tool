@@ -42,7 +42,7 @@ use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::recheck;
 use super::reflect::{self, Reflections};
-use super::review::Lesson;
+use super::review::{Lesson, Under};
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Checked, Checking, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
@@ -264,6 +264,8 @@ pub struct AiState {
     pub(super) reflections: Reflections,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
+    /// The reviews a later one came before the person over, the newest last (`reviewsUnder`).
+    pub(super) under: Vec<Under>,
     /// The lesson that Finish asked for its report, until that answer is done (`wrapping`): its conversation.
     pub(super) wrapping: Option<String>,
     /// The box for the key a video needed, under the answer (`videoKeyAsked`).

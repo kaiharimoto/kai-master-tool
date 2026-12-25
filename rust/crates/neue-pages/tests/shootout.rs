@@ -14,6 +14,7 @@ use common::shootout::{self as made_up, Ask};
 use common::window::Window;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::search::card_index::CardIndex;
 use neue_core::shootout::bench::shootout_results::Behind;
 use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
@@ -272,6 +273,33 @@ fn a_chosen_deck_is_read_again_when_it_has_changed() {
     assert_eq!(s(&window).input.as_ref().map(|input| &input.deck), Some(&next), "without {gone:?}");
     assert!(s(&window).results.is_some(), "and its results are read again");
     assert_eq!((s(&window).deck_id.as_ref(), s(&window).problem.as_ref()), (Some(&ids[0]), None));
+}
+
+/// Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after, on the page
+/// as it stands and when it is come back to.
+#[test]
+fn a_deck_is_read_again_once_the_pool_is_there() {
+    for stays in [true, false] {
+        let mut window = results(12);
+        let ours = s(&window).input.as_ref().expect("read").deck.main.clone();
+        let other = *ours.iter().find(|id| **id != ours[0]).expect("another card");
+        assert_eq!(s(&window).canonical(other.0), other.0);
+        if !stays {
+            window.go(PageId::Builder);
+        }
+        let mut cards = window.hands.app.builder.cards.cards().to_vec();
+        cards.retain(|card| card.id != other);
+        let first = cards.iter_mut().find(|card| card.id == ours[0]).expect("the first");
+        first.alternate_ids = vec![ours[0], other];
+        window.hands.app.builder.renew_pool(CardIndex::build(cards));
+        window.settled();
+        window.go(PageId::Shootout);
+        for _ in 0..3 {
+            wait(&mut window);
+        }
+        assert_eq!(s(&window).canonical(other.0), ours[0].0, "stays {stays}");
+        assert!(s(&window).results.is_some(), "and its results are read again");
+    }
 }
 
 /// B129: coming back to the results of the builder's own deck, they are there still when nothing has changed.
