@@ -1,8 +1,23 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 08:00 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 13:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**Nothing is waiting here.** What was read last, each with the lead's answer sent:
+**Waiting here:** r72a's `b9a2b4155` (Present) once its Kotlin test `aTalkMade` holds: its fixture had ids made by chance, since the pattern
+that names them again does not match the pretty JSON it is given. All else of it was read and passes. Nothing else waits.
+
+Read on 25 December, each with the lead's answer sent:
+
+- **r62-book** `77d1e8e11` (B206, B211), `0b2699499` and `bd86196f1` (B103, B104, B106, B654): yes. `1a6ff5d62` went to reviewer C with notes.
+- **r67c** to `e12393719` (B12, B22, B158, B159, B893, B894), both apps: yes.
+- **r72a** to `f8d713b62` (Format, Decks, Shootout): yes. Three tests are still to add for Shootout: a surprise asked at most once in five, what
+  Trust's switch changes in a session under way, and a lean turned off that comes on when it is stepped.
+- **r64b** to `208077cec`, both apps: yes; eleven of twelve planted mistakes caught.
+- **hunt/duel's runner of seeded duels**: it tells that two apps differ, never that a duel was played right. Six mistakes put in the engine all show
+  against Kotlin's lines; by its own rules alone one does. In the twelve kept duels no Trap is used and nothing is negated. What to ask of the
+  log itself, before the players are changed, is with the lead. B104, B149 and B174 were mended twice, there and elsewhere.
+- M on a friend's Lounge page passes at `cd49bcd36`.
+
+Before that:
 
 - **r78a** to `aa76e56a3` (joined): Ai's seat, the fact-check, B452 to B454.
 - **r713** to `3dbf919fb`: yes. Its builder (session_01Sk61mSooCzY55RBquYXHqC) has four mistakes that no test sees. Open in Kotlin:
@@ -20,7 +35,6 @@ Written 2026-12-23, last on 25 December at 08:00 UTC. The brief is `docs/harness
 - **r72a-decks** to `3b85d4195` (Siding, Prep, Format, B89): yes. Its builder still mends three small card pictures without a mark.
 - **r62-book** `536570ef9` (B6, B7, B8, B103, B104, B106, B654): yes; its B135 and B136 are r67b's too, so one pair is to be dropped.
 - **hunt/pages** `1149910cd` and `0ade6c7ea` (B601, B602, B15): yes; r72a's builder fixtures are to be written again after the join.
-- **bb350779e fails a test alone**: `lounge_guest` `a_friend_comes_in_...`: M on a friend's page speaks of a microphone since the duel's came in.
 - **The ring round the card a finger left** was a square of 11 pixels at its corner (`builder.rs` `ringed`). Mended here in one line, with a test that sees it;
   r72a's builder mends it too, so one of the two is to be left out.
 - **A player cut off for over three minutes** may sit down again (`4fd81f53a`): the lead's decision, against the pick told at 18:11, to be put before kai.
