@@ -1,7 +1,7 @@
 //! The person's guide on their own site (`site.rs`, Settings › Your site): what goes up, what stays, and that nothing does but by
 //! a press, over a made-up GitHub that does wrong what it is told to. No address is reached from here.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

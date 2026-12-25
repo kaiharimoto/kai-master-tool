@@ -1,7 +1,7 @@
 //! Setup on opening, pressed as a window presses it: which steps are heard by whom, each choice made there and then, the ways
 //! on, back and out, and it in a short window and at 360 dp.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 

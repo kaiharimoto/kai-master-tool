@@ -1,6 +1,6 @@
 //! New duel: whose decks, whose names and where, each kept as it is chosen, and the duel dealt from them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::Table;
 use neue_core::model::card::CardId;

@@ -1,7 +1,7 @@
 //! Sync as the app runs it (`sync/centre.rs`): when it goes, that nothing else waits for it, and what is said of it, over a
 //! folder, a made-up `WebDAV` server and a made-up Google Drive that does wrong what it is told to.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -411,7 +411,11 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     desk.rest();
     phone.folder(folder.path());
     assert_eq!(phone.names(), ["Lantern Parade"]);
-    assert!(phone.status().contains("1 received") && phone.status().ends_with(" With Desk."), "{}", phone.status());
+    assert!(
+        phone.status().contains("1 received") && phone.status().ends_with(" With Desk (0.4.0)."),
+        "{}",
+        phone.status()
+    );
 
     assert!(!sync::follow(desk.app()) && !sync::follow(phone.app()), "at rest nothing is drawn again");
     // A save goes a second and a half after the last.
@@ -957,10 +961,11 @@ fn made_up_show(name: &str, at: i64) -> Presentation {
 }
 
 /// Games played on another device move what the open deck's playbook says of a matchup, so it is measured again as they come
-/// (`recheckMatchups`, B351), while Ai is on.
+/// (`recheckMatchups`, B351), while Ai is on. Checks that say nothing this version knows are left as they are (B416).
 #[test]
 fn a_matchup_is_measured_again_once_games_come_from_another_device() {
-    for on in [true, false] {
+    let torn = r#"[{"item":"older"#;
+    for (on, had) in [(true, None), (false, None), (true, Some(torn)), (true, Some(r#"{"version":9}"#))] {
         let made = Made::default();
         let place = tempfile::tempdir().expect("a folder");
         let (mut here, mut phone) = (Device::new("Desk", &made), Device::new("Phone", &made));
@@ -973,6 +978,11 @@ fn a_matchup_is_measured_again_once_games_come_from_another_device() {
         let root = app.folder.clone().expect("a folder");
         root.create_dir("ai/playbooks").expect("made");
         root.write(&format!("ai/{}", playbook::path(&deck)), book.as_bytes()).expect("written");
+        let checks = format!("ai/{}", brain_checks::path(&deck));
+        if let Some(had) = had {
+            root.create_dir(checks.rsplit_once('/').expect("a folder").0).expect("made");
+            root.write(&checks, had.as_bytes()).expect("written");
+        }
         here.folder(place.path());
         phone.folder(place.path());
         phone.app().with(|prep: &mut Prep, app| {
@@ -988,7 +998,11 @@ fn a_matchup_is_measured_again_once_games_come_from_another_device() {
             sync::sync_now(device.app());
             device.rest();
         }
-        let checks = root.read(&format!("ai/{}", brain_checks::path(&deck))).ok();
+        let checks = root.read(&checks).ok();
+        if let Some(had) = had {
+            assert_eq!(checks.as_deref(), Some(had.as_bytes()));
+            continue;
+        }
         let checks = brain_checks::read(checks.map(|c| String::from_utf8(c).expect("text")).as_deref());
         let said: Vec<(&str, &str)> = checks.iter().map(|c| (c.item.as_str(), c.state.as_str())).collect();
         assert_eq!(said, if on { vec![("p:m1", "contradicted")] } else { Vec::new() });
@@ -1146,7 +1160,7 @@ fn another_place_is_met_with_nothing_taken_for_there() {
     desk.folder(&first.path().join("gone"));
     assert!(desk.status().starts_with("The sync folder is not there any more."), "{}", desk.status());
     desk.folder(second.path());
-    assert!(desk.status().contains("With Phone."), "{}", desk.status());
+    assert!(desk.status().contains("With Phone (0.4.0)."), "{}", desk.status());
 }
 
 #[test]

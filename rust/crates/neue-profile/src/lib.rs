@@ -57,6 +57,10 @@ pub mod names;
 
 use lexical::{Lexical, fold};
 
+/// Whether this was built for other crates' tests (the `testing` feature): a data folder outside the system's temporary one is
+/// then refused, so an app built so opens nobody's data. The apps refuse to be built so for a release.
+pub const FOR_TESTS: bool = cfg!(feature = "testing");
+
 /// `Sync.STORE_MARK`: the file in a folder of this device's that says which folder sync last agreed with. It never travels, and whoever
 /// empties the folder leaves it.
 pub const STORE_MARK: &str = ".agreed";
@@ -719,6 +723,18 @@ impl Refusal {
     }
 }
 
+/// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows
+/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it.
+fn in_its_place(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
+    for _ in 0..3 {
+        if fs::rename(from, to).is_ok() {
+            return Ok(());
+        }
+        wait();
+    }
+    fs::rename(from, to)
+}
+
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -1110,7 +1126,7 @@ impl DataRoot {
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
     /// Kotlin app's folders of this process's own environment. For other crates' tests (the `testing` feature): it
     /// refuses a folder anywhere else, so a test cannot reach a real data folder through it (W12).
-    #[cfg(feature = "testing")]
+    #[cfg(any(test, feature = "testing"))]
     pub fn open_at(dir: &Path) -> Result<Self, Refusal> {
         let text = dir.to_str().ok_or_else(|| Refusal::Unknown { what: "the folder is not text".to_string() })?;
         let env = Env { chosen: Var::Text(text.to_string()), ..Env::of_process()? };
@@ -1434,7 +1450,12 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
-        fs::rename(&temporary, &target).map_err(|error| {
+        let placed = if private {
+            in_its_place(&temporary, &target, || std::thread::sleep(std::time::Duration::from_millis(40)))
+        } else {
+            fs::rename(&temporary, &target)
+        };
+        placed.map_err(|error| {
             let _ = fs::remove_file(&temporary);
             io(&target, &error)
         })?;
@@ -1621,6 +1642,48 @@ impl DataRoot {
         let _ = names_settled(&to);
         let _ = names_settled(&from);
         Ok(())
+    }
+
+    /// Whether the file `relative` has no place here: a file stands where one of its folders would, or a folder with anything in it
+    /// but empty folders has its name. A folder of nothing else is in nobody's way: with `clear` it is removed.
+    pub fn no_place(&self, relative: &str, clear: bool) -> Result<bool, Refusal> {
+        fn empty(folder: &Path) -> io::Result<bool> {
+            for entry in fs::read_dir(folder)? {
+                let entry = entry?;
+                if !entry.file_type()?.is_dir() || !empty(&entry.path())? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        // From the deepest up, by the call that removes none but an empty one.
+        fn removed(folder: &Path) -> io::Result<()> {
+            for entry in fs::read_dir(folder)? {
+                removed(&entry?.path())?;
+            }
+            fs::remove_dir(folder)
+        }
+        let mut above = String::new();
+        for part in relative.split('/').rev().skip(1).collect::<Vec<_>>().into_iter().rev() {
+            above = if above.is_empty() { part.to_string() } else { format!("{above}/{part}") };
+            match fs::metadata(self.inside(&above)?) {
+                Ok(at) if at.is_dir() => {}
+                Ok(_) => return Ok(true),
+                Err(_) => return Ok(false),
+            }
+        }
+        let path = self.inside(relative)?;
+        if !fs::symlink_metadata(&path).is_ok_and(|at| at.is_dir()) {
+            return Ok(false);
+        }
+        if !empty(&path).map_err(|error| io(&path, &error))? {
+            return Ok(true);
+        }
+        if clear {
+            removed(&path).map_err(|error| io(&path, &error))?;
+            let _ = names_settled(&path);
+        }
+        Ok(false)
     }
 
     /// Removes a file inside the folder.

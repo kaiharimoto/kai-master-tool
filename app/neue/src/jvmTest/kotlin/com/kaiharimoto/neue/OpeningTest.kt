@@ -50,9 +50,27 @@ class OpeningTest {
         }
     }
 
+    /** Damaged from its first byte, or a folder: thrown as SQLite says it, and the file is as it was, with nothing beside it. */
+    @Test
+    fun aDamagedLibraryIsThrownAndLeftAsItWas() {
+        val spoilt = "made up, and no library ".repeat(400).toByteArray()
+        file.writeBytes(spoilt)
+        assertTrue(Opening.damaged(assertFailsWith<Exception> { opening().within(5_000) }))
+        assertTrue(spoilt.contentEquals(file.readBytes()))
+        assertEquals(listOf(file.name), file.parentFile.list()?.toList())
+        file.delete()
+        file.mkdir()
+        assertFailsWith<Exception> { opening().within(5_000) }
+        assertTrue(file.isDirectory && file.list()?.isEmpty() == true)
+    }
+
     @Test
     fun aLibraryThatCannotBeMadeIsSaidAtOnceAndSettingsThatCannotBeReadAreNot() {
         assertFailsWith<IllegalStateException> { Opening<Any, Any>({ error("no such folder") }) { it }.within(5_000) }
+        // B1087: `main` puts a window up for it, and for a damaged file met only as the settings are read.
+        for (word in listOf("[SQLITE_CORRUPT] The database disk image is malformed", "[SQLITE_NOTADB] File opened that is not a database file")) {
+            assertFailsWith<IllegalStateException> { Opening<String, String>({ "library" }) { error(word) }.within(5_000) }
+        }
         val opened = assertNotNull(Opening<String, String>({ "library" }) { error("not to be read") }.within(5_000))
         assertEquals("library" to null, opened.made to opened.read)
     }

@@ -1,7 +1,7 @@
 //! The Decks page pressed as a window presses it, over a library of its own in a folder of its own: every action, menu row,
 //! key and gesture it has does what Kotlin's does (`DecksPage.kt`, `VersionsDialog.kt`, `CardActions.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_core::json;
