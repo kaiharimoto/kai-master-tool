@@ -173,6 +173,9 @@ pub struct Settings {
     pub prior: Rc<dyn MovePrior>,
     /// The goal a puzzle's `GoalValue` values a turn's end by, in place of `value` alone (R4.4).
     pub goal: Option<Rc<BoardGoal>>,
+    /// `bare`: [`TurnSearch::options`] weighs ending the turn with nothing Set as a way of its own (B174), where the search
+    /// always Sets what it can: for a review of somebody who did.
+    pub bare: bool,
 }
 
 impl Settings {
@@ -195,6 +198,7 @@ impl Default for Settings {
             answers: false,
             soft: false,
             hold: None,
+            bare: false,
             prior: map_search::none(),
             goal: None,
         }
@@ -329,7 +333,11 @@ impl<'k> TurnSearch<'k> {
         } else {
             0
         };
-        for (root, way) in ways {
+        let unset = Root::End(Vec::new());
+        let ends = |(r, _): &(Root, Way)| matches!(r, Root::End(_));
+        let bare = self.set.bare && decider == seat && ways.iter().any(ends) && !ways.iter().any(|(r, _)| *r == unset);
+        let also = bare.then(|| (unset, Way::Move(seat, FxMove::Phase(DuelPhase::End))));
+        for (root, way) in ways.into_iter().chain(also) {
             if self.set.soft {
                 self.limit = self.spent + share;
             }
