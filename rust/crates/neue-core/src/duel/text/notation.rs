@@ -90,6 +90,11 @@ impl Coord {
     }
 }
 
+/// A place counted from one. The largest number there is goes round, as Kotlin's does: a damaged duel may hold any (B1153).
+const fn nth(index: i32) -> i32 {
+    index.wrapping_add(1)
+}
+
 impl std::fmt::Display for Coord {
     /// The coordinate as typed: `m3`, `ogy2`, `e1`, `fz`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -98,7 +103,7 @@ impl std::fmt::Display for Coord {
         }
         f.write_str(self.kind.short())?;
         match self.index {
-            Some(i) if self.kind != Kind::Field => write!(f, "{}", i + 1),
+            Some(i) if self.kind != Kind::Field => write!(f, "{}", nth(i)),
             _ => Ok(()),
         }
     }
@@ -239,14 +244,14 @@ pub fn coord_of(s: &DuelState, uid: i32, viewer: i32, secret: i64) -> Option<Str
 /// `label(c)`: a coordinate as the preview writes it: `M3`, `their GY 2`.
 #[must_use]
 pub fn label(c: &Coord) -> String {
-    let slot = |letter: &str| format!("{letter}{}", c.index.unwrap_or(0) + 1);
-    let pile = |name: &str| c.index.map_or_else(|| name.to_string(), |i| format!("{name} {}", i + 1));
+    let slot = |letter: &str| format!("{letter}{}", nth(c.index.unwrap_or(0)));
+    let pile = |name: &str| c.index.map_or_else(|| name.to_string(), |i| format!("{name} {}", nth(i)));
     let base = match c.kind {
         Kind::Monster => slot("M"),
         Kind::Spell => slot("S"),
         Kind::Emz => slot("E"),
         Kind::Field => "FZ".to_string(),
-        Kind::Hand => c.index.map_or_else(|| "hand".to_string(), |i| format!("h{}", i + 1)),
+        Kind::Hand => c.index.map_or_else(|| "hand".to_string(), |i| format!("h{}", nth(i))),
         Kind::Gy => pile("GY"),
         Kind::Banished => pile("banished"),
         Kind::Extra => pile("Extra Deck"),
@@ -267,7 +272,7 @@ fn nth_word(words: &[&str], n: i32) -> Option<String> {
 #[must_use]
 pub fn spoken(c: &Coord) -> String {
     let whose = if c.mine { "your" } else { "their" };
-    let i = c.index.map(|i| i + 1);
+    let i = c.index.map(nth);
     let number = || {
         let n = i.unwrap_or(1);
         nth_word(&NUMBERS, n).unwrap_or_else(|| n.to_string())
