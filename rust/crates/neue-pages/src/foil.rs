@@ -7,6 +7,7 @@
 //! The shader is Kotlin's own (`holo.sksl`, held to `Holo.kt`'s text by `neue-lanes/tests/companion_pins.rs`), run by Skia
 //! at every Android version; Kotlin's needs Android 13 and draws its two-hue band below it.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use neue_core::layout::art_frame::{self, ArtFrame};
@@ -134,6 +135,54 @@ fn tests_interpret() -> bool {
     tests::INTERPRETED.get()
 }
 
+thread_local! {
+    static AT_REST: RefCell<AtRest> = RefCell::default();
+}
+
+/// The foils of cards at rest: every card of one size with one frame has the same, wherever on the page it stands, so a page of
+/// sixty shades three or four and not sixty.
+#[derive(Default)]
+struct AtRest {
+    /// What each was shaded from, the part of the card it is of and its picture, the last used at the end.
+    kept: Vec<(Uniforms, IRect, Image)>,
+}
+
+/// The most bytes of them kept: a few sizes of card on a screen of 3840 by 2160.
+const AT_REST_BYTES: usize = 6 * 1024 * 1024;
+
+impl AtRest {
+    fn of(&mut self, of: &Uniforms, part: IRect, shaded: impl FnOnce() -> Option<Image>) -> Option<Image> {
+        let bytes = |image: &Image| image.image_info().compute_min_byte_size();
+        if let Some(at) = self.kept.iter().position(|(other, its, _)| other == of && *its == part) {
+            let found = self.kept.remove(at);
+            let image = found.2.clone();
+            self.kept.push(found);
+            return Some(image);
+        }
+        let image = shaded()?;
+        let mut room = AT_REST_BYTES.checked_sub(bytes(&image));
+        if room.is_some() {
+            // The newest that there is room for beside it.
+            let stays = |(.., image): &(Uniforms, IRect, Image)| {
+                room = room.and_then(|room| room.checked_sub(bytes(image)));
+                room.is_some()
+            };
+            let gone = self.kept.len() - self.kept.iter().rev().map(stays).take_while(|stays| *stays).count();
+            self.kept.drain(..gone);
+            self.kept.push((*of, part, image.clone()));
+        }
+        Some(image)
+    }
+}
+
+/// How many whole pixels along and down `there` moves what it draws, where that is all it does: then a pixel's middle comes out
+/// at the very same number on the card wherever the card is.
+fn on_the_grid(there: &Matrix) -> Option<(i32, i32)> {
+    let (x, y) = (there.translate_x(), there.translate_y());
+    let whole = |v: f32| v.fract() == 0.0 && v.abs() < 1_000_000.0;
+    (there.is_translate() && whole(x) && whole(y)).then_some((x as i32, y as i32))
+}
+
 /// [`fill`] on the processor: a picture of the foil where it lies on the screen, drawn through `shape`, so its edges are what they
 /// are with the shader.
 fn worked_out(canvas: &Canvas, shape: &Path, of: &Uniforms, mut paint: Paint) -> Option<()> {
@@ -145,9 +194,15 @@ fn worked_out(canvas: &Canvas, shape: &Path, of: &Uniforms, mut paint: Paint) ->
     let size = (long(within.width())?, long(within.height())?);
     let mut back9 = [0.0; 9];
     back.get_9(&mut back9);
-    let pixels = neue_foil::shade(of, &back9, Place { at: (within.left, within.top), size });
-    let info = ImageInfo::new(within.size(), ColorType::RGBA8888, AlphaType::Premul, None);
-    let image = images::raster_from_data(&info, Data::new_copy(&pixels), size.0 * 4)?;
+    let shaded = || {
+        let pixels = neue_foil::shade(of, &back9, Place { at: (within.left, within.top), size });
+        let info = ImageInfo::new(within.size(), ColorType::RGBA8888, AlphaType::Premul, None);
+        images::raster_from_data(&info, Data::new_copy(&pixels), size.0 * 4)
+    };
+    let image = match on_the_grid(&there).filter(|_| of.feel.iter().all(|feel| feel.to_bits() == 0)) {
+        Some((x, y)) => AT_REST.with_borrow_mut(|kept| kept.of(of, within.with_offset((-x, -y)), shaded)),
+        None => shaded(),
+    }?;
     // Under the canvas' own matrix, so the edges are the shape's: a pixel's middle comes out at its own middle.
     let here = Matrix::concat(&back, &Matrix::translate((within.left as f32, within.top as f32)));
     paint.set_shader(image.to_shader((TileMode::Clamp, TileMode::Clamp), SamplingOptions::default(), &here));
@@ -655,6 +710,54 @@ mod tests {
             stamped((140, 204), &flat, "effect", (0.0, 0.0), false),
             stamped((140, 204), &flat, "effect", (0.5, 0.0), false)
         );
+    }
+
+    #[test]
+    fn a_foil_kept_is_the_one_that_would_be_shaded_there() {
+        // One of `size` at `at` on a page, some of them over its edges, and none kept before or what others left.
+        let drawn = |size: (i32, i32), at: (f32, f32), frame: &str, light: (f32, f32), kept: bool| {
+            if !kept {
+                AT_REST.set(AtRest::default());
+            }
+            let mut page = surfaces::raster_n32_premul((900, 700)).expect("a page");
+            page.canvas().clear(Color::from_rgb(0x80, 0x40, 0x20)).translate(at);
+            let shine = Shine { style: Style::Holo, names: Names::Outlined };
+            let name = letters();
+            stamp(
+                page.canvas(),
+                (size.0 as f32, size.1 as f32),
+                Some(light),
+                ArtFrame::of(frame).as_ref(),
+                (shine, Some(&name)),
+            );
+            page.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+        };
+        let places = [(0.0, 0.0), (613.0, 401.0), (-37.0, 12.0), (800.0, 90.0), (57.0, 600.0), (57.5, 60.25)];
+        for size in [(70, 102), (199, 290)] {
+            for frame in ["effect", "link", "effect_pendulum"] {
+                for at in places {
+                    let rest = drawn(size, at, frame, (0.0, 0.0), true);
+                    // Again, now that it is kept, and then with nothing kept.
+                    assert!(rest == drawn(size, at, frame, (0.0, 0.0), true), "{size:?} {frame} {at:?}, again");
+                    AT_REST.with_borrow(|kept| assert!(!kept.kept.is_empty()));
+                    let others = AT_REST.take();
+                    assert!(rest == drawn(size, at, frame, (0.0, 0.0), false), "{size:?} {frame} {at:?}");
+                    AT_REST.set(others);
+                    let lit = drawn(size, at, frame, (0.4, 0.0), true);
+                    assert!(lit != rest || at == (800.0, 90.0), "a light on it is its own");
+                }
+            }
+        }
+        // As many as there is room for, the last used of them.
+        AT_REST.set(AtRest::default());
+        for side in 200..260 {
+            drawn((side, side), (0.0, 0.0), "effect", (0.0, 0.0), true);
+        }
+        AT_REST.with_borrow(|kept| {
+            let held: usize = kept.kept.iter().map(|(.., i)| i.image_info().compute_min_byte_size()).sum();
+            assert!(held <= AT_REST_BYTES && held > AT_REST_BYTES / 2, "{held}");
+            assert!(kept.kept.iter().any(|(of, ..)| of.size[0] > 258.0));
+        });
     }
 
     #[test]
