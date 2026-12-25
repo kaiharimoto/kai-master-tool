@@ -210,6 +210,7 @@ def walked(app):
         fail(f"{app.name}: the same request after a restart: {again}")
     talked(app, answers)
     restarted(app, answers)
+    fell(app)
     if THIS.installed:
         kept_running(app, answers)
         updated(app, answers)
@@ -289,16 +290,36 @@ def restarted(app, answers):
     comes_back(app, before)
 
 
+def falls(app):
+    """Ended by force; the tunnel it leaves running."""
+    app.opened("began its tunnel", lambda: THIS.alive(app.ran()[-1]))
+    left = app.ran()[-1]
+    THIS.kills(app.pid)
+    until = time.monotonic() + 30
+    while THIS.alive(app.pid):
+        if time.monotonic() > until:
+            fail(f"{app.name}: it could not be ended")
+        time.sleep(0.1)
+    return left
+
+
+def fell(app):
+    """Ended by force, it leaves its tunnel running; and its next start ends that one."""
+    left = falls(app)
+    if not THIS.alive(left):
+        fail(f"{app.name}: its tunnel ended with it, so nothing is proved of one that is left")
+    app.comes_up()
+    app.opened("ended the tunnel it left", lambda: not THIS.alive(left))
+
+
 def kept_running(app, answers):
     """Keep Neue running, at Claude's word: the system's own entry made, what it does for an app that fell, and it taken away."""
     asks(app, answers, "kept running", "desk_set_prefs", {"patch": {"operator": {"keepRunning": True}}})
     app.opened("made what keeps it running", lambda: THIS.entries() == THIS.ENTRIES)
-    before, began = app.reads("operator/alive.json"), app.ran()
-    THIS.kills(app.pid)
-    for pid in began:
-        THIS.kills(pid)
+    before, left = app.reads("operator/alive.json"), falls(app)
     THIS.looks()
     comes_back(app, before)
+    app.opened("ended the tunnel it left", lambda: not THIS.alive(left))
     print(f"{app.name}: ended by force, and opened again by {THIS.ENTRIES[0]}")
 
     before = app.reads("operator/alive.json")

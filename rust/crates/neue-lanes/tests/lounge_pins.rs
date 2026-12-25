@@ -36,6 +36,23 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "neue_net::tunnel (one that was left)",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
+        &[
+            "private val left by lazy { LeftTunnel(File(Platform.dataDir, \"operator/tunnel.txt\")) }",
+            "left.end()",
+            "left.write(p.toHandle())",
+        ],
+    ),
+    (
+        "neue_app::left_tunnel",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt",
+        &[
+            "return said(p) == was && p.destroy()",
+            "return if (began == null || program == null) null else \"${p.pid()}\\n$began\\n$program\"",
+        ],
+    ),
+    (
         "neue_net::tunnel (who wants it)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/tunnel/TunnelHolder.kt",
         &[

@@ -332,7 +332,7 @@ operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this des
   neue/operator/OperatorHost.kt : log.1.jsonl log.jsonl refused.jsonl
   neue/platform/RunHoursKeeper.kt : @OperatorLog.FOLDER
   neue/perf/MemoryGuardRunner.kt : operator/guard-restart.txt @MARKER
-operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | device
+operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | opened | neue-app/src/left_tunnel.rs :: operator/tunnel.txt
   neue/lounge/LoungeDoor.jvm.kt : @"operator/tunnel.txt" operator/tunnel.txt
 operator/alive.json, update.log, quit | What the old app's update script waits for ([R8](../rust/R8.md)) | none
   neue/operator/OperatorCenter.kt : alive.json
