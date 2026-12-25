@@ -337,6 +337,9 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B781 | A screen reader on Linux was told a field's name and never what is written in it, and nowhere could one follow the caret or the letters as they are typed. | `neue-host/src/reader.rs` | Rust only. Mended on `rust-work/r64b-studying`: each line of a field is told letter by letter, with the caret |
 | B815 | The app's `cloudflared` went on running after the system closed the app, and after a restart at Claude's word: two then ran for one tunnel. Seen on Linux. | `neue/lounge/LoungeDoor.jvm.kt` | Mended in Kotlin: it ends however the app ends, and one left by an end by force is ended by the next start that runs a tunnel, where its number, its program and the moment it began are the ones written down. Rust ends its own too, but one left by an end by force stays: open |
 | B816 | *desk_inbox* said that messages were let go before they were read when none was, whenever Ai's message was the first: only the app's own were looked at. | `operator/OperatorInbox.kt` (`missed`), and the Rust port of it | Mended in both, with a case in the lane `operator-inbox` |
+| B790 | What is half written to Ai is lost when Android ends the app out of sight, or its window is closed, and nothing says so. | `neue/ai/AiState.kt` (`draft`), `NeueHolders.flushOutOfSight`; Rust `neue-pages/src/ai/unsent.rs` | Mended in Rust: kept with its conversation on this device alone, given back as that is opened. Open in Kotlin. [More](bugs/B790.md) |
+| B794 | With the turn left to the device, a tablet's app opened in a window narrower than a phone's asks to stand upright, and is boxed in between dark bands once it has the whole screen. A folding phone opened shut and then unfolded does the same. | `MainActivity.kt` (`applyOrientation`); Rust `neue-android/src/turns.rs` | Mended in Rust, by the device's own size; not tried on a folding device. Open in Kotlin. [More](bugs/B794.md) |
+
 
 ## Small
 
@@ -609,6 +612,10 @@ These need odd input, or are only words.
 | B67 | Two wrong ports were once reported as missed and caught on the next run. The cause is not known. | `cargo xtask mutants` ([R6](R6.md), R6.2) | Open |
 | B90 | Kotlin's studio keeps the field it last read outside the folder a picture is given, so one picture's lists can stand in the next. | `neue/NeueHolders.kt:372`, `studio` (`--data`) | Open. The lead's drawing script clears it |
 | B619 | With the random inputs on, two of Kotlin's parity tests fail: `ai-evidence` gives two cases one name, and reading everything back runs out of memory. Neither says anything of the app. | `app/core/src/jvmTest/…/parity/` | Open |
+| B791 | Photo beside Ai's box does nothing, and says nothing, once the camera was refused for good. | `MainActivity.kt` (`photo`); Rust `neue-android/src/asks.rs` | Mended in both. [More](bugs/B791.md) |
+| B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Mended in Rust. Open in Kotlin. [More](bugs/B792.md) |
+| B793 | Over a soft keyboard Ai's greeting is squeezed into what is left of the panel, and what does not fit cannot be reached. | `neue/ai/AiChat.kt` (`Greeting`); Rust `neue-pages/src/ai/` | Mended in both. [More](bugs/B793.md) |
+
 
 ## Fixed
 

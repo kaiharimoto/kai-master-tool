@@ -150,3 +150,31 @@ time of the processor; the tablet kept the card added with no room left. What wa
   of the whole window**, its actions under the keys. It stands in the middle of what is left, as `NuDialog`'s (`tests/reshaped.rs`).
 - *The app's, in the pictures alone.* A tablet's window made narrow for a moment asked the screen to stand upright, was boxed in for it, and
   stayed so. The screen is asked to turn as the choice or the page changes, as in Kotlin (`turns.rs`); what is left is [B794](../bugs/B794.md).
+
+**B790 to B794, asked for after the join of 7160e66a5.** Each page says what is mended where; the rows are in [BUGS.md](../BUGS.md).
+
+- *Kotlin*, two commits, for critic A: B791 and B793. The studio's `fixtures/ui/ai/course-phone.png` was drawn before the second; drawn
+  again, `course-phone`'s aside in `neue-pages/tests/common/decks.rs` can go.
+- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app opened on the same folder deletes it
+  with the rest of `ai/run`. Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
+- *B792.* No timer of its own: `Host::asks_again` is one more time in the wake chain, there only while a card on the screen misses its
+  picture and somebody will still be there. A network that returns wakes the thread only then (`handed::MISSES`).
+- *B794.* Java hands on the display's size, never the window's; what it makes of the device is `turns::Size::form`. `walk-life.sh` sets
+  another size with `wm size`, which is not of the panel's shape, so the walk's devices stay what they are.
+
+**A long day on a phone** (asked for on 25 December). `neue-android/day.py`, run by `.github/workflows/rust-android-day.yml` on a push
+under `claude/**` that changes either of the two, or by hand. Twenty rounds of about three and a half minutes, by a finger: the pool, the
+library, the guide, a duel, Ai on `walk-model.py`, an event's name; every fourth round the scanner with the camera refused, and a turn. Each
+round ends with half a message to Ai and the app put away; the system ends it there in rounds 3 and 5.
+
+- *What it holds to.* Every card, every line said at the table, every question, every word of the event and each half-written message, read
+  from the app's own files while it is out of sight. No frame in a minute at rest. The processor's time, each thread's wakes, locks,
+  alarms, jobs and services over a minute out of sight, every fifth round. The memory at rest at the end against that of round 7, both of
+  one process. What could not be read is a failure, never nought.
+- *Guesses until it has run once*, at the top of the script: 120 MB more at the end, 120 wakes and 0.2 s of the processor in a minute away.
+- *Tried here first.* `day.py --here <folder> --rounds 3` runs the same steps on `examples/stand_in.rs`: the same app over a folder of
+  its own, drawn on the processor, and killed as Android kills it. It measures nothing, and has no keyboard, camera or service.
+- *In the app for it.* `named.rs` is what `shell.rs` said of the page, and names the library, the guide, the duel and the lists too. The
+  dice to be thrown have a name. Nobody sees either.
+
+**Not run**: the day on an emulator, nor the workflow. The script read the last walk's own log lines right.

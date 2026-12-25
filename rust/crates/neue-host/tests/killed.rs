@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use neue_core::duel::log::DuelHeader;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
-use neue_pages::ai::face::hold_still;
+use neue_pages::ai::{face::hold_still, hands};
 use neue_pages::pages::duel::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::webs::Webs;
@@ -53,6 +53,14 @@ fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again
         duels.start(app, &DuelHeader::default());
         duels.say(app, "Good luck");
     });
+    app.update_settings(|s| {
+        s.ai.connections = vec![neue_core::kotlinx::constant(
+            r#"{"id":"one","provider":"compatible","label":"Paper Lamp","model":"lamp"}"#,
+        )];
+        s.ai.active = Some("one".into());
+    });
+    hands::set_open(app, true);
+    hands::drafts(app, "Half a question");
     host.out_of_sight();
     // Nothing of it runs again: not what closes a window, nor what anything of it does as it goes.
     std::mem::forget(host);
@@ -74,6 +82,8 @@ fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again
             duels.shown().expect("the duel").played().iter().any(|e| format!("{:?}", e.action).contains("Good luck"));
         assert!(said, "the duel's last word");
     });
+    let unsent = root.read("ai/run/unsent.json").expect("what was half written to Ai");
+    assert!(String::from_utf8_lossy(&unsent).contains("Half a question"));
 }
 
 /// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.

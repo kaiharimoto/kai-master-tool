@@ -34,6 +34,8 @@ const PACE: Duration = Duration::from_millis(90);
 pub enum Found {
     /// A card's picture, decoded, or (`None`) none to be had.
     Picture(i32, Option<Image>),
+    /// A card's picture could not be asked for: nobody answered.
+    Missed(i32),
     /// How far the pool's update has got.
     Step(PoolProgress),
     /// The pool's update in the preview's folder is over, and how.
@@ -243,38 +245,48 @@ fn work(shared: &Shared) {
         };
         let image = fetch(shared, passcode, &url);
         lock(&shared.queue).busy.remove(&passcode);
-        tell(Found::Picture(passcode, image));
+        tell(match image {
+            Ok(image) => Found::Picture(passcode, image),
+            Err(Away) => Found::Missed(passcode),
+        });
     }
 }
 
+/// Nobody answered: there is no network, or not this far.
+struct Away;
+
 /// One card's picture, its small render or its whole original (`faces::whole`): kept from before, else asked for in its
-/// turn and kept.
-fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
+/// turn and kept; none where there is none to be had.
+fn fetch(shared: &Shared, passcode: i32, url: &str) -> Result<Option<Image>, Away> {
     if passcode < 0
         && let Some(library) = shared.library.get()
     {
-        return faces::decode(passcode, &library.ensure(faces::whole(passcode), Some(url))?).ok();
+        let bytes = library.ensure(faces::whole(passcode), Some(url));
+        return Ok(bytes.and_then(|bytes| faces::decode(passcode, &bytes).ok()));
     }
     let kept = kept_as(url);
     if let Some((_, file)) = &kept
         && let Ok(bytes) = shared.root.read(file)
         && let Ok(image) = faces::decode(passcode, &bytes)
     {
-        return Some(image);
+        return Ok(Some(image));
     }
     // An address that is not the network's to ask waits for no turn: it was kept, or there is no picture.
     if !neue_net::allowed(url) {
-        return None;
+        return Ok(None);
     }
     pace(shared);
-    let bytes = neue_net::get(url).ok()?;
-    let image = faces::decode(passcode, &bytes).ok()?;
+    let bytes = match neue_net::get(url) {
+        Ok(bytes) => bytes,
+        Err(why) => return if why.on_the_way() { Err(Away) } else { Ok(None) },
+    };
+    let Ok(image) = faces::decode(passcode, &bytes) else { return Ok(None) };
     if let Some(kept) = &kept
         && let Err(why) = keep(&shared.root, kept, &bytes)
     {
         say(NET, &format!("the picture of {passcode} was not kept: {why}"));
     }
-    Some(image)
+    Ok(Some(image))
 }
 
 fn pace(shared: &Shared) {

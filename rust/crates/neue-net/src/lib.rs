@@ -84,6 +84,14 @@ pub enum NetError {
     Stopped(String),
 }
 
+impl NetError {
+    /// Whether nobody answered: another time, on another network, the same may be had.
+    #[must_use]
+    pub fn on_the_way(&self) -> bool {
+        matches!(self, NetError::Failed(_) | NetError::Status(500..))
+    }
+}
+
 impl std::fmt::Display for NetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
