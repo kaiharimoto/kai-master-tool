@@ -12,7 +12,7 @@ use neue_core::search::card_filter::CardFilter;
 use neue_core::search::search_query::SearchScope;
 use neue_core::ydk::ydk_codec;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::client::Client;
@@ -44,6 +44,10 @@ const FOUND: (f32, f32) = (66.0, 96.0);
 /// How many are found, and how long a deck stands still before it is checked.
 const MOST: usize = 120;
 const CHECKS_AFTER: i64 = 400;
+/// Under this many dp a page has room for the search and what it finds, and no more.
+const SHORT: f32 = 200.0;
+/// The box what is found runs on in, there.
+const ACROSS: &str = "scroll:across:found";
 /// A window narrower than this has the search under the deck, in dp.
 const BESIDE: f32 = 760.0;
 const PILES: [&str; 3] = ["Main deck", "Extra deck", "Side deck"];
@@ -307,14 +311,42 @@ impl Decks {
         Node::row(0, Bias::START, vec![deck.weighted(1.0, true), find]).with(Modifier::FillMaxSize)
     }
 
+    /// Where a soft keyboard leaves too little for the deck and its search, a card being looked for: the box, and what it finds
+    /// in one line that runs on beside it, which can be taken with the keyboard up. None where there is room for more.
+    pub(super) fn looked_for(&self, kit: &Kit, app: &App, room: Room) -> Option<Node> {
+        let e = self.editing.as_ref()?;
+        let looks = self.writing.as_ref().is_some_and(|writing| writing.name == FIND);
+        if !looks || room.height as f32 / kit.density >= SHORT {
+            return None;
+        }
+        let (across, down, gap) = (kit.px(16.0), kit.px(4.0), kit.px(6.0));
+        let field = self.field(kit, FIND, &e.query, "A name, or text: words it says", 520.0);
+        let top = Node::row(kit.px(16.0), Bias::CENTER, vec![field.weighted(1.0, true), to_where(kit, e.to_side)]);
+        let top = top.with(Modifier::FillMaxWidth);
+        let used = measure(&top, Constraints::up_to(room.width - 2 * across, INFINITY)).bounds.height;
+        let tall = (room.height - used - 2 * down - gap).clamp(kit.px(24.0), kit.px(FOUND.1));
+        let wide = (tall as f32 * FOUND.0 / FOUND.1).round() as i32;
+        let cards = e.found.iter().enumerate().map(|card| Self::card(kit, app, e, card, (wide, tall))).collect();
+        let runs = vec![
+            Modifier::Named(ACROSS.into()),
+            Modifier::FillMaxWidth,
+            Modifier::HorizontalScrolled(app.scrolled(ACROSS)),
+        ];
+        let cards = Node::row(gap, Bias::START, cards).outside(runs);
+        let held = Node::column(gap, Bias::START, vec![top, cards]);
+        Some(held.outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)]))
+    }
+
+    fn card(kit: &Kit, app: &App, e: &Editing, (i, card): (usize, &Card), (w, h): (i32, i32)) -> Node {
+        let full = e.copies(card.id) >= 3;
+        let shown = Shown { dimmed: full, corner: app.builder.plainly(card), ..Shown::default() };
+        let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
+        faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)
+    }
+
     fn found(kit: &Kit, app: &App, e: &Editing) -> Node {
-        let card = |(i, card): (usize, &Card)| {
-            let full = e.copies(card.id) >= 3;
-            let shown = Shown { dimmed: full, corner: app.builder.plainly(card), ..Shown::default() };
-            let (w, h) = (kit.px(FOUND.0), kit.px(FOUND.1));
-            let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
-            faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)
-        };
+        let size = (kit.px(FOUND.0), kit.px(FOUND.1));
+        let card = |card: (usize, &Card)| Self::card(kit, app, e, card, size);
         let gap = kit.px(6.0);
         Node::flow(gap, Along::Start, gap, e.found.iter().enumerate().map(card).collect())
     }

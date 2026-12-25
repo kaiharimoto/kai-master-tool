@@ -1358,3 +1358,25 @@ fn a_table_on_a_phone_s_side_has_the_height_for_its_phases_and_its_log() {
     let say = b.hands.page.press_at("duel:say").expect("the box");
     assert!(say[3] - say[1] > 44.0 && say[3] <= (LYING.1.1 - KEYBOARD) as f32 + 1.0, "{say:?}");
 }
+
+/// What a search finds lay under the keyboard there, so a card could be taken only once it was put away (B1106).
+#[test]
+fn what_a_search_finds_is_taken_with_the_keyboard_up_on_a_phone_s_side() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, LYING);
+    b.click("guest:screen:1");
+    b.click("decks:new");
+    b.click("decks:find");
+    b.hands.app.ime = KEYBOARD;
+    b.types("Made-up");
+    b.hands.lay_out();
+    let foot = (LYING.1.1 - KEYBOARD) as f32;
+    for name in ["decks:find", "decks:take:0", "decks:take:1"] {
+        let at = b.hands.page.whole(name).expect(name);
+        assert!(at[3] <= foot && at[3] - at[1] >= 44.0 && at[2] - at[0] >= 60.0, "{name}: {at:?}");
+    }
+    b.click("decks:take:0");
+    b.hands.app.ime = 0;
+    b.hands.lay_out();
+    assert!(b.has("decks:card:0:0") && b.has("guest:screen:0") && b.has("decks:save"), "{:?}", b.said());
+}
