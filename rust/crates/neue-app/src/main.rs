@@ -835,6 +835,7 @@ fn hosted(
     // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
     if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
         system::say(TITLE, &why);
+        crashes::was_told();
         return Err(why);
     }
     // A scene is drawn from its own files: the network is not asked.
@@ -1204,6 +1205,31 @@ fn stopped(why: &str) -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
+/// [`stopped`] over the folder `root`, which is there: once the person has read why, that is a quit as any other, or what keeps Neue
+/// running would bring the same words back for as long as nothing changed (`DeskLaunch.quitting`).
+fn stopped_over(root: Option<&neue_profile::DataRoot>, why: &str) -> std::process::ExitCode {
+    let code = stopped(why);
+    // A folder that is away is not made again for it.
+    if let Some(root) = root.filter(|root| neue_core::edition::SWITCHED && neue_store::start::is_there(root).is_ok()) {
+        crashes::quit(root);
+    }
+    code
+}
+
+/// Why the first start's copy could not be made, as the person is told it. A damaged library is named, with the way on: nothing sets it
+/// aside before this app has opened the folder once, so every start would end here.
+fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
+    match (why, root.and_then(|root| root.file_path(neue_store::check::DATABASE).ok())) {
+        (Stops::Damaged(_), Some(library)) => format!(
+            "Your library could not be read, and nothing was changed. It is this file: {}\n\nOpen Neue once more first. If this comes back, \
+             move the file somewhere else, with any beside it whose name begins the same. Do not delete it. Neue then opens with an \
+             empty library, and Settings \u{203a} Backups brings your newest backup back.",
+            library.display()
+        ),
+        _ => why.to_string(),
+    }
+}
+
 /// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
 /// started from.
 fn as_it_starts() {
@@ -1249,7 +1275,7 @@ fn main() -> std::process::ExitCode {
         return stopped(&why.to_string());
     }
     if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
-        return stopped(&why);
+        return stopped_over(before.as_ref(), &why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
@@ -1271,7 +1297,7 @@ fn main() -> std::process::ExitCode {
         Ok(began) => began,
         // The person closed its window: they know.
         Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
-        Err(why) => return stopped(&why.to_string()),
+        Err(why) => return stopped_over(before.as_ref(), &unkept_copy(before.as_ref(), &why)),
     };
     let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
@@ -1548,6 +1574,24 @@ mod tests {
         assert!(before.contains("if !(again || self.stopped || self.failed) {") && after.contains("app.closing();"));
         assert!(own().contains("self.stopped = true;\n            event_loop.exit();"));
         assert_eq!(own().matches("crashes::quitting()").count(), 1);
+    }
+
+    /// B1087. It is told once: what keeps Neue running would bring the same words back for ever.
+    #[test]
+    fn a_start_that_was_refused_is_a_quit_and_a_damaged_library_is_named_with_the_way_on() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("data");
+        std::fs::create_dir(&folder).expect("made");
+        let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
+        let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
+        assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
+        assert!(said.contains("Do not delete it") && said.contains("Settings \u{203a} Backups"), "{said}");
+        let open = super::unkept_copy(Some(&root), &super::Stops::Open);
+        assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
+        // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
+        assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 2);
+        assert_eq!(own().matches("system::say(TITLE, &why);\n        crashes::was_told();").count(), 1);
+        assert!(own().contains("neue_store::start::is_there(root).is_ok()) {\n        crashes::quit(root);"));
     }
 
     #[test]
