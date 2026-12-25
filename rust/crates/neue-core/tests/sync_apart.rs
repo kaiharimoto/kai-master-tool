@@ -742,6 +742,15 @@ fn keys_lost(plays: u64, way: Way, count: usize) -> u64 {
     lost
 }
 
+/// Not none, but no more than it is today: 9 and 4 of 300 for numbers with two devices and three.
+#[test]
+fn no_more_of_what_each_set_last_is_lost_than_today() {
+    for count in [2, 3] {
+        let lost = keys_lost(300, Way::Numbers, count);
+        assert!(lost <= 9, "{count} devices: {lost} of 300 plays lost what was set last");
+    }
+}
+
 #[test]
 #[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
 fn what_each_device_set_last_stands() {
@@ -898,7 +907,7 @@ fn a_game_put_back_is_there() {
     for count in [2, 3] {
         let (gone, back) = games_gone_and_back(plays, count);
         println!("{count} devices, {plays} plays: games gone {gone}, back {back}");
-        // 33 and 27 of 3,000 gone before it was mended, 1 and 3 now (`docs/rust/BUGS.md`, B901).
+        // Today 33 and 27 of 3,000 are gone, with two devices and three (`docs/rust/BUGS.md`, B901). A mend that was taken out had 1 and 3.
         assert!(gone * 300 <= plays && back * 300 <= plays, "{count} devices: {gone} gone, {back} back");
     }
 }
