@@ -2313,7 +2313,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
     let room = width - 2 * inset - taken - gap * (before.len() + after.len()) as i32;
     let mut items = before;
-    if room < 0 && !phone {
+    // A hair too little cuts no word: the row stands as it is.
+    if room < -px(8.0) && !phone {
         // Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between.
         let shows = items.split_off(from);
         let runs = vec![
